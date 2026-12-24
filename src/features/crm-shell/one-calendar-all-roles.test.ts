@@ -95,6 +95,12 @@ test("the working CRM sends field roles to the shared calendar and never draws i
   // Coming back from the calendar, the dock opens the measurer's own sections.
   assert.match(legacy, /const measurerView = h\.match\(\/\^#\\\/\(payroll\|tasks\|measurements\)\\\/\?\$\/\);/);
   assert.match(legacy, /#\\\/analytics\\\/\?\$\/\.test\(h\) && \['installer', 'measurer'\]/);
+  // A lead consultation opens in the field screens, never on the office-only leads page.
+  assert.match(legacy, /const consultationHash = h\.match\(/);
+  assert.match(legacy, /function openPendingConsultationCard\(\)/);
+  const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
+  assert.match(page, /if \(field\) return event\.consultationId \? `\/legacy-crm#\/consultation\//);
+  assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /consultationId: o\._canonicalConsultationId \|\| ''/);
 });
 
 test("the shared calendar has no colours of its own for field roles; the measurer has his dock", () => {

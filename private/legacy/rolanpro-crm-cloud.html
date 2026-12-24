@@ -9493,6 +9493,14 @@ let cloudServerEditRequests = null;
 let cloudAllowedLegacyIds = [];
 let cloudCurrentUser = null;
 let canonicalConsultations = [];
+/** A consultation card asked for by the address before the consultations arrived. */
+let pendingConsultationCard = '';
+function openPendingConsultationCard() {
+  if (!pendingConsultationCard || !canonicalConsultations.some(row => row.consultation_id === pendingConsultationCard)) return;
+  const id = pendingConsultationCard;
+  pendingConsultationCard = '';
+  setTimeout(() => openCanonicalConsultationCard(id), 0);
+}
 let canonicalLeads = [];
 let canonicalLeadStages = [];
 let canonicalMetaCapiStatus = null;
@@ -22097,6 +22105,9 @@ function parseHash() {
   // The measurer's dock on the shared calendar (/crm/calendar) comes back to his own sections by these addresses.
   const measurerView = h.match(/^#\/(payroll|tasks|measurements)\/?$/);
   if (measurerView && currentUser()?.role === 'measurer') { state.view = measurerView[1]; state.openOrderId = null; }
+  // A consultation booked from a lead, tapped on the shared calendar: the field screens open its card.
+  const consultationHash = h.match(/^#\/consultation\/([^/?#]+)\/?$/);
+  if (consultationHash) { state.view = 'dashboard'; state.openOrderId = null; pendingConsultationCard = decodeURIComponent(consultationHash[1]); openPendingConsultationCard(); }
   if (/^#\/menu\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'dashboard'; state.openOrderId = null; state.mobileSidebarOpen = true; }
   if (/^#\/dashboard\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   // The new interface (/crm) has one menu for every section; a section it has
@@ -51799,6 +51810,7 @@ async function cloudBoot() {
       canonicalConsultations = Array.isArray(consultationsResult?.data?.items)
         ? consultationsResult.data.items
         : [];
+      if (typeof openPendingConsultationCard === 'function') openPendingConsultationCard();
     } else {
       canonicalConsultations = [];
     }

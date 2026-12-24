@@ -548,6 +548,7 @@ function crmShellCalendar(user, from, to) {
       // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
       projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
       leadId: o._canonicalLeadId || '',
+      consultationId: o._canonicalConsultationId || '',
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
       mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };

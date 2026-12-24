@@ -197,6 +197,8 @@ export type CrmCalendarEvent = {
   projectId: string;
   /** Set when the event is a lead consultation that is not a project yet. */
   leadId?: string;
+  /** The booked consultation behind a lead event, so a measurer can open it in his own screens. */
+  consultationId?: string;
   lead?: boolean;
   /** False when an installer is looking at a teammate's install. */
   mine?: boolean;
