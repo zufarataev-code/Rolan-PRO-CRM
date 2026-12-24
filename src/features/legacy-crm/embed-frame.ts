@@ -138,8 +138,25 @@ html[data-rp-embed="1"] .app-main {
 html[data-rp-embed="1"] .order-clean-topbar .order-clean-heading,
 html[data-rp-embed="1"] .order-clean-heading[data-rp-contrast],
 html[data-rp-embed="1"] .project-command-hero .project-command-title,
-html[data-rp-embed="1"] .project-command-hero .project-command-client,
 html[data-rp-embed="1"] .hist-hero .project-command-title {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-hero .project-command-client {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .project-command-hero .project-command-client {
+  color: #10312b !important;
+  -webkit-text-fill-color: #10312b !important;
+}
+html[data-rp-embed="1"] .claim-card,
+html[data-rp-embed="1"] .claim-dialog {
+  background: #0f3d30 !important;
+  background-color: #0f3d30 !important;
+  color: #f7fffb !important;
+}
+html[data-rp-embed="1"] .claim-card :is(b, label, p, .claim-muted, .claim-check) {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
