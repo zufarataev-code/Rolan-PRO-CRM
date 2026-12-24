@@ -92,6 +92,8 @@ export type LeadRow = {
   stageClosed: boolean;
   /** A stage set by a recorded outcome cannot be changed by hand. */
   stageLocked: boolean;
+  /** Canonical outcome from non-retracted conversion evidence, not the operational project stage. */
+  outcomeStage?: string | null;
   /** Someone is creating a project from this lead right now. */
   beingConverted: boolean;
   delivery: ApiLead["delivery"];
@@ -157,6 +159,7 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
         stageName: stageName(stageCode) || status.name_ru || stageCode,
         stageClosed: Boolean(lead.outcome_stage || status.is_closed),
         stageLocked: Boolean(lead.outcome_stage),
+        outcomeStage: lead.outcome_stage ?? null,
         beingConverted: Number.isFinite(claimedAt) && now - claimedAt < CLAIM_SHOWN_MS,
         delivery: lead.delivery,
         reconciliation: lead.historical_reconciliation ?? null,

@@ -8,6 +8,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — Installer crew pay is equal unless the owner turns the senior percent on (Owner)
+
+- Owner, 2026-12-23. A service is split equally among the staff on it. The old senior percent stays in settings and stays off until the owner turns it on. The owner can add a named extra payment on the project card; cash already handed over is marked paid so the weekly payroll does not pay it again.
+
 ## 2026-12-23 — A calendar visit is a large card; only services of one project share a compact card
 
 - Owner, 2026-12-23. In the day, the week and the list under the month a visit is a large card: time, type, the whole client name, the people and the address. When one project has several services on the same day, they stand together in one frame with the project, a compact row for each. Different projects of the day are never joined. A month cell keeps its short lines. This replaces «The calendar week shows each event as one dense row» (2026-12-22).
