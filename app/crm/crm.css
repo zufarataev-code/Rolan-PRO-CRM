@@ -1549,4 +1549,22 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
   color: #0c2e28 !important;
   -webkit-text-fill-color: #0c2e28 !important;
 }
+/* The light-letter rule above lives in @layer utilities, so an unlayered dark rule loses. These stay in that layer and are more specific. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"]),
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"]) :is(span, b, i, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count, .tabular-nums) {
+    color: #0c362f !important;
+    -webkit-text-fill-color: #0c362f !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"]) {
+    background-color: #8fd0b4 !important;
+    background-image: none !important;
+  }
+  html .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution,
+  html .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
+    color: #0c2e28 !important;
+    -webkit-text-fill-color: #0c2e28 !important;
+    background: #f4fbf7 !important;
+  }
+}
 }
