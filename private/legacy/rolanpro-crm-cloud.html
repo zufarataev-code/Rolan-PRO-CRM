@@ -8288,6 +8288,8 @@
   .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: #0E6B3E; }
   .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
   @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
+  /* The one search shows where a row comes from on the phone too: «в CRM», «TintWiz», «уже в CRM». */
+  @media (max-width: 720px) { .hist-search .hist-list-row .hist-list-tag { display: inline-block; grid-column: 1 / -1; justify-self: start; } }
   .hist-card { display: grid; gap: 12px; }
   .hist-hero { display: grid; gap: .2rem; }
   .hist-hero .project-command-title { overflow-wrap: anywhere; }

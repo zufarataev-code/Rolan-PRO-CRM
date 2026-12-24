@@ -7912,7 +7912,8 @@ function historySearchResultsHtml() {
   if (q.length < 2) return '<div class="qe-muted" style="padding:8px 4px">Начните вводить — поиск идёт по клиентам CRM и по архиву TintWiz сразу.</div>';
   const crm = historySearchCrm(q);
   const archive = st.archive && st.archive.q === q ? st.archive : null;
-  const day = value => /^\d{4}-\d{2}-\d{2}/.test(String(value || '')) ? fmtDate(String(value).slice(0, 10)) : '';
+  // A bare day read as UTC midnight shows the day before in Los Angeles: read it at local noon.
+  const day = value => /^\d{4}-\d{2}-\d{2}/.test(String(value || '')) ? fmtDate(`${String(value).slice(0, 10)}T12:00:00`) : '';
   const rows = [];
   crm.orders.forEach(o => {
     const c = getClient(o.clientId);
@@ -7951,7 +7952,7 @@ function historySearchPanelHtml() {
     <div class="addr-autocomplete-row">
       <input id="hist-search-q" class="addr-search-input" autocomplete="off" placeholder="Имя, телефон или адрес" value="${academyEsc(st.q)}"
         oninput="historySearchInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();historySearchNow(this.value)}">
-      <button type="button" class="addr-search-button" onclick="historySearchNow(document.getElementById('hist-search-q').value)">Найти</button>
+      <button type="button" class="btn-primary" style="white-space:nowrap" onclick="historySearchNow(document.getElementById('hist-search-q').value)">Найти</button>
     </div>
     <div id="hist-search-results">${historySearchResultsHtml()}</div>
   </section>`;

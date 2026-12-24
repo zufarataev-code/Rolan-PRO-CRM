@@ -704,4 +704,11 @@ test("one search: CRM projects open, CRM clients start a project, archive rows l
   st.archive = { q: "jam", total: 0, size: 0, entries: [] };
   assert.match(ctx.historySearchResultsHtml(), /Архив TintWiz пуст/);
   assert.match(ctx.historySearchPanelHtml(), /placeholder="Имя, телефон или адрес"/);
+  assert.match(ctx.historySearchPanelHtml(), /class="btn-primary"[^>]*>Найти</, "«Найти» in the CRM's green button, not the blue address one");
+  const seenDays: string[] = [];
+  ctx.fmtDate = (v: string) => { seenDays.push(v); return v; };
+  st.archive = { q: "jam", total: 1, size: 900, entries: [{ shareCode: "ZZ9", name: "Jamal Brown", sourceInstallAt: "2026-10-05" }] };
+  ctx.historySearchResultsHtml();
+  assert.ok(seenDays.includes("2026-10-05T12:00:00"), "a bare day is read at local noon, so Los Angeles does not show the day before");
+  assert.match(readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8"), /\.hist-search \.hist-list-row \.hist-list-tag \{ display: inline-block/, "the search keeps its source tag on the phone");
 });
