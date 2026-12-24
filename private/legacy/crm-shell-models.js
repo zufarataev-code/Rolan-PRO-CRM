@@ -547,6 +547,18 @@ function crmShellCalendar(user, from, to) {
       number: o.number || '',
       // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
       projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
+      // Shared projects filter: a consultation linked to a project uses that project's stage, tags and «без замера».
+      ...(() => {
+        const linkedId = o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : '';
+        const source = (linkedId && typeof getOrder === 'function' ? getOrder(linkedId) : null) || o;
+        let stage = '';
+        try { stage = (ORDER_KANBAN_FUNNEL.find(column => column.statuses.includes(source.status)) || {}).id || ''; } catch (error) { stage = ''; }
+        return {
+          stage,
+          tagIds: (Array.isArray(source.statusTags) ? source.statusTags : []).map(String),
+          withoutMeasure: crmShellWithoutMeasure(source),
+        };
+      })(),
       leadId: o._canonicalLeadId || '',
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
       mine: user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),

@@ -42,3 +42,27 @@ test("calendar times stay on the Los Angeles clock even when the viewer asks in 
   assert.equal(event?.time, "11:00");
   assert.equal(event?.day, "2026-12-21");
 });
+
+test("a consultation linked to a project keeps that project's stage and tags on the calendar", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[] };
+  const order = changed.orders[0];
+  order.status = "proposal_sent";
+  order.statusTags = ["hot"];
+  const consultation = {
+    consultation_id: "c-linked",
+    status: "scheduled",
+    scheduled_start_at: "2026-12-21T19:00:00.000Z",
+    scheduled_end_at: "2026-12-21T20:00:00.000Z",
+    location_address: "Los Angeles, CA, 633 W 5th St",
+    project_id: String(order.id),
+    lead: { lead_id: "l-linked", name: "Acme Business Tower", lead_code: "L-LINK" },
+    client: { name: "Acme Business Tower" },
+    assigned_manager: null,
+    assigned_consultant: null,
+    manager_notes: "",
+  };
+  const calendar = runCrmEngine<CrmCalendar>(changed, owner, { model: "calendar", from: "2026-12-21", to: "2026-12-21" }, script, { consultations: [consultation] });
+  const event = calendar.events.find((item) => item.kind === "consultation" && item.projectId === String(order.id));
+  assert.equal(event?.stage, "proposal");
+  assert.deepEqual(event?.tagIds, ["hot"]);
+});
