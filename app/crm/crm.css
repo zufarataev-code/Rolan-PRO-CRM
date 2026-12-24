@@ -1450,4 +1450,15 @@ html:has(.rp-crm-working-section.is-shown) body {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
+/* Refresh stays in the menu below the desktop bar. On a phone the menu button stays in the bottom dock. These hides sit in the utilities layer so they stay above Tailwind's important inline-flex. */
+@media (max-width: 1023px) {
+  .rp-crm:has(.crm-projects-skin) header.rp-crm-topbar .rp-reload-desk {
+    display: none !important;
+  }
+}
+@media (max-width: 767px) {
+  .rp-crm:has(.crm-projects-skin) header.rp-crm-topbar .rp-menu-btn {
+    display: none !important;
+  }
+}
 }
