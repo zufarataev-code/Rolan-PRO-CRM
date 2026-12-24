@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+import { ROLE_CODES } from "@/lib/auth/constants";
+import { getRolesForPath } from "@/lib/auth/rbac";
+
+import { composeEngineSource, runCrmEngine } from "./engine";
+import { crmNavFor, crmSectionSrc } from "./nav";
+import { CRM_CALENDAR_ROLES, crmViewerRole } from "./server";
+import type { CrmCalendar } from "./types";
+
+// Owner, 2026-12-24: «Я просил сделать календарь у всех единый, но у замерщика и монтажников календарь как на
+// скрине». The measurer still opened the old calendar of the working CRM; the installer had the shared one in
+// colours of its own. Every role now opens /crm/calendar, the same screen; only the events differ.
+
+const source = composeEngineSource();
+const script = new vm.Script(source);
+type Order = Record<string, unknown> & { id: string };
+const payload = runCrmEngine<{ orders: Order[] }>(null, { legacyUserIds: [], role: "owner" }, { model: "overview" },
+  new vm.Script(`${source}\ncrmShellRun = function () { seedDemo(); migrateSchema(); return JSON.stringify(db); };`));
+
+/** Two projects in the same week: one measured by u_z1, the other by u_z2. */
+function week() {
+  const data = JSON.parse(JSON.stringify(payload)) as { orders: Order[] };
+  const [mine, other] = data.orders;
+  Object.assign(mine, { status: "measurement_scheduled", measurerId: "u_z1", consultationAt: "2026-12-21T18:00:00.000Z", measurementAt: "2026-12-22T19:00:00.000Z" });
+  Object.assign(other, { status: "measurement_scheduled", measurerId: "u_z2", consultationAt: "2026-12-21T20:00:00.000Z", measurementAt: "2026-12-23T19:00:00.000Z" });
+  return { data, mine, other };
+}
+
+test("installers and measurers may open the calendar and nothing else of /crm", () => {
+  for (const path of ["/crm/calendar", "/api/v1/crm-ui/calendar"]) {
+    const roles = getRolesForPath(path) ?? [];
+    for (const role of [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT]) {
+      assert.ok(roles.includes(role), `${role} opens ${path}`);
+    }
+  }
+  for (const path of ["/crm", "/crm/projects", "/api/v1/crm-ui/projects"]) {
+    const roles = getRolesForPath(path) ?? [];
+    assert.ok(!roles.includes(ROLE_CODES.CONSULTANT), `the measurer does not open ${path}`);
+    assert.ok(!roles.includes(ROLE_CODES.INSTALLER), `the installer does not open ${path}`);
+  }
+  assert.ok((CRM_CALENDAR_ROLES as readonly string[]).includes(ROLE_CODES.CONSULTANT));
+  assert.equal(crmViewerRole([ROLE_CODES.CONSULTANT]), "measurer");
+  assert.equal(crmViewerRole([ROLE_CODES.INSTALLER]), "installer");
+  assert.equal(crmViewerRole([ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT]), "manager");
+  assert.deepEqual(crmNavFor("measurer"), []);
+  assert.equal(crmSectionSrc("orders", "measurer"), null);
+});
+
+test("the measurer sees only his own consultations and measures", () => {
+  const { data, mine, other } = week();
+  const calendar = runCrmEngine<CrmCalendar>(data, { legacyUserIds: ["u_z1"], role: "measurer", timeZone: "UTC" }, { model: "calendar", from: "2026-12-21", to: "2026-12-27" }, script);
+  assert.equal(calendar.user.role, "measurer");
+  assert.equal(calendar.user.roleLabel, "Замерщик");
+  const kinds = calendar.events.filter((event) => event.projectId === mine.id).map((event) => event.kind).sort();
+  assert.deepEqual(kinds, ["consultation", "measure"]);
+  assert.ok(!calendar.events.some((event) => event.projectId === other.id), "another measurer's visits stay out");
+  assert.ok(calendar.events.every((event) => event.kind === "consultation" || event.kind === "measure"));
+  assert.ok(calendar.events.every((event) => event.mine !== false));
+});
+
+test("the office sees both measurers on the same calendar", () => {
+  const { data, mine, other } = week();
+  const calendar = runCrmEngine<CrmCalendar>(data, { legacyUserIds: ["u_o1"], role: "owner", timeZone: "UTC" }, { model: "calendar", from: "2026-12-21", to: "2026-12-27" }, script);
+  assert.ok(calendar.events.some((event) => event.projectId === mine.id && event.kind === "measure"));
+  assert.ok(calendar.events.some((event) => event.projectId === other.id && event.kind === "measure"));
+});
+
+test("field roles read service names without prices", () => {
+  const models = readFileSync("private/legacy/crm-shell-models.js", "utf8");
+  const body = models.slice(models.indexOf("function crmShellNoPrice("), models.indexOf("\n}", models.indexOf("function crmShellNoPrice(")) + 2);
+  const ctx: Record<string, unknown> = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${body}; this.noPrice = crmShellNoPrice;`, ctx);
+  const noPrice = ctx.noPrice as (value: string) => string;
+  assert.equal(noPrice("Смарт-плёнка · $5/кв. фут"), "Смарт-плёнка");
+  assert.equal(noPrice("Монтаж блока $200"), "Монтаж блока");
+  assert.equal(noPrice("Solar ($4.50 per sq ft) монтаж"), "Solar монтаж");
+  assert.equal(noPrice("Zone $25 · день 1 из 2"), "Zone · день 1 из 2");
+  assert.equal(noPrice("Электромонтаж · день 2 из 3"), "Электромонтаж · день 2 из 3");
+  assert.match(models, /service: field \? crmShellNoPrice\(/);
+});
+
+test("the working CRM sends field roles to the shared calendar and never draws its old one for them", () => {
+  const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(legacy, /key === 'calendar' && \(user\?\.role === 'installer' \|\| user\?\.role === 'measurer'\)\) \{ openFieldCalendar\(\)/);
+  const measurer = legacy.slice(legacy.indexOf("} else if (u.role === 'measurer') {"), legacy.indexOf("} else if (u.role === 'installer') {"));
+  assert.match(measurer, /case 'calendar': return openFieldCalendar\(\);/);
+  assert.doesNotMatch(measurer, /renderCalendar\(\)/);
+  const installer = legacy.slice(legacy.indexOf("} else if (u.role === 'installer') {"), legacy.indexOf("} else if (u.role === 'installer') {") + 900);
+  assert.match(installer, /case 'calendar': return openFieldCalendar\(\);/);
+  // Coming back from the calendar, the dock opens the measurer's own sections.
+  assert.match(legacy, /const measurerView = h\.match\(\/\^#\\\/\(payroll\|tasks\|measurements\)\\\/\?\$\/\);/);
+  assert.match(legacy, /#\\\/analytics\\\/\?\$\/\.test\(h\) && \['installer', 'measurer'\]/);
+});
+
+test("the shared calendar has no colours of its own for field roles; the measurer has his dock", () => {
+  const css = readFileSync("app/crm/crm.css", "utf8");
+  assert.doesNotMatch(css, /data-rp-crm-role="installer"\] \.crm-cal-event/);
+  assert.doesNotMatch(css, /data-rp-crm-role="installer"\] \.bg-card/);
+  // «Месяц» stays visible on a phone: the reload button no longer falls onto the period switch.
+  assert.match(css, /@media \(max-width: 1023px\) \{\n\s*\.rp-crm header\.rp-crm-topbar \.rp-reload-desk \{\n\s*display: none !important;/);
+  assert.match(css, /@media \(max-width: 767px\) \{\n\s*\.rp-crm header\.rp-crm-topbar \.rp-menu-btn \{\n\s*display: none !important;/);
+  // The installer's «Мои монтажи» switch sits on light cards like the period switch, never dark text on dark.
+  const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
+  assert.match(page, /aria-label="Чьи монтажи"/);
+  assert.doesNotMatch(page, /border-primary bg-primary\/15/);
+  assert.match(page, /<h2 className="bg-card mb-2 inline-flex/);
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  assert.match(shell, /whitespace-nowrap", role === "measurer" \? "text-\[10px\]"/);
+  assert.match(shell, /role === "measurer" \? \[/);
+  assert.match(shell, /\(role === "installer" \|\| role === "measurer"\) && !pathname\.startsWith\("\/crm\/calendar"\)/);
+  const layout = readFileSync("app/crm/layout.tsx", "utf8");
+  assert.match(layout, /ROLE_CODES\.CONSULTANT/);
+  assert.match(layout, /installer \? "installer" : "measurer"/);
+});
+
+test("a quiet background save does not leave «Объединяем изменения…» on the screen", () => {
+  const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(legacy, /if \(announceSave\) cloudStatus\('Объединяем изменения…'\);/);
+  assert.match(legacy, /if \(announceSave\) cloudStatus\('Сохранено', 'green'\);\n\s*else cloudStatusClear\(\);/);
+  assert.match(legacy, /function cloudStatusClear\(\)/);
+});

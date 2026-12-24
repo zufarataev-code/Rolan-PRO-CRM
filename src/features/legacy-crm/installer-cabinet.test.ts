@@ -16,7 +16,7 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.match(INSTALLER_CABINET_HTML, /\/crm\/calendar/);
   assert.match(INSTALLER_CABINET_HTML, /2600/);
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /key === 'calendar' && user\?\.role === 'installer'/);
+  assert.match(html, /key === 'calendar' && \(user\?\.role === 'installer' \|\| user\?\.role === 'measurer'\)/);
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /'installer'/);
   assert.match(readFileSync("app/crm/calendar/page.tsx", "utf8"), /Мои монтажи/);
   assert.match(readFileSync("app/crm/calendar/page.tsx", "utf8"), /event\.mine === false/);

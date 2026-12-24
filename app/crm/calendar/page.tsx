@@ -23,8 +23,9 @@ const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.sp
 /** Where a tap leads. A consultation booked from a lead opens that lead; the kanban shows projects only. */
 function eventHref(event: CrmCalendarEvent) {
   if (!event.projectId) return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";
-  const installer = typeof document !== "undefined" && document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") === "installer";
-  return installer ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
+  // Installers and measurers work in their own project screens; the office opens the project in /crm.
+  const role = typeof document !== "undefined" ? document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") : "";
+  return role === "installer" || role === "measurer" ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
 }
 
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
@@ -257,10 +258,11 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       </div>
 
       {role === "installer" ? (
-        <div className="mb-2 flex flex-wrap gap-2">
-          <button type="button" aria-pressed={mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(true)}>Мои монтажи</button>
+        // Same switch as «День · Неделя · Месяц», so the text always sits on a light card (Owner: no dark on dark).
+        <div className="bg-muted mb-2 inline-flex rounded-lg p-0.5 sm:p-1" role="group" aria-label="Чьи монтажи">
+          <button type="button" aria-pressed={mineOnly} className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mineOnly ? "bg-card shadow-xs" : "text-muted-foreground")} onClick={() => setMineOnly(true)}>Мои монтажи</button>
           {(data?.events ?? []).some((event) => event.mine === false) ? (
-            <button type="button" aria-pressed={!mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", !mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
+            <button type="button" aria-pressed={!mineOnly} className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", !mineOnly ? "bg-card shadow-xs" : "text-muted-foreground")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
           ) : null}
         </div>
       ) : null}
@@ -378,14 +380,15 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
           {mode !== "week" ? (
             <section>
-              <h2 className="mb-2 text-sm font-bold first-letter:uppercase">
+              {/* A light card under the day name: on the dark ocean background plain text was dark on dark. */}
+              <h2 className="bg-card mb-2 inline-flex items-baseline rounded-md px-2 py-1 text-sm font-bold first-letter:uppercase">
                 {dayParts(selectedDay).long}
                 <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
               </h2>
               {dayEvents.length ? (
                 <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} />
               ) : (
-                <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">На этот день ничего не назначено.</p>
+                <p className="bg-card text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">На этот день ничего не назначено.</p>
               )}
             </section>
           ) : null}

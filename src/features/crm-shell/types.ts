@@ -1,6 +1,6 @@
 /** Read models of the new interface. They are produced by the CRM's own code (private/legacy/crm-shell-models.js). */
 
-export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer"; roleLabel: string };
+export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer" | "measurer"; roleLabel: string };
 
 export type CrmProjectCard = {
   id: string;

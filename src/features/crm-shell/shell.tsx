@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { CalendarDaysIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
+import { BarChart3Icon, CalendarDaysIcon, CircleCheckBigIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon, WalletIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -20,7 +20,10 @@ import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
-type Role = "owner" | "manager" | "installer";
+type Role = "owner" | "manager" | "installer" | "measurer";
+
+/** The label of a role, the same in the menu and the user chip. */
+const roleTitle = (role: Role) => (role === "owner" ? "Владелец" : role === "installer" ? "Специалист по установке" : role === "measurer" ? "Замерщик" : "Менеджер");
 
 const RoleContext = createContext<Role>("manager");
 /** The signed-in office role, for screens that differ between the owner and a manager. */
@@ -199,7 +202,7 @@ function UserChip({ name, role }: { name: string; role: Role }) {
   const [soundOn, setSoundOn] = useState(true);
   const [lang, setLang] = useState("ru");
   const holidayOn = useHolidayLogoEnabled();
-  const roleLabel = role === "owner" ? "Владелец" : role === "installer" ? "Специалист по установке" : "Менеджер";
+  const roleLabel = roleTitle(role);
   useEffect(() => {
     const read = () => {
       const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean; lang: string } | null>((win) => {
@@ -357,7 +360,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   }, [pathname]);
 
   useEffect(() => {
-    if (role === "installer" && !pathname.startsWith("/crm/calendar")) window.location.replace("/legacy-crm");
+    if ((role === "installer" || role === "measurer") && !pathname.startsWith("/crm/calendar")) window.location.replace("/legacy-crm");
   }, [role, pathname]);
 
   // Owner, 2026-12-18: no light text on a light field anywhere in the CRM, frames included.
@@ -398,6 +401,13 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
     { title: "Неделя", href: "/legacy-crm#/analytics", icon: InboxIcon },
     { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+  ] : role === "measurer" ? [
+    // The measurer's own dock, the same as in his working screens: only the calendar lives here.
+    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
+    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+    { title: "Статистика", href: "/legacy-crm#/analytics", icon: BarChart3Icon },
+    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: WalletIcon },
+    { title: "Мои задачи", label: "Задачи", href: "/legacy-crm#/tasks", icon: CircleCheckBigIcon },
   ] : [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
     { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
@@ -453,7 +463,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <SheetTitle>
               <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
             </SheetTitle>
-            <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : role === "installer" ? "Специалист по установке" : "Менеджер"}</SheetDescription>
+            <SheetDescription>{userName ? `${userName} · ` : ""}{roleTitle(role)}</SheetDescription>
           </SheetHeader>
           <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
             <NavGroups role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
@@ -499,7 +509,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       </div>
 
       <nav
-        className="rp-crm-dock fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className={cn("rp-crm-dock fixed inset-x-0 bottom-0 z-20 grid border-t pb-[env(safe-area-inset-bottom)] lg:hidden", role === "measurer" ? "grid-cols-6" : "grid-cols-5")}
         aria-label="Быстрый переход"
       >
         {dock.map((item) => {
@@ -511,16 +521,16 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               href={item.href}
               aria-current={active ? "page" : undefined}
               aria-label={item.title}
-              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] font-medium leading-tight", active ? "text-primary" : "text-muted-foreground")}
+              className={cn("flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-center font-medium leading-tight whitespace-nowrap", role === "measurer" ? "text-[10px]" : "text-[11px]", active ? "text-primary" : "text-muted-foreground")}
             >
               <NavIcon item={item} Icon={Icon} size={26} />
               {"label" in item ? item.label : item.title}
             </Link>
           );
         })}
-        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : setMenuOpen(true)}>
+        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : role === "measurer" ? window.location.assign("/legacy-crm#/menu") : setMenuOpen(true)}>
           <MenuIcon className="size-5" />
-          {role === "installer" ? "Ещё" : "Меню"}
+          {role === "installer" || role === "measurer" ? "Ещё" : "Меню"}
         </button>
       </nav>
     </div>

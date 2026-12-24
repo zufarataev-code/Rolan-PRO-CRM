@@ -146,15 +146,15 @@ export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section),
   .map((item) => ({ key: item.section ?? "", ownerOnly: Boolean(item.ownerOnly) }));
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
-export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer") {
-  if (role === "installer") return null;
+export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer" | "measurer") {
+  if (role === "installer" || role === "measurer") return null;
   const item = KEPT[key] ? { title: KEPT[key], ownerOnly: false } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
   return { title: item.title, src: `/legacy-crm${OWN_ADDRESS[key] ?? `#/section/${key}`}` };
 }
 
-export function crmNavFor(role: "owner" | "manager" | "installer" | undefined): CrmNavGroup[] {
-  if (role === "installer") return [];
+export function crmNavFor(role: "owner" | "manager" | "installer" | "measurer" | undefined): CrmNavGroup[] {
+  if (role === "installer" || role === "measurer") return [];
   return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => !item.ownerOnly || role === "owner") })).filter(
     (group) => group.items.length,
   );
@@ -211,7 +211,7 @@ export function crmAgentFrame(pathname: string) {
 }
 
 /** «Штатные» on /crm/team is the working CRM team section, shown in the one frame of the visit. */
-export function crmTeamFrame(pathname: string, role: "owner" | "manager" | "installer", offstaff: boolean) {
+export function crmTeamFrame(pathname: string, role: "owner" | "manager" | "installer" | "measurer", offstaff: boolean) {
   if (role !== "owner" || offstaff) return null;
   if (!/^\/crm\/team\/?$/.test(pathname)) return null;
   return { title: "Команда", src: "/legacy-crm#/section/team" };
