@@ -42,7 +42,7 @@ const FILM = 'contrast-film-prime95';
 
 const ROUTES = [
   '/crm', '/crm/leads', '/crm/projects', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
-  '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks',
+  '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks', '/crm/section/claims',
   '/crm/section/installerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
   '/crm/section/ratesCosts', '/crm/section/paymentsdue', '/crm/section/accounting', '/crm/bank',
   '/crm/section/payroll', '/crm/section/reports', '/crm/team', '/crm/section/academy', '/crm/section/referrals',
@@ -84,6 +84,7 @@ const WINDOWS: Array<[string, string]> = [
   ['cold company', 'openColdProspectModal()'],
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
+  ['new claim', `claimOpenCreate('${HISTORY}')`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};

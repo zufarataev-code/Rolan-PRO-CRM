@@ -56,6 +56,7 @@ const ALWAYS_DARK = [
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
   // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
   ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
+  ".claim-card", ".claim-dialog",
 ];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
