@@ -42,6 +42,8 @@ export type SolarStoryProps = {
   onPick: (id: string) => void;
   /** Форма согласования (имя, подпись, согласие) — та же, что у остальных КП. */
   approval: ReactNode;
+  /** Owner, 2026-12-24: the options side by side, the promo with its end, what is included, the video. */
+  offer?: ReactNode;
   /** Чертежи окон по замеру для строки КП (id строки → чертежи). */
   drawings?: Record<string, ReactNode>;
   /** Тексты и фото направления; по умолчанию — солнцезащитная плёнка. */
@@ -467,7 +469,7 @@ function SolarTechSheet({ open, onClose, lines, language, story }: { open: boole
   );
 }
 
-function SolarClose({ language, total, locked, approval, onPrint, code, story, signatureRequired = false }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; story: FilmStory; signatureRequired?: boolean }) {
+function SolarClose({ language, total, locked, approval, offer = null, onPrint, code, story, signatureRequired = false }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; offer?: ReactNode; onPrint: () => void; code: string; story: FilmStory; signatureRequired?: boolean }) {
   const steps = visibleCloseSteps(story.closeText.steps, signatureRequired);
   const t = (text: Text) => storyText(text, language);
   const [showApproval, setShowApproval] = useState(false);
@@ -482,6 +484,7 @@ function SolarClose({ language, total, locked, approval, onPrint, code, story, s
           <div className="sps-total-num">{total}</div>
           <p>{t(story.closeText.note)}</p>
         </div>
+        {offer}
         <div className="sps-steps">
           {steps.map((step, index) => (
             <div key={step.title.en} className={(locked ? index === steps.length - 1 : index === 0) ? "is-current" : undefined}>
@@ -566,7 +569,7 @@ export function SolarProposalStory(props: SolarStoryProps) {
       <SolarPain language={language} story={story} />
       <SolarBenefits language={language} story={story} />
       <SolarServices {...props} story={story} onOpenTech={() => setTechOpen(true)} />
-      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} story={story} signatureRequired={props.signatureRequired} />
+      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} offer={props.offer} onPrint={() => window.print()} code={props.code} story={story} signatureRequired={props.signatureRequired} />
       <TotalBar language={language} total={props.total} />
       <SolarTechSheet open={techOpen} onClose={() => setTechOpen(false)} lines={props.lines} language={language} story={story} />
     </div>

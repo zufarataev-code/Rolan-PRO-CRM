@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
+import { ProposalOfferBlock } from "./proposal-offer-block";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
@@ -580,6 +581,12 @@ export function ClientProposalView({
     (sum: number, item: any) => sum + (item.client_selected ? item.line_price : 0),
     0,
   );
+  // Owner, 2026-12-24: the lines keep the regular price; while the promo runs the total drops by its discount.
+  const clientOffer = (proposal.offer ?? null) as ComponentProps<typeof ProposalOfferBlock>["offer"];
+  const clientOptions = (Array.isArray(proposal.options) ? proposal.options : []) as ComponentProps<typeof ProposalOfferBlock>["options"];
+  const promoDiscount = clientOffer?.active ? Math.min(localSelectedTotal, Math.max(0, clientOffer.discount)) : 0;
+  const effectiveTotal = Math.round((localSelectedTotal - promoDiscount) * 100) / 100;
+  const offerBlock = <ProposalOfferBlock offer={clientOffer} options={clientOptions} />;
   const printableItems = proposal.items.filter((item: any) => item.client_selected);
   const selectedCount = printableItems.length;
   const projectSummary = getProjectSummary(proposal.items);
@@ -730,7 +737,8 @@ export function ClientProposalView({
     <section className="surface proposal-agreement-panel" id="proposal-approve">
       <div className="proposal-side-total">
         <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
-        <strong>{formatCurrency(localSelectedTotal)}</strong>
+        {promoDiscount > 0 ? <s className="proposal-side-total-was">{formatCurrency(localSelectedTotal)}</s> : null}
+        <strong>{formatCurrency(effectiveTotal)}</strong>
         <small>{ru ? `Включено ${selectedCount} из ${proposal.items.length} позиций` : `${selectedCount} of ${proposal.items.length} service lines included`}</small>
       </div>
       {variantSwitcher}
@@ -878,7 +886,7 @@ export function ClientProposalView({
       preparedOn: formatDate(proposal.created_at, language),
       validThrough: formatDate(proposal.expires_at, language),
       facts: storyFacts,
-      total: formatCurrency(localSelectedTotal),
+      total: formatCurrency(effectiveTotal),
       filmColor: smartPassportLinks(proposal.items).color,
       overview: isSmartStory ? proposal.smart_overview ?? null : null,
       signatureRequired,
@@ -911,6 +919,7 @@ export function ClientProposalView({
             saving={saving}
             onToggle={toggleItem}
             onPick={pickChoice}
+            offer={offerBlock}
             approval={
               <>
                 {approvalPanel}
@@ -931,6 +940,7 @@ export function ClientProposalView({
           saving={saving}
           onToggle={toggleItem}
           onPick={pickChoice}
+          offer={offerBlock}
           approval={
             <>
               {approvalPanel}
@@ -979,7 +989,7 @@ export function ClientProposalView({
           <div><span>{ru ? "Помещения / зоны" : "Project areas"}</span><strong>{projectSummary.rooms || "—"}</strong></div>
           <div><span>{ru ? "Стеклянные элементы" : "Glass sections"}</span><strong>{projectSummary.windows || "—"}</strong></div>
           <div><span>{ru ? "Измеренная площадь" : "Measured area"}</span><strong>{projectSummary.area ? `${projectSummary.area.toFixed(1)} sqft` : (ru ? "Объём проекта" : "Project scope")}</strong></div>
-          <div><span>{ru ? "Стоимость выбранных работ" : "Selected investment"}</span><strong>{formatCurrency(localSelectedTotal)}</strong></div>
+          <div><span>{ru ? "Стоимость выбранных работ" : "Selected investment"}</span><strong>{formatCurrency(effectiveTotal)}</strong></div>
         </section>
 
         {serviceIntro ? (
@@ -1053,7 +1063,7 @@ export function ClientProposalView({
           </div>
           <div className="proposal-print-total">
             <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
-            <strong>{formatCurrency(localSelectedTotal)}</strong>
+            <strong>{formatCurrency(effectiveTotal)}</strong>
             <small>{ru ? "Окончательный объём определяется выбранными выше услугами." : "Final scope is based on the selected services above."}</small>
           </div>
         </section>
@@ -1102,7 +1112,7 @@ export function ClientProposalView({
           summary: (
             <>
               <span>{ru ? "Стоимость выбранных работ" : "Your selected investment"}</span>
-              <strong>{formatCurrency(localSelectedTotal)}</strong>
+              <strong>{formatCurrency(effectiveTotal)}</strong>
               <small>{selectedCount} {ru ? "выбранных позиций" : `selected service ${selectedCount === 1 ? "line" : "lines"}`}</small>
             </>
           ),
@@ -1354,6 +1364,7 @@ export function ClientProposalView({
         </div>
 
         <aside className="client-proposal-side">
+          {offerBlock}
           {approvalPanel}
 
         </aside>

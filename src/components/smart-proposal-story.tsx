@@ -88,6 +88,8 @@ export type SmartStoryProps = {
   onPick: (id: string) => void;
   /** Форма согласования (имя, подпись, согласие) — та же, что у остальных КП. */
   approval: ReactNode;
+  /** Owner, 2026-12-24: the options side by side, the promo with its end, what is included, the video. */
+  offer?: ReactNode;
   /** Owner, 2026-12-18: no signature for now — the steps read «Approve → Pay». */
   signatureRequired?: boolean;
   /** Owner, 2026-12-21: a second КП of the project with its own warranty; null keeps the usual 5 years. */
@@ -468,7 +470,7 @@ function SmartTechSheet({ open, onClose, items, language, projectName, preparedO
   );
 }
 
-function SmartClose({ language, total, locked, approval, onPrint, code, signatureRequired = false, warranty = null }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; signatureRequired?: boolean; warranty?: ProposalWarranty | null }) {
+function SmartClose({ language, total, locked, approval, offer = null, onPrint, code, signatureRequired = false, warranty = null }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; offer?: ReactNode; onPrint: () => void; code: string; signatureRequired?: boolean; warranty?: ProposalWarranty | null }) {
   const steps = visibleCloseSteps(SMART_CLOSE_TEXT.steps, signatureRequired);
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const [showApproval, setShowApproval] = useState(false);
@@ -483,6 +485,7 @@ function SmartClose({ language, total, locked, approval, onPrint, code, signatur
           <div className="sps-total-num">{total}</div>
           <p>{t(SMART_CLOSE_TEXT.note)}</p>
         </div>
+        {offer}
         <div className="sps-steps">
           {steps.map((step, index) => (
             <div key={step.title.en} className={(locked ? index === steps.length - 1 : index === 0) ? "is-current" : undefined}>
@@ -566,7 +569,7 @@ export function SmartProposalStory(props: SmartStoryProps) {
       <SmartPain language={language} />
       <SmartBenefits language={language} warranty={props.warranty} />
       <SmartServices {...props} onOpenTech={() => setTechOpen(true)} />
-      <SmartClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} signatureRequired={props.signatureRequired} warranty={props.warranty} />
+      <SmartClose language={language} total={props.total} locked={props.locked} approval={props.approval} offer={props.offer} onPrint={() => window.print()} code={props.code} signatureRequired={props.signatureRequired} warranty={props.warranty} />
       <TotalBar language={language} total={props.total} />
       <SmartTechSheet
         open={techOpen}
