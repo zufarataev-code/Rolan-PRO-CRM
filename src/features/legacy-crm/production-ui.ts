@@ -14,22 +14,35 @@ function functionEnd(source: string, start: number, label: string): number {
   return end + 2;
 }
 
+/**
+ * Every function of the page is found in one pass. Looking for each module function with its own regular
+ * expression over the whole 3.3 MB page took 4-5 seconds of CPU, twice after every release, and during it the
+ * one Node.js process answered nobody. The result is the same text (production-ui.test.ts compares them).
+ */
 export function composeProductionHtml(html: string, module: string): string {
-  const functions = [...module.matchAll(/^(?:async )?function (\w+)\([^\n]*\) \{/gm)];
-  const additions: string[] = [];
-  for (const match of functions) {
-    const start = match.index!;
-    const end = functionEnd(module, start, `production function: ${match[1]}`);
-    const source = module.slice(start, end);
-    const pattern = new RegExp(`^(?:async )?function ${match[1]}\\(`, 'm');
-    const existing = pattern.exec(html);
-    if (!existing) additions.push(source);
-    else {
-      const last = functionEnd(html, existing.index, `legacy function: ${match[1]}`);
-      html = html.slice(0, existing.index) + source + html.slice(last);
-    }
+  const existing = new Map<string, number>();
+  for (const match of html.matchAll(/^(?:async )?function (\w+)\(/gm)) {
+    if (!existing.has(match[1])) existing.set(match[1], match.index!);
   }
+  const additions: string[] = [];
+  const replacements = new Map<number, { end: number; source: string }>();
+  for (const match of module.matchAll(/^(?:async )?function (\w+)\([^\n]*\) \{/gm)) {
+    const source = module.slice(match.index!, functionEnd(module, match.index!, `production function: ${match[1]}`));
+    const start = existing.get(match[1]);
+    if (start === undefined) additions.push(source);
+    // A name written twice in the module: the later one wins.
+    else replacements.set(start, { end: functionEnd(html, start, `legacy function: ${match[1]}`), source });
+  }
+  const parts: string[] = [];
+  let at = 0;
+  for (const [start, { end, source }] of [...replacements].sort((a, b) => a[0] - b[0])) {
+    if (start < at) throw new Error("Legacy functions overlap");
+    parts.push(html.slice(at, start), source);
+    at = end;
+  }
+  parts.push(html.slice(at));
+  const composed = parts.join("");
   const boot = '// ---------- BOOT ----------';
-  if (!html.includes(boot)) throw new Error('Legacy boot anchor missing');
-  return html.replace(boot, () => additions.join('\n\n') + '\n\n' + boot);
+  if (!composed.includes(boot)) throw new Error('Legacy boot anchor missing');
+  return composed.replace(boot, () => additions.join('\n\n') + '\n\n' + boot);
 }

@@ -38,6 +38,7 @@ import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/l
 import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
+import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
 
 import { businessRules, contactFieldRules, requiredFieldRules, rulesAudit } from "@/features/crm-shell/contact-field-rules";
 
@@ -76,9 +77,8 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const workspace = await prisma.legacyWorkspace.findUnique({
-    where: { workspace_id: WORKSPACE_ID },
-  });
+  // Shared between requests and read only (workspace-read.ts): nothing below may change it.
+  const workspace = await readWorkspaceShared();
 
   if (!workspace) {
     return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
