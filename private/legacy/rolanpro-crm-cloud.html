@@ -36018,6 +36018,10 @@ function renderQuickProjectEntry(o) {
 function refreshProjectWorkspaceBody(oid, workspace, renderer, fallback) {
   const o = getOrder(oid);
   const body = document.querySelector(`.order-workspace-modal-body[data-workspace="${workspace}"]`);
+  // 2026-12-24: the open card belongs to one project; a refresh asked for another project never draws that
+  // other project into it (the background distance count showed Zakaz #820 and #564 in R-261223-502's card).
+  const openId = body && typeof body.getAttribute === 'function' ? body.getAttribute('data-oid') : '';
+  if (body && openId && openId !== oid) return;
   if (!o || !body) { fallback(oid); return; }
   const top = body.scrollTop;
   const horizontal = [...body.querySelectorAll('.project-estimate-table-wrap')].map(item => item.scrollLeft);
@@ -36035,6 +36039,7 @@ function refreshQuickProjectEntry(oid) {
 }
 
 function refreshProjectEstimateWorkspace(oid) {
+  if (typeof projectOpenWorkspaceId === 'function' && ![null, '', oid].includes(projectOpenWorkspaceId('project-estimate'))) return;
   projectSyncServicesFromWindows(oid);
   // An edit made on the project card stays on the card.
   if (projectCardEditing) { preservePositionForNextRender(); render(); return; }
@@ -36053,7 +36058,7 @@ function openQuickProjectEntry(oid, legacyForm = false) {
           <div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon">⚡</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)}</div><h3>Выполненный проект</h3></div></div>
           <button type="button" class="order-workspace-close" onclick="closeModal()" aria-label="Закрыть перенос проекта">×</button>
         </header>
-        <div class="order-workspace-modal-body" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>
+        <div class="order-workspace-modal-body" data-workspace="quick-project" data-oid="${academyEsc(o.id)}">${renderQuickProjectEntry(o)}</div>
       </div>
     </div>`;
   render();
@@ -36279,7 +36284,7 @@ function openProjectEstimateWorkspace(oid) {
           <button type="button" class="workspace-back" onclick="closeModal()">← К проекту</button><div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon">🧮</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)}</div><h3>Расчёт проекта перед КП</h3></div></div>
           <button type="button" class="order-workspace-close" onclick="closeModal()" aria-label="Закрыть расчёт проекта">×</button>
         </header>
-        <div class="order-workspace-modal-body" data-workspace="project-estimate">${renderProjectEstimateWorkspace(o)}</div>
+        <div class="order-workspace-modal-body" data-workspace="project-estimate" data-oid="${academyEsc(o.id)}">${renderProjectEstimateWorkspace(o)}</div>
       </div>
     </div>`;
   render();
@@ -36586,7 +36591,7 @@ function renderOrderDetails(id) {
   const plainEditOpen = !!state.plainEditOrderId && state.plainEditOrderId === o.id;
   if (typeof projectIsHistory === 'function' && (projectIsHistory(o) || plainEditOpen) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
     try {
-      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>`;
+      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project" data-oid="${academyEsc(o.id)}">${renderQuickProjectEntry(o)}</div>`;
     } catch (error) {
       console.error('[history card]', error); // the full card still opens
     }
