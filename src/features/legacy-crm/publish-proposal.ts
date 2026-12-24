@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client";
 
 import { calculatePercentDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { depositPercentFromMode } from "@/features/proposals/approval-policy";
+import { normalizePromoOffer, promoActive, promoSelectedTotal, type PromoOffer } from "@/features/proposals/promo-offer";
+import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 import { prisma } from "@/lib/db";
 import { buildClientReuseWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
 import { getEnv } from "@/lib/env";
@@ -60,6 +62,11 @@ export type LegacyProposalSnapshot = {
   /** Owner, 2026-12-21: the option's own warranty — whole years (1–25) and an English note for the client. */
   warranty_years?: number | null;
   warranty_note?: string | null;
+  /**
+   * Owner, 2026-12-24: this КП's own offer — film, base and promo price per sq ft, the dollars off while the
+   * promo runs, its end (days from sending or a date), what is included, a video (proposals/promo-offer.ts).
+   */
+  offer?: unknown;
   title?: string;
   client?: {
     legacy_client_id?: string;
@@ -217,6 +224,7 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     variantLabel,
     warrantyYears,
     warrantyNote,
+    offer: normalizePromoOffer(input.offer),
     items,
   };
 }
@@ -295,7 +303,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
   const snapshot = normalizeSnapshot(input);
   const existing = await prisma.proposal.findUnique({
     where: { access_token: snapshot.token },
-    select: { proposal_id: true, status: true, deal_id: true, client_id: true },
+    select: { proposal_id: true, status: true, deal_id: true, client_id: true, sent_at: true, client_viewed_at: true, promo_accepted_at: true },
   });
   if (existing && ["agreement_signed", "approved", "finalized"].includes(existing.status)) {
     throw new Error("A signed proposal cannot be overwritten. Create a new proposal version.");
@@ -445,7 +453,13 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     const total = snapshot.items
       .filter((item) => !item.isOptional || (choiceGroupOf(item.dynamicFields) && item.clientSelected))
       .reduce((sum, item) => sum + item.linePrice, 0);
-    const selectedTotal = snapshot.items.filter((item) => item.clientSelected).reduce((sum, item) => sum + item.linePrice, 0);
+    // Owner, 2026-12-24: the lines stay at the base price; a running promo comes off what the client pays.
+    const selectedTotal = promoSelectedTotal(
+      snapshot.items.filter((item) => item.clientSelected).reduce((sum, item) => sum + item.linePrice, 0),
+      snapshot.offer,
+      promoActive(snapshot.offer, existing ?? {}),
+    );
+    const promoOffer = snapshot.offer ? (snapshot.offer as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
     const proposal = existing
       ? await tx.proposal.update({
           where: { proposal_id: existing.proposal_id, status: existing.status },
@@ -459,6 +473,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             job_address: snapshot.address || null,
             ...(snapshot.hideSizes === null ? {} : { hide_sizes: snapshot.hideSizes }),
             ...(variantGroup ? { variant_group: variantGroup, variant_label: snapshot.variantLabel, warranty_years: snapshot.warrantyYears, warranty_note: snapshot.warrantyNote } : {}),
+            promo_offer: promoOffer,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -484,6 +499,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             variant_label: variantGroup ? snapshot.variantLabel : null,
             warranty_years: variantGroup ? snapshot.warrantyYears : null,
             warranty_note: variantGroup ? snapshot.warrantyNote : null,
+            promo_offer: promoOffer,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -575,9 +591,20 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
 export async function setLegacyProposalHideSizes(session: SessionLike, input: { token?: unknown; hide?: unknown }) {
   const token = cleanText(input.token, 120);
   if (!/^pp_[a-z0-9]+$/i.test(token) || typeof input.hide !== "boolean") throw new Error("Не указано КП или выбор.");
+  const proposal = await findManagedLegacyProposal(session, token);
+  const updated = await prisma.proposal.update({
+    where: { proposal_id: proposal.proposal_id },
+    data: { hide_sizes: input.hide },
+    select: { hide_sizes: true },
+  });
+  return { hide_sizes: updated.hide_sizes };
+}
+
+/** A published КП of a CRM project that this person may change: the owner, or the project's current manager. */
+async function findManagedLegacyProposal(session: SessionLike, token: string) {
   const proposal = await prisma.proposal.findFirst({
     where: { access_token: token, deal: { legacy_order_id: { not: null } } },
-    select: { proposal_id: true, deal: { select: { legacy_order_id: true, assigned_manager_id: true } } },
+    select: { proposal_id: true, status: true, property_type: true, deal: { select: { legacy_order_id: true, assigned_manager_id: true } } },
   });
   if (!proposal?.deal?.legacy_order_id) throw new Error("КП не найдено. Соберите его заново.");
   const managerId = session.roles ? getRecordManagerScope({ user: session.user, roles: session.roles }) : undefined;
@@ -602,10 +629,30 @@ export async function setLegacyProposalHideSizes(session: SessionLike, input: { 
       if (!responsible || !mine.includes(responsible)) throw new Error("Это КП ведёт другой менеджер.");
     }
   }
-  const updated = await prisma.proposal.update({
-    where: { proposal_id: proposal.proposal_id },
-    data: { hide_sizes: input.hide },
-    select: { hide_sizes: true },
+  return proposal;
+}
+
+/**
+ * Owner, 2026-12-24: «гибкая система» — the manager sets or changes a КП's offer (base and promo price per
+ * sq ft, promo end, what is included, video) from the КП window, also after sending. The lines stay as
+ * they are; the selected total and an unpaid standard deposit follow the promo. An approved or closed КП
+ * keeps what the client approved.
+ */
+export async function setLegacyProposalOffer(session: SessionLike, input: { token?: unknown; offer?: unknown }) {
+  const token = cleanText(input.token, 120);
+  if (!/^pp_[a-z0-9]+$/i.test(token)) throw new Error("Не указано КП.");
+  const proposal = await findManagedLegacyProposal(session, token);
+  if (["agreement_signed", "approved", "finalized", "expired", "superseded"].includes(proposal.status)) {
+    throw new Error("Клиент уже принял решение по этому КП — акцию менять нельзя.");
+  }
+  const offer: PromoOffer | null = normalizePromoOffer(input.offer);
+  return prisma.$transaction(async (tx) => {
+    await tx.proposal.update({
+      where: { proposal_id: proposal.proposal_id },
+      data: { promo_offer: offer ? (offer as unknown as Prisma.InputJsonValue) : Prisma.DbNull },
+    });
+    const totals = await recalculateProposalTotalsWithPromo(tx, proposal.proposal_id);
+    await syncUnpaidDepositToTotal(tx, proposal, Number(totals.selected_total_amount));
+    return { offer, selected_total_amount: Number(totals.selected_total_amount) };
   });
-  return { hide_sizes: updated.hide_sizes };
 }
