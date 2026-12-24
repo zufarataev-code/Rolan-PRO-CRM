@@ -115,6 +115,8 @@ test("projects and calendar read the same query on the server", () => {
   assert.match(css, /main\.rp-crm-content \{\s*padding-bottom: calc\(var\(--crm-dock-height, 3\.5rem\) \+ 6\.5rem\) !important;/);
   assert.match(cal, /crm-cal-map-bar mb-2 flex justify-end lg:hidden/);
   assert.match(css, /\.crm-cal-map-bar button \{/);
+  assert.match(css, /\.crm-projects-skin \.leaflet-control-attribution a/);
+  assert.match(css, /tbody tr \{\s*background: rgb\(4 28 32 \/ \.96\) !important;/);
   assert.doesNotMatch(page, /CrmPeriodFilter/);
   const hook = readFileSync("src/features/crm-shell/use-crm-data.ts", "utf8");
   assert.match(hook, /ticket !== seq\.current/);
