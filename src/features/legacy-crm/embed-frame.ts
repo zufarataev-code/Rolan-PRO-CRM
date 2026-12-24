@@ -135,6 +135,14 @@ html[data-rp-embed="1"] .paybar > span {
 html[data-rp-embed="1"] .app-main {
   padding-bottom: calc(72px + env(safe-area-inset-bottom));
 }
+html[data-rp-embed="1"] .order-clean-topbar .order-clean-heading,
+html[data-rp-embed="1"] .order-clean-heading[data-rp-contrast],
+html[data-rp-embed="1"] .project-command-hero .project-command-title,
+html[data-rp-embed="1"] .project-command-hero .project-command-client,
+html[data-rp-embed="1"] .hist-hero .project-command-title {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
 @media (max-width: 767px) {
   html[data-rp-embed="1"] body,
   html[data-rp-embed="1"] .app-main,

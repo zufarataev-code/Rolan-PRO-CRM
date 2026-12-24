@@ -40,6 +40,8 @@ test("a new claim starts as Новая and stays on the project", () => {
   order.complaints.push({ id: "claim_1", status: "new", createdAt: new Date().toISOString(), description: "Пузыри" });
   assert.equal(context.claimOpenOnes(order).length, 1);
   assert.match(context.claimProjectBarHtml(order), /\+ Рекламация/);
+  assert.doesNotMatch(readFileSync("private/legacy/project-cabinet.js", "utf8"), /claimOpenCreate/);
+  assert.match(readFileSync("src/features/legacy-crm/embed-frame.ts", "utf8"), /\.project-command-hero \.project-command-title,[\s\S]*color: #f7fffb !important/);
 });
 
 test("warranty rework pays nothing until the owner chooses an hourly or fixed rule", () => {
