@@ -17,6 +17,7 @@ import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
+import { LeadHistoryImport, LeadReconciledHistory } from "@/features/crm-shell/lead-reconciled-history";
 import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
 import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
 import { leadToShow } from "@/features/crm-shell/task-links";
@@ -27,7 +28,7 @@ import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
-type LeadsData = { items: ApiLead[]; stages: LeadStage[] };
+type LeadsData = { items: ApiLead[]; stages: LeadStage[]; can_import_history?: boolean };
 type Link_ = CrmLeadLinks["links"][string] | undefined;
 
 /** Saves a change to one lead through the same endpoint and rules as the working CRM; returns the error text. */
@@ -199,7 +200,7 @@ const CONTACT_COLORS: Record<LeadContactTagCode | "none", string> = {
   WRONG_PHONE: "#DC2626",
 };
 
-/** Call outcome as a drop-down list: not called yet, reached, not reached, wrong number. The stage follows on the server. */
+/** Call outcome as a drop-down list: without a saved tag, reached, not reached, wrong number. The stage follows on the server. */
 function ContactSelect({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -218,7 +219,7 @@ function ContactSelect({ row, onChanged }: { row: LeadRow; onChanged: () => void
       <label className="crm-lead-dozvon" style={{ "--crm-dz": CONTACT_COLORS[row.contactTag ?? "none"] } as CSSProperties}>
         <span>
           <small>Дозвон</small>
-          {current?.name ?? "Не звонили"}
+          {current?.name ?? "Нет отметки"}
         </span>
         {busy ? <Spinner /> : <ChevronDownIcon className="size-4 opacity-70" aria-hidden="true" />}
         <select
@@ -227,7 +228,7 @@ function ContactSelect({ row, onChanged }: { row: LeadRow; onChanged: () => void
           disabled={busy || row.stageLocked}
           onChange={(event) => void save((event.target.value || null) as LeadContactTagCode | null)}
         >
-          <option value="">Не звонили</option>
+          <option value="">Нет отметки</option>
           {LEAD_CONTACT_TAGS.map((tag) => (
             <option key={tag.code} value={tag.code}>
               {tag.name}
@@ -368,6 +369,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
           {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           <LeadTouchTracker leadId={row.id} refreshKey={callTick} />
           {row.phone ? <LeadCallHistory leadId={row.id} refreshKey={callTick} /> : null}
+          {row.reconciliation ? <LeadReconciledHistory snapshot={row.reconciliation} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">
             <summary className="cursor-pointer">Отправка в Facebook и Google</summary>
@@ -538,6 +540,7 @@ export default function CrmLeadsPage() {
             })}
           </ol>
           <LeadAnalyticsPanel rows={rows} links={links.data?.links} periodTitle={periodTitle} />
+          {leads.data?.can_import_history ? <LeadHistoryImport onSaved={reload} /> : null}
           <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
             <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
             <div className="mt-2 grid gap-3 md:grid-cols-3">
@@ -573,7 +576,7 @@ export default function CrmLeadsPage() {
                           {tag.name}: <b className="text-foreground tabular-nums">{item.byTag[tag.code]}</b>
                         </span>
                       ))}
-                      {item.untagged ? <span>Не звонили: <b className="text-foreground tabular-nums">{item.untagged}</b></span> : null}
+                      {item.untagged ? <span>Нет отметки: <b className="text-foreground tabular-nums">{item.untagged}</b></span> : null}
                     </div>
                   </li>
                 ))}
@@ -585,7 +588,7 @@ export default function CrmLeadsPage() {
                     <th className="py-1 font-medium">Источник</th>
                     <th className="py-1 text-right font-medium">Лидов</th>
                     {LEAD_CONTACT_TAGS.map((tag) => <th key={tag.code} className="py-1 text-right font-medium">{tag.name}</th>)}
-                    <th className="py-1 text-right font-medium">Не звонили</th>
+                    <th className="py-1 text-right font-medium">Нет отметки</th>
                   </tr>
                 </thead>
                 <tbody>

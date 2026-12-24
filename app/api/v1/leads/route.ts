@@ -13,6 +13,7 @@ import { stampLeadSource } from "@/features/leads/stamp-source";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { LEAD_STAGES } from "@/features/sales/lead-stages";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
+import { ROLE_CODES } from "@/lib/auth/constants";
 
 type ApiAttributionInput = {
   google_ads_customer_id?: string | null;
@@ -93,6 +94,7 @@ export async function GET(request: NextRequest) {
   return apiSuccess({
     items: data,
     stages: LEAD_STAGES,
+    can_import_history: auth.session.roles.includes(ROLE_CODES.OWNER) && !auth.session.preview && !("viaApiKey" in auth.session && auth.session.viaApiKey),
   });
 }
 
