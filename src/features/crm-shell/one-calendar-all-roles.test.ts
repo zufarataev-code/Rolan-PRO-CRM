@@ -124,6 +124,16 @@ test("the shared calendar has no colours of its own for field roles; the measure
   assert.match(layout, /installer \? "installer" : "measurer"/);
 });
 
+test("field roles see the owner's calendar: no lonely switch, colour dock icons, a side menu on a computer", () => {
+  const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
+  // The «Мои монтажи» switch shows only when there is a teammate's job to switch to.
+  assert.match(page, /role === "installer" && \(data\?\.events \?\? \[\]\)\.some\(\(event\) => event\.mine === false\) \? \(/);
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  assert.match(shell, /title: "Статистика", href: "\/legacy-crm#\/analytics", icon: BarChart3Icon, image: "reports"/);
+  assert.match(shell, /title: "Мои задачи", label: "Задачи", href: "\/legacy-crm#\/tasks", icon: CircleCheckBigIcon, image: "tasks"/);
+  assert.match(shell, /role === "installer" \|\| role === "measurer" \? \[\{ title: "Работа", items: dockFor\(role\)/);
+});
+
 test("a quiet background save does not leave «Объединяем изменения…» on the screen", () => {
   const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(legacy, /if \(announceSave\) cloudStatus\('Объединяем изменения…'\);/);

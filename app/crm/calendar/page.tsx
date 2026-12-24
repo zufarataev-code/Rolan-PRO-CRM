@@ -262,13 +262,12 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       </div>
 
-      {role === "installer" ? (
+      {role === "installer" && (data?.events ?? []).some((event) => event.mine === false) ? (
+        // Owner, 2026-12-24 «сделай такой же»: the switch shows only when there is a choice, so an installer with only his own jobs sees the owner's calendar.
         // Same switch as «День · Неделя · Месяц», so the text always sits on a light card (Owner: no dark on dark).
         <div className="bg-muted mb-2 inline-flex rounded-lg p-0.5 sm:p-1" role="group" aria-label="Чьи монтажи">
           <button type="button" aria-pressed={mineOnly} className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mineOnly ? "bg-card shadow-xs" : "text-muted-foreground")} onClick={() => setMineOnly(true)}>Мои монтажи</button>
-          {(data?.events ?? []).some((event) => event.mine === false) ? (
-            <button type="button" aria-pressed={!mineOnly} className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", !mineOnly ? "bg-card shadow-xs" : "text-muted-foreground")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
-          ) : null}
+          <button type="button" aria-pressed={!mineOnly} className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", !mineOnly ? "bg-card shadow-xs" : "text-muted-foreground")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
         </div>
       ) : null}
 

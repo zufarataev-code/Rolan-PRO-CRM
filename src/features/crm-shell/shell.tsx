@@ -125,10 +125,34 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
   );
 }
 
+function dockFor(role: Role) {
+  return role === "installer" ? [
+    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
+    { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
+    { title: "Неделя", href: "/legacy-crm#/analytics", icon: InboxIcon },
+    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+  ] : role === "measurer" ? [
+    // The measurer's own dock, the same as in his working screens: only the calendar lives here.
+    // Owner, 2026-12-24 «сделай такой же»: every dock button wears the same colour icon as the owner's dock.
+    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
+    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+    { title: "Статистика", href: "/legacy-crm#/analytics", icon: BarChart3Icon, image: "reports" },
+    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: WalletIcon },
+    { title: "Мои задачи", label: "Задачи", href: "/legacy-crm#/tasks", icon: CircleCheckBigIcon, image: "tasks" },
+  ] : [
+    { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
+    { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
+    { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
+    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+  ];
+}
+
 function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: string; onNavigate?: () => void }) {
   return (
     <nav className="flex flex-col gap-5" aria-label="Разделы CRM">
-      {crmNavFor(role).map((group) => (
+      {/* Owner, 2026-12-24 «сделай такой же»: on a computer installers and measurers get the same side menu as the
+          office, with their own sections (the ones in their phone dock), not an empty dark strip. */}
+      {(role === "installer" || role === "measurer" ? [{ title: "Работа", items: dockFor(role) as CrmNavItem[] }] : crmNavFor(role)).map((group) => (
         <div key={group.title} className="flex flex-col gap-1">
           <div className="rp-nav-group px-3 text-[11px] font-semibold tracking-[0.14em] uppercase">{group.title}</div>
           {group.items.map((item) => (
@@ -396,24 +420,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
   const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff));
 
-  const dock = role === "installer" ? [
-    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
-    { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
-    { title: "Неделя", href: "/legacy-crm#/analytics", icon: InboxIcon },
-    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
-  ] : role === "measurer" ? [
-    // The measurer's own dock, the same as in his working screens: only the calendar lives here.
-    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
-    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
-    { title: "Статистика", href: "/legacy-crm#/analytics", icon: BarChart3Icon },
-    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: WalletIcon },
-    { title: "Мои задачи", label: "Задачи", href: "/legacy-crm#/tasks", icon: CircleCheckBigIcon },
-  ] : [
-    { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
-    { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
-    { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
-    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
-  ];
+  const dock = dockFor(role);
 
   return (
     <RoleContext.Provider value={role}>
