@@ -384,15 +384,14 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
           {mode !== "week" ? (
             <section>
-              {/* A light card under the day name: on the dark ocean background plain text was dark on dark. */}
-              <h2 className="bg-card mb-2 inline-flex items-baseline rounded-md px-2 py-1 text-sm font-bold first-letter:uppercase">
+              <h2 className="mb-2 text-sm font-bold first-letter:uppercase">
                 {dayParts(selectedDay).long}
                 <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
               </h2>
               {dayEvents.length ? (
                 <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} />
               ) : (
-                <p className="bg-card text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">На этот день ничего не назначено.</p>
+                <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">На этот день ничего не назначено.</p>
               )}
             </section>
           ) : null}

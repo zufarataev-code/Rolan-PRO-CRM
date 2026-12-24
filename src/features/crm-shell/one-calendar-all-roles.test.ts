@@ -114,7 +114,11 @@ test("the shared calendar has no colours of its own for field roles; the measure
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
   assert.match(page, /aria-label="Чьи монтажи"/);
   assert.doesNotMatch(page, /border-primary bg-primary\/15/);
-  assert.match(page, /<h2 className="bg-card mb-2 inline-flex/);
+  // The day name and the empty day keep main's markup: the shared pale plate from contrast-tokens.css covers them.
+  assert.match(page, /<h2 className="mb-2 text-sm font-bold first-letter:uppercase">/);
+  const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
+  assert.doesNotMatch(tokens, /:not\(\[data-rp-crm-role="installer"\]\)/);
+  assert.doesNotMatch(tokens, /^\.rp-crm\[data-rp-crm-role="installer"\]/m);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /whitespace-nowrap", role === "measurer" \? "text-\[10px\]"/);
   assert.match(shell, /role === "measurer" \? \[/);
