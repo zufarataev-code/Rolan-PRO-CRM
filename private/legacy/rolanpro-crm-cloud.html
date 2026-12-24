@@ -16690,7 +16690,7 @@ function renderWhatsAppPhoneThread(phone) {
     const mine = x.direction !== 'in';
     const waits = x.status === 'scheduled';
     const who = !mine ? 'Клиент' : x.kind === 'whatsapp_bot' ? '🤖 Бот' : (getUser(x.by)?.name || 'Менеджер');
-    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${waits ? 'bg-amber-50 text-amber-800 border border-amber-200' : mine ? 'bg-emerald-600 text-white' : 'bg-white text-slate-800 border'}">${academyEsc(x.body || '')}${messageMediaHtml(x, mine && !waits)}<div class="text-[10px] mt-1 ${waits ? 'text-amber-800' : mine ? 'text-emerald-100' : 'text-slate-400'}">${academyEsc(who)} · ${fmtDateTime(x.at)}${mine ? ' · ' + academyEsc(clientMessageStateLabel(x)) : ''}</div></div></div>`;
+    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${waits ? 'bg-amber-50 text-amber-800 border border-amber-200' : mine ? 'bg-emerald-600 text-white' : 'bg-white text-slate-800 border'}">${academyEsc(x.body || '')}${messageMediaHtml(x, mine)}<div class="text-[10px] mt-1 ${waits ? 'text-amber-800' : mine ? 'text-emerald-100' : 'text-slate-400'}">${academyEsc(who)} · ${fmtDateTime(x.at)}${mine ? ' · ' + academyEsc(clientMessageStateLabel(x)) : ''}</div></div></div>`;
   }).join('');
 }
 function openWhatsAppPhoneThread(phone) { openPhoneThread(phone, 'whatsapp'); }
@@ -16912,7 +16912,7 @@ function renderClientConversationMessages(orderId) {
     return `<div class="flex ${incoming ? 'justify-start' : 'justify-end'} mb-3">
       <div class="max-w-[82%] rounded-2xl px-4 py-3 ${incoming ? 'bg-white border border-slate-200 rounded-bl-md' : waits ? 'bg-amber-50 text-amber-800 border border-amber-200 rounded-br-md' : 'bg-blue-600 text-white rounded-br-md'} shadow-sm">
         <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : waits ? 'text-amber-800' : 'text-blue-100'} mb-1">${x.channel === 'whatsapp' ? '💬' : '📱'} ${channel} · ${incoming ? 'клиент' : 'ROLANPRO'}</div>
-        <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messageMediaHtml(x, !incoming && !waits)}
+        <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messageMediaHtml(x, !incoming)}
         <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : waits ? 'text-amber-800' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + academyEsc(clientMessageStateLabel(x))}</div>
       </div>
     </div>`;
