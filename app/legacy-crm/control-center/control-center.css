@@ -144,6 +144,13 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
+  color: #f7fffb;
+  background: #0f3d30;
+}
+.cc-sum > div,
+.cc-money > div {
+  background: #0f3d30;
+  color: #f7fffb;
 }
 
 .cc-sum span,

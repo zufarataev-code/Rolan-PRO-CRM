@@ -322,6 +322,20 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button :is(span, b),
   -webkit-text-fill-color: #f7fffb !important;
   background: transparent !important;
 }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"],
+.rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"] {
+  outline: 2px solid #8fd0b4 !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 1px #8fd0b4 !important;
+}
+/* Outline buttons on the emerald calendar stay solid light text on the dark bar. */
+html[data-rp-crm-theme="emerald"] .rp-crm button[data-slot="button"][data-variant="outline"] {
+  background: #0f3d30 !important;
+  background-color: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
 .rp-crm button.inline-flex.min-h-9.rounded-full,
 .rp-crm button.inline-flex.min-h-9.rounded-full span {
   background: #0f3d30 !important;

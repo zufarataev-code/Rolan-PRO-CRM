@@ -1142,11 +1142,30 @@ ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(h1, h2, h3, .qe-title, .font-blac
 }
 /* Embed rules painted cards light mint. Light letters on that mint fail, so emerald cards stay dark. */
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .bg-slate-50, .bg-slate-100, .erp-intake-card, .field-task-card, .field-metric-strip, .field-metric-strip > div, .field-task-compose, .rates-tile, table, td, th) {
+  --text: #f7fffb;
+  --text-muted: #d7f3e8;
+  --lg-text: #f7fffb;
+  --lg-muted: #d7f3e8;
   background: #0f3d30 !important;
   background-color: #0f3d30 !important;
   background-image: none !important;
   color: #f7fffb !important;
   border-color: #8fd0b4 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.empty-state, .empty-state *) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .service-direction-intro,
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .service-direction-intro :is(h2, p) {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .ops-card label {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  background: #0f3d30 !important;
 }
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .btn-ghost,
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .btn-ghost * {
@@ -1199,6 +1218,27 @@ ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .btn-ghost {
   background-color: #145a4c !important;
   background-image: none !important;
   border-color: #8fd0b4 !important;
+}
+/* Rate rows stay white. The embed rule that paints every small and b light must not land on them. */
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .rates-row,
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .rates-row :is(b, small, span, label, .rates-row-main, .rates-row-sum) {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .rates-row {
+  background: #fff !important;
+  background-color: #fff !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .rates-row small,
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .rates-row-sum small {
+  color: #334155 !important;
+  -webkit-text-fill-color: #334155 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .rates-row-missing {
+  background: #fef2f2 !important;
+  background-color: #fef2f2 !important;
 }
 
 `;

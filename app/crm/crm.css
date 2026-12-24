@@ -1110,4 +1110,10 @@ html:has(.rp-crm-working-section.is-shown) body {
     background: transparent !important;
     background-color: transparent !important;
   }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
+    outline: 2px solid #8fd0b4 !important;
+    outline-offset: 1px !important;
+    box-shadow: 0 0 0 1px #8fd0b4 !important;
+  }
 }

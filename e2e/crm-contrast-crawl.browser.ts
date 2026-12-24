@@ -150,7 +150,9 @@ async function audit(page: {
   const hideInline = `(() => {
     const saved = [];
     for (const el of document.querySelectorAll('*')) {
-      saved.push([el, el.style.getPropertyValue('color'), el.style.getPropertyPriority('color'), el.style.getPropertyValue('-webkit-text-fill-color'), el.style.getPropertyPriority('-webkit-text-fill-color')]);
+      saved.push([el, el.style.getPropertyValue('color'), el.style.getPropertyPriority('color'), el.style.getPropertyValue('-webkit-text-fill-color'), el.style.getPropertyPriority('-webkit-text-fill-color'), el.style.getPropertyValue('transition'), el.style.getPropertyPriority('transition')]);
+      // Outline buttons animate colour. A restore mid-transition reads as half-faded text.
+      el.style.setProperty('transition', 'none', 'important');
       el.style.setProperty('color', 'transparent', 'important');
       el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
     }
@@ -158,18 +160,28 @@ async function audit(page: {
   })()`;
   const showInline = `(() => {
     for (const row of window.__rpContrastSaved || []) {
-      const [el, color, colorPri, fill, fillPri] = row;
+      const [el, color, colorPri, fill, fillPri, transition, transitionPri] = row;
       if (color) el.style.setProperty('color', color, colorPri); else el.style.removeProperty('color');
       if (fill) el.style.setProperty('-webkit-text-fill-color', fill, fillPri); else el.style.removeProperty('-webkit-text-fill-color');
+      if (transition) el.style.setProperty('transition', transition, transitionPri); else el.style.removeProperty('transition');
     }
   })()`;
+  // page.frames() includes the main frame. Hiding it twice would save the already
+  // transparent colour, and the restore would leave later audits unable to read text.
   await page.evaluate(hideInline);
-  for (const frame of frames) await frame.evaluate(hideInline).catch(() => {});
+  for (const frame of frames) {
+    if (frame === main) continue;
+    await frame.evaluate(hideInline).catch(() => {});
+  }
   await page.waitForTimeout(50);
   const shot = await page.screenshot({type: 'png'});
   const raw = await sharp(shot).ensureAlpha().raw().toBuffer({resolveWithObject: true});
   await page.evaluate(showInline);
-  for (const frame of frames) await frame.evaluate(showInline).catch(() => {});
+  for (const frame of frames) {
+    if (frame === main) continue;
+    await frame.evaluate(showInline).catch(() => {});
+  }
+  await page.waitForTimeout(50);
   const pixel = (x: number, y: number) => {
     const px = Math.max(0, Math.min(raw.info.width - 1, x));
     const py = Math.max(0, Math.min(raw.info.height - 1, y));

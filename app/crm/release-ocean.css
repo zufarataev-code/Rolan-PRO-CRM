@@ -833,7 +833,10 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     padding: 8px 10px !important;
     column-gap: 10px !important;
   }
-  .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
+  /* Tailwind utilities are imported as !important inside a cascade layer, so this hide has to live in that layer. */
+  @layer utilities {
+    .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
+  }
   .rp-crm header.rp-crm-topbar .rp-office { display: none !important; }
   .rp-crm header.rp-crm-topbar .rp-logo-link {
     grid-area: logo;
