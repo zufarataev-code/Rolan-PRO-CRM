@@ -21,6 +21,9 @@ const FINANCIAL_TIMELINE_KEYS = new Set([
   // оплатой» carries the paid sum. Same rule: hidden from field roles, kept on a field save.
   "project_estimate_approved",
   "accepted_by_payment",
+  "installer_adjustment_added",
+  "installer_adjustment_edited",
+  "installer_adjustment_archived",
 ]);
 
 const CLOSED_STATUSES = new Set(["installation_done", "act_signed", "payment_received", "completed", "review_received"]);
@@ -53,6 +56,7 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "serviceProgress",
   "productionStages",
   "installerWindowChecks",
+  "complaints",
   "updatedAt",
 ]);
 
@@ -228,6 +232,30 @@ function fieldIdentityIds(payload: JsonObject, roles: readonly string[], legacyU
   );
 }
 
+/** An installer may update only the visit fields of a claim assigned to them. */
+function mergeFieldClaims(currentOrder: JsonObject, submitted: unknown, identityIds: Set<string>) {
+  const current = (Array.isArray(currentOrder.complaints) ? currentOrder.complaints : []).filter(isObject);
+  const incoming = new Map(
+    (Array.isArray(submitted) ? submitted : []).filter(isObject).map((claim) => [String(claim.id || ""), claim]),
+  );
+  return current.map((claim) => {
+    if (!identityIds.has(String(claim.assigneeId || ""))) return claim;
+    const next = incoming.get(String(claim.id || ""));
+    if (!next) return claim;
+    const status = String(next.status || claim.status || "");
+    const allowed = new Set(["scheduled", "in_progress", "resolved"]);
+    return {
+      ...claim,
+      status: allowed.has(status) ? status : claim.status,
+      checklist: isObject(next.checklist) ? next.checklist : claim.checklist,
+      photos: Array.isArray(next.photos) ? next.photos : claim.photos,
+      videos: Array.isArray(next.videos) ? next.videos : claim.videos,
+      actSignature: isObject(next.actSignature) ? next.actSignature : claim.actSignature,
+      actSignedAt: typeof next.actSignedAt === "string" ? next.actSignedAt : claim.actSignedAt,
+    };
+  });
+}
+
 function orderAssignedTo(order: JsonObject, identityIds: Set<string>, roles: readonly string[]) {
   if (
     roles.includes(ROLE_CODES.CONSULTANT) &&
@@ -235,9 +263,17 @@ function orderAssignedTo(order: JsonObject, identityIds: Set<string>, roles: rea
   ) {
     return true;
   }
-  return roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(order.installerIds)
-    ? order.installerIds.some((id) => identityIds.has(String(id)))
-    : false;
+  if (roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(order.installerIds)
+    && order.installerIds.some((id) => identityIds.has(String(id)))) {
+    return true;
+  }
+  const claims = Array.isArray(order.complaints) ? order.complaints : [];
+  return roles.includes(ROLE_CODES.INSTALLER) && claims.some((claim) => {
+    if (!claim || typeof claim !== "object") return false;
+    const row = claim as JsonObject;
+    if (row.archived) return false;
+    return identityIds.has(String(row.assigneeId || ""));
+  });
 }
 
 function effectiveLegacyRole(roles: readonly string[]) {
@@ -313,7 +349,7 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "seniorInstallerBonusEnabled", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
   ];
   return Object.fromEntries(
     allowed
@@ -376,6 +412,21 @@ export function createFieldWorkspace(
     clients,
     orders: assignedOrders.map((order) => {
       const safe = redactFinancialData(clone(order)) as JsonObject;
+      // The installer sees their own extra payment. Other people's amounts stay hidden,
+      // and a field save cannot change these rows.
+      if (roles.includes(ROLE_CODES.INSTALLER)) {
+        safe.installerAdjustments = (Array.isArray(order.installerAdjustments) ? order.installerAdjustments : [])
+          .filter(isObject)
+          .filter((item) => identityIds.has(String(item.userId || "")) && item.archived !== true)
+          .map((item) => ({
+            id: item.id,
+            userId: item.userId,
+            amount: Number(item.amount) || 0,
+            date: item.date,
+            reason: item.reason || "",
+            alreadyPaid: item.alreadyPaid === true,
+          }));
+      }
       if (roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(safe.productionStages)) {
         safe.productionStages = safe.productionStages.filter(isObject).map(stage => {
           const saved = (Array.isArray(order.productionStages) ? order.productionStages : []).filter(isObject).find(value => value.id === stage.id);
@@ -631,6 +682,10 @@ export function mergeFieldWorkspace(
       }
       if (key === "serviceProgress") {
         next.serviceProgress = mergeFieldServiceProgress(currentOrder, submitted.serviceProgress, identityIds, serviceEvents);
+        continue;
+      }
+      if (key === "complaints") {
+        next.complaints = mergeFieldClaims(currentOrder, submitted.complaints, identityIds);
         continue;
       }
       if (key === "installerWindowChecks") {
