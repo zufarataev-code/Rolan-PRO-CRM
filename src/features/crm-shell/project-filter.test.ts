@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   applyCalendarFilter,
   applyProjectBoardFilter,
+  calendarStageNote,
   parseProjectFilter,
   projectFilterQuery,
   serializeProjectFilter,
@@ -82,6 +83,12 @@ test("the calendar keeps events of the chosen stages", () => {
   assert.deepEqual(filtered.events.map((event) => event.id), ["1"]);
 });
 
+test("the calendar names the project stage behind the visits", () => {
+  assert.equal(calendarStageNote([]), "");
+  assert.equal(calendarStageNote(["proposal"]), "События проектов на этапе КП");
+  assert.equal(calendarStageNote(["proposal", "measure"]), "События проектов на этапах КП, Замер");
+});
+
 test("projects and calendar read the same query on the server", () => {
   const projects = readFileSync("app/api/v1/crm-ui/projects/route.ts", "utf8");
   const calendar = readFileSync("app/api/v1/crm-ui/calendar/route.ts", "utf8");
@@ -95,6 +102,12 @@ test("projects and calendar read the same query on the server", () => {
   assert.match(cal, /ProjectFilterBar/);
   assert.match(cal, /useProjectFilter/);
   assert.match(cal, /enabled: ready/);
+  assert.match(cal, /calendarStageNote/);
+  assert.match(cal, /crm-projects-skin/);
+  assert.match(page, /crm-projects-skin/);
+  const bar = readFileSync("src/features/crm-shell/project-filter-bar.tsx", "utf8");
+  assert.match(bar, /Теги/);
+  assert.match(bar, /crm-project-filter-tags-toggle/);
   assert.doesNotMatch(page, /CrmPeriodFilter/);
   const hook = readFileSync("src/features/crm-shell/use-crm-data.ts", "utf8");
   assert.match(hook, /ticket !== seq\.current/);

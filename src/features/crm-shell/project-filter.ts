@@ -218,6 +218,14 @@ export function applyCalendarFilter<T extends { events: CrmCalendarEvent[] }>(ca
   return { ...calendar, events: calendar.events.filter((event) => eventMatchesProjectFilter(event, filter)) };
 }
 
+/** The calendar keeps visits of the chosen project stages, including a measurement of a project now at КП. */
+export function calendarStageNote(stages: readonly string[]) {
+  const titles = PROJECT_STAGE_FILTERS.filter((stage) => stages.includes(stage.id)).map((stage) => stage.title);
+  if (!titles.length) return "";
+  if (titles.length === 1) return `События проектов на этапе ${titles[0]}`;
+  return `События проектов на этапах ${titles.join(", ")}`;
+}
+
 export function calendarAnchorForFilter(filter: ProjectBoardFilter, now = new Date()) {
   if (filter.unit === "all") return projectPeriodAnchorKey("month", 0, now);
   return projectPeriodAnchorKey(filter.unit, filter.offset, now);

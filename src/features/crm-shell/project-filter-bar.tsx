@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
 import { PROJECT_STAGE_FILTERS, type ProjectBoardFilter, type ProjectStageFilterId } from "./project-filter";
@@ -37,6 +38,7 @@ export function ProjectFilterBar({
     const next = filter.tags.includes(id) ? filter.tags.filter((item) => item !== id) : [...filter.tags, id];
     onChange({ ...filter, tags: next });
   };
+  const [tagsOpen, setTagsOpen] = useState(filter.tags.length > 0);
 
   return (
     <div className="crm-project-filter" data-project-filter>
@@ -85,22 +87,36 @@ export function ProjectFilterBar({
       </div>
 
       {tags?.length ? (
-        <div className="crm-project-filter-tags" role="group" aria-label="Тег">
-          {tags.map((tag) => {
-            const on = filter.tags.includes(tag.id);
-            return (
-              <button
-                key={tag.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggleTag(tag.id)}
-                style={on ? { background: "#8FD0B4", borderColor: "#8FD0B4", color: "#0c362f" } : tagChipStyle(tag.color)}
-              >
-                {tag.label}
-                <i>{counts?.tagCounts?.[tag.id] ?? 0}</i>
-              </button>
-            );
-          })}
+        <div className="crm-project-filter-tags-wrap">
+          <button
+            type="button"
+            className="crm-project-filter-tags-toggle"
+            aria-expanded={tagsOpen}
+            aria-controls="crm-project-filter-tags"
+            onClick={() => setTagsOpen((open) => !open)}
+          >
+            Теги
+            <i>{filter.tags.length || tags.length}</i>
+          </button>
+          {tagsOpen ? (
+            <div id="crm-project-filter-tags" className="crm-project-filter-tags" role="group" aria-label="Тег">
+              {tags.map((tag) => {
+                const on = filter.tags.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleTag(tag.id)}
+                    style={on ? { background: "#8FD0B4", borderColor: "#8FD0B4", color: "#0c362f", WebkitTextFillColor: "#0c362f" } : tagChipStyle(tag.color)}
+                  >
+                    {tag.label}
+                    <i>{counts?.tagCounts?.[tag.id] ?? 0}</i>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
