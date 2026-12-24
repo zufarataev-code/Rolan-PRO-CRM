@@ -18,7 +18,7 @@ const ROLE_OPTIONS = [
   { code: "OWNER", label: "Владелец", hint: "всё, включая сотрудников и финансы" },
   { code: "MANAGER", label: "Менеджер", hint: "лиды, сделки, КП, свои клиенты" },
   { code: "CONSULTANT", label: "Замерщик", hint: "свои замеры, без цен" },
-  { code: "INSTALLER", label: "Специалист по установке", hint: "свои объекты, без цен" },
+  { code: "INSTALLER", label: "Монтажник", hint: "свои объекты, без цен" },
 ] as const;
 
 const roleLabel = (code: string) => ROLE_OPTIONS.find((role) => role.code === code)?.label ?? code;
@@ -278,8 +278,9 @@ function MemberForm({
     setBusy(true);
     try {
       if (!member) {
-        await api("/api/v1/team", "POST", { email, fullName, roles, password });
-        await onSaved(`${fullName} добавлен(а). Передайте почту и временный пароль лично — при первом входе CRM попросит его сменить.`);
+        const created = await api("/api/v1/team", "POST", { email, fullName, roles, password });
+        const login = created?.email || email;
+        await onSaved(`${fullName} добавлен(а). Логин: ${login}. Передайте логин и временный пароль лично — при первом входе CRM попросит его сменить.`);
       } else {
         await api(`/api/v1/team/${member.userId}`, "PATCH", {
           email,
@@ -307,8 +308,8 @@ function MemberForm({
           <input value={fullName} onChange={(event) => setFullName(event.target.value)} required />
         </label>
         <label className={styles.field}>
-          <span>Почта для входа</span>
-          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          <span>Почта для входа (необязательно)</span>
+          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
         </label>
 
         <fieldset className={styles.field} disabled={isSelf}>

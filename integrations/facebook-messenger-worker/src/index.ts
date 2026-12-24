@@ -45,6 +45,7 @@ type Env = CrmEnv & {
   VERIFY_TOKEN: string;
   /** Upper limit of the «typing…» pause before a reply, in ms; "0" turns it off (tests). Default 6000. */
   HUMAN_PAUSE_MS?: string;
+  MESSENGER_APP_SECRET: string;
   SYS_PROMPT?: string;
   CHAT: KvNamespace;
 };
@@ -60,7 +61,7 @@ type MessengerEvent = {
   /** Empty when the event only says «the customer opened the chat from an ad». */
   text: string;
   quickReplyPayload?: string;
-  ad?: AdReferral;
+  ad?: AdReferral & { assist?: boolean };
 };
 
 type HistoryMessage = { role: "user" | "assistant"; content: string };
@@ -71,6 +72,7 @@ type ConversationState = {
   stage: string;
   escalated: boolean;
   leadCapturedEventId?: string;
+  lastEventId?: string;
   offeredSlots?: CrmSlot[];
   updated?: string;
   /** The customer wrote «stop»: nobody writes to them first in any channel. Cleared when they write again. */
@@ -153,13 +155,16 @@ async function localizeOperationalMessage(
   }
 }
 
-function messengerEvents(body: unknown): MessengerEvent[] {
+function messengerEvents(body: unknown, env: Env): MessengerEvent[] {
   if (!body || typeof body !== "object") return [];
-  const source = body as { object?: string; entry?: Array<{ messaging?: Array<Record<string, unknown>> }> };
+  const source = body as { object?: string; entry?: Array<{ id?: string; messaging?: Array<Record<string, unknown>> }> };
+  if (source.object !== "page" && source.object !== "instagram") return [];
   const platform = source.object === "instagram" ? "instagram" : "messenger";
   const events: MessengerEvent[] = [];
 
+  const target = platform === "messenger" ? env.PAGE_ID : env.IG_ID;
   for (const entry of source.entry || []) {
+    if (target && entry.id !== target) continue;
     for (const raw of entry.messaging || []) {
       const message = raw.message as {
         mid?: string;
@@ -170,7 +175,10 @@ function messengerEvents(body: unknown): MessengerEvent[] {
       } | undefined;
       const sender = raw.sender as { id?: string } | undefined;
       if (message?.is_echo || !sender?.id) continue;
+      if (target && (raw.recipient as { id?: string } | undefined)?.id !== target) continue;
       const ad = readAdReferral(raw) || undefined;
+      // Preserve Instagram service context without claiming a Messenger acquisition.
+      if (ad && platform === "instagram") delete ad.observedAt;
       if (!message) {
         // «Get started» / an ice-breaker button, or the chat opened from an ad with nothing typed yet.
         const postback = raw.postback as { title?: string; mid?: string } | undefined;
@@ -309,6 +317,9 @@ export function parseAssistantOutput(raw: string, applicationStage?: string, sto
 function mergeLead(current: LeadData, update?: LeadData) {
   const next = { ...current };
   for (const [key, value] of Object.entries(update || {})) {
+    // Only conversation facts belong to the assistant. Referral and form evidence come from the webhook.
+    if (!["name", "language", "serviceType", "propertyType", "objectType", "city", "address",
+      "phone", "email", "goal", "windows", "zip", "callbackTime"].includes(key)) continue;
     if (typeof value === "string" && value.trim()) {
       (next as Record<string, string>)[key] = value.trim();
     }
@@ -646,21 +657,34 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     stage: "new",
     escalated: false,
   };
+  let firstTouch = false;
   try {
-    state = (await env.CHAT.get(key, { type: "json" })) || state;
+    const saved = await env.CHAT.get(key, { type: "json" }) ??
+      await env.CHAT.get("opening:" + key, { type: "json" });
+    firstTouch = !saved;
+    if (saved) state = saved;
   } catch (error) {
     console.error("kv_read", error);
   }
-  state.lead = normalizeLeadData(applyAdReferral(state.lead || {}, event.ad));
+  if (state.lastEventId === event.eventId) return;
+  state.lastEventId = event.eventId;
+  const prior = state.lead || {};
+  state.lead = normalizeLeadData(applyAdReferral(prior, event.ad));
+  if ((!firstTouch || event.ad?.assist) && !prior.adObservedAt && state.lead.adObservedAt) state.lead.adAssist = true;
   if (!event.text) {
     // Only «opened from an ad»: remember the ad for the first real message, say nothing yet.
     await persistState(env, key, state);
-    console.log(JSON.stringify({ event: "ad_referral", key, ad: event.ad?.adId || event.ad?.ref || "" }));
+    console.log(JSON.stringify({ event: "ad_referral", verified: Boolean(event.ad?.observedAt) }));
     return;
   }
   const formLead = parseLeadFormMessage(event.text);
   if (Object.keys(formLead).length) {
     state.lead = normalizeLeadData(mergeLead(state.lead, formLead));
+    // Meta sends a plain-text summary. A typed "Name:" and "Phone:" reply is also useful contact data.
+    if (/\bI (?:filled out|submitted) your form\b/i.test(event.text) ||
+        (/^\s*full name\s*:/im.test(event.text) && /^\s*phone number\s*:/im.test(event.text))) {
+      state.lead.formSummary = true;
+    }
     console.log(JSON.stringify({ event: "lead_form_parsed", key, fields: Object.keys(formLead) }));
   }
   if (isStopRequest(event.text)) {
@@ -693,6 +717,11 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     // They wrote again themselves, so answering is welcome again.
     state.optedOut = false;
     console.log(JSON.stringify({ event: "opt_out_cleared", key }));
+  }
+  if (firstTouch && event.platform === "messenger") {
+    // Cover the assistant's response time without writing the conversation key twice in a second.
+    await env.CHAT.put("opening:" + key, JSON.stringify(state), { expirationTtl: 60 })
+      .catch(() => console.error("messenger_opening_write_failed"));
   }
   if (state.stage === "booked" && startsNewBooking(event.text)) {
     state = {
@@ -848,7 +877,7 @@ export function groupEventsBySender(events: MessengerEvent[]) {
     if (current) {
       current.text = [current.text, event.text].filter(Boolean).join("\n");
       current.eventId = event.eventId;
-      current.ad = current.ad || event.ad;
+      if (!current.ad && event.ad) current.ad = { ...event.ad, assist: true };
     } else {
       const copy = { ...event };
       grouped.set(key, copy);
@@ -883,7 +912,7 @@ function sleep(ms: number) {
 
 /** Debounce separate webhook deliveries that arrive within a couple of seconds. */
 async function handleIncoming(env: Env, event: MessengerEvent) {
-  if (event.quickReplyPayload || !event.text) return handleEvent(env, event);
+  if (event.quickReplyPayload) return handleEvent(env, event);
   const bufferKey = `burst:${event.platform}:${event.senderId}`;
   const read = async (): Promise<BurstItem[]> => {
     try {
@@ -896,8 +925,15 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   };
   try {
     const buffer = await read();
-    buffer.push({ id: event.eventId, text: event.text, at: Date.now(), ...(event.ad ? { ad: event.ad } : {}) });
+    if (!event.text && !buffer.length) return handleEvent(env, event);
+    if (buffer.some(item => item.id === event.eventId)) return;
+    if (buffer.length) {
+      if (!buffer[0].ad && event.ad) buffer[0].ad = { ...event.ad, assist: true };
+      event.ad = buffer[0].ad;
+    }
+    if (event.text) buffer.push({ id: event.eventId, text: event.text, at: Date.now(), ad: event.ad });
     await env.CHAT.put(bufferKey, JSON.stringify(buffer), { expirationTtl: 60 });
+    if (!event.text) return;
   } catch (error) {
     console.error("burst_write", error);
     return handleEvent(env, event);
@@ -907,8 +943,9 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   const last = latest[latest.length - 1];
   if (last && last.id !== event.eventId) return; // a newer message will answer for both
   const texts = latest.length ? latest.map((item) => item.text) : [event.text];
-  // The ad arrives with the first message only; a later message in the same burst must not lose it.
-  const ad = latest.map((item) => item.ad).find(Boolean) || event.ad;
+  // No separate «clear» write: currentBurst() drops old items by time (Dec 11, free KV writes run out).
+  // Keep the first message's attribution even when that message was organic.
+  const ad = latest.length ? latest[0].ad : event.ad;
   return handleEvent(env, { ...event, ad, text: [...new Set(texts)].join("\n") });
 }
 
@@ -916,20 +953,28 @@ export default {
   async fetch(request: Request, env: Env, context: ExecutionContextLike) {
     const url = new URL(request.url);
     if (request.method === "GET") {
-      if (url.searchParams.get("hub.verify_token") === env.VERIFY_TOKEN) {
+      if (env.VERIFY_TOKEN && url.searchParams.get("hub.verify_token") === env.VERIFY_TOKEN) {
         return new Response(url.searchParams.get("hub.challenge") || "", { status: 200 });
       }
       return new Response("forbidden", { status: 403 });
     }
     if (request.method !== "POST") return new Response("ok", { status: 200 });
 
+    if (!env.PAGE_ID || !env.MESSENGER_APP_SECRET) return new Response("unconfigured", { status: 503 });
+    const signature = request.headers.get("x-hub-signature-256") || "";
+    if (!/^sha256=[a-f0-9]{64}$/.test(signature)) return new Response("forbidden", { status: 403 });
+    const raw = await request.arrayBuffer();
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.MESSENGER_APP_SECRET),
+      { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const mac = Uint8Array.from(signature.slice(7).match(/../g)!, hex => parseInt(hex, 16));
+    if (!await crypto.subtle.verify("HMAC", key, mac, raw)) return new Response("forbidden", { status: 403 });
     let body: unknown;
     try {
-      body = await request.json();
+      body = JSON.parse(new TextDecoder().decode(raw));
     } catch {
       return new Response("bad", { status: 400 });
     }
-    for (const event of groupEventsBySender(messengerEvents(body))) {
+    for (const event of groupEventsBySender(messengerEvents(body, env))) {
       context.waitUntil(handleIncoming(env, event));
     }
     return new Response("EVENT_RECEIVED", { status: 200 });

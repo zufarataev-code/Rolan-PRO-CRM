@@ -29,15 +29,15 @@ test('one measurement window, two faces: next window, save and back, the measure
   assert.match(footer, /onclick="managerMeasureSaveAndExit\('\$\{oid\}'\)">Готово<\/button>/);
   assert.match(html, /\$\{managerMeasureFooterActionHtml\(o\)\}/);
   assert.doesNotMatch(html, />Сохранить и назад<\/button>|>Сохранить и следующее окно<\/button>/);
-  const done = slice(html, 'function completeManagerMeasurement(oid) {', '\n}\n');
+  const done = slice(html, 'function completeManagerMeasurement(oid, backdateDay) {', '\n}\n');
   assert.match(done, /orderWorkflowTransitionIssues\(o, 'measurement_done'\), \.\.\.orderTechnicalMeasurementIssues\(o\)/);
   assert.match(done, /box\.innerHTML = `<b>Чтобы сдать замер:<\/b>/);
   assert.match(html, /\.manager-measure-modal \.manager-measure-footer \{ position:sticky; bottom:0;/);
 });
 
 test('the film list of a window: in stock first, then the service films to order', () => {
-  assert.match(html, /<optgroup label="На складе">/);
-  assert.match(html, /<optgroup label="Нет на складе — под заказ">/);
+  assert.match(html, /warehouseCatalogStockStats\(b\.id\)\.availableSqft - warehouseCatalogStockStats\(a\.id\)\.availableSqft/);
+  assert.match(html, /stock > 0 \? `\$\{stock\.toFixed\(0\)\} sq ft` : 'под заказ'/);
 });
 
 test('film: the room block is folded; a missing film is added from the window list and ordered', () => {

@@ -25,6 +25,7 @@ import {
 } from "@/features/sales/client-identity";
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
+import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
 import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
@@ -36,6 +37,8 @@ import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
 import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
+
+import { businessRules, contactFieldRules, requiredFieldRules, rulesAudit } from "@/features/crm-shell/contact-field-rules";
 
 const WORKSPACE_ID = "primary";
 
@@ -265,6 +268,11 @@ export async function PUT(request: NextRequest) {
       await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
     ),
   ) as typeof mergedPayload;
+  keepGeofenceSessions(
+    currentWorkspace.payload as Record<string, unknown>,
+    nextPayload as Record<string, unknown>,
+    auth.session.roles.includes(ROLE_CODES.OWNER),
+  );
   // P0 review #8: one waiting owner request per project and manager.
   dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
 
@@ -277,6 +285,20 @@ export async function PUT(request: NextRequest) {
   if (!isOwner && nextSettings && JSON.stringify(nextSettings.testingMode ?? null) !== JSON.stringify(currentSettings.testingMode ?? null)) {
     if (currentSettings.testingMode === undefined) delete nextSettings.testingMode;
     else nextSettings.testingMode = currentSettings.testingMode;
+  }
+  if (nextSettings) {
+    if (!isOwner && currentSettings.contactFieldRules === undefined) delete nextSettings.contactFieldRules;
+    else if (!isOwner) nextSettings.contactFieldRules = currentSettings.contactFieldRules;
+    else if (nextSettings.contactFieldRules !== undefined) nextSettings.contactFieldRules = contactFieldRules(nextSettings.contactFieldRules);
+    for (const key of ["requiredFieldRules", "businessRules", "rulesAudit"] as const) {
+      if (!isOwner && currentSettings[key] === undefined) delete nextSettings[key];
+      else if (!isOwner) nextSettings[key] = currentSettings[key];
+    }
+    if (isOwner && nextSettings.requiredFieldRules !== undefined) {
+      nextSettings.requiredFieldRules = requiredFieldRules({ requiredFieldRules: nextSettings.requiredFieldRules, contactFieldRules: nextSettings.contactFieldRules });
+    }
+    if (isOwner && nextSettings.businessRules !== undefined) nextSettings.businessRules = businessRules(nextSettings.businessRules);
+    if (isOwner && nextSettings.rulesAudit !== undefined) nextSettings.rulesAudit = rulesAudit(nextSettings.rulesAudit);
   }
   // Owner, 2026-12-03: the bonus «сверх сделки» is the owner's own decision. A save from anyone
   // else keeps the bonuses as they are on the server.

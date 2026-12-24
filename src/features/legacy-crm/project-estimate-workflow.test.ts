@@ -9,7 +9,7 @@ test("measurement completion routes the manager into project calculation", () =>
   assert.match(source, /'✓ Размеры от клиента внесены — рассчитать'/);
   assert.match(
     source,
-    /function completeManagerMeasurement\(oid\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
+    /function completeManagerMeasurement\(oid, backdateDay\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
   );
   assert.match(
     source,
@@ -113,7 +113,7 @@ test("window and room removal checkboxes create an area-based calculated service
 
 test("each room exposes a service-scoped film selector and shows its selected film", () => {
   assert.match(source, /Одна плёнка на всю комнату · \$\{academyEsc\(scope\.short\)\}/);
-  assert.match(source, /managerApplyFilmToRoom\('\$\{oid\}','\$\{room\.id\}',this\.value\)/);
+  assert.match(source, /managerApplyFilmToRoom\('\$\{oid\}','\$\{room\.id\}','\$\{item\.id\}'\)/);
   // Owner, 2026-11-10: «логично бренд — модель: Rolan PRO Magnitronic SP-05» — короткая подпись плёнки
   assert.match(source, /const roomFilm = roomCatalog \? catalogShortLabel\(roomCatalog\) : 'плёнка не выбрана'/);
   assert.match(source, /managerRoomFilmPickerHtml\(oid, r, selectedRoomCatalog, preferredCategory\)/);
@@ -123,7 +123,7 @@ test("manager can quote from customer dimensions but installation requires verif
   const readiness = source.match(/function projectEstimateReadiness\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.doesNotMatch(readiness, /orderMeasurementVerificationIssues|windowMeasurementIsVerified/);
   assert.match(source, /measurementBasis: measureAllWindows\(o\)\.length \? \(orderMeasurementVerificationIssues\(o\)\.length \? 'CUSTOMER_PRELIMINARY' : 'SURVEYOR_VERIFIED'\) : projectOfferingLines\(o\)\.length \? 'SERVICE_QUANTITIES' : 'QUICK_LINE_ITEMS'/);
-  assert.match(source, /По ним разрешено рассчитать проект и выпустить КП/);
+  assert.match(source, /По ним можно рассчитать проект и выпустить КП/);
   assert.match(source, /function orderStatusRequiresVerifiedMeasurements\(status\)/);
   assert.match(source, /'installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'/);
   assert.match(source, /if \((?:!opts\.importing && )?!ensureVerifiedMeasurementsForStatus\(o, newStatus/);
@@ -199,6 +199,8 @@ test("employee creation remains in Team and is not offered in quick commercial e
   assert.match(source, /function openTeamMemberForm\(quickOrderId = '', quickLineId = ''\)/);
   assert.match(submitter, /legacyUserId = 'u_' \+ uid\(\)/);
   assert.match(submitter, /JSON\.stringify\(\{ fullName, email, password, roles, legacyUserId \}\)/);
+  assert.match(source, /teamRoleCheckboxes\(\['INSTALLER'\]\)/);
+  assert.match(source, /Почта для входа <span class="text-xs text-gray-500">необязательно<\/span>/);
   assert.match(submitter, /db\.users\.push\(/);
   assert.match(submitter, /line\.installerIds = \[\.\.\.new Set/);
   assert.match(submitter, /state\.quickTeamReturn = \{ orderId: quickOrderId/);
@@ -340,7 +342,8 @@ test("quick project lines use warehouse film and never accept manual material or
   assert.match(source, /catalogCanBeSelected\(item, selectedCatalogId\)/);
   assert.match(source, /offering \? projectOfferingAllowsFilm\(offering, item, selectedCatalogId\) : serviceDirectionAllowsFilm\(category, item\)/);
   assert.match(source, /warehouseCatalogStockStats\(item\.id\)\.availableSqft > 0/);
-  assert.match(renderer, /Выберите плёнку со склада/);
+  assert.match(renderer, /filmBrandPickerHtml/);
+  assert.match(renderer, /Нет плёнки этой категории на складе/);
   assert.match(renderer, /Закупочная цена берётся из склада, оплата работ — из настроек зарплаты сотрудников/);
   assert.match(sync, /delete line\.unitCost/);
   assert.match(sync, /delete line\.cost/);
@@ -532,7 +535,7 @@ test("a manager can schedule from verified dimensions; on-site Solar facts warn 
   const technical = source.match(/function orderTechnicalMeasurementIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const warnings = source.match(/function orderInstallationTechnicalWarnings\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const blockers = source.match(/function orderInstallationBlockingTechnicalIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const completion = source.match(/function completeManagerMeasurement\(oid\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const completion = source.match(/function completeManagerMeasurement\(oid, backdateDay\) \{[\s\S]*?\n\}/)?.[0] || "";
   const transitions = source.match(/function orderWorkflowTransitionIssues\(o, newStatus\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   // Estimate/KP readiness: dimensions, quantity and warehouse film only.

@@ -81,6 +81,11 @@ export type QuickProjectInput = {
   lines?: FastOrderLine[];
   /** A finished job typed in afterwards. Sizes are not required. */
   retroactive?: boolean;
+  /**
+   * A running project moved over from TintWiz (Owner, 2026-12-20: «мы не берём email»). TintWiz cards
+   * often have no email, so the email may stay empty; a typed one is still checked.
+   */
+  fromTintwiz?: boolean;
   /** Where the project came from, for its history. The shell's form leaves it empty. */
   createdNote?: string;
 };
@@ -212,14 +217,26 @@ export function intakeFieldErrors(input: {
   relationship?: string;
   source?: string;
   serviceId?: string;
+  /** A project moved from TintWiz or typed in afterwards: the client may have no email. */
+  emailOptional?: boolean;
+  contactRules?: { email?: boolean; lastName?: boolean };
+  /** Owner settings for this stage. Omitted means today's defaults. */
+  stageRules?: { firstName?: boolean; lastName?: boolean; phone?: boolean; email?: boolean; address?: boolean };
 }) {
   const errors: Record<string, string> = {};
+  const needFirst = input.stageRules?.firstName !== false;
+  const needLast = input.stageRules ? input.stageRules.lastName === true : input.contactRules?.lastName === true;
+  const needPhone = input.stageRules?.phone !== false;
+  const needEmail = input.stageRules ? input.stageRules.email === true : input.contactRules?.email === true;
+  const needAddress = input.stageRules?.address !== false;
   if (!text(input.clientId)) {
-    if (text(input.firstName).length < 1) errors.firstName = "Укажите имя";
-    if (digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
+    if (needFirst && text(input.firstName).length < 1) errors.firstName = "Укажите имя";
+    if (needLast && !text(input.lastName)) errors.lastName = "Укажите фамилию";
+    if (needPhone && digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
   }
-  if (!EMAIL.test(text(input.email).toLowerCase())) errors.email = text(input.email) ? "Проверьте email" : "Укажите email";
-  if (text(input.address).length < 3) errors.address = "Укажите адрес проекта";
+  const typedEmail = text(input.email).toLowerCase();
+  if (typedEmail ? !EMAIL.test(typedEmail) : !text(input.clientId) && needEmail && !input.emailOptional) errors.email = typedEmail ? "Проверьте email" : "Укажите email";
+  if (needAddress && text(input.address).length < 3) errors.address = "Укажите адрес проекта";
   if (input.accountType !== "b2b" && input.accountType !== "b2c") errors.accountType = "Выберите тип клиента: B2B или B2C";
   if (input.accountType === "b2b" && input.relationship !== "regular" && input.relationship !== "one_time") {
     errors.relationship = "Укажите, постоянный это клиент или разовый";
@@ -570,8 +587,9 @@ export function buildQuickProject(
     },
     extraServices: rows,
     extraExpenses: [],
-    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: text(input.createdNote) || (input.retroactive ? "Внесён задним числом из формы оболочки" : "Создан из формы оболочки") }],
+    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: text(input.createdNote) || (input.retroactive ? "Внесён задним числом из формы оболочки" : input.fromTintwiz ? "Перенесён из TintWiz" : "Создан из формы оболочки") }],
     ...(input.retroactive ? { quickEntry: true, historyMode: true } : {}),
+    ...(input.fromTintwiz ? { importedFrom: "tintwiz" } : {}),
     tags: [service?.tag, accountType, relationship === "regular" ? "regular" : "one_time"].filter(Boolean),
     ...(existing && clientProjectCount(payload.orders, clientId) > 0 ? { statusTags: [REPEAT_CLIENT_TAG], statusTagsUpdatedAt: createdAt } : {}),
     accountType,

@@ -41,8 +41,8 @@ test("owner and manager see Пульс бизнеса and Проекты, not О
 });
 
 test("field roles keep their short dock names in the sidebar too", () => {
-  assert.deepEqual(navFor("measurer").mobileNavItems.map(([, label]) => label), ["Сегодня", "Календарь", "Мои задачи", "Замеры"]);
-  assert.deepEqual(navFor("installer").mobileNavItems.map(([, label]) => label), ["Сегодня", "Работы", "Рабочий день", "Календарь"]);
+  assert.deepEqual(navFor("measurer").mobileNavItems.map(([, label]) => label), ["Сегодня", "Календарь", "Статистика", "Зарплата", "Мои задачи"]);
+  assert.deepEqual(navFor("installer").mobileNavItems.map(([, label]) => label), ["Сегодня", "Работы", "Неделя", "Календарь"]);
   assert.match(legacy, /case 'installations': return 'Работы';/);
 });
 

@@ -16,5 +16,5 @@ export default async function CrmMailPage({ searchParams }: { searchParams: Prom
 
   const params = await searchParams;
   const view = params.view === "mail" || params.compose === "1" || Boolean(params.message) ? "mail" : "all";
-  return <CommunicationsWorkspace view={view} canConnect={isOwner} homeHref={MAIL_HOME_HREF} settingsHref={getMailSettingsHref(session.roles)} />;
+  return <CommunicationsWorkspace view={view} employee={{ id: session.user.user_id, name: session.user.full_name }} canConnect={isOwner} homeHref={MAIL_HOME_HREF} settingsHref={getMailSettingsHref(session.roles)} />;
 }

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
 import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
 import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
+import { contactFieldRules, requiredFieldRules, type StageFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
@@ -26,6 +27,8 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [contactRules, setContactRules] = useState(() => contactFieldRules(null));
+  const [stageRules, setStageRules] = useState<StageFieldRules>(() => requiredFieldRules(null).projectCreate);
   const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS_PARTS);
   const address = joinAddress(addressParts);
   const [legalAddress, setLegalAddress] = useState("");
@@ -36,6 +39,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [facebook, setFacebook] = useState("");
   const [source, setSource] = useState("");
   const [retroactive, setRetroactive] = useState(false);
+  const [fromTintwiz, setFromTintwiz] = useState(false);
   const [relationship, setRelationship] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<{ id: string; link: string } | null>(null);
@@ -69,6 +73,22 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
     }, 200);
     return () => window.clearTimeout(timer);
   }, [open, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    setContactRules(contactFieldRules(null));
+    setStageRules(requiredFieldRules(null).projectCreate);
+    const controller = new AbortController();
+    void fetch("/api/v1/crm-ui/contact-field-rules", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => {
+        if (!body?.data || controller.signal.aborted) return;
+        setContactRules(contactFieldRules(body.data));
+        setStageRules(requiredFieldRules({ requiredFieldRules: body.data.stages, contactFieldRules: body.data }).projectCreate);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [open]);
 
   const pick = (hit: Hit) => {
     setPicked(hit);
@@ -120,6 +140,9 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       accountType,
       relationship: accountType === "b2b" ? relationship : "one_time",
       source,
+      emailOptional: fromTintwiz || retroactive,
+      contactRules,
+      stageRules,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
@@ -162,6 +185,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
           objectAddresses: extras,
           contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
           retroactive,
+          fromTintwiz,
         }),
       });
       const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
@@ -217,7 +241,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                     <input name="firstName" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" aria-invalid={Boolean(fieldErrors.firstName)} />
                     {fieldErrors.firstName ? <small className="rp-intake-error">{fieldErrors.firstName}</small> : null}
                   </label>
-                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия
+                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия{!picked && contactRules.lastName ? " *" : ""}
                     <input name="lastName" value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" aria-invalid={Boolean(fieldErrors.lastName)} />
                     {fieldErrors.lastName ? <small className="rp-intake-error">{fieldErrors.lastName}</small> : null}
                   </label>
@@ -227,7 +251,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                   </label>
                 </>
               )}
-              <label className={fieldErrors.email ? "is-bad" : ""}>Email
+              <label className={fieldErrors.email ? "is-bad" : ""}>Email{!picked && contactRules.email && !fromTintwiz && !retroactive ? " *" : ""}
                 <input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" aria-invalid={Boolean(fieldErrors.email)} />
                 {fieldErrors.email ? <small className="rp-intake-error">{fieldErrors.email}</small> : null}
               </label>
@@ -315,6 +339,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
+              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — email клиента можно не вписывать.</label>
               <label className="rp-intake-check"><input type="checkbox" checked={retroactive} onChange={(event) => setRetroactive(event.target.checked)} /> Проект задним числом — уже выполненная работа. Размеры можно не вносить.</label>
               {error ? <p role="alert">{error}</p> : null}
               {saved ? (

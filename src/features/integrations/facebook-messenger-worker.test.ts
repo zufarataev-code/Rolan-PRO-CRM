@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 // The Worker prompt is split between index.ts and the shared knowledge module.
@@ -283,11 +284,12 @@ test("Worker answers a same-delivery message burst once and never shows a techni
   );
   const grouped = groupEventsBySender([
     { platform: "messenger", senderId: "1", eventId: "a", text: "Can I book an appointment?" },
-    { platform: "messenger", senderId: "1", eventId: "b", text: WESLEY_FORM },
+    { platform: "messenger", senderId: "1", eventId: "b", text: WESLEY_FORM, ad: { adId: "456" } },
     { platform: "messenger", senderId: "2", eventId: "c", text: "hi" },
   ]);
   assert.equal(grouped.length, 2);
   assert.equal(grouped[0].eventId, "b");
+  assert.equal(grouped[0].ad?.assist, true);
   assert.match(grouped[0].text, /Can I book an appointment\?\n[\s\S]*Full name: Wesley Elsea/);
 
   const source = workerSource();
@@ -350,16 +352,19 @@ test("a customer who asks for a call gets «yes», and the number and the time r
 // A mocked Worker run: fake KV, assistant, Graph and CRM. Each webhook delivery is awaited to the end.
 async function runWorker(
   deliveries: unknown[][],
-  assistant: (call: number) => Record<string, unknown>,
+  assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>,
   gapMs = 0,
-  options: { kvWritesFail?: boolean; initialState?: Record<string, unknown> } = {},
+  setup: { kvWritesFail?: boolean; initialState?: Record<string, unknown>; object?: string } | string = {},
 ) {
+  const options = typeof setup === "string" ? { object: setup } : setup;
+  const object = options.object ?? "page";
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
   if (options.initialState) kv.set("messenger:1", JSON.stringify(options.initialState));
   let kvWrites = 0;
   const env = {
     ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v", HUMAN_PAUSE_MS: "0",
+    MESSENGER_APP_SECRET: "offline",
     ROLANPRO_CRM_URL: "https://crm.test", ROLANPRO_CRM_SHARED_SECRET: "01234567890123456789012345678901",
     CHAT: {
       async get(key: string, options?: { type: "json" }) {
@@ -385,7 +390,7 @@ async function runWorker(
     if (url.includes("api.anthropic.com")) {
       if (typeof body.system === "string") systemPrompts.push(body.system);
       assistantInputs.push(JSON.stringify(body.messages ?? []));
-      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(assistant(assistantCalls++)) }] }), { status: 200 });
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(await assistant(assistantCalls++)) }] }), { status: 200 });
     }
     if (url.startsWith("https://crm.test")) {
       crm.push(body);
@@ -397,11 +402,15 @@ async function runWorker(
   try {
     const pending: Promise<unknown>[] = [];
     for (const messaging of deliveries) {
-      await worker.fetch(
-        new Request("https://bot.test/", { method: "POST", body: JSON.stringify({ object: "page", entry: [{ messaging }] }) }),
+      const events = messaging.map(event => ({ recipient: { id: "page" }, ...event as object }));
+      const body = JSON.stringify({ object, entry: [{ id: "page", messaging: events }] });
+      const signature = "sha256=" + createHmac("sha256", env.MESSENGER_APP_SECRET).update(body).digest("hex");
+      const response = await worker.fetch(
+        new Request("https://bot.test/", { method: "POST", body, headers: { "x-hub-signature-256": signature } }),
         env as never,
         { waitUntil: (promise: Promise<unknown>) => { pending.push(promise); } },
       );
+      assert.equal(response.status, 200);
       if (gapMs) await new Promise((resolve) => setTimeout(resolve, gapMs));
     }
     await Promise.all(pending);
@@ -508,13 +517,21 @@ test("a long burst keeps its first message until the burst is answered", async (
   assert.match(result.assistantInputs[0], /In Agoura Hills/);
 });
 
-test("one customer message costs two KV writes, not three", async () => {
+test("a customer message costs two KV writes (three on the first touch), no «clear» write", async () => {
   const result = await runWorker(
     [[{ sender: { id: "1" }, message: { mid: "m1", text: "Hi" } }]],
     () => ({ reply: "Hi, this is Gene from RolanPRO.", stage: "qualifying", lead: {} }),
   );
   assert.equal(result.sent.length, 1);
-  assert.equal(result.kvWrites, 2, "the burst buffer and the conversation, no separate «clear» write");
+  // A first touch also writes a short-lived «opening» copy (attribution, Dec 23); there is no «clear» write.
+  assert.equal(result.kvWrites, 3, "the burst buffer, the opening copy and the conversation");
+  const next = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m2", text: "Thanks" } }]],
+    () => ({ reply: "You're welcome.", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: result.state },
+  );
+  assert.equal(next.kvWrites, 2, "a known conversation: the burst buffer and the conversation only");
 });
 
 // Dec 19: Zufar asked to train Gene on Danil's best calls: speak like a person, answer the question,
@@ -673,4 +690,75 @@ test("a customer with contacts keeps getting real answers in the chat after givi
   assert.equal(result.sent.length, 1);
   assert.doesNotMatch(result.sent[0], /\$\s?\d/, "no price");
   assert.match(result.sent[0], /When is a good time for a quick call/);
+});
+
+test("signed ad-only delivery survives later contact, conflicting ad and assistant output", async () => {
+  const sender = { id: "1" }, timestamp = Date.now() - 86_400_000;
+  const result = await runWorker([
+    [{ sender, timestamp, referral: { source: "ADS", ad_id: "12345" } }],
+    [{ sender, timestamp: timestamp + 5000, message: { mid: "later", text: "Call me tomorrow at 10",
+      referral: { source: "ADS", ad_id: "999" } } }],
+  ], () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: {
+    name: "Test", phone: "2025550101", adId: "999", adObservedAt: "forged", formSummary: "yes",
+  } }), 20);
+  assert.equal(result.assistantCalls, 1);
+  assert.equal(result.crm.length, 1);
+  assert.equal(result.crm[0].ad_id, "12345");
+  assert.equal(result.crm[0].ad_source, "ADS");
+  assert.equal(result.crm[0].ad_observed_at, new Date(timestamp).toISOString());
+  assert.equal(result.crm[0].form_summary, undefined);
+});
+
+test("the Worker rejects tampering and ignores other recipients, echoes and unsafe ad IDs", async () => {
+  const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
+  const request = new Request("https://bot.test", { method: "POST", body: "{}",
+    headers: { "x-hub-signature-256": "sha256=" + "a".repeat(64) } });
+  assert.equal((await worker.fetch(request, { MESSENGER_APP_SECRET: "offline", PAGE_ID: "page" } as never, {} as never)).status, 403);
+  const sender = { id: "1" };
+  const result = await runWorker([[{ sender, recipient: { id: "other" }, message: { text: "Hi" } },
+    { sender, message: { text: "Hi", is_echo: true } }]], () => ({}));
+  assert.equal(result.assistantCalls, 0);
+  assert.equal(result.crm.length, 0);
+  assert.equal(readAdReferral({ referral: { source: "ADS", ad_id: Number.MAX_SAFE_INTEGER + 1 } }), null);
+  assert.equal(readAdReferral({ timestamp: Date.now(), postback: { referral: { source: "ADS", ad_id: "456" } } })?.adId, "456");
+  assert.equal(readAdReferral({ timestamp: Date.now(), referral: { source: "SHORTLINK", ad_id: "456" } })?.observedAt, undefined);
+});
+
+test("a form summary opened from an ad stays a form across a retry", async () => {
+  const event = { sender: { id: "1" }, timestamp: Date.now() - 1000,
+    message: { mid: "form", text: "Full name: Test Person\nPhone number: 2025550101\nCall me tomorrow at 10",
+      referral: { source: "ADS", ad_id: "12345" } } };
+  const result = await runWorker([[event], [event]],
+    () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: { callbackTime: "tomorrow at 10" } }), 30);
+  assert.equal(result.crm.length, 1);
+  assert.equal(result.crm[0].form_summary, true);
+});
+
+test("typed contact details keep paid first touch, later ads never replace an organic start", async () => {
+  const sender = { id: "1" }, timestamp = Date.now() - 1000;
+  const organic = { sender, timestamp, message: { mid: "first", text: "Hello", quick_reply: { payload: "Hi" } } };
+  const ad = { sender, timestamp: timestamp + 100, referral: { source: "ADS", ad_id: "12345" } };
+  const contact = { sender, timestamp: timestamp + 200,
+    message: { mid: "contact", text: "Name: Test Person\nPhone: 2025550101", quick_reply: { payload: "Contact" } } };
+  const reply = () => ({ reply: "Hello", stage: "qualifying" });
+  const paid = await runWorker([[ad], [contact]], reply, 20);
+  assert.equal(paid.crm[0].ad_source, "ADS");
+  assert.equal(paid.crm[0].form_summary, undefined);
+  const later = await runWorker([[organic], [ad], [contact]], reply, 20);
+  assert.equal(later.crm.length, 1);
+  assert.equal(later.crm[0].ad_id, "12345");
+  assert.equal(later.crm[0].ad_assist, true);
+  const overlap = await runWorker([[organic], [{ ...contact, referral: ad.referral }]], async call => {
+    if (!call) await new Promise(resolve => setTimeout(resolve, 100));
+    return reply();
+  }, 20);
+  assert.equal(overlap.crm[0].ad_assist, true);
+  const burst = await runWorker([[{ ...organic, message: { mid: "first", text: "Hello" } }], [ad],
+    [{ ...ad, message: { mid: "later", text: contact.message.text } }]], reply, 20);
+  assert.equal(burst.crm[0].ad_assist, true);
+  const instagram = await runWorker([[{ ...contact, referral: { ...ad.referral,
+    ads_context_data: { ad_title: "Smart Film" } } }]], reply, 0, "instagram");
+  assert.equal(instagram.crm[0].ad_id, "12345");
+  assert.equal(instagram.crm[0].service_type, "Smart Film");
+  assert.equal(instagram.crm[0].ad_source, undefined);
 });

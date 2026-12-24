@@ -431,6 +431,102 @@
 }
 .crm-owner-tile b { font-size: 1.05rem; color: #071f1b; }
 .crm-owner-tile small { color: #14362f; }
+/* Emerald: dark glass, mint values. The light mint fill plus the theme white text was unreadable. */
+html[data-rp-crm-theme="emerald"] .crm-owner-tile {
+  border-color: rgb(143 208 180 / .55);
+  background: linear-gradient(165deg, rgb(16 64 58 / .94), rgb(4 28 32 / .92));
+  color: #e7f6ef;
+  box-shadow: 0 0 0 1px rgb(143 208 180 / .28), 0 0 14px rgb(143 208 180 / .18);
+}
+html[data-rp-crm-theme="emerald"] .crm-owner-tile span,
+html[data-rp-crm-theme="emerald"] .crm-owner-tile small {
+  color: #b7e6d6;
+  -webkit-text-fill-color: #b7e6d6;
+}
+html[data-rp-crm-theme="emerald"] .crm-owner-tile b {
+  color: #8fd0b4;
+  -webkit-text-fill-color: #8fd0b4;
+}
+.crm-owner-period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0.7rem;
+}
+@media (max-width: 767px) {
+  .crm-owner-period {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+  .crm-owner-period button {
+    flex: 0 0 auto;
+    padding: 0.3rem 0.48rem;
+    white-space: nowrap;
+  }
+}
+.crm-owner-period button {
+  min-height: 2.4rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid rgb(143 208 180 / .45);
+  background: rgb(4 28 32 / .72);
+  color: #e7f6ef;
+}
+.crm-owner-period button[aria-pressed="true"] {
+  background: #0b3d36;
+  border-color: #8fd0b4;
+  color: #8fd0b4;
+}
+.crm-owner-period-table {
+  margin-top: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid rgb(143 208 180 / .35);
+  border-radius: 6px;
+  background: rgb(4 28 32 / .78);
+  color: #e7f6ef;
+}
+.crm-owner-period-table table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.crm-owner-period-table th,
+.crm-owner-period-table td {
+  padding: 0.4rem 0.55rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.crm-owner-period-table th:first-child,
+.crm-owner-period-table td:first-child { text-align: left; }
+.crm-owner-period-table tfoot td { color: #8fd0b4; font-weight: 700; }
+.crm-owner-period-cards { display: none; }
+@media (max-width: 799px) {
+  .crm-owner-period-table { overflow: visible; }
+  .crm-owner-period-table table { display: none; }
+  .crm-owner-period-cards {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0.55rem;
+    list-style: none;
+  }
+  .crm-owner-period-cards li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.15rem 0.6rem;
+    padding: 0.45rem 0.5rem;
+    border: 1px solid rgb(143 208 180 / .28);
+    border-radius: 6px;
+    min-width: 0;
+  }
+  .crm-owner-period-cards b { grid-column: 1 / -1; color: #8fd0b4; }
+  .crm-owner-period-cards span { min-width: 0; overflow-wrap: anywhere; font-size: 0.78rem; }
+  .crm-owner-period-total { border-color: rgb(143 208 180 / .55); }
+}
+html[data-rp-crm-theme="emerald"] .crm-overview-metrics .rp-display,
+html[data-rp-crm-theme="emerald"] .crm-overview-stage-count,
+html[data-rp-crm-theme="emerald"] .crm-neon-ring text {
+  color: #f4fff9;
+  fill: #f4fff9;
+}
 @media (min-width: 800px) {
   .crm-owner-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

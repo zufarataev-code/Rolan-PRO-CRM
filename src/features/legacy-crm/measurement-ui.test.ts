@@ -39,9 +39,11 @@ test("measurement material picker is scoped to the selected service category", (
   assert.match(legacyCrm, /catalogMatchesCategory\(c, category\) \|\| c\.id === selectedId/);
   assert.match(legacyCrm, /function catalogHasWarehouseStock\(catalogId\)/);
   assert.match(legacyCrm, /filter\(c => c\.id === selectedId \|\| catalogHasWarehouseStock\(c\.id\)\)/);
-  assert.match(legacyCrm, /Категория \/ серия/);
-  assert.match(legacyCrm, /Выберите бренд/);
-  assert.match(legacyCrm, /Выберите модель/);
+  assert.match(legacyCrm, /data-film-picker-steps="2"/);
+  assert.match(legacyCrm, /1 · Направление/);
+  assert.match(legacyCrm, /2 · Бренд/);
+  assert.match(legacyCrm, /Поиск плёнки/);
+  assert.match(legacyCrm, /lastFilmByCategory/);
   assert.match(legacyCrm, /Показаны только модели с остатком на складе/);
   assert.match(legacyCrm, /function openManagerFilmReceiptForm/);
   assert.match(legacyCrm, /function saveManagerFilmReceipt/);
@@ -274,4 +276,30 @@ test('the window card fields span the card and never squeeze below a label width
   const head = legacyCrm.slice(legacyCrm.indexOf('.manager-window-card-head {'), legacyCrm.indexOf('.manager-window-card-title {'));
   assert.match(head, /grid-template-columns: minmax\(0, 1fr\) auto auto auto;/, 'four children, four tracks');
   assert.doesNotMatch(legacyCrm, /\.manager-window-fields \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, 'no breakpoint forces two squeezed columns');
+});
+
+const legacyFn = (name: string) => { const a = legacyCrm.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return legacyCrm.slice(a, legacyCrm.indexOf("\n}\n", a) + 3); };
+
+test("measure studio size fields open the decimal keypad", () => {
+  for (const id of ["ms-w", "ms-h", "ms-qty", "ms-panel-count"]) {
+    assert.match(legacyCrm, new RegExp(`id="${id}" type="number" inputmode="decimal"`));
+  }
+  assert.match(legacyCrm, /data-ms-panel-width type="number" inputmode="decimal"/);
+  assert.match(legacyCrm, /data-ms-panel-height type="number" inputmode="decimal"/);
+});
+
+test("a number field selects its value on focus, so typing 5 replaces the default 1 (owner, 2026-12-20)", () => {
+  const handler = legacyFn("selectNumberFieldOnFocus");
+  assert.match(legacyCrm, /document\.addEventListener\('focusin', selectNumberFieldOnFocus\);/);
+  let selected = 0;
+  class HTMLInputElement { type = "number"; readOnly = false; disabled = false; value = "1"; select() { selected++; } }
+  const field = new HTMLInputElement();
+  const ctx = { HTMLInputElement, document: { activeElement: field }, setTimeout: (cb: () => void) => cb() };
+  vm.createContext(ctx);
+  vm.runInContext(handler, ctx);
+  (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
+  assert.equal(selected, 1);
+  field.readOnly = true;
+  (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
+  assert.equal(selected, 1, "read-only fields are left alone");
 });
