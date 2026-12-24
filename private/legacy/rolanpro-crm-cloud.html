@@ -8204,6 +8204,28 @@
     }
     .measure-sticky-actions .flex { display:grid; grid-template-columns:minmax(0,1fr); }
   }
+    .installer-adjust { margin: 0.75rem 0; padding: 0.85rem; border-radius: 0.9rem; background: #0f3d30 !important; color: #f7fffb !important; }
+    .installer-adjust-head { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+    .installer-adjust, .installer-adjust :is(b, span, div, label) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
+    .installer-adjust-row { display: flex; flex-wrap: wrap; gap: 0.4rem 0.55rem; align-items: center; margin-top: 0.45rem; }
+    .installer-adjust-person { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.45rem; }
+    .installer-adjust-person[hidden] { display: none !important; }
+    .installer-adjust-preview { margin: 0.15rem 0 0.45rem; color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; font-size: 0.92rem; }
+    .installer-adjust .btn-primary, .installer-adjust-modal .btn-primary { background: #0f3d30 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; }
+    .installer-adjust .btn-primary:disabled, .installer-adjust-modal .btn-primary:disabled { opacity: 1 !important; background: #0a2c24 !important; color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; border-color: #8fd0b4 !important; }
+    @media (max-width: 720px) {
+      .installer-adjust-row { display: grid; grid-template-columns: 1fr 1fr; }
+      .installer-adjust-row b, .installer-adjust-row span { grid-column: 1 / -1; }
+    }
+    .installer-adjust-person input[type="checkbox"] { order: -1; width: 1.25rem !important; height: 1.25rem !important; min-width: 1.25rem; max-width: 1.25rem; padding: 0 !important; flex: 0 0 auto; }
+    .installer-adjust-modal { background: #0f3d30 !important; color: #f7fffb !important; max-height: calc(100dvh - 5.5rem); overflow: auto; }
+    .installer-adjust-modal h3 { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
+    .installer-adjust-modal label:not(.installer-adjust-person) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; display: block; margin-top: 0.45rem; }
+    .installer-adjust-modal label.installer-adjust-person { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; width: 100%; }
+    .installer-adjust-modal input[type="number"], .installer-adjust-modal input[type="date"], .installer-adjust-modal input[type="text"], .installer-adjust-modal input[type="search"] { width: 100%; margin: 0.25rem 0 0.6rem; background: #0a2c24 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; border-radius: 0.5rem; padding: 0.45rem 0.6rem; }
+    .installer-adjust .btn-ghost, .installer-adjust-modal .btn-ghost { color: #f7fffb !important; }
+    .installer-pay-breakdown { margin-top: 0.4rem; padding: 0.45rem 0.55rem; border-radius: 0.6rem; background: #0f3d30; color: #f7fffb; }
+    .installer-pay-breakdown, .installer-pay-breakdown * { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
 
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -11108,6 +11130,7 @@ function migrateSchema() {
   }
   if (s.depositCapUsd == null) s.depositCapUsd = 1000;
   if (s.seniorInstallerBonusPct == null) s.seniorInstallerBonusPct = 10;
+  if (s.seniorInstallerBonusEnabled == null) s.seniorInstallerBonusEnabled = false;
   // One commission number per manager: payConfig.commissionPct is what payroll uses;
   // the old top-level copy (10% for Danil while payroll paid 5%) follows it.
   if (s.stripe && s.stripe.secretKey) delete s.stripe.secretKey; // the key lives on the server now
@@ -19531,10 +19554,13 @@ function orderInstallerPayoutForUser(o, userId) {
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user);
   return (filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length)) * installerSeniorFactor(user);
 }
-/** Senior installer (Owner, 2026-10-24): the crew splits the job equally, and the
- * senior gets his half plus seniorInstallerBonusPct of it — 1000 → 500 + 550. */
+/** Senior installer: the crew splits the job equally. The old +10% stays off
+ * until the owner turns seniorInstallerBonusEnabled on. */
 function installerSeniorFactor(user) {
+  // Owner, 2026-12-23: the crew splits a service equally. The senior percent stays
+  // off until the owner turns it on. A stored 10% from the old default does not apply.
   if (!user || user.installerLevel !== 'senior') return 1;
+  if (db.settings?.seniorInstallerBonusEnabled !== true) return 1;
   const pct = Number(db.settings?.seniorInstallerBonusPct);
   return 1 + (Number.isFinite(pct) && pct > 0 ? pct : 0) / 100;
 }
@@ -19547,13 +19573,15 @@ function orderInstallerPayoutBreakdown(o) {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0);
     const work = orderAdditionalWorkPayoutForUser(o, null, 1);
-    return { total: total + work, byInstaller: [], source: 'REFERENCE_DEFAULT' };
+    const adjustments = typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal(o) : 0;
+    return { total: total + work + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
   }
   const byInstaller = installerIds.map(userId => {
     const user = getUser(userId);
     return { userId, name: user?.name || 'Исполнитель', amount: orderInstallerPayoutForUser(o, userId) };
   });
-  return { total: byInstaller.reduce((sum, row) => sum + row.amount, 0), byInstaller, source: 'EMPLOYEE_REFERENCE' };
+  const adjustments = typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal(o) : 0;
+  return { total: byInstaller.reduce((sum, row) => sum + row.amount, 0) + adjustments, byInstaller, source: 'EMPLOYEE_REFERENCE' };
 }
 
 // Per-order aggregates
@@ -20879,6 +20907,7 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
   'project_estimate_reopened',
   // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой» (paid sum).
   'project_estimate_approved', 'accepted_by_payment',
+  'installer_adjustment_added', 'installer_adjustment_edited', 'installer_adjustment_archived',
 ]);
 function orderTimelineForUser(order, user = currentUser()) {
   const items = order?.timeline || [];
@@ -23653,7 +23682,8 @@ function companyRatesBlockHtml(owner) {
       ${field('Налог California с прибыли, %', num(Number.isFinite(tax) ? tax : '', "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {ratePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 8,84 %, минимум $800 в год')}
       ${field('Федеральный налог с прибыли, %', num(Number(s.projectProfitTax?.federalRatePct ?? (s.projectProfitTax?.entityType === 'S_CORP' ? 0 : 21)), "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {federalRatePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 21 %; резерв = прибыль до налога × (CA + федеральный)')}
       ${managers.map(u => field(`Комиссия: ${academyEsc(u.name)}, %`, num(Number(u.payConfig?.commissionPct) || 0, `companyRatesSetCommission('${u.id}', this.value)`, 0.5), 'от валовой выручки оплаченного проекта')).join('')}
-      ${field('Надбавка старшему в бригаде, %', num(s.seniorInstallerBonusPct ?? 10, "db.settings.seniorInstallerBonusPct=Math.max(0, Number(this.value)||0); save(); render();", 1), 'к его равной доле: 1000 на двоих → 500 и 550')}
+      ${field('Надбавка старшему', owner ? `<label><input type="checkbox" ${s.seniorInstallerBonusEnabled === true ? 'checked' : ''} onchange="db.settings.seniorInstallerBonusEnabled=this.checked; save(); render();"> включена</label>` : (s.seniorInstallerBonusEnabled === true ? 'включена' : 'выключена'), 'по умолчанию выключена: бригада делит сумму поровну')}
+      ${field('Надбавка старшему в бригаде, %', num(s.seniorInstallerBonusPct ?? 10, "db.settings.seniorInstallerBonusPct=Math.max(0, Number(this.value)||0); save(); render();", 1), 'действует только когда надбавка включена')}
     </div>
     ${installers.length ? `<div class="mt-2 flex flex-wrap gap-2 items-center"><span class="text-xs font-bold text-slate-600">Старшие в бригаде:</span>${installers.map(u => `<label class="tag" style="display:inline-flex;gap:6px;align-items:center"><input style="width:auto" type="checkbox" ${u.installerLevel === 'senior' ? 'checked' : ''} ${owner ? '' : 'disabled'} onchange="companyRatesSetSenior('${u.id}', this.checked)"> ${academyEsc(u.name)}</label>`).join('')}</div>` : ''}
   </div>`;
@@ -25739,7 +25769,7 @@ function teamRoleCheckboxes(selected) {
   rows.splice(3, 0, `
     <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
       <input type="checkbox" class="tm-role mt-1" value="INSTALLER_SENIOR" ${selected.includes('INSTALLER_SENIOR') ? 'checked' : ''}>
-      <span class="text-sm">Старший монтажник — ведёт бригаду, приём и сдача объекта, +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к своей доле</span>
+      <span class="text-sm">Старший монтажник — ведёт бригаду, приём и сдача объекта${db.settings?.seniorInstallerBonusEnabled === true ? `, +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к своей доле` : ''}</span>
     </label>`);
   return rows.join('');
 }
@@ -25951,7 +25981,7 @@ function openTeamMemberEdit(userId) {
       <label class="mt-3">Роль</label>
       ${isOwner && u.id !== viewer?.id
         ? `<select id="tm-edit-role">
-            ${TEAM_ROLE_OPTIONS.map(option => `<option value="${option.legacyRole}" ${u.role === option.legacyRole && !teamIsSeniorInstaller(u) ? 'selected' : ''}>${academyEsc(option.name)}</option>${option.legacyRole === 'installer' ? `<option value="installer_senior" ${teamIsSeniorInstaller(u) ? 'selected' : ''}>Старший монтажник · +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к доле</option>` : ''}`).join('')}
+            ${TEAM_ROLE_OPTIONS.map(option => `<option value="${option.legacyRole}" ${u.role === option.legacyRole && !teamIsSeniorInstaller(u) ? 'selected' : ''}>${academyEsc(option.name)}</option>${option.legacyRole === 'installer' ? `<option value="installer_senior" ${teamIsSeniorInstaller(u) ? 'selected' : ''}>Старший монтажник${db.settings?.seniorInstallerBonusEnabled === true ? ` · +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к доле` : ''}</option>` : ''}`).join('')}
           </select>
           <div class="text-xs text-gray-400 mt-1">Роль определяет разделы и данные, которые сотрудник увидит после сохранения.</div>`
         : `<input id="tm-edit-role" value="${academyEsc(T(u.role) || u.role || '—')}" disabled
@@ -29551,8 +29581,11 @@ function installerServiceLines(order, userId) {
 }
 function installerPayBreakdownHtml(order, userId) {
   const lines = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(order, userId) : [];
-  if (!lines.length) return '';
-  return `<details class="installer-pay-breakdown"><summary>Из чего сумма</summary>${lines.map(line => `<div>${academyEsc(line.name)}: ${line.qty} × $${Number(line.rate).toFixed(2)} × ${line.coef} ÷ ${line.crew} чел = ${fmtMoney(line.amount)}</div>`).join('')}</details>`;
+  const extras = typeof installerAdjustmentRows === 'function' ? installerAdjustmentRows(order).filter(item => item.userId === userId) : [];
+  if (!lines.length && !extras.length) return '';
+  const serviceRows = lines.map(line => `<div>${academyEsc(line.name)}: ${line.qty} × $${Number(line.rate).toFixed(2)} × ${line.coef} ÷ ${line.crew} чел = ${fmtMoney(line.amount)}</div>`).join('');
+  const extraRows = extras.map(item => `<div>Доплата: ${academyEsc(item.reason || '')} · ${fmtMoney(item.amount)}${item.alreadyPaid ? ' · уже выдано' : ''}</div>`).join('');
+  return `<details class="installer-pay-breakdown"><summary>Из чего сумма</summary>${serviceRows}${extraRows}</details>`;
 }
 function installerPayCardHtml(order, userId) {
   const status = typeof installerPayStatus === 'function' ? installerPayStatus(order, userId) : { label: fmtMoney(orderInstallerPayoutPerPerson(order, userId)) };
@@ -36156,6 +36189,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
+      ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
       <!-- next step lives at the top of the feed (2026-10-24) -->
       <div class="order-workspace-grid project-workspace-templates" aria-hidden="true">
         ${pendingRequests.length ? renderOrderWorkspaceTile({ orderId: o.id, key: 'request', icon: '⚠️', title: 'Запрос клиента', summary: 'Перенос или отмена события', badge: `${pendingRequests.length}`, body: renderOrderClientRequests(o), color: '#dc2626', soft: '#fef2f2' }) : ''}
@@ -36179,7 +36213,8 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
-      <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney(orderInstallerPayoutPerPerson(o, u?.id))}</b></span>
+      <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney((typeof installerPayStatus === 'function' ? installerPayStatus(o, u?.id).amount : orderInstallerPayoutPerPerson(o, u?.id)))}</b></span>
+      ${typeof installerPayBreakdownHtml === 'function' ? installerPayBreakdownHtml(o, u?.id) : ''}
     </div>
     <div class="order-clean-shell">
       <section class="order-clean-stage">
