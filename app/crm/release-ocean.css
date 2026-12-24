@@ -1358,11 +1358,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
 }
 
 @media (max-width: 767px) {
-  /* Phone bar is dark and the mark is the light logo, so the off-white cell would hide it. */
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
-    padding: 0;
-    background: transparent;
-  }
+  /* The phone bar keeps the real dark logo in its off-white cell (set above for both themes);
+     taking the cell away would put the dark logo on the dark bar. */
   .rp-crm header.rp-crm-topbar a.rp-topbar-icon,
   .rp-crm header.rp-crm-topbar button.rp-search-toggle {
     border-radius: 12px !important;
