@@ -48,6 +48,8 @@ test('services are added inside the direction window; a new direction opens its 
   assert.match(add, /Уточним на замере/);
   assert.match(add, /<div class="rp-dirwin-sub">На складе<\/div>/);
   assert.match(fn(stages, 'projectDirectionAddService'), /openProjectDirectionWindow\(oid, directionKey, 'services'\);/, 'stays in the window');
-  assert.match(fn(stages, 'openProjectDirectionPicker'), /closeModal\(\); openProjectDirectionWindow\('\$\{o\.id\}','\$\{jsQuote\(direction\.id\)\}','services'\)/);
+  // Owner, 2026-12-17: the chosen direction still opens its own window (straight on the film when it has one film service).
+  assert.match(fn(stages, 'openProjectDirectionPicker'), /projectDirectionPickerChoose\('\$\{o\.id\}','\$\{jsQuote\(direction\.id\)\}'\)/);
+  assert.match(fn(stages, 'projectDirectionPickerChoose'), /closeModal\(\);[\s\S]*openProjectDirectionWindow\(oid, directionKey, 'services'\)/);
   assert.doesNotMatch(fn(stages, 'projectDirectionOfferingPickerHtml'), /openServiceCashier/);
 });

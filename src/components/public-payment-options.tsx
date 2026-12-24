@@ -19,6 +19,8 @@ type PaymentData = {
   reference?: string | null;
   currency: string;
   agreement_signed: boolean;
+  /** Owner, 2026-12-18: approved, but the deposit was not paid in time — the КП is annulled. */
+  expired?: boolean;
   suggested_base_amount: number;
   deposit: {
     deposit_id: string;
@@ -42,11 +44,13 @@ export function PublicPaymentOptions({
   initialData,
   language = "en",
   refreshKey = 0,
+  staffPreview = false,
 }: {
   accessToken: string;
   initialData: PaymentData;
   language?: "en" | "ru";
   refreshKey?: number;
+  staffPreview?: boolean;
 }) {
   const [data, setData] = useState(initialData);
   const [saving, setSaving] = useState<string | null>(null);
@@ -66,7 +70,7 @@ export function PublicPaymentOptions({
   const baseAmount = data.deposit?.base_amount ?? data.suggested_base_amount;
 
   async function selectMethod(option: PaymentOption) {
-    if (paid || !option.available) return;
+    if (staffPreview || paid || !option.available) return;
     setSaving(option.method);
     setError(null);
     try {
@@ -89,14 +93,32 @@ export function PublicPaymentOptions({
     }
   }
 
+  if (!paid && baseAmount <= 0) {
+    return <section className="proposal-section proposal-payment-section">
+      <h2>{ru ? "Аванс не требуется" : "No deposit required"}</h2>
+    </section>;
+  }
+
+  if (data.expired && !paid) {
+    return <section className="proposal-section proposal-payment-section">
+      <h2>{ru ? "Срок КП истёк" : "This proposal has expired"}</h2>
+      <p>
+        {ru
+          ? "Аванс не был внесён в срок, поэтому КП больше не действует: цены и условия могли измениться. Свяжитесь с нами, и мы подготовим новое КП."
+          : "The deposit was not paid within the validity period, so this proposal is no longer active: prices and terms may have changed. Please contact us and we will prepare an updated proposal."}
+      </p>
+      <p><a href="tel:+14243250512">(424) 325-0512</a></p>
+    </section>;
+  }
+
   return (
     <section id="proposal-payment" className="proposal-section proposal-payment-section">
-      <div className="proposal-section-kicker">{ru ? "Оплата" : "Payment"}</div>
-      <h2>{paid ? (ru ? "Оплата получена" : "Deposit received") : (ru ? "Оплатить проект" : "Pay for your project")}</h2>
+      <div className="proposal-section-kicker">{ru ? "Шаг 2 · Аванс" : "Step 2 · Deposit"}</div>
+      <h2>{paid ? (ru ? "Аванс получен" : "Deposit received") : (ru ? "Внести аванс по проекту" : "Pay the project deposit")}</h2>
       {paid ? (
         <p>
           {ru ? "Аванс получен: " : "Deposit received: "}<strong>{formatMoney(baseAmount, data.currency)}</strong>.{" "}
-          {ru ? "Спасибо! Менеджер свяжется с вами, чтобы согласовать дату монтажа." : "Thank you! Your project manager will contact you to schedule the installation."}
+          {ru ? "Спасибо! Следующий шаг — дата работ: менеджер свяжется с вами и назначит день монтажа." : "Thank you! Next comes the work date: your project manager will contact you to schedule the installation."}
         </p>
       ) : (
         <p>
@@ -109,11 +131,11 @@ export function PublicPaymentOptions({
 
       {!data.agreement_signed && !paid ? (
         <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "rgba(37,99,235,.08)" }}>
-          <strong>{ru ? "Сначала подпишите КП" : "Sign the proposal first"}</strong>
+          <strong>{ru ? "Сначала согласуйте КП (шаг 1)" : "Approve the proposal first (step 1)"}</strong>
           <div style={{ marginTop: 4, opacity: 0.78 }}>
             {ru
-              ? "После подписи кнопки оплаты станут активными автоматически."
-              : "Payment buttons become active automatically after signature."}
+              ? "После согласования кнопки оплаты станут активными автоматически."
+              : "Payment buttons become active automatically after approval."}
           </div>
         </div>
       ) : null}
@@ -194,7 +216,7 @@ export function PublicPaymentOptions({
                 <button
                   type="button"
                   onClick={() => selectMethod(option)}
-                  disabled={saving !== null || !option.available || !data.agreement_signed}
+                  disabled={staffPreview || saving !== null || !option.available || !data.agreement_signed}
                   style={{ marginTop: 14 }}
                 >
                   {saving === option.method
@@ -202,7 +224,7 @@ export function PublicPaymentOptions({
                     : !option.available
                       ? (ru ? "Недоступно" : "Unavailable")
                       : !data.agreement_signed
-                        ? (ru ? "Сначала подпишите КП" : "Sign proposal first")
+                        ? (ru ? "Сначала согласуйте КП" : "Approve proposal first")
                       : selected
                         ? (ru ? "Выбрано" : "Selected")
                         : ru

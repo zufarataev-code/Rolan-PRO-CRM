@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 // #577 (Owner, 2026-11-21): «Новый проект» and the project card fit one screen on a
 // big monitor, services are added with one small button, and a phone never scrolls
@@ -33,10 +34,48 @@ test('the object type is a compact segmented switch, and «+ Услуга» is a
   assert.match(fn(html, 'renderNewOrderOfferings'), /class="btn-ghost text-sm mt-2 rp-intake-add" data-intake-offering="add" onclick="openServiceCashier\('', 'intake'\)">\+ Услуга</);
 });
 
-test('an empty project shows no big «Добавить услуги проекта» bar; other next steps stay one compact row', () => {
+test('an empty project shows no big «Добавить услуги проекта» bar; the next step is one button with its whole text', () => {
   assert.match(html, /if \(!projectHasServices\(o\)\) return \{ key: 'add_services', icon: '🧩', title: 'Добавить услуги проекта'/);
-  assert.match(fn(stages, 'projectFeedHtml'), /const primary = ctx\.primary\?\.key === 'add_services' \? null : ctx\.primary;/);
-  assert.match(html, /\.project-feed-next \.order-action-card \{ max-height:44px; overflow:hidden; \}/);
+  const feed = fn(stages, 'projectFeedHtml');
+  assert.match(feed, /const primary = ctx\.primary\?\.key === 'add_services' \? null : ctx\.primary;/);
+  // UI stage 1 (a2, 2026-12-06): one CTA; title and hint wrap and are never cut, desktop and phone.
+  assert.match(feed, /<div class="project-feed-next-kicker">Следующий шаг<\/div>\$\{renderOrderActionCard\(primary\)\}<\/div>/);
+  assert.equal((feed.match(/renderOrderActionCard\(/g) || []).length, 1, 'one next-step button in the feed');
+  assert.doesNotMatch(feed, /projectInstallShortcutHtml/, 'no second button beside the next step');
+  assert.doesNotMatch(html, /\.project-feed-next \.order-action-card \{ max-height:44px/);
+  assert.match(html, /\.project-feed-next \.order-action-card \{ max-height:none; overflow:visible; height:auto; \}/);
+  assert.match(html, /\.project-feed-next \.order-action-card \.order-action-title \{ display:block; white-space:normal;/);
+  assert.match(html, /\.project-feed-next \.order-action-card \.order-action-sub \{ display:block; min-width:0; white-space:normal; overflow:visible; text-overflow:clip;/);
+  const css = html.slice(0, html.indexOf('</style>'));
+  for (const rule of css.match(/\.project-feed-next[^{]*\{[^}]*\}/g) || []) assert.doesNotMatch(rule, /nowrap|ellipsis|max-height:\s*\d/, rule);
+});
+
+// UI stage 1, Codex review r4 (follow-up): the hint under the blue «Следующий шаг» button was slate on
+// blue (its selector was nested into itself and never matched). WCAG AA for small text: ≥ 4.5:1.
+test('the subtitle on the blue next-step button is light and passes WCAG AA', () => {
+  const css = html.slice(0, html.indexOf('</style>'));
+  const rule = (selector: string) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return css.match(new RegExp(`(?:^|[\\n,}])\\s*${escaped}\\s*(?:,[^{]*)?\\{([^}]*)\\}`))?.[1] || '';
+  };
+  assert.doesNotMatch(css, /\.order-action-card\.primary \.order-action-card\.primary/, 'no self-nested selector');
+  const primary = rule('.order-action-card.primary');
+  // border-color, then the gradient's two stops.
+  const [from, to] = [...primary.matchAll(/#([0-9a-f]{6})/gi)].map((m) => m[1]).slice(1, 3);
+  assert.equal(from?.toLowerCase(), '2563eb');
+  assert.equal(to?.toLowerCase(), '1d4ed8');
+  const sub = rule('.order-action-card.primary .order-action-sub');
+  assert.match(sub, /color:\s*#fff;/);
+  assert.match(sub, /opacity:\s*1;/);
+  assert.match(css, /\.project-feed-next \.order-action-card\.primary \.order-action-sub \{ color:#fff; opacity:1; \}/, 'the feed rule with opacity:.9 does not dim it');
+  assert.ok(css.indexOf('.project-feed-next .order-action-card.primary .order-action-sub') > css.indexOf('.project-feed-next .order-action-card .order-action-sub { font-size:11.5px; opacity:.9; }'));
+  const lum = (hex: string) => {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const bg of [from, to]) assert.ok(ratio('ffffff', bg) >= 4.5, `white on #${bg}: ${ratio('ffffff', bg).toFixed(2)}:1`);
+  assert.ok(ratio('64748b', '2563eb') < 4.5, 'the old slate subtitle failed');
 });
 
 test('from 1600px the project card is two columns with «Состав проекта» on the right', () => {
@@ -58,4 +97,60 @@ test('CI opens the real CRM at 1920, 1440, 390 and 375 and checks the layout', (
   const e2e = readFileSync('e2e/project-intake-layout.browser.ts', 'utf8');
   assert.match(e2e, /\{width: 1920, height: 1080\}, \{width: 1440, height: 900\}, \{width: 390, height: 844\}, \{width: 375, height: 812\}/);
   assert.match(e2e, /scrolls sideways/);
+});
+
+test('with two or more services every row starts collapsed; one service opens straight away; a second tap closes it', () => {
+  let current: any[] = [];
+  const context: any = vm.createContext({ state: {}, render: () => undefined, preservePositionForNextRender: () => undefined, getOrder: (id: string) => ({ id }), projectLines: () => current });
+  vm.runInContext(`${fn(html, 'projectCardSelectLine')}; ${fn(html, 'projectCardExpandedLine')};`, context);
+  const two = [{ key: 'a', kind: 'windows' }, { key: 's', kind: 'included' }, { key: 'b', kind: 'quantity' }];
+  const one = [{ key: 'a', kind: 'windows' }, { key: 's', kind: 'included' }];
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, two), null, 'two services: nothing open');
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one).key, 'a', 'one service: open');
+  current = two;
+  context.projectCardSelectLine('o', 'b');
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, two).key, 'b');
+  context.projectCardSelectLine('o', 'b');
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, two), null, 'second tap closes');
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one), null, 'a closed single service stays closed');
+  context.state.projectCardSelection = { o: 'b' };
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one).key, 'a', 'after deleting the open service the only one left opens');
+  current = one;
+  context.projectCardSelectLine('o', 'a');
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one), null, 'a tap closes a service that opened by itself');
+  context.state.projectCardSelection = {};
+  context.projectPendingSizedServices = () => [{ id: 'waiting-for-measurement' }];
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one), null, 'one service plus one waiting for its measurement: nothing opens');
+  const render = fn(stages, 'renderProjectCardServices');
+  assert.match(render, /const chosen = projectCardExpandedLine\(o, lines\);/);
+  assert.match(render, /\$\{selected \? '← Все услуги' :/);
+  assert.match(render, /!selected && tracking && \(edit \|\| plan\) && !projectStages\(o,line\.key\)\.length \? `<label class="project-service-progress-inline">Ход работ/, 'progress stays one tap away on a collapsed row');
+  assert.match(render, /!selected && tracking \? projectStagesCompactHtml\(o,line\.key\) : ''/, 'staged services keep their stage buttons when collapsed');
+  const e2e = readFileSync('e2e/project-intake-layout.browser.ts', 'utf8');
+  assert.match(e2e, /the card is taller than one screen/);
+});
+
+test('a collapsed staged service shows each stage with its start/done button for the assigned worker', () => {
+  const stagesList = [
+    { id: 's1', title: 'Электрика', status: 'done', installerIds: ['w1'] },
+    { id: 's2', title: 'Плёнка', status: 'planned', installerIds: ['w1'] },
+    { id: 's3', title: 'Отделка', status: 'in_progress', installerIds: ['w2'] },
+  ];
+  const context: any = vm.createContext({
+    PROJECT_SCHEDULED_STATUSES: ['scheduled'],
+    projectStages: () => stagesList,
+    projectScopeApproved: () => true,
+    projectCardInProduction: () => true,
+    projectCardCanPlan: () => false,
+    currentUser: () => ({ id: 'w1' }),
+    academyEsc: (value: string) => String(value),
+  });
+  vm.runInContext(fn(stages, 'projectStagesCompactHtml'), context);
+  const html = context.projectStagesCompactHtml({ id: 'o', status: 'scheduled' }, 'smart');
+  assert.match(html, /Электрика · ✓ Выполнен/);
+  assert.match(html, /projectSetStageProgress\('o','s2','in_progress'\)">Начать/);
+  assert.doesNotMatch(html, /'s3'/, 'another crew\'s stage has no button for this worker');
+  assert.doesNotMatch(html, /'s1','/, 'a finished stage has no button');
+  context.projectScopeApproved = () => false;
+  assert.equal(context.projectStagesCompactHtml({ id: 'o', status: 'scheduled' }, 'smart'), '', 'unapproved extra scope stays in the open card');
 });

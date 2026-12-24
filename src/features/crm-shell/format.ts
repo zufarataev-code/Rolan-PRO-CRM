@@ -28,3 +28,11 @@ export function plural(count: number, one: string, few: string, many: string) {
 export function legacyProjectHref(projectId: string) {
   return `/legacy-crm#/order/${encodeURIComponent(projectId)}`;
 }
+
+/**
+ * Owner, 2026-12-04: «Редактировать» — the same project in its plain entry card: no funnel stages,
+ * and nothing is sent to the client while it is open.
+ */
+export function legacyProjectEditHref(projectId: string) {
+  return `${legacyProjectHref(projectId)}/edit`;
+}

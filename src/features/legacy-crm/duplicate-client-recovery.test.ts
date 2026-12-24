@@ -9,13 +9,18 @@ function loadResolver(db: Record<string, unknown>, base: Record<string, unknown>
   const start = html.indexOf("function resolveRejectedDuplicateClient(meta)");
   const end = html.indexOf("async function cloudPersist(");
   assert.ok(start > 0 && end > start, "resolver not found");
+  const cacheStart = html.indexOf("function cacheCrmWorkspace()");
+  const cacheEnd = html.indexOf("\n}", cacheStart) + 2;
+  assert.ok(cacheStart > 0 && cacheEnd > cacheStart, "workspace cache function not found");
   const context = vm.createContext({
+    ROLANPRO_CLOUD: true,
     db,
     cloudBaseSnapshot: base,
     state: { selectedClientId: "" },
-    localStorage: { setItem() {} },
+    localStorage: { setItem() { throw new Error("synthetic device cache failure"); } },
+    console: { warn() {} },
   });
-  vm.runInContext(`${html.slice(start, end)}; this.resolve = resolveRejectedDuplicateClient;`, context);
+  vm.runInContext(`${html.slice(cacheStart, cacheEnd)}; ${html.slice(start, end)}; this.resolve = resolveRejectedDuplicateClient;`, context);
   return context as unknown as { resolve: (meta: unknown) => string; db: Record<string, unknown>; state: { selectedClientId: string } };
 }
 

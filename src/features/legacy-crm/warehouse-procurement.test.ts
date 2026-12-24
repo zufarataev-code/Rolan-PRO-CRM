@@ -57,7 +57,7 @@ test('film warehouse opens categories before models and rolls', () => {
   assert.match(html, /Плёнка по категориям/);
   assert.match(html, /function openFilmWarehouseCategory\(category\)/);
   assert.match(html, /function renderFilmCategoryModels\(category\)/);
-  assert.match(html, /Выберите модель, чтобы увидеть её рулоны/);
+  assert.match(html, /«Рулоны» — остатки, приход и списание/);
   assert.match(html, /function renderFilmModelStock\(catalogId\)/);
   assert.match(html, /if \(!category\) return renderFilmCategoryDirectory\(\);/);
   assert.match(html, /if \(model\) return renderFilmModelStock\(model\);/);
@@ -138,7 +138,9 @@ test('reorder creates one supplier-linked draft and explicit send is required', 
 });
 
 test('procurement actions are restricted to owner and manager', () => {
-  assert.match(html, /function purchaseActionButtons\(p\) \{\s*if \(!\['owner','manager'\]\.includes\(currentUser\(\)\?\.role\)\) return '';/);
+  // Owner, 2026-12-17: others only get the invoice button on a request they are responsible for.
+  assert.match(html, /function purchaseActionButtons\(p\) \{[\s\S]*?if \(!\['owner','manager'\]\.includes\(currentUser\(\)\?\.role\)\) return invoiceButton;/);
+  assert.match(html, /const invoiceButton = [^\n]*purchaseUserCanWork\(p\)/);
   assert.match(html, /function openPurchaseRequestModal[\s\S]*?Закупки доступны владельцу и менеджеру/);
   assert.match(html, /async function sendPurchaseRequest[\s\S]*?Закупки доступны владельцу и менеджеру/);
   assert.match(html, /function openVendorModal\(id=''\) \{ if\(!\['owner','manager'\]/);

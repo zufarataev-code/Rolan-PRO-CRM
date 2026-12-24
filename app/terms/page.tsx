@@ -45,7 +45,7 @@ export default function TermsPage() {
 
         <h2>Opt out and help</h2>
         <p>
-          You may opt out at any time by replying STOP. For help, reply HELP, call +1 (424) 325-0512, or email
+          You may opt out at any time by replying STOP. For help, reply HELP, call +1 (424) 622-1735, or email
           info@rolan-pro.com.
         </p>
 

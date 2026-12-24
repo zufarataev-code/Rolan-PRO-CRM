@@ -87,7 +87,9 @@ test("a film the service does not link is picked from the general list and stays
   assert.match(ctx.projectWindowCurrentFilmOptionHtml(order, win), /Ceramic 30 · из общего списка/);
 });
 
-test("a film of another category: the manager adds it to this category in one tap; the measurer is told", () => {
+// Owner, 2026-12-18 («не могу выбрать плёнку» on site): the measurer puts the film on the window;
+// only the owner/manager also files it into this category of the warehouse.
+test("a film of another category: the manager adds it to this category in one tap; the measurer just sets it", () => {
   const { ctx, order, catalog } = makeContext();
   ctx.openWindowFilmListModal("o1", "r1", "w1", true);
   assert.equal(ctx.projectPickWindowFilmFromList("frost"), true);
@@ -95,8 +97,10 @@ test("a film of another category: the manager adds it to this category in one ta
   assert.equal(order.measurements.rooms[0].windows[0].catalogId, "frost");
   const field = makeContext("measurer");
   field.ctx.openWindowFilmListModal("o1", "r1", "w1", true);
-  assert.equal(field.ctx.projectPickWindowFilmFromList("matte"), false);
-  assert.match(field.ctx.alerts[0], /Попросите менеджера/);
+  assert.equal(field.ctx.projectPickWindowFilmFromList("matte"), true);
+  assert.equal(field.order.measurements.rooms[0].windows[0].catalogId, "matte");
+  assert.equal(field.catalog.find((c) => c.id === "matte").extraCategories, undefined, "the warehouse stays as it was");
+  assert.equal(field.ctx.alerts.length, 0);
 });
 
 test("warehouse: one list of all films; main category and «также в» are set there", () => {

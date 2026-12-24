@@ -1,4 +1,5 @@
-import { calculateSuggestedDeposit } from "@/features/payments/policy";
+import { missingRequiredFields, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
+import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -6,13 +7,34 @@ import { ROLE_CODES } from "@/lib/auth/constants";
 import { logSalesActivity } from "@/features/sales/activity";
 import { serializeProposalDetail, serializeProposalListItem, serializePublicProposal } from "@/features/proposals/serializers";
 import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/features/proposals/api";
+import { lockVariantGroup, supersedeOtherVariants } from "@/features/proposals/variants";
 import { onDepositPaid, onProposalApproved, onProposalSent } from "@/features/core/events";
 import { getServiceCalculatorBootstrap } from "@/features/calculator/bootstrap";
 import { calculateLineEconomics, calculateLineTotal, getServiceAddonById, getServiceTypeById } from "@/features/calculator/logic";
-import { buildProposalEmail } from "@/features/proposals/email";
+import { holidayGreetingLine } from "@/features/holidays/holiday-calendar";
+import { getActiveHolidayDecor } from "@/features/holidays/holiday-settings";
+import { buildProposalEmail, buildProposalSms } from "@/features/proposals/email";
+import {
+  describeProposalSendChannels,
+  PROPOSAL_SEND_PROTECTED_STATUSES,
+  proposalSendMode,
+  type ProposalSendChannel,
+} from "@/features/proposals/send-outcome";
 import { sendPrimaryGmail } from "@/features/gmail/service";
+import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { holdForClientHours } from "@/features/client-hours/queue";
+import type { ClientMessageDraft } from "@/features/client-hours/worker";
+import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { getEnv } from "@/lib/env";
+import { runCrmEngine } from "@/features/crm-shell/engine";
+import { readWorkspace } from "@/lib/operations-agent/legacy-workspace";
+import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
+import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
+import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
+import { proposalRecipientName } from "@/features/proposals/recipient";
+import { protectedPaymentInstructions } from "@/features/payments/public-options";
+import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 
 type SessionLike = {
   user: {
@@ -75,8 +97,16 @@ function isProposalApproved(status: string) {
   return status === PROPOSAL_STATUSES.APPROVED;
 }
 
+function isProposalExpired(status: string) {
+  return status === PROPOSAL_STATUSES.EXPIRED;
+}
+
+function isProposalSuperseded(status: string) {
+  return status === PROPOSAL_STATUSES.SUPERSEDED;
+}
+
 function isProposalPublicLocked(status: string) {
-  return status === PROPOSAL_STATUSES.AGREEMENT_SIGNED || isProposalApproved(status);
+  return status === PROPOSAL_STATUSES.AGREEMENT_SIGNED || isProposalApproved(status) || isProposalExpired(status);
 }
 
 function estimateLinePrice(serviceCode: string, sqft: number, thickness?: string | null) {
@@ -1431,7 +1461,39 @@ export async function updateProposalItem(
   return getProposalById(session, item.proposal_id);
 }
 
-export async function sendProposal(session: SessionLike, proposalId: string) {
+/** Delivery channels used by sendProposal; tests pass stand-ins (no Gmail/Twilio calls). */
+const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours };
+
+async function marginGuardBlocksProposal(orderId?: string | null) {
+  if (!orderId) return false;
+  const workspace = await readWorkspace().catch(() => null);
+  if (!workspace) return false;
+  const settings = workspace.payload.settings as { automations?: { marginFlag?: boolean } } | undefined;
+  if (settings?.automations?.marginFlag !== true) return false;
+  const users = Array.isArray(workspace.payload.users) ? workspace.payload.users as Array<{ id?: string; role?: string }> : [];
+  const owner = users.find((user) => user.role === "owner" && user.id);
+  if (!owner?.id) return true;
+  try {
+    const result = runCrmEngine<{ blocked?: boolean; error?: string }>(
+      workspace.payload,
+      { legacyUserIds: [owner.id], role: "owner" },
+      { model: "margin", projectId: orderId },
+    );
+    return result.blocked === true || Boolean(result.error);
+  } catch {
+    return true;
+  }
+}
+
+export async function sendProposal(
+  session: SessionLike,
+  proposalId: string,
+  delivery: Pick<typeof defaultProposalDelivery, "sendPrimaryGmail" | "sendWhatsApp" | "sendSms"> & {
+    getTwilioConfig: () => { ready: boolean; whatsappReady: boolean };
+    /** Owner, 2026-12-17: outside client hours the КП link waits for 8:00. Tests may leave it out. */
+    holdForClientHours?: (draft: ClientMessageDraft) => Promise<{ send_at: string } | null>;
+  } = defaultProposalDelivery,
+) {
   const proposal = await prisma.proposal.findFirst({
     where: buildProposalWhere(session, proposalId),
     include: {
@@ -1441,12 +1503,18 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
           title: true,
           lead_id: true,
           assigned_manager_id: true,
+          legacy_order_id: true,
         },
       },
       client: {
         select: {
+          client_id: true,
           name: true,
+          first_name: true,
+          last_name: true,
           email: true,
+          phone: true,
+          service_address: true,
         },
       },
     },
@@ -1456,38 +1524,152 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
     return null;
   }
 
-  if (isProposalApproved(proposal.status)) {
+  // UI stage 1 review r4: an approved KP stays 409 «locked»; a KP the client signed gets its link
+  // again but is never taken back to «sent» (that made /pay answer 409 proposal_not_approved).
+  const sendMode = proposalSendMode(proposal.status);
+  if (sendMode === "locked") {
     return "locked" as const;
   }
 
+  // Owner, 2026-11-26 (#627): the proposal goes out from the server on every
+  // channel the client has — email through Gmail, the link by WhatsApp or SMS
+  // through Twilio. No sms:/wa.me links that depend on the manager's device.
   const recipient = proposal.client.email?.trim().toLowerCase() || "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
-    return "missing_email" as const;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient);
+  const phone = normalizePhoneE164(proposal.client.phone) ?? "";
+  if (!emailOk && !phone) {
+    return "missing_contact" as const;
+  }
+
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+  const settings = workspace?.payload && typeof workspace.payload === "object"
+    ? (workspace.payload as { settings?: unknown }).settings
+    : undefined;
+  const missing = missingRequiredFields(requiredFieldRules(settings).proposalSend, {
+    firstName: proposal.client.first_name || proposal.client.name,
+    lastName: proposal.client.last_name || "",
+    phone: proposal.client.phone || "",
+    email: proposal.client.email || "",
+    address: proposal.client.service_address || "",
+  });
+  if (missing.length) return "missing_required_fields" as const;
+
+  // Item 11 stays off until the owner turns the margin flag on.
+  if (await marginGuardBlocksProposal(proposal.deal?.legacy_order_id)) {
+    return "margin_blocked" as const;
   }
 
   const publicUrl = `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${proposal.access_token}`;
   const message = buildProposalEmail({
-    clientName: proposal.client.name,
+    clientName: proposalRecipientName(proposal),
+    proposalCode: proposal.proposal_code,
+    proposalTitle: proposal.title,
+    publicUrl,
+    holidayLine: holidayGreetingLine(await getActiveHolidayDecor()),
+    paymentMethods: await protectedPaymentInstructions()
+      .then((pay) => ({ zelle: Boolean(pay.zelle_recipient), bank: Boolean(pay.bank_transfer_instructions) }))
+      .catch(() => null),
+  });
+  const sms = buildProposalSms({
+    clientName: proposalRecipientName(proposal),
     proposalCode: proposal.proposal_code,
     proposalTitle: proposal.title,
     publicUrl,
   });
-  const delivered = await sendPrimaryGmail({
-    to: recipient,
-    subject: message.subject,
-    body: message.body,
-  });
+  const channels: ProposalSendChannel[] = [];
+  let delivered: { id?: string | null } = {};
+  const meta = { proposalId: proposal.proposal_id };
+  // The CRM project, so a КП for a project with weekend work agreed may also go on Saturday or Sunday.
+  const legacyOrderId = proposal.deal?.legacy_order_id ?? null;
+  if (emailOk) {
+    try {
+      const held = delivery.holdForClientHours
+        ? await delivery.holdForClientHours({ channel: "email", to: recipient, subject: message.subject, body: message.body, kind: "proposal", legacyOrderId, actorUserId: session.user.user_id, meta })
+        : null;
+      if (held) {
+        channels.push({ channel: "email", to: recipient, ok: true, id: null, scheduledAt: held.send_at });
+      } else {
+        delivered = await delivery.sendPrimaryGmail({ to: recipient, subject: message.subject, body: message.body });
+        channels.push({ channel: "email", to: recipient, ok: true, id: delivered.id ?? null });
+      }
+    } catch (error) {
+      channels.push({ channel: "email", to: recipient, ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (phone) {
+    const twilio = delivery.getTwilioConfig();
+    // WhatsApp first; outside the 24-hour window Twilio rejects free text
+    // (needs a template), so SMS is the fallback and the link still arrives.
+    const attempts: Array<"whatsapp" | "sms"> = [...(twilio.whatsappReady ? ["whatsapp" as const] : []), ...(twilio.ready ? ["sms" as const] : [])];
+    let phoneHeld = false;
+    if (attempts.length && delivery.holdForClientHours) {
+      const first = attempts[0];
+      try {
+        const held = await delivery.holdForClientHours({
+          channel: first,
+          fallbackChannel: first === "whatsapp" && attempts.includes("sms") ? "sms" : null,
+          to: phone, body: sms, kind: "proposal", legacyOrderId, actorUserId: session.user.user_id, meta,
+        });
+        if (held) {
+          channels.push({ channel: first, to: phone, ok: true, id: null, scheduledAt: held.send_at });
+          phoneHeld = true;
+        }
+      } catch (error) {
+        channels.push({ channel: first, to: phone, ok: false, error: error instanceof Error ? error.message : String(error) });
+        phoneHeld = true;
+      }
+    }
+    for (const phoneChannel of phoneHeld ? [] : attempts) {
+      try {
+        const sent = phoneChannel === "whatsapp"
+          ? await delivery.sendWhatsApp({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id })
+          : await delivery.sendSms({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id });
+        channels.push({ channel: phoneChannel, to: phone, ok: true, id: sent.sid ?? null });
+        break;
+      } catch (error) {
+        channels.push({ channel: phoneChannel, to: phone, ok: false, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+  }
+  if (!channels.some((item) => item.ok)) {
+    const reasons = channels.map((item) => `${item.channel}: ${item.error}`).join("; ");
+    throw new Error(reasons ? `Не удалось отправить КП — ${reasons}` : "Не удалось отправить КП: ни email, ни Twilio не настроены.");
+  }
+  const sendReport = describeProposalSendChannels(channels);
 
-  await prisma.$transaction(async (tx) => {
-    await tx.proposal.update({
-      where: {
-        proposal_id: proposalId,
-      },
-      data: {
-        status: PROPOSAL_STATUSES.SENT,
-        sent_at: proposal.sent_at ?? new Date(),
-      },
-    });
+  const linkResent = await prisma.$transaction(async (tx) => {
+    // Conditional: a KP signed (or approved) before or during this send keeps its status,
+    // signature history and pipeline stage; only the link went out again.
+    const changed = sendMode === "send"
+      ? await tx.proposal.updateMany({
+        where: {
+          proposal_id: proposalId,
+          status: { notIn: PROPOSAL_SEND_PROTECTED_STATUSES },
+        },
+        data: {
+          status: PROPOSAL_STATUSES.SENT,
+          sent_at: proposal.sent_at ?? new Date(),
+        },
+      })
+      : { count: 0 };
+
+    if (changed.count !== 1) {
+      await createProposalEvent(tx, {
+        proposalId,
+        actorUserId: session.user.user_id,
+        actorType: "manager",
+        eventKey: "proposal.link_resent",
+        message: `Ссылка на подписанное КП отправлена клиенту повторно: ${sendReport.summary}. Статус и подпись не изменены.`,
+        metadata: {
+          recipient,
+          phone,
+          channels,
+          public_url: publicUrl,
+          gmail_message_id: delivered.id ?? null,
+        },
+      });
+      return true;
+    }
 
     await onProposalSent(tx, {
       actorUserId: session.user.user_id,
@@ -1501,30 +1683,39 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
       actorUserId: session.user.user_id,
       actorType: "manager",
       eventKey: "proposal.sent",
-      message: "Proposal отправлен клиенту через корпоративную Gmail для выбора услуг и подписания agreement.",
+      message: `КП отправлено клиенту: ${sendReport.summary}.`,
       metadata: {
         recipient,
+        phone,
+        channels,
         public_url: publicUrl,
         gmail_message_id: delivered.id ?? null,
       },
     });
+    return false;
   });
 
   await logSalesActivity({
     actorUserId: session.user.user_id,
     entityType: "proposal",
     entityId: proposalId,
-    actionKey: "proposal.sent",
-    message: `Proposal отправлен клиенту по сделке ${proposal.deal.title}.`,
+    actionKey: linkResent ? "proposal.link_resent" : "proposal.sent",
+    message: `${linkResent ? "Ссылка на подписанное КП отправлена повторно" : "КП отправлено клиенту"} по сделке ${proposal.deal.title} (${sendReport.summary}).`,
     metadata: {
       deal_id: proposal.deal_id,
       recipient,
+      phone,
+      channels,
       public_url: publicUrl,
       gmail_message_id: delivered.id ?? null,
     },
   });
 
-  return getProposalById(session, proposalId);
+  // Review r4: the screen names the channels that really delivered (see describeProposalSendChannels).
+  const detail = await getProposalById(session, proposalId);
+  return detail
+    ? { ...detail, delivery: { delivered: sendReport.delivered, failed: sendReport.failed, summary: sendReport.summary, link_resent: linkResent } }
+    : detail;
 }
 
 function serializeDepositRecord(deposit: {
@@ -1574,24 +1765,51 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
     return null;
   }
 
-  if (proposal.project?.project_id || isProposalApproved(proposal.status)) {
+  // P0, 2026-12-06: a KP the client already signed online (AGREEMENT_SIGNED) is
+  // approved as it is — the manager's «КП принято» must not overwrite the signature.
+  if (proposal.project?.project_id || isProposalPublicLocked(proposal.status)) {
     return getProposalById(session, proposalId);
+  }
+
+  // Owner, 2026-12-18: the client already chose another option of this project.
+  if (isProposalSuperseded(proposal.status)) {
+    return "variant_superseded" as const;
   }
 
   if (toNumber(proposal.selected_total_amount) <= 0) {
     return "missing_selection" as const;
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.proposal.update({
+  const outcome = await prisma.$transaction(async (tx) => {
+    const variants = await lockVariantGroup(tx, proposalId);
+    if (variants.otherChosen) return "variant_superseded" as const;
+    // Conditional update: if the client signs online at the same moment, the
+    // signature (AGREEMENT_SIGNED) stays and this approval changes nothing.
+    // P0 review #6: the client's selection is re-checked in the same statement — a
+    // selection emptied after the check above leaves the KP unapproved.
+    const changed = await tx.proposal.updateMany({
       where: {
         proposal_id: proposalId,
+        status: {
+          notIn: [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED, PROPOSAL_STATUSES.EXPIRED, PROPOSAL_STATUSES.SUPERSEDED],
+        },
+        selected_total_amount: { gt: 0 },
       },
       data: {
         status: PROPOSAL_STATUSES.APPROVED,
       },
     });
+    const now = await tx.proposal.findUnique({
+      where: { proposal_id: proposalId },
+      select: { status: true, selected_total_amount: true },
+    });
+    if (changed.count !== 1) {
+      return now && !isProposalPublicLocked(now.status) && toNumber(now.selected_total_amount) <= 0
+        ? ("missing_selection" as const)
+        : ("unchanged" as const);
+    }
 
+    await supersedeOtherVariants(tx, variants.group, proposalId);
     await onProposalApproved(tx, {
       actorUserId: session.user.user_id,
       proposalId,
@@ -1606,10 +1824,21 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       eventKey: "proposal.approved",
       message: "Менеджер зафиксировал выбранные клиентом позиции и перевел proposal в deposit-ready состояние.",
       metadata: {
-        selected_total_amount: toNumber(proposal.selected_total_amount),
+        selected_total_amount: toNumber(now?.selected_total_amount ?? proposal.selected_total_amount),
       },
     });
+    return "approved" as const;
   });
+
+  if (outcome === "missing_selection") {
+    return "missing_selection" as const;
+  }
+  if (outcome === "variant_superseded") {
+    return "variant_superseded" as const;
+  }
+  if (outcome !== "approved") {
+    return getProposalById(session, proposalId);
+  }
 
   await logSalesActivity({
     actorUserId: session.user.user_id,
@@ -1749,16 +1978,22 @@ export async function markDepositPaid(session: SessionLike, depositId: string) {
     };
   }
 
-  const paid = await prisma.$transaction(async (tx) => {
-    const updated = await tx.deposit.update({
+  // P0 review #5: two /pay at the same moment (two devices) — only the request that
+  // actually moves this deposit to «paid» stamps paid_at and writes the events; the
+  // other gets the saved deposit with its original paid_at.
+  const transition = await prisma.$transaction(async (tx) => {
+    const changed = await tx.deposit.updateMany({
       where: {
         deposit_id: depositId,
+        status: { not: DEPOSIT_STATUSES.PAID },
       },
       data: {
         status: DEPOSIT_STATUSES.PAID,
         paid_at: new Date(),
       },
     });
+    const updated = await tx.deposit.findUniqueOrThrow({ where: { deposit_id: depositId } });
+    if (changed.count !== 1) return { updated, moved: false };
 
     await onDepositPaid(tx, {
       actorUserId: session.user.user_id,
@@ -1780,8 +2015,16 @@ export async function markDepositPaid(session: SessionLike, depositId: string) {
       },
     });
 
-    return updated;
+    return { updated, moved: true };
   });
+  const paid = transition.updated;
+
+  if (!transition.moved) {
+    return {
+      deposit: serializeDepositRecord(paid),
+      proposal: await getProposalById(session, deposit.proposal.proposal_id),
+    };
+  }
 
   await logSalesActivity({
     actorUserId: session.user.user_id,
@@ -1802,44 +2045,156 @@ export async function markDepositPaid(session: SessionLike, depositId: string) {
   };
 }
 
-export async function getPublicProposal(accessToken: string) {
-  const existing = await prisma.proposal.findUnique({
+/**
+ * The client's proposal page. Reading it never marks the КП viewed by itself:
+ * link previews (WhatsApp, iMessage, Telegram) and mail scanners fetch the link
+ * seconds after it is sent, and every КП showed «Клиент открыл КП» about 7 s
+ * after the send (Owner's full test run, 2026-12-18, PRC-100…104). The page
+ * marks the view from the client's browser instead (recordPublicProposalView,
+ * POST …/viewed), which bots do not run. `countAsClientView: true` is kept for
+ * the client's own actions (ticking options, approving), which are a real visit.
+ */
+export async function getPublicProposal(accessToken: string, options: { countAsClientView?: boolean } = {}) {
+  if (options.countAsClientView === true) {
+    await recordPublicProposalView(accessToken);
+  }
+  const proposal = await prisma.proposal.findUnique({
     where: {
       access_token: accessToken,
     },
     include: proposalInclude,
   });
+  if (!proposal) return null;
 
-  if (!existing) {
-    return null;
+  return {
+    ...serializePublicProposal(proposal),
+    variant_label: proposal.variant_label ?? null,
+  };
+}
+
+/**
+ * The first time the client really opens the page, the КП is marked viewed and
+ * the manager and owners are told (bell + phone push). Returns whether this
+ * call was the first view; false when the КП is unknown or already viewed.
+ */
+export async function recordPublicProposalView(accessToken: string) {
+  const existing = await prisma.proposal.findUnique({
+    where: {
+      access_token: accessToken,
+    },
+    select: { proposal_id: true, client_viewed_at: true },
+  });
+
+  if (!existing || existing.client_viewed_at) {
+    return false;
   }
 
-  let proposal = existing;
-
-  if (!existing.client_viewed_at) {
-    proposal = await prisma.$transaction(async (tx) => {
-      const viewed = await tx.proposal.update({
-        where: {
-          proposal_id: existing.proposal_id,
-        },
-        data: {
-          client_viewed_at: new Date(),
-        },
-        include: proposalInclude,
-      });
-
-      await createProposalEvent(tx, {
-        proposalId: existing.proposal_id,
-        actorType: "client",
-        eventKey: "proposal.viewed",
-        message: "Client opened the proposal page.",
-      });
-
-      return viewed;
+  // Only the request that actually flips client_viewed_at counts: two tabs
+  // opening at once must not tell the manager twice.
+  const firstView = await prisma.$transaction(async (tx) => {
+    const marked = await tx.proposal.updateMany({
+      where: {
+        proposal_id: existing.proposal_id,
+        client_viewed_at: null,
+      },
+      data: {
+        client_viewed_at: new Date(),
+      },
     });
+
+    if (marked.count !== 1) {
+      return false;
+    }
+
+    await createProposalEvent(tx, {
+      proposalId: existing.proposal_id,
+      actorType: "client",
+      eventKey: "proposal.viewed",
+      message: "Client opened the proposal page.",
+    });
+
+    return true;
+  });
+
+  if (firstView) {
+    const proposal = await prisma.proposal.findUnique({
+      where: { proposal_id: existing.proposal_id },
+      include: proposalInclude,
+    });
+    // Outside the transaction and never thrown: the client's page opens
+    // whatever happens to the notice.
+    if (proposal) {
+      await notifyProposalViewed({ ...proposal, client: { name: proposalRecipientName(proposal) } }).catch((error) =>
+        console.error("[proposals] viewed notice failed", error instanceof Error ? error.message : error),
+      );
+    }
   }
 
-  return serializePublicProposal(proposal);
+  return firstView;
+}
+
+async function notifyProposalViewed(proposal: ViewedProposal) {
+  const owners = await activeUsersWithRole(ROLE_CODES.OWNER);
+  const rows = proposalViewedNotifications(proposal, owners);
+
+  if (!rows.length) {
+    return;
+  }
+
+  await prisma.notification.createMany({ data: rows });
+  kickPushCycle();
+  await addProposalViewedToWorkingCrm(proposal, rows[0].message);
+  // Owner, 2026-12-12: the same people also hear it in the Telegram bot and by e-mail.
+  const deal = await prisma.deal.findUnique({ where: { deal_id: proposal.deal_id }, select: { legacy_order_id: true } });
+  await notifyStaffByTelegramAndEmail(rows.map((row) => row.recipient_user_id), { title: rows[0].title, message: rows[0].message, legacyOrderId: deal?.legacy_order_id ?? null });
+}
+
+/** Owner, 2026-12-12: «клиент дал апрув» reaches the manager and the owners in Telegram and by e-mail too. */
+async function notifyProposalSigned(proposal: { proposal_id: string; deal_id: string; proposal_code: string | null; title: string; created_by: string; client_id?: string | null; deal: { assigned_manager_id: string | null } }) {
+  try {
+    const [owners, deal] = await Promise.all([
+      activeUsersWithRole(ROLE_CODES.OWNER),
+      prisma.deal.findUnique({ where: { deal_id: proposal.deal_id }, select: { legacy_order_id: true, client: { select: { name: true } } } }),
+    ]);
+    const message = proposalViewedMessage({ ...proposal, client: deal?.client ?? null });
+    await notifyStaffByTelegramAndEmail([proposal.deal.assigned_manager_id || proposal.created_by, ...owners], { title: "Клиент принял КП", message, legacyOrderId: deal?.legacy_order_id ?? null });
+  } catch (error) {
+    console.error("[proposals] signed notice failed", error instanceof Error ? error.message : error);
+  }
+}
+
+/** The bell people actually look at lives in the working CRM's workspace. */
+async function addProposalViewedToWorkingCrm(proposal: ViewedProposal, message: string) {
+  const deal = await prisma.deal.findUnique({
+    where: { deal_id: proposal.deal_id },
+    select: { legacy_order_id: true, assigned_manager: { select: { legacy_user_ids: true } } },
+  });
+  const manager = proposal.deal?.assigned_manager_id
+    ? deal?.assigned_manager?.legacy_user_ids ?? []
+    : (await prisma.user.findUnique({ where: { user_id: proposal.created_by }, select: { legacy_user_ids: true } }))?.legacy_user_ids ?? [];
+
+  await prisma.$transaction(
+    async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ payload: Prisma.JsonValue }>>(
+        Prisma.sql`SELECT payload FROM legacy_workspaces WHERE workspace_id = 'primary' FOR UPDATE`,
+      );
+      if (!locked[0] || !locked[0].payload || typeof locked[0].payload !== "object") return;
+      const payload = structuredClone(locked[0].payload) as Record<string, unknown>;
+      const added = addProposalViewedToWorkspace(payload, {
+        proposalId: proposal.proposal_id,
+        legacyOrderId: deal?.legacy_order_id ?? null,
+        managerLegacyIds: manager,
+        message,
+        now: new Date(),
+      });
+      if (!added) return;
+      await tx.legacyWorkspace.update({
+        where: { workspace_id: "primary" },
+        data: { payload: payload as Prisma.InputJsonValue, revision: { increment: 1 } },
+      });
+    },
+    { maxWait: 5_000, timeout: 20_000 },
+  );
 }
 
 export async function updatePublicProposalSelections(
@@ -1871,7 +2226,7 @@ export async function updatePublicProposalSelections(
     return null;
   }
 
-  if (isProposalPublicLocked(proposal.status)) {
+  if (isProposalPublicLocked(proposal.status) || isProposalSuperseded(proposal.status)) {
     return "locked" as const;
   }
 
@@ -1909,14 +2264,18 @@ export async function updatePublicProposalSelections(
       where: { proposal_id: proposal.proposal_id },
       select: { deposit_id: true, status: true, payment_reference: true },
     });
-    if (deposit && deposit.status !== "paid" && (!deposit.payment_reference || deposit.payment_reference === "deposit50")) {
-      const amount = calculateSuggestedDeposit(toNumber(totals.selected_total_amount), proposal.property_type);
+    const pickedPercent = depositPercentFromMode(deposit?.payment_reference);
+    if (deposit && deposit.status !== "paid" && (pickedPercent !== null || !deposit.payment_reference || deposit.payment_reference === "deposit50")) {
+      // The manager's 10% / 50% pick follows the client's selection too.
+      const amount = pickedPercent !== null
+        ? calculatePercentDeposit(toNumber(totals.selected_total_amount), pickedPercent, proposal.property_type)
+        : calculateSuggestedDeposit(toNumber(totals.selected_total_amount), proposal.property_type);
       if (amount > 0) {
         await tx.deposit.update({
           where: { deposit_id: deposit.deposit_id },
           data: {
             amount,
-            legal_cap_amount: proposal.property_type === "residential" ? amount : null,
+            legal_cap_amount: proposal.property_type === "residential" && residentialDepositLegalCapOn() ? customDepositLimit(toNumber(totals.selected_total_amount), proposal.property_type) : null,
           },
         });
       }
@@ -1951,20 +2310,25 @@ export async function updatePublicProposalSelections(
     },
   });
 
-  return getPublicProposal(accessToken);
+  return getPublicProposal(accessToken, { countAsClientView: true });
 }
 
 export async function signPublicAgreement(
   accessToken: string,
   input: {
-    signer_name: string;
-    signer_email: string;
+    signer_name?: string | null;
+    signer_email?: string | null;
     signer_title?: string | null;
-    signature_text: string;
+    signature_text?: string | null;
     client_notes?: string | null;
     accepted_terms: boolean;
   },
+  options: { signatureRequired?: boolean } = {},
 ) {
+  const signatureRequired = options.signatureRequired ?? proposalSignatureRequired();
+  const signerName = input.signer_name?.trim() || null;
+  const signerEmail = input.signer_email?.trim().toLowerCase() || null;
+  const signatureText = signatureRequired ? input.signature_text?.trim() || null : null;
   const proposal = await prisma.proposal.findUnique({
     where: {
       access_token: accessToken,
@@ -1974,6 +2338,13 @@ export async function signPublicAgreement(
         select: {
           deal_id: true,
           assigned_manager_id: true,
+          legacy_order_id: true,
+        },
+      },
+      deposit: {
+        select: {
+          status: true,
+          amount: true,
         },
       },
     },
@@ -1983,7 +2354,21 @@ export async function signPublicAgreement(
     return null;
   }
 
-  if (!input.accepted_terms) {
+  if (isProposalExpired(proposal.status)) {
+    return "expired" as const;
+  }
+
+  // Owner, 2026-12-18: the client already approved another option of this project.
+  if (isProposalSuperseded(proposal.status)) {
+    return "variant_superseded" as const;
+  }
+
+  if (signatureRequired && (!signerName || !signerEmail || !signatureText)) {
+    return "signature_required" as const;
+  }
+
+  // Without a signature, pressing «Approve» is the client's acceptance.
+  if (signatureRequired && !input.accepted_terms) {
     return "terms_required" as const;
   }
 
@@ -1991,17 +2376,33 @@ export async function signPublicAgreement(
     return "locked" as const;
   }
 
-  await prisma.$transaction(async (tx) => {
+  // Owner, 2026-12-18: an approved КП waits for its deposit for the validity period (5 days), then it is
+  // annulled (src/features/proposals/deposit-wait.ts). The client sees the date on the proposal page.
+  const approvedAt = new Date();
+  // «Pay after completion» and financing owe nothing up front: no deposit date, no reminders, no annulment.
+  const workspace = proposal.deal.legacy_order_id
+    ? await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } })
+    : null;
+  const depositOwed = legacyNoDepositUpfront(workspace?.payload, proposal.deal.legacy_order_id, proposal.access_token)
+    ? false
+    : proposal.deposit
+      ? proposal.deposit.status !== DEPOSIT_STATUSES.PAID && toNumber(proposal.deposit.amount) > 0
+      : toNumber(proposal.selected_total_amount) > 0;
+  const depositDueBy = depositOwed ? proposalValidUntil(approvedAt) : null;
+
+  const signed = await prisma.$transaction(async (tx) => {
+    const variants = await lockVariantGroup(tx, proposal.proposal_id);
+    if (variants.otherChosen) return "variant_superseded" as const;
     await tx.agreement.upsert({
       where: {
         proposal_id: proposal.proposal_id,
       },
       update: {
         status: AGREEMENT_STATUSES.SIGNED,
-        signer_name: input.signer_name.trim(),
-        signer_email: input.signer_email.trim().toLowerCase(),
+        signer_name: signerName,
+        signer_email: signerEmail,
         signer_title: input.signer_title?.trim() || null,
-        signature_text: input.signature_text.trim(),
+        signature_text: signatureText,
         client_notes: input.client_notes?.trim() || null,
         accepted_terms: true,
         signed_at: new Date(),
@@ -2009,10 +2410,10 @@ export async function signPublicAgreement(
       create: {
         proposal_id: proposal.proposal_id,
         status: AGREEMENT_STATUSES.SIGNED,
-        signer_name: input.signer_name.trim(),
-        signer_email: input.signer_email.trim().toLowerCase(),
+        signer_name: signerName,
+        signer_email: signerEmail,
         signer_title: input.signer_title?.trim() || null,
-        signature_text: input.signature_text.trim(),
+        signature_text: signatureText,
         client_notes: input.client_notes?.trim() || null,
         accepted_terms: true,
         signed_at: new Date(),
@@ -2025,39 +2426,52 @@ export async function signPublicAgreement(
       },
       data: {
         status: PROPOSAL_STATUSES.AGREEMENT_SIGNED,
-        client_updated_at: new Date(),
+        client_updated_at: approvedAt,
+        ...(depositDueBy ? { expires_at: depositDueBy } : {}),
       },
     });
 
     await recalculateProposalTotals(tx, proposal.proposal_id);
+    await supersedeOtherVariants(tx, variants.group, proposal.proposal_id);
     await createProposalEvent(tx, {
       proposalId: proposal.proposal_id,
       actorType: "client",
-      eventKey: "agreement.signed",
-      message: "Client signed the agreement.",
+      eventKey: signatureText ? "agreement.signed" : "proposal.approved",
+      message: signatureText ? "Client signed the agreement." : "Client approved the proposal without a signature.",
       metadata: {
-        signer_name: input.signer_name.trim(),
-        signer_email: input.signer_email.trim().toLowerCase(),
+        signer_name: signerName,
+        signer_email: signerEmail,
+        signature: Boolean(signatureText),
+        deposit_due_by: depositDueBy?.toISOString() ?? null,
       },
     });
     await notifyManager(tx, {
       recipientUserId: proposal.deal.assigned_manager_id,
       proposalId: proposal.proposal_id,
       typeKey: "agreement.signed",
-      title: "Agreement signed",
-      message: `Клиент подписал agreement по proposal ${proposal.title}.`,
+      title: signatureText ? "Agreement signed" : "Proposal approved",
+      message: signatureText
+        ? `Клиент подписал agreement по proposal ${proposal.title}.`
+        : `Клиент одобрил КП ${proposal.title}. Ждём аванс.`,
     });
+    return "signed" as const;
   });
+  if (signed === "variant_superseded") return "variant_superseded" as const;
 
   await logSalesActivity({
     entityType: "proposal",
     entityId: proposal.proposal_id,
     actionKey: "agreement.signed",
-    message: `Клиент подписал agreement по proposal ${proposal.title}.`,
+    message: signatureText
+      ? `Клиент подписал agreement по proposal ${proposal.title}.`
+      : `Клиент одобрил КП ${proposal.title}. Ждём аванс.`,
     metadata: {
       deal_id: proposal.deal.deal_id,
+      signature: Boolean(signatureText),
     },
   });
 
-  return getPublicProposal(accessToken);
+  await notifyProposalSigned(proposal);
+
+  return getPublicProposal(accessToken, { countAsClientView: true });
 }

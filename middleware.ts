@@ -74,6 +74,7 @@ async function verifyEdgeSession(token: string) {
 export function isPublicPath(pathname: string) {
   return (
     pathname === "/" ||
+    pathname === "/api/health" ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
     pathname.startsWith("/api/v1/auth/demo-login") ||
@@ -83,7 +84,17 @@ export function isPublicPath(pathname: string) {
     pathname.startsWith("/api/v1/auth/reset-password") ||
     pathname === "/api/v1/integrations/website/leads" ||
     pathname === "/api/v1/agent" ||
-    pathname === "/api/v1/e2e/sentinel"
+    // MCP connector: the per-key URL is checked against the database in the route.
+    pathname === "/api/mcp" ||
+    pathname.startsWith("/api/mcp/") ||
+    pathname.startsWith("/.well-known/oauth-") ||
+    pathname.startsWith("/api/oauth/") ||
+    pathname === "/api/v1/e2e/sentinel" ||
+    pathname.startsWith("/api/v1/public/company-intake/") ||
+    // The client's form from the SMS link: the signed token in the path is checked in the route.
+    pathname.startsWith("/api/v1/public/lead-card/") ||
+    // Twilio, CallRail, Telegram and the other providers post here with no session.
+    pathname.startsWith("/api/webhooks/")
   );
 }
 
@@ -99,7 +110,8 @@ function deny(request: NextRequest, status: number, code: string, message: strin
     );
   }
 
-  return NextResponse.redirect(new URL("/", request.url));
+  // Keep the public host when Next.js runs behind the release proxy.
+  return NextResponse.redirect(new URL("/login", getEnv().appUrl));
 }
 
 export async function middleware(request: NextRequest) {
@@ -108,7 +120,13 @@ export async function middleware(request: NextRequest) {
   const canonicalPathname = canonicalRolePath(pathname);
   if (canonicalPathname !== pathname) {
     const canonicalUrl = request.nextUrl.clone();
-    canonicalUrl.pathname = canonicalPathname;
+    const hashAt = canonicalPathname.indexOf("#");
+    if (hashAt >= 0) {
+      canonicalUrl.pathname = canonicalPathname.slice(0, hashAt);
+      canonicalUrl.hash = canonicalPathname.slice(hashAt);
+    } else {
+      canonicalUrl.pathname = canonicalPathname;
+    }
     return NextResponse.redirect(canonicalUrl, 308);
   }
 
@@ -130,6 +148,13 @@ export async function middleware(request: NextRequest) {
   const isApiV1 = pathname.startsWith("/api/v1");
   const requiredRoles = getRolesForPath(pathname);
   const sessionToken = request.cookies.get(getEnv().sessionCookieName)?.value;
+
+  // The assistant bot's key (Bearer rpk_…) is checked against the database by the
+  // server auth helpers; the edge layer cannot reach the database.
+  const bearer = request.headers.get("authorization")?.trim() ?? "";
+  if (!sessionToken && isApiV1 && /^bearer rpk_/i.test(bearer)) {
+    return NextResponse.next();
+  }
 
   if (!sessionToken && (isApiV1 || requiredRoles)) {
     return deny(request, 401, "unauthorized", "Authentication is required.");

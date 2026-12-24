@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { filterLeads, leadFilters, leadRows, stageChoices, type ApiLead, type LeadStage } from "./leads";
+import { dayKey, filterLeads, LEAD_SCALE, leadFilters, leadRows, leadScaleStep, leadsInPeriod, leadSourceSummary, periodRange, stageChoices, weekDays, type ApiLead, type LeadStage } from "./leads";
 import { LEAD_STAGES } from "../sales/lead-stages";
 
 const stages = LEAD_STAGES as unknown as LeadStage[];
@@ -35,7 +35,7 @@ test("filters: active, closed, one stage, and search", () => {
   assert.deepEqual(filterLeads(rows, "closed", "").map((row) => row.id), ["b", "c"]);
   assert.deepEqual(filterLeads(rows, "QUALIFIED", "").map((row) => row.id), ["d"]);
   assert.deepEqual(filterLeads(rows, "active", "smart FILM").map((row) => row.id), ["a"]);
-  assert.deepEqual(leadFilters(rows, stages).map((chip) => `${chip.id}:${chip.count}`), ["active:2", "NEW_LEAD:1", "QUALIFIED:1", "closed:2"]);
+  assert.deepEqual(leadFilters(rows, stages).map((chip) => `${chip.id}:${chip.count}`), ["active:2", "tag:none:2", "NEW_LEAD:1", "QUALIFIED:1", "closed:2"]);
 });
 
 test("only manual stages can be chosen, plus the stage the lead is in", () => {
@@ -43,4 +43,59 @@ test("only manual stages can be chosen, plus the stage the lead is in", () => {
   assert.ok(codes.includes("CLOSED_WON"));
   assert.ok(!codes.includes("PROPOSAL_SENT"));
   assert.deepEqual(stageChoices(rows[0], stages).map((choice) => choice.code), stages.filter((stage) => stage.manual).map((stage) => stage.code));
+});
+
+test("call outcome tags: row field, filter chips and the per-source summary", () => {
+  const tagged = leadRows([
+    lead("a", "NEW_LEAD", { source: "meta_lead_ads", contact_tag: "REACHED" }),
+    lead("b", "CONTACTING", { source: "meta_lead_ads", contact_tag: "NOT_REACHED" }),
+    lead("c", "NEW_LEAD", { source: "meta_lead_ads" }),
+    lead("d", "NEW_LEAD", { source: "website", contact_tag: "WRONG_PHONE" }),
+    lead("e", "SPAM", { source: "website", contact_tag: "BOGUS" as never }),
+  ], stages, now);
+  assert.deepEqual(tagged.map((row) => row.contactTag), ["REACHED", "NOT_REACHED", null, "WRONG_PHONE", null]);
+  assert.deepEqual(leadFilters(tagged, stages).map((chip) => `${chip.id}:${chip.count}`), ["active:4", "tag:none:1", "tag:REACHED:1", "tag:NOT_REACHED:1", "tag:WRONG_PHONE:1", "NEW_LEAD:3", "CONTACTING:1", "closed:1"]);
+  assert.deepEqual(filterLeads(tagged, "tag:REACHED", "").map((row) => row.id), ["a"]);
+  assert.deepEqual(filterLeads(tagged, "tag:none", "").map((row) => row.id), ["c"]);
+  const summary = leadSourceSummary(tagged);
+  assert.deepEqual(summary.map((item) => [item.label, item.total, item.byTag.REACHED, item.byTag.NOT_REACHED, item.byTag.WRONG_PHONE, item.untagged]), [
+    ["Meta · Lead Ads", 3, 1, 1, 0, 1],
+    ["Сайт", 2, 0, 0, 1, 1],
+  ]);
+});
+
+test("the stage scale: four steps by hand, then «Проект»; a closed lead stands off the scale", () => {
+  assert.deepEqual(LEAD_SCALE.map((step) => step.code), ["NEW_LEAD", "CONTACTING", "CONTACTED", "QUALIFIED", "PROJECT_CREATED"]);
+  assert.deepEqual(LEAD_SCALE.map((step) => step.manual), [true, true, true, true, false]);
+  const at = (stageCode: string, stageClosed = false, converted = false) => leadScaleStep({ stageCode, stageClosed, converted });
+  assert.equal(at("NEW_LEAD"), 0);
+  assert.equal(at("LEAD"), 0, "the older code for a new lead");
+  assert.equal(at("CONTACTED"), 2);
+  assert.equal(at("QUALIFIED"), 3);
+  assert.equal(at("CONSULTATION_SCHEDULED"), 4, "a workflow stage after the project counts as «Проект» reached");
+  assert.equal(at("CLOSED_WON", true), 4);
+  assert.equal(at("SPAM", true), -1);
+  assert.equal(at("CONTACTED", false, true), 4, "a converted lead has its project");
+});
+
+test("the period filter counts days in local time, weeks from Monday", () => {
+  const now = new Date(2026, 11, 16, 19, 30); // Wednesday, Dec 16
+  const local = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString();
+  const items = [local(16, 8), local(16, 0), local(15, 23), local(14, 1), local(13, 22), local(7), local(1), local(10, 12)].map((receivedAt) => ({ receivedAt }));
+  const count = (period: string, day = "") => leadsInPeriod(items, period, day, now).length;
+  assert.equal(count("today"), 2);
+  assert.equal(count("yesterday"), 1);
+  assert.equal(count("week"), 4, "Monday Dec 14 to now");
+  assert.equal(count("lastweek"), 3, "Dec 7 to Dec 13");
+  assert.equal(count("30d"), 8);
+  assert.equal(count("all"), 8);
+  assert.equal(count("all", "2026-12-15"), 1, "a picked day narrows to that day");
+  const [from, to] = periodRange("week", now)!;
+  assert.deepEqual([dayKey(from), dayKey(to)], ["2026-12-14", "2026-12-21"]);
+  const days = weekDays(items, "week", now);
+  assert.deepEqual(days.map((day) => day.title), ["Пн 14", "Вт 15", "Ср 16", "Чт 17", "Пт 18", "Сб 19", "Вс 20"]);
+  assert.deepEqual(days.map((day) => day.count), [1, 1, 2, 0, 0, 0, 0]);
+  assert.deepEqual(days.map((day) => day.future), [false, false, false, true, true, true, true]);
+  assert.equal(weekDays(items, "lastweek", now)[0].title, "Пн 7");
+  assert.deepEqual(weekDays(items, "30d", now), [], "the day strip is only for a week");
 });

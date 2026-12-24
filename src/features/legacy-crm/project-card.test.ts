@@ -30,13 +30,16 @@ function load(role = 'owner') {
         { id: 'a3', direction: 'protective', name: 'A3 24 mil', unit: 'sqft', pricePerSqft: 22 },
       ],
     },
-    users: [{ id: 'i1', name: 'Алан', role: 'installer' }, { id: 'i2', name: 'Рустам', role: 'installer' }, { id: 'm1', name: 'Данил', role: 'manager' }],
+    users: [{ id: 'i1', name: 'Тимур', role: 'installer' }, { id: 'i2', name: 'Рустам', role: 'installer' }, { id: 'm1', name: 'Данил', role: 'manager' }],
     orders: [] as Row[],
   };
   const calls: string[] = [];
   const context: any = vm.createContext({
     db, console, state: { currentUserId: 'u' },
     ORDER_PRIMARY_SERVICES: services,
+    CLOSED_PROJECT_STATUSES: ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'],
+    measureScopeInfo: (key: string) => ({ key }),
+    orderMeasureScope: (o: Row) => o.measureScope || o.serviceType,
     primaryServiceInfo: (id: string) => services.find(item => item.id === id),
     canonicalCatalogCategory: (value: string) => value,
     currentUser: () => ({ role }),
@@ -102,18 +105,18 @@ test('while priced, the card shows services with quantity and price only; a per-
   const zone = c.renderProjectCardServices(project(), { money: true, economics: true, manage: true });
   assert.match(zone, /onchange="projectCardSetQty\('o','z',this\.value\)"/, 'the selected quantity is edited in its service panel');
   assert.match(out, /onchange="projectCardSetPrice\('o','offering:a1',this\.value\)"/, 'the per-sq-ft price of the windows is edited in the row');
-  assert.match(out, /от \$12\.00 до \$20\.00/);
-  // Owner, 2026-10-26: the manager types any price by hand; a range, when set, only bounds it.
+  assert.match(out, /ориентир: минимум \$12\.00/);
+  // Owner, 2026-12-17: the manager types any price by hand; the minimum is only a reference.
   assert.match(zone, /projectCardSetPrice\('o','line:z'/, 'a quantity price is typed by hand');
   assert.match(out, /data-project-pending="a3"[\s\S]*ждёт замера[\s\S]*projectCardRemovePending\('o','a3'\)/);
   // Services are added through the cashier (Owner, 2026-10-19), which returns to the card.
   assert.match(out, /onclick="openProjectDirectionPicker\('o'\)">\+ Направление \/ услуга</);
   assert.match(out, /Клиенту \$720\.00/);
   assert.match(out, /Материал \$0\.00 · работа \$280\.00/);
-  // The incoming request cannot be removed from its own project.
+  // Owner, 2026-11-22 (Zakaz #908): the incoming request is removed like any other service.
   const own = project();
   own.measurements.rooms[0].windows = [];
-  assert.doesNotMatch(c.renderProjectCardServices(own, { money: true, manage: true }), /projectCardRemovePending\('o','a1'\)/);
+  assert.match(c.renderProjectCardServices(own, { money: true, manage: true }), /projectCardRemovePending\('o','a1'\)/);
 });
 
 test('in production each row gets its specialist and date; the schedule is built from the rows', () => {
@@ -124,7 +127,7 @@ test('in production each row gets its specialist and date; the schedule is built
   assert.match(out, /<label>Исполнитель/);
   assert.match(out, /projectCardToggleCrew\('o','offering:a1','i1',this\.checked\)/);
   assert.match(out, /type="datetime-local" class="" value="2026-10-14T16:00" onchange="projectCardSetDate\('o','offering:a1',this\.value\)"/);
-  assert.match(out, /<b>2026-10-14T16:00<\/b> · Алан<\/span><span class="text-sm text-gray-600">A1 8 mil — 30 sq ft/);
+  assert.match(out, /<b>2026-10-14T16:00<\/b> · Тимур<\/span><span class="text-sm text-gray-600">A1 8 mil — 30 sq ft/);
   assert.match(out, /Не назначено: Силикон, Подключение зоны/);
   assert.match(out, /<card Подтвердить монтаж \| сначала внесите замер всех услуг \| projectCardConfirmInstallation\('o'\)>/, 'a service waiting for its measurement blocks the confirmation');
   const measured = structuredClone(o);
@@ -133,7 +136,7 @@ test('in production each row gets its specialist and date; the schedule is built
   // A field specialist sees who and when, but cannot plan or see money.
   const field = load('installer').c.renderProjectCardServices(o, { money: false, manage: false });
   assert.doesNotMatch(field, /\$|projectCardToggleCrew|projectCardSetQty|openManagerMeasureModal/, 'no prices, no planning and no measurement editor for the field');
-  assert.match(field, /Алан/);
+  assert.match(field, /Тимур/);
 });
 
 test('planning in the row keeps the other lines\' old crew and fills the project crew and date', () => {
@@ -195,14 +198,16 @@ test('a quick line planned in its row keeps its own crew and start date for pay'
   assert.deepEqual(plain([refused.status, refused.installerIds ?? null, refused.installationAt ?? null, refused.extraServices[0].installerIds ?? null]), ['proposal_accepted', null, null, null]);
 });
 
-test('prices in the row respect the owner\'s range; windows of a service share their price', () => {
+test('a price in the row outside min/max is saved (a marker, not a block); windows of a service share their price', () => {
   const { c, calls } = load();
   const o = project();
   c.db.orders.push(o);
   c.getOrder = (id: string) => c.db.orders.find((item: Row) => item.id === id);
   c.projectCardSetPrice('o', 'offering:a1', '25');
-  assert.ok(calls.some(call => call.startsWith('alert:Цена «A1 8 mil»: от $12.00 до $20.00')));
-  assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [14, 14]);
+  assert.ok(!calls.some(call => call.startsWith('alert:')), 'no refusal above the max');
+  assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [25, 25]);
+  c.projectCardSetPrice('o', 'offering:a1', '9');
+  assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [9, 9], 'below the minimum is saved too');
   c.projectCardSetPrice('o', 'offering:a1', '16');
   assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [16, 16]);
   c.projectCardSetPrice('o', 'line:z', '90');
@@ -253,7 +258,7 @@ test('a finished project shows its plan read-only; after «Монтаж назн
   closed.serviceSchedules = [{ id: 'offering:a1', installationAt: '2026-10-14T16:00:00.000Z', installerIds: ['i1'] }];
   c.db.orders.push(closed);
   const out = c.renderProjectCardServices(closed, { money: true, manage: true });
-  assert.match(out, /Алан/);
+  assert.match(out, /Тимур/);
   assert.doesNotMatch(out, /projectCardToggleCrew|projectCardSetDate|Подтвердить монтаж/);
   c.projectCardToggleCrew('done', 'offering:a1', 'i2', true);
   c.projectCardSetDate('done', 'offering:a1', '');
@@ -597,7 +602,7 @@ test('server: an owner can close only a persisted historical draft with a concre
   assert.equal(prepareServiceSolutions(ordinaryCurrent, forgeImport, false), 'Исторические признаки проекта нельзя изменять вне завершения переноса владельцем.');
 });
 
-test('server: managers own only their historical drafts and completed imports are owner-corrected', () => {
+test('server: historical projects are edited like any other (Owner, 2026-11-27: «убери эти ограничения»)', () => {
   const settings = { serviceOfferings: [{ id: 'a1', direction: 'protective', name: 'A1', unit: 'sqft' }] };
   const users = [{ id: 'i1', role: 'installer' }];
   const draft: Row = {
@@ -617,7 +622,12 @@ test('server: managers own only their historical drafts and completed imports ar
   assert.equal(prepareServiceSolutions(current, structuredClone(current), false, ['manager-b']), null, 'unchanged rows owned by colleagues round-trip');
   const colleagueEdit = structuredClone(current);
   colleagueEdit.orders[0].extraServices[0].qty = 20;
-  assert.equal(prepareServiceSolutions(current, colleagueEdit, false, ['manager-b']), 'Исторический проект может менять только назначенный менеджер.');
+  assert.equal(prepareServiceSolutions(current, colleagueEdit, false, ['manager-b']), null);
+
+  const surveyorEdit = structuredClone(current);
+  surveyorEdit.orders[0].measurements = { rooms: [{ id: 'room', windows: [{ id: 'w', width: 43, height: 93, qty: 2 }] }] };
+  assert.equal(prepareServiceSolutions(current, surveyorEdit, false, [], true), null, 'the assigned surveyor enters sizes on an unfinished historical project');
+  assert.equal(prepareServiceSolutions(current, surveyorEdit, false, ['manager-b']), null);
 
   const ownEdit = structuredClone(current);
   ownEdit.orders[0].extraServices[0].qty = 20;
@@ -643,7 +653,7 @@ test('server: managers own only their historical drafts and completed imports ar
   const managerCorrection = structuredClone(completedCurrent);
   managerCorrection.orders[0].extraServices[0].qty = 25;
   managerCorrection.orders[0].extraServices[0].supplyItems[0].qty = 2;
-  assert.equal(prepareServiceSolutions(completedCurrent, managerCorrection, false, ['manager-a']), 'Завершённый исторический проект может исправлять только владелец.');
+  assert.equal(prepareServiceSolutions(completedCurrent, structuredClone(managerCorrection), false, ['manager-a']), null, 'the measurer or manager corrects a completed import');
   assert.equal(prepareServiceSolutions(completedCurrent, managerCorrection, true), null, 'the owner keeps an explicit correction path');
   assert.equal(managerCorrection.orders[0]._historicalMaterialCost, 125, 'an owner correction refreshes the frozen film cost on the server');
   assert.equal(managerCorrection.orders[0]._historicalSupplyCost, 6, 'an owner correction refreshes the frozen supply cost on the server');
@@ -669,6 +679,34 @@ test('server: managers own only their historical drafts and completed imports ar
     prepareServiceSolutions(completedCurrent, forgedCompletedInventory, false, ['manager-a']),
     'Складскую себестоимость исторического проекта рассчитывает только система.',
   );
+});
+
+test('a service picker lists staff and hired contractors, and two people is the limit', () => {
+  const { c } = load();
+  const o = project('proposal_accepted');
+  o.serviceSchedules = [{ id: 'offering:a1', installationAt: '2026-10-14T16:00:00.000Z', installerIds: ['i1'], hiredNames: [] }];
+  c.db.orders.push(o);
+  c.getOrder = (id: string) => c.db.orders.find((item: Row) => item.id === id);
+  c.state.projectCardSelection = { o: 'offering:a1' };
+  c.__histContractors = [
+    { id: 'c1', name: 'Иван', trades: ['electrician'] },
+    { id: 'c2', name: 'Пётр', trades: ['painter'] },
+  ];
+  const out = c.renderProjectCardServices(o, { money: true, economics: false, manage: true });
+  assert.match(out, /projectCardToggleCrew\('o','offering:a1','i1',this\.checked\)/);
+  assert.match(out, /projectCardToggleHired\('o','offering:a1','Иван',this\.checked\)/);
+  assert.match(out, /Специальность/);
+  c.state.contractorTradeFilter = 'electrician';
+  const filtered = c.projectCardCrewPicker(o, c.projectLines(o).find((line: Row) => line.key === 'offering:a1'));
+  assert.match(filtered, /Иван/);
+  assert.doesNotMatch(filtered, /Пётр/);
+  c.projectCardToggleHired('o', 'offering:a1', 'Иван', true);
+  assert.deepEqual(plain(o.serviceSchedules[0].hiredNames), ['Иван']);
+  c.projectCardToggleCrew('o', 'offering:a1', 'i2', true);
+  assert.ok(!o.serviceSchedules[0].installerIds.includes('i2'), 'a third person is refused');
+  assert.match(c.projectLineCrewText(c.projectLines(o).find((line: Row) => line.key === 'offering:a1')).people, /Иван · наёмный/);
+  delete c.__histContractors;
+  c.state.contractorTradeFilter = 'all';
 });
 
 test('server: the same plan with its fields in another order is not a change (jsonb reorders keys)', () => {

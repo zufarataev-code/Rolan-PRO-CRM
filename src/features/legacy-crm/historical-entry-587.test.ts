@@ -49,7 +49,7 @@ test('a work-only service with a price and an empty quantity counts as 1, a film
 });
 
 test('the summary names a service that is left out of the total and splits the reserve into tax and the month fixed share', () => {
-  const renderer = fn(stages, 'renderQuickEntry');
+  const renderer = fn(stages, 'renderQuickEntryLegacy');
   assert.match(renderer, /Услуга \$\{[^}]+\} не входит в сумму/);
   assert.match(renderer, /Налог \(резерв\)/);
   assert.match(renderer, /Прибыль проекта/);
@@ -103,7 +103,7 @@ test('changing the project start or end moves the matching service dates, and an
   const refused = run([{ date: '2026-10-28', endDate: '2026-10-29' }], 'end', '2026-10-20');
   assert.deepEqual(refused.lines, [{ date: '2026-10-28', endDate: '2026-10-29' }]);
   assert.equal(refused.alerts.length, 1);
-  const renderer = fn(stages, 'renderQuickEntry');
+  const renderer = fn(stages, 'renderQuickEntryLegacy');
   assert.match(renderer, /onchange="quickEntrySetProjectDate\('start', this\.value\)"/);
   assert.match(renderer, /onchange="quickEntrySetProjectDate\('end', this\.value\)"/);
   assert.doesNotMatch(renderer, /id="qe-projectStart"[^>]*readonly/);
@@ -115,11 +115,11 @@ test('«удалить» on a historical draft opens the owner archive flow inst
   assert.match(remove, /!o\.quickEntry\) return/);
   assert.match(remove, /openArchiveProjectModal\(o\.id\)/);
   assert.match(html, /function openArchiveProjectModal\(oid\)/);
-  assert.match(fn(stages, 'renderQuickEntry'), /onclick="quickEntryRemove\('\$\{o\.id\}'\)">удалить</);
+  assert.match(fn(stages, 'renderQuickEntryLegacy'), /onclick="quickEntryRemove\('\$\{o\.id\}'\)">удалить</);
 });
 
 test('a new client is one visible button under the name, and similar clients still stop the save', () => {
-  const renderer = fn(stages, 'renderQuickEntry');
+  const renderer = fn(stages, 'renderQuickEntryLegacy');
   assert.match(renderer, /class="qe-client-create" onclick="quickEntryConfirmNewClient\(\)">\+ Создать нового клиента/);
   const create = fn(stages, 'quickEntryFindOrCreateClient');
   assert.match(create, /searchClientsFuzzy\(name\)/);

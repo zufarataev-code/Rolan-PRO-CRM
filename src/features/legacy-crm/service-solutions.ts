@@ -87,23 +87,6 @@ function historicalCostFacts(order: Row): Row[] {
   }));
 }
 
-/**
- * Facts entered through the historical-project workspace. They determine
- * revenue, direct cost, payroll and production history, so another manager
- * cannot edit them and a completed import is owner-corrected only.
- */
-const historicalProjectFacts = (order: Row) => Object.fromEntries([
-  'managerId', 'clientId', 'measurerId', 'historicalMeasurementDate', 'status', 'createdAt',
-  'serviceType', 'offeringId', 'offeringIds', 'offeringCatalogIds', 'offeringUnits',
-  'measurements', 'extraServices', 'extraExpenses', 'serviceSchedules', 'serviceProgress',
-  'installerIds', 'installationAt', 'installationDoneAt', 'measurementDoneAt', 'actSignedAt',
-  'complexity', 'distanceKm', 'paid', 'paidAt', 'payments', 'depositReceived',
-  'depositReceivedAt', 'payouts', 'projectEstimateApprovedAt', 'projectEstimateApprovedBy',
-  'projectEstimateUpdatedAt', 'projectEstimateSnapshot', 'timeline', 'quickEntry', 'quickEntryDraft',
-  'quickProjectImportedCompleted', 'quickProjectImportedCompletedAt', 'quickProjectImportedCompletedBy',
-  ...HISTORICAL_INVENTORY_FIELDS,
-].filter(field => Object.prototype.hasOwnProperty.call(order, field)).map(field => [field, order[field]]));
-
 // Five customer-facing directions plus the internal bucket for object-wide work.
 export const SERVICE_DIRECTIONS = ['solar', 'smart', 'protective', 'decorative', 'privacy', 'general'] as const;
 export const SERVICE_UNITS = ['sqft', 'lft', 'piece', 'zone', 'fixed', 'custom'] as const;
@@ -122,11 +105,71 @@ export function serviceGroupIds(order: Row): string[] {
   return [...new Set(ids)];
 }
 /**
+ * P0 review #7 (2026-12-06): a quick line is a service of the project by the same rule as
+ * the CRM card (projectQuickLineIsActive): in a mixed project a quick line of a direction
+ * no window carries stays active.
+ */
+export function quickLineIsActive(order: Row, line: Row): boolean {
+  if (line?.quickProjectLine !== true) return false;
+  if (order.quickEntry || order.quickProjectImportedCompleted) return true;
+  const key = line.offeringId || line.serviceType || '';
+  const modes = order.offeringMeasurementModes && typeof order.offeringMeasurementModes === 'object' ? order.offeringMeasurementModes : {};
+  const explicit = modes[key] || line.measurementMode || '';
+  if (explicit === 'detailed') return false;
+  const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
+  const measuredSameService = windows.some(win => line.offeringId
+    ? win.offeringId === line.offeringId
+    : (win.measureScope || order.serviceType) === line.serviceType);
+  if (measuredSameService) return false;
+  if (explicit === 'quick') return true;
+  return windows.length === 0;
+}
+/** The services the client approves (projectServiceGroups): window groups, other lines, active quick lines. */
+export function scopeApprovalServiceIds(order: Row): string[] {
+  const ids = serviceGroupIds(order).filter(id => {
+    if (!id.startsWith('line:')) return true;
+    const line = rows(order.extraServices).find(item => `line:${item.id}` === id);
+    return !line || line.quickProjectLine !== true || quickLineIsActive(order, line);
+  });
+  for (const line of rows(order.extraServices)) if (quickLineIsActive(order, line)) ids.push(`line:${line.id}`);
+  return [...new Set(ids)];
+}
+/**
+ * The services whose progress a project keeps: the older rule (serviceGroupIds) plus the
+ * card's active quick lines (round 4, #7), so an accepted quick-line stage keeps its progress.
+ */
+function progressServiceIds(order: Row): Set<string> {
+  return new Set([...serviceGroupIds(order), ...scopeApprovalServiceIds(order)]);
+}
+/**
  * Per-sq-ft services the project chose that no window carries yet
  * (projectPendingSizedServices): they wait for the measurement. The unit is
  * the one saved when the project chose the service (older choices: sq ft); a
  * service priced as a quantity line in this project is not waiting.
  */
+/** Why a live project may not leave «new». Null when sizes are present, or the project is a past job. */
+function liveProjectDimensionGap(order: Row, offerings: Row[]): string | null {
+  if (order.quickEntry === true || order.quickEntryDraft === true || order.quickProjectImportedCompleted === true || order.historyMode === true || order._imported === true) return null;
+  const names: string[] = [];
+  pendingSizedOfferings(order, offerings).forEach(id => {
+    const offering = offerings.find(item => item.id === id);
+    names.push(String(offering?.name || 'Услуга по площади'));
+  });
+  for (const line of rows(order.extraServices)) {
+    const label = String(line.label || line.offeringName || 'Услуга');
+    if (line.quickProjectLine === true && (line.unit === 'sqft' || line.unit == null)) {
+      const dims = (Number(line.widthIn) || 0) > 0 && (Number(line.heightIn) || 0) > 0 && (Number(line.count) || 0) > 0;
+      if (!dims && !((Number(line.qty) || 0) > 0)) names.push(label);
+    } else if (line.quickProjectLine !== true && line.unit && line.unit !== 'sqft' && !((Number(line.qty) || 0) > 0)) names.push(label);
+  }
+  rows(object(order.measurements).rooms).flatMap(room => rows(room.windows)).forEach(win => {
+    if (!((Number(win.width) || 0) > 0 && (Number(win.height) || 0) > 0)) names.push(String(win.name || 'Окно без размера'));
+  });
+  const hasWork = rows(order.extraServices).length > 0 || rows(object(order.measurements).rooms).some(room => rows(room.windows).length) || (Array.isArray(order.offeringIds) && order.offeringIds.length > 0);
+  if (!hasWork) names.push('нет услуг');
+  if (!names.length) return null;
+  return `Нельзя запустить проект без размеров: ${[...new Set(names)].join(', ')}.`;
+}
 function pendingSizedOfferings(order: Row, offerings: Row[]): string[] {
   const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
   const onWindows = new Set(windows.map(win => win.offeringId).filter(Boolean));
@@ -185,6 +228,91 @@ export function projectServicesStarted(order: Row): boolean {
 }
 // The work of a service (projectServiceScope): its windows' sizes, its
 // line's quantity…; prices are not part of it.
+const windowDirectionKey = (order: Row, win: Row): string => typeof win.offeringId === 'string' && win.offeringId ? '' : String(win.measureScope || order.serviceType || 'solar_film');
+/** The project as it was, with only its directions renamed (#592). */
+export function renameProjectDirections(before: Row, moves: Map<string, string>, serviceType: unknown): Row {
+  const renamed = structuredClone(before);
+  for (const room of rows(object(renamed.measurements).rooms)) for (const win of rows(room.windows)) {
+    const from = windowDirectionKey(before, win);
+    if (from && moves.has(from)) win.measureScope = moves.get(from);
+  }
+  for (const line of rows(renamed.extraServices)) {
+    const from = String(line.serviceType || before.serviceType || 'solar_film');
+    if (moves.has(from)) line.serviceType = moves.get(from);
+  }
+  renamed.serviceType = serviceType;
+  return renamed;
+}
+// The owner's lock (project-cabinet.js, PROJECT_EDIT_LOCKED_STATUSES): once the act is
+// signed a manager changes the project only with the owner's active 24-hour grant.
+const PROJECT_EDIT_LOCKED_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
+/**
+ * #592: whether this save may move the project's work to another direction with its
+ * crew, dates, progress and approvals. Only a closed project or a TintWiz import moves
+ * that way, only for the owner or the project's own manager, and a locked project
+ * only for the owner or that manager with the owner's grant.
+ * The grant is read from the saved project, never from the incoming one.
+ */
+export function directionMoveAllowed(before: Row, owner: boolean, managerIds: readonly string[], now = Date.now()): boolean {
+  const status = String(before.status);
+  if (!CLOSED_PROJECT_STATUSES.includes(status) && before._importSource !== 'wiz') return false;
+  if (owner) return true;
+  // A manager moves only his own project (orderUserOwns on the card).
+  if (!managerIds.includes(String(before.managerId))) return false;
+  if (!PROJECT_EDIT_LOCKED_STATUSES.includes(status)) return true;
+  const grant = before.editAccess;
+  return !!grant && managerIds.includes(String(grant.userId)) && new Date(String(grant.until)).getTime() > now;
+}
+/**
+ * #592: the directions the owner moved on this project (solar → privacy after
+ * the TintWiz import). A move counts only when it is a pure rename: the same
+ * windows with the same sizes, into a direction the project did not have, and
+ * no other direction moved into it in the same save.
+ */
+export function projectDirectionMoves(before: Row, order: Row): Map<string, string> {
+  const moves = new Map<string, string>();
+  const windowsOf = (item: Row) => rows(object(item.measurements).rooms).flatMap(room => rows(room.windows));
+  const windowsBefore = new Map(windowsOf(before).map(win => [String(win.id), win]));
+  for (const win of windowsOf(order)) {
+    const old = windowsBefore.get(String(win.id));
+    if (!old) continue;
+    const from = windowDirectionKey(before, old), to = windowDirectionKey(order, win);
+    if (from && to && from !== to) moves.set(from, to);
+  }
+  // A secondary direction may be only rows (a custom or quick line) without windows.
+  const linesBefore = new Map(rows(before.extraServices).map(line => [String(line.id), line]));
+  for (const line of rows(order.extraServices)) {
+    const old = linesBefore.get(String(line.id));
+    if (!old) continue;
+    const from = String(old.serviceType || before.serviceType || 'solar_film'), to = String(line.serviceType || order.serviceType || 'solar_film');
+    if (from !== to && !moves.has(from)) moves.set(from, to);
+  }
+  const fromType = String(before.serviceType || 'solar_film'), toType = String(order.serviceType || 'solar_film');
+  if (fromType !== toType && !moves.has(fromType)) moves.set(fromType, toType);
+  // Two directions merged into one are not a rename: their crews and progress
+  // would collide under one id.
+  const targets = [...moves.values()];
+  for (const [from, to] of [...moves]) if (targets.filter(key => key === to).length > 1) moves.delete(from);
+  if (!moves.size) return moves;
+  const renamed = renameProjectDirections(before, moves, order.serviceType);
+  const groupsBefore = new Set(serviceGroupIds(before)), groupsNow = new Set(serviceGroupIds(order));
+  for (const [from, to] of [...moves]) {
+    const target = `direction:${to}`;
+    if (groupsBefore.has(target) || groupsNow.has(`direction:${from}`) || serviceGroupScope(order, target) !== serviceGroupScope(renamed, target)) moves.delete(from);
+  }
+  return moves;
+}
+/** Crew, dates and progress of a project with its moved directions under their new ids. */
+export function rekeyDirectionRecords(order: Row, moves: Map<string, string>): Row {
+  if (!moves.size) return order;
+  const rekey = (key: string) => key.startsWith('direction:') && moves.has(key.slice(10)) ? `direction:${moves.get(key.slice(10))}` : (moves.get(key) ?? key);
+  const copy: Row = { ...order };
+  if (Array.isArray(order.serviceSchedules)) copy.serviceSchedules = order.serviceSchedules.map((plan: Row) => plan && typeof plan === 'object' ? { ...plan, id: rekey(String(plan.id)) } : plan);
+  if (order.serviceProgress && typeof order.serviceProgress === 'object' && !Array.isArray(order.serviceProgress)) {
+    copy.serviceProgress = Object.fromEntries(Object.entries(order.serviceProgress).map(([key, value]) => [rekey(key), value]));
+  }
+  return copy;
+}
 const SCOPE_WINDOW_FIELDS = ['id', 'width', 'height', 'qty', 'sqft', 'actualWidth', 'actualHeight', 'actualQty', 'panels', 'actualPanels', 'winType', 'catalogId', 'offeringId', 'measureScope', 'removalRequired', 'complexity'];
 const SCOPE_LINE_FIELDS = ['id', 'qty', 'unit', 'type', 'offeringId', 'catalogId', 'serviceType', 'measureScope', 'complexity'];
 export function serviceGroupScope(order: Row, id: string): string {
@@ -219,6 +347,23 @@ export function serviceGroupName(order: Row, id: string, payload: Row): string {
 /** Owner-only economics of a service: the installer rate and the material cost per unit. */
 const OWNER_OFFERING_FIELDS = ['installerRatePerSqft', 'installerDayMinimum', 'materialCostPerUnit'] as const;
 
+/**
+ * Owner, 2026-12-21: a slide window or door is priced by its number of panels (offering.panelTiers,
+ * edited in «Услуги и цены»). Mirrors smartSlideTier in the legacy page: an empty cell takes the
+ * service's own price and pay; the material has no fallback.
+ */
+export function slidePanelTier(offering: Row | undefined, panels: unknown): { price: number; pay: number; material: number | null } | null {
+  const count = Math.round(Number(panels) || 0);
+  if (!offering || count < 2 || count > 6) return null;
+  const row = object(object(offering.panelTiers)[String(count)]);
+  const num = (value: unknown) => (value === '' || value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value)));
+  return {
+    price: num(row.price) ?? Math.max(0, Number(offering.pricePerSqft) || 0),
+    pay: num(row.pay) ?? Math.max(0, Number(offering.installerRatePerSqft) || 0),
+    material: num(row.material),
+  };
+}
+
 /** The CRM's film category for a catalog value (mirrors canonicalCatalogCategory in the legacy page). */
 export function canonicalFilmCategory(value: unknown): string {
   const normalized = String(value ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -249,7 +394,16 @@ const DIRECTION_BY_SERVICE_TYPE: Row = { solar_film: 'solar', smart_film: 'smart
 export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = []): Row {
   if (owner) return payload;
   const copy = structuredClone(payload);
-  for (const offering of rows(object(copy.settings).serviceOfferings)) for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
+  for (const offering of rows(object(copy.settings).serviceOfferings)) {
+    for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
+    // The slide table's installer pay and material are the owner's economics too; the client price stays.
+    const tiers = object(offering.panelTiers);
+    for (const key of Object.keys(tiers)) {
+      const tier = object(tiers[key]);
+      delete tier.pay;
+      delete tier.material;
+    }
+  }
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
     const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
@@ -261,7 +415,7 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
       const crew = schedules.length ? rows(order.serviceSchedules).find(plan => plan.id === id)?.installerIds
         : item.installerIds?.length ? item.installerIds : order.installerIds;
       // An installer needs the saved rate for their own service earnings only.
-      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) delete item.offeringInstallerRate;
+      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) { delete item.offeringInstallerRate; delete item.installerPayManual; }
       // Material cost is the owner's economics.
       delete item.offeringMaterialCost;
     }
@@ -269,7 +423,7 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
   return copy;
 }
 
-export function prepareServiceSolutions(current: Row, next: Row, owner: boolean, managerIds: readonly string[] = []): string | null {
+export function prepareServiceSolutions(current: Row, next: Row, owner: boolean, managerIds: readonly string[] = [], _fieldSave = false): string | null {
   const currentOfferings = rows(object(current.settings).serviceOfferings);
   const settings = object(next.settings);
   // Owner, 2026-10-27: «режим внедрения» — old projects are entered backdated,
@@ -278,25 +432,43 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
   const importing = object(object(current.settings).importMode).on === true || (owner && object(settings.importMode).on === true);
   if (!owner && stableJson(object(current.settings).importMode) !== stableJson(settings.importMode)) settings.importMode = object(current.settings).importMode;
   if (!owner) {
-    // Restore server-owned rates before comparing. Redacted reads must round-trip.
-    const submitted = rows(settings.serviceOfferings).map(offering => {
-      const original = currentOfferings.find(item => item.id === offering.id);
-      const copy = {...offering};
-      for (const field of OWNER_OFFERING_FIELDS) {
-        if (original && field in original) copy[field] = original[field];
-        else delete copy[field];
-      }
-      return copy;
-    });
-    const normalize = (values: Row[]) => JSON.stringify(values.map(item => Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b)))).sort((a,b)=>String(a.id).localeCompare(String(b.id))));
-    if (normalize(submitted) !== normalize(currentOfferings)) return 'Только владелец может менять справочник услуг.';
-    if ('serviceOfferings' in object(current.settings)) settings.serviceOfferings = structuredClone(currentOfferings);
+    // P0, 2026-12-06 (test run, item A): a manager's browser sends the directory as its own
+    // migrateSchema() normalised it (defaults added, fields reordered), so it rarely matches the
+    // stored copy byte for byte. Refusing the whole save for that lost the manager's new project
+    // until the owner had opened the CRM once. The directory is the owner's: whatever a manager
+    // sends is ignored and the stored directory is kept (nothing is seeded when none is stored),
+    // and the save of the projects goes on — validated below against the stored directory.
+    const storedSettings = object(current.settings);
+    if ('serviceOfferings' in storedSettings) settings.serviceOfferings = structuredClone(currentOfferings);
+    else delete settings.serviceOfferings;
     // The removal price per sq ft is part of the directory (Owner, 2026-10-08).
-    if (settings.removalPricePerSqft !== object(current.settings).removalPricePerSqft) return 'Только владелец может менять справочник услуг.';
+    if ('removalPricePerSqft' in storedSettings) settings.removalPricePerSqft = storedSettings.removalPricePerSqft;
+    else delete settings.removalPricePerSqft;
+    // Round 10 (Codex review 9, blocker 6): the installers' rates are the owner's payroll settings —
+    // a non-owner's save keeps the stored copy (nothing is seeded when none is stored).
+    if ('installerRates' in storedSettings) settings.installerRates = structuredClone(storedSettings.installerRates);
+    else delete settings.installerRates;
   }
   if (settings.removalPricePerSqft !== undefined && (typeof settings.removalPricePerSqft !== 'number' || !Number.isFinite(settings.removalPricePerSqft) || settings.removalPricePerSqft <= 0 || settings.removalPricePerSqft > 1000)) return 'Цена снятия плёнки должна быть положительным числом.';
   const offerings = rows(settings.serviceOfferings);
   const ids = new Set<string>();
+  // P0 round 8 (blocker 5): a non-owner's project lines are checked against the stored film
+  // records (a film's category or presence cannot be edited in the same save to pass the check);
+  // a film the browser adds in this save is known by its submitted record. Only for validation:
+  // the submitted catalog is saved as before.
+  // Round 9 (Codex review 8, blocker 6): a non-owner's save no longer replaces the stored film
+  // records — a film missing from the manager's catalog stays (its links are not cleared on the
+  // owner's next save), and an edited film record keeps its stored value. A film the browser adds
+  // in this save (a manager's film receipt from a measurement, a new film from a project line) is
+  // appended. The saved catalog and the row validation use the same list.
+  // Round 10 (Codex review 9, blocker 6): the owner alone adds films to the catalog. A non-owner's
+  // save keeps the stored catalog exactly (a film the manager's browser added is not stored), and
+  // the project rows are validated against it — a row with a film the server does not know is
+  // refused like any unknown film. Nothing is seeded when no catalog is stored.
+  if (!owner) {
+    if (Array.isArray(object(current.settings).catalog)) settings.catalog = structuredClone(rows(object(current.settings).catalog));
+    else delete settings.catalog;
+  }
   const films = rows(settings.catalog);
   // Owner, 2026-11-05: a service may link a film from ANY catalog category
   // (frost lives in Decorative and is sold in Privacy too). The direction only
@@ -348,6 +520,16 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (minPrice < directCost) return 'Минимальная цена услуги не может быть ниже прямых затрат на материал и монтаж.';
       }
     }
+    if (offering.panelTiers !== undefined) {
+      const tiers = offering.panelTiers;
+      if (!tiers || typeof tiers !== 'object' || Array.isArray(tiers)) return 'Некорректная таблица цен по полотнам.';
+      for (const [key, tier] of Object.entries(tiers as Row)) {
+        if (!/^[2-6]$/.test(key) || !tier || typeof tier !== 'object' || Array.isArray(tier)) return 'Некорректная таблица цен по полотнам.';
+        for (const [field, value] of Object.entries(tier as Row)) {
+          if (!['price', 'pay', 'material'].includes(field) || typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 'Цены по полотнам должны быть неотрицательными числами.';
+        }
+      }
+    }
     if (offering.unit !== undefined && !(SERVICE_UNITS as readonly string[]).includes(offering.unit)) return 'Неизвестная единица услуги.';
     if (offering.direction === 'general' && (offering.unit === undefined || offering.unit === 'sqft' || offering.unit === 'lft')) return 'Услуга «Общее по объекту» не считается по размерам окон.';
     if (offering.unitLabel !== undefined && (typeof offering.unitLabel !== 'string' || offering.unitLabel.length > 30)) return 'Название единицы — до 30 символов.';
@@ -361,13 +543,27 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // Owner, 2026-11-06: силикон, мойка, удаление — работа по площади без плёнки.
     if (offering.noFilm !== undefined) {
       if (typeof offering.noFilm !== 'boolean') return 'Признак «без плёнки» должен быть да/нет.';
-      if (offering.noFilm && offering.unit !== undefined && offering.unit !== 'sqft') return 'Признак «без плёнки» только для услуги за кв. фут.';
+      if (offering.noFilm && offering.unit !== undefined && offering.unit !== 'sqft' && offering.unit !== 'lft') return 'Признак «без плёнки» только для услуги за кв. фут или погонный фут.';
       if (offering.noFilm && Array.isArray(offering.filmIds) && offering.filmIds.length) return 'У услуги без плёнки не может быть привязанных плёнок.';
     }
     // Owner, 2026-11-05: a linked material may come from any catalog category; it only has to exist.
-    if (offering.filmIds !== undefined && (!Array.isArray(offering.filmIds) || offering.filmIds.some((id: unknown) => !films.some(film => film.id === id)))) return 'Материалы услуги должны быть из каталога плёнок.';
+    // Owner, 2026-11-28: a roll receipt was refused — «Основной материал должен быть закреплён
+    // за услугой» — because of an old service record. The service's film list is put right here
+    // (a film no longer in the catalog drops out, the main film joins its list) instead of
+    // refusing every save of the CRM.
+    // P0 round 8 (Codex review 7, blocker 5): a non-owner's save carries the stored directory
+    // (above), and its film links are not recomputed from the catalog the browser sent — a
+    // manager's catalog without a linked film must not clear the service's filmIds or
+    // defaultFilmId. Only the owner's save puts the links right against the catalog.
+    if (!owner) continue;
+    if (offering.filmIds !== undefined) {
+      if (!Array.isArray(offering.filmIds)) return 'Материалы услуги должны быть из каталога плёнок.';
+      offering.filmIds = offering.filmIds.filter((id: unknown) => typeof id === 'string' && films.some(film => film.id === id));
+    }
     if (offering.defaultFilmId !== undefined && offering.defaultFilmId !== '') {
-      if (typeof offering.defaultFilmId !== 'string' || !Array.isArray(offering.filmIds) || !offering.filmIds.includes(offering.defaultFilmId)) return 'Основной материал должен быть закреплён за услугой.';
+      if (typeof offering.defaultFilmId !== 'string' || !films.some(film => film.id === offering.defaultFilmId)) offering.defaultFilmId = '';
+      else if (!Array.isArray(offering.filmIds) || !offering.filmIds.includes(offering.defaultFilmId)) offering.filmIds = [...(Array.isArray(offering.filmIds) ? offering.filmIds : []), offering.defaultFilmId];
+      if (offering.noFilm === true && offering.defaultFilmId) offering.defaultFilmId = '';
     }
   }
   for (const offering of offerings) {
@@ -379,7 +575,24 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     }
   }
   for (const order of rows(next.orders)) {
-    const oldOrder = rows(current.orders).find(item=>item.id===order.id) || {};
+    const savedOrder = rows(current.orders).find(item=>item.id===order.id) || {};
+    // #592: a closed project or a TintWiz import moved to another direction keeps
+    // its windows, crew, dates and progress under the new direction; compared with
+    // the saved project renamed the same way, a pure move is no change at all.
+    // Only the owner opens a locked project to a manager (projectEditDecide); a
+    // manager's save cannot write that grant itself.
+    if (!owner) {
+      if (savedOrder.editAccess === undefined) delete order.editAccess; else order.editAccess = savedOrder.editAccess;
+    }
+    const moves = directionMoveAllowed(savedOrder, owner, managerIds)
+      ? projectDirectionMoves(savedOrder, order) : new Map<string, string>();
+    const oldOrder = moves.size
+      ? rekeyDirectionRecords(renameProjectDirections(savedOrder, moves, order.serviceType), moves) : savedOrder;
+    const wasNew = oldOrder.id !== undefined && String(oldOrder.status || 'new') === 'new';
+    if (!importing && wasNew && String(order.status || 'new') !== 'new') {
+      const gap = liveProjectDimensionGap(order, offerings);
+      if (gap) return gap;
+    }
     const manualTotalChanged = ['manualProjectTotal', 'manualProjectTotalBase'].some(field =>
       stableJson(order[field] ?? null) !== stableJson(oldOrder[field] ?? null));
     const pricingModeChanged = order.quickEntryPricingMode !== oldOrder.quickEntryPricingMode;
@@ -542,17 +755,42 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       const old = oldItems.find(value=>value.id===item.id);
       const offering = offerings.find(value=>value.id===item.offeringId);
       let included = false;
+      let smartSilicone = false;
       if (extras.includes(item) && item.includedBy !== undefined) {
         const parent = offerings.find(value => value.id === item.includedBy);
         const wasIncluded = !!old && old.includedBy === item.includedBy && old.offeringId === item.offeringId;
         const includedParentExists = typeof item.quickIncludedByLineId === 'string'
           ? parentLinesById.get(item.quickIncludedByLineId)?.offeringId === item.includedBy
           : parentIds.has(item.includedBy);
+        // Owner, 2026-12-20: «смарт-плёнка состоит: подключение зоны, электромонтаж, монтаж плёнки, силикон»;
+        // silicone is part of the Smart package even when the directory lists no «входит в услугу» for it.
+        smartSilicone = item.smartAuto === true && item.smartRole === 'silicone'
+          && /силикон|silicone/i.test(String(offering?.name || ''))
+          && canonicalServiceDirection(parent?.direction) === 'smart';
         included = typeof item.includedBy === 'string' && includedParentExists && !!item.offeringId
-          && (wasIncluded || (Array.isArray(parent?.includes) && parent.includes.includes(item.offeringId)));
+          && (wasIncluded || smartSilicone || (Array.isArray(parent?.includes) && parent.includes.includes(item.offeringId)));
         if (!included) delete item.includedBy;
+        smartSilicone = smartSilicone && included;
       }
-      if (!owner || item.offeringId !== old?.offeringId) {
+      // Owner, 2026-12-21: «Монтажникам за услугу» — the crew's pay the owner typed for one service; only the owner sets it.
+      if (!owner) {
+        if (old && 'installerPayManual' in old) item.installerPayManual = old.installerPayManual;
+        else delete item.installerPayManual;
+      }
+      // A slide line takes its pay and material from the directory's row for its number of panels.
+      const slideTier = item.smartAuto === true && item.smartRole === 'slide' && offering && extras.includes(item) ? slidePanelTier(offering, item.smartPanels) : null;
+      const slideRetiered = !!slideTier && (!old || old.offeringId !== item.offeringId || old.smartPanels !== item.smartPanels);
+      if (slideTier && (slideRetiered || !owner)) {
+        if (slideRetiered || !old) {
+          item.offeringInstallerRate = slideTier.pay;
+          if (slideTier.material !== null) item.offeringMaterialCost = slideTier.material;
+          else if (offering && typeof offering.materialCostPerUnit === 'number') item.offeringMaterialCost = offering.materialCostPerUnit;
+          else delete item.offeringMaterialCost;
+        } else {
+          if ('offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate; else item.offeringInstallerRate = slideTier.pay;
+          if ('offeringMaterialCost' in old) item.offeringMaterialCost = old.offeringMaterialCost; else delete item.offeringMaterialCost;
+        }
+      } else if (!owner || item.offeringId !== old?.offeringId) {
         if (item.offeringId && item.offeringId === old?.offeringId && old && 'offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate;
         else if (offering) item.offeringInstallerRate = offering.installerRatePerSqft;
         else delete item.offeringInstallerRate;
@@ -561,7 +799,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         else delete item.offeringMaterialCost;
       }
       // Customer price comes from the directory as a default, but a manager may
-      // override it inside the owner-defined corridor. Historical unchanged
+      // override it (the min/max is only a marker). Historical unchanged
       // prices stay valid so a later catalog edit never rewrites a signed job.
       if (offering && item.offeringId && !included) {
         const priceField = extras.includes(item) && item.type === 'offering' ? 'unitPrice' : 'pricePerSqft';
@@ -570,13 +808,8 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (submittedPrice !== undefined && submittedPrice !== null && submittedPrice !== '' && submittedPrice !== oldPrice) {
           const price = Number(submittedPrice);
           if (!Number.isFinite(price) || price < 0) return 'Цена услуги должна быть неотрицательным числом.';
-          const min = Number(offering.minPricePerUnit) || 0;
-          const max = Number(offering.maxPricePerUnit) || 0;
-          // The corridor protects manager discounts. The owner may deliberately
-          // set a project total outside it; the browser already grants that
-          // exception and the server must accept the same authorized write.
-          if (!owner && min > 0 && price < min) return `Цена «${offering.name}» ниже разрешённого минимума ${min.toFixed(2)}.`;
-          if (!owner && max > 0 && price > max) return `Цена «${offering.name}» выше разрешённого максимума ${max.toFixed(2)}.`;
+          // Owner, 2026-12-17: the service min/max is a marker for the owner's
+          // statistics (how far below the minimum a manager sold), never a block.
         }
       }
       // A service without sizes is «quantity × price» (Owner, 2026-10-05). The
@@ -587,14 +820,22 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       // server keeps its unit and unit price and derives the line price. Only a
       // saved row that keeps its service is left as it was (older data).
       if (item.offeringId && extras.includes(item)) {
-        const quick = old ? old.quickProjectLine === true : item.quickProjectLine === true;
+        const sizeFreeOffering = !!offering && !!offering.unit && offering.unit !== 'sqft';
+        // Owner, 2026-12-21 («если я пишу услуги, за что платим, то они должны отображаться»): «+ Услуга» saves a
+        // blank per-sq-ft line first; picking a service with no sizes (электромонтаж, подключение зоны) then makes
+        // it a quantity line. A saved blank line — or one already stuck on such a service — may become one; a line
+        // with a film service or with sizes stays per sq ft.
+        const oldOffering = old?.offeringId ? offerings.find(value => value.id === old.offeringId) : null;
+        const oldWasBlankOrSizeFree = !old?.offeringId || (!!oldOffering && !!oldOffering.unit && oldOffering.unit !== 'sqft');
+        const becomesQuantityLine = !!old && old.quickProjectLine === true && item.quickProjectLine !== true && sizeFreeOffering
+          && oldWasBlankOrSizeFree && !(Array.isArray(old.measures) && old.measures.length);
+        const quick = old ? old.quickProjectLine === true && !becomesQuantityLine : item.quickProjectLine === true;
         // An honest edit of a saved quantity line keeps its type and flags; only then is its typed price accepted.
         const honestLine = item.type === 'offering' && item.quickProjectLine !== true;
         if (old) {
-          if (old.quickProjectLine === true) item.quickProjectLine = true;
+          if (quick) item.quickProjectLine = true;
           else delete item.quickProjectLine;
         }
-        const sizeFreeOffering = !!offering && !!offering.unit && offering.unit !== 'sqft';
         const packageDetached = !!old?.includedBy && !parentIds.has(old.includedBy);
         const wasQuantityLine = !!old && old.type === 'offering' && !!old.unit && old.unit !== 'sqft' && old.quickProjectLine !== true;
         const newService = !old || old.offeringId !== item.offeringId || packageDetached;
@@ -603,31 +844,33 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         } else if (newService || sizeFreeOffering || wasQuantityLine || item.type === 'offering') {
           item.type = 'offering';
           const sameService = !packageDetached && wasQuantityLine && old.offeringId === item.offeringId;
+          // A service with a min/max takes the manager's typed price; since 2026-12-17 the
+          // min/max only marks it for the owner's statistics and never refuses it.
           const min = Number(offering?.minPricePerUnit) || 0;
           const max = Number(offering?.maxPricePerUnit) || 0;
           const corridorAllowsOverride = min > 0 || max > 0;
           const submittedUnitPrice = item.unitPrice === undefined || item.unitPrice === null || item.unitPrice === '' ? NaN : Number(item.unitPrice);
           if (!sameService) {
             if (!offering || offering.active === false) return 'Услуга не найдена в справочнике.';
-            if (!offering.unit || offering.unit === 'sqft') return 'Услуга за кв. фут считается по замеру окон, а не количеством.';
-            item.unit = offering.unit;
+            // Smart silicone priced by area is a free package line whose area follows its room's windows.
+            if ((!offering.unit || offering.unit === 'sqft') && !smartSilicone) return 'Услуга за кв. фут считается по замеру окон, а не количеством.';
+            item.unit = offering.unit || 'sqft';
             item.unitLabel = offering.unit === 'custom' && typeof offering.unitLabel === 'string' ? offering.unitLabel : '';
             item.unitPrice = corridorAllowsOverride && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
               ? submittedUnitPrice
+              : slideTier ? slideTier.price
               : typeof offering.pricePerSqft === 'number' ? offering.pricePerSqft : 0;
           } else {
             item.unit = old.unit;
             item.unitLabel = old.unitLabel;
             // Owner, 2026-10-26: on a saved line the manager types the price by
-            // hand; the owner's min/max corridor (checked below) still bounds it.
+            // hand (2026-12-17: the min/max is a marker, not a bound).
             item.unitPrice = (corridorAllowsOverride || honestLine) && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
               ? submittedUnitPrice
               : old.unitPrice;
           }
           if (included) item.unitPrice = 0;
           const unitPrice = Number(item.unitPrice) || 0;
-          if (!owner && !included && min > 0 && unitPrice < min) return `Цена «${offering?.name || 'услуги'}» ниже разрешённого минимума ${min.toFixed(2)}.`;
-          if (!owner && !included && max > 0 && unitPrice > max) return `Цена «${offering?.name || 'услуги'}» выше разрешённого максимума ${max.toFixed(2)}.`;
           const qty = Number(item.qty);
           if (!Number.isFinite(qty) || qty < 0) return 'Количество услуги должно быть неотрицательным числом.';
           item.qty = qty;
@@ -638,7 +881,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       if (item.offeringId && (item.offeringId !== old?.offeringId || item.catalogId !== old?.catalogId)) {
         const direction = DIRECTION_BY_SERVICE_TYPE[item.measureScope || item.serviceType || order.serviceType];
         const offeredIn = offering ? [offering.direction, ...(Array.isArray(offering.directions) && offering.unit && offering.unit !== 'sqft' ? offering.directions : [])].map(canonicalServiceDirection) : [];
-        if (!offering || offering.active === false || !offeredIn.includes(canonicalServiceDirection(direction))) return 'Услуга не соответствует направлению проекта.';
+        if (!offering || offering.active === false || (!offeredIn.includes(canonicalServiceDirection(direction)) && !smartSilicone)) return 'Услуга не соответствует направлению проекта.';
         if (item.catalogId && !filmAllowedForProject(offering, item.catalogId)) return 'Плёнка не подходит выбранной услуге: выберите плёнку её направления.';
       }
     }
@@ -673,7 +916,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
           && stableJson(plan) !== stableJson(rows(oldOrder.serviceSchedules).find(item => item.id === plan.id))) return 'Сначала согласуйте дополнительную услугу с клиентом.';
         if ((plan.externalExecutor === true || plan.stagesComplete !== undefined)
           && !rows(order.productionStages).some(stage => stage.serviceId === plan.id)) return 'Назначение подрядчика должно быть связано с этапом услуги.';
-        if (plan.installerIds.some((id: unknown)=>!rows(next.users).some(user=>user.id===id && user.role==='installer'))) return 'Исполнитель услуги должен быть специалистом по установке.';
+        if (plan.installerIds.some((id: unknown)=>!rows(next.users).some(user=>user.id===id && (user.role==='installer' || (Array.isArray(user.extraRoles) && user.extraRoles.includes('installer')))))) return 'Исполнитель услуги должен быть специалистом по установке.';
       }
     }
     const complete = completePlan;
@@ -782,7 +1025,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       const open = SCHEDULED_PROJECT_STATUSES.includes(String(order.status))
         || (CLOSED_PROJECT_STATUSES.includes(String(order.status)) && SCHEDULED_PROJECT_STATUSES.includes(String(oldOrder.status)));
       if (!open) return 'Ход работ отмечают после «Монтаж назначен».';
-      const services = new Set(serviceGroupIds(order));
+      const services = progressServiceIds(order);
       const progress: Row = {};
       for (const [id, value] of Object.entries(object(order.serviceProgress))) {
         if (!services.has(id)) continue; // a service that left the project
@@ -799,7 +1042,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // The progress of a service that left the project goes with it, whatever
     // else this save changed, so a remeasured service starts afresh.
     if (order.serviceProgress && typeof order.serviceProgress === 'object' && !Array.isArray(order.serviceProgress)) {
-      const services = new Set(serviceGroupIds(order));
+      const services = progressServiceIds(order);
       order.serviceProgress = Object.fromEntries(Object.entries(object(order.serviceProgress)).filter(([id]) => services.has(id)));
     }
     // A plan made at «КП принято» is a draft: the project crew and date (what
@@ -808,18 +1051,10 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       order.installerIds = [...new Set(rows(order.serviceSchedules).flatMap(plan => Array.isArray(plan.installerIds) ? plan.installerIds : []))];
       order.installationAt = rows(order.serviceSchedules).map(plan => plan.installationAt).filter(value => typeof value === 'string' && value !== '').sort()[0];
     }
-    if (!owner && historicalImportExisting
-      && stableJson(historicalProjectFacts(order)) !== stableJson(historicalProjectFacts(oldOrder))) {
-      if (!managerIds.includes(String(oldOrder.managerId))) {
-        return 'Исторический проект может менять только назначенный менеджер.';
-      }
-      if (order.managerId !== oldOrder.managerId) {
-        return 'Ответственного менеджера исторического проекта меняет только владелец.';
-      }
-      if (oldOrder.quickProjectImportedCompleted === true) {
-        return 'Завершённый исторический проект может исправлять только владелец.';
-      }
-    }
+    // Owner, 2026-11-27: «убери эти ограничения». Historical (imported) projects are
+    // edited like any other: the manager, surveyor and installer on the project can
+    // correct them, also after completion. Field saves are still cut down by
+    // mergeFieldWorkspace to the person's own projects and working fields.
   }
   return null;
 }

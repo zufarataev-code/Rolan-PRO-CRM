@@ -14,6 +14,11 @@ export async function GET(request: NextRequest) {
       reviewOnly: params.get("review") === "1",
       limit: Number(params.get("limit")) || undefined,
       offset: Number(params.get("offset")) || undefined,
+      accountId: params.get("account") || null,
+      direction: params.get("direction") === "in" ? "in" : params.get("direction") === "out" ? "out" : null,
+      month: params.get("month") || null,
+      from: params.get("from") || null,
+      to: params.get("to") || null,
     }));
   } catch (error) {
     return bankError(error);

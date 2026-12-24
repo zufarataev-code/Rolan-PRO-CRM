@@ -28,7 +28,7 @@ function load(order: Row, role = 'owner', flag = '1') {
     STATUSES: statuses,
     localStorage: { getItem: (key: string) => store[key] ?? null, setItem: (key: string, value: string) => { store[key] = value; }, removeItem: (key: string) => { delete store[key]; } },
     currentUser: () => ({ id: 'u1', role }),
-    getUser: (id: string) => ({ i1: { name: 'Алан' } } as Row)[id],
+    getUser: (id: string) => ({ i1: { name: 'Тимур' } } as Row)[id],
     getOrder: (id: string) => (id === order.id ? order : undefined),
     projectLines: (o: Row) => o._lines,
     projectServiceProgress: (o: Row, key: string) => o.serviceProgress?.[key] || { status: 'planned' },
@@ -68,7 +68,7 @@ function order(): Row {
   return {
     id: 'o1', number: 'R-1', status: 'proposal_accepted', payments: [{ amount: 400 }],
     _lines: [
-      { key: 'a', name: 'MP35', qty: 120, unitShort: 'sq ft', price: 700, installerIds: ['i1'], installationAt: '2026-11-18T09:00' },
+      { key: 'a', name: 'MP35', qty: 120, unitShort: 'sq ft', price: 700, installerIds: ['i1'], installationAt: '2026-11-18T09:00', windows: [{ id: 'w1', qty: 3, sqft: 120 }, { id: 'w2', qty: 1, sqft: 0 }] },
       { key: 'b', name: 'Силикон', qty: 40, unitShort: 'ft', price: 300, installerIds: [], installationAt: '' },
     ],
     serviceProgress: { a: { status: 'done' } },
@@ -94,9 +94,9 @@ test('the working card has no second set of rings on top — only a link to the 
 test('stages, services, windows and money come from the working CRM functions', () => {
   const { context } = load(order());
   const model = context.projectCabinetModel(order(), {}, { role: 'owner' }, { canSeeMoney: true });
-  assert.equal(model.stageTotal, 9, 'the stages are the working card\'s own stage line');
-  assert.equal(model.stageDone, 5, 'done and «не нужен» steps count as passed');
-  assert.equal(model.stagePct, 56);
+  assert.equal(model.stageTotal, 8, 'a skipped stage is left out, the same count as «этап … из 8»');
+  assert.equal(model.stageDone, 4, 'only finished stages that the project still needs count as passed');
+  assert.equal(model.stagePct, 50);
   assert.equal(model.workPct, 50);
   assert.equal(model.windowCount, 4);
   assert.equal(model.sizedCount, 3);
@@ -113,6 +113,29 @@ test('an employee without money access gets no sums in the cabinet', () => {
   assert.equal(model.paid, 0);
   const page = context.projectCabinetHtml(order(), { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: false, canManage: true });
   assert.ok(!page.includes('$'));
+});
+
+test('each service has its own ring, and incomplete sizes stay on the service card', () => {
+  const o = order();
+  o._lines[1].unitShort = 'lin ft';
+  o._lines[1].hiredNames = ['Силикон Про'];
+  const { context } = load(o);
+  const page = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
+  assert.ok(page.includes('MP35 · 120 из 120 sq ft'), 'a finished film service fills its own ring');
+  assert.ok(page.includes('Силикон · 0 из 40 пог. ft'), 'silicone is counted in linear feet');
+  assert.ok(page.includes('этапов пройдено'));
+  assert.ok(page.includes('оплачено из'));
+  assert.ok(!page.includes('окон с размерами'), 'window sizes are not a top ring');
+  assert.ok(!page.includes('услуг выполнено'), 'the old services ring is folded into the service rings');
+  assert.ok(page.includes('размеры: 3 из 4 окон'), 'incomplete sizes stay on the service card');
+  assert.ok(page.includes('Силикон Про'), 'a hired contractor is named under the ring');
+  assert.ok(page.includes('#22c55e'), 'the film ring uses the calendar film colour');
+  o._lines[1].unitShort = 'sq ft';
+  const area = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
+  assert.ok(area.includes('Силикон · 0 из 40 sq ft'), 'silicone sold by area keeps square feet');
+  const css = readFileSync('private/legacy/project-cabinet.js', 'utf8');
+  assert.match(css, /\.rpc \.project-tag-edit\{background:#0d2821;color:#8fd0b4/);
+  assert.match(css, /\.rpc \.order-clean-stage-btn:not\(\.current\)\{background:#0d2821/);
 });
 
 test('the page keeps the working next step and marks a window on a photo', () => {

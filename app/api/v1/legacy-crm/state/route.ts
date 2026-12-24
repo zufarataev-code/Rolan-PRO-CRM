@@ -11,9 +11,11 @@ import {
 } from "@/features/legacy-crm/sanitize";
 import { LEGACY_WORKSPACE_VIEW_ROLES } from "@/features/legacy-crm/api";
 import { enforceProjectArchive, legacyProjectsIncludingArchive } from "@/features/legacy-crm/project-archive";
+import { enforcePurgeTombstones } from "@/features/legacy-crm/project-purge";
 import { applyEmployeeDirectory, loadDirectoryMembers } from "@/features/team/directory";
 import {
   createFieldWorkspace,
+  fieldActSignatureResults,
   hasFieldWorkspaceRole,
   isPrivilegedLegacyWorkspaceRole,
   mergeFieldWorkspace,
@@ -23,10 +25,20 @@ import {
 } from "@/features/sales/client-identity";
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
+import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
-import { prepareServiceScopeApprovals } from "@/features/legacy-crm/service-scope-approvals";
+import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
+import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
+import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
+import { pushAfterLegacySave } from "@/features/push/dispatcher";
+import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
+import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
+import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
+import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
+
+import { businessRules, contactFieldRules, requiredFieldRules, rulesAudit } from "@/features/crm-shell/contact-field-rules";
 
 const WORKSPACE_ID = "primary";
 
@@ -89,12 +101,33 @@ export async function GET(request: NextRequest) {
     ? payload
     : createFieldWorkspace(payload, auth.session.roles, legacyUserIds);
 
-  return apiSuccess({
+  const data = {
     payload: serviceSolutionsForViewer(responsePayload, auth.session.roles.includes(ROLE_CODES.OWNER),
       auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : []),
     revision: workspace.revision,
     updated_at: workspace.updated_at,
-  });
+  };
+  // Owner, 2026-12-18 («Делай все»): a project opened by its link is shown first from the
+  // viewer's own workspace cut to that project (project-scope.ts); never cached, never saved.
+  const scopedProjectId = request.nextUrl.searchParams.get("order");
+  if (scopedProjectId !== null && request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
+    const scoped = projectScopedWorkspace(stubWorkspaceThumbs(data.payload, thumbIndex(workspace.payload, workspace.revision)), scopedProjectId);
+    if (!scoped) return apiError(404, "project_not_found", "This project is not in your CRM workspace.");
+    const response = apiSuccess({ ...data, payload: scoped, scoped_project_id: scopedProjectId });
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
+  // The browser's own request for the workspace may be answered «not modified»
+  // (304). Server-side readers (the new interface, the field screens) call this
+  // handler with their own request and always get the full body.
+  if (request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
+    // Owner, 2026-12-18 («СРМ тормозит»): the browser gets previews of stored photos as short
+    // addresses, not as pictures inside the workspace (src/features/legacy-crm/photo-thumbs.ts).
+    const index = thumbIndex(workspace.payload, workspace.revision);
+    const browserData = { ...data, payload: stubWorkspaceThumbs(data.payload, index) };
+    return jsonWithEtag({ data: browserData, meta: {}, errors: [] }, request.headers.get("if-none-match"));
+  }
+  return apiSuccess(data);
 }
 
 export async function PUT(request: NextRequest) {
@@ -109,10 +142,12 @@ export async function PUT(request: NextRequest) {
   }
 
   const body = (await request.json().catch(() => null)) as
-    | { payload?: unknown; revision?: number }
+    | { payload?: unknown; patch?: unknown; revision?: number }
     | null;
+  // Owner, 2026-12-18 («Делай все»): a save may send only its changes (workspace-patch.ts).
+  const isPatch = Boolean(body && body.payload === undefined && body.patch !== undefined);
 
-  if (!body || !Number.isInteger(body.revision) || !validateLegacyPayload(body.payload)) {
+  if (!body || !Number.isInteger(body.revision) || (!isPatch && !validateLegacyPayload(body.payload))) {
     return apiError(400, "invalid_payload", "A valid CRM payload and revision are required.");
   }
 
@@ -122,9 +157,17 @@ export async function PUT(request: NextRequest) {
     return apiError(403, "forbidden", "Legacy CRM workspace update denied.");
   }
 
-  const payload = sanitizeLegacyPayload(body.payload);
+  // Field employees see only their projects and «view as employee» a derived copy: they keep
+  // sending the whole workspace, so the merge rules below see exactly what they always saw.
+  if (isPatch && (!isPrivileged || auth.session.preview || body.revision === 0)) {
+    return apiError(422, "patch_unavailable", "Send the whole CRM workspace for this save.");
+  }
 
   if (body.revision === 0) {
+    if (!validateLegacyPayload(body.payload)) {
+      return apiError(400, "invalid_payload", "A valid CRM payload and revision are required.");
+    }
+    const payload = sanitizeLegacyPayload(body.payload);
     if (!auth.session.roles.includes(ROLE_CODES.OWNER)) {
       return apiError(403, "forbidden", "Only the owner can initialize CRM data.");
     }
@@ -163,6 +206,38 @@ export async function PUT(request: NextRequest) {
     });
   }
 
+  if (isPatch) {
+    // The browser's changes go onto the workspace as GET gave it at this revision (a copy: the
+    // checks below still compare with the stored workspace as it is).
+    const stored = structuredClone(currentWorkspace.payload) as Record<string, unknown>;
+    const members = await loadDirectoryMembers((stored as { users?: unknown }).users ?? [], { persist: false });
+    const viewerLegacyIds = members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds
+      ?? auth.session.user.legacy_user_ids;
+    const view = stubWorkspaceThumbs(serviceSolutionsForViewer(applyEmployeeDirectory(stored, members),
+      auth.session.roles.includes(ROLE_CODES.OWNER),
+      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : []),
+    thumbIndex(currentWorkspace.payload, currentWorkspace.revision)) as Record<string, unknown>;
+    const patched = applyWorkspacePatch(view, body.patch);
+    if (!patched.ok) {
+      return apiError(422, "patch_base_mismatch", "Send the whole CRM workspace for this save.", { reason: patched.reason });
+    }
+    body.payload = patched.payload;
+  }
+
+  // The browser holds previews of stored photos as addresses (see GET): each is put back to the
+  // preview stored on the server before anything else reads the save.
+  body.payload = restoreWorkspaceThumbs(body.payload, thumbIndex(currentWorkspace.payload, currentWorkspace.revision)).payload;
+  if (!validateLegacyPayload(body.payload)) {
+    return apiError(400, "invalid_payload", "A valid CRM payload and revision are required.");
+  }
+  const payload = sanitizeLegacyPayload(body.payload);
+
+  // P0 review #2: the field employee's cards are resolved by the server directory, as GET does
+  // (a shared legacy id in the session is not the employee's own card). Read-only here. The
+  // same ids decide the act signature, project access in the merge and the result visibility.
+  const actSignerLegacyIds = isPrivileged ? [] : (
+    (await loadDirectoryMembers((currentWorkspace.payload as { users?: unknown }).users ?? [], { persist: false }))
+      .find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ?? auth.session.user.legacy_user_ids);
   const mergedPayload = isPrivileged
     ? enforceProjectArchive(
         currentWorkspace.payload as Record<string, unknown>,
@@ -174,44 +249,120 @@ export async function PUT(request: NextRequest) {
           currentWorkspace.payload as Record<string, unknown>,
           body.payload,
           auth.session.roles,
-          auth.session.user.legacy_user_ids,
+          actSignerLegacyIds,
+          { actSignerLegacyIds },
         ),
       );
+  // A browser's signing attempt is a request, never stored data.
+  for (const order of ((mergedPayload as Record<string, any>).orders || []) as Record<string, any>[]) {
+    if (order && typeof order === "object" && "actSignatureAttempt" in order) delete order.actSignatureAttempt;
+  }
   // A browser can edit phone, photo or pay settings on a card, but never the
   // employee's name, email, role or access — those are re-applied from PostgreSQL.
-  const nextPayload = applyEmployeeDirectory(
-    mergedPayload as Record<string, unknown>,
-    await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
+  // Owner, 2026-12-18: a project or contact deleted for good never comes back from a stale
+  // browser, and only the delete itself changes the list of deleted ids.
+  const nextPayload = enforcePurgeTombstones(
+    currentWorkspace.payload as Record<string, unknown>,
+    applyEmployeeDirectory(
+      mergedPayload as Record<string, unknown>,
+      await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
+    ),
   ) as typeof mergedPayload;
+  keepGeofenceSessions(
+    currentWorkspace.payload as Record<string, unknown>,
+    nextPayload as Record<string, unknown>,
+    auth.session.roles.includes(ROLE_CODES.OWNER),
+  );
+  // P0 review #8: one waiting owner request per project and manager.
+  dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
 
+  // Owner, 2026-11-27: «пока тестируем — сними все ограничения». Only the owner turns
+  // the testing mode on or off; while it is on (as saved before this request), a save is
+  // not rejected by the business-rule checks below. Sign-in, roles and money visibility stay.
+  const isOwner = auth.session.roles.includes(ROLE_CODES.OWNER);
+  const currentSettings = ((currentWorkspace.payload as Record<string, any>).settings ?? {}) as Record<string, unknown>;
+  const nextSettings = (nextPayload as Record<string, any>).settings as Record<string, unknown> | undefined;
+  if (!isOwner && nextSettings && JSON.stringify(nextSettings.testingMode ?? null) !== JSON.stringify(currentSettings.testingMode ?? null)) {
+    if (currentSettings.testingMode === undefined) delete nextSettings.testingMode;
+    else nextSettings.testingMode = currentSettings.testingMode;
+  }
+  if (nextSettings) {
+    if (!isOwner && currentSettings.contactFieldRules === undefined) delete nextSettings.contactFieldRules;
+    else if (!isOwner) nextSettings.contactFieldRules = currentSettings.contactFieldRules;
+    else if (nextSettings.contactFieldRules !== undefined) nextSettings.contactFieldRules = contactFieldRules(nextSettings.contactFieldRules);
+    for (const key of ["requiredFieldRules", "businessRules", "rulesAudit"] as const) {
+      if (!isOwner && currentSettings[key] === undefined) delete nextSettings[key];
+      else if (!isOwner) nextSettings[key] = currentSettings[key];
+    }
+    if (isOwner && nextSettings.requiredFieldRules !== undefined) {
+      nextSettings.requiredFieldRules = requiredFieldRules({ requiredFieldRules: nextSettings.requiredFieldRules, contactFieldRules: nextSettings.contactFieldRules });
+    }
+    if (isOwner && nextSettings.businessRules !== undefined) nextSettings.businessRules = businessRules(nextSettings.businessRules);
+    if (isOwner && nextSettings.rulesAudit !== undefined) nextSettings.rulesAudit = rulesAudit(nextSettings.rulesAudit);
+  }
+  // Owner, 2026-12-03: the bonus «сверх сделки» is the owner's own decision. A save from anyone
+  // else keeps the bonuses as they are on the server.
+  const currentBonuses = (currentWorkspace.payload as Record<string, any>).payrollBonuses;
+  if (!isOwner && JSON.stringify((nextPayload as Record<string, any>).payrollBonuses ?? null) !== JSON.stringify(currentBonuses ?? null)) {
+    if (currentBonuses === undefined) delete (nextPayload as Record<string, any>).payrollBonuses;
+    else (nextPayload as Record<string, any>).payrollBonuses = currentBonuses;
+  }
+  const testingMode = (currentSettings.testingMode as { on?: unknown } | undefined)?.on === true;
+  const rule = (error: string | null) => (testingMode ? null : error);
+
+  const managerLegacyIds = auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [];
+  const sessionUserId = auth.session.user.user_id;
+  // The same checks, in the same order, as below; used only after a refusal to find
+  // the one project it is about (see refused-project.ts).
+  const validateProjects = (current: Record<string, unknown>, candidate: Record<string, unknown>): string | null =>
+    prepareServiceScopeApprovals(current, candidate, isOwner, managerLegacyIds, sessionUserId)
+    ?? prepareProductionStages(current, candidate, isOwner, managerLegacyIds, !isPrivileged, sessionUserId)
+    ?? prepareServiceSolutions(current, candidate, isOwner, managerLegacyIds, !isPrivileged)
+    ?? validateProjectDirectExpenses(current, candidate, isOwner, managerLegacyIds);
+  // Owner, 2026-11-27: one refused project must not block every other save from the
+  // device. Name the project, so the browser sets only its change aside.
+  const refuseSave = (code: string, message: string) => {
+    const project = findRefusedProject(
+      currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, validateProjects);
+    return apiError(400, code, refusalNamingProject(message, project),
+      project ? { refused_project_id: project.id, refused_project_number: project.number } : {});
+  };
+
+  const service_approval_refusals: ScopeApprovalRefusal[] = [];
   const scopeError = prepareServiceScopeApprovals(currentWorkspace.payload as Record<string, unknown>,nextPayload as Record<string, unknown>,
-    auth.session.roles.includes(ROLE_CODES.OWNER),auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [],auth.session.user.user_id);
-  if(scopeError) return apiError(400,"invalid_service_approval",scopeError);
+    isOwner, managerLegacyIds, sessionUserId, service_approval_refusals);
+  if (rule(scopeError)) return refuseSave("invalid_service_approval", scopeError as string);
+  // P0 round 8: the frozen approved amounts keep the server's value unless the owner or the
+  // responsible manager records an approval or a confirmed calculation (not a business rule:
+  // applied in the testing mode too).
+  protectServiceApprovedAmounts(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner, managerLegacyIds);
   const stageError = prepareProductionStages(currentWorkspace.payload as Record<string, unknown>,
-    nextPayload as Record<string, unknown>, auth.session.roles.includes(ROLE_CODES.OWNER),
-    auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [], !isPrivileged, auth.session.user.user_id);
-  if (stageError) return apiError(400, "invalid_production_stage", stageError);
+    nextPayload as Record<string, unknown>, isOwner, managerLegacyIds, !isPrivileged, sessionUserId);
+  if (rule(stageError)) return refuseSave("invalid_production_stage", stageError as string);
 
   const solutionError = prepareServiceSolutions(
     currentWorkspace.payload as Record<string, unknown>,
     nextPayload as Record<string, unknown>,
-    auth.session.roles.includes(ROLE_CODES.OWNER),
-    auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [],
+    isOwner,
+    managerLegacyIds,
+    !isPrivileged,
   );
-  if (solutionError) return apiError(400, "invalid_service_solution", solutionError);
+  if (rule(solutionError)) return refuseSave("invalid_service_solution", solutionError as string);
   for (const order of (nextPayload as Record<string, any>).orders || []) {
     const previous = ((currentWorkspace.payload as Record<string, any>).orders || []).find((item: Record<string, any>) => item.id === order.id) || {};
-    if (!auth.session.roles.includes(ROLE_CODES.OWNER) && (JSON.stringify(order.googleAdsCostsReview) !== JSON.stringify(previous.googleAdsCostsReview) || JSON.stringify(order.googleAdsPayrollReview) !== JSON.stringify(previous.googleAdsPayrollReview))) {
-      return apiError(403, "owner_cost_review_required", "Only the owner can confirm actual project costs.");
+    if (!testingMode && !auth.session.roles.includes(ROLE_CODES.OWNER) && (JSON.stringify(order.googleAdsCostsReview) !== JSON.stringify(previous.googleAdsCostsReview) || JSON.stringify(order.googleAdsPayrollReview) !== JSON.stringify(previous.googleAdsPayrollReview))) {
+      return apiError(403, "owner_cost_review_required", "Only the owner can confirm actual project costs.",
+        { refused_project_id: String(order.id ?? ''), refused_project_number: String(order.number ?? '') });
     }
-    if (!auth.session.roles.includes(ROLE_CODES.OWNER) && (order.canonicalLeadId ?? null) !== (previous.canonicalLeadId ?? null)) {
+    if (!testingMode && !auth.session.roles.includes(ROLE_CODES.OWNER) && (order.canonicalLeadId ?? null) !== (previous.canonicalLeadId ?? null)) {
       if (previous.id || !auth.session.roles.includes(ROLE_CODES.MANAGER) || typeof order.canonicalLeadId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.canonicalLeadId)
         || [...legacyProjectsIncludingArchive(currentWorkspace.payload as Record<string, unknown>), ...legacyProjectsIncludingArchive(nextPayload as Record<string, unknown>)].some(other => other.id !== order.id && other.canonicalLeadId === order.canonicalLeadId)
         || !await prisma.lead.findFirst({ where: { lead_id: order.canonicalLeadId, ...buildLeadScopeWhere(auth.session.user.user_id) }, select: { lead_id: true } })) {
-        return apiError(403, "original_lead_protected", "The original project lead cannot be replaced; new projects require an accessible lead.");
+        return apiError(403, "original_lead_protected", "The original project lead cannot be replaced; new projects require an accessible lead.",
+          { refused_project_id: String(order.id ?? ''), refused_project_number: String(order.number ?? '') });
       }
     }
-    settleProductionProject(previous, order, nextPayload as Record<string, any>, auth.session.user.user_id);
+    settleProductionProject(previous, order, nextPayload as Record<string, any>, auth.session.user.user_id, { canAlreadySettle: !isPrivileged });
   }
 
   const expenseError = validateProjectDirectExpenses(
@@ -219,13 +370,14 @@ export async function PUT(request: NextRequest) {
     auth.session.roles.includes(ROLE_CODES.OWNER),
     auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [],
   );
-  if (expenseError) return apiError(400, "invalid_project_expense", expenseError);
+  if (rule(expenseError)) return refuseSave("invalid_project_expense", expenseError as string);
 
   const introducedDuplicate = findIntroducedClientIdentityDuplicate(
     workspaceClients(currentWorkspace.payload),
     workspaceClients(nextPayload),
   );
-  if (introducedDuplicate) return duplicateClientError(introducedDuplicate);
+  // Owner, 2026-11-30: режим наладки lets a save with a repeated phone or email through too.
+  if (introducedDuplicate && !testingMode) return duplicateClientError(introducedDuplicate);
 
   const updated = await prisma.legacyWorkspace.updateMany({
     where: {
@@ -251,16 +403,34 @@ export async function PUT(request: NextRequest) {
     });
   }
 
+  // Phone pushes for new assignments, measurements and accepted proposals.
+  pushAfterLegacySave(currentWorkspace.payload, nextPayload, auth.session.user.user_id);
+
   const workspace = await prisma.legacyWorkspace.findUniqueOrThrow({
     where: { workspace_id: WORKSPACE_ID },
     select: { revision: true, updated_at: true },
   });
 
   const stagePayload = serviceSolutionsForViewer(isPrivileged ? nextPayload as Record<string, any>
-    : createFieldWorkspace(nextPayload as Record<string, unknown>, auth.session.roles, auth.session.user.legacy_user_ids) as Record<string, any>,
+    : createFieldWorkspace(nextPayload as Record<string, unknown>, auth.session.roles, actSignerLegacyIds) as Record<string, any>,
     auth.session.roles.includes(ROLE_CODES.OWNER)) as Record<string, any>;
-  return apiSuccess({ ...workspace, production_stage_updates: (stagePayload.orders || [])
-    .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages))
-    .map((order: Record<string, any>) => ({ id: order.id, productionStages: order.productionStages || [], serviceScopeApprovals: order.serviceScopeApprovals, status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
+  // P0, 2026-12-06 (review #1): each field signing attempt gets the server's explicit answer
+  // for that project and attempt id (accepted, or refused with a reason). The saved act is
+  // returned only for a project this employee still sees.
+  const act_signature_results = isPrivileged ? [] : fieldActSignatureResults(body.payload,
+    nextPayload as Record<string, unknown>,
+    new Set(((stagePayload.orders || []) as Record<string, any>[]).map((order) => String(order?.id ?? ""))));
+  const actSignatureAttempts = new Set(act_signature_results.filter((result) => result.accepted || result.reason === "already_signed").map((result) => result.id));
+  // P0 review #8 (round 5): the stored edit requests (owner and manager only — field roles do
+  // not make them), so the browser confirms a request from the server's answer.
+  const edit_request_updates = isPrivileged
+    ? editRequestUpdates(body.payload as Record<string, unknown>, nextPayload as Record<string, unknown>)
+    : [];
+  return apiSuccess({ ...workspace, act_signature_results, service_approval_refusals, edit_request_updates, production_stage_updates: (stagePayload.orders || [])
+    .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages) || actSignatureAttempts.has(String(order.id)))
+    .map((order: Record<string, any>) => ({ id: order.id,
+      productionStages: order.productionStages || (Array.isArray(order.serviceScopeApprovals) ? [] : undefined), serviceScopeApprovals: order.serviceScopeApprovals,
+      // Round 10 (Codex review 9, blocker 5): the amounts the server stored beside the approvals.
+      ...(isPrivileged ? { serviceApprovedAmounts: order.serviceApprovedAmounts ?? null } : {}), status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
       stageExpenses: (order.extraExpenses || []).filter((expense: Record<string, any>) => expense.stageDerived === true) })) });
 }

@@ -1,0 +1,30 @@
+import type { CrmCalendarEvent } from "@/features/crm-shell/types";
+
+/** Events in the order they happen. */
+export function sortByTime<T extends Pick<CrmCalendarEvent, "at">>(events: T[]) {
+  return [...events].sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** Google Maps allows nine stops between the start and the end of a link. */
+const MAX_WAYPOINTS = 9;
+
+/**
+ * «Маршрут дня»: a Google Maps driving route from the office through the day's
+ * addresses in time order — the same link the working calendar builds. Empty
+ * when the day has no address.
+ */
+export function routeHref(office: string, events: Pick<CrmCalendarEvent, "at" | "address">[]) {
+  const stops: string[] = [];
+  for (const event of sortByTime(events)) {
+    const address = event.address.trim();
+    if (address && stops[stops.length - 1] !== address) stops.push(address);
+  }
+  if (!stops.length) return "";
+  const start = office.trim();
+  const destination = stops[stops.length - 1];
+  const middle = stops.slice(0, -1).slice(0, MAX_WAYPOINTS);
+  const params = new URLSearchParams({ api: "1", destination, travelmode: "driving" });
+  if (start) params.set("origin", start);
+  if (middle.length) params.set("waypoints", middle.join("|"));
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}

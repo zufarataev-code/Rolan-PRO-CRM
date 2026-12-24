@@ -8,7 +8,10 @@ test('manager sees customer prices and cannot change solution definitions throug
   assert.equal(next.settings.serviceOfferings[0].pricePerSqft,12);
   assert.equal(prepareServiceSolutions(current,next,false),null);
   next.settings.serviceOfferings[0].pricePerSqft=1;
-  assert.match(prepareServiceSolutions(current,next,false)!,/владелец/);
+  // P0, 2026-12-06 (A): a manager's directory change is ignored (the stored one is kept), not a refused save.
+  assert.equal(prepareServiceSolutions(current,next,false),null);
+  assert.equal(next.settings.serviceOfferings[0].pricePerSqft,12);
+  assert.equal(next.settings.serviceOfferings[0].installerRatePerSqft,current.settings.serviceOfferings[0].installerRatePerSqft);
 });
 test('server owns the saved pay basis; unknown materials and directions are rejected',()=>{
   const next:any=serviceSolutionsForViewer(current,false);

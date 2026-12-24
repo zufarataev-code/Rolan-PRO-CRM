@@ -25,6 +25,8 @@ function sandbox(role: string, order: any) {
     projectServiceProgress: (o: any, key: string) => o.serviceProgress?.[key] || { status: "planned" },
     projectApplyLineUnitPrice: (line: any, price: number) => { line.sources[0].price = price; return true; },
     projectEstimateSyncQuickServices: () => {}, syncProjectIncludedServices: () => {}, projectPrunePlans: () => {}, projectCardSyncCrew: () => {},
+    // Clean-up after a removal lives in the page (remove-main-direction.test.ts covers it).
+    projectForgetRemovedLines: () => {}, projectForgetOffering: (o: any, id: string) => { o.offeringIds = (o.offeringIds || []).filter((item: string) => item !== id); },
     projectEstimateMarkChanged: (_o: any, reason: string) => ctx.marks.push(reason),
     save: () => { ctx.saved += 1; }, render: () => {}, preservePositionForNextRender: () => {},
     confirm: () => true, alert: () => {}, prompt: () => null,
@@ -47,6 +49,7 @@ test("owner edits quantity, price and removes a service on a closed project", ()
   const o: any = order("review_received");
   const ctx = sandbox("owner", o);
   assert.equal(ctx.projectEditorCanEdit(o), true);
+  ctx.state.modal = '<div class="modal-content workspace-modal rpe">'; // the editor window is open
   ctx.projectEditorSetQty("o1", "k1", "3");
   assert.equal(o.extraServices[0].price, 150, "sum follows quantity at the unit price");
   ctx.projectEditorSetPrice("o1", "k1", "200");
@@ -54,6 +57,15 @@ test("owner edits quantity, price and removes a service on a closed project", ()
   ctx.projectEditorRemove("o1", "k1");
   assert.equal(o.extraServices.length, 0);
   assert.match(ctx.state.modal, /Редактировать проект R-1/);
+});
+
+test("🗑 in the project card removes the service without opening the editor window", () => {
+  const o: any = order("review_received");
+  const ctx = sandbox("owner", o);
+  ctx.state.modal = null;
+  ctx.projectCardRemoveLine("o1", "k1");
+  assert.equal(o.extraServices.length, 0);
+  assert.equal(ctx.state.modal, null);
 });
 
 test("a manager cannot edit a closed project without the owner's approval", () => {
@@ -66,8 +78,10 @@ test("a manager cannot edit a closed project without the owner's approval", () =
   assert.equal(sandbox("manager", open).projectEditorCanEdit(open), true);
 });
 
-test("the edit button opens the window, and the cashier returns to it", () => {
-  assert.match(cabinet, /function projectEditStart\(oid\) \{[\s\S]*?openProjectEditor\(oid\);/);
+// Owner, 2026-12-04 supersedes 11-22: the edit button opens the plain entry card (#/order/<id>/edit), no funnel.
+test("the edit button opens the plain entry card; the editor window's cashier still returns to it", () => {
+  assert.match(cabinet, /function projectEditStart\(oid\) \{[\s\S]*?state\.plainEditOrderId = oid;[\s\S]*?#\/order\/\$\{oid\}\/edit/);
+  assert.doesNotMatch(cabinet, /function projectEditStart\(oid\) \{[^}]*openProjectEditor\(oid\);\s*\}/);
   assert.match(cabinet, /openServiceCashier\('\$\{oid\}','editor'\)/);
   assert.match(html, /\['estimate', 'intake', 'direction', 'editor'\]\.includes\(returnTo\)/);
   assert.match(html, /returnTo === 'editor' && typeof openProjectEditor === 'function'\) openProjectEditor\(oid\)/);
@@ -83,13 +97,15 @@ test("a manager cannot delete a completed service; the owner can", () => {
   assert.equal(o.extraServices.length, 0);
 });
 
-test("manager price stays inside the corridor; sized services return to the window", () => {
+test("manager types the sum outside min/max and it is kept; sized services return to the window", () => {
   const o: any = order("proposal_sent");
   const ctx = sandbox("manager", o);
   ctx.serviceOffering = () => ({ name: "Силикон" });
   ctx.projectServicePriceRange = () => ({ min: 10, max: 60 });
-  ctx.projectEditorSetPrice("o1", "k1", "200"); // 100 per unit > max
-  assert.equal(o.extraServices[0].price, 100);
+  ctx.projectEditorSetPrice("o1", "k1", "300"); // $150 per unit > max $60: a marker, not a block (2026-12-17)
+  assert.equal(o.extraServices[0].unitPrice === 50 && o.extraServices[0].price, 150, "the CRM works the unit price out of the sum");
+  ctx.projectEditorSetPrice("o1", "k1", "10"); // $5 per unit < min $10: saved too
+  assert.equal(o.extraServices[0].price, 5);
   const stages = readFileSync(join(process.cwd(), "private/legacy/production-stages.js"), "utf8");
   assert.match(stages, /returnTo === 'editor' && typeof openProjectEditor === 'function'\) openProjectEditor\(oid\);/);
 });

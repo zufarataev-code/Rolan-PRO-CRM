@@ -99,3 +99,54 @@ test("a usable Google touchpoint is preferred over a later direct visit", async 
   assert.equal(calls, 1);
   assert.equal(buildQualifiedLeadTransactionId({ dealId: "deal-1", leadId: "lead-1" }), buildQualifiedLeadTransactionId({ leadId: "lead-1" }));
 });
+
+test("a future-dated grant cannot override a current withdrawal, so an email-only lead is suppressed offline", async t => {
+  const replace = (model: any, method: string, implementation: any) => {
+    const original = model[method];
+    model[method] = implementation;
+    t.after(() => { model[method] = original; });
+  };
+  const start = Date.now();
+  const snapshots = [
+    { ad_user_data: "DENIED", ad_personalization: "DENIED", effective_at: new Date(start - 60_000) },
+    { ad_user_data: "GRANTED", ad_personalization: "GRANTED", effective_at: new Date(start + 86_400_000) },
+  ];
+  let consentWhere: any;
+  // Honors the effective_at cutoff like the database, newest first; dropping the production filter would return the future grant.
+  replace(prisma.consentSnapshot, "findFirst", async (args: any) => {
+    consentWhere = args.where;
+    const cutoff: Date | undefined = args.where.effective_at?.lte;
+    return snapshots.filter(s => !cutoff || s.effective_at <= cutoff).sort((a, b) => b.effective_at.getTime() - a.effective_at.getTime())[0] ?? null;
+  });
+  replace(prisma.googleAdsIntegrationSetting, "findUnique", async () => ({ upload_enabled: true, validate_only: true, cloud_project_id: null, login_customer_id: null }));
+  replace(prisma.conversionUploadOutbox, "findMany", async () => [{ conversion_upload_outbox_id: "outbox-1" }]);
+  replace(prisma.conversionUploadOutbox, "updateMany", async () => ({ count: 1 }));
+  replace(prisma.conversionUploadOutbox, "findUnique", async () => ({
+    conversion_upload_outbox_id: "outbox-1",
+    destination_account_id: "1234567890",
+    action_id: "action-1",
+    conversion_event: {
+      lead_id: "lead-1",
+      client_id: null,
+      transaction_id: "tx-1",
+      occurred_at: new Date(start),
+      event_source: "WEB",
+      conversion_value: null,
+      currency: null,
+      lead: { email: "lead@example.com", phone: null },
+      client: null,
+      attribution_touchpoint: null,
+    },
+  }));
+  const writes: any[] = [];
+  replace(prisma.conversionUploadOutbox, "update", async (args: any) => { writes.push(args.data); return {}; });
+  const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("This test must stay offline."); });
+
+  const before = Date.now();
+  assert.deepEqual(await processNextConversionUpload(), { status: "suppressed", outboxId: "outbox-1" });
+  const cutoff: Date = consentWhere.effective_at.lte;
+  assert.ok(cutoff.getTime() >= before - 1 && cutoff.getTime() <= Date.now(), "consent is looked up at the current time, never a future one");
+  assert.equal(writes[0].processing_status, "suppressed");
+  assert.equal(writes[0].last_error.code, "no_usable_identifiers");
+  assert.equal(network.mock.callCount(), 0);
+});

@@ -18,25 +18,26 @@ function slice(src: string, from: string, to: string) {
   return src.slice(start, end);
 }
 
-test('one measurement window for every role: next window, save and back, the measurer hands in without a film', () => {
-  assert.doesNotMatch(slice(html, 'function openManagerMeasureModal(oid) {', '\n}\n'), /openEngineeringMeasureStudio/);
+test('one measurement window, two faces: next window, save and back, the measurer hands in without a film', () => {
+  assert.doesNotMatch(slice(html, 'function openManagerMeasureModal(oid, opts = {}) {', '\n}\n'), /openEngineeringMeasureStudio/);
   assert.match(slice(html, 'function openMeasurerV25ForOrder(oid) {', '\n}\n'), /openManagerMeasureModal\(oid\);/);
   // Owner, 2026-10-24: one button in the footer, not five.
   const footer = slice(html, 'function managerMeasureFooterActionHtml(o) {', '\n}\n');
   // 2026-11-12: the measurer's hand-in is also «Закончил» (stamps the visit end).
-  assert.match(footer, /'✓ Закончил — сдать замер' : '✓ Замер готов — рассчитать'/);
+  // Owner, 2026-12-10: the manager's face of the window confirms the client's sizes, the measurer hands in.
+  assert.match(footer, /clientSizes \? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер'/);
   assert.match(footer, /onclick="managerMeasureSaveAndExit\('\$\{oid\}'\)">Готово<\/button>/);
   assert.match(html, /\$\{managerMeasureFooterActionHtml\(o\)\}/);
   assert.doesNotMatch(html, />Сохранить и назад<\/button>|>Сохранить и следующее окно<\/button>/);
-  const done = slice(html, 'function completeManagerMeasurement(oid) {', '\n}\n');
+  const done = slice(html, 'function completeManagerMeasurement(oid, backdateDay) {', '\n}\n');
   assert.match(done, /orderWorkflowTransitionIssues\(o, 'measurement_done'\), \.\.\.orderTechnicalMeasurementIssues\(o\)/);
   assert.match(done, /box\.innerHTML = `<b>Чтобы сдать замер:<\/b>/);
   assert.match(html, /\.manager-measure-modal \.manager-measure-footer \{ position:sticky; bottom:0;/);
 });
 
 test('the film list of a window: in stock first, then the service films to order', () => {
-  assert.match(html, /<optgroup label="На складе">/);
-  assert.match(html, /<optgroup label="Нет на складе — под заказ">/);
+  assert.match(html, /warehouseCatalogStockStats\(b\.id\)\.availableSqft - warehouseCatalogStockStats\(a\.id\)\.availableSqft/);
+  assert.match(html, /stock > 0 \? `\$\{stock\.toFixed\(0\)\} sq ft` : 'под заказ'/);
 });
 
 test('film: the room block is folded; a missing film is added from the window list and ordered', () => {

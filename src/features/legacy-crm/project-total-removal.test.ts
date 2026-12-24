@@ -38,6 +38,36 @@ test('old film removal is a general service priced per sq ft, and a typed rate s
   assert.match(fn(html, 'projectLines'), /unitPriced: kind === 'work' && line\.unit === 'sqft' && Number\(line\.unitPrice\) > 0 && qty > 0/);
 });
 
+test('Owner, 2026-11-29: the removal tick brings the directory «Film Removal» with its price and the windows\' sq ft', () => {
+  const windows: Row[] = [{ area: 16.92, removalRequired: true, measureScope: 'privacy_film' }];
+  const forgotten: string[] = [];
+  const ctx: Row = {
+    db: { settings: {} },
+    measureAllWindows: () => windows.map(win => ({ win })),
+    windowRemovalRequired: (win: Row) => win.removalRequired,
+    windowActualAreaSqft: (win: Row) => win.area,
+    orderMeasureScope: () => 'privacy_film',
+    serviceOfferingsAll: () => [
+      { id: 'frost', name: 'Frost Film', unit: 'sqft', pricePerSqft: 15, direction: 'privacy_film' },
+      { id: 'removal_solar', name: 'Film Removal', unit: 'sqft', pricePerSqft: 4, direction: 'solar_film' },
+      { id: 'removal_privacy', name: 'Film Removal', unit: 'sqft', pricePerSqft: 5, direction: 'privacy_film' },
+    ],
+    offeringServiceType: (offering: Row) => offering.direction,
+    projectForgetOffering: (o: Row, id: string) => { forgotten.push(id); o.offeringIds = o.offeringIds.filter((x: string) => x !== id); },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['orderRemovalAreaSqft', 'removalPricePerSqft', 'projectRemovalOffering', 'syncOrderWindowRemovalService'].map(name => fn(html, name)).join(''), ctx);
+  const order: Row = { extraServices: [], offeringIds: ['black_silver', 'removal_privacy'] };
+  ctx.order = order;
+  vm.runInContext('syncOrderWindowRemovalService(order)', ctx);
+  const line = order.extraServices[0];
+  assert.deepEqual([line.label, line.serviceType, line.qty, line.unitPrice, line.price, line.removalOfferingId], ['Film Removal', 'privacy_film', 16.92, 5, 84.6, 'removal_privacy']);
+  assert.deepEqual(forgotten, ['removal_privacy'], 'the same service picked by hand no longer waits for windows of its own');
+  windows[0].removalRequired = false;
+  vm.runInContext('syncOrderWindowRemovalService(order)', ctx);
+  assert.equal(order.extraServices.length, 0, 'untick — the line leaves');
+});
+
 function loadTotal(role = 'owner') {
   const removal: Row = { id: 'auto_window_removal', autoWindowRemoval: true, qty: 50, unit: 'sqft', unitPrice: 2.5, price: 125 };
   const silicone: Row = { id: 's1', offeringId: 'svc', qty: 10, unitPrice: 5, price: 50 };
@@ -48,6 +78,7 @@ function loadTotal(role = 'owner') {
   const ctx: Row = {
     db: { settings: { complexityCoefs: { standard: 1 }, removalPricePerSqft: 2.5 } }, alerts, order, win, removal, silicone,
     CLOSED_PROJECT_STATUSES: ['completed'],
+    projectCardInProduction: (item: Row) => ['installation_scheduled', 'completed'].includes(item?.status),
     getOrder: () => order, currentUser: () => ({ role }), orderUserCanSeeMoney: () => true,
     measureAllWindows: () => [{ win }],
     windowRetailPrice: (item: Row) => item.area * (item.pricePerSqft ?? 9),
@@ -59,12 +90,12 @@ function loadTotal(role = 'owner') {
       { key: 'q', kind: 'quantity', name: 'Силикон', offeringId: 'svc', qty: 10, unitShort: 'lft', price: silicone.price, sources: [silicone] },
       { key: 'r', kind: 'work', unitPriced: true, name: 'Снятие старой плёнки', offeringId: '', qty: 50, unitShort: 'sq ft', price: removal.price, sources: [removal] },
     ],
-    fmtMoney: (n: number) => `$${Math.round(n)}`, alert: (m: string) => alerts.push(m), projectEstimateMarkChanged: () => {}, save: () => {},
+    fmtMoney: (n: number) => `$${Math.round(n)}`, fmtMoneyCents: (n: number) => `$${Math.round(n * 100) / 100}`, alert: (m: string) => alerts.push(m), projectEstimateMarkChanged: () => {}, save: () => {},
   };
   ctx.orderRevenue = () => ctx.projectLines().reduce((sum: number, line: Row) => sum + line.price, 0);
   vm.createContext(ctx);
   vm.runInContext(fn(html, 'projectServicePriceRange') + fn(html, 'removalPricePerSqft')
-    + ['projectLineUnitPrice', 'projectLineListPrice', 'projectApplyLineUnitPrice', 'projectTotalAdjustableLines', 'projectTotalIsManual', 'projectWindowRate', 'projectScaleLinePrice', 'projectSetTotal', 'projectResetTotal'].map(name => fn(stages, name)).join(''), ctx);
+    + ['projectScopeApprovalsGateMoney', 'projectLineUnitPrice', 'projectLineListPrice', 'projectApplyLineUnitPrice', 'projectTotalAdjustableLines', 'projectTotalIsManual', 'projectWindowRate', 'projectScaleLinePrice', 'projectSetTotal', 'projectResetTotal'].map(name => fn(stages, name)).join(''), ctx);
   return ctx;
 }
 
@@ -236,6 +267,7 @@ test('windows of one service keep their own rates through a manual total and its
 
 test('services waiting for scope approval are not repriced by the total', () => {
   const ctx = loadTotal();
+  ctx.order.status = 'installation_scheduled';
   ctx.order.serviceScopeApprovals = ['w'];
   const all = ctx.projectLines;
   ctx.orderRevenue = () => all().filter((line: Row) => line.key === 'w').reduce((sum: number, line: Row) => sum + line.price, 0);
@@ -273,4 +305,178 @@ test('a manager cannot set the total for quick rows or measured windows', () => 
   ctx.projectLines = () => [{ key: 'w', kind: 'windows', name: 'Black Silver', offeringId: 'film', qty: 20, price: a.area * a.pricePerSqft + b.area * b.pricePerSqft, windows: [a, b], sources: [] }];
   assert.equal(vm.runInContext("projectSetTotal('o','250')", ctx), false);
   assert.deepEqual([a.pricePerSqft, b.pricePerSqft], [9, 20]);
+});
+
+// Owner, 2026-11-23, Zakaz #908: approvals left from an earlier accepted proposal made the
+// estimate total $0 while the card showed $2 079. Before the client accepts, every service counts.
+test('before the proposal is accepted, old scope approvals do not hide services from the total', () => {
+  const ctx = loadTotal();
+  ctx.order.serviceScopeApprovals = [];
+  assert.equal(vm.runInContext('projectTotalAdjustableLines(order).length', ctx), 3);
+  assert.equal(vm.runInContext("projectSetTotal('o','1250')", ctx), true);
+  assert.equal(Math.round(ctx.orderRevenue() * 100) / 100, 1250);
+});
+
+// P0, 2026-12-06 (#3d, R-261206-004): the card showed «Клиенту $0» while the line said $750.
+test('the total shows the lines’ own sum and the part waiting for approval; revenue stays gated', () => {
+  for (const role of ['owner', 'manager']) {
+    const ctx = loadTotal(role);
+    ctx.order.status = 'installation_scheduled';
+    ctx.order.serviceScopeApprovals = ['q', 'r']; // the windows service changed after «КП принято»
+    ctx.orderRevenue = () => ctx.projectLines().filter((line: Row) => ctx.order.serviceScopeApprovals.includes(line.key)).reduce((sum: number, line: Row) => sum + line.price, 0);
+    ctx.projectServiceGroups = () => ctx.projectLines().map((line: Row) => ({ id: line.key, name: line.name, windows: [], lines: [] }));
+    vm.runInContext(['projectScopePendingLines', 'projectScopeNewTotal', 'projectScopeRemovedServices', 'projectLatestScopeApproval', 'projectFrozenApprovedAmount', 'projectPendingTotalNoteHtml', 'projectTotalEditHtml', 'projectServiceIdentity', 'projectLegacyRemovedAmount', 'projectScopeReplacement', 'projectFrozenOverride', 'projectSignedFrozenAmount'].map(name => fn(stages, name)).join('') + 'function projectEstimateIsApproved(o){return !!o?.projectEstimateApprovedAt;}', ctx);
+    const view = vm.runInContext('projectTotalEditHtml(order)', ctx);
+    assert.equal(ctx.orderRevenue(), 175, 'the waiting $450 is not in the financial total');
+    assert.match(view, /Утверждено \$175 · новый расчёт \$625 ждёт подтверждения клиента/, role);
+    assert.match(view, role === 'owner' ? /value="175"/ : /<strong>Клиенту \$175<\/strong>/, role);
+    ctx.order.serviceScopeApprovals = ['w', 'q', 'r'];
+    assert.doesNotMatch(vm.runInContext('projectTotalEditHtml(order)', ctx), /ждёт подтверждения клиента/, 'nothing waits — no note');
+    // Codex merge review (MINOR 3): «Клиенту …» at the bottom of «Состав проекта» is to the cent.
+    if (role === 'manager') {
+      ctx.orderRevenue = () => 749.67;
+      assert.match(vm.runInContext('projectTotalEditHtml(order)', ctx), /<strong>Клиенту \$749\.67<\/strong>/, 'not «$750»');
+    }
+  }
+  assert.match(fn(stages, 'renderProjectCardServices'), /<strong>Клиенту \$\{fmtMoneyCents\(orderRevenue\(o\)\)\}<\/strong>/);
+});
+
+// UI stage 1 (a3, 2026-12-06): one total for the header, «Состав проекта» and «Чек проекта» —
+// the sum of the card's active lines. Revenue, debt and deposit keep orderRevenue's rules.
+function lineTotals(lines: Row[], approved: string[]) {
+  const ctx: Row = {
+    projectLines: () => lines,
+    projectScopeApprovalsGateMoney: (o: Row) => Array.isArray(o.serviceScopeApprovals),
+    projectScopeApproved: (_o: Row, key: string) => approved.includes(key),
+    // P0 round 7 (merged): an approved service removed since also waits; none removed here.
+    projectScopeRemovedServices: () => [],
+    // orderRevenue's rules: no excluded direction, only approved services once approvals gate money.
+    orderRevenue: (o: Row) => lines.filter(line => !line.excluded && (!Array.isArray(o.serviceScopeApprovals) || approved.includes(line.key))).reduce((sum, line) => sum + line.price, 0),
+    fmtMoney: (n: number) => `$${n}`,
+    fmtMoneyCents: (n: number) => `$${n}`,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['projectScopePendingLines', 'projectCardLineTotals', 'projectCardPendingTotalHtml', 'projectCardDebtLabel'].map(name => fn(stages, name)).join(''), ctx);
+  return ctx;
+}
+test('the card total is its active lines: waiting service, quick and detailed services, excluded direction, package, old project', () => {
+  const lines = [
+    { key: 'offering:film', kind: 'windows', price: 1000 },
+    { key: 'offering:smart', kind: 'quick', price: 300 }, // another service entered as one total area
+    { key: 'line:elec', kind: 'quantity', price: 750 }, // added after «КП принято», waits for the client
+    { key: 'line:sil', kind: 'included', price: 0 }, // package component
+    { key: 'offering:decor', kind: 'windows', price: 500, excluded: true },
+  ];
+  const ctx = lineTotals(lines, ['offering:film', 'offering:smart', 'line:sil']);
+  const accepted = { serviceScopeApprovals: [] };
+  const totals = vm.runInContext('projectCardLineTotals', ctx)(accepted);
+  assert.deepEqual({ ...totals }, { lines: 2050, pending: 750, revenue: 1300, differs: true });
+  assert.match(ctx.projectCardPendingTotalHtml(totals), /data-project-pending-total[^>]*>Ждёт согласования \$750</);
+  assert.equal(ctx.projectCardDebtLabel(totals), 'Остаток по согласованному объёму');
+  assert.equal(ctx.orderRevenue(accepted), 1300, 'revenue (and so debt and deposit) is the same number as before');
+  // An old project without approvals counts exactly as before: lines = revenue, plain «Остаток».
+  const old = ctx.projectCardLineTotals({});
+  assert.deepEqual({ ...old }, { lines: 2050, pending: 0, revenue: 2050, differs: false });
+  assert.equal(ctx.projectCardPendingTotalHtml(old), '');
+  assert.equal(ctx.projectCardDebtLabel(old), 'Остаток');
+  // The analysis example: one $750 line waiting → $750 by lines, $750 waiting, $0 by the agreed volume.
+  const single = lineTotals([{ key: 'line:x', kind: 'quantity', price: 750 }], []);
+  assert.deepEqual({ ...single.projectCardLineTotals({ serviceScopeApprovals: [] }) }, { lines: 750, pending: 750, revenue: 0, differs: true });
+});
+// Codex review r1 (a3, MINOR): the totals are compared in whole cents.
+test('a gap of exactly one cent is always labelled; float noise is not', () => {
+  const cent = (linePrices: number[], revenue: number) => {
+    const ctx = lineTotals(linePrices.map((price, i) => ({ key: `l${i}`, kind: 'quantity', price })), []);
+    ctx.orderRevenue = () => revenue;
+    return ctx.projectCardLineTotals({});
+  };
+  // 0.03 by lines against 0.02 revenue: 0.03 - 0.02 = 0.0099… in floats (the old check missed it).
+  assert.ok(Math.abs(0.03 - 0.02) < 0.01, 'the float trap the review names');
+  const oneCent = cent([0.03], 0.02);
+  assert.equal(oneCent.differs, true);
+  assert.equal(oneCent.lines, 0.03);
+  assert.equal(cent([0.11], 0.1).differs, true);
+  assert.equal(cent([0.1, 0.2], 0.3).differs, false, '0.1 + 0.2 is 30 cents');
+  assert.equal(cent([50, 50.01], 100).differs, true);
+  assert.match(fn(stages, 'projectCardLineTotals'), /differs: linesCents !== revenueCents/);
+});
+// Merge of P0 rounds 6–10 and UI stage 1 (2026-12-06; Codex merge review, MAJOR 1): the card total
+// is always «Сумма по строкам»; an approved amount that differs is named beside it («Утверждено $A»,
+// P0's note while a change waits) with «Ждёт согласования $Y»; never a false $0; to the cent.
+test('merge: the card total view — lines total, approved named beside it, waiting part, never a false $0, to the cent', () => {
+  const view = (lines: Row[], approved: string[], order: Row, opts: { revenue?: number, removed?: Row[] } = {}) => {
+    const ctx = lineTotals(lines, approved);
+    if (opts.revenue !== undefined) ctx.orderRevenue = () => opts.revenue;
+    if (opts.removed) ctx.projectScopeRemovedServices = () => opts.removed;
+    Object.assign(ctx, {
+      fmtMoney: (n: number) => `$${Math.round(n)}`, fmtMoneyCents: (n: number) => `$${n.toFixed(2)}`,
+      projectEstimateIsApproved: () => false, projectServiceGroups: () => [], projectFrozenOverride: () => null,
+    });
+    vm.runInContext(['projectScopeNewTotal', 'projectPendingTotalNoteHtml', 'projectCardTotalView'].map(name => fn(stages, name)).join(''), ctx);
+    return ctx.projectCardTotalView(order);
+  };
+  const lines = [{ key: 'offering:film', kind: 'windows', price: 1000 }, { key: 'line:elec', kind: 'quantity', price: 750 }];
+  const waiting = view(lines, ['offering:film'], { serviceScopeApprovals: [] });
+  assert.equal(waiting.label, 'Сумма по строкам');
+  assert.equal(waiting.amount, 1750, 'the main total is the lines\' $1750');
+  assert.equal(waiting.approved, 1000, 'the approved amount is kept beside it');
+  assert.equal(waiting.waiting, true);
+  // P0's text kept verbatim, then the waiting part.
+  assert.match(waiting.noteHtml, /Утверждено \$1000\.00 · новый расчёт \$1750\.00 ждёт подтверждения клиента<\/span><span[^>]*data-project-pending-total[^>]*>Ждёт согласования \$750\.00</);
+  // The P0 scenario: approved $300, the new calculation $400 waits.
+  const p0 = view([{ key: 'q', kind: 'quick', price: 400 }], [], { serviceScopeApprovals: [] }, { revenue: 300 });
+  assert.equal(p0.amount, 400);
+  assert.match(p0.noteHtml, /Утверждено \$300\.00 · новый расчёт \$400\.00 ждёт подтверждения клиента/);
+  assert.match(p0.noteHtml, /Ждёт согласования \$400\.00/);
+  // Nothing approved yet: «Сумма по строкам $750 · Ждёт согласования $750», no «Утверждено $0».
+  const fresh = view([{ key: 'line:x', kind: 'quantity', price: 750 }], [], { serviceScopeApprovals: [] });
+  assert.equal(fresh.amount, 750, 'never a false $0 while the lines carry $750');
+  assert.equal(fresh.approved, 0);
+  assert.doesNotMatch(fresh.noteHtml, /Утверждено/);
+  assert.match(fresh.noteHtml, /^<span[^>]*data-project-pending-total[^>]*>Ждёт согласования \$750\.00<\/span>$/);
+  // Nothing waits (an old project): UI stage 1's «Сумма по строкам», no note.
+  const plain = view(lines, [], {});
+  assert.deepEqual({ ...plain }, { label: 'Сумма по строкам', amount: 1750, approved: 1750, noteHtml: '', waiting: false });
+  // Lines differ from the approved amount with nothing waiting: «Утверждено $A» named explicitly.
+  const differs = view([{ key: 'a', kind: 'windows', price: 500 }], [], {}, { revenue: 450 });
+  assert.equal(differs.amount, 500);
+  assert.match(differs.noteHtml, /^<span[^>]*data-project-approved-total[^>]*>Утверждено \$450\.00<\/span>$/);
+  // P0 round 10 #2: an older project's only line deleted — the lines are honestly $0 and the
+  // last confirmed price is named beside them with P0's note.
+  const removed = view([], [], { serviceScopeApprovals: [] }, { revenue: 400, removed: [{ key: 'offering:film', name: 'Film' }] });
+  assert.equal(removed.amount, 0);
+  assert.equal(removed.approved, 400);
+  assert.match(removed.noteHtml, /Утверждено \$400\.00 · новый расчёт \$0\.00 ждёт подтверждения клиента/);
+  // To the cent: $749.67 approved against $750 new never reads «$750 · $750».
+  const cents = view([{ key: 'a', kind: 'windows', price: 749.67 }, { key: 'b', kind: 'quantity', price: 0.33 }], ['a'], { serviceScopeApprovals: [] });
+  assert.equal(cents.amount, 750);
+  assert.equal(cents.approved, 749.67);
+  assert.match(cents.noteHtml, /Утверждено \$749\.67 · новый расчёт \$750\.00/);
+});
+test('the header, «Состав проекта» and «Чек проекта» read the one line total; debt and deposit stay on their P0 rules', () => {
+  const header = html.slice(html.indexOf('function renderProjectCommandHeader('), html.indexOf('function projectLineScopeRows('));
+  // Review r4: shown to the cent (fmtMoneyCents) like the client KP; the numbers are the same formulas.
+  // Merge P0 + UI stage 1: all three read projectCardTotalView — «Сумма по строкам» with nothing
+  // waiting, P0's approved amount with P0's note while a change waits (behaviour: test below).
+  assert.match(header, /const view = !money \? null : typeof projectCardTotalView === 'function' \? projectCardTotalView\(o, totals\)/);
+  assert.match(header, /<span>\$\{academyEsc\(view\.label\)\}<\/span><strong>\$\{fmtMoneyCents\(view\.amount\)\}<\/strong>\$\{view\.noteHtml\}/);
+  assert.match(header, /<strong>\$\{fmtMoneyCents\(orderDebt\(o\)\)\}<\/strong>/, 'the debt is still orderDebt');
+  const feed = fn(stages, 'projectFeedHtml');
+  assert.match(feed, /const totals = money \? projectCardLineTotals\(o\) : null;/);
+  assert.match(feed, /const totalView = money \? projectCardTotalView\(o, totals\) : null;/);
+  assert.match(feed, /<h3>Состав проекта<\/h3>\$\{money \? `<b>\$\{fmtMoneyCents\(totalView\.amount\)\}<\/b>\$\{totalView\.noteHtml\}` : ''\}/);
+  assert.match(fn(stages, 'projectFeedCheckHtml'), /const view = projectCardTotalView\(o, totals\);[\s\S]*fmtMoneyCents\(view\.amount\)/);
+  // The deposit rows and the revenue formula are untouched.
+  assert.match(feed, /projectFeedRow\('Аванс', o\.depositReceived \? `✓ \$\{fmtMoneyCents\(orderExpectedDeposit\(o\) \|\| 0\)\}` : fmtMoneyCents\(orderExpectedDeposit\(o\)\)\)/);
+  // (Merged: P0 rounds 7–10 add the frozen approved amounts, the waiting and removed services' last approved prices.)
+  assert.match(fn(stages, 'orderRevenue'), /return orderFilmRevenue\(filtered\)\+orderExtraServicesRevenue\(filtered\)\+frozen\+waiting\+removed;/);
+});
+
+test('the estimate window and the project card edit the same total', () => {
+  const cabinet = readFileSync('private/legacy/project-cabinet.js', 'utf8');
+  assert.match(cabinet, /data-cabinet-total>\$\{projectTotalEditHtml\(o\)\}/);
+  assert.match(html, /projectTotalEditHtml\(o\)\.replace\(\/projectCard\(Set\|Reset\)Total/);
+  assert.match(fn(stages, 'projectEstimateSetTotal'), /projectSetTotal\(oid, value\);\s*refreshProjectEstimateWorkspace\(oid\);/);
+  assert.match(fn(stages, 'orderRevenue'), /if \(projectScopeApprovalsGateMoney\(o\)\)/);
+  assert.match(html, /Закрыть \(всё сохранено\)/);
 });

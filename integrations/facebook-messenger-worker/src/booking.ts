@@ -1,7 +1,7 @@
 export const BOOKING_PAYLOAD_PREFIX = "ROLANPRO_BOOK|";
 export const CRM_TIME_ZONE = "America/Los_Angeles";
 
-export type LeadData = {
+type ContactFields = {
   name?: string;
   language?: string;
   serviceType?: string;
@@ -17,7 +17,68 @@ export type LeadData = {
   callbackTime?: string;
 };
 
-const FORM_FIELD_ALIASES: Array<[RegExp, keyof LeadData]> = [
+export type LeadData = ContactFields & {
+  /** The advertisement the customer came from (Messenger hands it over with the first message). */
+  adId?: string;
+  adTitle?: string;
+  adRef?: string;
+  adObservedAt?: string;
+  adAssist?: boolean;
+  formSummary?: boolean;
+};
+
+export type AdReferral = { adId?: string; adTitle?: string; ref?: string; observedAt?: string };
+
+/**
+ * The ad behind a Messenger event. Meta attaches `referral` to the event itself (the customer opened an
+ * existing chat from an ad), to the first message of a new chat, or to the «Get started» postback.
+ * Owner, 2026-11-27: «бот должен определять, с какой рекламы пришёл клиент».
+ */
+export function readAdReferral(raw: unknown): AdReferral | null {
+  const event = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const pick = (value: unknown) => (value && typeof value === "object" ? value as Record<string, unknown> : null);
+  const referral = pick(event.referral) || pick(pick(event.message)?.referral) || pick(pick(event.postback)?.referral);
+  if (!referral) return null;
+  const text = (value: unknown, max: number) => (typeof value === "string" || typeof value === "number" ? String(value).trim().slice(0, max) : "");
+  const ad: AdReferral = {};
+  const id = referral.ad_id;
+  const adId = typeof id === "string" || Number.isSafeInteger(id) ? String(id) : "";
+  const adTitle = text(pick(referral.ads_context_data)?.ad_title, 200);
+  const ref = text(referral.ref, 200);
+  if (/^[1-9]\d{0,31}$/.test(adId)) {
+    ad.adId = adId;
+    const at = event.timestamp;
+    if (referral.source === "ADS" && typeof at === "number" && Number.isSafeInteger(at) &&
+        at >= 1e12 && at <= Date.now() + 300_000) {
+      ad.observedAt = new Date(at).toISOString();
+    }
+  }
+  if (adTitle) ad.adTitle = adTitle;
+  if (ref) ad.ref = ref;
+  return Object.keys(ad).length ? ad : null;
+}
+
+/**
+ * Remembers the ad on the lead and, when the ad itself names the film, the service — so the assistant talks
+ * about that film from the first reply instead of asking «which service?». A service the customer already
+ * named is never overwritten by an ad.
+ */
+export function applyAdReferral(lead: LeadData, ad: AdReferral | null | undefined): LeadData {
+  // A second referral must never supply the missing fields of another ad.
+  if (!ad || lead.adId || lead.adTitle || lead.adRef) return lead;
+  const next = { ...lead };
+  if (ad.adId) next.adId = ad.adId;
+  if (ad.observedAt) next.adObservedAt = ad.observedAt;
+  if (ad.adTitle) next.adTitle = ad.adTitle;
+  if (ad.ref) next.adRef = ad.ref;
+  if (!next.serviceType?.trim()) {
+    const service = detectServiceType(`${next.adTitle || ""} ${(next.adRef || "").replace(/[_\-+.]+/g, " ")}`);
+    if (service) next.serviceType = service;
+  }
+  return next;
+}
+
+const FORM_FIELD_ALIASES: Array<[RegExp, keyof ContactFields]> = [
   [/^(?:full\s*name|name|first\s*name|имя|nombre(?:\s+completo)?)$/i, "name"],
   [/^(?:phone(?:\s*number)?|mobile|telephone|телефон|tel[eé]fono)$/i, "phone"],
   [/^(?:e-?mail|почта|correo(?:\s+electr[oó]nico)?)$/i, "email"],
@@ -55,7 +116,7 @@ export function parseLeadFormMessage(text: string): LeadData {
   return Object.keys(lead).length >= 2 ? lead : {};
 }
 
-const LEAD_FACT_LABELS: Array<[keyof LeadData, string]> = [
+const LEAD_FACT_LABELS: Array<[keyof ContactFields, string]> = [
   ["name", "Name"],
   ["phone", "Phone"],
   ["email", "Email"],
@@ -73,9 +134,20 @@ export function knownLeadFacts(lead: LeadData) {
   const lines = LEAD_FACT_LABELS
     .filter(([key]) => lead[key]?.trim())
     .map(([key, label]) => `- ${label}: ${lead[key]!.trim()}`);
-  return lines.length
+  const facts = lines.length
     ? `Facts already collected about this customer (NEVER ask for any of these again; use them):\n${lines.join("\n")}`
     : "No customer facts collected yet.";
+  return [facts, adFacts(lead)].filter(Boolean).join("\n");
+}
+
+/** What the assistant must know about the ad the customer came from. */
+function adFacts(lead: LeadData) {
+  if (!lead.adId?.trim() && !lead.adTitle?.trim() && !lead.adRef?.trim()) return "";
+  const title = lead.adTitle?.trim() ? ` «${lead.adTitle.trim()}»` : "";
+  const service = lead.serviceType?.trim();
+  return service
+    ? `The customer came from the Rolan PRO advertisement${title}. The service is already known: ${service}. Talk about ${service} from your first reply and never ask which film or service they need.`
+    : `The customer came from the Rolan PRO advertisement${title}.`;
 }
 
 /** Business hours in Los Angeles: Monday–Saturday, 08:00–18:00. */
@@ -95,6 +167,17 @@ export function isBusinessHours(now = new Date()) {
 
 export function looksLikeCallbackTime(text: string) {
   return /\d|morning|afternoon|evening|noon|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|anytime|any time|утр|днём|днем|вечер|завтра|сегодня|понедельник|вторник|сред|четверг|пятниц|суббот|любое|mañana|tarde|hoy|lunes|martes|miércoles|jueves|viernes|sábado/i.test(text);
+}
+
+/**
+ * «818-555-0100, tomorrow at 10» — the answer to «what is the best number and time to call you?» holds both.
+ * The number goes to the lead, the rest is the time, so the confirmation does not read the number back as a time.
+ */
+export function splitPhoneAndTime(text: string) {
+  const match = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/.exec(text);
+  if (!match) return { phone: "", time: text.trim() };
+  const rest = `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}`.replace(/\s+/g, " ").replace(/^[\s,;:.\-–—]+|[\s,;:.\-–—]+$/g, "");
+  return { phone: match[0].trim(), time: rest };
 }
 
 export type CrmSlot = {
@@ -151,8 +234,22 @@ export function normalizeLeadData(lead: LeadData, latestMessage?: string): LeadD
   if (!normalized.propertyType?.trim() && normalized.objectType?.trim()) {
     normalized.propertyType = normalized.objectType.trim();
   }
-  const detected = detectServiceType(latestMessage) ||
+  const adProduct = detectServiceType(
+    `${normalized.adTitle || ""} ${(normalized.adRef || "").replace(/[_\-+.]+/g, " ")}`,
+  );
+  let fromMessage = detectServiceType(latestMessage);
+  // "privacy" alone is what the smart-glass ad sells; only an explicit product
+  // word in the customer's message overrides the product known from the ad.
+  if (
+    adProduct &&
+    fromMessage === "Decorative Film" &&
+    !/\b(?:decorative|frosted)\b|декор|матов/i.test(latestMessage || "")
+  ) {
+    fromMessage = undefined;
+  }
+  const detected = fromMessage ||
     detectServiceType(normalized.serviceType) ||
+    adProduct ||
     detectServiceType(normalized.goal);
   if (detected) normalized.serviceType = detected;
   return normalized;
@@ -327,6 +424,13 @@ export function crmLeadPayload(
     property_type: lead.propertyType?.trim() || lead.objectType?.trim() || undefined,
     city: [lead.city?.trim(), lead.zip?.trim()].filter(Boolean).join(", ") || undefined,
     address: lead.address?.trim() || undefined,
+    ad_id: lead.adId?.trim() || undefined,
+    ad_title: lead.adTitle?.trim() || undefined,
+    ad_ref: lead.adRef?.trim() || undefined,
+    ...(lead.adObservedAt && { ad_source: "ADS", ad_observed_at: lead.adObservedAt }),
+    ...(lead.adAssist && { ad_assist: true }),
+    ...(lead.formSummary && { form_summary: true }),
+    callback_time: lead.callbackTime?.trim() || undefined,
     message: [
       lead.goal,
       lead.windows ? `Approximate windows: ${lead.windows}` : "",

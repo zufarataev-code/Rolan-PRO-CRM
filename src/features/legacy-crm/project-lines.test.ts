@@ -35,7 +35,7 @@ function load() {
     },
     orders: [] as Row[],
   };
-  const users: Row = { i1: { id: 'i1', name: 'Алан' }, i2: { id: 'i2', name: 'Рустам' } };
+  const users: Row = { i1: { id: 'i1', name: 'Тимур' }, i2: { id: 'i2', name: 'Рустам' } };
   const context: any = vm.createContext({
     db, console, Math, Number, Set, Map, String, Array, Object,
     ORDER_PRIMARY_SERVICES: services,
@@ -49,12 +49,15 @@ function load() {
     windowCatalog: (win: Row) => db.settings.catalog.find((item: Row) => item.id === win.catalogId),
     windowActualAreaSqft: (win: Row) => Number(win.sqft) || 0,
     warehouseCatalogCostPerSqft: () => 2,
+    quickFilmAllowanceFactor: () => 1.25,
+    quickLineFilmFactor: () => 1.25,
     filmRate: () => 2.5,
     filmCategory: () => 'other',
     installerServiceRateByCategory: (category: string) => ({ protective: 3, smart: 5 } as Row)[category] || 2.5,
     measureAllWindows: (o: Row) => (o.measurements?.rooms || []).flatMap((room: Row) => (room.windows || []).map((win: Row) => ({ room, win }))),
     projectQuickLines: (o: Row) => (o.extraServices || []).filter((line: Row) => line.quickProjectLine),
     fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`,
+    fmtMoneyCents: (value: number) => `$${Number(value).toFixed(2)}`,
     fmtDateTime: (value: string) => String(value).slice(0, 10),
     academyEsc: (value: unknown) => String(value ?? ''),
     alert: () => undefined, save: () => undefined, render: () => undefined, uid: () => 'id',
@@ -161,7 +164,7 @@ test('one project combines a quick Solar service with a detailed Smart service',
     ['quick', 'Solar Prime', 100, 1200],
   ]);
   assert.equal(c.orderRevenue(mixed), 2200, 'both service calculation modes enter one project total');
-  assert.equal(c.projectLines(mixed).reduce((sum: number, line: Row) => sum + line.materialCost, 0), 264, 'detailed and quick material costs are both counted');
+  assert.equal(c.projectLines(mixed).reduce((sum: number, line: Row) => sum + line.materialCost, 0), 294, 'detailed and quick material costs are both counted (no-size film: +25%, Owner 2026-11-30)');
   assert.equal(c.orderInstallerPayoutBreakdown(mixed).total, 350, 'Smart $5/sqft plus Solar $2.50/sqft');
 
   mixed.measurements.rooms[0].windows.push({
@@ -179,8 +182,10 @@ test('project card exposes quick and detailed calculation per film service', () 
   assert.match(stages, /<small>Исполнитель<\/small>/);
   assert.match(stages, /<small>Дата<\/small>/);
   assert.match(stages, /project-card-service-measurement[^`]*projectServiceMeasurementModeHtml\(o, sizedOffering/, 'редактор расчёта открывается прямо в карточке');
-  assert.match(stages, /projectSetServiceMeasurementMode\('\$\{o\.id\}'.*'quick'/, 'для новой услуги быстрый расчёт доступен без лишнего окна');
-  assert.match(stages, /Быстро · общая площадь/);
+  assert.doesNotMatch(stages, /projectSetServiceMeasurementMode\('\$\{o\.id\}'.*'quick'/, 'новую услугу нельзя перевести на быструю площадь');
+  assert.doesNotMatch(stages, /Сначала выберите способ расчёта/, 'выбирать способ расчёта больше не нужно');
+  assert.match(stages, /▦ Комнаты и окна/);
+  assert.match(stages, /projectServiceMeasurementMode\(o, offering\) \|\| 'detailed'/, 'по умолчанию — комнаты и окна');
   assert.match(stages, /Подробно · комнаты и окна/);
   assert.match(stages, /Общая площадь, sq ft/);
   assert.match(stages, /Цена \/ sq ft/);
@@ -188,7 +193,7 @@ test('project card exposes quick and detailed calculation per film service', () 
   assert.match(html, /measuredSameService = measureAllWindows\(o\)\.filter\(\(\{ win \}\) => win\.offeringId === offeringId\)/);
   assert.match(html, /room\.windows = \(room\.windows \|\| \[\]\)\.filter\(win => win\.offeringId !== offeringId\)/);
   assert.match(html, /const totalScopeArea = measuredArea \+ quickArea/);
-  assert.match(html, /Обе входят в один итог проекта и одно КП/);
+  assert.match(html, /Все услуги входят в один итог проекта и одно КП/);
   assert.match(html, /@media \(max-width: 640px\)[\s\S]*\.rp-dirwin-steps \{ display:grid !important;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.match(html, /@media \(max-width: 640px\)[\s\S]*\.rp-service-mode-switch \{ grid-template-columns:1fr; \}/);
   assert.match(html, /@media \(max-width: 640px\)[\s\S]*\.rp-service-quick-grid \{ grid-template-columns:minmax\(0,1fr\); \}/);
@@ -232,7 +237,7 @@ test('the project card table shows money by role; the crew rows carry no prices'
   assert.doesNotMatch(manager, /Материал|Специалисту/);
   const field = c.projectLinesTableHtml(o, { money: false, economics: false });
   assert.doesNotMatch(field, /\$/);
-  assert.match(field, /Алан/);
+  assert.match(field, /Тимур/);
   const crew = c.projectLineScopeRows(o);
   assert.doesNotMatch(crew, /\$/);
   assert.match(crew, /Рустам · 2026-10-12/);
@@ -284,7 +289,9 @@ test('the price for removing old film is the owner\'s setting', () => {
   const current: Row = { settings: { serviceOfferings: [] }, orders: [] };
   const manager: Row = structuredClone(current);
   manager.settings.removalPricePerSqft = 1;
-  assert.equal(prepareServiceSolutions(current, manager, false), 'Только владелец может менять справочник услуг.');
+  // P0, 2026-12-06 (A): a manager's save is not refused for the directory; the price is not taken.
+  assert.equal(prepareServiceSolutions(current, manager, false), null);
+  assert.equal('removalPricePerSqft' in manager.settings, false, 'a manager does not seed the removal price');
   const owner: Row = structuredClone(current);
   owner.settings.removalPricePerSqft = 3.25;
   assert.equal(prepareServiceSolutions(current, owner, true), null);
@@ -293,6 +300,10 @@ test('the price for removing old film is the owner\'s setting', () => {
   // A manager's save that keeps the owner's price passes.
   const saved: Row = { settings: { serviceOfferings: [], removalPricePerSqft: 3 }, orders: [] };
   assert.equal(prepareServiceSolutions(saved, structuredClone(saved), false), null);
+  const changed: Row = structuredClone(saved);
+  changed.settings.removalPricePerSqft = 1;
+  assert.equal(prepareServiceSolutions(saved, changed, false), null);
+  assert.equal(changed.settings.removalPricePerSqft, 3, 'the stored removal price wins over a manager\'s');
 });
 
 test('the proposal shows the project services by name next to measured rooms', () => {

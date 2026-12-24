@@ -56,7 +56,7 @@ test("human-readable ages and env status", () => {
 
 test("owner sees the control center link in the working CRM", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /href="\/legacy-crm\/control-center"/);
+  assert.match(html, /href="\/crm\/control-center"/);
 });
 
 test("cached project numbers are flagged as not live when the database fails", () => {

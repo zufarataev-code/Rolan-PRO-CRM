@@ -5,10 +5,11 @@ import test from "node:test";
 const source = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 test("measurement completion routes the manager into project calculation", () => {
-  assert.match(source, /'✓ Замер готов — рассчитать'/);
+  // Owner, 2026-12-10: the manager types the client's sizes; the measurement module is the measurer's.
+  assert.match(source, /'✓ Размеры от клиента внесены — рассчитать'/);
   assert.match(
     source,
-    /function completeManagerMeasurement\(oid\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
+    /function completeManagerMeasurement\(oid, backdateDay\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
   );
   assert.match(
     source,
@@ -82,7 +83,8 @@ test("manual formula expenses replace their automatic value and are not counted 
     /function orderManualExpensesTotal\(o\)[\s\S]*\.filter\(e => !\['gas','rent','consumables'\]\.includes\(e\.type\)\)/,
   );
   assert.match(source, /function orderRentExpense\(o\)[\s\S]*e\.type === 'rent'/);
-  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*e\.type === 'consumables'/);
+  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*orderExplicitExpense\(o, 'consumables'\)/);
+  assert.match(source, /function orderExplicitExpense\(o, type\)[\s\S]*e\.type === type && !e\.auto/);
 });
 
 test("proposal readiness validates the actual window instead of its room wrapper", () => {
@@ -111,7 +113,7 @@ test("window and room removal checkboxes create an area-based calculated service
 
 test("each room exposes a service-scoped film selector and shows its selected film", () => {
   assert.match(source, /Одна плёнка на всю комнату · \$\{academyEsc\(scope\.short\)\}/);
-  assert.match(source, /managerApplyFilmToRoom\('\$\{oid\}','\$\{room\.id\}',this\.value\)/);
+  assert.match(source, /managerApplyFilmToRoom\('\$\{oid\}','\$\{room\.id\}','\$\{item\.id\}'\)/);
   // Owner, 2026-11-10: «логично бренд — модель: Rolan PRO Magnitronic SP-05» — короткая подпись плёнки
   assert.match(source, /const roomFilm = roomCatalog \? catalogShortLabel\(roomCatalog\) : 'плёнка не выбрана'/);
   assert.match(source, /managerRoomFilmPickerHtml\(oid, r, selectedRoomCatalog, preferredCategory\)/);
@@ -121,7 +123,7 @@ test("manager can quote from customer dimensions but installation requires verif
   const readiness = source.match(/function projectEstimateReadiness\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.doesNotMatch(readiness, /orderMeasurementVerificationIssues|windowMeasurementIsVerified/);
   assert.match(source, /measurementBasis: measureAllWindows\(o\)\.length \? \(orderMeasurementVerificationIssues\(o\)\.length \? 'CUSTOMER_PRELIMINARY' : 'SURVEYOR_VERIFIED'\) : projectOfferingLines\(o\)\.length \? 'SERVICE_QUANTITIES' : 'QUICK_LINE_ITEMS'/);
-  assert.match(source, /По ним разрешено рассчитать проект и выпустить КП/);
+  assert.match(source, /По ним можно рассчитать проект и выпустить КП/);
   assert.match(source, /function orderStatusRequiresVerifiedMeasurements\(status\)/);
   assert.match(source, /'installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'/);
   assert.match(source, /if \((?:!opts\.importing && )?!ensureVerifiedMeasurementsForStatus\(o, newStatus/);
@@ -146,8 +148,10 @@ test("accepted proposal can be planned before production; publishing still check
   assert.match(source, /КП ещё не принято клиентом/);
   assert.doesNotMatch(source, /аванс ещё не получен/);
   assert.match(source, /недостаточно материала/);
-  assert.match(nextAction, /title: 'Запланировать монтаж'/);
-  assert.match(nextAction, /title: 'Подготовить производство'/);
+  // UI stage 1 (a2): one step name for the whole sequence; the draft plan and production keep their handlers.
+  assert.match(nextAction, /if \(!planned\) return \{ icon: '👷', title: 'Подготовить производство и назначить монтаж', sub: 'Шаг 1 из 2:[^\n]*onclick: `scheduleInstallationPrompt\('\$\{o\.id\}'\)`/);
+  assert.match(nextAction, /return \{ icon: '🏭', title: 'Подготовить производство и назначить монтаж', sub: 'Шаг 2 из 2:[^\n]*onclick: `openProjectProductionWorkspace\('\$\{o\.id\}'\)`/);
+  assert.doesNotMatch(nextAction, /title: 'Запланировать монтаж'/);
   // Only film to cut needs preparing; then the crew is planned in the card's service rows and confirmed there.
   assert.match(source, /function projectProductionPrepared\(o\) \{\n  return !!o\?\.productionReadyAt \|\| !measureAllWindows\(o\)\.length;\n\}/);
   assert.match(source, /function projectProposalAccepted\(o\) \{\n  return PROJECT_PROPOSAL_ACCEPTED_STATUSES\.includes\(o\?\.status\) && orderPaymentReadyForProduction\(o\);\n\}/);
@@ -195,6 +199,8 @@ test("employee creation remains in Team and is not offered in quick commercial e
   assert.match(source, /function openTeamMemberForm\(quickOrderId = '', quickLineId = ''\)/);
   assert.match(submitter, /legacyUserId = 'u_' \+ uid\(\)/);
   assert.match(submitter, /JSON\.stringify\(\{ fullName, email, password, roles, legacyUserId \}\)/);
+  assert.match(source, /teamRoleCheckboxes\(\['INSTALLER'\]\)/);
+  assert.match(source, /Почта для входа <span class="text-xs text-gray-500">необязательно<\/span>/);
   assert.match(submitter, /db\.users\.push\(/);
   assert.match(submitter, /line\.installerIds = \[\.\.\.new Set/);
   assert.match(submitter, /state\.quickTeamReturn = \{ orderId: quickOrderId/);
@@ -312,7 +318,8 @@ test("quick services keep legacy dates collapsed while normal scheduling sets th
   assert.match(source, /function projectQuickDateRange\(o\)/);
   assert.doesNotMatch(readiness, /у каждой услуги нужны даты начала и окончания/);
   assert.doesNotMatch(readiness, /у каждой услуги нужен исполнитель/);
-  assert.match(completionIssues, /у каждой услуги нужны даты начала и окончания/);
+  assert.match(completionIssues, /укажите начало и конец проекта или дату работ у услуги/);
+  assert.match(completionIssues, /projectQuickLineDates\(o, line\)/);
   assert.match(completionIssues, /окончание услуги не может быть раньше начала/);
   assert.match(updater, /\['startDate','endDate'\]\.includes\(field\)/);
   assert.match(updater, /Дата окончания услуги не может быть раньше даты начала/);
@@ -335,7 +342,8 @@ test("quick project lines use warehouse film and never accept manual material or
   assert.match(source, /catalogCanBeSelected\(item, selectedCatalogId\)/);
   assert.match(source, /offering \? projectOfferingAllowsFilm\(offering, item, selectedCatalogId\) : serviceDirectionAllowsFilm\(category, item\)/);
   assert.match(source, /warehouseCatalogStockStats\(item\.id\)\.availableSqft > 0/);
-  assert.match(renderer, /Выберите плёнку со склада/);
+  assert.match(renderer, /filmBrandPickerHtml/);
+  assert.match(renderer, /Нет плёнки этой категории на складе/);
   assert.match(renderer, /Закупочная цена берётся из склада, оплата работ — из настроек зарплаты сотрудников/);
   assert.match(sync, /delete line\.unitCost/);
   assert.match(sync, /delete line\.cost/);
@@ -352,8 +360,8 @@ test("project estimate uses the canonical measurement basis", () => {
   assert.doesNotMatch(estimateRenderer, /1\. Быстрый ввод проекта/);
   assert.doesNotMatch(estimateRenderer, /Плёнка со склада<\/th>/);
   assert.match(estimateRenderer, /Объём и расчёт/);
-  assert.match(estimateRenderer, /Одна услуга может считаться быстро по общей площади, другая — подробно по комнатам и окнам/);
-  assert.match(estimateRenderer, /Выбрать способ расчёта/);
+  assert.match(estimateRenderer, /Площадь каждой услуги считается по комнатам и окнам/);
+  assert.match(estimateRenderer, /Добавить комнаты и окна/);
   assert.match(estimateRenderer, /Обязательная основа расчёта и КП/);
 });
 
@@ -460,7 +468,7 @@ test("quick calculation lines belong to their service and enter the canonical pr
   assert.match(revenue, /filter\(line => !line\.quickProjectLine \|\| projectQuickLineIsActive\(o, line\)\)/);
   assert.match(source, /const allowedQuickLines = new Set\(projectEstimateQuickLinesForBasis\(order\)\)/);
   assert.match(source, /line\.kind === 'quick' && !\(line\.sources \|\| \[\]\)\.some\(source => allowedQuickLines\.has\(source\)\)/);
-  assert.match(source, /Обе входят в один итог проекта и одно КП/);
+  assert.match(source, /Все услуги входят в один итог проекта и одно КП/);
 });
 
 test("the canonical proposal is built from the same project service lines as the estimate", () => {
@@ -527,7 +535,7 @@ test("a manager can schedule from verified dimensions; on-site Solar facts warn 
   const technical = source.match(/function orderTechnicalMeasurementIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const warnings = source.match(/function orderInstallationTechnicalWarnings\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const blockers = source.match(/function orderInstallationBlockingTechnicalIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const completion = source.match(/function completeManagerMeasurement\(oid\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const completion = source.match(/function completeManagerMeasurement\(oid, backdateDay\) \{[\s\S]*?\n\}/)?.[0] || "";
   const transitions = source.match(/function orderWorkflowTransitionIssues\(o, newStatus\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   // Estimate/KP readiness: dimensions, quantity and warehouse film only.
@@ -571,7 +579,7 @@ test("the work order exposes every unresolved Solar fact instead of silently hid
 
 test("published proposals synchronize the order stage milestone", () => {
   const generator = source.match(/async function generatePremiumProposal\(orderId\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const sender = source.match(/async function premiumSendCanonicalProposal\(token\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const sender = source.match(/async function premiumSendCanonicalProposal\(token, opts = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
   // Publishing only makes the link (Owner's user test, 2026-10-23); sharing it marks the KP sent.
   const shared = source.match(/function premiumMarkProposalSent\(token, channel = ''\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.doesNotMatch(generator, /prop\.status = 'Sent'/);
@@ -627,7 +635,10 @@ test("proposal includes technical solar facts and written change-order acceptanc
 });
 
 test("residential premium proposal applies the California home-improvement deposit cap", () => {
-  const calculator = source.match(/function premiumProposalCalc\(prop\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const proposal = source.match(/function premiumProposalCalc\(prop\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(proposal, /result\.deposit50 = premiumDepositFor\(order, result\.total\)/);
+  // Round 10: the rule lives in premiumDepositFor (orderExpectedDeposit applies it to the approved amount).
+  const calculator = (source.match(/function premiumDepositFor\(order, total\) \{[\s\S]*?\n\}/)?.[0] || "").replace(/\btotal\b/g, "result.total");
   assert.match(calculator, /orderSiteType\(order\) === 'RESIDENTIAL'/);
   assert.match(calculator, /Math\.min\(result\.total \* 0\.10, 1000\)/);
   // Company rule (2026-10-24): the same 10% / $1 000 from settings for every project.

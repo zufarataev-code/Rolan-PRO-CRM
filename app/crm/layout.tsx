@@ -22,11 +22,17 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
   });
   const session = await getRequestSession(request);
   if (!session) redirect("/login");
-  if (!session.roles.includes(ROLE_CODES.OWNER) && !session.roles.includes(ROLE_CODES.MANAGER)) redirect("/legacy-crm");
+  const office = session.roles.includes(ROLE_CODES.OWNER) || session.roles.includes(ROLE_CODES.MANAGER);
+  const installer = session.roles.includes(ROLE_CODES.INSTALLER);
+  if (!office && !installer) redirect("/legacy-crm");
   if (session.user.must_change_password && !session.preview) redirect("/change-password");
+  const path = headerList.get("x-pathname") || headerList.get("next-url") || "";
+  if (!office && installer && path && !path.startsWith("/crm/calendar")) redirect("/legacy-crm");
 
   return (
-    <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager"} userName={session.user.full_name}>
+    <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : office ? "manager" : "installer"} userName={session.user.full_name}>
+      <link rel="preload" as="image" href="/brand/bg-ocean-1280.webp" media="(max-width: 1023px)" />
+      <link rel="preload" as="image" href="/brand/bg-ocean-2560.webp" media="(min-width: 1024px)" />
       {children}
     </CrmShell>
   );

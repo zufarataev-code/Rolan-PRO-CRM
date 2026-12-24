@@ -1,23 +1,72 @@
 /** Read models of the new interface. They are produced by the CRM's own code (private/legacy/crm-shell-models.js). */
 
-export type CrmShellUser = { id: string; name: string; role: "owner" | "manager"; roleLabel: string };
+export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer"; roleLabel: string };
 
 export type CrmProjectCard = {
   id: string;
   number: string;
   client: string;
   address: string;
+  miles?: number;
   status: string;
   sum: number;
   paid: number;
   debt: number;
   urgency: string;
+  /** How long the project has been open. Leads are not on this board. */
+  sla?: string;
+  sourceTag?: { code: string; label: string; color: string; detail?: string | null } | null;
   accent: { label: string; color: string } | null;
   next: string;
+  /** The working CRM's key of the next step, when it has one (add_services opens the service picker). */
+  nextKey?: string;
   installationAt: string;
+  /** The booked measurement (ISO); the period filter counts it with the day the project was made. */
+  measurementAt?: string;
+  /** When the project was made (ISO); the period filter of the projects list reads it. */
+  createdAt?: string;
   services: number;
   servicesDone: number;
+  tags?: Array<{ label: string; color: string }>;
+  tagIds?: string[];
+  /** Present on the main-screen priority rows. */
+  manager?: string;
+  managerId?: string;
+  /** Owner only: margin percent from the working economics, or null when it cannot be read. */
+  marginPct?: number | null;
+  /** «Закрыт без замера»: counted from the sizes the manager typed, no measurer on site (Owner, 2026-12-17). */
+  withoutMeasure?: boolean;
+  /** Material tracker on the kanban card: stage, ETA and neon progress. */
+  material?: { stage: string; eta: string; progress: number; late: boolean } | null;
 };
+
+export type CrmMaterialWaitRow = {
+  id: string;
+  number: string;
+  client: string;
+  stage: string;
+  eta: string;
+  daysLate: number;
+  late: boolean;
+  progress: number;
+  installAt: string;
+};
+
+export type CrmMaterialsWait = { user: CrmShellUser; enabled: boolean; rows: CrmMaterialWaitRow[] };
+
+/** Orders closed without a measurement beside the measured ones; a percent is null when there is nothing to count. */
+export type CrmWithoutMeasureStats = {
+  count: number;
+  sum: number;
+  agreed: number;
+  agreedSum: number;
+  conversionPct: number | null;
+  measuredCount: number;
+  measuredConversionPct: number | null;
+};
+
+/** A client's tag of the shared list: «Не дозвонился», «Думает», «Дорого»… */
+export type CrmProjectTag = { id: string; label: string; color: string };
 
 export type CrmOverview = {
   user: CrmShellUser;
@@ -35,16 +84,47 @@ export type CrmOverview = {
   directions: { title: string; sum: number; color: string }[];
   funnel: { id: string; title: string; color: string; count: number; sum: number }[];
   month: { revenue: number; paid: number; created: number; clients: number; bars: { label: string; value: number }[] };
+  /** Agreed projects that are not fully paid: finished installs first, then the largest debt. */
+  owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
+  owedTotal?: number;
+  owedCount?: number;
+  /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
+  ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
+  withoutMeasure?: CrmWithoutMeasureStats | null;
   attention: CrmProjectCard[];
-  installs: { id: string; number: string; client: string; at: string; crew: string[] }[];
+  installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
+  periodPulse?: {
+    period: "week" | "month" | "quarter" | "year";
+    shift: number;
+    start: string;
+    end: string;
+    weekStarts: "monday";
+    timeZone: string;
+    rows: { key: string; label: string; revenue: number; received: number; installs: number; payroll: number; costs: number; net: number; marginPct: number }[];
+    totals: { revenue: number; received: number; installs: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
+  } | null;
+  fixedPulse?: {
+    monthly: number;
+    contribution: number;
+    revenue: number;
+    covered: number;
+    pct: number;
+    reached: boolean;
+    above: number;
+    beforeTax: number;
+    tax: number;
+    net: number;
+  } | null;
 };
 
 export type CrmProjectsBoard = {
   user: CrmShellUser;
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
+  tagList?: CrmProjectTag[];
 };
 
-export type CrmStage = { state: "done" | "current" | "next" | "skipped"; color: string; label: string; hint: string };
+/** `open`: the working card has a window for this stage that this person may open (schedule, sizes, proposal…). */
+export type CrmStage = { state: "done" | "current" | "next" | "skipped"; color: string; label: string; hint: string; open?: boolean };
 
 export type CrmProjectDetails = {
   id: string;
@@ -53,6 +133,7 @@ export type CrmProjectDetails = {
   client: { name: string; phone: string; address: string };
   manager: string;
   measurer: string;
+  withoutMeasure?: boolean;
   canSeeMoney: boolean;
   revenue: number;
   paid: number;
@@ -75,12 +156,30 @@ export type CrmProjectDetails = {
 
 export type CrmProjectPage = { user: CrmShellUser; project: CrmProjectDetails | null };
 
+/**
+ * A lead's project as the leads screen and its analytics see it: where it stands on the board (funnel column id:
+ * lead, consult, measure, proposal, install, payment, done), whether the client ordered (accepted the КП, went to
+ * installation or paid) and its money (0 when this person may not see the project's money).
+ */
+export type CrmLeadLink = {
+  projectId: string;
+  number: string;
+  archived: boolean;
+  stage: string;
+  ordered: boolean;
+  sum: number;
+  paid: number;
+};
+
 /** Leads that already have a project, by lead id. */
-export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, { projectId: string; number: string; archived: boolean }> };
+export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLink> };
 
 export type CrmCalendarEvent = {
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint";
+  /** Work type of one service card: film, electric, finish, silicone, other. */
+  workKind?: string;
+  service?: string;
   title: string;
   color: string;
   at: string;
@@ -90,9 +189,118 @@ export type CrmCalendarEvent = {
   client: string;
   people: string;
   address: string;
+  /** Where the working calendar's map already placed this address; null until it is found. */
+  lat: number | null;
+  lon: number | null;
   note: string;
   number: string;
   projectId: string;
+  /** Set when the event is a lead consultation that is not a project yet. */
+  leadId?: string;
+  lead?: boolean;
+  /** False when an installer is looking at a teammate's install. */
+  mine?: boolean;
 };
 
-export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[] };
+export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
+
+export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap };
+
+export type CrmClientRow = {
+  id: string;
+  name: string;
+  companyType: string;
+  representative: string;
+  phone: string;
+  phoneVerified: boolean;
+  email: string;
+  address: string;
+  b2b: boolean;
+  regular: boolean;
+  relationship: string;
+  source: string;
+  referredBy: string;
+  projects: number;
+  addresses: number;
+  revenue: number;
+  debt: number;
+  portal: boolean;
+  lastAt: string;
+  /** When the client was added (ISO); the period filter of the clients list reads it. */
+  createdAt?: string;
+  recent: { id: string; number: string; status: string }[];
+  /** Lower-case name, company, person, phone, email and every address, for the search box. */
+  search: string;
+};
+
+export type CrmClients = { user: CrmShellUser; counts: { all: number; b2c: number; b2b: number; regular: number }; clients: CrmClientRow[] };
+
+export type CrmTaskRow = {
+  id: string;
+  title: string;
+  /** The due day in the viewer's time zone, YYYY-MM-DD; empty when the task has no date. */
+  dueKey: string;
+  time: string;
+  team: string[];
+  responsible: string;
+  /** The viewer is the one responsible or is on the task's team. */
+  mine: boolean;
+  client: string;
+  clientId: string;
+  /** The website/Facebook lead the task is about (PostgreSQL lead id); empty for other tasks. */
+  leadId: string;
+  /** The project the task is about; `open` — the viewer may open its card. */
+  project: CrmProjectRef;
+  /** The cold B2B contact the task is about. */
+  prospect: { id: string; name: string } | null;
+  /** The number to ring from the task: the client's, the lead's or the cold contact's. */
+  phone: string;
+  /** The task asks to call (title says so, a missed call, a lead's first contact): «Позвонить» comes first. */
+  call: boolean;
+  notes: string;
+  agent: boolean;
+  done: boolean;
+  doneAt: string;
+};
+
+export type CrmTasks = { user: CrmShellUser; open: CrmTaskRow[]; done: CrmTaskRow[]; doneTotal: number };
+
+/** `open`: the viewer can see this project, so its card can be linked. */
+export type CrmProjectRef = { id: string; label: string; open: boolean } | null;
+
+export type CrmInventoryNeed = { id: string; kind: "film" | "supply"; name: string; qty: number; min: number; target: number; unit: string; vendor: string; critical: boolean; draft: string };
+
+export type CrmPurchaseRow = {
+  id: string;
+  number: string;
+  createdAt: string;
+  item: string;
+  qty: number;
+  unit: string;
+  project: CrmProjectRef;
+  responsible: string;
+  vendor: string;
+  status: "draft" | "requested" | "approved" | "invoice_received" | "owner_decision" | "paid" | "ordered" | "received" | "cancelled";
+  statusLabel: string;
+  neededBy: string;
+};
+
+export type CrmFilmStock = { id: string; name: string; category: string; categoryLabel: string; rolls: number; lengthM: number; sqft: number; status: "ok" | "reorder" | "critical"; vendor: string };
+
+export type CrmSupplyStock = { id: string; name: string; qty: number; min: number | null; unit: string; location: string; status: "ok" | "low" | "critical" };
+
+export type CrmToolRow = { id: string; name: string; number: string; condition: string; problem: boolean; tone: "ok" | "warn" | "danger"; holder: string };
+
+export type CrmMovementRow = { id: string; at: string; receipt: boolean; item: string; qty: number; unit: string; project: CrmProjectRef; who: string };
+
+export type CrmInventory = {
+  user: CrmShellUser;
+  kpi: { stockValue: number; needs: number; out: number; active: number };
+  needs: CrmInventoryNeed[];
+  active: CrmPurchaseRow[];
+  purchasesTotal: number;
+  film: CrmFilmStock[];
+  supplies: CrmSupplyStock[];
+  tools: CrmToolRow[];
+  movements: CrmMovementRow[];
+};

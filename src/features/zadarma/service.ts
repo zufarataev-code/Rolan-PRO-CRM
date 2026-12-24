@@ -165,10 +165,34 @@ export async function recordZadarmaWebhook(payload: ZadarmaPayload) {
   });
 }
 
+// The call list is read by managers too, so the owner-only review and transcript never travel with it;
+// the owner reads them from /api/v1/integrations/zadarma/analyze/[pbxCallId].
 export async function listZadarmaCalls(since?: Date) {
   return prisma.zadarmaCall.findMany({
     where: since ? { updated_at: { gt: since } } : undefined,
     orderBy: { started_at: "desc" },
+    omit: { transcript: true, analysis: true },
     take: 100,
   });
+}
+
+export function pickZadarmaRecordingLink(result: Record<string, unknown>) {
+  const direct = typeof result.link === "string" ? result.link : "";
+  const list = Array.isArray(result.links) ? result.links.filter((item): item is string => typeof item === "string") : [];
+  const url = direct || list[0] || "";
+  if (!/^https:\/\//i.test(url)) return null;
+  const expiresRaw = result.lifetime_till;
+  const expiresAt = typeof expiresRaw === "string" || typeof expiresRaw === "number" ? callTime(String(expiresRaw)).toISOString() : null;
+  return { url, expiresAt };
+}
+
+/** Temporary download link for a call recording (Zadarma keeps the audio, the CRM never stores it). */
+export async function getZadarmaRecordingLink(pbxCallId: string, lifetimeSeconds = 1800) {
+  const id = pbxCallId.trim();
+  if (!/^[\w.\-:]{3,100}$/.test(id)) throw new Error("Invalid Zadarma call id.");
+  const lifetime = String(Math.min(Math.max(Math.floor(lifetimeSeconds), 180), 5_184_000));
+  const result = await zadarmaRequest("/v1/pbx/record/request/", { pbx_call_id: id, lifetime });
+  const link = pickZadarmaRecordingLink(result);
+  if (!link) throw new Error("Zadarma has no recording for this call yet.");
+  return link;
 }

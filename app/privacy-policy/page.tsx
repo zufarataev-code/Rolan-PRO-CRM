@@ -52,7 +52,7 @@ export default function PrivacyPolicyPage() {
         <h2>Opt out</h2>
         <p>
           You can opt out of SMS messages at any time by replying STOP. For assistance, reply HELP, call
-          +1 (424) 325-0512, or email info@rolan-pro.com.
+          +1 (424) 622-1735, or email info@rolan-pro.com.
         </p>
 
         <h2>Employee work application</h2>
@@ -68,7 +68,7 @@ export default function PrivacyPolicyPage() {
         <p>
           RolanPRO<br />
           5320 Derry Ave Ste N, Agoura Hills, CA 91301<br />
-          Phone: +1 (424) 325-0512<br />
+          Phone: +1 (424) 622-1735<br />
           Email: info@rolan-pro.com
         </p>
       </section>

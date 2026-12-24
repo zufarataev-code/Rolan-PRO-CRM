@@ -6,6 +6,9 @@
 @import "tailwindcss" important;
 @import "tw-animate-css";
 @import "../field/shadcn-variants.css";
+@import "../../styles/living-glass.css";
+@import "./living-logo.css";
+@import "./release-ocean.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -37,31 +40,43 @@
   --color-sidebar: var(--sidebar);
 }
 
-/* The light green look of the approved demo, scoped to the new interface. */
 .rp-crm {
-  --radius: 0.75rem;
-  --background: #f2f6f3;
-  --foreground: #11261b;
-  --card: #ffffff;
-  --card-foreground: #11261b;
-  --popover: #ffffff;
-  --popover-foreground: #11261b;
-  --primary: #178a52;
-  --primary-foreground: #ffffff;
-  --secondary: #e8f1ec;
-  --secondary-foreground: #11261b;
-  --muted: #eaf1ed;
-  --muted-foreground: #5f7468;
-  --accent: #e3f2ea;
-  --accent-foreground: #0f5c37;
-  --destructive: #b23a3a;
-  --border: #dbe6df;
-  --input: #dbe6df;
-  --ring: #178a52;
-  --success: #17834e;
-  --warning: #a96a10;
-  --info: #2f62b8;
-  --sidebar: #ffffff;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  --radius: var(--lg-radius);
+  --background: var(--lg-ground);
+  --foreground: var(--lg-text);
+  --card: var(--lg-panel-color);
+  --card-foreground: var(--foreground);
+  --popover: var(--lg-input);
+  --popover-foreground: var(--foreground);
+  --primary: var(--lg-accent);
+  --primary-foreground: var(--lg-action-text);
+  --secondary: var(--lg-subtle);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--lg-subtle);
+  --muted-foreground: var(--lg-muted);
+  --accent: var(--lg-hover);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--lg-danger);
+  --border: var(--lg-line);
+  --input: var(--lg-focus);
+  --ring: var(--lg-accent);
+  --success: var(--lg-success);
+  --warning: var(--lg-warning);
+  --info: var(--lg-info);
+  --sidebar: var(--lg-chrome);
+  --crm-gutter: clamp(.75rem, 2.2vw, 2rem);
+  --crm-sidebar-width: 0px;
+  --crm-header-height: calc(3.5rem + env(safe-area-inset-top));
+  --crm-dock-height: calc(3.5rem + env(safe-area-inset-bottom));
+  color: var(--foreground);
+  background: var(--lg-ground);
+  isolation: isolate;
+  overflow-wrap: anywhere;
 }
 
 @layer base {
@@ -69,11 +84,985 @@
   .rp-crm * {
     border-color: var(--border);
   }
+
+  /* Keep long names, addresses and emails within the small-screen grid. */
+  .rp-crm .truncate {
+    min-width: 0;
+  }
+
+  .rp-crm .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rp-crm .rp-side-brand,
+.rp-crm .rp-crm-topbar,
+.rp-crm .rp-crm-dock {
+  background: var(--sidebar);
+  backdrop-filter: blur(20px) saturate(125%);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgb(233 255 245 / .07);
+}
+
+.rp-crm .rp-side-brand {
+  width: var(--crm-sidebar-width);
+}
+
+.rp-crm .rp-side-scroll {
+  scrollbar-width: none;
+}
+
+.rp-crm .rp-side-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rp-crm-topbar {
+  flex-shrink: 0;
+  min-height: var(--crm-header-height);
+  margin-inline-start: var(--crm-sidebar-width);
+  padding-block-start: env(safe-area-inset-top);
+}
+
+.rp-crm-topbar-inner {
+  display: flex;
+  align-items: center;
+  width: min(100%, 90rem);
+  margin-inline: auto;
+  padding-inline: var(--crm-gutter);
+}
+
+.rp-main-brand {
+  margin-inline-start: var(--crm-sidebar-width);
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rp-crm-content {
+  width: min(100%, 90rem);
+  margin-inline: auto;
+  /* The sticky bar can wrap on a phone. Content starts below the measured bar, never under it. */
+  padding: max(clamp(1rem, 2.1vw, 2rem), 0.75rem) var(--crm-gutter) calc(var(--crm-dock-height) + 2rem);
+  scroll-padding-top: calc(var(--crm-header-offset, var(--crm-header-height)) + 0.5rem);
+}
+
+.rp-crm-working-section.is-shown {
+  /* --crm-header-offset is the measured bar (it wraps on a phone). The fallback is the one-row height. */
+  inset: var(--crm-header-offset, var(--crm-header-height)) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+}
+
+/* Owner, 2026-12-17: on iPhone the working CRM «ran around» like a screen inside the screen — a swipe
+   that reached the end of the frame scrolled the page under it and dragged the frame along.
+   While a working section is on screen the page behind it stays still. */
+html:has(.rp-crm-working-section.is-shown),
+html:has(.rp-crm-working-section.is-shown) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.rp-crm-working-section.is-shown {
+  overscroll-behavior: contain;
+}
+
+/* Not the current screen: out of the layout, not a fixed layer over the projects list. */
+.rp-crm-working-section.is-parked,
+.rp-crm-working-section[hidden] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  position: absolute !important;
+  inset: auto !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  contain: strict !important;
+}
+
+.rp-crm-working-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgb(214 236 226 / .98);
+  color: #071f1b;
+  font-weight: 700;
+}
+
+.rp-crm .rp-crm-dock [aria-current="page"] {
+  background-image: radial-gradient(ellipse at top, rgb(36 139 119 / .18), transparent 75%);
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+.rp-crm .rp-crm-nav-link {
+  border: 1px solid transparent;
+}
+
+.rp-crm .rp-crm-nav-link[aria-current="page"] {
+  border-color: rgb(32 133 117 / .32);
+  background: linear-gradient(110deg, rgb(36 139 119 / .17), rgb(36 139 119 / .08));
+  box-shadow: inset 0 1px 0 rgb(239 255 244 / .1);
+  color: var(--lg-accent);
+}
+
+.rp-crm [data-slot="card"],
+.rp-crm .rp-crm-surface {
+  background-image: var(--lg-reflection);
+  box-shadow: var(--lg-shadow);
+}
+
+.rp-crm .rp-crm-surface {
+  background-color: var(--card);
+  color: var(--card-foreground);
+}
+
+.rp-crm [data-crm-unread] [aria-current="page"] {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px rgb(145 233 200 / .18);
+}
+
+.rp-crm .rp-crm-surface,
+.rp-crm [data-slot="sheet-content"] {
+  backdrop-filter: blur(16px) saturate(118%);
+  -webkit-backdrop-filter: blur(16px) saturate(118%);
+}
+
+.rp-crm [data-slot="sheet-content"] {
+  background-image: linear-gradient(145deg, rgb(165 245 212 / .11), transparent 65%);
+  box-shadow: var(--lg-shadow);
+}
+
+.rp-crm [data-crm-ai-launcher] {
+  bottom: calc(var(--crm-dock-height) + 1.25rem);
+  border-color: rgb(145 233 200 / .65);
+  background-color: var(--lg-input);
+  box-shadow: 0 8px 24px rgb(0 15 10 / .45);
+}
+
+.rp-crm [data-slot="button"][data-variant="default"] {
+  background-image: linear-gradient(150deg, rgb(255 255 255 / .2), transparent 65%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .26);
+}
+
+/* Red badges need light text in either palette, separate from semantic red text. */
+.rp-crm [data-slot="button"][data-variant="destructive"],
+.rp-crm [data-crm-unread-count] {
+  --destructive: #a62e43;
+  color: #fff;
+}
+
+.rp-crm :is(input:not([type="checkbox"], [type="radio"], .bg-transparent), select, textarea) {
+  box-shadow: inset 0 1px 2px rgb(25 75 81 / .08);
+}
+
+.rp-crm :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--primary);
+}
+
+.rp-crm thead {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.rp-crm tbody tr:focus-within {
+  background-color: var(--muted);
+}
+
+@media (hover: hover) {
+  .rp-crm tbody tr:hover {
+    background-color: var(--muted);
+  }
+}
+
+.rp-crm :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .rp-crm {
+    --crm-header-height: 3.15rem;
+    --crm-sidebar-width: clamp(14rem, 18vw, 17rem);
+    --crm-dock-height: 0px;
+  }
+
+  .rp-crm [data-slot="card"] {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+}
+
+@media (max-width: 639px) {
+  .rp-crm :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: max(1em, 16px) !important;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .rp-crm :is(.rp-crm-nav-link, [data-crm-theme-toggle]) {
+    transition: background-color 180ms ease, box-shadow 180ms ease;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rp-crm * {
+  .rp-crm *,
+  .rp-crm *::before,
+  .rp-crm *::after {
     animation: none !important;
+    scroll-behavior: auto !important;
     transition: none !important;
+  }
+}
+
+/*
+ * Lead source tags and filters. Owner, 2026-12-17: not oval, in the colours of the project funnel on the
+ * main page, the filters in a neat row on top. So a filter is built like a funnel stage (square corners,
+ * the card skin, a coloured dot, a big count, a glowing bar under it) and the lead's own tag is the same
+ * square tile in small. --crm-source comes from source-tag.ts, which uses the funnel's palette.
+ */
+.rp-crm .crm-source-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.625rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-crm .crm-source-stage {
+  --crm-source-overlay: color-mix(in srgb, var(--crm-source) 14%, transparent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.7rem 0.75rem 0.65rem;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.rp-crm .crm-source-stage::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 0.35rem;
+  border-radius: 99px;
+  background: var(--crm-source);
+  box-shadow: 0 0 8px var(--crm-source), 0 0 16px var(--crm-source);
+}
+
+.rp-crm .crm-source-stage .crm-overview-stage-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-source-stage .crm-overview-stage-name::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--crm-source);
+  box-shadow: 0 0 6px var(--crm-source);
+}
+
+.rp-crm .crm-source-stage .crm-overview-stage-count {
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: 1.6rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.rp-crm .crm-source-share {
+  font-size: 0.72rem;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chosen source: its colour on the frame and a light wash, like a stage on hover. */
+:root .rp-crm .crm-source-stage[aria-pressed="true"] {
+  border-color: var(--crm-source) !important;
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--crm-source) 34%, transparent), transparent 85%) !important;
+  box-shadow: inset 0 0 0 1px var(--crm-source), 0 0 18px color-mix(in srgb, var(--crm-source) 55%, transparent) !important;
+}
+
+@media (hover: hover) {
+  :root .rp-crm .crm-source-stage:not([aria-pressed="true"]):hover {
+    border-color: color-mix(in srgb, var(--crm-source) 75%, transparent) !important;
+  }
+}
+
+.rp-crm .crm-source-stage:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--crm-source) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* The tag on a lead card: the same square tile in small, with the source's 3D icon. */
+.rp-crm .crm-source-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.4rem;
+  padding: 0.25rem 0.7rem 0.4rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--crm-source) 75%, transparent);
+  border-radius: 4px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--crm-source) 30%, transparent), color-mix(in srgb, var(--crm-source) 6%, transparent) 85%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--crm-source) 35%, transparent);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.rp-crm .crm-source-tag::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.35rem 0.18rem;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--crm-source);
+  box-shadow: 0 0 6px var(--crm-source), 0 0 12px var(--crm-source);
+}
+
+.rp-crm .crm-source-tag:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--crm-source) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.rp-crm .crm-source-tag select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rp-crm .crm-source-icon {
+  flex: 0 0 auto;
+  width: 1.7rem;
+  height: 1.7rem;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3));
+}
+
+/* The small tag beside the lead's name (Owner, 2026-12-17: less noise in the card). */
+.rp-crm .crm-source-tag-mini {
+  min-height: 1.9rem;
+  padding: 0.15rem 0.55rem 0.3rem 0.25rem;
+  font-size: 0.8rem;
+  box-shadow: none;
+}
+
+.rp-crm .crm-source-tag-mini .crm-source-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+/*
+ * The lead's stage scale beside its name: five square steps in the funnel's colours, the done ones with a
+ * glowing bar, the current one filled. --crm-step comes from LEAD_SCALE in crm-shell/leads.ts.
+ */
+.rp-crm .crm-lead-scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 0.25rem;
+  max-width: 46rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-crm .crm-lead-scale button {
+  position: relative;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.4rem 0.6rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted-foreground) 8%, transparent);
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.rp-crm .crm-lead-scale button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.4rem 0.2rem;
+  height: 3px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
+}
+
+.rp-crm .crm-lead-scale button[data-state="done"] {
+  color: var(--foreground);
+}
+
+.rp-crm .crm-lead-scale button[data-state="done"]::after {
+  background: var(--crm-step);
+  box-shadow: 0 0 5px var(--crm-step);
+}
+
+.rp-crm .crm-lead-scale button[data-state="now"] {
+  border-color: var(--crm-step);
+  background: var(--crm-step);
+  color: #fff;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--crm-step) 60%, transparent);
+}
+
+.rp-crm .crm-lead-scale button[data-state="now"]::after {
+  background: rgb(255 255 255 / 0.85);
+}
+
+.rp-crm .crm-lead-scale button:disabled {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .rp-crm .crm-lead-scale button:not(:disabled):not([data-state="now"]):hover {
+    border-color: var(--crm-step);
+  }
+}
+
+.rp-crm .crm-lead-scale button:focus-visible,
+.rp-crm .crm-lead-close select:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--crm-step, var(--primary)) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.rp-crm .crm-lead-close select {
+  height: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rp-crm .crm-lead-closed {
+  justify-self: start;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid #dc2626;
+  border-radius: 4px;
+  background: color-mix(in srgb, #dc2626 18%, transparent);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .rp-crm .crm-lead-scale {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .rp-crm .crm-lead-scale button {
+    font-size: 0.66rem;
+  }
+
+  .rp-crm .crm-lead-close {
+    grid-column: 1 / -1;
+  }
+}
+
+/* «Дозвон» as one drop-down: the chosen answer in its colour, the real select laid over it. */
+.rp-crm .crm-lead-dozvon {
+  --crm-dz: #64748b;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--crm-dz) 80%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--crm-dz) 18%, transparent);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.rp-crm .crm-lead-dozvon small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-lead-dozvon select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rp-crm .crm-lead-dozvon:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--crm-dz) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* Period on top of the leads: one segmented row, and the days of the chosen week under it. */
+.rp-crm .crm-lead-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0 0 0.6rem;
+}
+
+.rp-crm .crm-lead-period-label {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-lead-period-seg {
+  display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  scrollbar-width: none;
+}
+
+.rp-crm .crm-lead-period-seg button {
+  min-height: 2.4rem;
+  padding: 0 0.75rem;
+  border-right: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rp-crm .crm-lead-period-seg button:last-child {
+  border-right: 0;
+}
+
+.rp-crm .crm-lead-period-seg i {
+  margin-left: 0.35rem;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+
+.rp-crm .crm-lead-period-seg button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.rp-crm .crm-lead-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.9rem;
+}
+
+.rp-crm .crm-lead-days button {
+  display: flex;
+  min-width: 4.2rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding: 0.35rem 0.55rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-lead-days b {
+  color: var(--foreground);
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-crm .crm-lead-days button[aria-pressed="true"] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.rp-crm .crm-lead-days button:disabled {
+  opacity: 0.45;
+}
+
+/*
+ * Calendar events. Owner, 2026-12-17: консультации, замеры, монтажи и рекламации each in its own colour,
+ * drawn like the square glowing tiles of the main screen. The tile keeps the card skin of the theme and
+ * takes the kind's colour (--crm-cal, from CALENDAR_KIND_COLORS in crm-shell/calendar.ts) on its frame,
+ * a light wash, a neon glow, a dot before the kind and a glowing bar at the bottom.
+ */
+.rp-crm .crm-cal-kinds {
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  margin-bottom: 0.4rem;
+}
+
+/*
+ * On a phone the five kind tiles took half the screen (Owner, 2026-12-21: «всё большое, с телефона ничего
+ * не видно»). There they are the same tiles in small, in one row that scrolls sideways.
+ */
+@media (max-width: 639px) {
+  .rp-crm .crm-cal-kinds {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rp-crm .crm-cal-kinds .crm-source-stage {
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.4rem;
+    row-gap: 0;
+    padding: 0.4rem 0.55rem 0.35rem;
+  }
+
+  .rp-crm .crm-cal-kinds .crm-source-stage .crm-overview-stage-name {
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  .rp-crm .crm-cal-kinds .crm-source-stage .crm-overview-stage-count {
+    font-size: 1rem;
+  }
+
+  /* The bar takes its own line under the name and the count. */
+  .rp-crm .crm-cal-kinds .crm-source-stage::after {
+    flex: 0 0 100%;
+    height: 3px;
+    margin-top: 0.2rem;
+  }
+}
+
+:root .rp-crm .crm-cal-event {
+  position: relative;
+  display: block;
+  padding: 0.6rem 0.65rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--crm-cal) 80%, transparent) !important;
+  border-radius: 4px !important;
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--crm-cal) 26%, transparent), color-mix(in srgb, var(--crm-cal) 4%, transparent) 85%) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-cal) 25%, transparent), 0 0 14px color-mix(in srgb, var(--crm-cal) 45%, transparent) !important;
+  transition: box-shadow 180ms ease;
+}
+
+:root .rp-crm a.crm-cal-event:hover {
+  box-shadow: inset 0 0 0 1px var(--crm-cal), 0 0 22px color-mix(in srgb, var(--crm-cal) 65%, transparent) !important;
+}
+
+.rp-crm .crm-cal-event::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.5rem 0.3rem;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--crm-cal);
+  box-shadow: 0 0 6px var(--crm-cal), 0 0 12px var(--crm-cal);
+}
+
+.rp-crm .crm-cal-event-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.rp-crm .crm-cal-event-kind::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--crm-cal);
+  box-shadow: 0 0 6px var(--crm-cal);
+}
+
+/* The short line of an event in a month cell: the same colour as a thin glowing frame. */
+.rp-crm .crm-cal-mini {
+  border: 1px solid color-mix(in srgb, var(--crm-cal) 70%, transparent);
+  border-inline-start-width: 3px;
+  border-inline-start-color: var(--crm-cal);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--crm-cal) 16%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--crm-cal) 35%, transparent);
+}
+
+.rp-crm a.crm-cal-event:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--crm-cal) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/*
+ * Owner, 2026-12-23: a visit is a large card again. Only several services of one project on one day stay
+ * compact: one frame with the project and a dense row for each service. The frame is neutral, each row keeps
+ * the colour of its own work.
+ */
+:root .rp-crm .crm-cal-group {
+  --crm-cal: #8fd0b4;
+  padding: 0.5rem 0.4rem;
+}
+.rp-crm .crm-cal-group::after { content: none; }
+.rp-crm .crm-cal-group-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-top: 0.35rem;
+  container-type: inline-size;
+}
+.rp-crm .crm-cal-row {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 28px;
+  padding: 0.2rem 0.3rem 0.2rem 0.4rem;
+  border-left: 3px solid var(--crm-cal);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--crm-cal) 18%, rgb(4 28 32));
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  text-decoration: none;
+  overflow: hidden;
+}
+.rp-crm a.crm-cal-row:hover {
+  background: color-mix(in srgb, var(--crm-cal) 32%, rgb(4 28 32));
+}
+.rp-crm .crm-cal-row-time {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e7f6ef;
+}
+.rp-crm .crm-cal-row-kind {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+  line-height: 1.15;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--crm-cal);
+  -webkit-text-fill-color: var(--crm-cal);
+}
+.rp-crm .crm-cal-row-crew {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 1px;
+}
+/* In a narrow day column the service name takes its own line under the time, so a word is not torn apart. */
+@container (max-width: 150px) {
+  .rp-crm .crm-cal-row { flex-wrap: wrap; row-gap: 0.1rem; }
+  .rp-crm .crm-cal-row-kind { order: 1; flex-basis: 100%; }
+  .rp-crm .crm-cal-row-crew { margin-left: auto; }
+}
+.rp-crm .crm-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.8rem;
+  margin: 0 0 0.55rem;
+  padding: 0;
+  list-style: none;
+  color: #e7f6ef;
+  font-size: 12px;
+  font-weight: 650;
+}
+.rp-crm .crm-cal-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.rp-crm .crm-cal-legend i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+}
+.rp-crm .crm-cal-row-crew i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgb(4 28 32 / .72);
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+.rp-crm a.crm-cal-row:focus-visible {
+  outline: 2px solid var(--crm-cal);
+  outline-offset: 1px;
+}
+
+.rp-crm .crm-contractors-lead {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef;
+  background: rgb(4 28 32 / .72);
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+}
+.rp-crm .crm-contractors-hired {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef;
+  border-color: #8fd0b4 !important;
+  background: rgb(4 28 32 / .72);
+}
+
+.rp-crm .crm-team-tabs button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid rgb(143 208 180 / .55);
+  background: #0d2821;
+  color: #e8f5ef;
+  font-weight: 700;
+}
+.rp-crm .crm-team-tabs button.is-on {
+  background: #1c6b52;
+  color: #f4fff9;
+  border-color: #8fd0b4;
+}
+.rp-crm .crm-team[data-staff="1"] {
+  position: relative;
+  z-index: 12;
+  pointer-events: none;
+}
+.rp-crm .crm-team[data-staff="1"] .crm-team-tabs {
+  pointer-events: auto;
+}
+.rp-crm:has(.crm-team[data-staff="1"]) .rp-crm-working-section.is-shown {
+  inset: calc(var(--crm-header-offset, var(--crm-header-height)) + 4.35rem) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+}
+@media (max-width: 1023px) {
+  .rp-crm .crm-contractor-dialog {
+    align-items: start;
+    z-index: 60;
+    padding-bottom: 1rem;
+  }
+}
+@layer utilities {
+  @media (max-width: 1023px) {
+    .rp-crm:has(.crm-contractor-dialog) .rp-crm-dock,
+    .rp-crm:has(.crm-contractor-dialog)::after {
+      display: none !important;
+    }
+  }
+}
+
+/* Installer calendar uses the same CRM calendar. Tailwind utilities are
+   imported as !important inside @layer utilities, so these contrast rules
+   live in that layer and win on specificity. */
+@layer utilities {
+  .rp-crm[data-rp-crm-role="installer"],
+  html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-role="installer"] {
+    --lg-canvas: linear-gradient(180deg, rgb(214 236 226 / .28), rgb(186 220 208 / .16)), url("/brand/bg-ocean-1280.webp") center / cover no-repeat !important;
+    background:
+      linear-gradient(180deg, rgb(214 236 226 / .28), rgb(186 220 208 / .16)),
+      url("/brand/bg-ocean-1280.webp") center / cover fixed no-repeat !important;
+    color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .rp-crm-content,
+  .rp-crm[data-rp-crm-role="installer"] .rp-main-brand,
+  .rp-crm[data-rp-crm-role="installer"] h2,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-legend,
+  .rp-crm[data-rp-crm-role="installer"] .text-muted-foreground,
+  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage-name,
+  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage-count {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .rp-user-photo {
+    background: #0d3a32 !important;
+    color: #8fd0b4 !important;
+    -webkit-text-fill-color: #8fd0b4 !important;
+    border: 1px solid #8fd0b4 !important;
+    border-radius: 50% !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .bg-card,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event,
+  .rp-crm[data-rp-crm-role="installer"] .bg-muted {
+    background: #145a4c !important;
+    background-color: #145a4c !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    border-color: #8fd0b4 !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] button,
+  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage,
+  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage {
+    background: #0d3a32 !important;
+    background-color: #0d3a32 !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+    border-color: #8fd0b4 !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] button[aria-pressed="true"],
+  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage[aria-pressed="true"] {
+    background: #8fd0b4 !important;
+    background-color: #8fd0b4 !important;
+    color: #04241c !important;
+    -webkit-text-fill-color: #04241c !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event * {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock img {
+    display: block !important;
+    width: 26px !important;
+    height: 26px !important;
+    opacity: 1 !important;
+  }
+  @media (max-width: 767px) {
+    .rp-crm[data-rp-crm-role="installer"] .rp-office {
+      display: none !important;
+    }
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+      display: none !important;
+    }
+  }
+  @media (max-width: 1023px) and (min-width: 768px) {
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text b {
+      color: #f4fff9 !important;
+      -webkit-text-fill-color: #f4fff9 !important;
+      max-width: 7.2rem;
+    }
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text small {
+      color: #8fd0b4 !important;
+      -webkit-text-fill-color: #8fd0b4 !important;
+      max-width: 7.2rem;
+    }
   }
 }

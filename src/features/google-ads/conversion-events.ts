@@ -170,6 +170,8 @@ export type ClosedWonConversionInput = {
   conversionValue: Prisma.Decimal | null;
   currency: string;
   eventSource?: string;
+  /** Google-only outcomes (no ad click) must not start feeding Meta. */
+  skipMeta?: boolean;
 };
 
 /**
@@ -229,7 +231,7 @@ export async function ensureClosedWonConversion(
     },
   });
 
-  if (event.lead_id) await enqueueConvertedLead(tx, { conversionEventId: event.conversion_event_id });
+  if (event.lead_id && !input.skipMeta) await enqueueConvertedLead(tx, { conversionEventId: event.conversion_event_id });
 
   if (!settings?.conversion_owner_customer_id || !settings.converted_lead_action_id) {
     return {

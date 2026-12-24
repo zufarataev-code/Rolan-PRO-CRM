@@ -29,9 +29,19 @@ function projectCabinetToggle(on) {
 function projectCabinetEntryBar(o, u) {
   if (!o || !u) return '';
   // Managers get the edit button too (the window checks the lock itself).
-  if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px"><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
+  // Owner, 2026-12-17 (voice): «нашёл клиента, повторного. Хочу создать проект. И у меня кнопка
+  // редактировать проект. Зачем мне это?» — a new project for this client is one tap from its old one.
+  const fresh = o.clientId ? `<button type="button" class="btn-ghost text-sm" data-new-project-for-client onclick="projectNewForClient('${jsQuote(o.clientId)}')">＋ Новый проект для этого клиента</button>` : '';
+  if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar">${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
-  return `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта · кольца и тур</button><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
+  return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
+}
+/** The short new-project form of /crm, with this client already chosen (no second client card). */
+function projectNewForClient(clientId) {
+  if (!clientId) return;
+  const href = `/crm/new-project/${encodeURIComponent(clientId)}`;
+  if (typeof window.crmStay === 'function') window.crmStay(href);
+  else window.location.href = href;
 }
 
 function projectCabinetToggleTour(open) {
@@ -55,10 +65,13 @@ function projectCabinetModel(o, c, u, opts = {}) {
       qty: Number(line.qty) || 0,
       unit: line.unitShort || line.unit || '',
       price: Number(line.price) || 0,
-      crew: (line.installerIds || []).map(id => getUser(id)?.name).filter(Boolean),
+      crew: [...(line.installerIds || []).map(id => getUser(id)?.name).filter(Boolean), ...(line.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean)],
+      hired: (line.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean),
       installationAt: line.installationAt || '',
       status: progress.status,
       canMark: projectCanMarkService(o, line, u),
+      windows: line.windows || [],
+      sources: line.sources || [],
     };
   });
   const doneLines = lines.filter(line => line.status === 'done').length;
@@ -75,8 +88,11 @@ function projectCabinetModel(o, c, u, opts = {}) {
   // (renderOrderCleanProgress): the cabinet shows that line and only counts it.
   let stageHtml = '';
   try { stageHtml = renderOrderCleanProgress(o) || ''; } catch (error) { stageHtml = ''; }
-  const stageTotal = (stageHtml.match(/class="order-clean-stage-btn /g) || []).length;
-  const stageDone = (stageHtml.match(/class="order-clean-stage-btn (done|skipped)"/g) || []).length;
+  // The stage line drops a skipped step from «этап 2 из 8». Count the same steps here.
+  const stageStates = [...stageHtml.matchAll(/class="order-clean-stage-btn ([^"]*)"/g)].map(match => match[1]);
+  const countedStages = stageStates.filter(state => !/\bskipped\b/.test(state));
+  const stageTotal = countedStages.length;
+  const stageDone = countedStages.filter(state => /\bdone\b/.test(state)).length;
   let primary = null;
   try { primary = orderPrimaryNextAction(o); } catch (error) { primary = null; }
   const photos = (o.photos || []).filter(photo => photo && photo.dataUrl && photo.kind !== 'video');
@@ -95,32 +111,89 @@ function projectCabinetOpenWorkspace(key) {
   return projectCardOpenWorkspace(key);
 }
 
-function projectCabinetRing(pct, title, sub, color) {
+function projectCabinetRing(pct, title, sub, color, note = '') {
   const length = 2 * Math.PI * 27;
   const value = Math.max(0, Math.min(100, Number(pct) || 0));
-  return `<div class="rpc-card rpc-ring"><div class="rpc-ring-w"><svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27" fill="none" stroke="rgba(16,60,38,.1)" stroke-width="6"/><circle cx="33" cy="33" r="27" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${length}" stroke-dashoffset="${length * (1 - value / 100)}" transform="rotate(-90 33 33)"/></svg><i>${Math.round(value)}%</i></div><div><b>${academyEsc(title)}</b><span>${academyEsc(sub)}</span></div></div>`;
+  return `<div class="rpc-card rpc-ring"><div class="rpc-ring-w"><svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27" fill="none" stroke="rgba(232,245,239,.18)" stroke-width="6"/><circle cx="33" cy="33" r="27" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${length}" stroke-dashoffset="${length * (1 - value / 100)}" transform="rotate(-90 33 33)"/></svg><i>${Math.round(value)}%</i></div><div><b>${academyEsc(title)}</b><span>${academyEsc(sub)}</span>${note ? `<small>${academyEsc(note)}</small>` : ''}</div></div>`;
+}
+
+function projectCabinetQty(value) {
+  const number = Math.round((Number(value) || 0) * 10) / 10;
+  return Number.isInteger(number) ? String(number) : String(number).replace('.', ',');
+}
+
+function projectCabinetUnit(line) {
+  const unit = String(line.unit || '');
+  // A silicone service can be sold by area. Only a linear unit becomes «пог. ft».
+  if (unit === 'lft' || unit === 'lf' || unit === 'ft' || unit === 'lin ft' || unit === 'пог. ft' || unit === 'пог.фт') return 'пог. ft';
+  return unit || 'ед.';
+}
+
+function projectCabinetWorkColor(line) {
+  const kind = typeof installWorkKind === 'function'
+    ? installWorkKind({ name: line.name, windows: line.windows || [], lines: line.sources || [] })
+    : ((line.windows || []).length ? 'film' : 'other');
+  const defaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+  const saved = (typeof db !== 'undefined' && db.settings && db.settings.calendarColors) || {};
+  return saved[kind] || defaults[kind] || defaults.other;
+}
+
+function projectCabinetCrewNote(line) {
+  const staff = (line.crew || []).map(name => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '';
+    if (parts.length === 1) return parts[0].slice(0, 2);
+    return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`;
+  }).filter(Boolean);
+  const hired = line.hired || [];
+  const who = [...staff, ...hired].join(', ') || 'исполнитель не назначен';
+  const when = line.installationAt ? fmtDate(line.installationAt) : 'дата не назначена';
+  return `${who} · ${when}`;
+}
+
+function projectCabinetMeasureHint(line) {
+  const windows = line.windows || [];
+  if (!windows.length) return '';
+  const qtyOf = win => Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1;
+  const total = windows.reduce((sum, win) => sum + qtyOf(win), 0);
+  const sized = windows.filter(win => windowActualAreaSqft(win) > 0).reduce((sum, win) => sum + qtyOf(win), 0);
+  if (!total || sized >= total) return '';
+  return `размеры: ${sized} из ${total} окон`;
 }
 
 function projectCabinetCss() {
   return `<style>
-    .rpc{--ink:#11261b;--muted:#5f7468;--line:rgba(16,60,38,.12);--acc:#178a52;--acc2:#34bd79;--warn:#a96a10;--info:#2f62b8;--sunk:rgba(16,60,38,.045);color:var(--ink);max-width:1280px;margin:0 auto;display:grid;gap:12px;font-size:13.5px;line-height:1.45}
+    .rpc{--ink:#E8F5EF;--muted:#b7d4c8;--line:rgba(232,245,239,.18);--acc:#34bd79;--acc2:#8fd0b4;--warn:#f0c36a;--info:#8ec5ff;--sunk:#0d2821;color:var(--ink);max-width:1280px;margin:0 auto;display:grid;gap:12px;font-size:13.5px;line-height:1.45}
     .rpc *{box-sizing:border-box}
-    .rpc-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 1px 2px rgba(16,60,38,.05),0 10px 28px -16px rgba(16,60,38,.22);min-width:0}
+    .rpc-card{background:#12352c;border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 1px 2px rgba(0,0,0,.25);min-width:0;color:var(--ink)}
     .rpc h2{font-size:11px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
     .rpc-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-    .rpc-top h1{font-size:22px;font-weight:800;line-height:1.15;margin:0 auto 0 0;min-width:0}
+    .rpc-top h1{font-size:22px;font-weight:800;line-height:1.15;margin:0 auto 0 0;min-width:0;color:#E8F5EF !important}
     .rpc-top h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:3px}
+    .rpc .order-clean-progress-summary,.rpc .order-clean-progress-summary b,.rpc .order-clean-progress-summary-step{color:#E8F5EF}
+    .rpc .order-clean-stage-btn:not(.current){background:#0d2821;border-color:rgba(143,208,180,.45);color:#E8F5EF}
+    .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-label{color:#E8F5EF}
+    .rpc .order-clean-stage-btn.skipped{background:#0a1f1a;border-color:rgba(185,211,200,.35)}
+    .rpc .order-clean-stage-btn.skipped .order-clean-stage-btn-label,.rpc .order-clean-stage-btn.skipped .order-clean-stage-btn-hint{color:#b7d4c8}
+    .rpc .project-tag-edit{background:#0d2821;color:#8fd0b4;border-color:#8fd0b4}
+    .rpc .project-tag{color:#E8F5EF;background:#0d2821}
+    .rpc-measure{display:block;color:#f0c36a;font-size:11.5px;margin-top:2px}
     .rpc-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);font-size:11.5px;font-weight:700;color:var(--acc);white-space:nowrap}
     .rpc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 15px;border-radius:10px;font-weight:700;font-size:13px;background:linear-gradient(135deg,var(--acc2),var(--acc));color:#fff;border:0;cursor:pointer}
     .rpc-btn.ghost{background:var(--sunk);color:var(--ink);border:1px solid var(--line)}
+    .rpc input,.rpc select,.rpc textarea{background:#0d2821;color:#E8F5EF;border-color:var(--line)}
     .rpc-btn.small{padding:6px 10px;font-size:12px}
     .rpc-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .rpc-rings{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
+    .rpc-rings .rpc-ring{flex:0 0 230px;scroll-snap-align:start}
+    .rpc-ring small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
     .rpc-g2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
     .rpc-ring{display:flex;align-items:center;gap:13px}
     .rpc-ring-w{position:relative;width:66px;height:66px;flex:none}
     .rpc-ring-w i{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px}
-    .rpc-ring b{display:block;font-size:20px;font-weight:800;line-height:1.1}
+    .rpc-ring b{display:block;font-size:15px;font-weight:800;line-height:1.2;color:var(--ink)}
     .rpc-ring span{color:var(--muted);font-size:11.5px}
+    .rpc-ring-w i{color:var(--ink)}
     .rpc-rail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
     .rpc-st{padding:10px 9px;border-radius:11px;border:1px solid var(--line);background:var(--sunk);min-width:0}
     .rpc-st em{font-style:normal;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -278,6 +351,9 @@ function projectCabinetHtml(o, c, u, opts = {}) {
   const canManage = !!opts.canManage;
   const oid = jsQuote(o.id);
   const address = orderAddress(o, c);
+  // Owner, 2026-12-17: the distance to the site is counted by itself when the project is opened.
+  if (canManage && typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
+  const miles = Number(o.distanceKm) > 0 && (!o.distanceFor || o.distanceFor === address) ? Math.round(Number(o.distanceKm) / 1.609) : 0;
   const labels = { planned: ['wait', 'в плане'], in_progress: ['prog', 'в работе'], done: ['done', 'готово'] };
   const primary = model.primary;
   const works = model.lines.map(line => {
@@ -286,7 +362,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     const next = line.status === 'planned' ? ['in_progress', 'Начать'] : line.status === 'in_progress' ? ['done', 'Готово'] : null;
     return `<div class="rpc-row">
       <span class="rpc-ico">${line.direction.icon || '▫️'}</span>
-      <span style="min-width:0"><b>${academyEsc(line.name)}</b><small>${academyEsc(line.direction.title || '')} · ${line.qty ? `${line.qty} ${academyEsc(line.unit)}` : 'без объёма'}</small></span>
+      <span style="min-width:0"><b>${academyEsc(line.name)}</b><small>${academyEsc(line.direction.title || '')} · ${line.qty ? `${line.qty} ${academyEsc(line.unit)}` : 'без объёма'}</small>${projectCabinetMeasureHint(line) ? `<small class="rpc-measure">${academyEsc(projectCabinetMeasureHint(line))}</small>` : ''}</span>
       <span class="rpc-crew" style="min-width:0"><small>${academyEsc(line.crew.join(', ') || 'исполнитель не назначен')} · ${academyEsc(when)}</small></span>
       <span>${model.canSeeMoney ? `<span class="rpc-num">${fmtMoney(line.price)}</span>` : ''}</span>
       <span style="display:flex;gap:6px;align-items:center;justify-content:flex-end"><span class="rpc-pill ${label[0]}">${label[1]}</span>${line.canMark && next ? `<button type="button" class="rpc-btn small ghost" onclick="projectSetServiceProgress('${oid}','${jsQuote(line.key)}','${next[0]}')">${next[1]}</button>` : ''}</span>
@@ -295,14 +371,20 @@ function projectCabinetHtml(o, c, u, opts = {}) {
   return `${projectCabinetCss()}<div class="rpc">
     <header class="rpc-card rpc-top">
       <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
-      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}</small></h1>
+      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}${miles ? ` · ${miles} миль от офиса` : ''}</small></h1>
+      ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
       <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>
     </header>
-    <section class="rpc-g4">
+    <section class="rpc-rings" aria-label="Ход проекта по услугам">
       ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}
-      ${projectCabinetRing(model.workPct, `${model.doneLines} из ${model.lines.length}`, 'услуг выполнено', '#a96a10')}
-      ${projectCabinetRing(model.windowCount ? 100 * model.sizedCount / model.windowCount : 0, `${model.sizedCount} из ${model.windowCount}`, `окон с размерами · ${model.sqft.toFixed(0)} sq ft`, '#2f62b8')}
+      ${model.lines.map(line => {
+        const planned = Number(line.qty) || 0;
+        const done = line.status === 'done' ? planned : 0;
+        const pct = planned > 0 ? Math.round(100 * done / planned) : (line.status === 'done' ? 100 : 0);
+        const unit = projectCabinetUnit(line);
+        return projectCabinetRing(pct, `${line.name} · ${projectCabinetQty(done)} из ${projectCabinetQty(planned)} ${unit}`, 'сделано из плана', projectCabinetWorkColor(line), projectCabinetCrewNote(line));
+      }).join('')}
       ${model.canSeeMoney ? projectCabinetRing(model.paidPct, fmtMoney(model.paid), `оплачено из ${fmtMoney(model.revenue)}`, '#7d4fc4') : projectCabinetRing(model.workPct, `${model.sqft.toFixed(0)} sq ft`, 'по замеру', '#7d4fc4')}
     </section>
     <section class="rpc-card"><h2>Этапы проекта</h2>
@@ -314,6 +396,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     </section>
     <section class="rpc-card"><h2>Услуги проекта</h2>
       ${works || '<p class="rpc-note">Услуги ещё не добавлены. Добавить их можно в обычной карточке.</p>'}
+      ${model.canSeeMoney && works && typeof projectTotalEditHtml === 'function' && !CLOSED_PROJECT_STATUSES.includes(o.status) ? `<div style="display:flex;justify-content:flex-end;border-top:1px solid var(--line);margin-top:6px;padding-top:10px" data-cabinet-total>${projectTotalEditHtml(o)}</div>` : ''}
     </section>
     ${projectCabinetTourHtml(o, model, canManage)}
     <p class="rpc-note" style="text-align:center">Суммы, статусы и следующий шаг считают те же функции, что и в обычной карточке.</p>
@@ -326,6 +409,8 @@ function projectCabinetHtml(o, c, u, opts = {}) {
 // the button opens the working card. A manager edits freely while the project is
 // in work; once it is closed (act / payment / done) the card turns read-only for
 // him and he asks the owner. An approval opens editing for 24 hours.
+// Only the FUNCTIONS of this file reach the page (composeProductionHtml). These two are therefore declared
+// in rolanpro-crm-cloud.html as well, with the same values; module-constants.test.ts keeps the two in step.
 const PROJECT_EDIT_LOCKED_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
 const PROJECT_EDIT_GRANT_HOURS = 24;
 
@@ -337,6 +422,7 @@ function projectEditGrantActive(o, u) {
 /** True when this user may not change the project without the owner's approval. */
 function projectEditLocked(o, u) {
   if (!o || !u || u.role !== 'manager') return false;
+  if (typeof crmTestingMode === 'function' && crmTestingMode()) return false; // Owner, 2026-11-27: режим наладки
   if (!PROJECT_EDIT_LOCKED_STATUSES.includes(o.status)) return false;
   return !projectEditGrantActive(o, u);
 }
@@ -347,7 +433,8 @@ function projectEditBlocked(oid) {
   const u = currentUser();
   if (!projectEditLocked(o, u)) return false;
   if (projectEditPendingRequest(o, u.id)) {
-    if (typeof cloudStatus === 'function') cloudStatus('Проект закрыт — запрос владельцу уже отправлен', 'red');
+    // P0, 2026-12-06: the corner badge alone was overwritten by «Сохранено» at once.
+    projectEditRequest(oid);
   } else if (confirm('Проект закрыт. Изменить его можно только с разрешения владельца. Отправить запрос?')) {
     projectEditRequest(oid);
   }
@@ -358,38 +445,127 @@ function projectEditPendingRequest(o, userId) {
   return (o?.editRequests || []).find(r => r.status === 'pending' && (!userId || r.by === userId)) || null;
 }
 
+/** P0 review #8: the server-saved copy (cloudBaseSnapshot) already holds this manager's waiting request. */
+function projectEditRequestOnServer(oid, userId) {
+  if (typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return null;
+  const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
+  return projectEditPendingRequest(saved, userId);
+}
+
+/**
+ * P0 review #8 (round 4): the server keeps one waiting request per project and manager. When
+ * it kept another tab's request, this tab's request is dropped (with its timeline line and its
+ * owner notice) and the server's request is shown in its place.
+ */
+function projectEditAdoptServerRequest(oid, localId, serverRequest) {
+  const o = getOrder(oid);
+  if (!o || !serverRequest || serverRequest.id === localId) return;
+  const local = (o.editRequests || []).find(r => r?.id === localId);
+  o.editRequests = (o.editRequests || []).filter(r => r?.id !== localId);
+  if (!o.editRequests.some(r => r?.id === serverRequest.id)) o.editRequests.push({ ...serverRequest });
+  if (local) o.timeline = (o.timeline || []).filter(event => !(event?.key === 'edit_requested' && event.by === local.by && event.at === local.at));
+  if (Array.isArray(db.notifications)) db.notifications = db.notifications.filter(notice => notice?.editRequestId !== localId);
+  save();
+}
+
 /** Owner (or a manager with access): leave the overview and open the editable working card. */
 function projectEditStart(oid) {
   const o = getOrder(oid);
   const u = currentUser();
   if (!o || !u) return;
   if (projectEditLocked(o, u)) { projectEditRequest(oid); return; }
-  openProjectEditor(oid);
+  // Owner, 2026-11-22 19:24: «нажал „Редактировать проект“ — попадаю в карточку проекта,
+  // где видны все услуги, удаление, добавление и вход в каждую услугу для размеров».
+  // One place to edit — the working card itself, not a separate window.
+  if (!projectEditorCanEdit(o, u)) { alert('Нет прав на редактирование этого проекта.'); return; }
+  // Owner, 2026-12-04 (supersedes 11-22): «нажимаю кнопку „Редактировать“ и редактирую без воронки…
+  // метраж, из которого будет начисляться зарплата, расходные составляющие». One plain card: the
+  // entry card, with nothing sent to the client while it is open.
+  closeModal();
+  state.projectCabinetBypass = oid;
+  if (state.historyFullCard) delete state.historyFullCard[oid];
+  state.plainEditOrderId = oid;
+  state.view = 'orderDetails';
+  state.openOrderId = oid;
+  const target = `#/order/${oid}/edit`;
+  if (location.hash !== target) location.hash = target; // its hashchange keeps the plain edit open
+  render();
 }
 
-function projectEditRequest(oid) {
+async function projectEditRequest(oid) {
   const o = getOrder(oid);
   const u = currentUser();
   if (!o || !u || u.role !== 'manager') return;
-  if (projectEditPendingRequest(o, u.id)) {
-    if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
-    return;
+  const waiting = projectEditPendingRequest(o, u.id);
+  if (waiting) {
+    // P0 review #8: «уже ушёл» only when the server holds it; otherwise the same request
+    // (same id) is saved again and the manager sees «ожидает подтверждения».
+    const held = projectEditRequestOnServer(oid, u.id);
+    if (held) {
+      // Round 4: the server may hold another tab's request — that one is shown, this one dropped.
+      if (held.id !== waiting.id) projectEditAdoptServerRequest(oid, waiting.id, held);
+      return projectEditRequestReport('other');
+    }
+    return projectEditRequestReport(await projectEditRequestConfirmed(oid, waiting.id));
   }
   const answer = prompt('Что нужно изменить в проекте? Владелец увидит это в запросе.', '');
   if (answer === null) return; // cancelled: no request
   const reason = String(answer).trim().slice(0, 300);
   const now = new Date().toISOString();
+  const requestId = uid();
   o.editRequests = o.editRequests || [];
-  o.editRequests.push({ id: uid(), by: u.id, at: now, reason, status: 'pending' });
+  o.editRequests.push({ id: requestId, by: u.id, at: now, reason, status: 'pending' });
   o.timeline = o.timeline || [];
   o.timeline.push({ at: now, key: 'edit_requested', by: u.id, note: reason ? `Запрос на редактирование: ${reason}` : 'Запрос на редактирование' });
   (db.users || []).filter(x => x.role === 'owner' && x.active !== false).forEach(owner => {
     pushInAppNotification(owner.id, `✏️ Запрос на редактирование · ${o.number || ''}`,
       `${u.name || 'Менеджер'} просит изменить проект${reason ? ': ' + reason : ''}`, `#/order/${o.id}`);
+    // The server keeps one waiting request per project and manager, and drops the notices of the others.
+    const notice = (db.notifications || [])[(db.notifications || []).length - 1];
+    if (notice && notice.userId === owner.id) notice.editRequestId = requestId;
   });
   save();
   render();
-  if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
+  // P0, 2026-12-06: «Запрос ушёл владельцу» only once the server holds this very request.
+  projectEditRequestReport(await projectEditRequestConfirmed(oid, requestId));
+}
+
+function projectEditRequestReport(confirmed) {
+  if (confirmed === 'other') {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
+    alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
+  } else if (confirmed === 'confirmed') {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
+    alert('Запрос ушёл владельцу. Изменить проект можно после его разрешения.');
+  } else {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос ожидает подтверждения сервера', 'red');
+    alert('Запрос ожидает подтверждения: сервер его ещё не сохранил. CRM повторит сохранение; можно нажать «Запросить редактирование» ещё раз — уйдёт тот же запрос.');
+  }
+  if (typeof render === 'function') render();
+}
+
+/**
+ * After a confirmed save, the edit requests the server stored, from its save answer
+ * (cloudServerEditRequests — P0 review #8, round 5; never the copy this tab sent): 'confirmed'
+ * only when its waiting request is this tab's request (same id); 'other' when the server kept
+ * another request of this manager (that one is adopted, this one dropped — round 4); false
+ * otherwise, also when the answer has no list (the request is not taken as saved).
+ */
+async function projectEditRequestConfirmed(oid, requestId) {
+  if (typeof cloudPersistConfirmed !== 'function') return false;
+  let ok = false;
+  try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; }
+  if (!ok || typeof cloudServerEditRequests === 'undefined' || typeof cloudServerEditRequests?.get !== 'function') return false;
+  const saved = { id: oid, editRequests: cloudServerEditRequests.get(oid) || [] };
+  const request = saved.editRequests.find(item => item?.id === requestId);
+  if (request?.status === 'pending') return 'confirmed';
+  const by = (getOrder(oid)?.editRequests || []).find(item => item?.id === requestId)?.by || currentUser()?.id;
+  const kept = projectEditPendingRequest(saved, by);
+  if (kept && kept.id !== requestId) {
+    projectEditAdoptServerRequest(oid, requestId, kept);
+    return 'other';
+  }
+  return false;
 }
 
 function projectEditDecide(oid, requestId, allow) {
@@ -432,7 +608,8 @@ function projectEditBanner(o, u) {
   }
   const pending = projectEditPendingRequest(o, u.id);
   return box(['#cbd5e1', '#f8fafc', '#334155'], `<span style="flex:1;min-width:220px">🔒 Проект закрыт — изменения только с разрешения владельца.</span>
-    ${pending ? `<span class="tag">Запрос отправлен ${fmtDateTime(pending.at)}</span>` : `<button type="button" class="btn-primary text-sm" onclick="projectEditRequest('${oid}')">✏️ Запросить редактирование</button>`}`);
+    ${pending && projectEditRequestOnServer(o.id, u.id) ? `<span class="tag">Запрос отправлен ${fmtDateTime(pending.at)}</span>`
+      : pending ? `<span class="tag">Запрос ожидает подтверждения</span><button type="button" class="btn-ghost text-sm" onclick="projectEditRequest('${oid}')">Отправить ещё раз</button>` : `<button type="button" class="btn-primary text-sm" onclick="projectEditRequest('${oid}')">✏️ Запросить редактирование</button>`}`);
 }
 
 // ---------- Окно «Редактировать проект» (Owner, 2026-11-22 09:45) ----------
@@ -474,9 +651,9 @@ function projectEditorHtml(o, c) {
     const done = projectServiceProgress(o, line.key).status === 'done';
     const qtyCell = projectEditorQtyEditable(line)
       ? `<label class="rpe-field"><span>Кол-во, ${academyEsc(line.unitShort || line.unit || 'шт')}</span><input type="number" min="0" step="0.01" inputmode="decimal" value="${Number(line.qty) || 0}" onchange="projectEditorSetQty('${oid}','${key}',this.value)"></label>`
-      : `<div class="rpe-field"><span>Объём</span><b>${academyEsc(projectLineQtyText(line) || '—')}</b>${line.kind === 'windows' ? `<button type="button" class="rpe-link" onclick="closeModal(); openManagerMeasureModal('${oid}')">размеры в замере</button>` : ''}</div>`;
+      : `<div class="rpe-field"><span>Объём</span><b>${academyEsc(projectLineQtyText(line) || '—')}</b>${line.kind === 'windows' ? `<button type="button" class="rpe-measure" onclick="closeModal(); openManagerMeasureModal('${oid}')">📐 Окна и размеры</button>` : ''}</div>`;
     return `<div class="rpe-row">
-      <div class="rpe-name"><span class="rpe-ico">${line.direction?.icon || '▫️'}</span><span><b>${academyEsc(line.name)}</b><small>${academyEsc(line.direction?.title || '')}${done ? ' · выполнено' : ''}</small></span></div>
+      <button type="button" class="rpe-name rpe-open" title="Открыть услугу: материал, объём, исполнитель, дата" onclick="projectEditorOpenService('${oid}','${key}')"><span class="rpe-ico">${line.direction?.icon || '▫️'}</span><span><b>${academyEsc(line.name)} <span class="rpe-go">✏️ Изменить ›</span></b><small>${academyEsc(line.direction?.title || '')}${done ? ' · выполнено' : ''}</small></span></button>
       ${qtyCell}
       <label class="rpe-field"><span>Сумма клиенту, $</span><input type="number" min="0" step="1" inputmode="decimal" value="${Math.round((Number(line.price) || 0) * 100) / 100}" onchange="projectEditorSetPrice('${oid}','${key}',this.value)"></label>
       <button type="button" class="rpe-del" title="Удалить услугу" aria-label="Удалить ${academyEsc(line.name)}" onclick="projectEditorRemove('${oid}','${key}')">✕</button>
@@ -498,6 +675,10 @@ function projectEditorHtml(o, c) {
         .rpe-field input{min-height:38px;font-weight:800;color:#0f172a}
         .rpe-field b{color:#0f172a;font-size:.86rem}
         .rpe-link{border:0;background:none;color:#15803d;font-weight:700;padding:0;text-align:left;font-size:.72rem;cursor:pointer}
+        .rpe-open{border:1px solid transparent;background:none;border-radius:8px;padding:6px;text-align:left;cursor:pointer;color:inherit}
+        .rpe-open:hover{border-color:#bbf7d0;background:#f0fdf4}
+        .rpe-go{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:6px;background:#15803d;color:#fff;font-size:.72rem;font-weight:800;vertical-align:middle}
+        .rpe-measure{margin-top:4px;min-height:32px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:8px;font-weight:800;font-size:.78rem;padding:0 10px;cursor:pointer}
         .rpe-del{min-height:38px;border:1px solid #fecaca;background:#fff1f2;color:#b91c1c;border-radius:8px;font-weight:900;cursor:pointer}
         .rpe-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 20px;border-top:1px solid #e2e8f0}
         .rpe-note{font-size:.78rem;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px}
@@ -535,8 +716,32 @@ function projectEditorLine(oid, key) {
 function projectEditorSaved(o, reason) {
   projectEstimateMarkChanged(o, reason);
   save();
-  state.modal = projectEditorHtml(o, getClient(o.clientId));
+  // Re-open the editor only when the change came from it; the card's 🗑 stays in the card.
+  if (String(state.modal || '').includes('workspace-modal rpe')) state.modal = projectEditorHtml(o, getClient(o.clientId));
   preservePositionForNextRender(); render();
+}
+
+// Owner, 2026-11-22 14:25: «в „Редактировать проект“ нажал на услугу — должна
+// открыться сама услуга для редактирования; маленькую кнопку „в замере“ не найти».
+// The service name opens that service in the working card (material, scope, price,
+// crew, date, stages), scrolled into view; windows services get a clear «📐 Окна и размеры».
+function projectEditorOpenService(oid, key) {
+  const o = getOrder(oid);
+  if (!o) return;
+  closeModal();
+  state.projectCabinetBypass = oid; // the overview has no service editing — show the working card
+  state.projectCardSelection = { ...(state.projectCardSelection || {}), [oid]: key };
+  if (state.view !== 'orderDetails' || state.openOrderId !== oid) openOrder(oid);
+  else render();
+  setTimeout(() => {
+    const row = Array.from(document.querySelectorAll('[data-service-row]')).find(el => el.getAttribute('data-service-row') === key);
+    if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, 60);
+}
+
+/** «🗑» on a service row in the project card: the same removal as the editor window. */
+function projectCardRemoveLine(oid, key) {
+  projectEditorRemove(oid, key);
 }
 
 function projectEditorSetQty(oid, key, value) {
@@ -571,14 +776,8 @@ function projectEditorSetPrice(oid, key, value) {
     if (!(qty > 0)) { alert('Сначала укажите количество.'); return; }
     unit = total / qty;
   }
-  if (currentUser()?.role !== 'owner') {
-    const offering = serviceOffering(line.offeringId);
-    const range = projectServicePriceRange(offering);
-    if (range && ((range.min > 0 && unit < range.min - 0.005) || (range.max > 0 && unit > range.max + 0.005))) {
-      alert(`Цена «${offering.name}»: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}.`);
-      return;
-    }
-  }
+  // Owner, 2026-12-17: the manager types the project sum, the CRM works out the price per unit;
+  // the service minimum is only a marker for the owner's statistics, never a block.
   if (!projectApplyLineUnitPrice(line, unit)) return;
   if (line.kind === 'quick') projectEstimateSyncQuickServices(o);
   projectEditorSaved(o, `Изменена сумма «${line.name}»: ${fmtMoney(total)}`);
@@ -594,11 +793,13 @@ function projectEditorRemove(oid, key) {
   if (!confirm(`Удалить «${line.name}» из проекта?${done ? ' Услуга отмечена выполненной — зарплата и списание по ней пересчитаются.' : ''}`)) return;
   if (line.kind === 'windows') {
     measureAllWindows(o).forEach(({ win }) => { if (win.offeringId === line.offeringId) { win.offeringId = ''; win.catalogId = ''; } });
-    o.offeringIds = (o.offeringIds || []).filter(id => id !== line.offeringId);
+    projectForgetOffering(o, line.offeringId);
   } else {
     const ids = new Set((line.sources || []).map(source => source.id).filter(Boolean));
     if (!ids.size) return;
+    const removed = (o.extraServices || []).filter(item => ids.has(item.id));
     o.extraServices = (o.extraServices || []).filter(item => !ids.has(item.id));
+    projectForgetRemovedLines(o, removed);
   }
   if (o.serviceProgress) delete o.serviceProgress[line.key];
   syncProjectIncludedServices(o);

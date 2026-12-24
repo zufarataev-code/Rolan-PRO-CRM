@@ -199,7 +199,8 @@ test('a project of services without sizes skips measurement; the proposal lists 
   // Windows only take per-sq-ft services.
   assert.match(html, /const selectedOfferings = projectSelectedSizedOfferings\(o, win\.measureScope \|\| o\.serviceType\);/);
   assert.match(html, /const selectedIds = new Set\(selectedOfferings\.map\(item => item\.id\)\);/);
-  assert.match(html, /\(!selectedIds\.size \|\| selectedIds\.has\(item\.id\)\) && serviceOfferingNeedsSizes\(item\)/);
+  // Owner, 2026-11-28: any per-sq-ft service of the direction, the project's first.
+  assert.match(html, /filter\(item => serviceOfferingNeedsSizes\(item\) \|\| item\.id === win\.offeringId\)/);
 });
 
 const base: Row = {
@@ -224,7 +225,9 @@ test('the server accepts a Privacy service with materials of any catalog categor
   assert.equal(prepareServiceSolutions(base, otherCategory, true), null, 'Owner, 2026-11-05: a film of another category may be linked');
   const unknownFilm: Row = structuredClone(base);
   unknownFilm.settings.serviceOfferings[0].filmIds = ['no-such-film'];
-  assert.match(prepareServiceSolutions(base, unknownFilm, true)!, /Материалы/);
+  // Owner, 2026-11-28: a film gone from the catalog drops out of the service instead of refusing the save.
+  assert.equal(prepareServiceSolutions(base, unknownFilm, true), null);
+  assert.deepEqual(unknownFilm.settings.serviceOfferings[0].filmIds, []);
   const badCost: Row = structuredClone(base);
   badCost.settings.serviceOfferings[1].materialCostPerUnit = -1;
   assert.match(prepareServiceSolutions(base, badCost, true)!, /материала/);
@@ -291,7 +294,16 @@ test('the server persists only a default material that is linked to the same ser
 
   const unlinked: Row = structuredClone(base);
   unlinked.settings.serviceOfferings[0].defaultFilmId = 'frost';
-  assert.match(prepareServiceSolutions(base, unlinked, true)!, /Основной материал должен быть закреплён/);
+  // Owner, 2026-11-28: an unlinked main film no longer blocks the save — it joins the service's list.
+  assert.equal(prepareServiceSolutions(base, unlinked, true), null);
+  assert.ok(unlinked.settings.serviceOfferings[0].filmIds.includes('frost'));
+
+  const ghost: Row = structuredClone(base);
+  ghost.settings.serviceOfferings[0].defaultFilmId = 'no-such-film';
+  ghost.settings.serviceOfferings[0].filmIds.push('no-such-film');
+  assert.equal(prepareServiceSolutions(base, ghost, true), null, 'a film gone from the catalog drops out instead of refusing the save');
+  assert.equal(ghost.settings.serviceOfferings[0].defaultFilmId, '');
+  assert.ok(!ghost.settings.serviceOfferings[0].filmIds.includes('no-such-film'));
 
   const otherCategoryDefault: Row = structuredClone(base);
   otherCategoryDefault.settings.serviceOfferings[0].filmIds.push('solar');
@@ -429,7 +441,7 @@ test('privacy films pay the privacy rate; the material of services without sizes
   assert.match(html, /if \(n\.includes\('privacy'\) \|\| n\.includes\('приват'\)\) return 'privacy';/);
   // Rows made before the service directory still pay their film's direction rate (2026-10-24).
   assert.match(html, /return explicit != null \? Number\(explicit\) \|\| 0 : c \? installerServiceRateByCategory\(canonicalCatalogCategory\(c\.category\)\) : filmRate\(filmName\);/);
-  assert.match(html, /\.\.\.\(pss\.extraServicesCost > 0 \? \[\['Материал услуг без размеров', pss\.extraServicesCost\]\] : \[\]\)/);
+  assert.match(html, /\.\.\.\(pss\.extraServicesCost > 0 \? \[\['Материал услуг без размеров', pss\.extraServicesCost, costDetails\.extraServicesCost\]\] : \[\]\)/);
 });
 
 test('the need for windows follows how the project priced its services, not later directory edits', () => {
@@ -565,7 +577,7 @@ test('managers open the work order of a size-free project from the passport, the
 });
 
 
-test('owner price corridor lets a manager override the project price only inside the allowed range', () => {
+test('a manager may price a service below the minimum or above the maximum: min/max is only a marker', () => {
   const current: Row = {
     settings: { serviceOfferings: [{ id: 'svc', direction: 'smart', name: 'Zone', unit: 'zone', pricePerSqft: 100, installerRatePerSqft: 50, materialCostPerUnit: 12, minPricePerUnit: 80, maxPricePerUnit: 130, active: true }], catalog: [] },
     users: [{ id: 'i1', role: 'installer' }],
@@ -576,13 +588,18 @@ test('owner price corridor lets a manager override the project price only inside
   assert.equal(prepareServiceSolutions(current, inside, false), null);
   assert.equal(inside.orders[0].extraServices[0].price, 240);
 
+  // Owner, 2026-12-17: «минимум — маркер для статистики, не запрет».
   const below = structuredClone(current);
   below.orders[0].extraServices[0].unitPrice = 70;
-  assert.match(prepareServiceSolutions(current, below, false) || '', /ниже разрешённого минимума/);
+  assert.equal(prepareServiceSolutions(current, structuredClone(below), false), null);
+  const savedBelow = structuredClone(below);
+  prepareServiceSolutions(current, savedBelow, false);
+  assert.equal(savedBelow.orders[0].extraServices[0].unitPrice, 70);
+  assert.equal(savedBelow.orders[0].extraServices[0].price, 140);
 
   const above = structuredClone(current);
   above.orders[0].extraServices[0].unitPrice = 140;
-  assert.match(prepareServiceSolutions(current, above, false) || '', /выше разрешённого максимума/);
+  assert.equal(prepareServiceSolutions(current, structuredClone(above), false), null);
 
   assert.equal(prepareServiceSolutions(current, structuredClone(below), true), null, 'the owner may approve a total below the manager corridor');
   assert.equal(prepareServiceSolutions(current, structuredClone(above), true), null, 'the owner may approve a total above the manager corridor');
@@ -598,7 +615,7 @@ test('owner price corridor lets a manager override the project price only inside
   assert.equal(prepareServiceSolutions(current, automatic, false), null, 'a manager may save the normal automatic mode on a historical draft');
 });
 
-test('the owner manual total may move a measured window outside the manager corridor', () => {
+test('a measured window may be priced below the service minimum by anyone', () => {
   const current: Row = {
     settings: {
       serviceOfferings: [{ id: 'film', direction: 'solar', name: 'Solar', unit: 'sqft', pricePerSqft: 10, minPricePerUnit: 8, maxPricePerUnit: 15, active: true }],
@@ -616,7 +633,7 @@ test('the owner manual total may move a measured window outside the manager corr
   const discounted = structuredClone(current);
   discounted.orders[0].measurements.rooms[0].windows[0].pricePerSqft = 7;
 
-  assert.match(prepareServiceSolutions(current, structuredClone(discounted), false) || '', /ниже разрешённого минимума/);
+  assert.equal(prepareServiceSolutions(current, structuredClone(discounted), false), null);
   assert.equal(prepareServiceSolutions(current, discounted, true), null);
 });
 

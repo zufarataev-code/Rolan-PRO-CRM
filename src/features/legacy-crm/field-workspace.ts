@@ -14,6 +14,13 @@ const FINANCIAL_TIMELINE_KEYS = new Set([
   "stripe_link_created",
   "invoice_sent",
   "premium_proposal_accepted",
+  // UI stage 1 review r1 (b1): «расчёт изменён» lines are commercial — older ones carry the new
+  // price or total. Field roles do not see them; a field save keeps them as saved.
+  "project_estimate_reopened",
+  // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» carries the total and margin; «принят
+  // оплатой» carries the paid sum. Same rule: hidden from field roles, kept on a field save.
+  "project_estimate_approved",
+  "accepted_by_payment",
 ]);
 
 const CLOSED_STATUSES = new Set(["installation_done", "act_signed", "payment_received", "completed", "review_received"]);
@@ -45,6 +52,7 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "signature",
   "serviceProgress",
   "productionStages",
+  "installerWindowChecks",
   "updatedAt",
 ]);
 
@@ -259,8 +267,32 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
 
   // An installer may see their own configured work rates, never another
   // employee's compensation settings.
-  if (own && effectiveRole === "installer") result.payConfig = clone(user.payConfig || {});
+  if (own && effectiveRole === "installer") {
+    result.payConfig = clone(user.payConfig || {});
+    const payout = isObject(user.payoutDetails) ? user.payoutDetails : {};
+    result.payoutPublic = {
+      method: String(payout.method || ""),
+      zelle: maskStaffSecret(payout.zelle),
+      account: maskStaffSecret(payout.account),
+      routing: maskStaffSecret(payout.routing),
+      bankName: String(payout.bankName || ""),
+    };
+    result.payoutHistory = (Array.isArray(user.payoutHistory) ? user.payoutHistory : []).filter(isObject).map((item) => ({
+      at: item.at,
+      method: item.method,
+      masked: item.masked,
+    }));
+    result.staffDocuments = clone(Array.isArray(user.staffDocuments) ? user.staffDocuments : []);
+    result.staffContracts = clone(Array.isArray(user.staffContracts) ? user.staffContracts : []);
+  }
   return result;
+}
+
+function maskStaffSecret(value: unknown) {
+  const text = String(value || "").replace(/\s+/g, "");
+  if (!text) return "";
+  if (text.includes("@")) return `••••@${text.split("@").pop()}`;
+  return `••••${text.slice(-4)}`;
 }
 
 function safeSettings(settings: JsonObject, roles: readonly string[]) {
@@ -275,10 +307,13 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     "defaultMapCenter",
     "officeAddress",
     "logoDataUrl",
+    // Client tags on projects (Owner, 2026-11-28): the shared names and colours, so a
+    // measurer or an installer sees «Не дозвонился», not an id. They only read them.
+    "projectTags",
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
   ];
   return Object.fromEntries(
     allowed
@@ -360,6 +395,12 @@ export function createFieldWorkspace(
       .filter(linkedRecord)
       .map((record) => redactFinancialData(clone(record))),
     reviews: [],
+    // Owner, 2026-12-03: the owner's bonus is shown in the employee's own cabinet as a separate
+    // line «бонус сверх сделки». Each specialist gets only their own; a field save never writes it.
+    payrollBonuses: (Array.isArray(payload.payrollBonuses) ? payload.payrollBonuses : [])
+      .filter(isObject)
+      .filter((bonus) => identityIds.has(String(bonus.userId || "")))
+      .map((bonus) => ({ id: bonus.id, userId: bonus.userId, amount: Number(bonus.amount) || 0, date: bonus.date, note: bonus.note || "" })),
     settings,
     geocache: clone(payload.geocache || {}),
     schemaVersion: payload.schemaVersion,
@@ -423,13 +464,142 @@ function mergeFieldServiceProgress(
   return result;
 }
 
+// P0, 2026-12-06: the installer's act signature (R-002 was signed twice: the server
+// dropped it). It is not a generic mutable field: only these limits are accepted, and
+// the date, the collector and the history record are the server's own.
+const ACT_SIGNATURE_EVENT_KEYS = new Set(["act_signature", "act_signed"]);
+const POST_ACT_STATUSES = new Set(["act_signed", "payment_received", "completed", "review_received"]);
+const ACT_NAME_MAX = 120;
+const ACT_IMAGE_MAX = 400_000; // characters of the data URL (a 600×220 line drawing is a few KB)
+const ACT_WORK_MAX_LINES = 40;
+const ACT_WORK_LINE_MAX = 300;
+const ACT_IMAGE_PREFIX = "data:image/png;base64,";
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function validActSignature(value: unknown): { name: string; image: string; work: string[] } | null {
+  if (!isObject(value)) return null;
+  const name = typeof value.name === "string" ? value.name.trim() : "";
+  if (!name || name.length > ACT_NAME_MAX) return null;
+  const image = typeof value.image === "string" ? value.image : "";
+  if (!image.startsWith(ACT_IMAGE_PREFIX) || image.length > ACT_IMAGE_MAX) return null;
+  const base64 = image.slice(ACT_IMAGE_PREFIX.length);
+  if (!base64 || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
+  const bytes = Buffer.from(base64.slice(0, 16), "base64");
+  if (bytes.length < PNG_SIGNATURE.length || PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) return null;
+  const work = value.work === undefined ? [] : value.work;
+  if (!Array.isArray(work) || work.length > ACT_WORK_MAX_LINES) return null;
+  if (work.some((line) => typeof line !== "string" || line.length > ACT_WORK_LINE_MAX)) return null;
+  return { name, image, work: work as string[] };
+}
+
+const ACT_ATTEMPT_ID = /^[A-Za-z0-9_-]{6,64}$/;
+
+/** The browser's signing attempt (order.actSignatureAttempt): never stored as the act itself. */
+function actSignatureAttemptId(submitted: unknown): string | null {
+  if (!isObject(submitted) || !isObject(submitted.actSignatureAttempt)) return null;
+  const id = submitted.actSignatureAttempt.attemptId;
+  return typeof id === "string" && ACT_ATTEMPT_ID.test(id) ? id : null;
+}
+
+/**
+ * The employee's own active installer cards: the cards the server directory resolves for
+ * this employee (as GET does), whose saved role is «installer» and which are not switched off.
+ * A surveyor card of the same employee, or a shared legacy id, does not sign.
+ */
+function activeInstallerCardIds(payload: JsonObject, signerIds: Set<string>) {
+  const users = Array.isArray(payload.users) ? payload.users : [];
+  return new Set(users
+    .filter((user) => isObject(user) && signerIds.has(String(user.id || "")) && user.role === "installer" && user.active !== false)
+    .map((user) => String((user as JsonObject).id)));
+}
+
+/**
+ * Accepts the act signature only from an installer whose own active installer card is on
+ * the saved crew of a project whose installation is done and not signed yet. Returns the
+ * signing installer's card id when accepted.
+ */
+function mergeFieldActSignature(
+  currentOrder: JsonObject,
+  submitted: JsonObject,
+  next: JsonObject,
+  roles: readonly string[],
+  installerCardIds: Set<string>,
+  now: string,
+): string | null {
+  if (!roles.includes(ROLE_CODES.INSTALLER)) return null;
+  if (String(currentOrder.status || "") !== "installation_done") return null;
+  if (currentOrder.actSignature) return null;
+  const attemptId = actSignatureAttemptId(submitted);
+  if (!attemptId) return null;
+  const savedCrew = Array.isArray(currentOrder.installerIds) ? currentOrder.installerIds.map(String) : [];
+  const actor = savedCrew.find((id) => installerCardIds.has(id));
+  if (!actor) return null;
+  const signature = validActSignature(submitted.actSignatureAttempt);
+  if (!signature) return null;
+  next.actSignature = { ...signature, attemptId, signedAt: now, collectedBy: actor };
+  next.actSignedAt = now;
+  next.status = "act_signed";
+  return actor;
+}
+
+export type FieldActSignatureResult = {
+  id: string;
+  attemptId: string;
+  accepted: boolean;
+  reason?: "already_signed" | "not_assigned" | "not_ready" | "refused";
+  actSignature?: unknown;
+  actSignedAt?: unknown;
+  status?: unknown;
+};
+
+/**
+ * P0, 2026-12-06: the server's explicit answer to each signing attempt in a field save,
+ * per project and attempt id. The saved act is returned only for a project the employee
+ * still sees; a retried attempt that the server already took is answered «accepted».
+ */
+export function fieldActSignatureResults(
+  submittedPayload: unknown,
+  savedPayload: JsonObject,
+  visibleOrderIds: Set<string>,
+): FieldActSignatureResult[] {
+  const submittedOrders = isObject(submittedPayload) && Array.isArray(submittedPayload.orders) ? submittedPayload.orders : [];
+  const savedOrders = (Array.isArray(savedPayload.orders) ? savedPayload.orders : []).filter(isObject);
+  const results: FieldActSignatureResult[] = [];
+  for (const submitted of submittedOrders) {
+    const attemptId = actSignatureAttemptId(submitted);
+    if (!attemptId) continue;
+    const id = String((submitted as JsonObject).id || "");
+    const saved = savedOrders.find((order) => String(order.id || "") === id);
+    if (!saved || !visibleOrderIds.has(id)) {
+      results.push({ id, attemptId, accepted: false, reason: "not_assigned" });
+      continue;
+    }
+    const signature = isObject(saved.actSignature) ? saved.actSignature : null;
+    const own = { actSignature: signature ? clone(signature) : null, actSignedAt: saved.actSignedAt ?? null, status: saved.status };
+    if (signature && signature.attemptId === attemptId) results.push({ id, attemptId, accepted: true, ...own });
+    else if (signature) results.push({ id, attemptId, accepted: false, reason: "already_signed", ...own });
+    else results.push({ id, attemptId, accepted: false, reason: String(saved.status || "") === "installation_done" ? "refused" : "not_ready", status: saved.status });
+  }
+  return results;
+}
+
+function ownerTaskRecipient(payload: JsonObject, id: string) {
+  const user = (Array.isArray(payload.users) ? payload.users : []).find((candidate) => isObject(candidate) && String(candidate.id || "") === id);
+  return isObject(user) && (user.role === "owner" || user.role === "manager");
+}
+
 export function mergeFieldWorkspace(
   currentPayload: JsonObject,
   submittedPayload: JsonObject,
   roles: readonly string[],
   legacyUserIds: readonly string[],
+  options: { actSignerLegacyIds?: readonly string[] } = {},
 ) {
   const identityIds = fieldIdentityIds(currentPayload, roles, legacyUserIds);
+  // The act is signed only through the employee's own active installer cards, resolved by
+  // the server directory like GET does (P0 review #2).
+  const installerCardIds = activeInstallerCardIds(currentPayload,
+    fieldIdentityIds(currentPayload, roles, options.actSignerLegacyIds ?? legacyUserIds));
   const currentOrders = (Array.isArray(currentPayload.orders) ? currentPayload.orders : []).filter(isObject);
   const submittedOrders = new Map(
     (Array.isArray(submittedPayload.orders) ? submittedPayload.orders : [])
@@ -463,6 +633,16 @@ export function mergeFieldWorkspace(
         next.serviceProgress = mergeFieldServiceProgress(currentOrder, submitted.serviceProgress, identityIds, serviceEvents);
         continue;
       }
+      if (key === "installerWindowChecks") {
+        const currentChecks = isObject(currentOrder.installerWindowChecks) ? currentOrder.installerWindowChecks : {};
+        const submittedChecks = isObject(submitted.installerWindowChecks) ? submitted.installerWindowChecks : {};
+        const mergedChecks: JsonObject = { ...clone(currentChecks) };
+        for (const id of identityIds) {
+          if (isObject(submittedChecks[id])) mergedChecks[id] = clone(submittedChecks[id]);
+        }
+        next.installerWindowChecks = mergedChecks;
+        continue;
+      }
       if (key === "timeline") {
         const currentTimeline = Array.isArray(currentOrder.timeline) ? currentOrder.timeline : [];
         const submittedTimeline = redactFinancialData(submitted.timeline, "timeline");
@@ -494,8 +674,10 @@ export function mergeFieldWorkspace(
     // The service marks in the history, and the project steps they make, come
     // from the accepted marks, named and dated here; the browser's own copies
     // of them are not taken, and a browser that has not seen them keeps them.
+    // The act signature records (act_signature, act_signed) are the server's too.
     const serverEvent = (event: unknown) =>
-      isObject(event) && (SERVICE_TIMELINE_KEYS.has(String(event.key || "")) || event.source === "services");
+      isObject(event) && (SERVICE_TIMELINE_KEYS.has(String(event.key || "")) || event.source === "services"
+        || ACT_SIGNATURE_EVENT_KEYS.has(String(event.key || "")));
     const timeline: unknown[] = [
       ...(Array.isArray(next.timeline) ? next.timeline : []).filter((event) => !serverEvent(event)),
       ...clone((Array.isArray(currentOrder.timeline) ? currentOrder.timeline : []).filter(serverEvent)),
@@ -522,6 +704,23 @@ export function mergeFieldWorkspace(
       next.status = "installation_in_progress";
       if (restarted) timeline.push({ at: new Date().toISOString(), key: "installation_in_progress", by: serviceEvents[0]?.by ?? [...identityIds][0], source: "services" });
     }
+    // The installer's act signature: accepted once, stamped here (see mergeFieldActSignature).
+    const signedAt = new Date().toISOString();
+    const signer = mergeFieldActSignature(currentOrder, submitted, next, roles, installerCardIds, signedAt);
+    if (signer) {
+      const signature = next.actSignature as JsonObject;
+      timeline.push({ at: signedAt, key: "act_signature", by: signer, note: `Акт подписан клиентом: ${String(signature.name)}` });
+      timeline.push({ at: signedAt, key: "act_signed", by: signer });
+    }
+    // A signed act stays signed: a stale or repeated field save keeps the first signature,
+    // its date and a status of «Акт подписан» or later.
+    if (currentOrder.actSignature) next.actSignature = clone(currentOrder.actSignature);
+    else if (!signer) delete next.actSignature;
+    if (currentOrder.actSignedAt) next.actSignedAt = currentOrder.actSignedAt;
+    else if (!signer) delete next.actSignedAt;
+    if (POST_ACT_STATUSES.has(String(currentOrder.status)) && !POST_ACT_STATUSES.has(String(next.status))) next.status = currentOrder.status;
+    // «act_signed» stays a server step: a field browser cannot set it without an accepted signature.
+    if (String(next.status) === "act_signed" && !signer && String(currentOrder.status) !== "act_signed") next.status = currentOrder.status;
     // A field close is announced, and its film written off, by the
     // owner/manager CRM that claims this mark (a field CRM cannot send staff
     // notices or change stock).
@@ -573,14 +772,64 @@ export function mergeFieldWorkspace(
     const clientId = String(submitted.clientId || "");
     if (
       !identityIds.has(String(submitted.createdBy || "")) ||
-      !identityIds.has(responsibleId) ||
-      teamIds.some((id) => !identityIds.has(id)) ||
+      !(identityIds.has(responsibleId) || ownerTaskRecipient(currentPayload, responsibleId)) ||
+      teamIds.some((id) => !identityIds.has(id) && !ownerTaskRecipient(currentPayload, id)) ||
       (clientId && !clientIds.has(clientId))
     ) continue;
     mergedTasks.push(clone(redactFinancialData(submitted)) as JsonObject);
   }
 
-  return { ...clone(currentPayload), orders: mergedOrders, tasks: mergedTasks };
+  const submittedUsers = new Map(
+    (Array.isArray(submittedPayload.users) ? submittedPayload.users : [])
+      .filter(isObject)
+      .map((user) => [String(user.id || ""), user]),
+  );
+  const mergedUsers = (Array.isArray(currentPayload.users) ? currentPayload.users : []).map((user) => {
+    if (!isObject(user) || !identityIds.has(String(user.id || ""))) return user;
+    const submitted = submittedUsers.get(String(user.id || ""));
+    if (!submitted) return user;
+    const next = clone(user);
+    if (typeof submitted.photo === "string") next.photo = submitted.photo;
+    if (roles.includes(ROLE_CODES.INSTALLER) && isObject(submitted.payoutDetails)) {
+      const payout = submitted.payoutDetails;
+      const method = String(payout.method || "");
+      const zelle = String(payout.zelle || "");
+      const account = String(payout.account || "");
+      if (method && (zelle || account)) {
+        next.payoutDetails = {
+          method,
+          zelle,
+          bankName: String(payout.bankName || ""),
+          account,
+          routing: String(payout.routing || ""),
+          updatedAt: new Date().toISOString(),
+        };
+        const history = Array.isArray(next.payoutHistory) ? next.payoutHistory.filter(isObject) : [];
+        history.push({ at: (next.payoutDetails as JsonObject).updatedAt, method, masked: maskStaffSecret(method === "Zelle" ? zelle : account) });
+        next.payoutHistory = history;
+      }
+    }
+    if (Array.isArray(submitted.staffDocuments)) next.staffDocuments = clone(submitted.staffDocuments);
+    return next;
+  });
+
+  const currentNotes = (Array.isArray(currentPayload.notifications) ? currentPayload.notifications : []).filter(isObject);
+  const noteIds = new Set(currentNotes.map((note) => String(note.id || "")));
+  const ownerIds = new Set(
+    (Array.isArray(currentPayload.users) ? currentPayload.users : [])
+      .filter(isObject)
+      .filter((user) => user.role === "owner" || user.role === "manager")
+      .map((user) => String(user.id || "")),
+  );
+  const mergedNotes = [...currentNotes];
+  for (const note of (Array.isArray(submittedPayload.notifications) ? submittedPayload.notifications : []).filter(isObject)) {
+    if (noteIds.has(String(note.id || ""))) continue;
+    if (!ownerIds.has(String(note.userId || ""))) continue;
+    if (String(note.title || "") !== "Реквизиты обновлены" && String(note.title || "") !== "Проблема на объекте") continue;
+    mergedNotes.push(clone(note));
+  }
+
+  return { ...clone(currentPayload), users: mergedUsers, orders: mergedOrders, tasks: mergedTasks, notifications: mergedNotes };
 }
 
 export function hasFieldWorkspaceRole(roles: readonly string[]) {

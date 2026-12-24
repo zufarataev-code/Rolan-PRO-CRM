@@ -51,7 +51,9 @@ test('the client reads the film in English: brand, series, model', () => {
   assert.equal(c.premiumCatalogTitleEn({ brand: 'Madico', name: 'Sunscape Select', model: '15' }), 'Madico Sunscape Select 15');
   const builder = slice(html, 'function projectProposalItemsFromEstimate(order, prop, calc)', 'function premiumCanonicalSnapshot(prop)');
   assert.match(builder, /premiumCatalogTitleEn\(catalog\)/);
-  assert.match(builder, /Math\.round\(premiumNum\(quantity\) \* 100\) \/ 100\} sq ft/);
+  // Review r4: the line area is the one rounded total (projectAreaSqftTotal), shown as is.
+  assert.match(builder, /const quantity = projectAreaSqftTotal\(/);
+  assert.match(builder, /· \$\{quantity\} sq ft/);
 });
 
 test('the client KP draws the windows and counts openings, not square feet', async () => {
@@ -73,6 +75,79 @@ test('the client KP draws the windows and counts openings, not square feet', asy
   assert.match(markup, /<b>Window 1<\/b>/, 'window names in the client language');
   assert.match(markup, /Living room/);
   assert.doesNotMatch(markup, /Гостиная/);
+  assert.doesNotMatch(markup, /Окно/, 'not even in the drawing label a screen reader reads');
+});
+
+test('saved Russian line text does not leak into the English customer proposal or print view', async () => {
+  (globalThis as any).React = React;
+  const { ClientProposalView } = await import('../../components/client-proposal-view');
+  const initialProposal = { status: 'draft', items: [
+    { proposal_item_id: 'power', client_selected: true, title_en: 'Установка Блока Питания', description_en: 'Подключение зоны', line_price: 700 },
+    { proposal_item_id: 'zone', client_selected: true, title_en: 'Zone setup', description_en: 'Старое описание из прайса', description_ru: 'Старое описание из прайса', line_price: 200 },
+  ] };
+  const render = (language: 'en' | 'ru') => renderToStaticMarkup(React.createElement(ClientProposalView, { initialProposal, language }));
+  assert.equal((render('en').match(/Power Supply Installation/g) || []).length, 2);
+  assert.equal((render('en').match(/Smart Film Zone Connection/g) || []).length, 2);
+  assert.doesNotMatch(render('en'), /Старое описание|Установка Блока Питания|Подключение зоны/);
+  assert.match(render('ru'), /Старое описание из прайса/);
+});
+
+test('deposit editor saves a fixed amount, preserves a shared version and leaves a failed revision alone', async () => {
+  const order = { id: 'o', status: 'measurement_done' };
+  const prop: Row = { id: 'p', orderId: 'o', token: 'pp_original', canonicalProposalId: 'server', status: 'Draft', selections: { paymentMode: 'deposit50', windows: { w: false } } };
+  const proposals = [prop];
+  const alerts: string[] = [];
+  const button = { disabled: false };
+  const form = { elements: { amount: { valueAsNumber: 125.50 } }, querySelector: () => button };
+  let online = true;
+  let legalCap = true;
+  let saved = 0;
+  let id = 0;
+  const c: any = vm.createContext({
+    db: { proposals }, state: {}, CLOSED_PROJECT_STATUSES: [], currentUser: () => ({}),
+    getOrder: () => order, getPremiumProposalByOrder: () => proposals.at(-1), orderUserCanSeeMoney: () => true,
+    premiumProposalLocked: (p: Row) => p.status === 'Accepted', premiumProposalShared: (p: Row) => p.status !== 'Draft',
+    premiumProposalCalc: () => ({ total: 2000, balanceDue: 2000 }), orderRevenue: () => 2000, orderSiteType: () => 'RESIDENTIAL',
+    residentialDepositLegalCapOn: () => legalCap,
+    jsQuote: (s: string) => s, fmtMoneyCents: (n: number) => n.toFixed(2), save: () => { saved++; }, uid: () => String(++id),
+    alert: (message: string) => alerts.push(message),
+    fetch: async (_url: string, options: { method: string; body: string }) => {
+      assert.equal(options.method, 'PATCH');
+      assert.deepEqual(JSON.parse(options.body), { token: prop.token, amount: 125.50 });
+      return { ok: true, json: async () => ({ data: { deposit: {} } }) };
+    },
+    premiumPublishCanonicalProposal: async (candidate: Row) => {
+      if (!online) throw new Error('offline');
+      candidate.canonicalProposalId ||= 'next';
+      candidate.lastPublishedAt = '2026-12-09T00:00:00Z';
+    },
+  });
+  vm.runInContext(slice(html, 'function premiumCustomDepositLimit(', 'function premiumPaymentDue('), c);
+  vm.runInContext(slice(stages, 'function proposalWizardCanEditDeposit(', '/** Owner, 2026-10-26: before sending'), c);
+  assert.match(c.proposalWizardDepositEditor(order, prop, { total: 2000, balanceDue: 2000 }, 200), /max="200".*step="0.01"/);
+  // Owner, 2026-12-18: until the license the home ceiling is off, so the manager may ask up to the whole price.
+  legalCap = false;
+  assert.match(c.proposalWizardDepositEditor(order, prop, { total: 2000, balanceDue: 2000 }, 200), /max="2000".*step="0.01"/);
+  legalCap = true;
+  await c.proposalWizardSaveDeposit(order.id, prop.token, form);
+  assert.equal(prop.selections.customDeposit, 125.50);
+  assert.equal(saved, 1);
+  prop.status = 'Sent';
+  online = false;
+  form.elements.amount.valueAsNumber = 0;
+  await c.proposalWizardSaveDeposit(order.id, prop.token, form);
+  assert.equal(proposals.length, 1);
+  assert.equal(button.disabled, false);
+  assert.match(alerts.at(-1) || '', /offline/);
+  online = true;
+  await c.proposalWizardSaveDeposit(order.id, prop.token, form);
+  assert.equal(proposals.length, 2);
+  assert.equal(prop.selections.customDeposit, 125.50);
+  assert.equal(proposals[1].status, 'Draft');
+  assert.equal(proposals[1].selections.customDeposit, 0);
+  assert.equal(proposals[1].selections.windows.w, false);
+  prop.status = 'Accepted';
+  assert.equal(c.proposalWizardDepositEditor(order, prop, {}, 200), '');
 });
 
 test('the deposit the CRM asks for is the one the KP asks the client to pay', () => {
@@ -86,6 +161,9 @@ test('the deposit the CRM asks for is the one the KP asks the client to pay', ()
   });
   vm.runInContext(slice(html, 'function orderPayments(o)', 'function renderPaymentsDue('), c);
   assert.equal(c.orderExpectedDeposit(order), 90.02);
+  c.getPremiumProposalByOrder = () => ({ token: 't', selections: { paymentMode: 'custom' } });
+  c.premiumProposalCalc = () => ({ paymentDue: 0 });
+  assert.equal(c.orderExpectedDeposit(order), 0, 'a saved zero is an intentional amount');
   c.getPremiumProposalByOrder = () => null;
   assert.equal(c.orderExpectedDeposit(order), 270, 'no KP yet: the advance % from settings');
 });
@@ -97,7 +175,8 @@ test('one way to add a service; scheduling and acceptance are one clear step eac
   const next = slice(html, 'function orderPrimaryNextAction(o)', 'function installerOrderPrimaryAction(o)');
   assert.match(next, /title: 'Назначить монтаж'[^\n]*scheduleInstallationPrompt/);
   assert.match(next, /installation_scheduled: 'Монтаж назначен'/);
-  assert.match(next, /if \(confirm\('Клиент подтвердил КП/);
+  // UI stage 1 (b4): «Отметить КП принятым» goes the same way as «Клиент уже согласен» (its confirm is there).
+  assert.match(next, /title: 'Отметить КП принятым'[^\n]*onclick: `projectAcceptProposalOffline\('\$\{o\.id\}'\)`/);
   assert.match(html, /function projectScheduleCopyFirstToAll\(\)/);
   assert.match(html, /Та же дата и бригада для всех услуг/);
   assert.match(slice(stages, 'function projectSetServiceProgress(oid, key, status)', 'function projectLineDirectionInfo('), /projectConfirmServicesDone\(o, \[line\]\)/, 'the stage-aware override warns too');

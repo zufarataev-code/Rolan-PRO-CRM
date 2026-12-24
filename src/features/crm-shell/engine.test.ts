@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 
-import { composeEngineSource, resolveTimeZone, runCrmEngine } from "./engine";
+import { composeEngineSource, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
-import type { CrmCalendar, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
+import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
 const source = composeEngineSource();
 const script = new vm.Script(source);
@@ -20,6 +20,20 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.equal(Math.round(overview.activeRevenue), 3236);
   assert.deepEqual(overview.funnel.map((stage) => stage.id), ["lead", "consult", "measure", "proposal", "install", "payment"]);
   assert.equal(overview.attention[0]?.next, "Монтаж назначен");
+  // Owner, 2026-12-07: the main screen names who owes money instead of the green chart of paid weeks.
+  assert.ok(Array.isArray(overview.owed));
+  assert.equal(Math.round((overview.owed ?? []).reduce((sum, row) => sum + row.debt, 0) * 100), Math.round((overview.owedTotal ?? 0) * 100));
+  for (const row of overview.owed ?? []) assert.ok(row.debt > 0 && row.debt <= row.sum, row.number);
+  assert.equal(overview.owedCount, overview.owed?.length);
+  assert.equal(overview.periodPulse?.period, "week");
+  assert.equal(overview.periodPulse?.weekStarts, "monday");
+  assert.equal(overview.periodPulse?.timeZone, "America/Los_Angeles");
+  assert.equal(overview.periodPulse?.rows.length, 7);
+  const month = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "month" }, script);
+  assert.equal(month.periodPulse?.period, "month");
+  assert.ok((month.periodPulse?.rows.length ?? 0) >= 4);
+  const rowPay = (month.periodPulse?.rows ?? []).reduce((sum, row) => sum + row.payroll, 0);
+  assert.ok(Math.abs(rowPay - (month.periodPulse?.totals.payrollToPay ?? 0)) < 1);
 });
 
 test("the funnel has the CRM kanban's columns and each card carries its next step", () => {
@@ -57,9 +71,28 @@ test("a project with its own address shows it, and an unknown status is not work
 test("a lead that already has a project is linked to it, an archived one is marked", () => {
   const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[]; archivedOrders?: Record<string, unknown>[] };
   changed.orders[0].canonicalLeadId = "lead-1";
-  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2" }];
+  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2", status: "payment_received", paid: 800, price: 800 }];
   const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
-  assert.deepEqual(result.links, { "lead-1": { projectId: "o1", number: "R-2604-001", archived: false }, "lead-2": { projectId: "", number: "R-OLD", archived: true } });
+  const { stage, ordered, sum, paid, ...link } = result.links["lead-1"];
+  assert.deepEqual(link, { projectId: "o1", number: "R-2604-001", archived: false });
+  assert.ok(["lead", "consult", "measure", "proposal", "install", "payment", "done"].includes(stage));
+  assert.equal(typeof ordered, "boolean");
+  assert.ok(sum >= paid && paid >= 0);
+  // An archived project is out of money and analytics, even a paid one: the link only stops a second project.
+  assert.deepEqual(result.links["lead-2"], { projectId: "", number: "R-OLD", archived: true, stage: "", ordered: false, sum: 0, paid: 0 });
+});
+
+test("a lead whose project was accepted or paid counts as ordered, with its money", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[] };
+  changed.orders[0].canonicalLeadId = "lead-1";
+  changed.orders[0].status = "installation_scheduled";
+  changed.orders[1].canonicalLeadId = "lead-3";
+  changed.orders[1].status = "measurement_scheduled";
+  const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
+  assert.equal(result.links["lead-1"].stage, "install");
+  assert.equal(result.links["lead-1"].ordered, true);
+  assert.equal(result.links["lead-3"].stage, "measure");
+  assert.equal(result.links["lead-3"].ordered, result.links["lead-3"].paid > 0);
 });
 
 test("the calendar is the working calendar's events, with consultations booked from leads", () => {
@@ -72,11 +105,130 @@ test("the calendar is the working calendar's events, with consultations booked f
   assert.deepEqual([result.from, result.to], ["2026-04-20", "2026-04-26"]);
   const install = result.events.find((event) => event.kind === "install" && event.projectId === "o1");
   // 09:00 UTC is 02:00 in Los Angeles on the same day.
-  assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Ринат, Нурик"]);
+  // Demo names: in the cloud CRM the cards are named by the server directory, not by the page (Owner, 2026-12-11).
+  assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Renat, Nurik"]);
   const booked = result.events.find((event) => event.client === "Lead Nine");
-  assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.address], ["consultation", "2026-04-26", "", "Glendale, CA, 5 Lead St"]);
+  assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.lead, booked?.leadId, booked?.address], ["consultation", "2026-04-26", "", true, "l-9", "Glendale, CA, 5 Lead St"]);
   const wide = runCrmEngine<CrmCalendar>(payload, owner, { model: "calendar", from: "2026-01-01", to: "2026-12-31" }, script);
   assert.deepEqual([wide.from, wide.to], ["2026-01-01", "2026-01-07"], "a range longer than two months is cut to a week");
+});
+
+test("calendar events carry the coordinates the working map already found, and the map starts at the CRM's own center", () => {
+  const consultation = {
+    consultation_id: "c-78", status: "scheduled", scheduled_start_at: "2026-04-26T20:00:00Z", scheduled_end_at: "2026-04-26T21:00:00Z",
+    location_address: "Glendale, CA, 5 Lead St", lead: { lead_id: "l-10", name: "Lead Ten", lead_code: "L-10" }, client: null,
+    assigned_manager: null, assigned_consultant: null, manager_notes: "",
+  };
+  const settings = (payload.settings ?? {}) as Record<string, unknown>;
+  const withGeo = {
+    ...payload,
+    geocache: { "glendale, ca, 5 lead st": { lat: 34.1425, lon: -118.255 }, "nowhere": { notFound: true } },
+    settings: { ...settings, defaultMapCenter: { lat: 34.15, lon: -118.8, zoom: 12 }, officeAddress: "Westlake Village, CA" },
+  };
+  const result = runCrmEngine<CrmCalendar>(withGeo, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script, { consultations: [consultation] });
+  const booked = result.events.find((event) => event.client === "Lead Ten");
+  assert.deepEqual([booked?.lat, booked?.lon], [34.1425, -118.255]);
+  const other = result.events.find((event) => event.client !== "Lead Ten" && event.address !== "Glendale, CA, 5 Lead St");
+  if (other) assert.deepEqual([other.lat, other.lon], [null, null], "an address the map never found has no point yet");
+  assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA" });
+});
+
+test("clients are the working «Клиенты» list: own projects, money and addresses; a manager sees only clients of their projects", () => {
+  const all = runCrmEngine<CrmClients>(payload, owner, { model: "clients" }, script);
+  assert.deepEqual(all.counts, { all: 4, b2c: 2, b2b: 2, regular: 0 });
+  assert.deepEqual(all.clients.map((client) => client.id), ["c2", "c1", "c3", "c4"], "the latest project first, a client without projects last");
+  const acme = all.clients.find((client) => client.id === "c1");
+  assert.deepEqual([acme?.b2b, acme?.projects, acme?.addresses, Math.round(acme?.debt ?? 0)], [true, 1, 1, 3236]);
+  assert.deepEqual(acme?.recent, [{ id: "o1", number: "R-2604-001", status: "Монтаж назначен" }]);
+  assert.equal(all.clients.find((client) => client.id === "c3")?.referredBy, "Acme Business Tower");
+  assert.ok(all.clients.find((client) => client.id === "c2")?.search.includes("santa monica"), "the search box finds a client by address");
+  const mine = runCrmEngine<CrmClients>(payload, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "clients" }, script);
+  assert.deepEqual(mine.clients.map((client) => client.id).sort(), ["c1", "c3"]);
+});
+
+test("tasks are the working «Задачи» list: open by due day in the viewer's zone, mine marked, the latest done kept", () => {
+  const withTasks = {
+    ...payload,
+    tasks: [
+      { id: "t1", title: "Купить плёнку", dueAt: "2026-11-24T09:00", teamIds: [], responsibleId: "u_m1", clientId: null, notes: "", status: "open" },
+      { id: "t2", title: "Перезвонить: Acme", dueAt: "2026-11-23T02:30:00.000Z", teamIds: ["u_o1"], responsibleId: "u_o1", clientId: "c1", notes: "КП", status: "open", source: "rolan_agent" },
+      { id: "t3", title: "Без срока", dueAt: "", teamIds: [], responsibleId: "", status: "open" },
+      { id: "t4", title: "Сделано", dueAt: "2026-11-20T10:00", status: "done", doneAt: "2026-11-20T18:00:00.000Z" },
+      { id: "t5", title: "📞 Перезвонить: старый звонок", dueAt: "2026-11-23T03:15:00.000", teamIds: [], responsibleId: "", status: "open" },
+    ],
+  };
+  const tasks = runCrmEngine<CrmTasks>(withTasks, owner, { model: "tasks" }, script);
+  assert.deepEqual(tasks.open.map((task) => task.id), ["t2", "t5", "t1", "t3"], "a UTC time falls on the viewer's day; no date last");
+  const legacy = tasks.open.find((task) => task.id === "t5");
+  assert.deepEqual([legacy?.dueKey, legacy?.time], ["2026-11-22", "19:15"], "an old callback without its Z is UTC for both day and time");
+  const call = tasks.open[0];
+  assert.deepEqual([call?.dueKey, call?.time, call?.mine, call?.client, call?.agent], ["2026-11-22", "18:30", true, "Acme Business Tower", true]);
+  assert.deepEqual([tasks.open[2]?.dueKey, tasks.open[2]?.time, tasks.open[2]?.mine, tasks.open[2]?.responsible.length > 0], ["2026-11-24", "09:00", false, true]);
+  assert.equal(tasks.open[3]?.dueKey, "");
+  assert.deepEqual([tasks.done.map((task) => task.id), tasks.doneTotal], [["t4"], 1]);
+});
+
+test("a task opens what it is about: the client, the lead, the project, and «Позвонить» has a number (Owner, 2026-12-19)", () => {
+  const withTasks = {
+    ...payload,
+    coldProspects: [
+      { id: "cp1", companyName: "Glass Co", phone: "+18185550199", status: "new" },
+      { id: "cp2", companyName: "Не звонить", phone: "+18185550198", status: "do_not_call" },
+    ],
+    tasks: [
+      { id: "a1", title: "Позвонить клиенту", dueAt: "2026-11-24T09:00", status: "open", clientId: "c2", orderId: "o2" },
+      { id: "a2", title: "AI follow-up", dueAt: "2026-11-24T10:00", status: "open", clientId: null, notes: "Заказ R-2604-001. Подготовить касание." },
+      { id: "a3", title: "Связаться с новым лидом: Ann", dueAt: "2026-11-24T11:00", status: "open", clientId: null, leadId: "lead-1", phone: "+13105550111", source: "lead_auto_task" },
+      { id: "a4", title: "Перезвонить холодному", dueAt: "2026-11-24T12:00", status: "open", prospectId: "cp1" },
+      { id: "a5", title: "Перезвонить отказнику", dueAt: "2026-11-24T13:00", status: "open", prospectId: "cp2", clientId: "c4", phone: "+13235550104" },
+      { id: "a6", title: "Купить ракель", dueAt: "2026-11-24T14:00", status: "open" },
+    ],
+  };
+  const byId = (rows: CrmTasks["open"]) => Object.fromEntries(rows.map((row) => [row.id, row]));
+  const tasks = byId(runCrmEngine<CrmTasks>(withTasks, owner, { model: "tasks" }, script).open);
+  assert.deepEqual([tasks.a1?.client, tasks.a1?.clientId, tasks.a1?.project, tasks.a1?.phone, tasks.a1?.call], ["John Miller", "c2", { id: "o2", label: "R-2604-002", open: true }, "+13105550102", true]);
+  assert.deepEqual([tasks.a2?.project?.id, tasks.a2?.client, tasks.a2?.phone, tasks.a2?.call], ["o1", "Acme Business Tower", "+12135550101", false], "the project number in the notes finds the project and its client");
+  assert.deepEqual([tasks.a3?.leadId, tasks.a3?.phone, tasks.a3?.call, tasks.a3?.client], ["lead-1", "+13105550111", true, ""], "a lead's task keeps the lead and its number");
+  assert.deepEqual([tasks.a4?.prospect, tasks.a4?.phone], [{ id: "cp1", name: "Glass Co" }, "+18185550199"]);
+  assert.equal(tasks.a5?.phone, "", "a cold contact that asked not to be called gets no call button");
+  assert.deepEqual([tasks.a6?.project, tasks.a6?.leadId, tasks.a6?.phone, tasks.a6?.call], [null, "", "", false]);
+  // A manager sees only their own projects, so another manager's project is named but not linked.
+  const manager = byId(runCrmEngine<CrmTasks>(withTasks, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "tasks" }, script).open);
+  if (manager.a1) assert.equal(manager.a1.project?.id, "o2");
+});
+
+test("the warehouse is the working «Склад» overview: stock value, what to buy, purchases in work, film by model", () => {
+  const [low, full] = (payload.settings as { catalog: Array<{ id: string }> }).catalog;
+  const stocked = {
+    ...payload,
+    inventory: [
+      { id: "r1", catalogId: low.id, widthMm: 1524, originalLengthM: 30, remainingLengthM: 3, costTotal: 600 },
+      { id: "r2", catalogId: full.id, widthMm: 1524, originalLengthM: 30, remainingLengthM: 30, costTotal: 900 },
+    ],
+    supplies: [
+      { id: "s1", name: "Ракель", unit: "pcs", qty: 0, minQty: 2, maxQty: 6, costPerUnit: 8, vendorId: "v_3m", location: "Warehouse" },
+      { id: "s2", name: "Нож", unit: "pcs", qty: 10, minQty: 2, costPerUnit: 3 },
+    ],
+    purchaseRequests: [
+      { id: "p1", number: "PUR-2026-0001", kind: "film", itemId: low.id, itemNameSnapshot: "Madico Sunscape Select 5", qty: 5, unit: "м", orderId: "o1", responsibleId: "u_m1", status: "requested", createdAt: "2026-11-20T10:00:00.000Z" },
+      { id: "p2", number: "PUR-2026-0002", kind: "supply", itemId: "s2", qty: 4, unit: "шт", status: "received", createdAt: "2026-11-21T10:00:00.000Z" },
+    ],
+    tools: [{ id: "t1", name: "Термофен", invNumber: "7", condition: "repair", holderId: "u_m1" }, { id: "t2", name: "Ракель", invNumber: "8", condition: "worn", holderId: "u_m1" }, { id: "t3", name: "Нож", invNumber: "9", condition: "good", holderId: "u_m1" }],
+    inventoryMovements: [{ id: "m1", at: "2026-11-22T18:00:00.000Z", kind: "film", itemName: "Madico Sunscape Select 5", direction: "issue", qty: 2.5, unit: "м", orderId: "o1", createdBy: "u_m1" }],
+  };
+  const stock = runCrmEngine<CrmInventory>(stocked, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "inventory" }, script);
+  // The working CRM drafts a reorder for the short supply with a vendor on its own, so two purchases are in work.
+  assert.deepEqual(stock.kpi, { stockValue: 990, needs: 2, out: 1, active: 2 }, "film left at its lot price plus supplies at unit cost");
+  assert.deepEqual(stock.needs.map((need) => [need.id, need.qty, need.critical]), [[`film:${low.id}`, 3, false], ["supply:s1", 0, true]]);
+  assert.deepEqual([stock.needs[1]?.vendor, stock.needs[1]?.draft], ["3M", stock.active[0]?.number], "the supply names its vendor and its auto draft");
+  assert.deepEqual(stock.active.map((row) => [row.status, row.project?.id ?? null]), [["draft", null], ["requested", "o1"]], "newest first");
+  assert.ok(stock.active[1]?.responsible);
+  assert.equal(stock.purchasesTotal, 3);
+  assert.deepEqual(stock.film.map((film) => [film.id, film.rolls, film.lengthM, film.sqft, film.status]), [[low.id, 1, 3, 49, "reorder"], [full.id, 1, 30, 492, "ok"]]);
+  assert.deepEqual(stock.supplies.map((supply) => [supply.id, supply.status]), [["s1", "critical"], ["s2", "ok"]], "short supplies first");
+  assert.deepEqual(stock.tools.map((tool) => [tool.id, tool.condition, tool.problem, tool.tone]), [["t1", "В ремонте", true, "danger"], ["t2", "Изношен", true, "warn"], ["t3", "Рабочий", false, "ok"]], "a worn tool is not shown as healthy");
+  assert.equal(stock.movements[0]?.project?.open, true, "the manager sees their own project, so its card is linked");
+  assert.deepEqual([stock.movements[0]?.receipt, stock.movements[0]?.qty, stock.movements[0]?.project?.id], [false, 2.5, "o1"]);
 });
 
 test("no CRM card of an office role — no data", () => {
@@ -109,4 +261,67 @@ test("every old section in the new menu is one the working CRM agrees to open by
   assert.equal(crmSectionSrc("installerOps", "owner")?.src, "/legacy-crm#/installer-operations");
   assert.equal(crmSectionSrc("accounting", "manager"), null);
   assert.equal(crmSectionSrc("anything", "owner"), null);
+});
+
+test("the owner reaches the control center from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  const owner = items("owner").find((item) => item.title === "Центр управления");
+  assert.equal(owner?.href, "/crm/control-center");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"));
+  assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
+});
+
+test("the owner opens «Звонки команды» from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  assert.equal(items("owner").find((item) => item.title === "Звонки команды")?.href, "/crm/calls");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/calls"));
+});
+
+test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/crm/bank");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/bank"));
+});
+
+// Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a few seconds.
+test("the same question about the same data is answered from memory, briefly, and only for the same viewer", (t) => {
+  const counter = new vm.Script("var crmShellRun = function (input) { return JSON.stringify({ input: JSON.parse(input), run: Math.random() }); };");
+  type Answer = { input: { viewer: { role: string } }; run: number; extra?: string };
+  const ask = (data: unknown, viewer: EngineViewer = owner, request: Parameters<typeof runCrmEngine>[2] = { model: "overview" }) =>
+    runCrmEngine<Answer>(data, viewer, request, counter);
+  const first = ask({ orders: [1] });
+  first.extra = "changed by a caller";
+  const again = ask({ orders: [1] });
+  assert.equal(again.run, first.run, "not calculated again");
+  assert.equal(again.extra, undefined, "every caller gets its own copy");
+  assert.notEqual(ask({ orders: [2] }).run, first.run, "other data is calculated");
+  assert.notEqual(ask({ orders: [1] }, { legacyUserIds: ["u_m1"], role: "manager" }).run, first.run, "another employee is calculated for");
+  assert.notEqual(ask({ orders: [1] }, { ...owner, timeZone: "America/New_York" }).run, first.run, "another time zone is calculated");
+  assert.notEqual(ask({ orders: [1] }, owner, { model: "projects" }).run, first.run, "another question is calculated");
+  assert.equal(runCrmEngine<Answer>({ orders: [1] }, owner, { model: "overview" }, new vm.Script("var crmShellRun = function () { return JSON.stringify({ run: -1 }); };")).run, -1, "a rebuilt script starts empty");
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 16_000);
+  assert.notEqual(ask({ orders: [1] }).run, first.run, "after a few seconds it is calculated again");
+});
+
+// CRM speed (Owner, 2026-12-16: «срм долго грузится»): stored pictures do not travel through every calculation.
+test("stored pictures stay out of the calculations, except the photos of the project page that shows them", () => {
+  const picture = `data:image/jpeg;base64,${"A".repeat(ENGINE_INLINE_FILE_LIMIT * 20)}`;
+  const withPhotos = JSON.parse(JSON.stringify(payload)) as { orders: { id: string; photos?: unknown[] }[] };
+  withPhotos.orders[0].photos = [{ id: "p1", dataUrl: picture, roomId: "" }];
+  withPhotos.orders[1].photos = [{ id: "p2", dataUrl: picture, roomId: "" }];
+  const before = JSON.stringify(withPhotos);
+
+  const slim = slimEnginePayload(withPhotos, { model: "overview" }) as typeof withPhotos;
+  assert.equal(JSON.stringify(withPhotos), before, "the workspace itself is not changed");
+  assert.equal((slim.orders[1].photos?.[0] as { dataUrl: string }).dataUrl, "data:image/jpeg;base64,");
+  assert.ok(JSON.stringify(slim).length < before.length - picture.length * 1.9, "both pictures are left out");
+  assert.equal(JSON.stringify(slimEnginePayload(payload, { model: "overview" })), JSON.stringify(payload), "a workspace without pictures is the same");
+
+  const viewer = { ...owner, timeZone: "America/Chicago" };
+  assert.deepEqual(runCrmEngine(withPhotos, viewer, { model: "overview" }, script), runCrmEngine(payload, viewer, { model: "overview" }, script));
+  const page = runCrmEngine<CrmProjectPage>(withPhotos, viewer, { model: "project", projectId: withPhotos.orders[0].id }, script);
+  assert.equal(page.project?.photos[0]?.url, picture, "the open project shows its own photo in full");
+  const other = slimEnginePayload(withPhotos, { model: "project", projectId: withPhotos.orders[0].id }) as typeof withPhotos;
+  assert.equal((other.orders[1].photos?.[0] as { dataUrl: string }).dataUrl, "data:image/jpeg;base64,", "other projects' photos are not carried along");
 });

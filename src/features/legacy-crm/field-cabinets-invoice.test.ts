@@ -30,7 +30,7 @@ test('the measurement studio measures for a service of the project, with its fil
 
 test('«Завершить замер» is inside the studio; the measurer may leave the film to the manager', () => {
   assert.match(html, /onclick="measureStudioFinish\('\$\{order\.id\}'\)">✓ Завершить замер<\/button>/);
-  const finish = slice(html, 'function measureStudioFinish(orderId)', 'function measureSwapDims()');
+  const finish = slice(html, 'function measureStudioFinish(orderId, backdateDay)', 'function measureSwapDims()');
   assert.match(finish, /orderWorkflowTransitionIssues\(o, 'measurement_done'\)/);
   assert.match(finish, /box\.innerHTML = `<b>Чтобы сдать замер:<\/b>/, 'issues in place, not another window');
   assert.match(html, /if \(film && windows\.some\(\(\{ win \}\) => !windowCatalog\(win\) && !win\.filmOnSite\)\)/ /* Owner 2026-11-12: «клиент выберет на месте» */);
@@ -69,7 +69,7 @@ function invoiceContext(order: Row, client: Row, settings: Row) {
     projectProposalLineTitle: (line: Row) => line.en,
     orderRevenue: () => order.total,
     orderPaidTotal: () => order.paid,
-    companyDepositFor: (total: number) => Math.min(total * 0.1, 1000),
+    orderExpectedDeposit: () => 1000,
     orderSiteType: () => order.siteType,
     orderAddress: () => '100 Main St, Los Angeles, CA',
     academyEsc: (v: unknown) => String(v ?? ''),

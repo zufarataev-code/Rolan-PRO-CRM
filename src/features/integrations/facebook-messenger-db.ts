@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 
 import { onLeadCreated } from "@/features/core/events";
+import { stampLeadSource } from "@/features/leads/stamp-source";
+import { messengerReferral, persistMessagingReferral, type MessagingReferral } from "./messaging-referral";
 import { ROLE_CODES } from "@/lib/auth/constants";
 
 import {
@@ -175,6 +177,7 @@ export async function recordFacebookMessengerReceipt(
     externalEventId: string;
     externalContactId: string;
     pageId: string;
+    referral: MessagingReferral | null;
     result: Prisma.InputJsonValue;
   },
 ) {
@@ -194,6 +197,7 @@ export async function recordFacebookMessengerReceipt(
           .update(`${input.pageId}:${input.externalContactId}`)
           .digest("hex"),
         page_id: input.pageId,
+        ...(input.referral && { referral: input.referral }),
         result: input.result,
       },
     },
@@ -289,6 +293,9 @@ export async function createOrReuseFacebookMessengerLead(
     select: { lead_id: true, source: true },
   });
 
+  const referral = messengerReferral(payload);
+  if (referral && !payload.ad_assist) await persistMessagingReferral(tx, lead.lead_id, referral);
+  await stampLeadSource(tx, lead.lead_id, { channel: "messenger", utmSource: "facebook", message: notes });
   await onLeadCreated(tx, {
     actorUserId: actor.user_id,
     leadId: lead.lead_id,

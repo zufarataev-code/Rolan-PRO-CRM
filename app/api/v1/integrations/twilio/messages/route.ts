@@ -1,13 +1,19 @@
 import { NextRequest } from "next/server";
 
-import { listSmsMessages, sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { holdForClientHours, listScheduledChatMessages } from "@/features/client-hours/queue";
+import { MANAGER_ROLES } from "@/features/sales/api";
+import { listSmsMessages, sendSms, sendWhatsApp, websiteServiceSmsBlocked } from "@/features/twilio/service";
+import { hasAnyRole } from "@/lib/auth/rbac";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
 export async function GET(request: NextRequest) {
   const auth = await requireRequestSession(request);
   if (!auth.ok) return apiError(401, "unauthorized", "Authentication is required.");
-  return apiSuccess({ messages: await listSmsMessages() });
+  // Texts that wait for client hours are not in Twilio yet: the dialog shows them as «not sent yet».
+  const office = hasAnyRole(auth.session.roles, MANAGER_ROLES);
+  const [messages, scheduled] = await Promise.all([listSmsMessages(), office ? listScheduledChatMessages() : []]);
+  return apiSuccess({ messages, scheduled });
 }
 
 export async function POST(request: NextRequest) {
@@ -19,17 +25,51 @@ export async function POST(request: NextRequest) {
   }
   try {
     const channel = body.channel === "whatsapp" ? "whatsapp" : "sms";
+    const orderId = typeof body.orderId === "string" ? body.orderId : null;
+    const clientId = typeof body.clientId === "string" ? body.clientId : null;
+    const media = channel === "whatsapp" ? whatsappMedia(body.media) : [];
+    // A client who answered STOP gets no SMS and none is queued; the manager sees the reason at once.
+    if (channel === "sms" && body.audience !== "staff" && await websiteServiceSmsBlocked(body.to)) {
+      return apiError(409, "opted_out", "Клиент отписался от SMS (ответил STOP). Написать ему SMS нельзя, можно позвонить или отправить письмо.");
+    }
+    // Owner, 2026-12-17: a client gets texts only in client hours (8:00–18:00 LA). Outside them the
+    // text waits in the queue and goes at the next 8:00. Team notices (audience "staff") are not held.
+    const held = await holdForClientHours(
+      {
+        channel,
+        to: body.to,
+        body: body.body.trim(),
+        kind: channel === "whatsapp" ? "manual_whatsapp" : "manual_sms",
+        legacyOrderId: orderId,
+        legacyClientId: clientId,
+        actorUserId: auth.session.user.user_id,
+        meta: media.length ? { media } : null,
+      },
+      { audience: body.audience === "staff" ? "staff" : "client" },
+    );
+    if (held) return apiSuccess({ ...held, to: body.to });
     const send = channel === "whatsapp" ? sendWhatsApp : sendSms;
     const result = await send({
       to: body.to,
       body: body.body,
-      orderId: typeof body.orderId === "string" ? body.orderId : null,
-      clientId: typeof body.clientId === "string" ? body.clientId : null,
+      orderId,
+      clientId,
       actorUserId: auth.session.user.user_id,
+      ...(channel === "whatsapp" ? { media } : {}),
     });
     return apiSuccess(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Twilio request failed.";
     return apiError(502, "twilio_send_failed", message);
   }
+}
+
+/** Files attached in the CRM: storage keys from /api/v1/files/upload-url. */
+function whatsappMedia(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => (item && typeof item === "object" ? (item as Record<string, unknown>) : null))
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item.key === "string"))
+    .map((item) => ({ key: String(item.key), contentType: String(item.contentType || "application/octet-stream") }))
+    .slice(0, 10);
 }

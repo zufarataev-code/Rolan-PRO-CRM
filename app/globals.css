@@ -4335,3 +4335,15 @@ select option {
 }
 .proposal-window-drawing svg { display: block; width: 100%; height: auto; }
 .proposal-window-drawing figcaption { font-size: 12px; color: #334155; margin-top: 4px; line-height: 1.35; }
+
+/* Owner, 2026-12-17: «где нужно вносить дату, она работает криво». One look for every date and
+   time field: the calendar icon is always visible and the whole field is clickable (see
+   DatePickerOpener). On a phone the field is a full finger high, its text is 16px so iOS does
+   not zoom the page on a tap, and it never pushes the form wider than the screen. The legacy
+   page carries the same rules. */
+input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"] { cursor: pointer; }
+input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator, input[type="datetime-local"]::-webkit-calendar-picker-indicator, input[type="month"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; display: block; }
+@media (max-width: 768px) {
+  input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"] { -webkit-appearance: none; appearance: none; box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 44px; font-size: 16px; }
+  input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value, input[type="datetime-local"]::-webkit-date-and-time-value, input[type="month"]::-webkit-date-and-time-value { text-align: left; }
+}

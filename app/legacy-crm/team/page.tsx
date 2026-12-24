@@ -5,6 +5,7 @@ import { listTeamMembers } from "@/features/team/service";
 import { getAppSession } from "@/lib/auth/app-session";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { PASSWORD_MIN_LENGTH } from "@/lib/auth/password-policy";
+import "../../../styles/living-glass.css";
 
 export const dynamic = "force-dynamic";
 

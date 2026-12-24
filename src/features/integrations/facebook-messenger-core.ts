@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { messengerReferral } from "./messaging-referral";
 
 export const FACEBOOK_MESSENGER_PROVIDER = "facebook_messenger";
 export const FACEBOOK_MESSENGER_LEAD_ACTION = "integration.facebook_messenger.lead";
@@ -22,6 +23,14 @@ export type FacebookMessengerLeadPayload = {
   address?: string;
   message?: string;
   callback_time?: string;
+  /** The ad the customer opened the chat from (owner, 2026-12-10: every lead carries its ad). */
+  ad_id?: string;
+  ad_title?: string;
+  ad_ref?: string;
+  ad_source?: string;
+  ad_observed_at?: string;
+  ad_assist?: boolean;
+  form_summary?: boolean;
 };
 
 export type FacebookMessengerBookingPayload = FacebookMessengerLeadPayload & {
@@ -131,6 +140,13 @@ export function parseFacebookMessengerLeadPayload(value: unknown): FacebookMesse
     address: optionalString(value, "address", 1_000),
     message: optionalString(value, "message", MAX_NOTE_LENGTH),
     callback_time: optionalString(value, "callback_time", 200),
+    ad_id: optionalString(value, "ad_id", 64),
+    ad_title: optionalString(value, "ad_title", 200),
+    ad_ref: optionalString(value, "ad_ref", 200),
+    ad_source: optionalString(value, "ad_source", 32),
+    ad_observed_at: optionalString(value, "ad_observed_at", 40),
+    ad_assist: value.ad_assist === true,
+    form_summary: value.form_summary === true,
   };
 }
 
@@ -262,6 +278,9 @@ export function facebookMessengerPayloadHash(
         city: payload.city ?? null,
         address: payload.address ?? null,
         message: payload.message ?? null,
+        ...(payload.ad_source && { ad_source: payload.ad_source, ad_id: payload.ad_id, ad_observed_at: payload.ad_observed_at }),
+        ...(payload.form_summary && { form_summary: true }),
+        ...(payload.ad_assist && { ad_assist: true }),
         title: "title" in payload ? payload.title ?? null : null,
         scheduled_start_at: "scheduled_start_at" in payload ? payload.scheduled_start_at : null,
         scheduled_end_at: "scheduled_end_at" in payload ? payload.scheduled_end_at : null,
@@ -271,6 +290,8 @@ export function facebookMessengerPayloadHash(
 }
 
 export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPayload) {
+  const referral = messengerReferral(payload);
+  const context = [payload.ad_title, payload.ad_ref, payload.ad_id].filter(Boolean).join(" / ").replace(/[\r\n]+/g, " ");
   return [
     "Facebook Messenger inquiry",
     `Messenger identity: ${facebookMessengerIdentityHash(payload)}`,
@@ -280,6 +301,8 @@ export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPa
     payload.address ? `Address: ${payload.address}` : null,
     payload.message ? `Message: ${payload.message}` : null,
     payload.callback_time ? `Preferred callback time: ${payload.callback_time}` : null,
+    referral ? `${payload.ad_assist ? "Ad (assist)" : "Ad"}: ${payload.ad_title || referral.ad_id}${payload.ad_title ? " (ad " + referral.ad_id + ")" : ""}`
+      : context ? `Referral (unattributed): ${context}` : null,
   ]
     .filter(Boolean)
     .join("\n");

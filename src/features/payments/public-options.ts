@@ -1,4 +1,4 @@
-import { calculatePaymentAmount, calculateSuggestedDeposit, isPaymentMethod, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
+import { calculatePaymentAmount, calculateSuggestedDeposit, customDepositLimit, isPaymentMethod, residentialDepositLegalCapOn, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
 import { createStripeDepositCheckout, isStripeCheckoutConfigured } from "@/features/payments/stripe-checkout";
 import { prisma } from "@/lib/db";
 
@@ -11,7 +11,7 @@ function money(value: { toString(): string } | null | undefined) {
  * the CRM («Настройки → Оплата из КП»), so the client page never says «not
  * configured» while the CRM has the details (Owner, 2026-10-24).
  */
-async function protectedPaymentInstructions() {
+export async function protectedPaymentInstructions() {
   const envZelle = process.env.ROLANPRO_ZELLE_RECIPIENT?.trim() || null;
   const envBank = process.env.ROLANPRO_BANK_TRANSFER_INSTRUCTIONS?.trim() || null;
   if (envZelle && envBank) return { zelle_recipient: envZelle, bank_transfer_instructions: envBank };
@@ -67,6 +67,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
     select: {
       proposal_id: true,
       proposal_code: true,
+      status: true,
       currency: true,
       selected_total_amount: true,
       property_type: true,
@@ -77,6 +78,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
         select: {
           deposit_id: true,
           amount: true,
+          payment_reference: true,
           status: true,
           paid_at: true,
           payment_method: true,
@@ -94,13 +96,17 @@ export async function getPublicPaymentOptions(accessToken: string) {
 
   if (!proposal) return null;
 
+  // Owner, 2026-12-18: an annulled КП (the deposit was not paid in time) is no longer payable.
+  const expired = proposal.status === "expired" && proposal.deposit?.status !== "paid";
   const instructions = await protectedPaymentInstructions();
   const cardReady = await isStripeCheckoutConfigured();
   const suggestedBaseAmount = calculateSuggestedDeposit(
     money(proposal.selected_total_amount),
     proposal.property_type,
   );
-  const baseAmount = proposal.deposit ? money(proposal.deposit.amount) : suggestedBaseAmount;
+  const baseAmount = proposal.deposit?.payment_reference === "custom" && proposal.deposit.status !== "paid"
+    ? Math.min(money(proposal.deposit.amount), customDepositLimit(money(proposal.selected_total_amount), proposal.property_type))
+    : proposal.deposit ? money(proposal.deposit.amount) : suggestedBaseAmount;
   const selectedMethod = isPaymentMethod(proposal.deposit?.payment_method)
     ? proposal.deposit?.payment_method
     : null;
@@ -120,6 +126,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
     reference: proposal.proposal_code ?? null,
     currency: proposal.currency,
     agreement_signed: proposal.agreement?.status === "signed" && Boolean(proposal.agreement.signed_at),
+    expired,
     suggested_base_amount: suggestedBaseAmount,
     deposit: proposal.deposit
       ? {
@@ -136,7 +143,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
         label: "Zelle",
         description: "Preferred — no processing fee.",
         instructions: instructions.zelle_recipient,
-        available: Boolean(instructions.zelle_recipient),
+        available: !expired && Boolean(instructions.zelle_recipient),
         payment_link: null,
       },
       {
@@ -144,7 +151,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
         label: "Bank transfer",
         description: "Preferred — no processing fee.",
         instructions: instructions.bank_transfer_instructions,
-        available: Boolean(instructions.bank_transfer_instructions),
+        available: !expired && Boolean(instructions.bank_transfer_instructions),
         payment_link: null,
       },
       {
@@ -154,8 +161,8 @@ export async function getPublicPaymentOptions(accessToken: string) {
           ? `Credit card — a ${PAYMENT_SYSTEM_FEE_PERCENT}% card processing fee is added. Zelle and bank transfer have no fee.`
           : "Online payment is temporarily unavailable until the secure processor is configured.",
         instructions: null,
-        available: cardReady,
-        payment_link: verifiedOnlineCheckout ? proposal.deposit?.payment_link ?? null : null,
+        available: !expired && cardReady,
+        payment_link: !expired && verifiedOnlineCheckout ? proposal.deposit?.payment_link ?? null : null,
       },
     ],
   };
@@ -166,6 +173,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
     where: { access_token: accessToken },
     select: {
       proposal_id: true,
+      status: true,
       currency: true,
       selected_total_amount: true,
       property_type: true,
@@ -179,6 +187,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
         select: {
           deposit_id: true,
           amount: true,
+          payment_reference: true,
           status: true,
         },
       },
@@ -186,6 +195,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
   });
 
   if (!proposal) return null;
+  if (proposal.status === "expired") return "proposal_expired" as const;
   if (proposal.agreement?.status !== "signed" || !proposal.agreement.signed_at) {
     return "agreement_not_signed" as const;
   }
@@ -194,7 +204,10 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
     money(proposal.selected_total_amount),
     proposal.property_type,
   );
-  if (suggestedAmount <= 0) return "deposit_not_ready" as const;
+  const baseAmount = proposal.deposit?.payment_reference === "custom"
+    ? Math.min(money(proposal.deposit.amount), customDepositLimit(money(proposal.selected_total_amount), proposal.property_type))
+    : proposal.deposit ? money(proposal.deposit.amount) : suggestedAmount;
+  if (baseAmount <= 0) return "deposit_not_ready" as const;
 
   const deposit = proposal.deposit ?? await prisma.deposit.upsert({
     where: { proposal_id: proposal.proposal_id },
@@ -203,7 +216,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
       proposal_id: proposal.proposal_id,
       amount: suggestedAmount,
       status: "pending",
-      legal_cap_amount: proposal.property_type === "residential" ? suggestedAmount : null,
+      legal_cap_amount: proposal.property_type === "residential" && residentialDepositLegalCapOn() ? suggestedAmount : null,
     },
     select: {
       deposit_id: true,
@@ -214,7 +227,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
 
   if (deposit.status === "paid") return "deposit_already_paid" as const;
 
-  const calculated = calculatePaymentAmount(money(deposit.amount), method);
+  const calculated = calculatePaymentAmount(proposal.deposit ? baseAmount : money(deposit.amount), method);
   let checkout:
     | { checkoutSessionId: string; checkoutUrl: string; amountCents: number }
     | null = null;
@@ -241,6 +254,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
     await tx.deposit.update({
       where: { deposit_id: deposit.deposit_id },
       data: {
+        amount: proposal.deposit?.payment_reference === "custom" ? calculated.base_amount : undefined,
         payment_method: method,
         // Never reuse a generic/base-amount processor link. Online links are
         // written only after a server-created fee-aware checkout session.

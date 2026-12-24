@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { onConsultationScheduled } from "@/features/core/events";
+import { messengerReferral } from "./messaging-referral";
 import { sendSms } from "@/features/twilio/service";
 import { notifyLeadCallbackRequest, sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 import { prisma } from "@/lib/db";
@@ -238,6 +239,7 @@ export async function captureFacebookMessengerLead(
       externalEventId: payload.external_event_id,
       externalContactId: payload.external_contact_id,
       pageId: payload.page_id,
+      referral: messengerReferral(payload),
       result: result as Prisma.InputJsonValue,
     });
     return result;
@@ -395,6 +397,7 @@ export async function bookFacebookMessengerConsultation(
         externalEventId: payload.external_event_id,
         externalContactId: payload.external_contact_id,
         pageId: payload.page_id,
+        referral: messengerReferral(payload),
         result: result as Prisma.InputJsonValue,
       });
       return result;
@@ -518,6 +521,7 @@ export async function bookFacebookMessengerConsultation(
       externalEventId: payload.external_event_id,
       externalContactId: payload.external_contact_id,
       pageId: payload.page_id,
+      referral: messengerReferral(payload),
       result: result as Prisma.InputJsonValue,
     });
     return result;

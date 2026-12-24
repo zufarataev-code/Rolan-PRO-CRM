@@ -13,6 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { formatVisit, useFieldData } from "@/features/field-measure/use-field-data";
+import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 import type { FieldMeasureDetail } from "@/features/field-measure/view";
 
 export default function FieldMeasureProjectPage() {
@@ -27,9 +28,12 @@ export default function FieldMeasureProjectPage() {
         <Button variant="ghost" asChild>
           <Link href="/field/measure"><ArrowLeftIcon data-icon="inline-start" />Замеры</Link>
         </Button>
-        <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={() => void reload()}>
-          {loading ? <Spinner /> : <RefreshCwIcon />}
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          <CrmThemeToggle />
+          <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={() => void reload()}>
+            {loading ? <Spinner /> : <RefreshCwIcon />}
+          </Button>
+        </div>
       </header>
 
       {error && (
@@ -134,7 +138,7 @@ export default function FieldMeasureProjectPage() {
                                   {win.sizeEntered
                                     ? <Badge variant="outline" className="text-sm tabular-nums">{win.width} × {win.height} {unit}{win.qty > 1 ? ` × ${win.qty} шт` : ""}</Badge>
                                     : <Badge variant="destructive">размер не внесён</Badge>}
-                                  {win.panels > 1 && <Badge variant="outline">панелей: {win.panels}</Badge>}
+                                  {win.panels > 1 && <Badge variant="outline">полотен: {win.panels}</Badge>}
                                   {win.removal && <Badge variant="outline">снять старую плёнку</Badge>}
                                 </div>
                                 {win.notes && <p className="text-muted-foreground pt-1 text-sm">{win.notes}</p>}

@@ -3,17 +3,23 @@ import type { NextRequest } from "next/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { getEnv } from "@/lib/env";
 import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
 // What this employee may see is decided in one place — the working CRM's state
 // endpoint. The new interface reads through it and never around it.
 import { GET as readLegacyState } from "../../../app/api/v1/legacy-crm/state/route";
 import { GET as readConsultations } from "../../../app/api/v1/consultations/route";
+import { prisma } from "@/lib/db";
+import { fillLeadPhones, leadIdsWithoutPhone } from "@/features/crm-shell/task-links";
+import type { CrmTaskRow } from "@/features/crm-shell/types";
 
 /** The new interface opens for the office first; field roles keep their working screens. */
 export const CRM_SHELL_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] as const;
+/** Installers open the same calendar. Other new-interface models stay with the office. */
+export const CRM_CALENDAR_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER] as const;
 
 export async function crmShellResponse(request: NextRequest, model: EngineRequest) {
-  const auth = await requireRequestSession(request, CRM_SHELL_ROLES);
+  const auth = await requireRequestSession(request, model.model === "calendar" ? CRM_CALENDAR_ROLES : CRM_SHELL_ROLES);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");
   const state = await readLegacyState(request);
   if (!state.ok) return state;
@@ -36,8 +42,10 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
       payload,
       {
         legacyUserIds: auth.session.user.legacy_user_ids ?? [],
-        role: auth.session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager",
-        timeZone: request.nextUrl.searchParams.get("tz") ?? undefined,
+        role: auth.session.roles.includes(ROLE_CODES.OWNER) ? "owner" : auth.session.roles.includes(ROLE_CODES.MANAGER) ? "manager" : "installer",
+        // The owner pulse week is the payroll week: Monday–Sunday in Los Angeles.
+        // The office calendar and the owner pulse stay on Los Angeles time, even if the phone is set to UTC.
+        timeZone: model.model === "overview" || model.model === "calendar" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
       },
       model,
       undefined,
@@ -49,5 +57,31 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   }
   if (result.error === "no_card") return apiError(409, "no_card", "К вашему входу не привязана карточка сотрудника CRM.");
   if (result.error) return apiError(500, String(result.error), "Не удалось посчитать данные.");
+  // The calendar map uses the same browser key the working CRM page already receives.
+  if (model.model === "calendar" && result.map && typeof result.map === "object") {
+    result.map = { ...(result.map as Record<string, unknown>), key: getEnv().googleMapsApiKey };
+  }
+  // A lead's task keeps the lead, not always its phone; the lead itself has it, so «Позвонить» works on old tasks too.
+  if (model.model === "tasks") result = await withLeadPhones(result);
   return apiSuccess(result);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function withLeadPhones(result: Record<string, unknown>) {
+  const groups = ["open", "done"] as const;
+  const all = groups.flatMap((key) => (Array.isArray(result[key]) ? (result[key] as CrmTaskRow[]) : []));
+  const ids = leadIdsWithoutPhone(all).filter((id) => UUID.test(id));
+  if (!ids.length) return result;
+  const leads = await prisma.lead
+    .findMany({ where: { lead_id: { in: ids } }, select: { lead_id: true, name: true, phone: true } })
+    .catch((error: unknown) => {
+      console.error("[crm-shell] lead phones for tasks", error);
+      return [];
+    });
+  if (!leads.length) return result;
+  const found = leads.map((lead) => ({ id: lead.lead_id, name: lead.name, phone: lead.phone }));
+  const next = { ...result };
+  for (const key of groups) if (Array.isArray(result[key])) next[key] = fillLeadPhones(result[key] as CrmTaskRow[], found);
+  return next;
 }

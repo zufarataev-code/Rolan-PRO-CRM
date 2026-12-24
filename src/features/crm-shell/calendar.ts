@@ -3,7 +3,7 @@
  * the viewer's own calendar, so nothing here depends on a time zone.
  */
 
-export type CalendarMode = "week" | "month";
+export type CalendarMode = "day" | "week" | "month";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const parse = (key: string) => {
@@ -27,8 +27,9 @@ export function weekStart(key: string) {
   return addDays(key, -((parse(key).getUTCDay() + 6) % 7));
 }
 
-/** The days on the screen: one week, or the whole weeks that cover the month. */
+/** The days on the screen: one day, one week, or the whole weeks that cover the month. */
 export function calendarDays(anchor: string, mode: CalendarMode) {
+  if (mode === "day") return [anchor];
   if (mode === "week") {
     const start = weekStart(anchor);
     return Array.from({ length: 7 }, (_, index) => addDays(start, index));
@@ -44,12 +45,14 @@ export function calendarDays(anchor: string, mode: CalendarMode) {
 
 /** The anchor after «назад» / «вперёд». */
 export function shiftAnchor(anchor: string, mode: CalendarMode, direction: 1 | -1) {
+  if (mode === "day") return addDays(anchor, direction);
   if (mode === "week") return addDays(anchor, 7 * direction);
   const date = parse(`${anchor.slice(0, 8)}01`);
   return format(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + direction, 1)));
 }
 
 export function rangeLabel(days: string[], anchor: string, mode: CalendarMode) {
+  if (mode === "day") return parse(anchor).toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   if (mode === "month") return parse(anchor).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
   const first = parse(days[0]);
   const last = parse(days[days.length - 1]);
@@ -67,10 +70,77 @@ export function dayParts(key: string) {
   };
 }
 
+/**
+ * One colour per kind of calendar event (Owner, 2026-12-17: «у каждого своё — консультации, замеры,
+ * монтажи, рекламации»). The working CRM's calendarEventPalette uses the same colours, so a measure is
+ * the same amber on the map, in the old calendar and here; монтаж and рекламация match the funnel.
+ */
+export const CALENDAR_KIND_COLORS = {
+  consultation: "#3b82f6",
+  measure: "#f5b82e",
+  install: "#22c55e",
+  complaint: "#ef4444",
+} as const;
+
+export type CalendarKind = keyof typeof CALENDAR_KIND_COLORS;
+
 export const CALENDAR_KINDS = [
-  { id: "all", title: "Все" },
-  { id: "consultation", title: "Консультации" },
-  { id: "measure", title: "Замеры" },
-  { id: "install", title: "Монтажи" },
-  { id: "complaint", title: "Рекламации" },
+  { id: "all", title: "Все", color: "#8FD0B4" },
+  { id: "consultation", title: "Консультации", color: CALENDAR_KIND_COLORS.consultation },
+  { id: "measure", title: "Замеры", color: CALENDAR_KIND_COLORS.measure },
+  { id: "install", title: "Монтажи", color: CALENDAR_KIND_COLORS.install },
+  { id: "complaint", title: "Рекламации", color: CALENDAR_KIND_COLORS.complaint },
 ] as const;
+
+/** The colour of an event: its kind's colour, whatever an older record carried. */
+export function calendarKindColor(kind: string, fallback = "#64748b") {
+  return (CALENDAR_KIND_COLORS as Record<string, string>)[kind] ?? fallback;
+}
+
+/** Default colours for one service card. Settings may replace any of them. */
+export const CALENDAR_WORK_COLORS = {
+  film: "#22c55e",
+  electric: "#38bdf8",
+  finish: "#c084fc",
+  silicone: "#94a3b8",
+  other: "#f59e0b",
+} as const;
+
+export const CALENDAR_WORK_LEGEND = [
+  { id: "electric", title: "Электрика", color: CALENDAR_WORK_COLORS.electric },
+  { id: "finish", title: "Стройка", color: CALENDAR_WORK_COLORS.finish },
+  { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
+] as const;
+
+/** A service card uses its work colour. Other events keep the kind colour. */
+export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
+  if (event.kind === "install" && event.color) return event.color;
+  return calendarKindColor(event.kind, event.color);
+}
+
+/**
+ * The cards of one day. Owner, 2026-12-23: a visit is a large card; only when one project has several
+ * services on the same day do they stay compact, together inside that project. A group stands where the
+ * project's first visit is, and events without a project are never joined.
+ */
+export function groupCalendarDay<T extends { projectId: string }>(events: T[]): T[][] {
+  const groups: T[][] = [];
+  const byProject = new Map<string, T[]>();
+  for (const event of events) {
+    const known = event.projectId ? byProject.get(event.projectId) : undefined;
+    if (known) {
+      known.push(event);
+      continue;
+    }
+    const group = [event];
+    groups.push(group);
+    if (event.projectId) byProject.set(event.projectId, group);
+  }
+  return groups;
+}
+
+/** «2 услуги», «5 услуг» — the count on a project's group. */
+export function serviceCountLabel(count: number) {
+  const rule = new Intl.PluralRules("ru").select(count);
+  return `${count} ${rule === "one" ? "услуга" : rule === "few" ? "услуги" : "услуг"}`;
+}

@@ -9,8 +9,10 @@ import { getRecordManagerScope, isCrossManagerAssignment } from "@/features/sale
 import { listLeads } from "@/features/sales/service";
 import { onLeadCreated } from "@/features/core/events";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { LEAD_STAGES } from "@/features/sales/lead-stages";
+import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 
 type ApiAttributionInput = {
   google_ads_customer_id?: string | null;
@@ -79,8 +81,14 @@ export async function GET(request: NextRequest) {
     return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Leads access denied.");
   }
 
-  const managerId = getManagerScope(request, auth.session);
-  const data = await listLeads(managerId);
+  // Режим наладки: a manager sees every lead, another manager's included. Such a
+  // lead is marked, so the browser never turns it into a project by itself.
+  const ownScope = getManagerScope(request, auth.session);
+  const managerId = await crmTestingModeOn() ? undefined : ownScope;
+  const leads = await listLeads(managerId);
+  const data = ownScope && !managerId
+    ? leads.map(lead => ({ ...lead, other_manager_lead: Boolean(lead.assigned_manager && lead.assigned_manager.user_id !== ownScope) }))
+    : leads;
 
   return apiSuccess({
     items: data,
@@ -153,6 +161,18 @@ export async function POST(request: NextRequest) {
     // Attribution and consent become part of the accepted CRM lead atomically.
     // A rejected/rolled-back lead cannot leave orphaned Google matching data behind.
     await persistLeadAttribution(tx, createdLead.lead_id, attribution);
+    await stampLeadSource(tx, createdLead.lead_id, {
+      channel: body.source?.trim() || "website",
+      utmSource: attribution?.utmSource || body.source?.trim() || null,
+      utmMedium: attribution?.utmMedium,
+      utmCampaign: attribution?.utmCampaign,
+      gclid: attribution?.gclid,
+      gbraid: attribution?.gbraid,
+      wbraid: attribution?.wbraid,
+      fbclid: attribution?.metaFbclid,
+      referrer: attribution?.landingPage,
+      message: body.notes,
+    });
 
     if (pipelineStatus.status_code === "NEW_LEAD" || pipelineStatus.status_code === "LEAD") {
       await onLeadCreated(tx, {

@@ -6,23 +6,143 @@ on:
       - CI
     types:
       - completed
+    # Pull-request CI must not enter the production queue. Those runs used to
+    # start, skip, and cancel a deploy that was still waiting.
+    branches:
+      - main
 
 permissions:
   contents: read
 
 concurrency:
-  group: production
+  # Only a successful main CI run shares the production lock. A cancelled or
+  # failed CI run gets its own group, so it cannot cancel the deploy that is
+  # already waiting. cancel-in-progress stays false: a running deploy finishes.
+  group: ${{ github.event.workflow_run.conclusion == 'success' && 'production' || format('production-idle-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
+  # The production droplet (2 cores, 4 GB) used to run `next build` itself for
+  # 10-15 minutes per release, and the CRM stopped answering phones while it
+  # did (Dec 8 2026, release 816b532). GitHub now builds .next and uploads it;
+  # the server only installs dependencies, migrates and switches ports. When
+  # this build or the upload fails, the server still builds on its own.
+  release-env:
+    name: Read production build settings
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    outputs:
+      node-version: ${{ steps.read.outputs.node-version }}
+      public-env: ${{ steps.read.outputs.public-env }}
+    steps:
+      - name: Read Node.js version and public browser settings
+        id: read
+        env:
+          PRODUCTION_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          PRODUCTION_SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$PRODUCTION_SSH_KEY" > "$HOME/.ssh/rolanpro_production"
+          chmod 600 "$HOME/.ssh/rolanpro_production"
+          printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          # Only NEXT_PUBLIC_ lines leave the server: Next.js writes them into
+          # the browser bundle at build time, so they are public by design.
+          ssh -i "$HOME/.ssh/rolanpro_production" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 \
+            'bash -s' > release-settings.txt <<'REMOTE'
+          set -euo pipefail
+          export PATH="/home/runcloud/rolanpro-runtime/bin:$PATH"
+          printf 'node=%s\n' "$(node -p process.versions.node 2>/dev/null || echo 20)"
+          public="$(grep -E '^NEXT_PUBLIC_[A-Z0-9_]+=' /home/runcloud/.rolanpro-crm.env.production.local || true)"
+          printf 'public=%s\n' "$(printf '%s' "$public" | base64 -w0)"
+          REMOTE
+          rm -f "$HOME/.ssh/rolanpro_production"
+          node_version="$(sed -n 's/^node=//p' release-settings.txt)"
+          case "$node_version" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) node_version=20 ;;
+          esac
+          echo "node-version=$node_version" >> "$GITHUB_OUTPUT"
+          echo "public-env=$(sed -n 's/^public=//p' release-settings.txt)" >> "$GITHUB_OUTPUT"
+          echo "Server Node.js: $node_version"
+
+  build:
+    name: Build production release
+    needs: release-env
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # No secrets in this job: npm install scripts run here, so they never see
+    # the server key. Placeholders match CI; nothing is prerendered from them.
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rolanpro_ci
+      AUTH_SECRET: ci-only-auth-secret-that-is-longer-than-thirty-two-characters
+      ENABLE_DEMO_LOGIN: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out the verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Set up the server's Node.js version
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ needs.release-env.outputs.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Build Next.js release
+        env:
+          PUBLIC_ENV: ${{ needs.release-env.outputs.public-env }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PUBLIC_ENV" | base64 -d > .env.production.local
+          npm run build
+          rm -f .env.production.local
+          printf '%s\n' "$RELEASE_SHA" > .next/ROLANPRO_COMMIT
+          test -f .next/BUILD_ID
+          tar --exclude=.next/cache --exclude=.next/trace -czf "$RELEASE_SHA.tar.gz" .next
+          sha256sum "$RELEASE_SHA.tar.gz" | cut -d' ' -f1 > "$RELEASE_SHA.tar.gz.sha256"
+          ls -lh "$RELEASE_SHA.tar.gz"
+
+      - name: Keep the built release for the deploy job
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-release
+          path: |
+            ${{ github.event.workflow_run.head_sha }}.tar.gz
+            ${{ github.event.workflow_run.head_sha }}.tar.gz.sha256
+          retention-days: 1
+          if-no-files-found: error
+
   deploy:
     name: Fast-forward production server
+    needs: build
+    # Runs when the GitHub build failed too: the server then builds on its own.
     if: >-
+      !cancelled() &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
+    # Each deploy is published as a numbered GitHub release (tag + notes).
+    permissions:
+      contents: write
     steps:
       - name: Configure SSH
         env:
@@ -37,6 +157,81 @@ jobs:
           chmod 600 "$HOME/.ssh/rolanpro_production"
           printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Download the GitHub-built release
+        id: prebuilt
+        if: needs.build.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: production-release
+          path: prebuilt
+
+      # Must finish before production advances: the server watcher looks for
+      # this archive as soon as it sees the new commit.
+      - name: Upload the GitHub-built release to the server
+        if: steps.prebuilt.outcome == 'success'
+        continue-on-error: true
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          archive="prebuilt/$EXPECTED_SHA.tar.gz"
+          expected="$(cut -d' ' -f1 "$archive.sha256")"
+          test "$(sha256sum "$archive" | cut -d' ' -f1)" = "$expected"
+          ssh_production() {
+            ssh -i "$HOME/.ssh/rolanpro_production" \
+              -o BatchMode=yes \
+              -o IdentitiesOnly=yes \
+              runcloud@143.110.136.211 "$@"
+          }
+          # 1) Stream the archive to a hidden partial file.
+          ssh_production "install -d -m 700 /home/runcloud/rolanpro-crm-prebuilt && cat > '/home/runcloud/rolanpro-crm-prebuilt/.$EXPECTED_SHA.part'" < "$archive"
+          # 2) Publish it only when the server-side checksum matches.
+          ssh_production "EXPECTED_SHA='$EXPECTED_SHA' EXPECTED_SUM='$expected' bash -s" <<'REMOTE'
+          set -euo pipefail
+          dir=/home/runcloud/rolanpro-crm-prebuilt
+          part="$dir/.$EXPECTED_SHA.part"
+          trap 'rm -f "$part"' EXIT
+          test "$(sha256sum "$part" | cut -d' ' -f1)" = "$EXPECTED_SUM"
+          printf '%s\n' "$EXPECTED_SUM" > "$dir/$EXPECTED_SHA.tar.gz.sha256"
+          mv "$part" "$dir/$EXPECTED_SHA.tar.gz"
+          trap - EXIT
+          echo "Release $EXPECTED_SHA uploaded ($(du -h "$dir/$EXPECTED_SHA.tar.gz" | cut -f1))"
+          REMOTE
+
+      # Releases (owner's rule, Dec 10 2026): every CRM update is a numbered
+      # release, vYYYY.MM.DD-N by the Los Angeles date. The number goes to the
+      # server with the commit, and the GitHub release (tag + list of changes)
+      # is published once the server runs it. A re-run keeps its number.
+      - name: Pick the release number
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          # Numbers already given: GitHub releases and the server's own list
+          # (a number is on the server even when its GitHub release is missing).
+          server_versions="$(ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 "cat /home/runcloud/.rolanpro-crm-release-versions 2>/dev/null || true")" || server_versions=""
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" \
+            --jq ".[] | select(.target_commitish == \"$EXPECTED_SHA\") | .tag_name" | head -n 1)"
+          [ -n "$existing" ] || existing="$(printf '%s\n' "$server_versions" \
+            | awk -F'\t' -v sha="$EXPECTED_SHA" '$1 == sha { v = $2 } END { if (v) print v }')"
+          if [[ "$existing" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]]; then
+            version="$existing"
+          else
+            day="$(TZ=America/Los_Angeles date +%Y.%m.%d)"
+            last="$( { gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$day-" --jq '.[].ref' \
+                | sed -n "s|^refs/tags/v$day-||p"
+              printf '%s\n' "$server_versions" | cut -f2 | sed -n "s|^v$day-||p"
+            } | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
+            version="v$day-$(( ${last:-0} + 1 ))"
+          fi
+          [[ "$version" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Release number: $version"
 
       - name: Sync protected OpenAI voice key
         env:
@@ -145,6 +340,40 @@ jobs:
           REMOTE
           } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
 
+      - name: Sync protected Zadarma configuration when supplied
+        env:
+          # «Позвонить» в карточке лида: Zadarma звонит менеджеру в приложение, затем клиенту, и пишет звонок в CRM.
+          ZADARMA_API_KEY: ${{ secrets.ZADARMA_API_KEY }}
+          ZADARMA_API_SECRET: ${{ secrets.ZADARMA_API_SECRET }}
+        run: |
+          set -euo pipefail
+          names=(ZADARMA_API_KEY ZADARMA_API_SECRET)
+          supplied=0
+          for name in "${names[@]}"; do if [ -n "${!name:-}" ]; then supplied=$((supplied + 1)); fi; done
+          if [ "$supplied" -eq 0 ]; then echo 'Zadarma secrets not supplied; retaining server configuration.'; exit 0; fi
+          [ "$supplied" -eq 2 ]
+          [[ "$ZADARMA_API_KEY" =~ ^[A-Za-z0-9]{8,64}$ ]]
+          [[ "$ZADARMA_API_SECRET" =~ ^[A-Za-z0-9]{8,64}$ ]]
+          {
+            printf 'set -euo pipefail\n'
+            for name in "${names[@]}"; do printf '%s=%q\n' "$name" "${!name}"; done
+            cat <<'REMOTE'
+          env_file=/home/runcloud/.rolanpro-crm.env.production.local
+          test -f "$env_file"
+          temporary_file="$(mktemp /home/runcloud/.rolanpro-crm.env.production.local.XXXXXX)"
+          trap 'rm -f "$temporary_file"' EXIT
+          awk '!/^ZADARMA_API_(KEY|SECRET)=/' "$env_file" > "$temporary_file"
+          for name in ZADARMA_API_KEY ZADARMA_API_SECRET; do printf '%s=%q\n' "$name" "${!name}" >> "$temporary_file"; done
+          chmod 600 "$temporary_file"
+          if cmp -s "$env_file" "$temporary_file"; then exit 0; fi
+          cp -p "$env_file" "$env_file.zadarma-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          chmod 600 "$env_file".zadarma-backup-*
+          ls -1t "$env_file".zadarma-backup-* | tail -n +4 | xargs -r rm -f
+          mv "$temporary_file" "$env_file"
+          trap - EXIT
+          REMOTE
+          } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
+
       - name: Sync WhatsApp sender number
         env:
           # Public business number registered as the Twilio WhatsApp sender (not a secret).
@@ -169,16 +398,59 @@ jobs:
           REMOTE
           } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
 
-      - name: Advance production to verified main commit
-        env:
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      - name: Ensure phone push keys exist on the server
         run: |
           set -euo pipefail
+          # Web-push (VAPID) keys are made on the server itself, once. The
+          # private key never leaves the server and is never printed.
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          export PATH="/home/runcloud/rolanpro-runtime/bin:$PATH"
+          env_file=/home/runcloud/.rolanpro-crm.env.production.local
+          test -f "$env_file"
+          # Read the values the CRM will read: VAPID_PUBLIC_KEY="" (as in .env.example) counts as missing.
+          keys_present="$( (set +eu; set -a; . "$env_file"; [ -n "${VAPID_PUBLIC_KEY:-}" ] && [ -n "${VAPID_PRIVATE_KEY:-}" ] && echo yes) 2>/dev/null </dev/null || true)"
+          if [ "$keys_present" = yes ]; then
+            echo 'Push keys already on the server; keeping them.'
+            exit 0
+          fi
+          temporary_file="$(mktemp /home/runcloud/.rolanpro-crm.env.production.local.XXXXXX)"
+          trap 'rm -f "$temporary_file"' EXIT
+          awk '!/^VAPID_(PUBLIC|PRIVATE)_KEY=/' "$env_file" > "$temporary_file"
+          node -e '
+          const c = require("node:crypto");
+          const u = (b) => b.toString("base64url");
+          const e = c.createECDH("prime256v1");
+          e.generateKeys();
+          const pub = e.getPublicKey();
+          const priv = Buffer.concat([Buffer.alloc(32), e.getPrivateKey()]).subarray(-32);
+          const xy = { kty: "EC", crv: "P-256", x: u(pub.subarray(1, 33)), y: u(pub.subarray(33, 65)) };
+          const signature = c.sign("sha256", Buffer.from("rolanpro"), c.createPrivateKey({ key: { ...xy, d: u(priv) }, format: "jwk" }));
+          if (!c.verify("sha256", Buffer.from("rolanpro"), c.createPublicKey({ key: xy, format: "jwk" }), signature)) process.exit(1);
+          process.stdout.write("VAPID_PUBLIC_KEY=" + u(pub) + "\nVAPID_PRIVATE_KEY=" + u(priv) + "\n");
+          ' >> "$temporary_file"
+          chmod 600 "$temporary_file"
+          cp -p "$env_file" "$env_file.push-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          chmod 600 "$env_file".push-backup-*
+          ls -1t "$env_file".push-backup-* | tail -n +4 | xargs -r rm -f
+          mv "$temporary_file" "$env_file"
+          trap - EXIT
+          echo 'Push keys created on the server.'
+          REMOTE
+
+      - name: Advance production to verified main commit
+        id: advance
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          advance_log="$(mktemp)"
           ssh -i "$HOME/.ssh/rolanpro_production" \
             -o BatchMode=yes \
             -o IdentitiesOnly=yes \
             runcloud@143.110.136.211 \
-            "EXPECTED_SHA='$EXPECTED_SHA' bash -s" <<'REMOTE'
+            "EXPECTED_SHA='$EXPECTED_SHA' RELEASE_VERSION='$RELEASE_VERSION' bash -s" <<'REMOTE' | tee "$advance_log"
           set -euo pipefail
           app_dir=/home/runcloud/webapps/rolanpro-crm
           cd "$app_dir"
@@ -186,7 +458,21 @@ jobs:
           test -z "$(git status --porcelain)"
           git fetch --prune origin main
           fetched_sha="$(git rev-parse origin/main)"
-          test "$fetched_sha" = "$EXPECTED_SHA"
+          # A newer main commit already contains this one. Its own CI run
+          # deploys it. Failing here only paints a red deploy after the fact.
+          if [ "$fetched_sha" != "$EXPECTED_SHA" ]; then
+            if git merge-base --is-ancestor "$EXPECTED_SHA" "$fetched_sha"; then
+              echo "SUPERSEDED $fetched_sha"
+              exit 0
+            fi
+            echo "origin/main is $fetched_sha, which does not contain $EXPECTED_SHA" >&2
+            exit 1
+          fi
+          # Release number of this commit, for deploy/rollback.sh (--list, and
+          # going back by number). Last 200 releases.
+          versions_file=/home/runcloud/.rolanpro-crm-release-versions
+          printf '%s\t%s\n' "$EXPECTED_SHA" "$RELEASE_VERSION" >> "$versions_file"
+          tail -n 200 "$versions_file" > "$versions_file.tmp" && mv "$versions_file.tmp" "$versions_file"
 
           # Database backup BEFORE the new release can run migrations.
           # Any failure here stops the deploy. Keeps the last 30 verified backups.
@@ -247,8 +533,14 @@ jobs:
             fi
           fi
           REMOTE
+          if grep -q '^SUPERSEDED ' "$advance_log"; then
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            echo "main moved on; this commit is included in the newer deploy."
+          fi
 
       - name: Wait for server deployment
+        id: wait
+        if: ${{ steps.advance.outputs.superseded != 'true' }}
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -261,29 +553,98 @@ jobs:
               "head -n 1 /home/runcloud/.rolanpro-crm-active-release 2>/dev/null | cut -f 1 || true")"
             if [ "$deployed_sha" = "$EXPECTED_SHA" ]; then
               echo "Release $EXPECTED_SHA is active on the server. Checking that it answers."
-              # Первый запрос после переключения релиза приходит в холодный Next.js
-              # и может не уложиться в один короткий таймаут. Раньше единственный
-              # пятнадцатисекундный curl ронял весь деплой уже после активации
-              # релиза, и индикатор врал: код на сервере, а сборка помечена упавшей.
-              # The production host can spend several minutes warming the new
-              # Next.js release after the active marker has moved. Probe the
-              # public login page directly and keep the workflow alive long
-              # enough for that cold start instead of reporting a false deploy
-              # failure while the requested SHA is already active.
+              # The GitHub runner sometimes cannot open TCP to the public URL
+              # (curl 28, tcp=0) while the CRM is answering on the server.
+              # The server's own /login and /api/health decide the deploy.
+              # The public probe is logged and does not fail a live release.
               for health in $(seq 1 20); do
-                if curl --fail --silent --show-error --head --max-time 20 \
-                  --output /dev/null --write-out 'External health http=%{http_code} ip=%{remote_ip} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first=%{time_starttransfer} total=%{time_total}\n' \
-                  https://rolanpro-crm.143-110-136-211.sslip.io/login; then
-                  echo "Production is serving $EXPECTED_SHA"
+                local_login="$(ssh -i "$HOME/.ssh/rolanpro_production" \
+                  -o BatchMode=yes \
+                  -o IdentitiesOnly=yes \
+                  runcloud@143.110.136.211 \
+                  "curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 http://127.0.0.1:3000/login || true")"
+                local_health="$(ssh -i "$HOME/.ssh/rolanpro_production" \
+                  -o BatchMode=yes \
+                  -o IdentitiesOnly=yes \
+                  runcloud@143.110.136.211 \
+                  "curl --silent --max-time 10 http://127.0.0.1:3000/api/health || true")"
+                echo "Local health $health/20 login=${local_login:-000} body=${local_health:-empty}"
+                if [ "$local_login" = "200" ] && printf '%s' "$local_health" | grep -q '"ok":true'; then
+                  if curl --fail --silent --show-error --head --max-time 20 \
+                    --output /dev/null --write-out 'External health http=%{http_code} ip=%{remote_ip} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first=%{time_starttransfer} total=%{time_total}\n' \
+                    https://rolanpro-crm.143-110-136-211.sslip.io/login; then
+                    echo "Production is serving $EXPECTED_SHA"
+                  else
+                    echo "Production is serving $EXPECTED_SHA on the server. The public probe from this runner did not connect."
+                  fi
                   exit 0
                 fi
                 echo "Health check $health/20 did not answer yet; retrying."
                 sleep 15
               done
-              echo "Release $EXPECTED_SHA is active on the server, but the public login page did not answer within the extended warm-up window. The code is deployed; investigate reachability, not the release." >&2
+              echo "Release $EXPECTED_SHA is active on the server, but the login page and /api/health did not answer on the server within the extended warm-up window." >&2
               exit 1
             fi
             sleep 10
           done
           echo "Production did not activate $EXPECTED_SHA within 10 minutes. The release never became active on the server." >&2
           exit 1
+
+      # The release is published only if the server reports this commit as
+      # the active release and the server itself answered /login and /api/health.
+      - name: Publish the numbered release
+        if: ${{ !cancelled() && steps.advance.outputs.superseded != 'true' && steps.wait.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          deployed_sha="$(ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 "head -n 1 /home/runcloud/.rolanpro-crm-active-release 2>/dev/null | cut -f 1 || true")"
+          if [ "$deployed_sha" != "$EXPECTED_SHA" ]; then
+            echo "Commit $EXPECTED_SHA is not the active release on the server; no release is published." >&2
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_VERSION" --jq .id >/dev/null 2>&1; then
+            echo "Release $RELEASE_VERSION already published."
+            exit 0
+          fi
+          # No release yet answers 404, and gh prints that error body on
+          # stdout: only a real release number counts as the previous one.
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null)" || previous=""
+          [[ "$previous" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]] || previous=""
+          if [ -n "$previous" ]; then
+            changes="$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$RELEASE_VERSION" -f target_commitish="$EXPECTED_SHA" \
+              -f previous_tag_name="$previous" --jq .body)"
+          else
+            changes="Первый релиз с номером. Изменения до него — в истории main."
+          fi
+          body="$(printf '%s\n\n%s\n\n%s\n' \
+            "Релиз CRM **$RELEASE_VERSION** работает на сервере (коммит \`${EXPECTED_SHA:0:7}\`)." \
+            "Откат на прошлый релиз: Actions → **Rollback production** → Run workflow (поле пустое = прошлый релиз)." \
+            "$changes")"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$RELEASE_VERSION" -f target_commitish="$EXPECTED_SHA" \
+            -f name="CRM $RELEASE_VERSION" -f body="$body" -f make_latest=true --jq .html_url
+          {
+            echo "### Релиз CRM $RELEASE_VERSION"
+            echo "Коммит \`${EXPECTED_SHA:0:7}\` работает на сервере."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Free self-hosted speech-to-text for the owner's call review. Installs
+      # the Python venv once (re-runs only when requirements change) and a cron
+      # entry that starts deploy/transcriber/run.sh every minute. Never fails
+      # the deploy: problems are printed as warnings.
+      # Runs after the release is live, so pip never competes with the build.
+      - name: Set up local call transcriber
+        if: ${{ !cancelled() && steps.advance.outputs.superseded != 'true' }}
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          ssh -i "$HOME/.ssh/rolanpro_production" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 \
+            "bash /home/runcloud/webapps/rolanpro-crm/deploy/transcriber/setup.sh" || echo "::warning::Call transcriber setup did not finish"

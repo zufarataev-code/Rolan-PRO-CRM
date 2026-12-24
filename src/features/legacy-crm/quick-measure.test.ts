@@ -13,11 +13,39 @@ const fn = (src: string, name: string) => { const a = src.indexOf(`function ${na
 
 
 test('client sizes do not block production or scheduling: one explicit «по размерам клиента»', () => {
-  assert.match(fn(html, 'ensureVerifiedMeasurementsForStatus'), /if \(!issues\.length \|\| o\.clientSizesAcceptedAt\) return true;/);
+  assert.match(fn(html, 'ensureVerifiedMeasurementsForStatus'), /const issues = orderMeasurementBlockingIssues\(o\);\n  if \(!issues\.length\) return true;/);
   assert.match(fn(html, 'ensureVerifiedMeasurementsForStatus'), /return projectAcceptClientSizes\(o\.id, 'none'\)/);
-  assert.match(fn(html, 'projectProductionReadiness'), /if \(!o\.clientSizesAcceptedAt\) issues\.push\(\.\.\.orderMeasurementVerificationIssues\(o\)\);/);
-  assert.match(fn(html, 'openProjectProductionWorkspace'), /Продолжить по размерам клиента/);
+  assert.match(fn(html, 'projectProductionReadiness'), /issues\.push\(\.\.\.orderMeasurementBlockingIssues\(o\)\);/);
+  assert.match(fn(html, 'openProjectProductionWorkspace'), /orderMeasurementBlockingIssues\(o\)\.length \? renderOrderActionCard\(\{ icon: '✅', title: 'Продолжить по размерам клиента'/);
   assert.match(fn(stages, 'projectAcceptClientSizes'), /o\.clientSizesAcceptedAt = new Date\(\)\.toISOString\(\);/);
+});
+
+// Owner, 2026-12-20: «если менеджер уже внёс замеры по клиентским данным в КП, на стадии производства
+// просит уточнения — это ответственность менеджера». A KP accepted on client sizes settles them.
+test('an accepted KP on client sizes: production and installation no longer ask to confirm them', () => {
+  const ctx: any = {
+    measureAllWindows: (o: any) => o.windows,
+    orderNeedsMeasurements: () => true,
+    windowMeasurementIsVerified: (w: any) => !!w.ok,
+    projectProposalAccepted: (o: any) => o.status === 'proposal_accepted',
+  };
+  vm.createContext(ctx);
+  for (const name of ['orderMeasurementVerificationIssues', 'orderClientSizesSettled', 'orderMeasurementBlockingIssues']) vm.runInContext(fn(html, name), ctx);
+  const win = { room: { name: 'Зал' }, win: { name: 'Окно 1' } };
+  ctx.draft = { status: 'proposal_sent', windows: [win] };
+  ctx.accepted = { status: 'proposal_accepted', windows: [win] };
+  ctx.pressed = { status: 'proposal_sent', clientSizesAcceptedAt: '2026-12-20', windows: [win] };
+  assert.equal(vm.runInContext('orderMeasurementBlockingIssues(draft).length', ctx), 1, 'before the KP is accepted the sizes are still preliminary');
+  assert.equal(vm.runInContext('orderMeasurementBlockingIssues(accepted).length', ctx), 0, 'accepted KP: no ask');
+  assert.equal(vm.runInContext('orderMeasurementBlockingIssues(pressed).length', ctx), 0);
+  assert.equal(vm.runInContext('orderMeasurementVerificationIssues(accepted).length', ctx), 1, 'the window is still marked as a client size');
+  // The measurer is not sent to re-measure, the checklist counts the step as done, the texts ask nothing.
+  assert.match(fn(html, 'orderPrimaryNextAction'), /currentUser\(\)\?\.role === 'measurer' && orderMeasurementBlockingIssues\(o\)\.length\) return \{ icon: '📐', title: 'Внести точные размеры'/);
+  assert.match(fn(stages, 'projectInstallGateSteps'), /const sizesOk = !orderMeasurementBlockingIssues\(o\)\.length;/);
+  assert.match(fn(stages, 'projectInstallGateSteps'), /Размеры клиента приняты в КП/);
+  assert.match(fn(html, 'openProjectProductionWorkspace'), /\$\{orderClientSizesSettledNoteHtml\(o\)\}/);
+  assert.match(fn(html, 'orderClientSizesSettledNoteHtml'), /data-client-sizes-settled/);
+  assert.doesNotMatch(html, /Перед назначением монтажа потребуется внести и подтвердить точные размеры|назначить монтаж можно только после подтверждения точных размеров/);
 });
 
 test('Smart: the electrician comes first in «Назначить монтаж»', () => {
@@ -47,7 +75,7 @@ test('the warehouse receives several equal rolls at once', () => {
   assert.match(confirm, /rollCode = await reserveRollCode\(dateReceived\);/);
 });
 
-test('one measurement window: no separate quick window; each person picks the extra fields', () => {
+test('one measurement window: no separate quick window; the measurer picks the extra fields', () => {
   assert.doesNotMatch(stages, /function quickMeasureHtml\(|function measureEntryMode\(/);
   assert.doesNotMatch(fn(html, 'openManagerMeasureModal'), /quickRefresh|measureChooserHtml/);
   const bar = fn(stages, 'measureFieldsBarHtml');
@@ -55,7 +83,7 @@ test('one measurement window: no separate quick window; each person picks the ex
   for (const label of ['Направление плёнки', 'Стекло и доступ', 'Примечания и фото', 'Smart: зона и подключение']) assert.ok(fn(stages, 'measureFieldGroups').includes(label), label);
   assert.match(fn(stages, 'measureFieldPrefs'), /currentUser\(\)\?\.role === 'measurer' \? measureFieldGroups\(\)\.map/);
   assert.match(html, /\.mm-hide-tech \.manager-window-technical/);
-  assert.match(html, /manager-measure-modal \$\{typeof measureHiddenClasses === 'function' \? measureHiddenClasses\(\) : ''\}/);
+  assert.match(html, /manager-measure-modal \$\{clientSizes \? 'mm-client-sizes' : ''\} \$\{typeof measureHiddenClasses === 'function' \? measureHiddenClasses\(\) : ''\}/);
 });
 
 test('import mode: old projects go to any stage without checks or client messages', () => {

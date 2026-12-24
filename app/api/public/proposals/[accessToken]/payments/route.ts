@@ -1,5 +1,6 @@
 import { getPublicPaymentOptions, selectPublicPaymentMethod } from "@/features/payments/public-options";
 import { isPaymentMethod } from "@/features/payments/policy";
+import { staffPreviewBlocksClientAction } from "@/features/proposals/staff-preview";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
 type RouteContext = {
@@ -25,10 +26,16 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const { accessToken } = await context.params;
+  const blocked = await staffPreviewBlocksClientAction("payment", accessToken);
+  if (blocked) return blocked;
   const result = await selectPublicPaymentMethod(accessToken, body.method);
 
   if (!result) {
     return apiError(404, "not_found", "Proposal was not found.");
+  }
+
+  if (result === "proposal_expired") {
+    return apiError(410, "proposal_expired", "This proposal has expired. Please contact Rolan PRO for an updated proposal.");
   }
 
   if (result === "deposit_not_ready") {

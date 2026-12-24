@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { itemIncludedLabel } from '../../components/proposal-item-display';
 import { prepareServiceSolutions } from './service-solutions';
 
 const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
@@ -344,4 +345,21 @@ test('server: a service without linked films accepts any film of its direction; 
   assert.match(String(withFilm('s1')), /Плёнка не подходит выбранной услуге/, 'another direction is refused');
   assert.equal(withFilm('p1', ['p1']), null);
   assert.match(String(withFilm('p2', ['p1'])), /Плёнка не подходит выбранной услуге/, 'linked films restrict');
+});
+
+// UI stage 1 (b2, 2026-12-06): add-ons stay separate KP lines from «Состав» to the client page and
+// print; an add-on inside a package reads «Included», a plain $0 line stays a price.
+test('a package add-on reads «Included» on the client KP; an ordinary zero is still $0', () => {
+  assert.equal(itemIncludedLabel({ line_price: 0, dynamic_fields: { included_by: 'smart_pkg' } }, 'en'), 'Included');
+  assert.equal(itemIncludedLabel({ line_price: 0, dynamic_fields: { included_by: 'smart_pkg' } }, 'ru'), 'В пакете');
+  assert.equal(itemIncludedLabel({ line_price: 0, dynamic_fields: {} }, 'en'), null, 'a zero without a package is not «included»');
+  assert.equal(itemIncludedLabel({ line_price: 25, dynamic_fields: { included_by: 'smart_pkg' } }, 'en'), null, 'a priced add-on shows its price');
+  const builder = html.slice(html.indexOf('function projectProposalItemsFromEstimate('), html.indexOf('function premiumCanonicalSnapshot('));
+  assert.match(builder, /line_price: included \? 0 : premiumNum\(line\.price\)/, 'the package add-on keeps $0 and its own line');
+  assert.match(builder, /included_by: line\.includedBy \|\| null/);
+  const view = readFileSync('src/components/client-proposal-view.tsx', 'utf8');
+  assert.match(view, /return itemIncludedLabel\(item, language\) \?\? formatCurrency\(item\.line_price\);/);
+  // The wizard «Состав» keeps add-ons as rows of their direction, the package one as «в пакете».
+  const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
+  assert.match(stages, /if \(line\.kind === 'included'\) return '<span>в пакете<\/span>';/);
 });

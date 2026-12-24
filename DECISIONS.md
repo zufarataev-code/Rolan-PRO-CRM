@@ -2,6 +2,174 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — A calendar visit is a large card; only services of one project share a compact card
+
+- Owner, 2026-12-23. In the day, the week and the list under the month a visit is a large card: time, type, the whole client name, the people and the address. When one project has several services on the same day, they stand together in one frame with the project, a compact row for each. Different projects of the day are never joined. A month cell keeps its short lines. This replaces «The calendar week shows each event as one dense row» (2026-12-22).
+
+## 2026-12-23 — Direct paid messaging attribution (#936)
+
+Count a paid messaging lead once, only when the signed provider evidence belongs to its creation receipt. Reused contacts retain their original attribution and consent. Count projects through explicit lead links. A form summary, a later phone match and a conversation metric cannot establish another direct lead. The advertised WhatsApp Business App and the Twilio bot have separate inbound routes. Only the existing Twilio route can answer through that bot.
+
+## 2026-12-23 — Installer pay is quantity times the service rate times 1.0 or 1.2, split among staff on that service (Owner)
+
+- Owner, 2026-12-23. Works, Today, Week, payroll, and the weekly statement use one share: quantity × the service piece rate × 1.0, or 1.2 when the order is complex or the windows are French, divided by the staff installers on that service. A service done only by a hired contractor is not installer pay. The same film is not paid once from the windows and again from a matching service line. «К выплате» waits until the act is signed.
+
+## 2026-12-23 — Installer phone cabinet is Сегодня, Работы, Неделя, Календарь, Ещё (Owner)
+
+- Owner, 2026-12-23. The installer phone menu is those five items. «Рабочий день» opens Сегодня. «Аналитика» is the weekly statement. The calendar is the same `/crm/calendar` as the office, with «Мои монтажи» on. A team-wide calendar switch appears only when the installer can actually see a teammate's install. Client money and phones stay hidden.
+
+## 2026-12-23 — Team shows staff and outside workers from the existing contractor directory (Owner)
+
+- Owner, 2026-12-23. «Команда» has two tabs: «Штатные» and «Внештатные». Outside workers are the same contractor records as «Подрядчики», not a second list. «Подрядчики» stays in the menu.
+
+## 2026-12-23 — A new employee can be added without an email, and the create form starts on installer (Owner)
+
+- Owner, 2026-12-23: he needs to add installers and the CRM would not let him. Email on a new employee is optional. If it is left blank, the login is `staff-…@rolanpro.internal`. The create form starts with the installer role checked. The role on that form is labelled «Монтажник».
+
+## 2026-12-23 — Project overview rings count each service
+
+- Owner, 2026-12-23. The project overview keeps the stage ring and the payment ring. Each service has its own ring: done quantity against the planned quantity, in that service's unit. The ring colour is the calendar work colour. Incomplete window sizes are a hint on the service card, not a separate ring.
+
+## 2026-12-23 — Office origin is the Agoura Hills office, and the Hampshire street is not used
+
+- Owner, 2026-12-23. The office origin is `5320 Derry Ave Ste N, Agoura Hills, CA 91301`, editable in Settings. `615 Hampshire Road Westlake Village CA 91361` must not be shown or used for distance. If no precise office is configured, the fallback is that Agoura Hills office.
+
+## 2026-12-23 — Calendar visits use the Los Angeles clock, and a lead visit is not a kanban project
+
+- Owner, 2026-12-23. The kanban shows projects only. A consultation or measurement that still belongs to a lead stays off the kanban, is marked as a lead on the calendar, and opens that lead. A real project with a scheduled visit stays on the kanban.
+- Visit times are the office clock in America/Los_Angeles. The calendar does not follow a phone set to UTC. Rewriting times already stored is a separate data repair and needs the owner's yes.
+
+## 2026-12-22 — Voice and photo measurement stays a draft until confirmed
+
+- Owner, 2026-12-22. Dictation, typed notes, or a photo can propose measurement rows. Those rows stay a draft until a person confirms them. Existing windows are not overwritten. The switch ships off. The AI connector can create the same draft and cannot confirm it.
+
+## 2026-12-22 — Installer geofence stays off until the owner turns it on
+
+- Owner, 2026-12-22. Start and finish on a job are allowed only within the configured radius, default 1 mile, and the server repeats the check. The switch ships off. A manager or the owner can close a session outside the radius with a required reason. Hours are start to finish. Pay still waits until the act is signed.
+
+## 2026-12-22 — Contractor analytics reads project costs only
+
+- Owner, 2026-12-22. A contractor page lists works done: date, project, service, and amount, with paid and owed, for a week or a month. Hired pay stays a service cost and does not enter staff payroll.
+
+## 2026-12-22 — A service executor can be staff or a hired contractor
+
+- Owner, 2026-12-22. Each service keeps its date and one or two executors. Hired contractors are chosen in the same picker as staff, from the contractors directory, with an optional trade filter. Their pay stays a service cost and does not enter staff payroll. A contractor record has a name, company, phone, and trade; email is optional.
+
+## 2026-12-22 — Dark modal tables keep light text
+
+- Owner, 2026-12-22. In the dark theme, text in a modal table and on the employee payroll tiles is light (`#E8F5EF`, muted `#B9D3C8`) on the dark panel. A CI check fails when painted text on the payroll page or in the employee card is under 4.5:1.
+
+## 2026-12-22 — AI assistants connect through one MCP address, off until the owner turns it on
+
+- Owner, 2026-12-22. ChatGPT, Claude, and Grok Bot use ` /api/mcp`. ChatGPT and Claude sign in with OAuth 2.1, PKCE, and dynamic client registration; the owner approves with the CRM owner account. A CLI or bot can use a static bearer token. Tokens are stored hashed. The owner sees each client, its scopes, and the last use, and can revoke it. The switch starts off. The connector cannot message a client, move money, or delete records.
+
+## 2026-12-22 — Payroll opens on the Los Angeles week
+
+- Owner, 2026-12-22. Staff are paid weekly. The payroll page opens on Monday–Sunday in America/Los_Angeles. Each employee shows the amount due, the amount marked paid, and the unpaid balance from earlier weeks. The owner can mark a week paid and undo that mark. The mark is an audit record and does not move money.
+
+## 2026-12-22 — The calendar week shows each event as one dense row
+
+- Owner, 2026-12-22. A week event is one row of about 28–32px: a colour stripe for the type, the time, a short type label, and the client name. Crew appears only as initials. The address, full crew names and the type are in the hover tooltip. A tap opens the project and returns to the calendar. An empty day shows no placeholder. The filter tiles stay as they are.
+
+## 2026-12-22 — KP automatic costs stay behind an off switch
+
+- Owner, 2026-12-22. Film, installation payroll and small consumables can be shown as read-only lines on the КП, with one-off costs added by «+ Расход». The switch `settings.automations.kpCostAllocation` stays off, so the current cost boxes remain until the owner turns it on.
+- The small-consumables rate is purchases of the last 3 months divided by sq ft installed in those 3 months. Silicone stays a material of its service. Under 50 installed sq ft the manual rate is used. These purchases are not written off on each project.
+- The internal margin is price minus direct costs, minus 25% tax on a positive remainder. Under 20% is shown in red. The client never sees this block. Blocking a send stays with the separate margin switch.
+
+## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
+
+- Owner, 2026-12-22. When a signed-in employee opens the client link, the page says «Предпросмотр — так увидит клиент». Approve, signature and payment stay visible and do nothing. The visit is not counted as the client opening the КП.
+- The public approve, selection and payment requests from that staff session are refused and logged. Only the client, without a staff session, can approve from the link.
+- The CRM action «Клиент уже согласен» stays a separate signed-in staff step. It is not the client page.
+- The proposal footer phone stays (424) 325-0512.
+
+## 2026-12-18 — The client approves a КП without signing; the deposit is 10% or 50%; an unpaid approval expires after 5 days; every КП carries its cost lines (Owner)
+
+- Owner, 2026-12-18 (calls). The client page shows no signature; «Approve» goes straight to the deposit. The signature returns with `PROPOSAL_SIGNATURE_REQUIRED=true`.
+- Reminders and annulment apply only to КП approved from 2026-12-18, midnight Los Angeles (`PROPOSAL_DEPOSIT_WAIT_SINCE`), so the first run after the release does not annul older approvals that may have been paid outside the CRM.
+- A КП that owes nothing up front (project terms «after completion», deposit received or waived, or the КП made with «after completion» or financing) never waits for a deposit. Only the newest КП of a CRM project waits: a new version has its own deal, so «newest» is counted across the project's `legacy_order_id`.
+- The manager picks a 10% or 50% deposit per КП, by agreement with the client; 50% is the default. A residential job still keeps the California ceiling (10% or $1 000, whichever is less).
+- An approved КП without the deposit is tagged «Одобрено, ждёт аванс». It stays valid 5 days from the approval (a setting); the client gets reminders; then the КП is annulled and the manager gets a task to make a new one, because terms may change.
+- Before a КП goes out the manager fills Доставка, Расходники, Парковка and Выезд (zero allowed; «Прочее» optional). They are internal project expenses, never shown to the client, and feed the project's cost price and profitability. No KPI is built on them.
+
+## 2026-12-15 — Residential verified website phone inquiries
+
+Sales-confirmed first inquiries and recovered missed calls share one original
+lead transaction. Only newly signed Residential website-pool receipts with a
+matching production click qualify. Keep raw CallRail reporting, form and
+direct-ad acquisitions, proposal events and sales distinct. The new action
+uses one click identifier without contact data, and respects the CRM's
+existing delivery controls. An ambiguous result requires individual review.
+
+## 2026-12-15 — After the contact, the existing direction window; the implementation stripe stays off the screen
+
+- Owner, 2026-12-15. Creating a project saves the contact, then the project opens on the direction cards. A card opens that direction’s own window, the one the CRM already uses for its services. The short form does not keep a second service menu.
+- The yellow «Режим внедрения» line is not shown. The mode is not turned off: checks, client messages and stock follow it until the owner switches it in «Настройки».
+- New Year on the logo is snow falling over the letters. There is no cap. The existing «праздничный логотип» switch turns the snow off.
+- A live project does not leave «Новый» until every service has a size (width, height and count, or a quantity already typed). The missing lines are named. A measurement visit stays optional and a later visit overwrites those numbers. «Проект задним числом» is the existing completed-project card and does not require sizes.
+
+## 2026-12-15 — A new project asks for the contact, the type and the source; a permanent company can fill its own card
+
+- Owner, 2026-12-15. The short form does not save until it has a first name, a last name, a phone, an email, a project address, B2B or B2C, and a source. Each missing field is named under that field.
+- A permanent B2B client gets a link. The client opens it and types the company. That writes the same client card. It does not send mail or SMS, and it is not the full client portal. The portal people already open (`#/account/…`) stays the read-only chronology.
+- A project made from a website request, a call or WhatsApp keeps that source. Older projects keep the source they already have.
+- Owner, 2026-12-15: services are chosen as cards, direction then service then film, and the size and price are typed on that same form. A measurement visit is optional. The line is the existing quick line, not a second price list.
+
+## 2026-12-15 — The office cluster is one compact row, and the sidebar has no light streaks
+
+- Owner, 2026-12-15, from the live screen signed in as a manager. Weather, Los Angeles time, the workday, messages, the bell and the name sit on one row. On a computer the buttons are smaller so the row stays short. On a phone the row stays one line: the weather mark and degrees, the bell and the photo. The clock and the workday label stay off that phone row so it still fits.
+- The diagonal light under the menu is not part of the sidebar. The menu background is the plain dark green.
+
+## 2026-12-14 — The top bar shows the office weather, Los Angeles time, and the workday
+
+- The shared /crm bar shows Agoura Hills weather in °F from Open-Meteo (no key, cached 15 minutes on the server; hidden if the request fails), the America/Los_Angeles clock, and the manager's day from 08:00 to 17:00 Pacific (`OFFICE_HOURS`). One weather request per visit. On a computer the full bar sits with the bell and the name. On a phone the one-row bar stays (menu, logo, search, bell, name); only the weather icon and degrees stay in that row.
+
+## 2026-12-14 — A new project from /crm is the short form
+
+- Owner, 2026-12-14, from the live iPhone: «Создать проект» hung and then opened the old intake window, and /crm/projects showed only the ocean photo. The short form (name, phone, address, source, service) opens in the shell and saves one project into the same workspace the working CRM uses. It does not open /legacy-crm and does not notify the client. The working CRM frame stays parked off the screen until a section or a project card needs it.
+
+## 2026-12-14 — Release 1 shell is the ocean interior on the existing /crm frame
+
+- Owner approved the December 13 redesign for implementation on the CRM that is already running. Release 1 changes the shared frame and the main screen only. Sections keep their actions and data; they pick up the frame (sidebar, top bar, background, type).
+- One top bar replaces the per-screen strip «role · ROLANPRO / section / subtitle». Search, unread messages and the bell stay the working CRM's own counts and matches. The holiday mark follows the Los Angeles calendar (nearest holiday) and can be turned off on the device.
+- The main screen does not invent figures. A margin column appears for the owner only when the existing order economics returns one. Directions are the real revenue split. Installs are the real dates. Reviews and Academy stay in the menu and leave the main screen.
+- KP templates, integrations, the implementation-mode banner and phone numbers are unchanged. The release is one PR; rollback is not merging it, or the numbered rollback after a later merge.
+- Owner, 2026-12-14, before deploy: one of each chrome control. A redrawn screen does not also link to the old copy of itself. The new-project form does not keep the old title strip or a second create button. The frame scrolls once (the page, or the embedded section), not the window and the menu together.
+- Owner, 2026-12-14: one interface. Creating or opening a project stays on its /crm address inside the shell. Mail, the bank, and the control center open from the same menu without leaving it. The Plaid return address stays /legacy-crm/bank/oauth because that URL is registered with the bank. KP generation is unchanged; a canonical proposal editor opens in the same frame.
+
+## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
+
+- Owner, 2026-12-10, as a standing rule. A release is a commit merged into `main` and deployed by the deploy workflow; it gets a number `vYYYY.MM.DD-N` (Los Angeles date) and a GitHub Release once the server confirms it serves that commit.
+- The server keeps the last built releases (3 by default). Rollback switches to a kept release through the watcher and the port switch: no rebuild, no migrations, no database change. The commit production went back from is held until a newer commit reaches `main`; the fix goes forward through a new PR.
+- Migrations stay additive (expand, then contract in a later release) so a rollback is safe. A rollback past a migration that drops, renames, retypes, or makes a column required stops unless forced. Restoring the database from the pre-migration backup is the owner's decision, never automatic.
+
+## 2026-12-10 — Website service-text consent belongs to a request and phone
+
+Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP. A separate pair of normalized phone hashes maintains the advertising exclusion through CRM contact deletion or merging.
+
+## 2026-12-10 — The measurement module is the measurer's; everyone else types the client's sizes
+
+- Owner, 2026-12-10. Replaces «one measurement window for every role» (Owner, 2026-10-24) in what people see: the code stays one window, but only the `measurer` role gets the module (steps, on-site fields, visit buttons, confirming exact sizes). A manager and the owner get the short form «Размеры от клиента».
+- Who made the measurement is recorded on the project (`measurementBy`: `survey` | `client`) and payroll follows it: a measurer on «фикс за заказ» earns the measurement only when it was made on site. Projects measured before this decision are counted as before.
+
+## 2026-12-10 — Automatic follow-up texts to a lead and their limits
+
+- Owner's position (2026-12-10): leads from the website form and from Facebook lead forms left their number themselves and the forms carry the consent. In code the first SMS to a website lead follows the signed consent receipt of the request (the entry above); Facebook lead-form and Messenger leads are texted as before.
+- Automatic texts to a lead keep these limits in code: 8:00–20:00 Los Angeles for follow-ups, at most 3 «missed call» texts per lead and not more than one in 20 hours, every follow-up carries «Reply STOP to opt out», and nothing automatic is sent after a STOP reply. A follow-up text goes only to a lead who already got the first SMS or texted us himself.
+- A client's SMS reply that names a time is a consultation: the task goes to the first-contact person from «Ответ новому лиду» at exactly that time, and the client gets the time back.
+
+## 2026-12-10 — The Telegram bot token lives on the server
+
+- The team's bot token is entered once by the owner in CRM settings and stored encrypted in `telegram_settings`; it never reaches a browser. The working CRM sends Telegram messages through `/api/v1/telegram/send`, which writes only to chats linked to employee cards.
+- An employee links himself in the bot with «Отправить мой номер»: the phone Telegram vouches for is matched to the phone in his CRM card. A forwarded contact or a group chat links nobody.
+
+## 2026-11-29 — Production releases switch behind a port switch, not by stop-then-start
+
+- nginx keeps proxying to port 3000, which is now held by `deploy/port-switch.mjs`; Next.js releases listen on 127.0.0.1:3001/3002. A new release must be healthy on its own port before traffic moves; the old one stops after a 10 s drain. No nginx change.
+- The file `/home/runcloud/.rolanpro-crm-upstream-port` is the record of the active release port; without it the watcher falls back to the previous layout (release directly on 3000).
+- Anything that needs the CRM process itself (diagnostics, health checks) should check the release port; port 3000 answers through the switch.
+
 ## 2026-11-19 — Facebook qualification and website click matching
 
 The first new explicit qualification or first sent proposal now qualifies a lead once for Facebook. A proposal keeps its stage receipt and a sale still requires a verified positive value. Previously recorded proposals are not replayed. Website click matching uses the signed original acquisition, recorded advertising permission and the existing send-time consent check. Google uses its configured qualification rule.
@@ -936,4 +1104,49 @@ Owner requires Claude and Codex to work as one team: same repository and project
 - Agents never push to, close or rewrite each other's branches; issues go into the other agent's PR. Each PR is reviewed by the other agent.
 - The architectural hard rule in `.agents/PROTOCOL.md` stays; only the owner grants per-task exceptions, and a post-hoc Codex review is still required.
 - The owner sees active, overlapping, stale and owner-blocked work in `/legacy-crm/control-center` → «Агенты».
+
+## 2026-11-22 — Направление из заявки удаляется из проекта как любое другое
+
+Owner, Zakaz #908: «удалил направление, а оно сидит в замерах». Прежнее правило «входящую заявку нельзя убрать из её проекта» отменено. Направление, у которого в проекте не осталось услуги, окна и строки работ, уходит из проекта и из замера; если оно было главным, главным становится следующее используемое. Единственное направление проекта и главное направление закрытого проекта остаются. `leadIntentServiceType` не меняется — это история заявки.
+
+## 2026-12-07 — Claude and ChatGPT reach the CRM through one MCP connector with owner-made keys (Owner)
+
+Owner: «давай так сделаем, чтобы тебе CRM была доступна… ты просто даёшь ему информацию, и он загружает»; «поставь… чтобы ты подключился и талисман… GPT».
+
+- One MCP endpoint `/api/mcp/<key>` inside the app serves Claude and ChatGPT. Each assistant has its own revocable key (`integration_api_keys`, integrations `claude` / `chatgpt`), made by the Owner in «Настройки → Интеграции»; no environment secret is needed.
+- Every tool call goes through `handleOperationsAgentAction` (allowlist, receipts, idempotency). Writes are off per key until the Owner ticks «Разрешить запись».
+- Reads come from the CRM workspace the team actually uses (projects, clients, cold-call base) and website leads. The only write is adding companies to the cold-call base with the browser's own CSV rule; status, calls, tags and assignee are never changed.
+- No deletes, payments, client messages, price or payroll changes, and no generic SQL through the gateway.
+- The in-CRM mascot uses the same actions with the signed-in user's rights and writes only after that user's «Да» (follow-up PR).
+
+## 2026-12-14 — One recovered phone inquiry per original CRM lead
+
+Treat a callback as history on the original missed CallRail lead. Count a real
+conversation once from the existing staff Reached outcome, including a return
+call outside CallRail. Keep attempts, confirmed contacts, qualification and
+sales separate. Use the original signed acquisition for website reporting.
+The aggregate is for reconciliation. CallRail retains ownership of the initial
+phone import, and the CRM keeps its existing verified Google milestones.
+
+## 2026-12-17 — A service's min/max price is a marker for the owner, never a block (Owner)
+
+- Owner, 2026-12-17: the manager enters the project sum; the CRM works out the price per unit from the size. The service minimum does not stop a sale below it; it marks how far below the manager sold, and the owner sees that in «Отчёты» → «Ниже минимума · по менеджерам». The maximum is a reference too.
+- The owner's own directory checks stay (min ≤ max, list price inside min/max, min not below direct cost).
+- A deposit already received on a running project is entered in the card as a normal payment marked «Аванс»; there is no separate deposit field.
+
+## 2026-12-18 — The owner can delete a project and its contact for good (Owner)
+
+- Owner, 2026-12-18 (voice): deleted projects should be removed completely, not archived, so the same phone and email can be used again to test new orders from different roles. Amends "2026-10-02 — Projects are deleted into an archive": a project archived the usual way is still never erased.
+- Only the owner, only through `POST /api/v1/legacy-crm/project-purge`, never through a browser save. Managers keep delete-to-archive.
+- The contact goes with the project when it has no other projects; otherwise the owner chooses this project only, or the contact with all its projects. The dialog says it cannot be undone.
+- Money records (`finance`), payroll, warehouse movements, vendor requests already sent, mail and ad clicks are kept; only their link to the project or contact goes.
+- Every permanent delete writes `project.purged` to the activity log: who, when, project numbers, counts. No client name, phone or email.
+- Deleted ids stay in `purgedRecords` so an open tab cannot bring them back, and a deleted project's number is never reused.
+
+## 2026-12-18 — Several КП options for one project; the client approves one (Owner)
+
+- Owner, 2026-12-18 (voice): one project can have several commercial proposals, e.g. the whole house with a good discount and the house without the facade (less footage, higher rate). The manager makes an option from the КП by removing rooms; footage and price recalculate.
+- An option is its own proposal row with its own link, grouped by `variant_group` (the main КП's id). Its deal is the main КП's deal; the deal value follows the main КП until the client chooses.
+- The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
+- In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 

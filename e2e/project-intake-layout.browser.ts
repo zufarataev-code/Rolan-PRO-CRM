@@ -125,7 +125,7 @@ async function main() {
         if (phone && (result.scroll > result.inner || result.offenders.length)) failures.push(`${name}@${label} scrolls sideways: ${JSON.stringify(result)}`);
       };
 
-      await page.goto(base + '/legacy-crm', {waitUntil: 'networkidle'});
+      await page.goto(base + '/legacy-crm?workspace=project&check=1', {waitUntil: 'networkidle'});
       await page.waitForFunction(() => typeof (window as any).openOrderModal === 'function' && typeof (window as any).selectOrderClient === 'function');
 
       // «Новый проект»: empty, then with the client, object and one service chosen.
@@ -155,7 +155,7 @@ async function main() {
 
       // Project card: made from a Google lead with no services yet, and with two services.
       for (const [id, name] of [[EMPTY_ID, 'card-from-lead'], [TWO_ID, 'card-two-services']]) {
-        await page.goto(`${base}/legacy-crm#/order/${id}`, {waitUntil: 'networkidle'});
+        await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'networkidle'});
         await page.reload({waitUntil: 'networkidle'});
         try {
           await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
@@ -167,13 +167,14 @@ async function main() {
           const empty = await page.evaluate(() => ({
             lead: document.querySelector('.project-cashier-lead')?.textContent?.replace(/\s+/g, ' ').trim() || '',
             add: document.querySelector('.project-cashier-add-toggle')?.textContent?.trim() || '',
+            cards: document.querySelectorAll('.rp-dir-pos-card').length,
             emptyText: document.querySelector('.project-service-list')?.textContent?.trim().slice(0, 40) || '',
             tiles: document.querySelectorAll('.project-cashier-direction.add').length,
             addServicesBar: Array.from(document.querySelectorAll('.project-feed-next')).some(node => /Добавить услуги проекта/.test(node.textContent || '')),
           }));
           report.push(`card-from-lead@${label}: ${JSON.stringify(empty)}`);
           if (!/из заявки/.test(empty.lead)) failures.push(`card-from-lead@${label}: the lead direction is not offered: ${JSON.stringify(empty)}`);
-          if (empty.add !== '+ Направление / услуга') failures.push(`card-from-lead@${label}: no single add button: ${JSON.stringify(empty)}`);
+          if (!empty.cards && empty.add !== '+ Направление / услуга') failures.push(`card-from-lead@${label}: no direction cards and no add button: ${JSON.stringify(empty)}`);
           if (empty.tiles) failures.push(`card-from-lead@${label}: big direction tiles are back`);
           if (empty.addServicesBar) failures.push(`card-from-lead@${label}: the big «Добавить услуги проекта» bar is still shown`);
         }
@@ -190,18 +191,20 @@ async function main() {
         });
         report.push(`${name}@${label}: ${JSON.stringify(layout)}`);
         if (viewport.width >= 1600 && !layout.sideBySide) failures.push(`${name}@${label}: services are not beside the header: ${JSON.stringify(layout)}`);
+        // #577 follow-up: with service rows collapsed, the two-service card fits one 1920 screen.
+        if (viewport.width >= 1600 && layout.shellBottom > viewport.height) failures.push(`${name}@${label}: the card is taller than one screen: ${JSON.stringify(layout)}`);
         await check(name);
         if (viewport.width !== 375) await shot(page, `${name}-${label}`);
       }
 
       if (phone) {
         for (const [hash, name] of [['#/section/leads', 'leads'], ['#/section/calendar', 'calendar']]) {
-          await page.goto(`${base}/legacy-crm${hash}`, {waitUntil: 'networkidle'});
+          await page.goto(`${base}/legacy-crm?workspace=project&check=1${hash}`, {waitUntil: 'networkidle'});
           await page.reload({waitUntil: 'networkidle'});
           await page.waitForTimeout(300);
           await check(name);
         }
-        await page.goto(`${base}/legacy-crm#/order/${TWO_ID}`, {waitUntil: 'networkidle'});
+        await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${TWO_ID}`, {waitUntil: 'networkidle'});
         await page.reload({waitUntil: 'networkidle'});
         await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
         await page.evaluate((id: string) => (window as any).openManagerMeasureModal(id), TWO_ID);

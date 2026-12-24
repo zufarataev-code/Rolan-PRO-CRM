@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { applyVisitChange, nextVisit, publicVisitFromPayload } from "./client-visit-core";
+import { applyVisitChange, nextVisit, publicVisitFromPayload, visitContact } from "./client-visit-core";
 
 // Owner, 2026-11-01: the client's link led into the staff CRM; the client could
 // neither pay nor move a visit. The proposal page now shows the visit and takes
@@ -52,4 +52,111 @@ test("client links open the proposal page, not the staff CRM", () => {
   assert.doesNotMatch(fn, /#\/client\//);
   const pkg = readFileSync("src/components/public-proposal-package.tsx", "utf8");
   assert.match(pkg, /<PublicVisitCard accessToken=\{accessToken\} language=\{language\} \/>/);
+});
+
+// Owner, 2026-11-28: «пока бригада не выехала — клиент сам переносит или отменяет;
+// когда ребята уже едут — только через менеджера». Same for the measurement visit.
+test("once the crew or the measurer left, the client cannot change the visit and gets the company's phone", () => {
+  const data: any = payload();
+  data.users = [{ id: "u_owner", role: "owner", name: "Zufar Ataev", phone: "+1 805 000 0000" }, { id: "u_m", role: "manager", name: "Misha K", phone: "+1 818 111 2233" }];
+  const order = data.orders[0];
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.locked, null);
+  order.status = "installation_en_route";
+  const shown = publicVisitFromPayload(data, "o1", now);
+  assert.equal(shown?.locked, "en_route");
+  assert.deepEqual(shown?.contact, { name: "RolanPRO", phone: "(424) 325-0512" });
+  assert.equal(applyVisitChange(data, "o1", { action: "cancel", reason: "передумали" }, now), "en_route");
+  assert.equal(order.clientRequests, undefined, "nothing lands in the project");
+
+  const measure: any = { ...payload(), users: data.users };
+  measure.orders[0] = { id: "o1", number: "R-2", clientId: "c1", managerId: "u_m", status: "measurement_scheduled", measurementAt: "2026-11-01T16:00:00Z", timeline: [] };
+  assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, null);
+  measure.orders[0].measureVisit = { enRouteAt: "2026-11-01T11:50:00Z" };
+  assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, "en_route");
+  assert.equal(applyVisitChange(measure, "o1", { action: "reschedule", requestedAt: "2026-11-04T16:00:00Z", reason: "не успеваем" }, now), "en_route");
+  // Rebooked to a later day after that trip: the old departure no longer locks it.
+  measure.orders[0].measurementAt = "2026-11-03T16:00:00Z";
+  assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, null);
+});
+
+test("the visit time has come: no self-service change either; the visit page falls back to the owner's phone", () => {
+  const data: any = payload();
+  data.users = [{ id: "u_owner", role: "owner", name: "Zufar Ataev", phone: "+1 805 000 0000" }, { id: "u_m", role: "manager", name: "Misha" }];
+  const late = new Date("2026-11-05T16:30:00Z");
+  assert.equal(publicVisitFromPayload(data, "o1", late)?.locked, "started");
+  assert.deepEqual(visitContact(data, data.orders[0]), { name: "Zufar", phone: "+1 805 000 0000" });
+  assert.equal(applyVisitChange(data, "o1", { action: "cancel", reason: "ok ok" }, late), "en_route");
+});
+
+// Owner, 2026-12-21: the proposal showed «Call <manager> · <personal number>».
+// «Не нужно личные номера отправлять клиентам» — only the company number leaves.
+test("the proposal page never gets an employee's name or phone, in any visit state or in the answer to a request", () => {
+  const staff = [
+    { id: "u_owner", role: "owner", name: "Ownername X", phone: "+1 805 000 0000" },
+    { id: "u_m", role: "manager", name: "Managername Y", phone: "+380 50 000 0000" },
+    { id: "u_i", role: "installer", name: "Installername Z", phone: "+1 818 222 3333" },
+  ];
+  const world = (order: Record<string, unknown>): any => ({ ...payload(), users: staff, orders: [{ id: "o1", number: "R-1", clientId: "c1", managerId: "u_m", measurerId: "u_m", installerIds: ["u_i"], timeline: [], ...order }] });
+  const states = [
+    { status: "consultation_scheduled", consultationAt: "2026-11-05T16:00:00Z" },
+    { status: "measurement_scheduled", measurementAt: "2026-11-05T16:00:00Z" },
+    { status: "measurement_scheduled", measurementAt: "2026-11-01T16:00:00Z", measureVisit: { enRouteAt: "2026-11-01T11:50:00Z" } },
+    { status: "installation_scheduled", installationAt: "2026-11-05T16:00:00Z" },
+    { status: "installation_en_route", installationAt: "2026-11-01T11:00:00Z" },
+    { status: "installation_scheduled", installationAt: "2026-11-01T11:00:00Z" },
+  ];
+  const clean = (sent: unknown, label: string) => {
+    assert.equal(typeof sent, "object", label);
+    const text = JSON.stringify(sent);
+    for (const person of staff) {
+      assert.ok(!text.includes(person.phone), `${label}: ${person.role} phone`);
+      assert.ok(!text.includes(person.name.split(" ")[0]), `${label}: ${person.role} name`);
+    }
+    assert.deepEqual((sent as any).contact, { name: "RolanPRO", phone: "(424) 325-0512" }, label);
+  };
+  for (const state of states) clean(publicVisitFromPayload(world(state), "o1", now), `GET ${JSON.stringify(state)}`);
+  // No phones or no staff at all: the button still has the company number.
+  clean(publicVisitFromPayload({ ...world(states[4]), users: [] }, "o1", now), "GET without staff");
+  clean(applyVisitChange(world(states[3]), "o1", { action: "cancel", reason: "передумали" }, now), "POST cancel");
+  clean(applyVisitChange(world(states[1]), "o1", { action: "reschedule", requestedAt: "2026-11-07T17:00:00Z", reason: "не будем дома" }, now), "POST reschedule");
+
+  // Staff contacts are read only for the /visit page, never for the proposal link.
+  const service = readFileSync("src/features/proposals/client-visit.ts", "utf8");
+  const proposalPart = service.slice(service.indexOf("export async function getPublicVisit("), service.indexOf("export async function getVisitForOrder("));
+  assert.ok(proposalPart.length > 100);
+  assert.doesNotMatch(proposalPart, /visitContact|visitCrewFromPayload/);
+});
+
+test("every phone link written into the client's proposal is the company number", () => {
+  for (const file of ["client-proposal-view", "solar-proposal-story", "smart-proposal-story", "public-payment-options", "public-proposal-package"]) {
+    const source = readFileSync(`src/components/${file}.tsx`, "utf8");
+    for (const [, digits] of source.matchAll(/(?:tel|sms):([+\d][\d\s()+-]*)/g)) assert.equal(digits.replace(/\D/g, ""), "14243250512", file);
+    for (const [shown] of source.matchAll(/\(\d{3}\) \d{3}-\d{4}/g)) assert.equal(shown, "(424) 325-0512", file);
+    assert.doesNotMatch(source, /(?:tel|sms|wa\.me|whatsapp):?[^"'`]*\$\{/i, `${file}: no phone link built from data`);
+  }
+});
+
+test("«Выехал» for the measurer and the crew send the client the visit link", () => {
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const auto = html.slice(html.indexOf("async function autoNotifyClient("), html.indexOf("// ---------- NOTIFICATIONS ----------"));
+  assert.match(auto, /statusKey === 'installation_en_route' \? await clientVisitLink\(o\.id\)/);
+  assert.match(html, /title: 'Выехал на замер'.*measureVisitDepart/);
+  const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+  const depart = stages.slice(stages.indexOf("function measureVisitDepart("), stages.indexOf("/** Stamped when the measurement is handed in"));
+  assert.match(depart, /enRouteAt: at/);
+  assert.match(depart, /await clientVisitLink\(o\.id\)/);
+  assert.match(depart, /sendClientOperationalMessage\(o, subject, body, 'measure_en_route_client_notice'/);
+  assert.match(stages, /o\.measureVisit = \{ \.\.\.measureVisit\(o\), startedAt: at/, "«Начал» keeps the departure time");
+});
+
+test("a measurement booked as a window shows the client the same window (Owner, 2026-12-18)", () => {
+  const data: any = payload();
+  data.orders[0] = { id: "o1", number: "R-1", clientId: "c1", managerId: "u_m", status: "measurement_scheduled", measurementAt: "2026-11-03T16:00:00Z", measurementWindowEndAt: "2026-11-03T17:00:00Z", timeline: [] };
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.until, "2026-11-03T17:00:00.000Z");
+  data.orders[0].measurementWindowEndAt = "2026-11-03T15:00:00Z";
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.until, null, "an end before the start is an exact time");
+  delete data.orders[0].measurementWindowEndAt;
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.until, null);
+  const card = readFileSync("src/components/public-visit-card.tsx", "utf8");
+  assert.match(card, /visit\.until \? `\$\{start\}–\$\{new Date\(visit\.until\)/);
 });

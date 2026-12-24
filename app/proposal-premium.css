@@ -5,12 +5,22 @@
   padding: 0;
   background: #f2f5f7;
 }
+.proposal-staff-preview {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 10px 16px;
+  background: #0f3d36;
+  color: #f4fff9;
+  font-weight: 800;
+  text-align: center;
+}
 
 .client-proposal-shell {
-  --rp-navy: #10253f;
-  --rp-navy-deep: #07182b;
-  --rp-blue: #24a9e1;
-  --rp-blue-soft: #e8f6fc;
+  --rp-navy: #002E32;
+  --rp-navy-deep: #001E21;
+  --rp-blue: #8FD0B4;
+  --rp-blue-soft: #D2E3DA;
   --rp-ink: #14263a;
   --rp-muted: #647487;
   --rp-line: #d6e0e7;
@@ -507,7 +517,7 @@
 }
 
 .client-proposal-shell .accent-button:hover {
-  background: #53c3ee;
+  background: #A9DCC6;
   box-shadow: none;
 }
 
@@ -606,8 +616,8 @@
   }
 
   .client-proposal-shell .proposal-print-document {
-    --rp-navy: #10253f;
-    --rp-blue: #24a9e1;
+    --rp-navy: #002E32;
+    --rp-blue: #8FD0B4;
     --rp-ink: #17283b;
     --rp-muted: #687889;
     --rp-line: #d8e3ea;
@@ -840,9 +850,9 @@
    the dark landing text colour on the light page made «Pay for your project»
    almost invisible to the client. They now read as part of the document. */
 .proposal-page-shell .proposal-section {
-  --rp-navy: #10253f;
-  --rp-navy-deep: #07182b;
-  --rp-blue: #24a9e1;
+  --rp-navy: #002E32;
+  --rp-navy-deep: #001E21;
+  --rp-blue: #8FD0B4;
   --rp-ink: #14263a;
   --rp-muted: #647487;
   --rp-line: #d6e0e7;
@@ -1013,4 +1023,107 @@
   .client-proposal-shell .client-item-card {
     transition: none;
   }
+}
+
+/* Holiday decor (owner, 2026-12-08): the icon of the season sits on the logo and a greeting chip
+   opens the hero. Turned on and off in Настройки → «Праздничное оформление». */
+.holiday-logo-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.holiday-logo-accent {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.28));
+}
+
+/* The hat sits on the «R» of ROLAN, tilted like it was put on in a hurry. */
+.holiday-logo-accent--santa_hat {
+  left: -2%;
+  top: -27%;
+  width: 19%;
+  transform: rotate(-16deg);
+  transform-origin: 40% 90%;
+}
+
+/* Smaller icons go in the logo's top right corner. */
+.holiday-logo-accent--heart,
+.holiday-logo-accent--firework,
+.holiday-logo-accent--pumpkin,
+.holiday-logo-accent--autumn_leaf {
+  right: -5%;
+  top: -22%;
+  width: 13%;
+  transform: rotate(12deg);
+}
+
+.holiday-greeting-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin-bottom: 18px;
+  padding: 8px 16px 8px 10px;
+  border: 1px solid rgba(143, 208, 180, 0.55);
+  border-radius: 999px;
+  background: rgba(0, 46, 50, 0.72);
+  color: #f7f8f9;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(6px);
+}
+
+.holiday-greeting-chip__icon {
+  width: 26px;
+  height: 22px;
+  flex: none;
+}
+
+@media print {
+  .holiday-logo-accent {
+    filter: none;
+  }
+  .holiday-greeting-chip {
+    display: none;
+  }
+}
+
+/* Owner, 2026-12-18: several options of one project (whole house / without the facade). */
+.proposal-variants {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #d8e2e9;
+}
+
+.proposal-variant-list {
+  display: grid;
+  gap: 8px;
+}
+
+.proposal-variant {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 12px 14px;
+  border: 1px solid #b9c9d4;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  background: #ffffff;
+}
+
+.proposal-variant strong { font-size: 15px; }
+.proposal-variant span { font-weight: 800; text-align: right; }
+.proposal-variant small { grid-column: 1 / -1; color: #5b6b78; font-size: 12px; }
+a.proposal-variant:hover { border-color: var(--rp-blue); }
+.proposal-variant.is-current { border: 2px solid var(--rp-blue); background: #f2f9fd; }
+.proposal-variant.is-chosen small { color: #11805a; font-weight: 800; }
+
+@media print {
+  .proposal-variants { display: none; }
 }

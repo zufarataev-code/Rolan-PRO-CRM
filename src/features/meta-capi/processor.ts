@@ -1,3 +1,4 @@
+import { servicePhoneHashes } from "@/features/integrations/website-service-sms";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -94,6 +95,12 @@ export async function processNextMetaCapiEvent() {
     delete payload.user_data.em;
     delete payload.user_data.ph;
     if (!payload.user_data.lead_id) return finish("suppressed", "missing_matching_data");
+  }
+  if (payload.user_data.ph?.length) {
+    const protectedPhones = await servicePhoneHashes(prisma, "meta", payload.user_data.ph);
+    payload.user_data.ph = payload.user_data.ph.filter(hash => !protectedPhones.has(hash));
+    if (!payload.user_data.ph.length) delete payload.user_data.ph;
+    if (!Object.keys(payload.user_data).length) return finish("suppressed", "missing_matching_data");
   }
   const prepared = await prisma.metaCapiOutbox.updateMany({ where: key, data: { payload_snapshot: payload as unknown as Prisma.InputJsonValue, first_attempt_at: next.first_attempt_at ?? new Date(), lease_expires_at: new Date(Date.now() + LEASE_MS) } });
   if (!prepared.count) return { status: "busy" as const };

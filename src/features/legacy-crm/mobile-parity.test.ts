@@ -2,26 +2,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const route = readFileSync("app/legacy-crm/route.ts", "utf8");
-// The page is composed once per release in static-shell.ts (2026-11-22); the route reads it from there.
-const shell = readFileSync("src/features/legacy-crm/static-shell.ts", "utf8");
+// The route serves the page that page-cache.ts stitches once per release.
+const route = readFileSync("app/legacy-crm/route.ts", "utf8") + readFileSync("src/features/legacy-crm/page-cache.ts", "utf8");
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 test("phone and desktop use the same complete CRM document", () => {
   assert.doesNotMatch(route, /buildMobileCrmShell|mobile-shell|mobileUi/);
   assert.doesNotMatch(legacy, /rolanpro-mobile-crm/);
-  assert.match(route, /legacyStaticShell\(\)/);
-  assert.match(shell, /replaceLegacyBootstrapLogin/);
-  assert.doesNotMatch(shell, /buildMobileCrmShell|mobile-shell|mobileUi/);
+  assert.match(route, /replaceLegacyBootstrapLogin/);
   assert.match(legacy, /\$\{renderView\(\)\}/);
 });
 
 test("mobile navigation is a shortcut layer over the full role navigation", () => {
   assert.match(legacy, /const mobileNavItems =/);
   assert.match(legacy, /\['dashboard', 'Сегодня'/);
-  assert.match(legacy, /\['dashboard', 'Обзор'/);
-  assert.match(legacy, /\['orders', 'Продажи'/);
-  assert.match(legacy, /\['calendar', 'Календарь'/);
+  assert.match(legacy, /\['dashboard', 'Пульс бизнеса'/);
+  assert.match(legacy, /navItems\.find\(\(\[navKey\]\) => navKey === key\)/);
+  assert.doesNotMatch(legacy, /\['orders', 'Продажи'/);
   assert.match(legacy, /onclick="selectAppView\('\$\{key\}'\)"/);
   assert.match(legacy, /onclick="toggleSidebar\(\)" aria-label="Открыть все разделы"/);
 });
@@ -60,7 +57,8 @@ test("mobile shortcuts preserve role-specific consultant and installer work", ()
   assert.match(legacy, /\['measurements', 'Замеры'/);
   assert.match(legacy, /role === 'installer'/);
   assert.match(legacy, /\['installations', 'Работы'/);
-  assert.match(legacy, /\['workday', 'Рабочий день'/);
+  assert.match(legacy, /\['analytics', 'Неделя'/);
+  assert.match(legacy, /key === 'workday' && user\?\.role === 'installer'/);
 });
 
 test("mobile dock keeps iPhone safe areas and accessible touch targets", () => {

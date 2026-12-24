@@ -4,6 +4,7 @@ import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 import { enqueueLeadReceived } from "@/features/meta-capi/events";
 import { MetaLeadError, normalizeMetaLead, type MetaLeadNotification } from "./meta-lead-ads-core";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 
 const SOURCE = "meta_lead_ads";
 export async function importMetaLead(notification: MetaLeadNotification, token: string, appSecret: string) {
@@ -34,11 +35,12 @@ export async function importMetaLead(notification: MetaLeadNotification, token: 
     });
     const receipt = await tx.activityLog.create({ data: { entity_type: "lead", entity_id: created.lead_id, action_key: "integration.meta_lead_ads.received", message: "Meta instant form enquiry received.", metadata } });
     await enqueueLeadReceived(tx, { leadId: created.lead_id, occurredAt: receipt.created_at });
+    await stampLeadSource(tx, created.lead_id, { channel: "meta_lead_ads", utmSource: metadata.platform || "meta", utmMedium: metadata.ad_id ? "paid_social" : "social", utmCampaign: metadata.campaign_name || metadata.campaign_id });
     return { lead_id: created.lead_id, duplicate: false };
   });
   // First touch happens after commit; it never throws, so a failed SMS cannot make Meta retry.
   if (!result.duplicate) {
-    await sendLeadFirstTouch({ leadId: result.lead_id, name: lead.name, phone: lead.phone, channel: "meta_lead_ads" });
+    await sendLeadFirstTouch({ leadId: result.lead_id, name: lead.name, phone: lead.phone, email: lead.email, channel: "meta_lead_ads" });
   }
   return result;
 }

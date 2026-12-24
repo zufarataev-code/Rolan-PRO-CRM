@@ -1,3 +1,4 @@
+import { SIGNED_WEBSITE_SOURCE } from "@/features/integrations/website-service-sms";
 import { prisma } from "@/lib/db";
 import { serializeClient, serializeDealCard, serializeFollowUp, serializeLead, serializeTask } from "@/features/sales/serializers";
 import { getAllowedStageTransitions, isValidStageTransition } from "@/features/sales/pipeline";
@@ -433,6 +434,8 @@ export async function getDealCardById(dealId: string, managerId?: string) {
     prisma.proposal.findFirst({
       where: {
         deal_id: dealId,
+        // Options the client did not pick (Owner, 2026-12-18) are not the deal's proposal.
+        status: { not: "superseded" },
       },
       orderBy: {
         created_at: "desc",
@@ -574,6 +577,7 @@ export async function listLeads(managerId?: string) {
   const leads = await prisma.lead.findMany({
     where: managerId ? buildLeadScopeWhere(managerId) : undefined,
     include: {
+      website_service_sms_consent: { select: { phone: true, accepted_at: true, source_path: true, version: true } },
       pipeline_status: true,
       conversion_events: {
         where: { event_type: { in: ["qualified_lead", "converted_lead"] } },
@@ -601,6 +605,7 @@ export async function listLeads(managerId?: string) {
           full_name: true,
         },
       },
+      _count: { select: { deals: true } },
     },
     orderBy: {
       created_at: "desc",
@@ -622,6 +627,8 @@ export async function listLeads(managerId?: string) {
     ]).sort((a, b) => b.updated_at.getTime() - a.updated_at.getTime() || a.event_name.localeCompare(b.event_name));
     return {
       ...serializeLead(lead),
+      signed_website_request: lead.external_source === SIGNED_WEBSITE_SOURCE,
+      service_sms_consent: lead.website_service_sms_consent,
       delivery: { google, facebook: lead.meta_capi_outboxes.map(({ last_error_code, ...receipt }) => ({
         ...receipt, status_label: deliveryLabel("facebook", receipt.processing_status, last_error_code, lead.external_source || lead.source),
       })) },
@@ -912,6 +919,7 @@ export async function moveDealStage(input: MoveDealStageInput) {
       const proposal = await tx.proposal.findFirst({
         where: {
           deal_id: deal.deal_id,
+          status: { not: "superseded" },
         },
         orderBy: {
           updated_at: "desc",

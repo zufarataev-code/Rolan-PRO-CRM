@@ -8,6 +8,7 @@ import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { enqueueLeadStage } from "@/features/meta-capi/events";
+import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 
 type RouteContext = { params: Promise<{ leadId: string }> };
 
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   const { leadId } = await context.params;
-  const body = (await request.json().catch(() => null)) as { action?: string } | null;
+  const body = (await request.json().catch(() => null)) as { action?: string; confirmed_by_manager?: unknown } | null;
   const action = body?.action;
   if (action !== "claim" && action !== "complete" && action !== "release") {
     return apiError(400, "invalid_payload", "action must be claim, complete or release.");
@@ -35,13 +36,24 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const userId = auth.session.user.user_id;
   const managerId = getRecordManagerScope(auth.session);
   const now = new Date();
+  // Old opened tabs no longer auto-convert their queued leads.
+  if (action === "claim" && body?.confirmed_by_manager !== true) {
+    return apiError(409, "lead_conversion_confirmation_required", "Оформление проекта требует подтверждения менеджера. Обновите CRM.");
+  }
   const open: Prisma.LeadWhereInput = { pipeline_status: { status_code: { in: OPEN_LEAD_STATUS_CODES } } };
-  const base = buildLeadAccessWhere(leadId, managerId);
+  // Режим наладки (Owner, 2026-11-30): a manager takes any open lead, another
+  // manager's or one someone else just reserved; the project still gets his name.
+  const testingMode = await crmTestingModeOn();
+  const base = buildLeadAccessWhere(leadId, testingMode ? undefined : managerId);
+
+  // Owner, 2026-12-17: the filled card (name, email, site address) is needed before the MEASUREMENT, not before
+  // the project. «Создать проект» works from a phone-only lead (Owner, 2026-11-21: a manager can always create a
+  // project); the measurement dialog in the project asks for what is still missing (2026-12-19).
 
   let where: Prisma.LeadWhereInput;
   let data: Prisma.LeadUncheckedUpdateManyInput;
   if (action === "claim") {
-    where = { AND: [base, open, claimAvailableAt(now)] };
+    where = testingMode ? { AND: [base, open] } : { AND: [base, open, claimAvailableAt(now)] };
     data = { claimed_by_user_id: userId, claimed_at: now };
   } else if (action === "complete") {
     const contacted = await getPipelineStatusId("PROJECT_CREATED");

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { ADDONS, DIRECTIONS, DIRECTION_ALIASES, DIRECTION_KEYS, ENTITY_TOKENS_HTML, STOCK } from './entity-tokens';
@@ -61,4 +62,20 @@ test('rpDir resolves order and catalog keys to the same tone, unknown keys to ne
   assert.deepEqual(context.orderServicePalette?.('smart_film') ?? { color: context.rpDir('smart_film').color }, { color: DIRECTIONS.smart.color, ...(context.orderServicePalette ? { bg: DIRECTIONS.smart.tint, deep: DIRECTIONS.smart.deep } : {}) });
   assert.match(context.rpStockBadge('out'), /нет/);
   assert.match(context.rpDirBadge('smart', 'Smart'), /<svg/);
+});
+
+test('film directions show a real photo; unknown keys keep their fallback icon', () => {
+  const context: any = vm.createContext({ console });
+  vm.runInContext(ENTITY_TOKENS_HTML.replace(/^.*<script id="rolanpro-entity-tokens-js">/s, '').replace(/<\/script>$/, '').replace(/^window\./, 'var window = {}; window.'), context);
+  vm.runInContext(html.slice(html.indexOf('// ---------- ENTITY COLOUR CODE'), html.indexOf('// ---------- ENGINEERING MEASUREMENT STUDIO')), context);
+  for (const key of ['solar', 'protective', 'smart', 'decorative', 'privacy'] as const) {
+    assert.equal(DIRECTIONS[key].photo, `/brand/directions/${key}.jpg`);
+    assert.ok(fs.existsSync(path.join(process.cwd(), 'public', DIRECTIONS[key].photo!)), `${key} photo file exists`);
+  }
+  assert.equal(context.rpDirPhotoSrc('solar_film'), '/brand/directions/solar.jpg');
+  assert.equal(context.rpDirPhotoSrc('safety'), '/brand/directions/protective.jpg');
+  assert.match(context.rpDirPhoto('smart_film', 40), /<img class="rp-dir-photo[^"]*" src="\/brand\/directions\/smart.jpg"/);
+  assert.match(context.rpDirCover('decorative_film'), /rp-dir-cover[\s\S]*decorative.jpg/);
+  assert.equal(context.rpDirCover('general_works', '<span>🧰</span>'), '<span>🧰</span>');
+  assert.equal(context.rpDirPhoto('nope', 40, '', 'X'), 'X');
 });

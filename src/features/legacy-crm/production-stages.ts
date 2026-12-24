@@ -1,5 +1,5 @@
-import { canonicalFilmCategory, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
-import { serviceScopeApproved } from './service-scope-approvals';
+import { canonicalFilmCategory, directionMoveAllowed, projectDirectionMoves, rekeyDirectionRecords, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
+import { scopeApprovalServiceIds, serviceScopeApproved } from './service-scope-approvals';
 import { createHash } from 'node:crypto';
 
 type Row = Record<string, any>;
@@ -9,15 +9,41 @@ const stable = (value: unknown) => JSON.stringify(value, (_key, item) => item &&
 const active = ['installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress'];
 const closed = ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
 const money = (value: number) => Math.round(value * 100) / 100;
+/**
+ * Stages as the browser can change them. Payroll snapshots and own-earnings
+ * summaries are server-owned and hidden from managers, so a manager's save
+ * never carries them; comparing them would read every completed stage as an
+ * edit and reject the whole workspace save. A value that is not a list stays
+ * as it is, so the malformed-stages check below still sees it.
+ */
+const editableStages = (value: unknown) => value != null && !Array.isArray(value) ? stable(value) : stable(rows(value).map(stage => {
+  if (!stage || typeof stage !== 'object' || Array.isArray(stage)) return stage;
+  const { payroll: _payroll, ownEarnings: _ownEarnings, ...editable } = stage;
+  return editable;
+}));
 
 /** Settle an active installation once; later payment/closure states retain their history. */
-export function settleProductionProject(before: Row, order: Row, payload: Row, actor: string): void {
+export function settleProductionProject(before: Row, order: Row, payload: Row, actor: string, fieldMerge?: { canAlreadySettle: boolean }): void {
   if (!productionStages(order).length || !active.includes(String(before.status))) return;
   if (projectServicesFinished({ ...order, status: before.status }, payload) && [...active, 'installation_done'].includes(String(order.status))) {
     order.status = 'installation_done';
     order.installationDoneAt = Object.values(order.serviceProgress || {}).map((entry: any) => entry.doneAt).filter(Boolean).sort().at(-1);
     order.servicesClosedNotice = 'pending';
     order.timeline ||= [];
+    // A field-role payload passed through mergeFieldWorkspace, which already
+    // records this same completion from server-owned service timestamps.
+    // Do not use a user-supplied timeline as proof on the office write path.
+    if (fieldMerge?.canAlreadySettle) {
+      const isServiceCompletion = (event: Row) => event.key === 'installation_done' && event.source === 'services';
+      const beforeCount = rows(before.timeline).filter(isServiceCompletion).length;
+      const current = rows(order.timeline).filter(isServiceCompletion);
+      if (current.length > beforeCount) {
+        // Stage processing can restamp the last completed service. Align the
+        // merged event, without adding another or altering previous history.
+        current.at(-1)!.at = order.installationDoneAt;
+        return;
+      }
+    }
     order.timeline.push({ at: order.installationDoneAt, key: 'installation_done', by: actor, note: 'Все этапы и услуги выполнены', source: 'services' });
   } else if (['installation_scheduled','installation_accepted','installation_en_route'].includes(order.status)
     && productionStages(order).some(stage => ['in_progress','done'].includes(stage.status))) order.status = 'installation_in_progress';
@@ -111,10 +137,14 @@ export function prepareProductionStages(current: Row, next: Row, owner: boolean,
   const now = new Date().toISOString();
   for (const order of rows(next.orders)) {
     const before = rows(current.orders).find(value => value.id === order.id) || {};
+    // #592: a closed project or a TintWiz import moved to another direction keeps
+    // its done services under the new id; they are not newly completed work.
+    const moved = directionMoveAllowed(before, owner, managerIds)
+      ? rekeyDirectionRecords(before, projectDirectionMoves(before, order)) : before;
     // A service completed without a multi-stage plan is one complete stage.
     // Field progress was already merged and authorized before this preparation.
     for (const serviceId of serviceGroupIds(order)) {
-      if (order.serviceProgress?.[serviceId]?.status !== 'done' || before.serviceProgress?.[serviceId]?.status === 'done'
+      if (order.serviceProgress?.[serviceId]?.status !== 'done' || moved.serviceProgress?.[serviceId]?.status === 'done'
         || productionStages(order, serviceId).length) continue;
       const assignment = rows(order.serviceSchedules).find(plan => plan.id === serviceId);
       const installerIds = assignment?.installerIds || order.installerIds || [];
@@ -131,13 +161,16 @@ export function prepareProductionStages(current: Row, next: Row, owner: boolean,
       });
     }
     const stages = productionStages(order);
-    const changed = stable(order.productionStages ?? []) !== stable(before.productionStages ?? []);
+    const changed = editableStages(order.productionStages) !== editableStages(before.productionStages);
     if (!stages.length && !changed) continue;
     const manager = owner || managerIds.includes(String(before.managerId));
     if (changed && !manager && !field) return 'Этапы может менять только ответственный менеджер проекта.';
     if (changed && !['proposal_accepted', ...active].includes(String(before.status))) return 'Этапы планируют после принятия КП; закрытый проект сохраняет историю.';
     if (order.productionStages !== undefined && !Array.isArray(order.productionStages)) return 'Некорректные этапы проекта.';
-    const services = new Set(serviceGroupIds(order));
+    // P0 review #7 (round 3): the services a stage may belong to follow the card's quick-line
+    // rule (scopeApprovalServiceIds / quickLineIsActive): an approved quick line of a mixed
+    // project is a service. Ids of the older rule stay accepted, so saved stages keep saving.
+    const services = new Set([...serviceGroupIds(order), ...scopeApprovalServiceIds(order)]);
     const ids = new Set<string>();
     if (stages.length > 200) return 'Слишком много этапов проекта.';
     for (const stage of stages) {
@@ -147,7 +180,7 @@ export function prepareProductionStages(current: Row, next: Row, owner: boolean,
       if (!services.has(stage.serviceId) || typeof stage.title !== 'string' || !stage.title.trim() || stage.title.length > 160) return 'Укажите услугу и название этапа.';
       const savedStage = productionStages(before).find(item => item.id === stage.id);
       if (!serviceScopeApproved(order,stage.serviceId) && (!savedStage || stage.status !== savedStage.status)) return 'Сначала согласуйте дополнительную услугу с клиентом.';
-      if (!Array.isArray(stage.installerIds) || stage.installerIds.some((id: unknown) => !rows(next.users).some(user => user.id === id && user.role === 'installer' && user.active !== false))) return 'Выберите действующих специалистов этапа.';
+      if (!Array.isArray(stage.installerIds) || stage.installerIds.some((id: unknown) => !rows(next.users).some(user => user.id === id && (user.role === 'installer' || (Array.isArray(user.extraRoles) && user.extraRoles.includes('installer'))) && user.active !== false))) return 'Выберите действующих специалистов этапа.';
       stage.installerIds = [...new Set(stage.installerIds)];
       if (!Number.isFinite(stage.laborSharePct) || stage.laborSharePct < 0 || stage.laborSharePct > 100) return 'Доля оплаты этапа должна быть от 0 до 100%.';
       if (!['planned', 'in_progress', 'done'].includes(stage.status)) return 'Некорректный статус этапа.';
