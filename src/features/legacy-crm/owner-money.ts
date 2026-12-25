@@ -10,8 +10,9 @@ import { ROLE_CODES } from "@/lib/auth/constants";
  * - `payrollPayments` and `payrollBonuses`: payouts and bonuses of every employee;
  * - the pay settings on every employee card (`payConfig`, `commissionPct`, `hourlyRate`).
  *
- * A manager (without the owner role) receives the workspace without them, except their own
- * payouts, bonuses and pay settings. A manager's save never changes them: the server keeps
+ * A manager (without the owner role) receives the workspace without the first three, except
+ * their own payouts and bonuses; a colleague's pay numbers on the employee cards are removed by
+ * hideOtherPeoplesPay (manager-pay-protection.ts). A manager's save never changes any of them: the server keeps
  * the values it already has. The legacy interface already shows project economics to the
  * owner only (orderUserCanSeeInternalEconomics), so nothing a manager works with disappears.
  */
@@ -51,14 +52,8 @@ export function withoutOwnerMoney<T extends JsonObject>(payload: T, ownLegacyIds
       result[key] = Array.isArray(value) ? value.filter((record) => ownRecord(record, own)) : [];
     }
   }
-  if (Array.isArray(payload.users)) {
-    result.users = payload.users.map((card) => {
-      if (!isObject(card) || own.has(String(card.id ?? ""))) return card;
-      const copy: JsonObject = { ...card };
-      for (const field of EMPLOYEE_PAY_FIELDS) delete copy[field];
-      return copy;
-    });
-  }
+  // Employee cards are left to serviceSolutionsForViewer (hideOtherPeoplesPay, owner 2026-12-22):
+  // it removes a colleague's pay numbers and keeps how he is paid, which the CRM's screens need.
   return result as T;
 }
 

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
+import { serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 
 // Owner, 2026-12-11 (step 1 of the CRM review): managers must not see company money or other people's pay.
@@ -36,10 +37,9 @@ test("a manager gets the workspace without company money, with their own pay", (
   const cards = Object.fromEntries((seen.users as Array<Record<string, unknown>>).map((card) => [card.id, card]));
   assert.deepEqual(cards["manager-1"].payConfig, { commissionPct: 5 });
   assert.equal(cards["manager-1"].commissionPct, 5);
-  assert.equal("payConfig" in cards["installer-1"], false);
-  assert.equal("hourlyRate" in cards["installer-1"], false);
+  // Employee cards pass through here; a colleague's pay numbers go in hideOtherPeoplesPay.
+  assert.deepEqual(cards["installer-1"].payConfig, { perSqft: 2 });
   assert.equal(cards["installer-1"].name, "Installer");
-  assert.equal("payConfig" in cards["owner-1"], false);
   assert.deepEqual(seen.orders, [{ id: "o1" }]);
   // The stored workspace itself is untouched.
   assert.equal(source.finance.accounts.length, 1);
@@ -96,4 +96,21 @@ test("the state route hides money on read and keeps it on a manager's save", () 
   assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\) \? withoutOwnerMoney\(payload, legacyUserIds\)/);
   assert.match(route, /isPrivileged && hidesOwnerMoney\(auth\.session\.roles\)\) \{\s*keepOwnerMoney\(currentWorkspace\.payload/);
   assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\)\s*\? withoutOwnerMoney\(directoryView, viewerLegacyIds\)/, "a patch save uses the manager's own view");
+});
+
+test("on the manager's read a colleague keeps how he is paid, not his pay numbers", () => {
+  const source = workspace();
+  (source.users as Array<Record<string, unknown>>).push({
+    id: "manager-2", name: "Second manager", commissionPct: 7,
+    payConfig: { type: "profit", profitTerms: [{ baseSalary: 1234, plan: 31234 }], baseSalary: 1234 },
+  });
+  const seen = serviceSolutionsForViewer(withoutOwnerMoney(source, ["manager-1"]), false, [], ["manager-1"]);
+  const cards = Object.fromEntries((seen.users as Array<Record<string, unknown>>).map((card) => [card.id, card]));
+  const other = cards["manager-2"].payConfig as Record<string, unknown>;
+  assert.equal(other.type, "profit");
+  assert.equal("profitTerms" in other, false);
+  assert.equal("baseSalary" in other, false);
+  assert.equal("commissionPct" in cards["manager-2"], false);
+  assert.deepEqual(cards["manager-1"].payConfig, { commissionPct: 5 });
+  assert.deepEqual(seen.opex, []);
 });
