@@ -247,8 +247,13 @@ export async function sendWhatsApp(input: {
   return { sid, status, to, channel: "whatsapp" };
 }
 
-export async function listSmsMessages() {
-  const messages = await prisma.twilioMessage.findMany({ orderBy: { sent_at: "desc" }, take: 500 });
+export async function listSmsMessages(where?: Prisma.TwilioMessageWhereInput | null) {
+  if (where && Array.isArray(where.OR) && where.OR.length === 0) return [];
+  const messages = await prisma.twilioMessage.findMany({
+    where: where ?? undefined,
+    orderBy: { sent_at: "desc" },
+    take: 500,
+  });
   return messages.map((message) => ({
     id: `msg_${message.message_sid}`,
     at: message.sent_at.toISOString(),

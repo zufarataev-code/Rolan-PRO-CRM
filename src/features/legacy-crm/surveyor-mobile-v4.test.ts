@@ -54,7 +54,8 @@ test("surveyor task cards keep the existing operational actions", () => {
   assert.match(tasks, /const action = measurerOrderPrimaryAction\(o\);/);
   assert.match(tasks, /openOrder\('\$\{o\.id\}'\)/);
   assert.match(tasks, /startCall/);
-  assert.match(tasks, /whatsappLink/);
+  assert.match(tasks, /openClientConversation/);
+  assert.match(tasks, /aria-label="Чат"/);
   assert.match(tasks, /sq ft/);
   assert.doesNotMatch(tasks, /T\('m2'\)/);
   assert.match(legacy, /function measureStudioFinish\(orderId, backdateDay\)/);
