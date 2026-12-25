@@ -98,8 +98,7 @@ ${OFFICE} {
   --lg-action-text: #fff;
   --lg-logo: url("/brand/rolan-pro-logo-dark.svg");
   --lg-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .45)),
-    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  --lg-canvas: #f7f8f9;
   --text: var(--lg-text);
   --text-muted: var(--lg-muted);
   --bg: var(--lg-ground);

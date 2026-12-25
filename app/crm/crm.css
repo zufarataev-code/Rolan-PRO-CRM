@@ -9,6 +9,7 @@
 @import "../../styles/living-glass.css";
 @import "./living-logo.css";
 @import "./release-ocean.css";
+@import "./light-theme.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -1576,4 +1577,141 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
     background: #f4fbf7 !important;
   }
 }
+  /* Same nested utilities layer as the dark projects plates, so light mode can win. */
+  @layer utilities {
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter-range,
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter-label {
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+      [data-project-list], .bg-card, .bg-muted, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day,
+      .crm-overview-stage, .crm-source-stage, .crm-cal-legend, h2, p, a.mb-3, li, tr, td, th
+    ) {
+      background-color: #ffffff !important;
+      background-image: none !important;
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+      border-color: #d2e3da !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .rp-kanban-col {
+      background-color: #f7f8f9 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+      b, strong, a, span, td, th, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count
+    ) {
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button:not(.bg-primary) {
+      background-color: #ffffff !important;
+      background-image: none !important;
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+      border-color: #d2e3da !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-container {
+      background: #f7f8f9 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button[aria-pressed="true"],
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin [aria-selected="true"] {
+      background-color: #d2e3da !important;
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+    }
+  }
+}
+
+/* Light theme, last word. Earlier light plates lose to the projects skin, which
+   is declared later in this file and paints those screens dark in both themes. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-owner-period-table :is(th, td, b, strong),
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-nav-group {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter-step {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter :is(button, .crm-project-filter-label, span, i) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter button:not([aria-pressed="true"]) {
+    background: #f7f8f9 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter button[aria-pressed="true"] {
+    background: #d2e3da !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    [data-project-list], .bg-card, .bg-muted, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day,
+    .crm-overview-stage, .crm-source-stage, .crm-cal-legend, h2, .rp-phone-view, .rp-view-desk, li, tr, td, th
+  ):not([aria-pressed="true"]) {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .rp-kanban-col {
+    background-color: #f7f8f9 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    b, strong, a, td, th, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count, .crm-source-stage, .crm-cal-legend li
+  ) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .crm-cal-event,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .crm-cal-event * {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    button, [role="tab"], .crm-cal-weekdays span
+  ):not([aria-pressed="true"]):not([aria-selected="true"]):not(.bg-primary) {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    button[aria-pressed="true"], [role="tab"][aria-selected="true"]
+  ) {
+    background-color: #d2e3da !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    button[aria-pressed="true"], [role="tab"][aria-selected="true"]
+  ) :is(span, b, .text-sm, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .bg-primary,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button.bg-primary {
+    background-color: #004d4f !important;
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
 }
