@@ -59,7 +59,7 @@ function Debts({ debt, today }: { debt: CrmMoney["debt"]; today: string }) {
         <button type="button" className="crm-m-more" onClick={() => setAll(!all)}>{all ? "Свернуть" : `Показать все ${debt.rows.length}`}</button>
       ) : null}
       {debt.old.count ? (
-        <p className="crm-m-note">Отдельно, не в сумме: {debt.old.count} {plural(debt.old.count, "закрытый проект", "закрытых проекта", "закрытых проектов")} с остатком {money(debt.old.total)}. Это старая история, её надо сверить.</p>
+        <p className="crm-m-note">Отдельно, не в сумме: {debt.old.count} {plural(debt.old.count, "старый проект", "старых проекта", "старых проектов")} на {money(debt.old.total)}: закрытые с остатком и перенесённые из TintWiz без отметки об оплате. Их надо сверить.</p>
       ) : null}
     </MoneyCard>
   );

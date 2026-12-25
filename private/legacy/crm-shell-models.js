@@ -221,8 +221,13 @@ function crmShellMoneyDebt(user) {
   const orders = crmShellOrders(user);
   const rowsFor = statuses => orders.filter(order => statuses.includes(order.status))
     .map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
-  const debtors = rowsFor(agreed);
-  const old = rowsFor(closed);
+  // A finished install brought over from TintWiz with no payment written in the CRM says only that nobody marked
+  // the money there, not that the client owes it: it stands apart with the closed ones until it is checked.
+  const imported = order => order._importSource === 'wiz' && finished.includes(order.status)
+    && !(Array.isArray(order.payments) ? order.payments : []).some(payment => payment && Number(payment.amount));
+  const open = rowsFor(agreed);
+  const debtors = open.filter(row => !imported(row.order));
+  const old = [...rowsFor(closed), ...open.filter(row => imported(row.order))];
   const rows = debtors
     .sort((a, b) => Number(finished.includes(b.order.status)) - Number(finished.includes(a.order.status)) || b.card.debt - a.card.debt)
     .map(row => ({ id: row.card.id, number: row.card.number, client: row.card.client, status: row.card.status, sum: row.card.sum, paid: row.card.paid, debt: row.card.debt,

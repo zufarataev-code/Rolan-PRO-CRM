@@ -47,6 +47,21 @@ test("money in is counted by the day of each payment, and every screen shows the
   assert.deepEqual(money.income.undated, { count: 1, total: 300 });
 });
 
+test("an install brought over from TintWiz with no payment mark is not called a debt", () => {
+  const data = workspace();
+  const before = run<CrmMoney>(data, { model: "money" }).debt;
+  const brought = { ...structuredClone(data.orders[0]), id: "wiz-1", number: "WIZ-1", _importSource: "wiz", paid: 0, paidAt: null, payments: [] };
+  data.orders.push(brought);
+  const after = run<CrmMoney>(data, { model: "money" }).debt;
+  assert.equal(after.total, before.total);
+  assert.equal(after.count, before.count);
+  assert.equal(after.old.count, before.old.count + 1);
+  assert.ok(!run<CrmOverview>(data, { model: "overview" }).urgent?.rows.some((row) => row.kind === "debt" && row.id === "wiz-1"));
+  // Once a payment is written in the CRM the project is watched like any other.
+  Object.assign(brought, { paid: 100, payments: [{ id: "w1", amount: 100, date: dayAgo(0), method: "zelle" }] });
+  assert.equal(run<CrmMoney>(data, { model: "money" }).debt.count, before.count + 1);
+});
+
 test("a debt is an active project; a closed one with a remainder stands apart", () => {
   const data = workspace();
   const money = run<CrmMoney>(data, { model: "money" });
