@@ -1,3 +1,5 @@
+import { hideOtherPeoplesPay, managerPaySettingsForViewer } from "./manager-pay-protection";
+import { isSmartFilmCategory, redactSmartFilmPurchase, smartFilmPurchaseFact } from "./smart-film-purchase";
 type Row = Record<string, any>;
 const object = (x: unknown): Row => x && typeof x === 'object' && !Array.isArray(x) ? x as Row : {};
 /**
@@ -11,7 +13,7 @@ const stableJson = (value: unknown): string => JSON.stringify(value, (_key, item
     : item);
 const rows = (x: unknown): Row[] => Array.isArray(x) ? x.map(object) : [];
 const scope = (order: Row) => [...rows(order.extraServices), ...rows(object(order.measurements).rooms).flatMap(room => rows(room.windows))];
-const HISTORICAL_INVENTORY_FIELDS = ['_inventoryDeducted', '_inventoryMaterialCost', '_inventoryLog', '_historicalMaterialCost', '_historicalSupplyCost'] as const;
+const HISTORICAL_INVENTORY_FIELDS = ['_inventoryDeducted', '_inventoryMaterialCost', '_inventoryLog', '_historicalMaterialCost', '_historicalSupplyCost', '_historicalSmartFilmExcluded'] as const;
 
 /**
  * Historical projects do not consume today's stock, but their P&L still needs
@@ -55,6 +57,8 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
     .filter(line => line.quickProjectLine === true && line.unit === 'sqft' && typeof line.catalogId === 'string' && line.catalogId)
     .reduce((sum, line) => {
       const film = catalog.find(item => item.id === line.catalogId);
+      // Owner, 2026-12-22: smart film is bought for the project (order.smartFilmPurchase), not stock.
+      if (isSmartFilmCategory(film?.category)) return sum;
       const sqft = Math.max(0, Number(line.qty) || 0) * (1 + Math.max(0, Number(film?.wastePct) || 0) / 100);
       return sum + sqft * costPerSqft(line.catalogId);
     }, 0);
@@ -391,9 +395,10 @@ function filmBelongsToServiceDirection(film: Row, direction: unknown): boolean {
 const DIRECTION_BY_SERVICE_TYPE: Row = { solar_film: 'solar', smart_film: 'smart', protective_film: 'protective', decorative_film: 'decorative', privacy_film: 'privacy', general_works: 'general' };
 
 /** Managers receive customer prices; the owner alone maintains solution definitions. */
-export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = []): Row {
+export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = [], ownIds: readonly string[] = ownInstallerIds): Row {
   if (owner) return payload;
   const copy = structuredClone(payload);
+  hideOtherPeoplesPay(copy, ownIds);
   for (const offering of rows(object(copy.settings).serviceOfferings)) {
     for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
     // The slide table's installer pay and material are the owner's economics too; the client price stays.
@@ -404,6 +409,10 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
       delete tier.material;
     }
   }
+  // Owner, 2026-12-22: his thresholds for discounts and margin are not shown to managers.
+  managerPaySettingsForViewer(object(copy.settings));
+  // Owner, 2026-12-22: the smart film purchase sum is the owner's (smart-film-purchase.ts).
+  redactSmartFilmPurchase(copy, false);
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
     const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
@@ -642,13 +651,14 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     const historicalImportExisting = oldOrder.id !== undefined
       && (oldOrder.quickEntry === true || oldOrder.quickEntryDraft === true || oldOrder.quickProjectImportedCompleted === true);
     if (historicalImportExisting && HISTORICAL_INVENTORY_FIELDS.some(field =>
-      !(historicalImportClosing && ['_historicalMaterialCost', '_historicalSupplyCost'].includes(field))
+      !(historicalImportClosing && ['_historicalMaterialCost', '_historicalSupplyCost', '_historicalSmartFilmExcluded'].includes(field))
       && stableJson(order[field] ?? null) !== stableJson(oldOrder[field] ?? null))) {
       return 'Складскую себестоимость исторического проекта рассчитывает только система.';
     }
     const historicalCostCorrection = owner
       && oldOrder.quickProjectImportedCompleted === true && order.quickProjectImportedCompleted === true
-      && stableJson(historicalCostFacts(order)) !== stableJson(historicalCostFacts(oldOrder));
+      && (stableJson(historicalCostFacts(order)) !== stableJson(historicalCostFacts(oldOrder))
+        || smartFilmPurchaseFact(order) !== smartFilmPurchaseFact(oldOrder));
     const historicalMarkersChanged = oldOrder.id !== undefined && (
       order.quickEntry !== oldOrder.quickEntry
       || order.quickEntryDraft !== oldOrder.quickEntryDraft
@@ -698,12 +708,14 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       }
       order._historicalMaterialCost = historicalMaterialCostSnapshot(order, next);
       order._historicalSupplyCost = historicalSupplyCostSnapshot(order, next);
+      order._historicalSmartFilmExcluded = true;
     }
     if (historicalCostCorrection) {
       // The browser may only submit the previous snapshots. The server replaces
       // them after an owner changes a cost-bearing fact on a completed import.
       order._historicalMaterialCost = historicalMaterialCostSnapshot(order, next);
       order._historicalSupplyCost = historicalSupplyCostSnapshot(order, next);
+      order._historicalSmartFilmExcluded = true;
     }
     const selectedMaterials = object(order.offeringCatalogIds);
     const selectedOfferingIds = new Set([order.offeringId, ...(Array.isArray(order.offeringIds) ? order.offeringIds : [])].filter((id): id is string => typeof id === 'string' && !!id));

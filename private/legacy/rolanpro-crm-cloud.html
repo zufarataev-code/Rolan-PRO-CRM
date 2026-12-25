@@ -1351,6 +1351,10 @@
     gap: .4rem;
     margin-bottom: .3rem;
   }
+  /* Owner, 2026-12-22 (PR 809 screenshots): on a phone the long client name squeezed «← Проекты» and the
+     words ran out of the button frame. The button keeps its own width; the name gives way instead. */
+  .order-clean-topbar .order-clean-back { flex: none; white-space: nowrap; }
+  .order-clean-topbar .order-clean-heading { min-width: 0; overflow-wrap: anywhere; }
   .order-clean-shell {
     display: grid;
     gap: 1rem;
@@ -1716,6 +1720,7 @@
   .project-expenses-head { display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap; }
   .project-expense-row { display:grid;grid-template-columns:minmax(120px,.8fr) minmax(170px,1.35fr) minmax(90px,.55fr) minmax(90px,.55fr) minmax(180px,1fr) auto;gap:.55rem;align-items:end;margin-top:.65rem;padding:.65rem;border:1px solid #e5eaf0;border-radius:4px;background:#fbfdff; }
   .project-expense-row label { min-width:0;color:#65758a;font-size:.62rem;font-weight:850; }
+  .project-expense-row .expense-fault { grid-column:1/3; }
   .project-expense-row input,.project-expense-row select { width:100%;min-height:40px;margin-top:.2rem;font-size:.7rem; }
   .project-service-inspector h3 { margin:.15rem 0;color:#10213b;font-size:1rem;font-weight:950; }
   .project-inspector-kpis { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.48rem;margin-top:.7rem; }
@@ -1956,7 +1961,7 @@
     .project-direction-add { width:100%; }
     .project-direction-actions { justify-items:stretch; }
     .project-expense-row { grid-template-columns:1fr 1fr; }
-    .project-expense-row label:nth-child(2),.project-expense-row label:nth-child(5) { grid-column:1/-1; }
+    .project-expense-row .expense-fault,.project-expense-row label:nth-child(2),.project-expense-row label:nth-child(5) { grid-column:1/-1; }
     .project-recommendation { align-items:flex-start;flex-direction:column; }
     .project-service-pending-main { display:block; }
     .project-service-pending-actions { display:grid;grid-template-columns:1fr; }
@@ -8430,13 +8435,36 @@
   .hist-supplies .hist-chip { padding: 4px 10px; font-size: 12px; }
   .hist-supply-other { max-width: 280px; min-height: 36px; font-size: 13px; }
   .mgr-pay { border:1px solid rgba(16,185,129,.25); border-radius:12px; padding:10px 12px; margin:6px 0 10px; background:rgba(16,185,129,.05); }
-.mgr-pay-terms { font-size:13px; font-weight:600; color:#065f46; }
+.mgr-pay-terms { font-size:13px; font-weight:600; color:var(--lg-accent, #065f46); }
 .mgr-plan { margin-top:8px; }
 .mgr-plan-head { display:flex; justify-content:space-between; gap:8px; font-size:13px; flex-wrap:wrap; }
 .mgr-plan-track { height:10px; border-radius:6px; background:rgba(100,116,139,.18); margin:6px 0 4px; overflow:hidden; }
 .mgr-plan-track i { display:block; height:100%; background:linear-gradient(90deg,#10b981,#0ea5e9); border-radius:6px; }
-.mgr-plan-foot { font-size:12px; color:#64748b; }
+.mgr-plan-foot { font-size:12px; color:var(--text-muted, #64748b); }
 .mgr-pay-math { margin-top:8px; font-size:13px; }
+.mgr-link { display:inline; padding:0; border:0; background:none; color:var(--lg-accent, #178A52); font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
+.mgr-jobs { margin-top:12px; padding-top:10px; border-top:1px solid var(--lg-line, #DFEAE3); }
+.mgr-job { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto minmax(76px,auto); gap:10px; align-items:center; width:100%; min-height:44px; padding:8px 0; border:0; border-top:1px solid var(--lg-line, #DFEAE3); background:none; color:var(--text, #1f2937); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
+.mgr-job-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mgr-job-stage { color:var(--text-muted, #64748b); }
+.mgr-job-sum { color:var(--text-muted, #64748b); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.mgr-job-pay { text-align:right; font-weight:700; color:var(--lg-accent, #178A52); white-space:nowrap; font-variant-numeric:tabular-nums; }
+@media (max-width:640px) {
+  .mgr-job { grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; }
+  .mgr-job-stage { grid-row:2; grid-column:1; font-size:12px; }
+  .mgr-job-sum { grid-row:2; grid-column:2; text-align:right; font-size:12px; }
+  .mgr-job-pay { grid-row:1; grid-column:2; }
+}
+.mgr-terms { margin-top:12px; padding-top:10px; border-top:1px solid var(--lg-line, #DFEAE3); color:var(--text, #1f2937); font-size:13px; }
+.mgr-terms summary { min-height:32px; font-weight:700; cursor:pointer; }
+.mgr-terms ul { display:grid; gap:6px; margin:6px 0 12px; padding-left:18px; list-style:disc; line-height:1.45; }
+.mgr-terms table { width:100%; max-width:520px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.mgr-terms-examples { margin:0; padding-bottom:4px; color:var(--text-muted, #64748b); }
+.mgr-terms th,.mgr-terms td { padding:7px 8px 7px 0; border-top:1px solid var(--lg-line, #DFEAE3); text-align:left; vertical-align:top; }
+.mgr-terms th { color:var(--text-muted, #64748b); font-size:12px; font-weight:600; }
+.mgr-terms td small { display:block; color:var(--lg-accent, #178A52); }
+.mgr-terms td:nth-child(2) small { color:var(--text-muted, #64748b); }
+.hist-exp-item .expense-fault { max-width:260px; }
 .pulse-my-pay { margin-top:14px; }
 .hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--lg-divider, #f3f4f6); font-size: 14px; }
   .hist-econ-row span { color: var(--text, #374151); min-width: 0; }
@@ -11776,6 +11804,8 @@ function autoDeductInventoryForOrder(o) {
       shortages.push({ catId, warning: 'Не выбрана плёнка для списания' });
       return;
     }
+    // Smart film is bought for the project (Owner, 2026-12-22): nothing to take off the warehouse.
+    if (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(catId)) return;
     const rolls = inventoryByCatalogId(catId).map(roll => ({ roll, available: Math.max(0, Number(roll.remainingLengthM) || 0) }));
     Object.entries(data.widths || {}).sort((a, b) => Number(b[0]) - Number(a[0])).forEach(([widthMm, lengthM]) => {
       const requiredWidth = Number(widthMm) || 0;
@@ -12309,7 +12339,7 @@ function orderFilmCutMaterialCost(o) {
   if (!ids.length) return null;
   return ids.reduce((sum, id) => {
     const cat = getCatalogItem(id);
-    if (!cat) return sum;
+    if (!cat || (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(cat))) return sum;
     return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0);
   }, 0);
 }
@@ -12318,7 +12348,11 @@ function orderFilmCutMaterialCost(o) {
 // total purchase cost and original length, so consuming one metre consumes the
 // same share of that lot's cost. Narrower suitable rolls are used first; the
 // catalog cost remains a safe fallback for an unpriced lot or stock shortage.
-function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
+// Owner, 2026-12-18: an optional report object collects the sqft that came out
+// at $0 (unpriced lot or shortage with no catalog price), with the same lot
+// allocation, so the estimate can name the film whose purchase price is missing.
+function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0, report = null) {
+  const unpriced = sqft => { if (report && !(catalogCostPerSqft > 0)) report.unpricedSqft = (report.unpricedSqft || 0) + sqft; };
   const rolls = inventoryByCatalogId(catalogId).map(roll => ({
     roll,
     remainingM: Math.max(0, Number(roll.remainingLengthM) || 0),
@@ -12327,7 +12361,10 @@ function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
     .map(([width, lengthM]) => ({ width: Number(width) || 0, lengthM: Number(lengthM) || 0 }))
     .filter(item => item.width > 0 && item.lengthM > 0)
     .sort((a, b) => b.width - a.width);
-  if (!requirements.length) return (Number(usage?.consumedSqft) || 0) * catalogCostPerSqft;
+  if (!requirements.length) {
+    unpriced(Number(usage?.consumedSqft) || 0);
+    return (Number(usage?.consumedSqft) || 0) * catalogCostPerSqft;
+  }
 
   let total = 0;
   requirements.forEach(requirement => {
@@ -12348,12 +12385,14 @@ function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
         total += takeM * lotCost / originalM;
       } else {
         total += mm2_to_sqft(requirement.width * takeM * 1000) * catalogCostPerSqft;
+        unpriced(mm2_to_sqft(requirement.width * takeM * 1000));
       }
       item.remainingM -= takeM;
       outstandingM -= takeM;
     });
     if (outstandingM > 0.001) {
       total += mm2_to_sqft(requirement.width * outstandingM * 1000) * catalogCostPerSqft;
+      unpriced(mm2_to_sqft(requirement.width * outstandingM * 1000));
     }
   });
   return total;
@@ -18722,9 +18761,26 @@ function leadSmsConsent(l = {}) {
 function leadSiteAddress(l = {}) {
   const direct = String(l.address || l.consultation?.location_address || '').trim();
   if (direct) return direct;
-  const lines = String(l.notes || '').match(/^\s*Address:\s*(.+)$/gim) || [];
+  const notes = String(l.notes || '');
+  const lines = notes.match(/^\s*Address:\s*(.+)$/gim) || [];
   const last = lines.length ? lines[lines.length - 1].replace(/^\s*Address:\s*/i, '').trim() : '';
-  return last && last !== '—' ? last : '';
+  if (last && last !== '—') return last;
+  // Owner, 2026-12-22: Meta instant forms put the answers in the notes as «street_address: …», «city: …»,
+  // «zip_code: …». The project takes the address from them when the client gave a street; a city or ZIP
+  // alone stays in the notes and the card keeps its «Не заполнено: адрес» mark.
+  const answer = (...keys) => {
+    for (const key of keys) {
+      const found = notes.match(new RegExp('^\\s*' + key + '\\s*:\\s*(.+)$', 'im'));
+      const value = found ? found[1].trim() : '';
+      if (value && value !== '—') return value;
+    }
+    return '';
+  };
+  const street = answer('street_address', 'street address', 'property_address', 'property address', 'project_address', 'street');
+  if (!street) return '';
+  const zip = answer('zip_code', 'zip code', 'zip', 'post_code', 'postal_code');
+  const cityState = [answer('city'), answer('state', 'province')].filter(Boolean).join(', ');
+  return [street, [cityState, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 }
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {
@@ -19494,9 +19550,161 @@ function windowRetailPrice(w, complexity, orderOverridePerSqft) {
   const coef = (db.settings.complexityCoefs?.[complexity] ?? 1.0);
   return windowActualAreaSqft(w) * perSqft * coef;
 }
+// ---------- СМАРТ-ПЛЁНКА: ЗАКУПКА ПОД ПРОЕКТ (Owner, 2026-12-22) ----------
+// «Я под каждый заказ заказываю плёнку на завод… если в солнцезащитных, защитных плёнок у меня есть складские
+// позиции, то по смарту складских позиций у меня нет». «Да, давай тогда по смарту сделай закупку материала…
+// закупку материала будет не менеджер делать, а я». Smart film never goes through the warehouse: the owner enters
+// the factory's bill in the project, and that sum is the project's film cost. Solar and safety films keep the
+// warehouse receipt and write-off. A project with smart film and no purchase shows «закупка не внесена» and
+// counts no smart film cost — it never takes the warehouse price, and nothing is blocked.
+function catalogIsSmartFilm(catalogOrId) {
+  const item = catalogOrId && typeof catalogOrId === 'object' ? catalogOrId : (catalogOrId ? getCatalogItem(catalogOrId) : null);
+  return !!item && canonicalCatalogCategory(item.category) === 'smart';
+}
+function orderUsesSmartFilm(o) {
+  if (!o) return false;
+  const windows = (o.measurements?.rooms || []).some(room => (room.windows || []).some(w => catalogIsSmartFilm(windowCatalog(w))));
+  return windows || (o.extraServices || []).some(line => line && line.catalogId && catalogIsSmartFilm(line.catalogId));
+}
+/** The owner's purchase for this project, or null. A non-owner's copy has no sum, only «entered». */
+function orderSmartFilmPurchase(o) {
+  const purchase = o?.smartFilmPurchase;
+  return purchase && typeof purchase === 'object' && (Number(purchase.amount) > 0 || purchase.entered === true) ? purchase : null;
+}
+function orderSmartFilmPurchaseMissing(o) {
+  return orderUsesSmartFilm(o) && !orderSmartFilmPurchase(o);
+}
+/** What an older project already took off the warehouse for smart film, before the purchase existed. */
+function orderSmartFilmWriteOffCost(o) {
+  return (o?._inventoryLog || []).filter(entry => entry && catalogIsSmartFilm(entry.catId))
+    .reduce((sum, entry) => sum + Math.max(0, Number(entry.materialCost) || 0), 0);
+}
+/** The smart part of an older completed-import snapshot (the server leaves it out once the purchase is saved). */
+function orderSmartFilmHistoricalSnapshotPart(o) {
+  const writeOff = orderSmartFilmWriteOffCost(o);
+  if (writeOff > 0) return writeOff;
+  return (o?.extraServices || []).filter(line => line && line.quickProjectLine === true && line.unit === 'sqft' && catalogIsSmartFilm(line.catalogId))
+    .reduce((sum, line) => {
+      const film = getCatalogItem(line.catalogId);
+      const sqft = Math.max(0, Number(line.qty) || 0) * (1 + Math.max(0, Number(film?.wastePct) || 0) / 100);
+      return sum + sqft * Math.max(0, Number(warehouseCatalogCostPerSqft(line.catalogId, true)) || 0);
+    }, 0);
+}
+/** The project's smart film cost: the owner's purchase; until he enters it, only what an older project already wrote off. */
+function orderSmartFilmCost(o) {
+  const purchase = orderSmartFilmPurchase(o);
+  if (purchase) return Math.max(0, Number(purchase.amount) || 0);
+  return orderSmartFilmWriteOffCost(o);
+}
+function canEnterSmartFilmPurchase() {
+  return currentUser()?.role === 'owner';
+}
+function setSmartFilmPurchase(oid, field, value) {
+  const o = getOrder(oid);
+  if (!o || !canEnterSmartFilmPurchase()) return;
+  const purchase = { ...(o.smartFilmPurchase && typeof o.smartFilmPurchase === 'object' ? o.smartFilmPurchase : {}) };
+  delete purchase.entered;
+  if (field === 'amount') purchase.amount = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  else if (field === 'invoice') purchase.invoice = String(value || '').trim().slice(0, 80);
+  else if (field === 'date') purchase.date = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : '';
+  else if (field === 'catalogId') { if (!catalogIsSmartFilm(value)) return; purchase.catalogId = String(value); }
+  else return;
+  // Rebuilding the block blurs the focused field, and the browser can send the same change again: a repeat is ignored.
+  const before = o.smartFilmPurchase && typeof o.smartFilmPurchase === 'object' ? o.smartFilmPurchase[field] : undefined;
+  if ((before ?? (field === 'amount' ? 0 : '')) === purchase[field]) return;
+  purchase.updatedAt = new Date().toISOString();
+  purchase.updatedBy = currentUser()?.id || null;
+  if (!(purchase.amount > 0) && !purchase.invoice && !purchase.date && !purchase.catalogId) delete o.smartFilmPurchase;
+  else o.smartFilmPurchase = purchase;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'smart_film_purchase', by: currentUser()?.id || null, note: 'Закупка смарт-плёнки под проект' });
+  save();
+  // The estimate modal is pre-rendered HTML, so it is rebuilt in place; the history card has its own refresh.
+  if (typeof document !== 'undefined' && document.querySelector('.order-workspace-modal-body[data-workspace="project-estimate"]') && typeof refreshProjectEstimateWorkspace === 'function') refreshProjectEstimateWorkspace(oid);
+  else if (typeof historyRefresh === 'function') historyRefresh(oid);
+  else if (typeof render === 'function') render();
+}
+// Owner, 2026-12-22 (voice): «там должна появиться графа пленка… не из склада браться, а просто чтобы я в ручном
+// режиме добавлял её». «У нас есть строка расходы по проекту. Я выбираю пленку и сумму. И система автоматически эту
+// сумму делит на квадратный фут… и мы получаем цену за фут». The purchase is one row in the project's own costs —
+// «Прямые расходы проекта» in the estimate and «Расходы» in the input card of a completed project: the film, the
+// sum, and the price per sq ft that follows from the smart services' area. It is the only place the sum is entered;
+// the data (o.smartFilmPurchase) and the cost logic stay as they were. Everyone else sees only «внесена / не внесена».
+/** Does this project line (projectLines) or history row carry smart film? */
+function projectLineUsesSmartFilm(line) {
+  if (!line || typeof catalogIsSmartFilm !== 'function') return false;
+  if (line.catalogId && catalogIsSmartFilm(line.catalogId)) return true;
+  if ((line.windows || []).some(w => catalogIsSmartFilm(windowCatalog(w)))) return true;
+  return (line.sources || []).some(source => source && source.catalogId && catalogIsSmartFilm(source.catalogId));
+}
+/** The smart services' area, sq ft: what the purchase is divided by. */
+function orderSmartFilmSqft(o) {
+  if (!o || typeof projectLines !== 'function') return 0;
+  return projectLines(o).filter(line => line.smartFilm && !line.excluded).reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
+}
+/** The smart films the project uses, then the rest of the catalog's smart films, for the purchase's film. */
+function smartFilmPurchaseFilmOptions(o) {
+  const used = new Set();
+  (o?.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(w => { const c = windowCatalog(w); if (c && catalogIsSmartFilm(c)) used.add(c.id); }));
+  (o?.extraServices || []).forEach(line => { if (line?.catalogId && catalogIsSmartFilm(line.catalogId)) used.add(line.catalogId); });
+  const rest = (db.settings.catalog || []).filter(c => c && !c.archived && catalogIsSmartFilm(c) && !used.has(c.id)).map(c => c.id);
+  return [...used, ...rest].map(id => getCatalogItem(id)).filter(Boolean);
+}
+/** The purchase's film: the one he picked, or the project's own smart film. */
+function smartFilmPurchaseCatalogId(o) {
+  const picked = o?.smartFilmPurchase?.catalogId;
+  if (picked && getCatalogItem(picked)) return picked;
+  return smartFilmPurchaseFilmOptions(o)[0]?.id || '';
+}
+/** Everyone but the owner: whether the purchase is in, no sum. place: 'estimate' or 'history'. */
+function smartFilmPurchaseStatusHtml(o, place = 'estimate') {
+  if (!orderUsesSmartFilm(o)) return '';
+  const purchase = orderSmartFilmPurchase(o);
+  const state = purchase ? 'entered' : 'missing';
+  const text = purchase ? 'Плёнка смарт: закупка внесена' : 'Плёнка смарт: закупка не внесена';
+  return place === 'history'
+    ? `<div class="hist-use ${purchase ? 'hist-ok' : 'hist-warn'} smart-film-purchase" data-smart-film-purchase="${state}">${text}</div>`
+    : `<div class="text-xs ${purchase ? 'text-emerald-700' : 'text-amber-700'} smart-film-purchase" data-smart-film-purchase="${state}">${text}</div>`;
+}
+/** The owner's row in the project's costs: film, sum, price per sq ft. place: 'estimate' (a table row) or 'history'. */
+function smartFilmPurchaseRowHtml(o, place = 'estimate') {
+  if (!orderUsesSmartFilm(o)) return '';
+  if (!canEnterSmartFilmPurchase()) return place === 'history' ? smartFilmPurchaseStatusHtml(o, place) : '';
+  const purchase = orderSmartFilmPurchase(o);
+  const state = purchase ? 'entered' : 'missing';
+  const amountValue = Number(o.smartFilmPurchase?.amount) || 0;
+  const amount = amountValue > 0 ? amountValue : '';
+  const sqft = orderSmartFilmSqft(o);
+  const writeOff = orderSmartFilmWriteOffCost(o);
+  const catalogId = smartFilmPurchaseCatalogId(o);
+  const films = smartFilmPurchaseFilmOptions(o);
+  const filmSelect = `<select aria-label="Плёнка закупки" onchange="setSmartFilmPurchase('${o.id}','catalogId',this.value)">${films.map(film => `<option value="${academyEsc(film.id)}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('') || '<option value="">смарт-плёнка</option>'}</select>`;
+  const amountInput = `<input type="number" min="0" step="0.01" value="${amount}" placeholder="0" aria-label="Сумма закупки смарт-плёнки, $" onchange="setSmartFilmPurchase('${o.id}','amount',this.value)">`;
+  const perSqft = purchase && sqft > 0 ? `${fmtMoneyCents(amountValue / sqft)} за sq ft` : '';
+  const note = purchase
+    ? `${sqft > 0 ? `${sqft.toFixed(0)} sq ft · <b data-smart-film-per-sqft>${perSqft}</b>` : 'площадь смарта не указана'} · со склада не списывается`
+    : `Закупка не внесена${writeOff > 0 ? ` · пока в расчёте списание со склада ${fmtMoney(writeOff)}` : ''}${sqft > 0 ? ` · ${sqft.toFixed(0)} sq ft смарта` : ''}`;
+  if (place === 'history') {
+    return `<div class="hist-exp-item smart-film-purchase" data-smart-film-purchase="${state}"><div class="hist-exp">
+        <label class="hist-f">Расход<input disabled value="Плёнка смарт — закупка"></label>
+        <label class="hist-f">Плёнка${filmSelect}</label>
+        <label class="hist-f">Сумма, $${amountInput}</label>
+        <span></span>
+      </div><div class="hist-use ${purchase ? 'hist-ok' : 'hist-warn'}">${note}</div></div>`;
+  }
+  return `<tr class="smart-film-purchase" data-smart-film-purchase="${state}">
+      <td data-label="Категория"><b>Плёнка смарт — закупка</b><div class="text-xs text-gray-500">под проект, не со склада</div></td>
+      <td data-label="Комментарий">${filmSelect}<div class="text-xs mt-1 ${purchase ? 'text-gray-500' : 'text-amber-700'}">${note}</div></td>
+      <td data-label="Сумма">${amountInput}</td>
+      <td data-label="Чья ошибка" class="text-gray-500">—</td>
+      <td class="project-estimate-action">${purchase ? '<span class="tag bg-emerald-50 text-emerald-700">Внесена</span>' : '<span class="tag bg-amber-50 text-amber-700">Не внесена</span>'}</td>
+    </tr>`;
+}
 function windowFilmCost(w) {
   const c = windowCatalog(w);
   if (!c) return 0;
+  // Smart film is bought for the project, not taken from the warehouse (orderSmartFilmCost).
+  if (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(c)) return 0;
   // include waste %
   const sqft = windowActualAreaSqft(w);
   const withWaste = sqft * (1 + (c.wastePct || 0) / 100);
@@ -19636,13 +19844,29 @@ function orderInstallerPayoutPerPerson(o, userId = '') {
   return orderInstallerPayout(o) / n;
 }
 function orderFilmCost(o) {
-  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
-  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) {
+    // The server's snapshot leaves smart film out (_historicalSmartFilmExcluded) once the owner's
+    // purchase is in; an older snapshot still holds the warehouse smart cost until then.
+    const base = Math.max(0, Number(o._historicalMaterialCost));
+    const purchase = typeof orderSmartFilmPurchase === 'function' ? orderSmartFilmPurchase(o) : null;
+    const smartNow = typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0;
+    if (o._historicalSmartFilmExcluded === true) return base + smartNow;
+    if (purchase && typeof orderSmartFilmHistoricalSnapshotPart === 'function') return Math.max(0, base - orderSmartFilmHistoricalSnapshotPart(o)) + smartNow;
+    return base;
+  }
+  // Smart film: the owner's purchase for the project (orderSmartFilmCost), never the warehouse price.
+  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return Math.max(0, o._inventoryMaterialCost - orderSmartFilmWriteOffCost(o)) + orderSmartFilmCost(o);
+  // Owner, 2026-12-18: «если не учтем плёнку, не сможем посчитать прибыль». Windows (cut plan) and
+  // the active quick lines are separate lines of one project (a quick line goes inactive once windows
+  // of its service exist), so both costs count. The cut plan used to replace the quick lines, which
+  // left a sized quick line at $0 film cost as soon as any window with a film appeared.
   const cutCost = orderFilmCutMaterialCost(o);
-  if (cutCost != null) return cutCost;
-  let s = 0;
-  (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += windowFilmCost(w); }));
-  return s + orderQuickLineMaterialCost(o);
+  let windowsCost = cutCost;
+  if (windowsCost == null) {
+    windowsCost = 0;
+    (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { windowsCost += windowFilmCost(w); }));
+  }
+  return windowsCost + orderQuickLineMaterialCost(o) + orderSmartFilmCost(o);
 }
 // Auto-formula expenses
 // Owner, 2026-12-18: the КП cost line («Выезд», «Расходники») is the planned figure and wins
@@ -19748,6 +19972,13 @@ function orderAdAllocation(o) {
   return projectMonthAdBudget(projectProfitDate(o), o).budget * projectRevenueShare(o);
 }
 
+/** «Менеджер (5% валовой прибыли)»: the percent this project's own manager is paid by. */
+function projectEstimateManagerLabel(o) {
+  const manager = getUser(o.managerId);
+  if (manager?.payConfig?.type !== 'commission' || typeof managerOrderRule !== 'function') return `Менеджер (${Number(db.settings.pricingDefaults?.managerPct || 0)}% выручки)`;
+  const rule = managerOrderRule(o, manager);
+  return `Менеджер (${rule.pct}% ${rule.base === 'gross' ? 'валовой прибыли' : 'выручки'})`;
+}
 function orderPSS(o) {
   const rev = orderRevenue(o);
   const pd = db.settings.pricingDefaults || {};
@@ -20566,6 +20797,7 @@ function cacheCrmWorkspace() {
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
+  if (typeof managerMonthResult === 'function') managerMonthResult.cache = null;
   // Owner, 2026-11-29: an imported TintWiz project drops its placeholder line once it has real services.
   if (!wizCleanupRunning && typeof wizImportCleanupAll === 'function') {
     wizCleanupRunning = true;
@@ -23693,7 +23925,7 @@ function companyRatesBlockHtml(owner) {
       ${field('Аванс не больше, $', num(s.depositCapUsd ?? 1000, "db.settings.depositCapUsd=Math.max(0, Number(this.value)||0)||null; save(); render();", 50))}
       ${field('Налог California с прибыли, %', num(Number.isFinite(tax) ? tax : '', "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {ratePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 8,84 %, минимум $800 в год')}
       ${field('Федеральный налог с прибыли, %', num(Number(s.projectProfitTax?.federalRatePct ?? (s.projectProfitTax?.entityType === 'S_CORP' ? 0 : 21)), "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {federalRatePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 21 %; резерв = прибыль до налога × (CA + федеральный)')}
-      ${managers.map(u => field(`Комиссия: ${academyEsc(u.name)}, %`, num(Number(u.payConfig?.commissionPct) || 0, `companyRatesSetCommission('${u.id}', this.value)`, 0.5), 'от валовой выручки оплаченного проекта')).join('')}
+      ${managers.map(u => typeof managerProfitTerms === 'function' && managerProfitTerms(u) ? field(`Комиссия: ${academyEsc(u.name)}`, `<div class="text-sm">${academyEsc(managerPayTermsText(u))}</div>`, 'меняется в карточке сотрудника') : field(`Комиссия: ${academyEsc(u.name)}, %`, num(Number(u.payConfig?.commissionPct) || 0, `companyRatesSetCommission('${u.id}', this.value)`, 0.5), 'от валовой выручки оплаченного проекта')).join('')}
       ${field('Надбавка старшему', owner ? `<label><input type="checkbox" ${s.seniorInstallerBonusEnabled === true ? 'checked' : ''} onchange="db.settings.seniorInstallerBonusEnabled=this.checked; save(); render();"> включена</label>` : (s.seniorInstallerBonusEnabled === true ? 'включена' : 'выключена'), 'по умолчанию выключена: бригада делит сумму поровну')}
       ${field('Надбавка старшему в бригаде, %', num(s.seniorInstallerBonusPct ?? 10, "db.settings.seniorInstallerBonusPct=Math.max(0, Number(this.value)||0); save(); render();", 1), 'действует только когда надбавка включена')}
     </div>
@@ -33346,7 +33578,16 @@ function projectLines(o) {
   });
   const savedOrder = Array.isArray(o.projectLineOrder) ? o.projectLineOrder : [];
   const positions = new Map(savedOrder.map((key, index) => [key, index]));
-  return lines.sort((a,b) => (positions.get(a.key) ?? Number.MAX_SAFE_INTEGER) - (positions.get(b.key) ?? Number.MAX_SAFE_INTEGER));
+  const sorted = lines.sort((a,b) => (positions.get(a.key) ?? Number.MAX_SAFE_INTEGER) - (positions.get(b.key) ?? Number.MAX_SAFE_INTEGER));
+  // Smart film is the owner's purchase for the project, not a warehouse price: its sum sits on the first smart
+  // service as that row's material (entered as a row in the project's costs, smartFilmPurchaseRowHtml); no smart row takes the warehouse price.
+  if (typeof projectLineUsesSmartFilm === 'function' && typeof orderSmartFilmCost === 'function') {
+    const smart = sorted.filter(line => (line.kind === 'windows' || line.kind === 'quick') && projectLineUsesSmartFilm(line));
+    smart.forEach(line => { line.smartFilm = true; if (line.kind === 'quick') line.materialCost = 0; });
+    const carrier = smart.find(line => !line.excluded) || smart[0];
+    if (carrier) { carrier.smartFilmPurchase = true; carrier.materialCost += orderSmartFilmCost(o); }
+  }
+  return sorted;
 }
 
 /** Materials fixed on a project line, without exposing warehouse costs. */
@@ -33469,7 +33710,7 @@ function projectLinesTableHtml(o, { money = false, economics = false } = {}) {
     const crew = projectLineCrewText(line);
     const directMargin = (Number(line.price) || 0) - (Number(line.materialCost) || 0) - (Number(line.installerPay) || 0);
     return `<tr data-project-line="${academyEsc(line.key)}" ${line.excluded?'style="opacity:.55"':''}>
-      <td data-label="Услуга"><b>${academyEsc(line.name)}</b><div class="text-xs text-gray-500">${academyEsc(projectLineNote(line))}</div>${projectLineMaterialNames(line).length ? `<div class="text-xs text-blue-700">${projectLineMaterialNames(line).map(academyEsc).join(', ')}</div>` : ''}</td>
+      <td data-label="Услуга"><b>${academyEsc(line.name)}</b><div class="text-xs text-gray-500">${academyEsc(projectLineNote(line))}</div>${projectLineMaterialNames(line).length ? `<div class="text-xs text-blue-700">${projectLineMaterialNames(line).map(academyEsc).join(', ')}</div>` : ''}${line.smartFilmPurchase && !economics && typeof smartFilmPurchaseStatusHtml === 'function' ? smartFilmPurchaseStatusHtml(o) : ''}</td>
       <td data-label="Объём" class="money">${academyEsc(projectLineQtyText(line))}</td>
       ${money ? `<td data-label="Клиенту" class="money">${line.kind === 'included' ? 'в пакете · $0' : fmtMoneyCents(line.price)}</td>` : ''}
       ${economics ? `<td data-label="Материал" class="money">${fmtMoney(line.materialCost)}</td><td data-label="Специалисту" class="money">${fmtMoney(line.installerPay)}</td><td data-label="Прямая маржа" class="money ${directMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(directMargin)}</td>` : ''}
@@ -33480,7 +33721,7 @@ function projectLinesTableHtml(o, { money = false, economics = false } = {}) {
   const total = field => lines.filter(line => !line.excluded).reduce((sum, line) => sum + (Number(line[field]) || 0), 0);
   const directMarginTotal = total('price') - total('materialCost') - total('installerPay');
   const footer = money ? `<tr class="font-black"><td>Итого по услугам</td><td></td><td class="money">${fmtMoneyCents(total('price'))}</td>${economics ? `<td class="money">${fmtMoney(total('materialCost'))}</td><td class="money">${fmtMoney(total('installerPay'))}</td><td class="money ${directMarginTotal >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(directMarginTotal)}</td>` : ''}<td colspan="2"></td></tr>` : '';
-  return `<div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table project-lines-table"><thead><tr><th>Услуга</th><th class="money">Объём</th>${money ? '<th class="money">Клиенту</th>' : ''}${economics ? '<th class="money">Материал</th><th class="money">Специалисту</th><th class="money">Прямая маржа</th>' : ''}<th>Исполнитель</th><th>Дата</th></tr></thead><tbody>${rows}${footer}</tbody></table></div>${economics ? '<div class="text-xs text-gray-500 mt-2">«Материал» в строках — плёнка по площади окон. Отход раскроя, доставка, бензин, расходники и прямые расходы входят в себестоимость проекта выше; поэтому она больше суммы строк.</div>' : ''}`;
+  return `<div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table project-lines-table"><thead><tr><th>Услуга</th><th class="money">Объём</th>${money ? '<th class="money">Клиенту</th>' : ''}${economics ? '<th class="money">Материал</th><th class="money">Специалисту</th><th class="money">Прямая маржа</th>' : ''}<th>Исполнитель</th><th>Дата</th></tr></thead><tbody>${rows}${footer}</tbody></table></div>${economics ? '<div class="text-xs text-gray-500 mt-2">«Материал» в строках — плёнка по площади окон; у смарта — закупка под проект из «Прямых расходов проекта». Отход раскроя, доставка, бензин, расходники и прямые расходы входят в себестоимость проекта выше; поэтому она больше суммы строк.</div>' : ''}`;
 }
 
 // ---------- КАРТОЧКА ПРОЕКТА: УСЛУГИ НА ОДНОМ ЭКРАНЕ ----------
@@ -34654,7 +34895,9 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 }
 
 function orderQuickLineMaterialCost(o) {
-  return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
+  // A line the signed second КП left out is $0 of the project: its film is not bought either.
+  const leftOut = line => typeof projectLineLeftOutBySignedKp === 'function' && projectLineLeftOutBySignedKp(o, line);
+  return projectActiveQuickLines(o).filter(line => !leftOut(line) && line.unit === 'sqft' && line.catalogId && !(typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(line.catalogId))).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
     const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
     // Owner's full test run, 2026-12-18: an unpriced roll in stock made the film $0 and the margin
@@ -34662,6 +34905,53 @@ function orderQuickLineMaterialCost(o) {
     const stockCost = Number(warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true)) || 0;
     return sum + sqftWithWaste * (stockCost > 0 ? stockCost : Math.max(0, Number(catalog?.costPerSqft) || 0));
   }, 0);
+}
+
+/**
+ * Films this project uses whose purchase price the warehouse does not know yet (Owner, 2026-12-18:
+ * «если на складе нету плёнки, проект всё равно должен создаться… я сделаю приход по этому проекту,
+ * хоть задним числом, и проект обновится в цифрах»). The project is never blocked; the cost of such a
+ * film counts as $0 until a priced receipt arrives, and then every figure recalculates by itself.
+ * Windows fall back to the catalog price; quick lines use only priced stock.
+ */
+function orderFilmPriceGaps(o) {
+  if (!o) return [];
+  if (o.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return [];
+  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return [];
+  const historical = o.quickEntry === true;
+  const gaps = new Map();
+  const add = (catalogId, sqft) => {
+    if (!catalogId || !(sqft > 0)) return;
+    const row = gaps.get(catalogId) || { catalogId, label: catalogLabel(getCatalogItem(catalogId)) || 'Плёнка', sqft: 0 };
+    row.sqft += sqft;
+    gaps.set(catalogId, row);
+  };
+  let usage = {};
+  try { usage = filmPlanUsageByCatalog(o) || {}; } catch (error) { usage = {}; }
+  // Same lot allocation and fallback as the cost itself (filmInventoryMaterialCost):
+  // a priced 60" roll does not hide an unpriced 72" roll the cut plan actually needs.
+  Object.keys(usage).filter(id => id !== '__no_catalog').forEach(id => {
+    const catalog = getCatalogItem(id);
+    // Smart film is bought for the project, never received at the warehouse: its own block says when the purchase is missing.
+    if (!catalog || catalogIsSmartFilm(catalog)) return;
+    const report = { unpricedSqft: 0 };
+    filmInventoryMaterialCost(id, usage[id], Number(catalog.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0, report);
+    add(id, report.unpricedSqft);
+  });
+  projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).forEach(line => {
+    const catalog = getCatalogItem(line.catalogId);
+    if (!catalog || catalogIsSmartFilm(catalog)) return;
+    // Same fallback as orderQuickLineMaterialCost: stock price, else the model's own cost.
+    if (warehouseCatalogCostPerSqft(line.catalogId, historical) > 0 || (Number(catalog.costPerSqft) || 0) > 0) return;
+    add(line.catalogId, (Number(line.qty) || 0) * quickLineFilmFactor(line));
+  });
+  return [...gaps.values()];
+}
+function orderFilmPriceGapNoteHtml(o) {
+  const gaps = orderFilmPriceGaps(o);
+  if (!gaps.length) return '';
+  const names = gaps.map(gap => `${academyEsc(gap.label)} (${gap.sqft.toFixed(0)} sqft)`).join(', ');
+  return `<div class="order-clean-note mt-3" data-film-price-gap style="border-color:#fdba74;background:#fff7ed;color:#9a3412"><b>Цена закупки плёнки не внесена:</b> ${names}. Себестоимость и прибыль пока без этой плёнки. Проект работает дальше; внесите приход на складе (можно задним числом) — цифры пересчитаются сами.</div>`;
 }
 
 function projectEstimateSyncQuickLine(line, changedField = '') {
@@ -35844,7 +36134,12 @@ function renderProjectEstimateWorkspace(o) {
   const selectedFilms = [...new Set([...measureAllWindows(o).map(({ win }) => {
     const catalog = windowCatalog(win);
     return catalog ? `${catalog.brand} · ${catalog.model}` : '';
-  }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label)].filter(Boolean))];
+  }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label),
+  // A film picked with the service (before sizes) is already the project's film, not «не выбрана».
+  ...pendingSizedServices.map(offering => {
+    const catalogId = projectOfferingCatalogId(o, offering.id);
+    return catalogId ? catalogLabel(getCatalogItem(catalogId)) : '';
+  })].filter(Boolean))];
   const serviceTypes = ['washing','removal','silicone','electric','connect','warranty','custom'];
   const expenseTypes = ['gas','consumables','delivery','parking','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
   const materialRows = (o.measurements?.rooms || []).flatMap(room => (room.windows || []).map(win => {
@@ -35877,13 +36172,14 @@ function renderProjectEstimateWorkspace(o) {
     <td data-label="Категория"><select onchange="projectEstimateUpdateExpense('${o.id}','${line.id}','type',this.value)">${expenseTypes.map(type => `<option value="${type}" ${line.type===type?'selected':''}>${projectEstimateExpenseLabel(type)}</option>`).join('')}</select></td>
     <td data-label="Комментарий"><input value="${academyEsc(line.label || '')}" onchange="projectEstimateUpdateExpense('${o.id}','${line.id}','label',this.value)"></td>
     <td data-label="Сумма"><input type="number" min="0" step="1" value="${Number(line.amount || 0)}" onchange="projectEstimateUpdateExpense('${o.id}','${line.id}','amount',this.value)"></td>
+    <td data-label="Чья ошибка">${typeof expenseFaultSelectHtml === 'function' ? expenseFaultSelectHtml(o, line).replace('Чья ошибка<select', '<select aria-label="Чья ошибка"') : ''}</td>
     <td class="project-estimate-action"><button class="btn-ghost text-red-600" onclick="projectEstimateDeleteExpense('${o.id}','${line.id}')">Удалить расход</button></td>
   </tr>`).join('');
   const installerRows = installerPay.byInstaller.map(row => `<div class="order-clean-list-row"><span>${academyEsc(row.name)}</span><b>${fmtMoney(row.amount)}</b></div>`).join('');
   const costDetails = canSeeInternalEconomics ? projectEstimateCostBreakdown(o, pss) : {};
   const costLines = [
     ['Плёнка и отход', pss.film], ...(pss.extraServicesCost > 0 ? [['Материал услуг без размеров', pss.extraServicesCost, costDetails.extraServicesCost]] : []), ['Специалисты по установке', pss.installers, costDetails.installers], ['Транспорт', pss.gas, costDetails.gas],
-    [`Менеджер (${Number(db.settings.pricingDefaults?.managerPct || 0)}% выручки)`, pss.manager],
+    [projectEstimateManagerLabel(o), pss.manager],
     [`Реклама — доля бюджета месяца (${(projectRevenueShare(o) * 100).toFixed(1)}% от ${fmtMoney(projectMonthAdBudget(projectProfitDate(o)).budget)})`, pss.marketing],
     ['Замерщик — оклад в постоянных расходах', pss.measurer], ['Расходники', pss.consumables],
     ['Аренда', pss.rent],
@@ -35912,6 +36208,7 @@ function renderProjectEstimateWorkspace(o) {
       </div>
     </div>
     ${ignoredQuickLineCount ? `<div class="order-clean-note mt-3" style="border-color:#bfdbfe;background:#eff6ff;color:#1e40af"><b>Расчёт идёт по замеру.</b> ${ignoredQuickLineCount} черновик(а) быстрого ввода не участвуют в цене и КП, поэтому пустая строка больше не блокирует документ.</div>` : ''}
+    ${canSeeInternalEconomics ? orderFilmPriceGapNoteHtml(o) : ''}
     ${issues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>До КП нужно проверить:</b> ${issues.map(academyEsc).join(', ')}.</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Расчёт заполнен.</b> Проверьте цену клиенту и подтвердите переход к КП.</div>`}
     ${unverifiedMeasurements.length && !orderClientSizesSettled(o) ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Размеры клиента.</b> По ним можно рассчитать проект и выпустить КП (${unverifiedMeasurements.length} окон). Когда клиент примет КП, уточнять их не нужно — за размеры отвечает менеджер.</div>` : ''}
 
@@ -35932,7 +36229,7 @@ function renderProjectEstimateWorkspace(o) {
 
     ${canSeeInternalEconomics ? `<section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>3. Прямые расходы проекта</h4><div class="text-xs text-gray-500">Не показываются клиенту, но уменьшают прибыль и маржу.</div></div><button class="btn-primary text-sm" onclick="projectEstimateAddExpense('${o.id}','other')">+ Добавить расход</button></div>
-      <div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table"><thead><tr><th>Категория</th><th>Комментарий</th><th>Сумма</th><th></th></tr></thead><tbody>${expenseRows || '<tr><td colspan="4" class="text-gray-500">Дополнительных расходов нет.</td></tr>'}</tbody></table></div>
+      <div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table"><thead><tr><th>Категория</th><th>Комментарий</th><th>Сумма</th><th>Чья ошибка</th><th></th></tr></thead><tbody>${typeof smartFilmPurchaseRowHtml === 'function' ? smartFilmPurchaseRowHtml(o) : ''}${expenseRows || (orderUsesSmartFilm(o) ? '' : '<tr><td colspan="5" class="text-gray-500">Дополнительных расходов нет.</td></tr>')}</tbody></table></div>
     </section>` : ''}
 
     ${canSeeInternalEconomics ? `<section class="project-estimate-section">
@@ -36212,6 +36509,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
     ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
     ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
+    ${typeof orderIntakeGapsHtml === 'function' ? orderIntakeGapsHtml(o) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
@@ -46692,6 +46990,8 @@ function renderReports() {
   </div>
 
   ${isOwner && typeof managerResultsReportHtml === 'function' ? managerResultsReportHtml(orders) : ''}
+  ${isOwner && typeof projectLowMarginReportHtml === 'function' ? projectLowMarginReportHtml(orders) : ''}
+  ${isOwner && typeof projectDiscountReportHtml === 'function' ? projectDiscountReportHtml(orders) : ''}
   ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">
@@ -49582,7 +49882,7 @@ function openUserPayConfig(userId) {
 
       <div id="pc-commission" class="pc-section mt-3" style="display:${pc.type==='commission'?'block':'none'}">
         <label>% комиссии</label>
-        <input id="pc-commissionPct" type="number" step="0.5" value="${pc.commissionPct||10}">
+        <input id="pc-commissionPct" type="number" step="0.5" value="${pc.type === 'commission' ? Number(pc.commissionPct ?? 10) || 0 : 10}">
         <label class="mt-2">От чего считать процент</label>
         <select id="pc-commissionBase">
           <option value="revenue" ${pc.commissionBase!=='gross'?'selected':''}>От суммы проекта (выручки)</option>
@@ -49594,6 +49894,7 @@ function openUserPayConfig(userId) {
         <label class="mt-2">План продаж в месяц ($)</label>
         <input id="pc-salesPlan" type="number" min="0" step="1000" value="${Number(pc.salesPlan)||0}">
         <p class="text-xs text-gray-500 mt-1">Менеджер видит счётчик плана и расчёт своей зарплаты в разделе «Зарплата» и на главном экране.</p>
+        ${typeof managerProfitTermsFormHtml === 'function' ? managerProfitTermsFormHtml(u) : ''}
       </div>
 
       <div id="pc-per_sqft" class="pc-section mt-3" style="display:${pc.type==='per_sqft'?'block':'none'}">
@@ -49642,13 +49943,37 @@ function openUserPayConfig(userId) {
 }
 function saveUserPayConfig(userId) {
   const u = getUser(userId);
+  // Without a plan the higher percent never starts, so an empty field is asked about, not saved as «нет плана».
+  const planField = document.getElementById('pc-profitPlan');
+  if (document.getElementById('pc-profitTermsOn')?.checked && planField && !planField.value.trim()) {
+    alert('Впишите план продаж в месяц. Если плана нет, поставьте 0.');
+    planField.focus();
+    return;
+  }
+  // A percent without the person, or the person without a percent, would silently pay nothing.
+  const teamOf = document.getElementById('pc-profitTeamOf'), teamPct = document.getElementById('pc-profitTeamPct');
+  if (document.getElementById('pc-profitTermsOn')?.checked && teamOf && teamPct && Boolean(teamOf.value) !== parseFloat(teamPct.value) > 0) {
+    alert(teamOf.value ? 'Впишите процент с заказов другого менеджера или выберите «Нет».' : 'Выберите менеджера, с чьих заказов идёт этот процент, или очистите поле.');
+    (teamOf.value ? teamPct : teamOf).focus();
+    return;
+  }
   const pc = u.payConfig = u.payConfig || {};
+  const before = { type: pc.type, monthly: Number(pc.monthlySalary) || Number(pc.weeklySalary || 0) * 4.33 };
   pc.type = document.getElementById('pc-type').value;
   pc.commissionPct = parseFloat(document.getElementById('pc-commissionPct')?.value) || 0;
   // Owner, 2026-12-18 (Данил): base salary, percent from the gross profit, monthly sales plan.
   pc.commissionBase = document.getElementById('pc-commissionBase')?.value === 'gross' ? 'gross' : 'revenue';
   pc.baseSalary = Math.max(0, parseFloat(document.getElementById('pc-baseSalary')?.value) || 0);
   pc.salesPlan = Math.max(0, parseFloat(document.getElementById('pc-salesPlan')?.value) || 0);
+  // Owner, 2026-12-22: a percent of the profit, a higher one when the sales plan is met, from a month on.
+  if (typeof managerProfitTermsSaved === 'function' && document.getElementById('pc-profitTermsOn')) {
+    const field = id => document.getElementById(id)?.value;
+    const terms = managerProfitTermsSaved(u, { on: document.getElementById('pc-profitTermsOn').checked, since: field('pc-profitSince'), baseSalary: field('pc-profitBase'), pct: field('pc-profitPct'), metPct: field('pc-profitMetPct'), plan: field('pc-profitPlan'), teamOf: field('pc-profitTeamOf'), teamPct: field('pc-profitTeamPct') });
+    if (terms.length) pc.profitTerms = terms; else delete pc.profitTerms;
+    // Payroll carries unpaid earlier weeks over, so the months before the new terms must stay as they were:
+    // whoever comes to a percent from a salary keeps that salary there and gets no percent of old projects.
+    if (terms.length && before.type !== 'commission') { pc.baseSalary = before.type === 'salary' ? before.monthly : 0; pc.commissionPct = 0; }
+  }
   pc.ratePerSqft = 0; // personal rates removed 2026-10-24: the service directory pays
   pc.fixedPerJob = parseFloat(document.getElementById('pc-fixedPerJob')?.value) || 0;
   pc.monthlySalary = parseFloat(document.getElementById('pc-monthlySalary')?.value) || 0;
@@ -49674,10 +49999,16 @@ function payrollSalaryAccruals(user, startDate, endDate) {
   const day = new Date(startDate); day.setHours(0, 0, 0, 0);
   const last = new Date(endDate); last.setHours(23, 59, 59, 999);
   const accruals = [];
+  // A Los Angeles week seen from another time zone starts in the middle of a day there: without this it had eight days.
+  const from = new Date(startDate), until = new Date(endDate), midDay = from.getHours() * 60 + from.getMinutes() > 0;
   while (Number.isFinite(day.getTime()) && day <= last) {
+    const noon = new Date(day); noon.setHours(12, 0, 0, 0);
+    if (midDay && (noon < from || noon > until)) { day.setDate(day.getDate() + 1); continue; }
     const monthStart = new Date(day.getFullYear(), day.getMonth(), 1);
     const monthEnd = new Date(day.getFullYear(), day.getMonth() + 1, 0);
-    const amount = payrollPeriodAllocatedAmount(monthlySalary, monthStart, monthEnd, day, day);
+    // The base salary of a manager on a percent can change from a month on (profit terms since a date).
+    const daySalary = pc.type === 'commission' && typeof managerBaseSalary === 'function' ? managerBaseSalary(user, day) : monthlySalary;
+    const amount = payrollPeriodAllocatedAmount(daySalary, monthStart, monthEnd, day, day);
     accruals.push({ kind: 'salary', orderId: null, date: day.toISOString(), amount });
     day.setDate(day.getDate() + 1);
   }
@@ -49809,6 +50140,9 @@ function renderPayroll() {
   const viewer = currentUser();
   const users = db.users.filter(u => u.role !== 'owner' && u.active !== false && (viewer?.role === 'owner' || u.id === viewer?.id));
   const payouts = users.map(u => {
+    // A manager's own browser has no installer pay, so his numbers come from the server.
+    const own = typeof managerPayOwnCalc === 'function' ? managerPayOwnCalc(u, start, end) : null;
+    if (own) return { user: u, ...own };
     const calc = calcUserPayoutForPeriod(u.id, start, end);
     const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(u.id, start, end, bounds.week ? bounds.startYmd : '') : payrollPaidForPeriod(u.id, start, end);
     const carry = typeof payrollCarryBefore === 'function' ? payrollCarryBefore(u.id, start) : 0;
@@ -49817,7 +50151,7 @@ function renderPayroll() {
   })
                        // Owner, 2026-12-03: «чтобы я мог открывать по каждому сотруднику карточку» —
                        // the owner sees everyone, also with nothing accrued in the period.
-                       .filter(p => viewer?.role === 'owner' || p.total > 0 || p.breakdown.length > 0)
+                       .filter(p => viewer?.role === 'owner' || p.server || p.total > 0 || p.breakdown.length > 0)
                        .sort((a,b) => b.total - a.total);
   const totalPayroll = payouts.reduce((s,p) => s + p.total, 0);
 
@@ -49858,7 +50192,7 @@ function renderPayroll() {
           <div>
             <div class="font-semibold">${p.user.name}</div>
             <div class="text-xs text-gray-500">${T(p.user.role)} • ${p.breakdown.length} начислений</div>
-            <div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · с прошлых недель ${fmtMoney(p.carry)}</div>
+            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · с прошлых недель ${fmtMoney(p.carry)}</div>`}
           </div>
         </div>
         <div class="flex items-center gap-3">
