@@ -138,6 +138,10 @@ export default function CrmInventoryPage() {
 
   return (
     <>
+      <style>{`
+        .rp-crm .rp-inventory-search::placeholder { color: #004d4f; -webkit-text-fill-color: #004d4f; opacity: 1; }
+        html[data-rp-crm-theme="emerald"] .rp-crm .rp-inventory-search::placeholder { color: #d7f3e8; -webkit-text-fill-color: #d7f3e8; opacity: 1; }
+      `}</style>
       <PageHeader title="Склад" sub="Остатки, закупки под проекты и движения" loading={loading} onReload={() => void reload()}>
         <Button asChild className="rp-create">
           <Link href={LEGACY_INVENTORY}>Приход, списание, заявка</Link>
@@ -184,7 +188,7 @@ export default function CrmInventoryPage() {
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Название, бренд, артикул"
                   aria-label="Поиск плёнки"
-                  className="bg-card min-h-11 min-w-0 flex-1 rounded-md border px-3 text-sm"
+                  className="rp-inventory-search bg-card min-h-11 min-w-0 flex-1 rounded-md border px-3 text-sm"
                 />
                 <select aria-label="Направление" className="bg-card min-h-11 rounded-md border px-3 text-sm" value={direction} onChange={(event) => setDirection(event.target.value)}>
                   <option value="">Все направления</option>
