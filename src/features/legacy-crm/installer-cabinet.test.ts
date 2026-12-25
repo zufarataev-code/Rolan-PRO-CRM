@@ -42,6 +42,8 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.doesNotMatch(html, /function renderInstallerPay\(/);
   assert.match(INSTALLER_CABINET_CSS, /\.order-action-card/);
   assert.match(INSTALLER_CABINET_CSS, /\.tech-sheet/);
+  assert.match(INSTALLER_CABINET_CSS, /\.cut-continuous-end/);
+  assert.match(INSTALLER_CABINET_CSS, /html:not\(\[data-rp-crm-theme="emerald"\]\).*role-installer.*app-sidebar/s);
   assert.match(readFileSync("app/crm/crm.css", "utf8"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.doesNotMatch(readFileSync("app/crm/release-ocean.css", "utf8"), /linear-gradient\(to bottom, transparent, rgb\(0 10 12/);
 });

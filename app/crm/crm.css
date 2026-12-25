@@ -1048,16 +1048,14 @@ html:has(.rp-crm-working-section.is-shown) body {
     border-color: #8fd0b4 !important;
   }
   .rp-crm[data-rp-crm-role="installer"] button[aria-pressed="true"],
-  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage[aria-pressed="true"],
-  html[data-rp-crm-theme="emerald"] .rp-crm .crm-source-stage[aria-pressed="true"] {
+  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage[aria-pressed="true"] {
     background: #8fd0b4 !important;
     background-color: #8fd0b4 !important;
     color: #04241c !important;
     -webkit-text-fill-color: #04241c !important;
   }
   .rp-crm[data-rp-crm-role="installer"] button[aria-pressed="true"] :is(span, b),
-  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage[aria-pressed="true"] :is(span, b),
-  html[data-rp-crm-theme="emerald"] .rp-crm .crm-source-stage[aria-pressed="true"] :is(span, b) {
+  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage[aria-pressed="true"] :is(span, b) {
     color: #04241c !important;
     -webkit-text-fill-color: #04241c !important;
   }
@@ -1587,15 +1585,20 @@ html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-role="installer"] .rp
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-role="installer"] .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], .crm-source-stage[aria-pressed="true"]) {
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-role="installer"] .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], .crm-source-stage[aria-pressed="true"]),
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-role="installer"] .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], .crm-source-stage[aria-pressed="true"]) :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
   background: #8fd0b4 !important;
   background-color: #8fd0b4 !important;
   color: #04241c !important;
   -webkit-text-fill-color: #04241c !important;
 }
-html[data-rp-crm-theme="emerald"] body .rp-crm .crm-source-stage[aria-pressed="true"] :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
-  color: #04241c !important;
-  -webkit-text-fill-color: #04241c !important;
+/* Emerald selected kind chips stay dark, with light letters. The name and count keep that dark fill. */
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-role="installer"]) .crm-source-stage[aria-pressed="true"],
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-role="installer"]) .crm-source-stage[aria-pressed="true"] :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
+  background: #145a4c !important;
+  background-color: #145a4c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
 }
 html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
   color: #0c2e28 !important;
@@ -1784,14 +1787,11 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
     color: #002e32 !important;
     -webkit-text-fill-color: #002e32 !important;
   }
-  html[data-rp-crm-theme="emerald"] body .rp-crm .rp-main-brand .crm-projects-skin .crm-source-stage[aria-pressed="true"],
-  html[data-rp-crm-theme="emerald"] body .rp-crm .rp-main-brand .crm-projects-skin .crm-source-stage[aria-pressed="true"] :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
-    color: #04241c !important;
-    -webkit-text-fill-color: #04241c !important;
-  }
-  html[data-rp-crm-theme="emerald"] body .rp-crm .rp-main-brand .crm-projects-skin .crm-source-stage[aria-pressed="true"] {
-    background: #8fd0b4 !important;
-    background-color: #8fd0b4 !important;
+  html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand .crm-projects-skin .crm-source-stage[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand .crm-projects-skin .crm-source-stage[aria-pressed="true"] :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
+    background-color: #145a4c !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
   }
 }
 

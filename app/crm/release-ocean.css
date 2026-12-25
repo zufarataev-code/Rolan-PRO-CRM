@@ -623,9 +623,17 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     grid-area: tools;
     position: static !important;
     display: flex !important;
+    flex-wrap: wrap;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow: visible;
     background: transparent;
+  }
+  .rp-crm header.rp-crm-topbar .rp-topbar-tools select {
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 8.5rem;
   }
   .rp-crm header.rp-crm-topbar .rp-create {
     position: fixed !important;

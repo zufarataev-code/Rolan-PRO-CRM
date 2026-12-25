@@ -147,7 +147,7 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   border-color: #d2e3da !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.tech-sheet, .pdf-document),
-html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.tech-sheet, .pdf-document) * {
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.tech-sheet, .pdf-document) *:not(.cut-continuous-start, .cut-continuous-start *, .cut-continuous-end, .cut-continuous-end *, .smart-room-title span) {
   color: #0f172a !important;
   -webkit-text-fill-color: #0f172a !important;
 }
@@ -718,9 +718,21 @@ html body .modal-content .cut-roll-run-controls button.active {
 }
 /* Last word: the technical sheet is a light document, including its headings. */
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-shell .tech-sheet,
-html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-shell .tech-sheet * {
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-shell .tech-sheet *:not(.cut-continuous-start, .cut-continuous-start *, .cut-continuous-end, .cut-continuous-end *, .smart-room-title span) {
   color: #0f172a !important;
   -webkit-text-fill-color: #0f172a !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .cut-continuous-start,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .cut-continuous-start * {
+  background: #065f46 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .cut-continuous-end,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .cut-continuous-end * {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-shell .card:has(.tech-sheet) {
   background: #ffffff !important;
@@ -755,6 +767,33 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet svg g[stroke="#475569"] {
   stroke: #cbd5e1 !important;
+}
+/* Light theme keeps the #963 chrome: pale bars and dark letters, including the desktop sidebar. */
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer {
+  background: #f7f8f9 !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-sidebar,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .mobile-primary-nav {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar *,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-sidebar,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-sidebar :is(.nav-item, .nav-label, .sidebar-logout-label, p, span, small, b, button),
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .mobile-primary-nav button,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .mobile-primary-nav button span,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .mobile-primary-nav button.active,
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .mobile-primary-nav button.active span {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+  text-shadow: none !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-title {
+  background-image: url("/brand/rolan-pro-logo-dark.svg") !important;
 }
 #rolanpro-cloud-status {
   background: #0d2821 !important;

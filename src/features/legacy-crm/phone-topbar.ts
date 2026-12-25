@@ -28,10 +28,29 @@ export const PHONE_TOPBAR_CSS = `
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  html body .app-shell .mobile-primary-nav {
+  html[data-rp-crm-theme="emerald"] body .app-shell .mobile-primary-nav {
     background: #002024 !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .app-topbar {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    border-bottom-color: #d2e3da !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .mobile-primary-nav {
+    background: #ffffff !important;
+    border-top-color: #d2e3da !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .mobile-primary-nav button,
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .mobile-primary-nav button span {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .topbar-title {
+    background-image: url("/brand/rolan-pro-logo-dark.svg") !important;
   }
   html body .app-shell .app-topbar > .topbar-icon-btn,
   html body .app-shell .app-topbar > div:empty { display: none !important; }
