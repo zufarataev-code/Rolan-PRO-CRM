@@ -8415,13 +8415,22 @@ function renderQuickEntry() {
   const submitted = allDrafts.filter(o => o.historySubmittedAt).sort((a, b) => String(b.historySubmittedAt).localeCompare(String(a.historySubmittedAt)));
   const drafts = allDrafts.filter(o => !o.historySubmittedAt);
   const isOwner = currentUser()?.role === 'owner';
-  const orders = quickEntryOrders(s.month).filter(o => orderUserCanSeeMoney(o, currentUser()));
+  // Owner, 2026-12-25: «куда делись мои проекты» — список открывался на прошлом месяце
+  // (общий s.month старой формы), и декабрьские проекты были не видны. У списка свой выбор:
+  // по умолчанию «Все выполненные», новые сверху; у каждого месяца в списке — число проектов.
+  const listMonth = historyListMonth();
+  const seen = quickEntryOrders('all').filter(o => orderUserCanSeeMoney(o, currentUser()));
+  const monthCounts = {};
+  for (const o of seen) { const key = quickEntryMonthKey(quickEntryDoneAt(o) || ''); if (key) monthCounts[key] = (monthCounts[key] || 0) + 1; }
+  const orders = listMonth === 'all' ? seen : quickEntryOrders(listMonth).filter(o => orderUserCanSeeMoney(o, currentUser()));
+  const listLabel = listMonth === 'all' ? 'Все выполненные' : quickEntryMonthLabel(listMonth);
+  const statsMonth = listMonth === 'all' ? quickEntryMonthKey() : listMonth;
   const row = (o, draft) => {
     const c = getClient(o.clientId);
     const lines = projectHistoricalEntryLines(o);
     const label = lines.length ? lines.map(l => l.label).filter(Boolean).join(', ') : (typeof orderServiceSummaryLabel === 'function' ? orderServiceSummaryLabel(o) : '');
     const range = projectQuickDateRange(o);
-    const when = range.startDate ? fmtDate(range.startDate) + (range.endDate && range.endDate !== range.startDate ? ' → ' + fmtDate(range.endDate) : '') : fmtDate(o.installationDoneAt || o.installationAt || o.createdAt);
+    const when = range.startDate ? fmtDate(range.startDate) + (range.endDate && range.endDate !== range.startDate ? ' → ' + fmtDate(range.endDate) : '') : fmtDate(quickEntryDoneAt(o) || o.createdAt);
     const debt = Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
     const empty = draft && !lines.length && orderRevenue(o) <= 0;
     return `<div class="hist-list-row ${s.openId === o.id ? 'is-open' : ''}" onclick="historySectionOpen('${o.id}')">
@@ -8440,13 +8449,13 @@ function renderQuickEntry() {
     ${historySearchPanelHtml()}
     ${s.notice && !open ? `<div class="qe-notice" data-hist-notice>✓ ${academyEsc(s.notice)}</div>` : ''}
     ${open ? `<div class="order-workspace-modal-body hist-page hist-inline" data-workspace="quick-project" data-oid="${academyEsc(open.id)}">${renderHistoryEntryCard(open)}</div>` : ''}
-    ${historyStatsHtml(s.month, allDrafts)}
+    ${historyStatsHtml(statsMonth, allDrafts)}
     ${submitted.length ? `<section class="card hist-list hist-costs-list" data-hist-costs-list><div class="hist-list-head"><b>${isOwner ? 'Внести расходы' : 'Переданы владельцу'} · ${submitted.length}</b><span class="qe-muted">${isOwner ? 'менеджер заполнил проект — впишите расходы и нажмите «Добавить проект»' : 'владелец впишет расходы и добавит проект в учёт'}</span></div>${submitted.map(o => row(o, true)).join('')}</section>` : ''}
     ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}</b><span class="qe-muted">в зарплату и отчёты не входят, пока не нажато «Добавить проект»</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
     <section class="card hist-list">
-      <div class="hist-list-head"><b>${quickEntryMonthLabel(s.month)} · ${orders.length} ${projectPlural(orders.length, 'проект', 'проекта', 'проектов')}</b>
-        <label class="qe-month">Месяц<select onchange="quickEntryState().month=this.value;render()">${months.map(m => `<option value="${m}" ${m === s.month ? 'selected' : ''}>${academyEsc(quickEntryMonthLabel(m))}</option>`).join('')}</select></label></div>
-      ${orders.map(o => row(o, false)).join('') || `<div class="qe-muted" style="padding:14px 4px">За ${quickEntryMonthLabel(s.month).toLowerCase()} выполненных проектов нет.</div>`}
+      <div class="hist-list-head" data-hist-list-month="${academyEsc(listMonth)}"><b>${academyEsc(listLabel)} · ${orders.length} ${projectPlural(orders.length, 'проект', 'проекта', 'проектов')}</b>
+        <label class="qe-month">Месяц<select onchange="historySetListMonth(this.value)"><option value="all" ${listMonth === 'all' ? 'selected' : ''}>Все выполненные · ${seen.length}</option>${months.map(m => `<option value="${m}" ${m === listMonth ? 'selected' : ''}>${academyEsc(quickEntryMonthLabel(m))} · ${monthCounts[m] || 0}</option>`).join('')}</select></label></div>
+      ${orders.map(o => row(o, false)).join('') || `<div class="qe-muted" style="padding:14px 4px">${listMonth === 'all' ? 'Выполненных проектов пока нет.' : `За ${quickEntryMonthLabel(listMonth).toLowerCase()} выполненных проектов нет.`}</div>`}
     </section>
   </div>`;
 }
@@ -9025,6 +9034,19 @@ function historyAddMeasuredService(oid) {
 // counts here at once — revenue, paid, debt, sq ft and each direction — for the month and its year.
 // A draft is not company money until «Добавить проект» (orderIncludedInFinancialReports), so drafts are
 // shown apart with what they would add.
+/**
+ * Дата, по которой выполненный проект встаёт в месяц. Owner, 2026-12-25: Zakaz #900 пропал из
+ * «Выполненных» — у него дата завершения сохранилась битой («T12:00:00.000Z»), new Date давал
+ * Invalid Date и проект не попадал ни в один месяц. Берём первую настоящую дату по очереди.
+ */
+function quickEntryDoneAt(o) {
+  for (const value of [o?.installationDoneAt, o?.installationAt, o?.paidAt, o?.createdAt]) {
+    if (!value) continue;
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return date;
+  }
+  return null;
+}
 function historyStatsDone() {
   return new Set(['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received']);
 }
@@ -9033,8 +9055,8 @@ function historyStatsOrders(start, end) {
   return (db.orders || []).filter(o => {
     if (!o || !done.has(o.status) || (o.quickEntryDraft && !o.quickProjectImportedCompleted)) return false;
     if (typeof orderUserCanSeeMoney === 'function' && !orderUserCanSeeMoney(o, currentUser())) return false;
-    const at = new Date(o.installationDoneAt || o.installationAt || o.paidAt || o.createdAt);
-    return at >= start && at <= end;
+    const at = quickEntryDoneAt(o);
+    return !!at && at >= start && at <= end;
   });
 }
 // One render reads the month and its year: each project's service rows are worked out once per tick.
@@ -10300,20 +10322,33 @@ function quickEntrySetPricingMode(mode) {
   preservePositionForNextRender();
   render();
 }
+/** Месяц списка «Выполненные проекты»: свой, не общий с аналитикой; по умолчанию все выполненные. */
+function historyListMonth() {
+  const s = quickEntryState();
+  if (!s.listMonth) s.listMonth = 'all';
+  return s.listMonth;
+}
+function historySetListMonth(key) {
+  quickEntryState().listMonth = key === 'all' || /^\d{4}-\d{2}$/.test(String(key)) ? String(key) : 'all';
+  render();
+}
 function quickEntrySetMonth(key) {
   quickEntryReadForm();
   quickEntryState().month = key;
   render();
 }
-/** Заказы месяца: выполненные (по дате монтажа), включая внесённые здесь. */
+/** Заказы месяца: выполненные (по дате монтажа), включая внесённые здесь. month === 'all' — все выполненные. */
 function quickEntryOrders(month = quickEntryState().month) {
-  const { start, end } = quickEntryMonthRange(month);
+  const all = month === 'all';
+  const { start, end } = all ? {} : quickEntryMonthRange(month);
   const done = new Set(['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received']);
+  const time = o => quickEntryDoneAt(o)?.getTime() || 0;
   return (db.orders || []).filter(o => {
     if (!done.has(o.status)) return false;
-    const at = new Date(o.installationDoneAt || o.installationAt || o.paidAt || o.createdAt);
-    return at >= start && at <= end;
-  }).sort((a, b) => new Date(b.installationDoneAt || b.installationAt || b.createdAt) - new Date(a.installationDoneAt || a.installationAt || a.createdAt));
+    if (all) return true;
+    const at = quickEntryDoneAt(o);
+    return !!at && at >= start && at <= end;
+  }).sort((a, b) => time(b) - time(a));
 }
 /**
  * Кнопка «удалить» в таблице выполненных проектов (Owner, 2026-11-21: функции не было,

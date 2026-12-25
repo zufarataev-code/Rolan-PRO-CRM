@@ -1152,6 +1152,41 @@ html:has(.rp-crm-working-section.is-shown) body {
   font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
 }
 
+.rp-crm .crm-project-filter-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.6rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.65rem;
+  border: 1px solid #8fd0b4;
+  border-radius: 6px;
+  background: rgb(143 208 180 / .14);
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-project-filter-active b {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  font-weight: 700;
+}
+
+.rp-crm .crm-project-filter-reset {
+  min-height: 2.4rem;
+  padding: 0 0.8rem;
+  border: 1px solid #8fd0b4;
+  border-radius: 4px;
+  background: #8fd0b4;
+  color: #0c362f !important;
+  -webkit-text-fill-color: #0c362f !important;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .rp-crm .crm-project-filter-period {
   display: flex;
   flex-wrap: wrap;

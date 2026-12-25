@@ -146,7 +146,7 @@ test("completed projects count in the section's statistics at once: revenue, pai
   assert.ok(html2.includes("за 2026 год: 3 проекта · $7000 · 650 sq ft"), "the year adds November");
   assert.ok(html2.includes("Солнцезащитная плёнка") && html2.includes("Декоративная плёнка"));
   assert.ok(html2.includes("В черновиках 1 проект на $900 — в статистику попадут после «Добавить проект»"));
-  assert.match(fn(stages, "renderQuickEntry"), /historyStatsHtml\(s\.month, allDrafts\)/, "the section shows it above the lists");
+  assert.match(fn(stages, "renderQuickEntry"), /historyStatsHtml\(statsMonth, allDrafts\)/, "the section shows it above the lists");
 });
 
 test("statistics count a superseded quick estimate once: the measured windows replace it", () => {

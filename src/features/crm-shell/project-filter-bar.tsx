@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
-import { PROJECT_STAGE_FILTERS, type ProjectBoardFilter, type ProjectStageFilterId } from "./project-filter";
+import {
+  EMPTY_PROJECT_FILTER,
+  PROJECT_STAGE_FILTERS,
+  projectFilterActiveParts,
+  projectFilterIsActive,
+  type ProjectBoardFilter,
+  type ProjectStageFilterId,
+} from "./project-filter";
 import { PROJECT_PERIOD_UNITS, projectPeriodLabel, type ProjectPeriodUnit } from "./project-period";
 import type { CrmProjectsBoard, CrmProjectTag } from "./types";
 import { tagChipStyle } from "./tag-colour";
@@ -39,9 +46,27 @@ export function ProjectFilterBar({
     onChange({ ...filter, tags: next });
   };
   const [tagsOpen, setTagsOpen] = useState(filter.tags.length > 0);
+  // The saved filter arrives after the first render: open «Теги» once it holds a tag,
+  // so a chosen tag is never hidden behind the folded row.
+  const activeTagCount = filter.tags.length;
+  useEffect(() => {
+    if (activeTagCount > 0) setTagsOpen(true);
+  }, [activeTagCount]);
+  const active = projectFilterIsActive(filter);
+  const activeParts = active ? projectFilterActiveParts(filter, tags ?? [], rangeLabel) : [];
 
   return (
     <div className="crm-project-filter" data-project-filter>
+      {active ? (
+        <div className="crm-project-filter-active" role="status" data-project-filter-active>
+          <span>
+            Включён фильтр: <b>{activeParts.join(" · ")}</b>
+          </span>
+          <button type="button" className="crm-project-filter-reset" data-project-filter-reset onClick={() => onChange(EMPTY_PROJECT_FILTER)}>
+            Сбросить фильтр
+          </button>
+        </div>
+      ) : null}
       <div className="crm-project-filter-period" role="group" aria-label={label}>
         <span className="crm-project-filter-label">{label}</span>
         <div className="crm-project-filter-step">
