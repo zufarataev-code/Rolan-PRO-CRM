@@ -300,6 +300,7 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
     active: user.active,
     photo: user.photo,
   };
+  if (own && isObject(user.academyRecord)) result.academyRecord = clone(user.academyRecord);
 
   // An installer may see their own configured work rates, never another
   // employee's compensation settings.
@@ -324,6 +325,32 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
   return result;
 }
 
+/**
+ * Lessons passed and exams of the Academy, kept on the person's own card (Owner, 2026-12-25: every role has its own
+ * section). Only known shapes come in: marks by lesson, and by stage a score with the answers' text left out.
+ */
+export function academyRecordFrom(value: unknown): JsonObject | null {
+  if (!isObject(value)) return null;
+  const key = /^[a-z0-9-]{1,60}$/;
+  const lessons: JsonObject = {};
+  for (const [id, passed] of Object.entries(isObject(value.lessons) ? value.lessons : {}).slice(0, 200)) {
+    if (key.test(id)) lessons[id] = passed === true;
+  }
+  const exams: JsonObject = {};
+  for (const [stage, result] of Object.entries(isObject(value.exams) ? value.exams : {}).slice(0, 20)) {
+    if (!key.test(stage) || !isObject(result)) continue;
+    const number = (input: unknown, max: number) => Math.min(max, Math.max(0, Math.round(Number(input) || 0)));
+    exams[stage] = {
+      score: number(result.score, 100),
+      correct: number(result.correct, 100),
+      total: number(result.total, 100),
+      passed: result.passed === true,
+      at: String(result.at || "").slice(0, 40),
+    };
+  }
+  return { lessons, exams };
+}
+
 function maskStaffSecret(value: unknown) {
   const text = String(value || "").replace(/\s+/g, "");
   if (!text) return "";
@@ -346,6 +373,8 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Client tags on projects (Owner, 2026-11-28): the shared names and colours, so a
     // measurer or an installer sees «Не дозвонился», not an id. They only read them.
     "projectTags",
+    // Links of the Academy's lesson videos: the office adds them, everyone watches.
+    "academyVideoLinks",
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
@@ -845,6 +874,8 @@ export function mergeFieldWorkspace(
     if (!submitted) return user;
     const next = clone(user);
     if (typeof submitted.photo === "string") next.photo = submitted.photo;
+    const academyRecord = academyRecordFrom(submitted.academyRecord);
+    if (academyRecord) next.academyRecord = academyRecord;
     if (roles.includes(ROLE_CODES.INSTALLER) && isObject(submitted.payoutDetails)) {
       const payout = submitted.payoutDetails;
       const method = String(payout.method || "");

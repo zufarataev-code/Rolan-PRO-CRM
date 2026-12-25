@@ -538,3 +538,35 @@ test("an installer receives the after-photo and geofence switches, and a window 
   const merged = mergeFieldWorkspace(payload, submitted, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
   assert.deepEqual(merged.orders[0].installerWindowChecks, { other: { w2: true }, install: { w1: true } });
 });
+
+test("Academy marks: a field worker keeps his own, sees nobody else's, and only known shapes are saved", () => {
+  const team = {
+    ...workspace,
+    users: workspace.users.map((user) => user.id === "install" ? { ...user, academyRecord: { lessons: { one: true }, exams: {} } } : user),
+    settings: { ...workspace.settings, academyVideoLinks: { one: "https://youtu.be/one" } },
+  };
+  const own = createFieldWorkspace(team, [ROLE_CODES.INSTALLER], ["install"]);
+  const card = (list: unknown, id: string) => (list as Array<Record<string, unknown>>).find((user) => user.id === id);
+  assert.deepEqual(card(own.users, "install")?.academyRecord, { lessons: { one: true }, exams: {} });
+  assert.deepEqual((own.settings as Record<string, unknown>).academyVideoLinks, { one: "https://youtu.be/one" });
+  const other = createFieldWorkspace(team, [ROLE_CODES.CONSULTANT], ["measure"]);
+  assert.equal(card(other.users, "install")?.academyRecord, undefined);
+
+  const submitted = structuredClone(own);
+  Object.assign(card(submitted.users, "install")!, {
+    role: "owner",
+    academyRecord: {
+      lessons: { one: true, two: true, "<b>": true },
+      exams: { stage2: { score: 900, correct: 2, total: 3, passed: true, at: "2026-12-25T00:00:00.000Z", note: "x".repeat(5000) } },
+      extra: "no",
+    },
+  });
+  const merged = mergeFieldWorkspace(team, submitted, [ROLE_CODES.INSTALLER], ["install"]);
+  const saved = card(merged.users, "install");
+  assert.equal(saved?.role, "installer");
+  assert.deepEqual(saved?.academyRecord, {
+    lessons: { one: true, two: true },
+    exams: { stage2: { score: 100, correct: 2, total: 3, passed: true, at: "2026-12-25T00:00:00.000Z" } },
+  });
+  assert.equal(card(merged.users, "measure")?.academyRecord, undefined);
+});
