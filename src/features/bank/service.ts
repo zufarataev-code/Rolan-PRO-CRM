@@ -19,6 +19,7 @@ import {
   type PlaidEnvironment,
   type PlaidTransaction,
 } from "./plaid";
+import { uniqueAccountIds } from "./unique-accounts";
 
 /**
  * Bank and card feeds (Owner, 2026-10-02). The owner enters the Plaid keys,
@@ -278,13 +279,93 @@ export type BankOverviewOptions = {
   to?: string | null;
 };
 
-export async function bankOverview(options: BankOverviewOptions = {}) {
-  const settings = await getPlaidSettingsSummary();
-  const connections = await prisma.bankConnection.findMany({
-    where: { environment: settings.environment },
+/** The connected banks with each real account in them once: a bank connected twice does not double the money. */
+async function countedConnections(environment: string) {
+  const all = await prisma.bankConnection.findMany({
+    where: { environment },
     include: { accounts: { orderBy: { name: "asc" } } },
     orderBy: { created_at: "asc" },
   });
+  const counted = uniqueAccountIds(all.flatMap((connection) => connection.accounts.map((account) => ({
+    accountId: account.account_id,
+    institutionId: connection.institution_id,
+    institution: connection.institution_name,
+    mask: account.mask,
+    type: account.type,
+    subtype: account.subtype,
+    name: account.name,
+    status: connection.status,
+    updatedAt: account.balance_updated_at,
+    connectedAt: connection.created_at,
+  }))));
+  return all.map((connection) => {
+    const accounts = connection.accounts.filter((account) => counted.has(account.account_id));
+    return { ...connection, accounts, repeated: connection.accounts.length > 0 && accounts.length === 0 };
+  });
+}
+
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+function accountTotals(accounts: Array<{ type: string | null; current: number | null }>) {
+  const sum = (type: string) => cents(accounts.filter((account) => account.type === type).reduce((total, account) => total + (account.current ?? 0), 0));
+  return { cash: sum("depository"), cardDebt: sum("credit") };
+}
+
+/**
+ * The bank's part of the one money calculation (screens «Главная» and «Деньги»): what is on the accounts now and
+ * what really left them in the period, by category. A transfer between own accounts and a card payment are not
+ * spending, so they stay out. Days are `YYYY-MM-DD`: `from` is included, `to` is not.
+ */
+export async function bankMoney(from?: string | null, to?: string | null) {
+  const settings = await getPlaidSettingsSummary();
+  const connections = await countedConnections(settings.environment);
+  const accounts = connections.flatMap((connection) => connection.accounts.map((account) => ({
+    accountId: account.account_id,
+    institution: connection.institution_name ?? "Банк",
+    name: account.name,
+    mask: account.mask,
+    type: account.type,
+    current: account.current_balance === null ? null : Number(account.current_balance),
+    needsLogin: connection.status === "login_required",
+  })));
+  const synced = connections.map((connection) => connection.last_synced_at?.getTime() ?? 0).filter((at) => at > 0);
+  const range = dayRange(from, to);
+  const moved = range && accounts.length
+    ? await prisma.bankTransaction.findMany({
+      where: { account_id: { in: accounts.map((account) => account.accountId) }, removed_at: null, amount: { gt: 0 }, date: { gte: range.gte, lt: range.lt } },
+      select: { amount: true, category_code: true },
+    })
+    : [];
+  // The bank gives only a part of the past: a period before this day is not «nothing was spent».
+  const first = accounts.length
+    ? await prisma.bankTransaction.findFirst({ where: { account_id: { in: accounts.map((account) => account.accountId) }, removed_at: null }, orderBy: { date: "asc" }, select: { date: true } })
+    : null;
+  const groups = new Map<string, { code: string; label: string; total: number; count: number }>();
+  for (const row of moved) {
+    const category = BANK_CATEGORIES.find((item) => item.code === row.category_code) ?? null;
+    if (category?.kind === "transfer") continue;
+    const code = category?.code ?? "UNSORTED";
+    const group = groups.get(code) ?? { code, label: category?.label ?? "Не разобрано", total: 0, count: 0 };
+    group.total = cents(group.total + Number(row.amount));
+    group.count += 1;
+    groups.set(code, group);
+  }
+  const spent = [...groups.values()].sort((a, b) => b.total - a.total);
+  return {
+    connected: accounts.length > 0,
+    test: settings.environment === "sandbox",
+    ...accountTotals(accounts),
+    accounts,
+    syncedAt: synced.length ? new Date(Math.max(...synced)).toISOString() : null,
+    since: first ? first.date.toISOString().slice(0, 10) : null,
+    spent,
+    spentTotal: cents(spent.reduce((sum, row) => sum + row.total, 0)),
+  };
+}
+
+export async function bankOverview(options: BankOverviewOptions = {}) {
+  const settings = await getPlaidSettingsSummary();
+  const connections = await countedConnections(settings.environment);
   const accountIds = connections.flatMap((connection) => connection.accounts.map((account) => account.account_id));
   const baseWhere = { account_id: { in: accountIds }, removed_at: null };
   // The chronology filters: one account, one direction, one month. An unknown account shows nothing.
@@ -344,20 +425,19 @@ export async function bankOverview(options: BankOverviewOptions = {}) {
     currency: account.iso_currency ?? "USD",
     updatedAt: account.balance_updated_at?.toISOString() ?? null,
   })));
-  const cash = accounts.filter((account) => account.type === "depository").reduce((sum, account) => sum + (account.current ?? 0), 0);
-  const cardDebt = accounts.filter((account) => account.type === "credit").reduce((sum, account) => sum + (account.current ?? 0), 0);
-
   return {
     settings,
     connections: connections.map((connection) => ({
       connectionId: connection.connection_id,
       institution: connection.institution_name ?? "Банк",
       status: connection.status,
+      /** Every account of this connection is already counted from another connection of the same bank. */
+      repeated: connection.repeated,
       errorCode: connection.error_code,
       lastSyncedAt: connection.last_synced_at?.toISOString() ?? null,
     })),
     accounts,
-    totals: { cash, cardDebt },
+    totals: accountTotals(accounts),
     reviewCount,
     hasMore: page.length > limit,
     // «Пришло / Ушло» for the chosen account, direction and month (all pages, not only this one).

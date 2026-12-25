@@ -90,6 +90,14 @@ export type CrmOverview = {
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
+  /** Closed projects that still show a remainder: apart from the debts of today. Owner only. */
+  owedOld?: { count: number; total: number } | null;
+  urgent?: { rows: CrmUrgentRow[]; proposalsWaiting: number };
+  newLeads?: CrmNewLeads | null;
+  /** Owner only: to pay this week, the same figure as «Зарплата». */
+  payrollDue?: number | null;
+  /** Owner only: money on the company's accounts. */
+  bank?: Pick<CrmBankMoney, "connected" | "test" | "cash" | "syncedAt"> & { needsLogin: boolean } | null;
   /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
   ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
   withoutMeasure?: CrmWithoutMeasureStats | null;
@@ -117,6 +125,77 @@ export type CrmOverview = {
     tax: number;
     net: number;
   } | null;
+};
+
+/** One line of «Срочно сегодня»: money for finished work, an install today, a proposal without an answer. */
+export type CrmUrgentRow =
+  | { kind: "debt"; id: string; number: string; client: string; amount: number; days: number | null }
+  | { kind: "install"; id: string; number: string; client: string; at: string; crew: string[] }
+  | { kind: "proposal"; id: string; number: string; client: string; amount: number; days: number };
+
+/** Fresh leads nobody has marked a call for. */
+export type CrmNewLeads = { count: number; days: number; latest: { id: string; name: string; source: string; at: string }[] };
+
+export type CrmBankMoney = {
+  connected: boolean;
+  test: boolean;
+  cash: number;
+  cardDebt: number;
+  accounts: { accountId: string; institution: string; name: string; mask: string | null; type: string; current: number | null; needsLogin: boolean }[];
+  syncedAt: string | null;
+  /** The first day the bank has operations for. */
+  since: string | null;
+  spent: CrmMoneyGroup[];
+  spentTotal: number;
+};
+export type CrmMoneyGroup = { code: string; label: string; total: number; count: number };
+export type CrmPeriodId = "week" | "month" | "quarter" | "year";
+/** `last` is the last day of the period, `end` the first day after it. */
+export type CrmPeriodView = { period: CrmPeriodId; shift: number; start: string; last: string; end: string };
+export type CrmDebtRow = { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean; doneAt: string; installationAt: string };
+
+/** «Деньги»: what we have, who owes, what came, what left, what is due to the team. */
+export type CrmMoney = {
+  user: CrmShellUser;
+  period: CrmPeriodView;
+  debt: { rows: CrmDebtRow[]; total: number; count: number; old: { count: number; total: number } };
+  income: { total: number; count: number; methods: { label: string; total: number; count: number }[]; undated: { count: number; total: number } };
+  payroll: { people: { id: string; name: string; role: string; accrued: number; carry: number; paid: number; due: number }[]; total: number; start: string; end: string };
+  spentInCrm: CrmMoneyGroup[];
+  fixedMonthly: number;
+  /** Null when the bank part could not be read; the rest of the screen still works. */
+  bank: CrmBankMoney | null;
+};
+
+export type CrmProfitLine = { key: string; label: string; amount: number; note?: string };
+export type CrmProfit = {
+  revenue: number;
+  lines: CrmProfitLine[];
+  left: number;
+  leftPct: number | null;
+  /** Where advertising and the office came from. */
+  source: "bank" | "crm";
+  /** Bank spending that is not in the table: already counted in projects, personal, or not sorted yet. */
+  outside: { inProjects: number; owner: number; unsorted: number };
+};
+export type CrmLeadSourceRow = { code: string; label: string; color: string; leads: number; bought: number; sum: number };
+
+/** «Аналитика»: what the company earned in a period. */
+export type CrmAnalytics = {
+  user: CrmShellUser;
+  period: CrmPeriodView;
+  projects: number;
+  revenue: number;
+  profit: CrmProfit;
+  rows: NonNullable<CrmOverview["periodPulse"]>["rows"];
+  totals: NonNullable<CrmOverview["periodPulse"]>["totals"];
+  managers: { id: string; name: string; count: number; sum: number }[];
+  directions: { key: string; title: string; count: number; sum: number }[];
+  films: { label: string; area: number }[];
+  fixedPulse: CrmOverview["fixedPulse"];
+  /** Null when leads could not be read. */
+  sources: CrmLeadSourceRow[] | null;
+  bankSince: string | null;
 };
 
 export type CrmProjectsBoard = {
