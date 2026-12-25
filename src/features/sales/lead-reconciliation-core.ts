@@ -10,6 +10,15 @@ export type HistoryDirection = typeof HISTORY_DIRECTIONS[number];
 export const HISTORY_DECISIONS = ["review", "attempt_observed", "response_observed", "declined", "no_evidence"] as const;
 export type HistoryDecision = typeof HISTORY_DECISIONS[number];
 
+// A source-side stage is not a CRM transition or a confirmed conversion.
+export const TINTWIZ_EVIDENCE_STAGES = ["consultation_pending", "proposal_sent", "proposal_viewed"] as const;
+export type TintWizEvidenceStage = typeof TINTWIZ_EVIDENCE_STAGES[number];
+export const TINTWIZ_STAGE_LABEL: Record<TintWizEvidenceStage, string> = {
+  consultation_pending: "Ожидает консультации", proposal_sent: "КП отправлено", proposal_viewed: "КП просмотрено",
+};
+export type TintWizStageEvidence = { stage: TintWizEvidenceStage; project_ref: string; match: "contact_only" };
+
+
 export type HistoricalTouch = {
   at: string;
   channel: HistoryChannel;
@@ -25,6 +34,7 @@ export type LeadHistorySnapshot = {
   next_action: string;
   next_touch_at: string | null;
   events: HistoricalTouch[];
+  tintwiz_stage?: TintWizStageEvidence;
 };
 
 export type HistoryInput = LeadHistorySnapshot & {
@@ -90,7 +100,15 @@ export function normalizeSnapshot(value: unknown, now = Date.now()): LeadHistory
   const events = [...touches.values()].sort((a, b) => a.at.localeCompare(b.at) || a.channel.localeCompare(b.channel) || a.source_ref.localeCompare(b.source_ref) || a.detail.localeCompare(b.detail));
   if (decision === "attempt_observed" && !events.some(e => e.direction === "out")) return null;
   if (["response_observed", "declined"].includes(decision) && !events.some(e => e.direction === "in" && ["email", "sms", "whatsapp"].includes(e.channel))) return null;
-  return { checked_at: checked, decision, decision_detail: detail, next_action: next, next_touch_at: due, events };
+  let tintwiz_stage: TintWizStageEvidence | undefined;
+  if (x.tintwiz_stage !== undefined) {
+    const evidence = asObject(x.tintwiz_stage);
+    const stage = evidence?.stage as TintWizEvidenceStage;
+    const project_ref = short(evidence?.project_ref, 80);
+    if (!evidence || !TINTWIZ_EVIDENCE_STAGES.includes(stage) || !project_ref || evidence.match !== "contact_only") return null;
+    tintwiz_stage = { stage, project_ref, match: "contact_only" };
+  }
+  return { checked_at: checked, decision, decision_detail: detail, next_action: next, next_touch_at: due, events, ...(tintwiz_stage ? { tintwiz_stage } : {}) };
 }
 
 export function normalizeHistoryInput(value: unknown, now = Date.now()): HistoryInput | null {
