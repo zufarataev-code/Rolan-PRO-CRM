@@ -937,6 +937,17 @@ ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip,.measurer-g
   border-block-start: 2px solid var(--coast-rule);
   border-radius: 2px;
 }
+${FIELD_SHELL} .app-content .measurer-guided-card :is(h2,.measurer-guided-meta,.measurer-guided-hint,.measurer-guided-checks li,.measurer-guided-site) {
+  color: var(--lg-text);
+}
+${FIELD_SHELL} .app-content .measurer-guided-kicker { color: var(--coast-blue); }
+${FIELD_SHELL} .app-content .measurer-guided-hint,
+${FIELD_SHELL} .app-content .measurer-guided-site,
+${FIELD_SHELL} .app-content .measurer-guided-steps button:not(.current) {
+  background: var(--lg-input);
+  color: var(--lg-text);
+}
+${FIELD_SHELL} .app-content .measurer-guided-checks li.missing { color: #f0b27a; }
 ${FIELD_SHELL} .app-content .field-task-kicker { color: var(--coast-blue); }
 ${FIELD_SHELL} .app-content .field-task-meta { border-inline-start: 2px solid var(--coast-blue); padding-inline-start: 8px; }
 ${FIELD_SHELL} .app-content .field-section-head button { color: var(--coast-amber); }

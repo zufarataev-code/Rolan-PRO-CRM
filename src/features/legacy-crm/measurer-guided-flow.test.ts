@@ -51,6 +51,10 @@ test("the guided visit keeps the saved accept, depart, arrival, sizes and photos
   assert.match(next, /completeManagerMeasurement\(oid\)/);
   assert.match(fn("renderMeasurerGuidedVisit"), /measurer-guided-steps/);
   assert.match(fn("renderMeasurerGuidedVisit"), /measurer-guided-primary/);
+  assert.match(fn("renderMeasurerGuidedVisit"), /measurer-guided-site/);
+  assert.match(fn("renderMeasurerGuidedVisit"), /Код доступа/);
+  const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
+  assert.match(glass, /measurer-guided-card :is\(h2,\.measurer-guided-meta/);
   assert.match(fn("managerMeasureFooterActionHtml"), /Размеры сохранены — дальше/);
 });
 
