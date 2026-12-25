@@ -162,6 +162,20 @@ test("the edit window of a person with two roles names both roles and offers no 
   assert.match(edit, /teamExtraRoleOptions\(\)\.filter\(option => !several \|\| !cards\.some\(card => card\.role === option\.role\)\)/);
 });
 
+test("the edit window shows the person's phone and SMS choice even when only the second role card has them", () => {
+  const ctx = team("own", {
+    state: {}, render() {}, location: { protocol: "file:" }, staffOwnerRecordsHtml: () => "", telegramConnected: () => false,
+  });
+  vm.runInContext(fn("openTeamMemberEdit"), ctx);
+  const [z1, i1] = ["z1", "i1"].map(id => ctx.db.users.find((u: any) => u.id === id));
+  delete z1.phone;
+  i1.phone = "+13105550102";
+  i1.notifySms = false;
+  ctx.openTeamMemberEdit("z1");
+  assert.match(ctx.state.modal, /id="tm-edit-phone" value="\+13105550102"/, "saving another change must not erase the number");
+  assert.doesNotMatch(ctx.state.modal, /id="tm-edit-sms"[^>]*checked/);
+});
+
 test("one event is one SMS when both role cards carry the same phone", () => {
   assert.match(fn("notifyStatusChange"), /\.filter\(\(u, index, all\) => all\.findIndex\(other => other\.phone === u\.phone\) === index\)/);
 });
