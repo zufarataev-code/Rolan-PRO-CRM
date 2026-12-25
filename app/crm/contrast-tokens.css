@@ -437,8 +437,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
     color: #a0ecd0 !important;
     -webkit-text-fill-color: currentcolor !important;
   }
-  /* The week table of the owner is dark glass in both themes. */
-  .rp-crm .rp-main-brand .crm-owner-period-table :is(td, b, strong) {
+  /* The week table of the owner is dark glass in the dark theme only. */
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-owner-period-table :is(td, b, strong) {
     color: #f7fffb !important;
     -webkit-text-fill-color: currentcolor !important;
   }
@@ -448,5 +448,25 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
     background: transparent !important;
     color: #04241c !important;
     -webkit-text-fill-color: #04241c !important;
+  }
+  /* Light theme: the installer dock is white, so its labels stay dark.
+     This sits in the same utilities layer as the installer light-letter rule. */
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock a,
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock button,
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock .text-muted-foreground {
+    background: transparent !important;
+    background-color: transparent !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary,
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary :is(span, b, .tabular-nums) {
+    background-color: #004d4f !important;
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm [data-crm-unread-count] {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
   }
 }
