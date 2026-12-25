@@ -7819,6 +7819,45 @@
   .field-task-actions > * { min-width: 0; min-height: 48px; display: grid; place-items: center; padding: .4rem; border: 0; border-right: 1px solid #e2e8f0; border-radius: 0; background: transparent; color: #334155; font-size: .7rem; font-weight: 800; text-align: center; }
   .field-task-actions > *:last-child { border-right: 0; }
   .field-task-actions .field-primary-action { background: #10253f; color: #fff; }
+  .measurer-dash { display: grid; gap: .8rem; margin-bottom: 1rem; }
+  .measurer-dash-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; }
+  .measurer-dash-card { border: 1px solid #d5e3dc; border-radius: 12px; background: #fff; color: #102033; padding: .85rem .9rem; box-shadow: 0 6px 18px rgba(16,37,63,.05); }
+  .measurer-dash-kpi { border-top: 4px solid var(--kpi, #0f6b4c); }
+  .measurer-dash-kpi small { display: block; font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #3d524c; }
+  .measurer-dash-kpi strong { display: block; margin-top: .25rem; font-size: 1.7rem; line-height: 1; color: #102033; }
+  .measurer-dash-kpi span { display: block; margin-top: .3rem; color: #3d524c; font-size: .78rem; }
+  .measurer-dash-charts { display: grid; grid-template-columns: 1.2fr .8fr; gap: .7rem; }
+  .measurer-dash-card h3 { margin: 0 0 .6rem; font-size: .92rem; color: #102033; }
+  .measurer-donut-wrap { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: .7rem; align-items: center; }
+  .measurer-donut-legend { display: grid; gap: .35rem; }
+  .measurer-donut-legend div { display: flex; justify-content: space-between; gap: .5rem; font-size: .82rem; color: #102033; }
+  .measurer-donut-legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 99px; margin-right: .35rem; }
+  .measurer-bars { width: 100%; height: 220px; display: block; }
+  [data-measurer-period] .btn-ghost { background: #fff; color: #102033; border: 1px solid #c5d5ce; }
+  html[data-rp-crm-theme="emerald"] [data-measurer-period] .btn-ghost { background: #0b2c28; color: #f4fffb; border-color: #1d4a42; }
+  .measurer-gauge { width: min(220px, 100%); display: block; margin: 0 auto; }
+  .measurer-dash-empty { color: #3d524c; font-size: .88rem; }
+  .measurer-dash-note { margin-top: .4rem; text-align: center; color: #3d524c; font-size: .8rem; }
+  .measurer-bars text, .measurer-gauge text, .measurer-donut text { fill: #102033; }
+  .measurer-dash { padding-bottom: 4.5rem; }
+  html[data-rp-crm-theme="emerald"] .measurer-dash-card { background: #0b2c28; color: #e8f5ef; border-color: #1d4a42; }
+  html[data-rp-crm-theme="emerald"] .measurer-dash-kpi small,
+  html[data-rp-crm-theme="emerald"] .measurer-dash-kpi span,
+  html[data-rp-crm-theme="emerald"] .measurer-dash-empty,
+  html[data-rp-crm-theme="emerald"] .measurer-dash-note { color: #b9d3c8; }
+  html[data-rp-crm-theme="emerald"] .measurer-dash-kpi strong,
+  html[data-rp-crm-theme="emerald"] .measurer-dash-card h3,
+  html[data-rp-crm-theme="emerald"] .measurer-donut-legend div { color: #f4fffb; }
+  html[data-rp-crm-theme="emerald"] .measurer-bars text,
+  html[data-rp-crm-theme="emerald"] .measurer-gauge text,
+  html[data-rp-crm-theme="emerald"] .measurer-donut text { fill: #f4fffb; }
+  @media (max-width: 860px) {
+    .measurer-dash-kpis { grid-template-columns: 1fr 1fr; }
+    .measurer-dash-charts { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 520px) {
+    .measurer-donut-wrap { grid-template-columns: 1fr; justify-items: center; }
+  }
   .field-task-compose { border: 1px solid #dce5ee; border-radius: 6px; background: #fff; overflow: hidden; }
   .field-task-compose > summary { padding: .9rem 1rem; cursor: pointer; color: #10253f; font-weight: 850; list-style: none; }
   .field-task-compose > summary::-webkit-details-marker { display: none; }
@@ -29590,6 +29629,87 @@ function measurerPeriodRange(period) {
   const now = new Date();
   return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
 }
+function measurerScopeColor(key) {
+  const colors = { solar_film: '#c9842a', protective_film: '#1f7a62', smart_film: '#2f6f9f', decorative_film: '#7c5cbf', privacy_film: '#4b6b88', other: '#6b7280' };
+  return colors[key] || '#0f6b4c';
+}
+function measurerStatsBuckets(rows, period) {
+  const byWeek = period === 'quarter' || period === 'all';
+  const map = new Map();
+  (rows || []).forEach(row => {
+    const date = new Date(row.date);
+    if (!Number.isFinite(date.getTime())) return;
+    let key;
+    let label;
+    if (byWeek) {
+      const shift = (date.getDay() + 6) % 7;
+      const start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - shift);
+      key = localDateKey(start);
+      label = `${String(start.getDate()).padStart(2, '0')}.${String(start.getMonth() + 1).padStart(2, '0')}`;
+    } else {
+      key = localDateKey(date);
+      label = `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}`;
+    }
+    const item = map.get(key) || { key, label, count: 0, sqft: 0 };
+    item.count += 1;
+    item.sqft += Number(row.sqft) || 0;
+    map.set(key, item);
+  });
+  return [...map.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+function measurerDonutHtml(byScope, scopeName) {
+  const entries = Object.entries(byScope || {}).sort((a, b) => b[1].sqft - a[1].sqft);
+  if (!entries.length) return `<div class="measurer-dash-empty">За период нет сдач по направлениям</div>`;
+  const total = entries.reduce((sum, [, item]) => sum + (Number(item.sqft) || 0), 0) || 1;
+  const radius = 42;
+  const circle = 2 * Math.PI * radius;
+  let offset = 0;
+  const rings = entries.map(([key, item]) => {
+    const length = ((Number(item.sqft) || 0) / total) * circle;
+    const ring = `<circle cx="60" cy="60" r="${radius}" fill="none" stroke="${measurerScopeColor(key)}" stroke-width="16" stroke-dasharray="${length.toFixed(2)} ${(circle - length).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 60 60)"></circle>`;
+    offset += length;
+    return ring;
+  }).join('');
+  return `<div class="measurer-donut-wrap">
+    <svg class="measurer-donut" viewBox="0 0 120 120" width="140" height="140" role="img" aria-label="Направления по площади">
+      <circle cx="60" cy="60" r="${radius}" fill="none" stroke="#e5eee9" stroke-width="16"></circle>
+      ${rings}
+      <text x="60" y="64" text-anchor="middle" font-size="13" font-weight="800">${total.toFixed(0)}</text>
+    </svg>
+    <div class="measurer-donut-legend">${entries.map(([key, item]) => `<div><span><i style="background:${measurerScopeColor(key)}"></i>${academyEsc(scopeName(key))}</span><b>${item.count} · ${item.sqft.toFixed(1)} sq ft</b></div>`).join('')}</div>
+  </div>`;
+}
+function measurerBarsHtml(buckets, period) {
+  if (!buckets.length) return `<div class="measurer-dash-empty">За период нет сданных замеров</div>`;
+  const maxCount = Math.max(...buckets.map(item => item.count), 1);
+  const maxSqft = Math.max(...buckets.map(item => item.sqft), 1);
+  const width = Math.max(320, buckets.length * 42);
+  const height = 188;
+  const base = 140;
+  const bars = buckets.map((item, index) => {
+    const x = 18 + index * 42;
+    const countH = Math.max(2, (item.count / maxCount) * 96);
+    const sqftH = Math.max(2, (item.sqft / maxSqft) * 96);
+    return `<rect x="${x}" y="${base - countH}" width="14" height="${countH}" rx="3" fill="#0f6b4c"><title>${academyEsc(item.label)}: ${item.count}</title></rect>
+      <rect x="${x + 16}" y="${base - sqftH}" width="14" height="${sqftH}" rx="3" fill="#2f6f9f"><title>${academyEsc(item.label)}: ${item.sqft.toFixed(1)} sq ft</title></rect>
+      <text x="${x + 15}" y="162" text-anchor="middle" font-size="10">${academyEsc(item.label)}</text>`;
+  }).join('');
+  const unit = period === 'quarter' || period === 'all' ? 'по неделям' : 'по дням';
+  return `<div class="measurer-dash-note" style="text-align:left;margin:0 0 .4rem">Замеры и sq ft ${unit}. Зелёный — замеры, синий — sq ft.</div>
+    <svg class="measurer-bars" viewBox="0 0 ${width} ${height}" role="img" aria-label="Замеры и площадь ${unit}">${bars}</svg>`;
+}
+function measurerGaugeHtml(percent, onTime, done) {
+  const value = Math.max(0, Math.min(100, Number(percent) || 0));
+  const radius = 54;
+  const arc = Math.PI * radius;
+  const length = (value / 100) * arc;
+  return `<svg class="measurer-gauge" viewBox="0 0 140 86" role="img" aria-label="В свой день ${value}%">
+    <path d="M16 74 A54 54 0 0 1 124 74" fill="none" stroke="#d5e3dc" stroke-width="12" stroke-linecap="round"></path>
+    <path d="M16 74 A54 54 0 0 1 124 74" fill="none" stroke="#0f8a62" stroke-width="12" stroke-linecap="round" stroke-dasharray="${length.toFixed(2)} ${arc.toFixed(2)}"></path>
+    <text x="70" y="68" text-anchor="middle" font-size="22" font-weight="800">${done ? `${value}%` : '—'}</text>
+  </svg>
+  <div class="measurer-dash-note">${done ? `${onTime} из ${done} сданы в свой день` : 'Пока нет сданных замеров'}</div>`;
+}
 function renderMeasurerStats() {
   const u = currentUser();
   const period = state.measurerPeriod || 'month';
@@ -29599,17 +29719,24 @@ function renderMeasurerStats() {
   const sum = measurerStatsSummary(rows);
   const open = mine.filter(measurerTaskOpen);
   const overdue = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) < localDateKey()).length;
-  const tile = (label, value, sub = '') => `<div class="card"><div class="text-xs text-gray-500">${label}</div><div class="text-2xl font-bold mt-1">${value}</div>${sub ? `<div class="text-xs text-gray-500 mt-1">${sub}</div>` : ''}</div>`;
   const scopeName = key => key === 'other' ? 'Без направления' : (typeof measureScopeInfo === 'function' ? measureScopeInfo(key).short : key);
+  const onTimePct = sum.done ? Math.round(sum.onTime / sum.done * 100) : 0;
+  const kpi = (label, value, sub, color) => `<div class="measurer-dash-card measurer-dash-kpi" style="--kpi:${color}"><small>${label}</small><strong>${value}</strong><span>${sub}</span></div>`;
   return `
   ${measurerPeriodButtonsHtml(period)}
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4" data-measurer-stats>
-    ${tile('Замеров сдано', sum.done)}
-    ${tile('Окон', sum.windows, `${sum.sqft.toFixed(1)} sq ft`)}
-    ${tile('В свой день', sum.done ? `${Math.round(sum.onTime / sum.done * 100)}%` : '—', sum.done ? `${sum.onTime} из ${sum.done}` : '')}
-    ${tile('Открыто сейчас', open.length, overdue ? `просрочено: ${overdue}` : 'без просрочки')}
+  <div class="measurer-dash" data-measurer-stats>
+    <div class="measurer-dash-kpis">
+      ${kpi('Замеров сдано', sum.done, 'за выбранный период', '#0f6b4c')}
+      ${kpi('Окон', sum.windows, `${sum.sqft.toFixed(1)} sq ft`, '#1d6f8a')}
+      ${kpi('В свой день', sum.done ? `${onTimePct}%` : '—', sum.done ? `${sum.onTime} из ${sum.done}` : 'нет сдач', '#b45309')}
+      ${kpi('Открыто сейчас', open.length, overdue ? `просрочено: ${overdue}` : 'без просрочки', overdue ? '#9f3a3a' : '#0f6b4c')}
+    </div>
+    <div class="measurer-dash-charts">
+      <div class="measurer-dash-card"><h3>По направлениям</h3>${measurerDonutHtml(sum.byScope, scopeName)}</div>
+      <div class="measurer-dash-card"><h3>В свой день</h3>${measurerGaugeHtml(onTimePct, sum.onTime, sum.done)}</div>
+    </div>
+    <div class="measurer-dash-card"><h3>Замеры и площадь</h3>${measurerBarsHtml(measurerStatsBuckets(rows, period), period)}</div>
   </div>
-  ${Object.keys(sum.byScope).length ? `<div class="card mb-4"><h3 class="font-semibold mb-3">По направлениям</h3><div class="space-y-2">${Object.entries(sum.byScope).sort((a, b) => b[1].count - a[1].count).map(([key, item]) => `<div class="flex items-center justify-between gap-3 text-sm"><span>${academyEsc(scopeName(key))}</span><span class="font-semibold">${item.count} · ${item.sqft.toFixed(1)} sq ft</span></div>`).join('')}</div></div>` : ''}
   <h3 class="font-semibold mb-3">Сданные замеры</h3>
   ${rows.length ? `<div class="space-y-2">${rows.map(row => {
     const o = row.order;

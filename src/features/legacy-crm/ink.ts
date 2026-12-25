@@ -33,7 +33,7 @@ const ALIASES = `--text: var(--ink); --text-muted: var(--ink-muted); --lg-text: 
 /** Cards and controls that are dark emerald in the dark theme. */
 export const DARK_BOXES = [
   ".card", ".bg-white", ".bg-slate-50", ".bg-slate-100", ".bg-slate-200", ".bg-gray-50", ".bg-gray-100",
-  ".erp-intake-card", ".erp-intake-footer", ".field-task-card", ".field-metric-strip", ".field-metric-strip > div", ".field-task-compose",
+  ".erp-intake-card", ".erp-intake-footer", ".field-task-card", ".field-metric-strip", ".field-metric-strip > div", ".field-task-compose", ".measurer-dash-card",
   ".rates-tile", ".service-direction-card", ".service-direction-intro", ".service-editor-panel", ".ops-tab",
   ".hist-stat", ".settings-hub-item", ".settings-hub-icon", ".empty-state", ".btn-ghost", ".btn-primary", ".tag",
   ".project-film-pick", ".order-clean-topbar", ".project-feed-deposit",
