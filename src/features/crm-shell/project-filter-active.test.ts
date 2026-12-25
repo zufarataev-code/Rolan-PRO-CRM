@@ -46,9 +46,10 @@ test("the reset clears everything in one press, and a saved tag opens the «Те
   const bar = readFileSync("src/features/crm-shell/project-filter-bar.tsx", "utf8");
   assert.match(bar, /onClick=\{\(\) => onChange\(EMPTY_PROJECT_FILTER\)\}/);
   assert.match(bar, /if \(activeTagCount > 0\) setTagsOpen\(true\)/, "the saved filter arrives after the first render");
-  for (const page of ["app/crm/projects/page.tsx", "app/crm/calendar/page.tsx"]) {
-    assert.match(readFileSync(page, "utf8"), /<ProjectFilterBar /, `${page} draws the same bar, with the same reset`);
-  }
+  assert.match(readFileSync("app/crm/projects/page.tsx", "utf8"), /<ProjectFilterBar /, "«Проекты» draws the bar with the reset");
+  // The calendar either draws the same bar (and so the same reset) or no shared projects filter at all (PR 960).
+  const calendar = readFileSync("app/crm/calendar/page.tsx", "utf8");
+  assert.ok(/<ProjectFilterBar /.test(calendar) || !/useProjectFilter/.test(calendar), "the calendar never filters by a hidden saved filter");
   const css = readFileSync("app/crm/crm.css", "utf8");
   assert.match(css, /\.crm-project-filter-reset \{[^}]*background: #8fd0b4;[^}]*color: #0c362f !important;/, "dark letters on the mint button");
   assert.match(css, /\.crm-project-filter-active \{[^}]*color: #e7f6ef !important;/, "light letters on the dark card");
