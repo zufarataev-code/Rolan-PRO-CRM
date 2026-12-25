@@ -52,7 +52,7 @@ const ROUTES = [
 
 /** What an installer opens on the phone. */
 const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/legacy-crm'];
-const MEASURER_ROUTES = ['/legacy-crm', '/field/measure'];
+const MEASURER_ROUTES = ['/legacy-crm', '/field/measure', '/crm/calendar'];
 
 /** Windows of the working CRM, opened by the same functions as its buttons. */
 const WINDOWS: Array<[string, string]> = [
