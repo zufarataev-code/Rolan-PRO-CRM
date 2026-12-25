@@ -918,9 +918,11 @@ ${UI} .orders-command-head {
 }
 /* Named role dashboards use the same continuous panorama as the office home. */
 ${FIELD_SHELL} .field-day-hero {
-  background: linear-gradient(110deg, rgb(5 40 36 / .88), rgb(5 40 36 / .64));
+  background-color: #014248 !important;
+  background-image: linear-gradient(160deg, #014248, #012428) !important;
   border-block-start-color: #68d9b9;
   border-radius: 2px;
+  color: #eaf7f1 !important;
 }
 ${FIELD_SHELL} .field-section-head > :is(h3,button) {
   background: var(--lg-input);
@@ -929,7 +931,8 @@ ${FIELD_SHELL} .field-section-head > :is(h3,button) {
 }
 ${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
 ${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
-  color: #effcf9;
+  color: #eaf7f1 !important;
+  -webkit-text-fill-color: #eaf7f1 !important;
 }
 ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
   background: var(--coast-panel);
