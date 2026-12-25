@@ -424,7 +424,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <MenuIcon className="size-5" />
           </Button>
           <Link href="/crm" className="rp-logo-link inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
-            <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
+            <LivingLogo season={logoSeason} enabled={holidayOn} />
           </Link>
           <ToolsSlot />
           <GlobalSearch />
