@@ -55,7 +55,7 @@ function legacy(flag: boolean) {
     "proposalCostLineDefs", "proposalCostLine", "proposalCostLineAuto", "proposalCostExtraLines", "proposalCostExtraPresets",
     "kpCostAllocationOn", "smallConsumableWindowStart", "supplyCountsInSmallPool", "smallConsumablePurchasesTotal",
     "smallConsumableInstalledSqft", "smallConsumablesRateNow", "proposalKpConsumablesAmount", "proposalKpSiliconeCost",
-    "proposalKpExtraRows", "proposalKpMargin", "proposalKpAutoCostsHtml", "proposalCostLinesTotal", "proposalCostLinesHtml",
+    "proposalKpExtraRows", "proposalKpMargin", "proposalKpFilmRowHtml", "proposalKpAutoCostsHtml", "proposalCostLinesTotal", "proposalCostLinesHtml",
   ]) vm.runInContext(fn(stages, name), context);
   vm.runInContext(fn(cloud, "orderConsumablesExpense"), context);
   return { context, order };
@@ -98,4 +98,17 @@ test("with the switch on the manager sees no film cost or crew pay", () => {
   assert.doesNotMatch(html, /Плёнка/);
   assert.doesNotMatch(html, /Зарплата монтажа/);
   assert.doesNotMatch(html, /Чистая маржа/);
+});
+
+test("smart film shows the owner's purchase, and the manager sees neither its sum nor the installers' pay", () => {
+  const { context, order } = legacy(true);
+  context.orderUsesSmartFilm = () => true;
+  context.orderSmartFilmPurchaseMissing = () => false;
+  assert.match(context.proposalCostLinesHtml(order), /data-kp-film-smart="entered"[^\n]*закупка внесена[^\n]*\$400/);
+  context.orderUserCanSeeInternalEconomics = () => false;
+  const manager = context.proposalCostLinesHtml(order);
+  assert.match(manager, /закупка внесена/);
+  assert.doesNotMatch(manager, /\$400|\$300|Зарплата монтажа|Чистая маржа/);
+  context.orderSmartFilmPurchaseMissing = () => true;
+  assert.match(context.proposalCostLinesHtml(order), /data-kp-film-smart="missing"[^\n]*закупка не внесена/);
 });

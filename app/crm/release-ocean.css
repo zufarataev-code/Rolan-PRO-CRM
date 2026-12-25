@@ -1322,6 +1322,18 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-primary {
   .rp-intake-actions button { min-height: 48px; flex: 1; }
 }
 
+/* Owner, 2026-12-22 (review of PR 809 screenshots): the date filter sat straight on the dark photo,
+   dark text on dark. It gets the same light glass as «Доска / Список», so its words read on any backdrop. */
+.rp-crm .crm-lead-period,
+.rp-crm .crm-lead-days {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgb(214 236 226 / .92);
+}
+.rp-crm .crm-lead-period-label { color: #2f555c; }
+.rp-crm .crm-lead-period-seg button:not([aria-pressed="true"]) { color: #153339; }
+.rp-crm .crm-lead-period-seg i { opacity: .75; }
+
 /* Owner, 2026-12-23: the top bar stays solid, and page content scrolls only below it. */
 .rp-crm .rp-crm-topbar {
   background: #f7f8f9 !important;
@@ -1341,8 +1353,21 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
    so the light bar above would put white on white. */
 @media (max-width: 1023px) {
   .rp-crm .rp-crm-topbar { background: #002024 !important; }
-  /* The living logo is light, so it stands on the dark bar itself: an off-white cell made it white on white. */
+  /* The dark logo is never recoloured: on the dark bar it gets its own off-white cell. */
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: #f4f8f6;
+  }
 }
+
+/* The owner's period table is dark in both themes: day names on the phone and the row under the
+   cursor kept the light theme's dark ink and light fill, so the words disappeared. */
+.rp-crm .rp-main-brand .crm-owner-period-cards b {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4;
+}
+.rp-crm .crm-owner-period-table tbody tr:is(:hover, :focus-within) { background-color: rgb(143 208 180 / .16); }
 
 @media (max-width: 767px) {
   .rp-crm header.rp-crm-topbar a.rp-topbar-icon,
@@ -1352,4 +1377,3 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
     height: 40px !important;
   }
 }
-

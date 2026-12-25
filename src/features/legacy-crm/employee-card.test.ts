@@ -86,7 +86,7 @@ test("objects, film by kind, miles and hours are read from the projects the empl
 });
 
 test("the owner opens the card from payroll for every employee, and hours are entered in the entry card", () => {
-  assert.match(html, /\.filter\(p => viewer\?\.role === 'owner' \|\| p\.total > 0 \|\| p\.breakdown\.length > 0\)/);
+  assert.match(html, /\.filter\(p => viewer\?\.role === 'owner' \|\| p\.server \|\| p\.total > 0 \|\| p\.breakdown\.length > 0\)/);
   assert.match(html, /data-employee-card-open onclick="openEmployeeCard\('\$\{p\.user\.id\}','payroll',0\)">📊 Карточка/);
   const card = fn("openEmployeeCard");
   assert.match(card, /currentUser\(\)\?\.role !== 'owner'\) return alert/);
