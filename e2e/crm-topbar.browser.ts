@@ -117,16 +117,17 @@ async function check(page: any, label: string) {
   await tile.scrollIntoViewIfNeeded();
   await tile.hover();
   const desk = await page.evaluate(() => {
-    const fill = (node: Element | null) => {
-      for (; node; node = node.parentElement) {
-        const color = getComputedStyle(node).backgroundColor;
-        if (Number((color.match(/[\d.]+/g) || [])[3] ?? 1) > 0.5) return color;
-      }
-      return getComputedStyle(document.body).backgroundColor;
-    };
+    // No named helper here: tsx wraps one in a call that the page does not have.
     return Array.from(document.querySelectorAll('.crm-m-tile-title, .crm-m-tile-value'))
       .filter((node) => node.getBoundingClientRect().width > 0)
-      .map((node) => ({name: (node.textContent || '').trim(), ink: getComputedStyle(node).webkitTextFillColor, back: fill(node)}));
+      .map((node) => {
+        let back = getComputedStyle(document.body).backgroundColor;
+        for (let up: Element | null = node; up; up = up.parentElement) {
+          const color = getComputedStyle(up).backgroundColor;
+          if (Number((color.match(/[\d.]+/g) || [])[3] ?? 1) > 0.5) { back = color; break; }
+        }
+        return {name: (node.textContent || '').trim(), ink: getComputedStyle(node).webkitTextFillColor, back};
+      });
   });
   if (label.startsWith('light')) await shot(page, `desk-${label.replace(' ', '-')}`);
   assert.ok(desk.length > 0, `${label}: the figures of «Главная» have no words`);
