@@ -294,7 +294,7 @@ test("a manager's own browser asks the server for his numbers, the owner's count
 });
 
 // Owner, 2026-12-22: payroll goes by the week. The percent is counted over the month all the same.
-const weekly = [...new Set(stages.match(/function (payrollLa\w+|payrollAddDays|payrollPeriodBounds|payrollActiveWeekMark|payrollWeekPaid|payrollCarry\w+|payrollPeriodDue|payrollMarkWeekPaid|payrollUndoWeekPaid)\(/g))]
+const weekly = [...new Set(stages.match(/function (payrollLa\w+|payrollAddDays|payrollPeriodBounds|payrollActiveWeekMark|payrollWeekPaid|payrollCarry\w+|payrollUserStart\w*|payrollPeriodDue|payrollMarkWeekPaid|payrollUndoWeekPaid)\(/g))]
   .map((head) => fn(stages, head.slice(9, -1))).join("\n");
 const withWeeks = (...args: Parameters<typeof world>) => {
   const made = world(...args);
