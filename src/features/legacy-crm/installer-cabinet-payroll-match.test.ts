@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+
+// Owner, 2026-12-24: «СРМ проверь чтобы все ... совпадали с их кабинетом». The installer's cabinet must read
+// its week from the same count as «Зарплата» (calcUserPayoutForPeriod): the project card's crew sum, bonuses,
+// road, the weekly minimum and «с прошлых недель». A project without a signed act stays apart from confirmed
+// money, as «ожидает закрытия», exactly as before.
+const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
+const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
+const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
+
+type Row = Record<string, any>;
+
+function analyticsBlock() {
+  const start = html.indexOf('function installerFirstName(');
+  const end = html.indexOf('function renderInstallerTasks()');
+  assert.ok(start > 0 && end > start, 'analytics block not found');
+  return html.slice(start, end);
+}
+
+// Test data only: two projects of one week, one closed and one waiting for its act.
+const orders: Row[] = [
+  { id: 'closed', number: 'R-TEST-1', installerIds: ['me', 'mate'], actSignedAt: '2026-12-15T20:00:00Z', installationDoneAt: '2026-12-15T20:00:00Z', clientId: 'c' },
+  { id: 'open', number: 'R-TEST-2', installerIds: ['me', 'mate'], installationDoneAt: '2026-12-17T20:00:00Z', clientId: 'c' },
+];
+// What «Зарплата» counts for the week: the card's crew sum ÷ crew on both projects, a road bonus,
+// a bonus top-up and a road compensation line on the open project.
+const breakdown: Row[] = [
+  { orderId: 'closed', kind: 'installer', amount: 120, date: '2026-12-15T20:00:00Z' },
+  { orderId: 'closed', kind: 'installer', amount: 30.5, date: '2026-12-15T20:00:00Z' },
+  { orderId: 'open', kind: 'installer', amount: 200, date: '2026-12-17T20:00:00Z' },
+  { orderId: null, kind: 'bonus', amount: 40, label: 'Бонус: доплата по проекту', bonusId: 'b1', date: '2026-12-20T12:00:00Z' },
+  { orderId: 'open', kind: 'travel_comp', amount: 15, date: '2026-12-17T20:00:00Z' },
+];
+const payrollTotal = breakdown.reduce((sum, item) => sum + item.amount, 0);
+
+function load(extra: Row = {}) {
+  const ctx: any = vm.createContext({
+    state: {} as Row,
+    db: { orders, settings: {} },
+    currentUser: () => ({ id: 'me', role: 'installer' }),
+    getOrder: (id: string) => orders.find(order => order.id === id) || null,
+    getClient: () => ({ name: 'Client Test' }),
+    installerVisibleOrders: (id: string) => orders.filter(order => order.installerIds.includes(id)),
+    // What the analytics block's own row helpers read; the rows only matter without a payroll count.
+    measureAllWindows: () => [],
+    windowCatalog: () => null,
+    filmCategory: () => 'other',
+    windowActualAreaSqft: () => 0,
+    projectQuickLines: () => [],
+    projectLines: () => [],
+    projectQuickDateValue: (value: string) => value || '',
+    historicalProjectInstallerAccruals: () => [],
+    getUser: (id: string) => ({ id, role: 'installer', payConfig: { type: 'per_sqft' } }),
+    getCatalogItem: () => null,
+    primaryServiceInfo: () => null,
+    orderInstallerPayoutPerPerson: () => 0,
+    orderAddress: () => '',
+    fmtDate: (value: string) => String(value).slice(0, 10),
+    installerServiceShareLines: () => [],
+    // The cabinet's old per-project share, which differs from the card's crew sum on purpose here.
+    installerServiceShare: () => 999,
+    calcUserPayoutForPeriod: () => ({ total: payrollTotal, breakdown }),
+    payrollPeriodBounds: () => ({ start: new Date('2026-12-14T08:00:00Z'), end: new Date('2026-12-21T07:59:59Z'), startYmd: '2026-12-14', endYmd: '2026-12-20' }),
+    payrollCarryBefore: () => 310,
+    payrollWeekPaid: () => 0,
+    fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`,
+    academyEsc: (value: unknown) => String(value),
+    ...extra,
+  });
+  vm.runInContext(fn(stages, 'installerCabinetExtraLabel') + fn(stages, 'installerCabinetPaySummary') + analyticsBlock()
+    + '; this.renderInstallerAnalytics = renderInstallerAnalytics; this.installerCabinetPaySummary = installerCabinetPaySummary;', ctx);
+  return ctx;
+}
+
+test('the cabinet summary adds up to the same total as «Зарплата» and splits confirmed from waiting', () => {
+  const ctx = load();
+  const pay = ctx.installerCabinetPaySummary({ id: 'me' }, { total: payrollTotal, breakdown }, ctx.payrollPeriodBounds());
+  assert.equal(pay.total, payrollTotal, 'cabinet total equals the payroll count');
+  assert.equal(pay.confirmed, 120 + 30.5 + 40, 'closed project and the bonus are confirmed money');
+  assert.equal(pay.pending, 200 + 15, 'the open project and its road wait for the act');
+  assert.equal(pay.carry, 310, '«с прошлых недель» comes from the payroll carry');
+  const closed = pay.objects.find((row: Row) => row.order.id === 'closed');
+  assert.equal(closed.amount, 150.5, 'the project line is the payroll count, not the old service share');
+  assert.equal(pay.extras.length, 2, 'bonus and road are separate lines');
+  assert.match(pay.extras[0].label, /^Бонус: доплата по проекту$/);
+  assert.equal(pay.extras[1].label, 'Компенсация за дорогу');
+  assert.equal(pay.extras[1].waits, true);
+});
+
+test('the installer cabinet shows the payroll sums and keeps the unclosed project as «ожидает закрытия»', () => {
+  const ctx = load();
+  const page = ctx.renderInstallerAnalytics();
+  assert.match(page, /<small>Заработано<\/small><strong>\$190\.50<\/strong>/, 'Заработано = confirmed payroll money');
+  assert.match(page, /С прошлых недель<\/small><strong>\$310\.00/);
+  assert.match(page, /R-TEST-1 · Client<\/b>\s*<div>\$150\.50<\/div>/, 'closed project shows its payroll sum');
+  assert.match(page, /R-TEST-2 · Client<\/b>\s*<div>ожидает закрытия<\/div>/, 'open project shows no sum, as before');
+  assert.match(page, /Бонусы и доплаты/);
+  assert.match(page, /Бонус: доплата по проекту<\/span><b>\$40\.00/);
+  assert.match(page, /Компенсация за дорогу<\/span><b>ожидает закрытия/);
+  assert.match(page, /Ещё 1 объект ожидает закрытия/);
+  assert.doesNotMatch(page, /\$999/, 'the old per-project share is not used when the payroll count exists');
+});
+
+test('without the payroll count the cabinet falls back to the old per-project share', () => {
+  const ctx = load({ calcUserPayoutForPeriod: undefined });
+  const page = ctx.renderInstallerAnalytics();
+  assert.doesNotMatch(page, /Бонусы и доплаты/);
+  assert.doesNotMatch(page, /С прошлых недель/);
+});

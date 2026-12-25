@@ -14840,6 +14840,44 @@ function payrollStatementServices(user, order) {
   return installerServiceShareLines(order, user?.id);
 }
 /** A salary counted for a longer period is one line without a date: here each week gets its own days of it. */
+/** Owner, 2026-12-24: «СРМ проверь чтобы все ... совпадали с их кабинетом». The installer's week in his
+ *  own cabinet is read from the very count «Зарплата» shows (calcUserPayoutForPeriod's breakdown): the
+ *  project card's crew sum, bonuses, road, the weekly minimum, adjustments and «с прошлых недель».
+ *  A project whose act is not signed yet stays apart from confirmed money, as in the payroll's
+ *  «ожидает закрытия»; its sum is not added to «Заработано». */
+function installerCabinetExtraLabel(item) {
+  if (item.kind === 'bonus') return `Бонус${item.label ? `: ${String(item.label).replace(/^Бонус:?\s*/, '')}` : ''}`;
+  if (item.kind === 'travel_comp') return 'Компенсация за дорогу';
+  if (item.kind === 'weekly_minimum') return item.label || 'Доплата до недельного минимума';
+  if (item.kind === 'adjustment') return item.label || 'Корректировка';
+  return item.label || 'Начисление';
+}
+function installerCabinetPaySummary(user, calc, bounds) {
+  const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
+  const office = ['commission', 'salary', 'team'];
+  const objects = new Map();
+  const extras = [];
+  let confirmed = 0, pending = 0;
+  (calc?.breakdown || []).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    const amount = Number(item.amount) || 0;
+    // The same rule as the payroll line's status: a bonus is money; other work on an unsigned project waits.
+    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    if (order && !extraKinds.includes(item.kind)) {
+      const row = objects.get(order.id) || { order, closed: Boolean(order.actSignedAt), amount: 0 };
+      row.amount += amount;
+      objects.set(order.id, row);
+    } else {
+      extras.push({ kind: item.kind || '', label: installerCabinetExtraLabel(item), amount, waits, preliminary: Boolean(item.preliminary), pendingAmount: Number(item.pendingAmount) || 0, date: item.date || '', order });
+    }
+    if (waits) pending += amount; else confirmed += amount;
+  });
+  const round = value => Number((Number(value) || 0).toFixed(2));
+  objects.forEach(row => { row.amount = round(row.amount); });
+  const carry = user && bounds?.start && typeof payrollCarryBefore === 'function' ? round(payrollCarryBefore(user.id, bounds.start)) : 0;
+  const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
+  return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), carry, paid, objects: [...objects.values()], extras };
+}
 function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];
   if (typeof payrollSalaryAccruals !== 'function') return rows;
