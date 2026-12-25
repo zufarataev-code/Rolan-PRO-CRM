@@ -14678,12 +14678,18 @@ function payrollWeekPaid(userId, start, end, weekStart) {
     : payrollWeekMarksBetween(userId, payrollLaYmd(start), payrollLaYmd(end));
   return Number((recorded + marks.reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0)).toFixed(2));
 }
+/** Dec 2026: an empty date read as a date is 1 January 1970, and a salary then counted from 1970 came to
+ *  millions. Only a real date counts here: empty values and anything before 2000 are skipped. */
+function payrollCarryRealTime(value) {
+  if (value === null || value === undefined || value === '' || value === 0) return NaN;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) && time >= Date.UTC(2000, 0, 1) ? time : NaN;
+}
 function payrollCarryStart() {
   const times = (db.orders || []).flatMap(order => [order.createdAt, order.installationDoneAt, order.actSignedAt, order.paidAt])
-    .map(value => new Date(value).getTime()).filter(time => Number.isFinite(time));
+    .map(payrollCarryRealTime).filter(time => Number.isFinite(time));
   (db.users || []).forEach(user => {
-    const since = user?.payConfig?.guaranteedSince || user?.hiredAt || user?.createdAt;
-    const time = since ? new Date(since).getTime() : NaN;
+    const time = [user?.payConfig?.guaranteedSince, user?.hiredAt, user?.createdAt].map(payrollCarryRealTime).find(Number.isFinite);
     if (Number.isFinite(time)) times.push(time);
   });
   if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
@@ -14827,10 +14833,30 @@ function installerTypedServiceShare(order, userId) {
 function installerServiceShare(order, userId) {
   return Math.round(installerServiceShareLines(order, userId).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
 }
+/** Dec 2026: «Работы» and «Сегодня» show a project's share from the same count as «Зарплата»: the project's own
+ *  lines of calcUserPayoutForPeriod (a history card's crew sum, stages, the visit minimum) and its road
+ *  compensation. Work that has no payroll line yet (not done) keeps the planned share. */
+function installerOrderPayrollItems(order, userId) {
+  if (!order || !userId || typeof calcUserPayoutForPeriod !== 'function') return [];
+  const user = typeof getUser === 'function' ? getUser(userId) : null;
+  if (user?.payConfig?.type !== 'per_sqft') return [];
+  const calc = calcUserPayoutForPeriod(userId, new Date(0), new Date(8640000000000000), [order]);
+  const items = (calc?.breakdown || []).filter(item => item.orderId === order.id && Number(item.amount));
+  if (!items.length) return [];
+  const road = typeof projectTravelCompensation === 'function' && (typeof projectTravelCompensationCounts !== 'function' || projectTravelCompensationCounts(order))
+    ? Number(projectTravelCompensation(order, userId)) || 0 : 0;
+  return road > 0 ? [...items, { kind: 'travel_comp', orderId: order.id, label: 'Дорога', amount: road }] : items;
+}
+function installerOrderPayrollShare(order, userId) {
+  const items = installerOrderPayrollItems(order, userId);
+  return items.length ? Math.round(items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) * 100) / 100 : null;
+}
 function installerPayStatus(order, userId) {
-  const work = typeof orderInstallerPayoutForUser === 'function' ? orderInstallerPayoutForUser(order, userId) : installerServiceShare(order, userId);
+  const counted = installerOrderPayrollShare(order, userId);
+  const work = counted != null ? counted : typeof orderInstallerPayoutForUser === 'function' ? orderInstallerPayoutForUser(order, userId) : installerServiceShare(order, userId);
   const amount = work + installerAdjustmentTotal(order, userId);
-  if (!order?.actSignedAt) return { amount, label: `${fmtMoney(amount)} — к выплате после закрытия` };
+  // Owner, 2026-12-24: an unclosed project shows no sum to the installer, the same as in his week.
+  if (!order?.actSignedAt) return { amount, pending: true, label: 'ожидает закрытия' };
   const paid = typeof payrollWeekPaid === 'function' && order.installationDoneAt
     ? payrollWeekPaid(userId, new Date(order.installationDoneAt), new Date(order.installationDoneAt), '') > 0
     : Boolean(order.installerPaidAt || order.paidAt);
@@ -14840,6 +14866,46 @@ function payrollStatementServices(user, order) {
   return installerServiceShareLines(order, user?.id);
 }
 /** A salary counted for a longer period is one line without a date: here each week gets its own days of it. */
+/** Owner, 2026-12-24: «СРМ проверь чтобы все ... совпадали с их кабинетом». The installer's week in his
+ *  own cabinet is read from the very count «Зарплата» shows (calcUserPayoutForPeriod's breakdown): the
+ *  project card's crew sum, bonuses, road, the weekly minimum, adjustments and «с прошлых недель».
+ *  A project whose act is not signed yet stays apart from confirmed money, as in the payroll's
+ *  «ожидает закрытия»; its sum is not added to «Заработано». */
+/** The installer sees the line's name and sum only: the owner's own comment on a bonus stays in «Зарплата». */
+function installerCabinetExtraLabel(item) {
+  if (item.kind === 'bonus') return 'Доплата';
+  if (item.kind === 'travel_comp') return 'Дорога';
+  if (item.kind === 'weekly_minimum') return 'Доплата до недельного минимума';
+  if (item.kind === 'adjustment') return 'Корректировка';
+  return 'Начисление';
+}
+function installerCabinetPaySummary(user, calc, bounds) {
+  const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
+  const office = ['commission', 'salary', 'team'];
+  const objects = new Map();
+  const extras = [];
+  let confirmed = 0, pending = 0;
+  (calc?.breakdown || []).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    const amount = Number(item.amount) || 0;
+    // The same rule as the payroll line's status: a bonus is money; other work on an unsigned project waits.
+    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    if (order && !extraKinds.includes(item.kind)) {
+      const row = objects.get(order.id) || { order, closed: Boolean(order.actSignedAt), amount: 0 };
+      row.amount += amount;
+      objects.set(order.id, row);
+    } else {
+      extras.push({ kind: item.kind || '', label: installerCabinetExtraLabel(item), amount, waits, preliminary: Boolean(item.preliminary), pendingAmount: Number(item.pendingAmount) || 0, date: item.date || '', order });
+    }
+    if (waits) pending += amount; else confirmed += amount;
+  });
+  const round = value => Number((Number(value) || 0).toFixed(2));
+  objects.forEach(row => { row.amount = round(row.amount); });
+  // «С прошлых недель» is not shown to the installer until the owner has confirmed the old debt; the
+  // owner sees it in «Зарплата».
+  const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
+  return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), paid, objects: [...objects.values()], extras };
+}
 function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];
   if (typeof payrollSalaryAccruals !== 'function') return rows;

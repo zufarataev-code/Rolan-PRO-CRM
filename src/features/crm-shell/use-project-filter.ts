@@ -26,8 +26,8 @@ function writeUrl(filter: ProjectBoardFilter) {
 }
 
 /**
- * Shared period and stage filter. The URL wins; otherwise this browser's last choice.
- * Switching List / Kanban / Calendar keeps the same query.
+ * Period and stage filter for the projects «Список».
+ * The URL wins; otherwise this browser's last choice.
  */
 export function useProjectFilter() {
   const [filter, setFilterState] = useState<ProjectBoardFilter>(EMPTY_PROJECT_FILTER);
