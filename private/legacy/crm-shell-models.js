@@ -671,10 +671,55 @@ function crmShellInventory(user) {
   const active = purchases.filter(p => !['received', 'cancelled'].includes(p.status));
   const low = new Map(lowStockItems().map(x => [x.catalogId, x.status]));
   const preferred = ['smart', 'solar', 'protective', 'privacy', 'decorative'];
+  // Film planned on an open project and not yet written off is reserved. Available is what is left after that.
+  const reservedSqft = {};
+  (db.orders || []).forEach(order => {
+    if (!order || order._inventoryDeducted || ['completed', 'cancelled', 'review_received'].includes(order.status)) return;
+    let usage = {};
+    try { usage = filmPlanUsageByCatalog(order) || {}; } catch (error) { usage = {}; }
+    Object.entries(usage).forEach(([catalogId, row]) => {
+      if (!catalogId || catalogId === '__no_catalog') return;
+      reservedSqft[catalogId] = (reservedSqft[catalogId] || 0) + num(row.consumedSqft || row.materialConsumptionSqft);
+    });
+    // Quick service lines are not in the cut plan. Count only the lines that are still active.
+    const quickDemand = typeof projectQuickRequiredSqftByCatalog === 'function' && typeof projectActiveQuickLines === 'function'
+      ? projectQuickRequiredSqftByCatalog(order, projectActiveQuickLines(order))
+      : {};
+    Object.entries(quickDemand || {}).forEach(([catalogId, sqft]) => {
+      if (!catalogId) return;
+      reservedSqft[catalogId] = (reservedSqft[catalogId] || 0) + num(sqft);
+    });
+  });
   const film = (db.settings.catalog || []).filter(c => c && filmWarehouseRolls(c.id).length).map(c => {
     const stats = warehouseCatalogStockStats(c.id);
     const category = canonicalCatalogCategory(c.category) || text(c.category);
-    return { id: String(c.id), name: text(catalogLabel(c)), category, categoryLabel: category ? text(catLabel(category)) : 'Прочее', rolls: stats.rolls, lengthM: r2(stats.lengthM), sqft: Math.round(stats.availableSqft), status: low.get(c.id) || 'ok', vendor: vendorName(c.vendorId) };
+    const reserved = Math.round(reservedSqft[c.id] || 0);
+    const sqft = Math.round(stats.availableSqft);
+    const rollRows = inventoryByCatalogId(c.id).map(roll => {
+      const remaining = Math.max(0, num(roll.remainingLengthM));
+      const original = Math.max(0, num(roll.originalLengthM));
+      const widthMm = Math.max(0, num(roll.widthMm));
+      const area = remaining && widthMm ? Math.round(mm2_to_sqft(widthMm * remaining * 1000)) : 0;
+      const value = original > 0 ? Math.round(num(roll.costTotal) * remaining / original) : 0;
+      return { id: String(roll.id), code: text(roll.rollCode) || String(roll.id), widthMm, remainingLengthM: r2(remaining), originalLengthM: r2(original), sqft: area, value, location: text(roll.location) };
+    });
+    return {
+      id: String(c.id),
+      name: text(catalogLabel(c)),
+      brand: text(c.brand),
+      sku: text(c.model || c.modelCode || c.sku),
+      category,
+      categoryLabel: category ? text(catLabel(category)) : 'Прочее',
+      rolls: stats.rolls,
+      lengthM: r2(stats.lengthM),
+      sqft,
+      reservedSqft: reserved,
+      availableSqft: Math.max(0, sqft - reserved),
+      value: Math.round(stats.remainingValue),
+      status: low.get(c.id) || 'ok',
+      vendor: vendorName(c.vendorId),
+      rollRows,
+    };
   }).sort((a, b) => {
     const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
     return ((ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)) || a.categoryLabel.localeCompare(b.categoryLabel, 'ru') || a.name.localeCompare(b.name, 'ru', { numeric: true });
@@ -683,7 +728,10 @@ function crmShellInventory(user) {
     .sort((a, b) => (a.status === 'ok') - (b.status === 'ok') || a.name.localeCompare(b.name, 'ru'));
   const tools = ensureTools().map(t => ({ id: String(t.id), name: text(t.name) || 'Инструмент', number: text(t.invNumber), condition: text(toolConditionInfo(t.condition).label), problem: t.condition !== 'good', tone: t.condition === 'good' ? 'ok' : t.condition === 'worn' ? 'warn' : 'danger', holder: name(t.holderId) }));
   // Newest first. Enough for «Прошлый месяц» in the period filter (Owner, 2026-12-17), not the whole history.
-  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => ({ id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) }));
+  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => {
+    const roll = (db.inventory || []).find(item => item && (item.id === m.itemId || item.rollCode === m.itemId));
+    return { id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', itemId: text(m.itemId), catalogId: text(m.catalogId || roll?.catalogId), qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) };
+  });
   return {
     user: crmShellUser(user),
     kpi: { stockValue: Math.round(stockValue), needs: needs.length, out: needs.filter(x => x.qty <= 0).length, active: active.length },

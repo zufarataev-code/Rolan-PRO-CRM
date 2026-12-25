@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, TriangleAlertIcon, UserIcon } from "lucide-react";
+import { TriangleAlertIcon, UserIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { dateTime, money } from "@/features/crm-shell/format";
-import type { CrmFilmStock, CrmInventory, CrmPurchaseRow } from "@/features/crm-shell/types";
+import type { CrmFilmStock, CrmInventory, CrmPurchaseRow, CrmSupplyStock, CrmToolRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 const LEGACY_INVENTORY = "/crm/section/inventory";
 
 type Tab = "overview" | "film" | "supplies" | "tools" | "movements";
+type SortKey = "name" | "brand" | "categoryLabel" | "sku" | "rolls" | "lengthM" | "sqft" | "availableSqft" | "value" | "status";
 
 const qty = (value: number) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
 
@@ -78,61 +79,73 @@ function PurchaseCard({ row }: { row: CrmPurchaseRow }) {
   );
 }
 
-function FilmCard({ film }: { film: CrmFilmStock }) {
-  return (
-    <article className={cn("bg-card min-w-0 rounded-lg border p-3 shadow-xs", film.status === "critical" && "border-destructive/40")}>
-      <div className="flex items-start justify-between gap-2">
-        <b className="min-w-0 text-sm break-words">{film.name}</b>
-        {film.status === "critical" ? <Pill tone="danger">Срочно</Pill> : film.status === "reorder" ? <Pill tone="warn">Мало</Pill> : null}
-      </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
-        <div>
-          <div className="text-muted-foreground">Рулонов</div>
-          <b className="tabular-nums">{film.rolls}</b>
-        </div>
-        <div>
-          <div className="text-muted-foreground">Остаток</div>
-          <b className="tabular-nums">{qty(film.lengthM)} м</b>
-        </div>
-        <div>
-          <div className="text-muted-foreground">Площадь</div>
-          <b className="tabular-nums">{qty(film.sqft)} sq ft</b>
-        </div>
-      </div>
-      {film.vendor ? <div className="text-muted-foreground mt-2 truncate text-xs">{film.vendor}</div> : null}
-    </article>
-  );
+function statusPill(status: CrmFilmStock["status"]) {
+  if (status === "critical") return <Pill tone="danger">Срочно</Pill>;
+  if (status === "reorder") return <Pill tone="warn">Мало</Pill>;
+  return <Pill tone="ok">В норме</Pill>;
 }
 
 export default function CrmInventoryPage() {
   const { data, error, loading, reload } = useCrmData<CrmInventory>("/api/v1/crm-ui/inventory");
-  const [tab, setTab] = useState<Tab>("overview");
-  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — stock movements by their day.
+  const [tab, setTab] = useState<Tab>("film");
+  const [query, setQuery] = useState("");
+  const [direction, setDirection] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [openFilm, setOpenFilm] = useState<string | null>(null);
   const allMoves = useMemo(() => data?.movements ?? [], [data]);
   const movesState = useCrmPeriod("inventory-movements", allMoves, (move) => move.at);
 
   const tabs: Array<[Tab, string, number | null]> = data
     ? [
-        ["overview", "Обзор", data.needs.length || null],
         ["film", "Плёнка", data.film.length],
         ["supplies", "Расходники", data.supplies.length],
         ["tools", "Инструмент", data.tools.length],
         ["movements", "Движения", null],
+        ["overview", "Закупки", data.needs.length || null],
       ]
     : [];
 
-  // Film stays grouped by direction, as on the working screen.
-  const filmGroups = data
-    ? data.film.reduce<Array<{ label: string; items: CrmFilmStock[] }>>((groups, film) => {
-        const last = groups[groups.length - 1];
-        if (last && last.label === film.categoryLabel) last.items.push(film);
-        else groups.push({ label: film.categoryLabel, items: [film] });
-        return groups;
-      }, [])
+  const directions = useMemo(() => [...new Set((data?.film ?? []).map((film) => film.categoryLabel))], [data]);
+  const filmRows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const rows = (data?.film ?? []).filter((film) => {
+      if (direction && film.categoryLabel !== direction) return false;
+      if (!needle) return true;
+      return [film.name, film.brand, film.sku, film.categoryLabel, film.vendor].join(" ").toLowerCase().includes(needle);
+    });
+    const dir = sortDir === "asc" ? 1 : -1;
+    return rows.sort((a, b) => {
+      const left = a[sortKey];
+      const right = b[sortKey];
+      if (typeof left === "number" && typeof right === "number") return (left - right) * dir;
+      return String(left ?? "").localeCompare(String(right ?? ""), "ru", { numeric: true }) * dir;
+    });
+  }, [data, query, direction, sortKey, sortDir]);
+
+  const selected = data?.film.find((film) => film.id === openFilm) ?? null;
+  const selectedMoves = selected
+    ? (data?.movements ?? []).filter((move) => {
+        if (move.catalogId) return move.catalogId === selected.id;
+        if (move.itemId) return selected.rollRows.some((roll) => roll.id === move.itemId || roll.code === move.itemId);
+        return move.item === selected.name || Boolean(selected.sku && move.item === selected.sku);
+      })
     : [];
+
+  function sortBy(key: SortKey) {
+    if (sortKey === key) setSortDir((current) => (current === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
 
   return (
     <>
+      <style>{`
+        .rp-crm .rp-inventory-search::placeholder { color: #004d4f; -webkit-text-fill-color: #004d4f; opacity: 1; }
+        html[data-rp-crm-theme="emerald"] .rp-crm .rp-inventory-search::placeholder { color: #d7f3e8; -webkit-text-fill-color: #d7f3e8; opacity: 1; }
+      `}</style>
       <PageHeader title="Склад" sub="Остатки, закупки под проекты и движения" loading={loading} onReload={() => void reload()}>
         <Button asChild className="rp-create">
           <Link href={LEGACY_INVENTORY}>Приход, списание, заявка</Link>
@@ -171,6 +184,91 @@ export default function CrmInventoryPage() {
             })}
           </div>
 
+          {tab === "film" ? (
+            <>
+              <div className="mb-3 flex flex-wrap gap-2">
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Название, бренд, артикул"
+                  aria-label="Поиск плёнки"
+                  className="rp-inventory-search bg-card min-h-11 min-w-0 flex-1 rounded-md border px-3 text-sm"
+                />
+                <select aria-label="Направление" className="bg-card min-h-11 rounded-md border px-3 text-sm" value={direction} onChange={(event) => setDirection(event.target.value)}>
+                  <option value="">Все направления</option>
+                  {directions.map((label) => (
+                    <option key={label} value={label}>{label}</option>
+                  ))}
+                </select>
+              </div>
+              {filmRows.length ? (
+                <>
+                  <div className="grid gap-2 md:hidden">
+                    {filmRows.map((film) => (
+                      <button key={film.id} type="button" className="bg-card rounded-lg border p-3 text-left" onClick={() => setOpenFilm(film.id)}>
+                        <div className="flex items-start justify-between gap-2">
+                          <b className="text-sm">{film.name}</b>
+                          {statusPill(film.status)}
+                        </div>
+                        <div className="text-muted-foreground mt-1 text-xs">{film.brand || "Бренд не указан"} · {film.categoryLabel} · {film.sku || "без артикула"}</div>
+                        <div className="mt-2 text-sm tabular-nums">{film.rolls} рул. · {qty(film.lengthM)} м · {qty(film.sqft)} sq ft</div>
+                        <div className="text-sm tabular-nums">Свободно {qty(film.availableSqft)} · резерв {qty(film.reservedSqft)} · {money(film.value)}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="bg-card hidden overflow-x-auto rounded-lg border md:block">
+                    <table className="w-full min-w-[1100px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b text-xs">
+                          {([
+                            ["name", "Плёнка"],
+                            ["brand", "Бренд"],
+                            ["categoryLabel", "Направление"],
+                            ["sku", "Артикул"],
+                            ["rolls", "Рулоны"],
+                            ["lengthM", "Остаток, м"],
+                            ["sqft", "sq ft"],
+                            ["availableSqft", "Свободно"],
+                            ["value", "Стоимость"],
+                            ["status", "Статус"],
+                          ] as Array<[SortKey, string]>).map(([key, label]) => (
+                            <th key={key} className="whitespace-nowrap px-3 py-2 font-semibold">
+                              <button type="button" className="inline-flex min-h-10 items-center gap-1" onClick={() => sortBy(key)}>
+                                {label}
+                                {sortKey === key ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                              </button>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filmRows.map((film) => (
+                          <tr key={film.id} className="hover:bg-muted/40 cursor-pointer border-b last:border-0" onClick={() => setOpenFilm(film.id)}>
+                            <td className="px-3 py-2 font-semibold">{film.name}</td>
+                            <td className="whitespace-nowrap px-3 py-2">{film.brand || "—"}</td>
+                            <td className="whitespace-nowrap px-3 py-2">{film.categoryLabel}</td>
+                            <td className="whitespace-nowrap px-3 py-2">{film.sku || "—"}</td>
+                            <td className="px-3 py-2 tabular-nums">{film.rolls}</td>
+                            <td className="px-3 py-2 tabular-nums">{qty(film.lengthM)}</td>
+                            <td className="px-3 py-2 tabular-nums">{qty(film.sqft)}</td>
+                            <td className="whitespace-nowrap px-3 py-2 tabular-nums">{qty(film.availableSqft)} · резерв {qty(film.reservedSqft)}</td>
+                            <td className="whitespace-nowrap px-3 py-2 tabular-nums">{money(film.value)}</td>
+                            <td className="min-w-24 whitespace-nowrap px-3 py-2">{statusPill(film.status)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : (
+                <Empty>{query || direction ? "По этому фильтру плёнки нет" : "Рулонов на складе пока нет"}</Empty>
+              )}
+            </>
+          ) : null}
+
+          {tab === "supplies" ? <SupplyTable rows={data.supplies} /> : null}
+          {tab === "tools" ? <ToolTable rows={data.tools} /> : null}
+
           {tab === "overview" ? (
             <div className="grid gap-4 lg:grid-cols-2">
               <section className="min-w-0">
@@ -192,11 +290,6 @@ export default function CrmInventoryPage() {
                         </div>
                         <div className="text-muted-foreground mt-1 text-xs tabular-nums">
                           Есть {qty(need.qty)} {need.unit} · нужно иметь {qty(need.target)} {need.unit}
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          <Pill tone={need.kind === "film" ? "info" : "muted"}>{need.kind === "film" ? "Плёнка" : "Расходник"}</Pill>
-                          {need.vendor ? <Pill>{need.vendor}</Pill> : <Pill tone="warn">поставщик не выбран</Pill>}
-                          {need.draft ? <Pill tone="ok">заявка {need.draft}</Pill> : null}
                         </div>
                       </article>
                     ))}
@@ -220,119 +313,144 @@ export default function CrmInventoryPage() {
             </div>
           ) : null}
 
-          {tab === "film" ? (
-            filmGroups.length ? (
-              <div className="grid gap-4">
-                {filmGroups.map((group) => (
-                  <section key={group.label} className="min-w-0">
-                    <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold">
-                      {group.label}
-                      <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-xs tabular-nums">{group.items.length}</span>
-                    </h2>
-                    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2 xl:grid-cols-3">
-                      {group.items.map((film) => (
-                        <FilmCard key={film.id} film={film} />
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            ) : (
-              <Empty>Рулонов на складе пока нет</Empty>
-            )
-          ) : null}
-
-          {tab === "supplies" ? (
-            data.supplies.length ? (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2 xl:grid-cols-3">
-                {data.supplies.map((supply) => (
-                  <article key={supply.id} className={cn("bg-card min-w-0 rounded-lg border p-3 shadow-xs", supply.status === "critical" && "border-destructive/40")}>
-                    <div className="flex items-start justify-between gap-2">
-                      <b className="min-w-0 text-sm break-words">{supply.name}</b>
-                      <span className={cn("shrink-0 text-sm font-bold tabular-nums", supply.status === "critical" ? "text-destructive" : supply.status === "low" ? "text-warning" : "")}>
-                        {qty(supply.qty)} {supply.unit}
-                      </span>
-                    </div>
-                    <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
-                      {supply.min !== null ? (
-                        <span>
-                          минимум {qty(supply.min)} {supply.unit}
-                        </span>
-                      ) : null}
-                      {supply.location ? <span>{supply.location}</span> : null}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <Empty>Расходников пока нет</Empty>
-            )
-          ) : null}
-
-          {tab === "tools" ? (
-            data.tools.length ? (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2 xl:grid-cols-3">
-                {data.tools.map((tool) => (
-                  <article key={tool.id} className={cn("bg-card min-w-0 rounded-lg border p-3 shadow-xs", tool.tone === "danger" ? "border-destructive/50" : tool.tone === "warn" && "border-warning/50")}>
-                    <div className="flex items-start justify-between gap-2">
-                      <b className="min-w-0 text-sm break-words">{tool.name}</b>
-                      <Pill tone={tool.tone}>{tool.condition}</Pill>
-                    </div>
-                    <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      {tool.number ? <span className="tabular-nums">№ {tool.number}</span> : null}
-                      <span className="flex items-center gap-1">
-                        <UserIcon className="size-3.5" />
-                        {tool.holder || "на складе"}
-                      </span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <Empty>Инструмента пока нет</Empty>
-            )
-          ) : null}
-
           {tab === "movements" ? <CrmPeriodFilter state={movesState} label="Дата" /> : null}
           {tab === "movements" ? (
             movesState.rows.length ? (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
-                {movesState.rows.map((move) => (
-                  <article key={move.id} className="bg-card flex min-w-0 items-start gap-3 rounded-lg border p-3 shadow-xs">
-                    <span className={cn("mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full", move.receipt ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
-                      {move.receipt ? <ArrowDownIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <b className="min-w-0 text-sm break-words">{move.item}</b>
-                        <span className="shrink-0 text-sm font-bold tabular-nums">
-                          {move.receipt ? "+" : "−"}
-                          {qty(move.qty)} {move.unit}
-                        </span>
-                      </div>
-                      <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
-                        <span>{move.receipt ? "Приход" : "Списание"}</span>
-                        <span>{dateTime(move.at)}</span>
-                        {move.who ? <span>{move.who}</span> : null}
-                      </div>
-                      {move.project?.open ? (
-                        <Link href={`/crm/projects/${encodeURIComponent(move.project.id)}`} className="hover:text-primary mt-1 block truncate text-xs font-medium">
-                          {move.project.label}
-                        </Link>
-                      ) : move.project ? (
-                        <span className="mt-1 block truncate text-xs font-medium">{move.project.label}</span>
-                      ) : null}
-                    </div>
-                  </article>
-                ))}
+              <div className="bg-card overflow-x-auto rounded-lg border">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b text-xs">
+                      <th className="px-3 py-2">Материал</th>
+                      <th className="px-3 py-2">Движение</th>
+                      <th className="px-3 py-2">Количество</th>
+                      <th className="px-3 py-2">Когда</th>
+                      <th className="px-3 py-2">Кто</th>
+                      <th className="px-3 py-2">Проект</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {movesState.rows.map((move) => (
+                      <tr key={move.id} className="border-b last:border-0">
+                        <td className="px-3 py-2 font-semibold">{move.item}</td>
+                        <td className="px-3 py-2">{move.receipt ? "Приход" : "Списание"}</td>
+                        <td className="px-3 py-2 tabular-nums">{move.receipt ? "+" : "−"}{qty(move.qty)} {move.unit}</td>
+                        <td className="px-3 py-2">{dateTime(move.at)}</td>
+                        <td className="px-3 py-2">{move.who || "—"}</td>
+                        <td className="px-3 py-2">{move.project?.label || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             ) : (
               <Empty>{movesState.filtered ? `За период «${movesState.title}» движений нет` : "Движений пока нет"}</Empty>
             )
           ) : null}
 
+          {selected ? (
+            <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={() => setOpenFilm(null)}>
+              <aside className="bg-card h-full w-full max-w-lg overflow-y-auto p-4 shadow-xl" onClick={(event) => event.stopPropagation()}>
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold">{selected.name}</h2>
+                    <p className="text-muted-foreground text-sm">{selected.brand || "Бренд не указан"} · {selected.categoryLabel}</p>
+                  </div>
+                  <Button type="button" variant="outline" onClick={() => setOpenFilm(null)}>Закрыть</Button>
+                </div>
+                <p className="mb-3 text-sm">Свободно {qty(selected.availableSqft)} sq ft · в резерве {qty(selected.reservedSqft)} sq ft · {money(selected.value)}</p>
+                <h3 className="mb-2 text-sm font-bold">Рулоны</h3>
+                <div className="mb-4 grid gap-2">
+                  {selected.rollRows.map((roll) => (
+                    <article key={roll.id} className="rounded-lg border p-3 text-sm">
+                      <b>{roll.code}</b>
+                      <div className="text-muted-foreground mt-1 tabular-nums">
+                        {qty(roll.remainingLengthM)} м из {qty(roll.originalLengthM)} м · {qty(roll.sqft)} sq ft · {money(roll.value)}
+                        {roll.location ? ` · ${roll.location}` : ""}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                <h3 className="mb-2 text-sm font-bold">Движения</h3>
+                {selectedMoves.length ? (
+                  <div className="grid gap-2">
+                    {selectedMoves.map((move) => (
+                      <article key={move.id} className="rounded-lg border p-3 text-sm">
+                        <b>{move.receipt ? "Приход" : "Списание"} · {qty(move.qty)} {move.unit}</b>
+                        <div className="text-muted-foreground mt-1">{dateTime(move.at)}{move.who ? ` · ${move.who}` : ""}</div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <Empty>Движений по этой плёнке нет</Empty>
+                )}
+                <div className="mt-4">
+                  <Button asChild>
+                    <Link href={LEGACY_INVENTORY}>Приход, списание, заявка</Link>
+                  </Button>
+                </div>
+              </aside>
+            </div>
+          ) : null}
         </>
       ) : null}
     </>
+  );
+}
+
+function SupplyTable({ rows }: { rows: CrmSupplyStock[] }) {
+  if (!rows.length) return <Empty>Расходников пока нет</Empty>;
+  return (
+    <div className="bg-card overflow-x-auto rounded-lg border">
+      <table className="w-full min-w-[520px] text-left text-sm">
+        <thead>
+          <tr className="border-b text-xs">
+            <th className="px-3 py-2">Расходник</th>
+            <th className="px-3 py-2">Остаток</th>
+            <th className="px-3 py-2">Минимум</th>
+            <th className="px-3 py-2">Место</th>
+            <th className="px-3 py-2">Статус</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((supply) => (
+            <tr key={supply.id} className="border-b last:border-0">
+              <td className="px-3 py-2 font-semibold">{supply.name}</td>
+              <td className="px-3 py-2 tabular-nums">{qty(supply.qty)} {supply.unit}</td>
+              <td className="px-3 py-2 tabular-nums">{supply.min === null ? "—" : `${qty(supply.min)} ${supply.unit}`}</td>
+              <td className="px-3 py-2">{supply.location || "—"}</td>
+              <td className="px-3 py-2">{supply.status === "critical" ? "Нет" : supply.status === "low" ? "Мало" : "В норме"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ToolTable({ rows }: { rows: CrmToolRow[] }) {
+  if (!rows.length) return <Empty>Инструмента пока нет</Empty>;
+  return (
+    <div className="bg-card overflow-x-auto rounded-lg border">
+      <table className="w-full min-w-[520px] text-left text-sm">
+        <thead>
+          <tr className="border-b text-xs">
+            <th className="px-3 py-2">Инструмент</th>
+            <th className="px-3 py-2">Номер</th>
+            <th className="px-3 py-2">Состояние</th>
+            <th className="px-3 py-2">У кого</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((tool) => (
+            <tr key={tool.id} className="border-b last:border-0">
+              <td className="px-3 py-2 font-semibold">{tool.name}</td>
+              <td className="px-3 py-2">{tool.number || "—"}</td>
+              <td className="px-3 py-2">{tool.condition}</td>
+              <td className="px-3 py-2">{tool.holder || "на складе"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
