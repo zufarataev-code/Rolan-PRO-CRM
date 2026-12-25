@@ -179,13 +179,18 @@ const MEASURE_VISIT_STAMPS = ["enRouteAt", "enRouteBy", "startedAt", "startedBy"
  * to drop that object, so the measurer saw the stamp until the next reload.
  * A stamp already saved stays: a stale browser cannot clear the trip.
  */
-function mergeFieldMeasureVisit(current: unknown, submitted: unknown): JsonObject {
+function mergeFieldMeasureVisit(current: unknown, submitted: unknown, sameAppointment: boolean): JsonObject {
   const saved: JsonObject = isObject(current) ? clone(current) : {};
-  if (!isObject(submitted)) return saved;
+  // A departure from an older booking must not lock the rescheduled visit.
+  if (!sameAppointment || !isObject(submitted)) return saved;
   for (const key of MEASURE_VISIT_STAMPS) {
     if (saved[key] == null && submitted[key] != null && submitted[key] !== "") saved[key] = clone(submitted[key]);
   }
   return saved;
+}
+
+function sameMeasurementAppointment(current: JsonObject, submitted: JsonObject) {
+  return String(current.measurementAt || "") !== "" && String(current.measurementAt || "") === String(submitted.measurementAt || "");
 }
 
 function mergeOperationalValue(current: unknown, submitted: unknown): unknown {
@@ -716,13 +721,22 @@ export function mergeFieldWorkspace(
         continue;
       }
       if (key === "measureVisit") {
-        next.measureVisit = mergeFieldMeasureVisit(currentOrder.measureVisit, submitted.measureVisit);
+        next.measureVisit = mergeFieldMeasureVisit(
+          currentOrder.measureVisit,
+          submitted.measureVisit,
+          sameMeasurementAppointment(currentOrder, submitted),
+        );
         continue;
       }
       if (key === "measurementAcceptedAt") {
         // Accepting the visit is a one-way stamp. A browser that has not seen it keeps it.
+        // A stamp from a previous booking is not copied onto the new date.
         if (currentOrder.measurementAcceptedAt) next.measurementAcceptedAt = currentOrder.measurementAcceptedAt;
-        else if (typeof submitted.measurementAcceptedAt === "string" && submitted.measurementAcceptedAt) {
+        else if (
+          sameMeasurementAppointment(currentOrder, submitted) &&
+          typeof submitted.measurementAcceptedAt === "string" &&
+          submitted.measurementAcceptedAt
+        ) {
           next.measurementAcceptedAt = submitted.measurementAcceptedAt;
         }
         continue;

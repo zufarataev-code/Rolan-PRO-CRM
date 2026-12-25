@@ -524,7 +524,9 @@ test("an installer's save cannot change a project's frozen approved amounts", ()
 });
 
 test("a measurer save keeps «Принять», «Выехал» and arrival, and a later stale save cannot erase them", () => {
-  const field = createFieldWorkspace(workspace, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
+  const booked = structuredClone(workspace) as Record<string, any>;
+  booked.orders[0].measurementAt = "2026-12-25T16:00:00.000Z";
+  const field = createFieldWorkspace(booked, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
   const submitted = structuredClone(field);
   submitted.orders[0].measurementAcceptedAt = "2026-12-25T18:00:00.000Z";
   submitted.orders[0].measureVisit = {
@@ -533,7 +535,7 @@ test("a measurer save keeps «Принять», «Выехал» and arrival, an
     startedAt: "2026-12-25T18:40:00.000Z",
     startedBy: "measure",
   };
-  const saved = mergeFieldWorkspace(workspace, submitted, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
+  const saved = mergeFieldWorkspace(booked, submitted, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
   assert.equal(saved.orders[0].measurementAcceptedAt, "2026-12-25T18:00:00.000Z");
   assert.equal(saved.orders[0].measureVisit.enRouteAt, "2026-12-25T18:05:00.000Z");
   assert.equal(saved.orders[0].measureVisit.startedAt, "2026-12-25T18:40:00.000Z");
@@ -545,6 +547,16 @@ test("a measurer save keeps «Принять», «Выехал» and arrival, an
   assert.equal(kept.orders[0].measurementAcceptedAt, "2026-12-25T18:00:00.000Z");
   assert.equal(kept.orders[0].measureVisit.enRouteAt, "2026-12-25T18:05:00.000Z");
   assert.equal(kept.orders[0].measureVisit.startedAt, "2026-12-25T18:40:00.000Z");
+
+  const moved = structuredClone(saved) as Record<string, any>;
+  moved.orders[0].measurementAt = "2026-12-26T18:00:00.000Z";
+  delete moved.orders[0].measurementAcceptedAt;
+  moved.orders[0].measureVisit = {};
+  const late = structuredClone(submitted);
+  late.orders[0].measurementAt = "2026-12-25T16:00:00.000Z";
+  const refused = mergeFieldWorkspace(moved, late, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
+  assert.equal(refused.orders[0].measurementAcceptedAt, undefined);
+  assert.equal(refused.orders[0].measureVisit.enRouteAt, undefined);
 });
 
 test("an installer receives the after-photo and geofence switches, and a window check stays on that installer", () => {
