@@ -1772,3 +1772,24 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
     -webkit-text-fill-color: #002e32 !important;
   }
 }
+
+/* Light theme: the «Включён фильтр» line and its reset button stay readable on the white filter card.
+   Same layer as the light plates above and one id more specific, so these win there. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .crm-project-filter .crm-project-filter-active {
+    background: #e3f3eb !important;
+    border-color: #2f7d5c !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .crm-project-filter .crm-project-filter-active :is(span, b) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .crm-project-filter button.crm-project-filter-reset {
+    background: #8fd0b4 !important;
+    border-color: #2f7d5c !important;
+    color: #0c362f !important;
+    -webkit-text-fill-color: #0c362f !important;
+  }
+}

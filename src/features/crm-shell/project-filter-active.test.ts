@@ -53,4 +53,7 @@ test("the reset clears everything in one press, and a saved tag opens the «Те
   const css = readFileSync("app/crm/crm.css", "utf8");
   assert.match(css, /\.crm-project-filter-reset \{[^}]*background: #8fd0b4;[^}]*color: #0c362f !important;/, "dark letters on the mint button");
   assert.match(css, /\.crm-project-filter-active \{[^}]*color: #e7f6ef !important;/, "light letters on the dark card");
+  // Light theme paints the filter card white; the line and the reset keep dark letters there.
+  assert.match(css, /:not\(#rp-light-c\) body \.rp-crm \.crm-project-filter \.crm-project-filter-active :is\(span, b\) \{[^}]*color: #002e32 !important;/, "dark letters on the white card in the light theme");
+  assert.match(css, /:not\(#rp-light-c\) body \.rp-crm \.crm-project-filter button\.crm-project-filter-reset \{[^}]*background: #8fd0b4 !important;[^}]*color: #0c362f !important;/, "the reset stays mint in the light theme");
 });
