@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
+import { canonicalFilmCategory } from "@/features/legacy-crm/service-solutions";
+
 import { teamOf, type TaskScope } from "./crm-tasks";
 import { KNOWN_TYPES, LOCKED_STATUSES, MM_PER_INCH, readRow, reopenEstimate, roomKey, scopeOf, sqftOf, windowsListing, windowsTotals } from "./crm-project-windows";
 import { readWorkspace } from "./legacy-workspace";
@@ -172,6 +174,107 @@ function putFilm(win: Row, film: Row, from: "project" | "manual") {
   win.filmOnSite = false;
 }
 
+// ---------- a film of another direction moves the window, as the CRM card does ----------
+//
+// Owner's project R-261223-502, 2026-12-24: Madico SafetyShield 14 mil was put on the windows through the
+// connector, but they stayed under «Смарт плёнка» at its $18/sq ft, because only the film changed. In the CRM
+// card (projectSetWindowFilmSpecial) a film of another direction moves the window there, under a sized service
+// of that direction that sells this film, with that service's price; with no such service the CRM refuses.
+
+const SMART_BLOCKED_TYPES = ["french_window", "french_door_single", "french_door_double"];
+
+/** The film's direction key as the CRM's measureScopeByCatalog gives it. */
+function scopeOfFilm(film: Row) {
+  const category = canonicalFilmCategory(film.category);
+  return ["smart", "protective", "decorative", "privacy"].includes(category) ? `${category}_film` : "solar_film";
+}
+
+/** The film sits on this category's shelf, its own or «также в» (catalogItemInCategory). */
+function filmInCategory(film: Row, category: string) {
+  const extra = Array.isArray(film.extraCategories) ? film.extraCategories.map(canonicalFilmCategory) : [];
+  return canonicalFilmCategory(film.category) === category || extra.includes(category);
+}
+
+const offeringUnit = (offering: Row) => {
+  const general = canonicalFilmCategory(offering.direction) === "general";
+  const unit = text(offering.unit, 20);
+  const allowed = general ? ["piece", "zone", "fixed", "custom"] : ["sqft", "lft", "piece", "zone", "fixed", "custom"];
+  return allowed.includes(unit) ? unit : general ? "piece" : "sqft";
+};
+const offeringIsDraft = (offering: Row) =>
+  ["Новая услуга", "Новая опция"].includes(text(offering.name, 160)) && !(Number(offering.pricePerSqft) > 0) && !(Number(offering.minPricePerUnit) > 0);
+
+/** Films a service is done with: its linked films; with none linked, the films of its direction (serviceOfferingAllowedFilmIds). */
+function offeringFilmIds(payload: Row, offering: Row): string[] {
+  const catalog = rows((payload.settings as Row | undefined)?.catalog).filter((film) => film.archived !== true);
+  const linked = (Array.isArray(offering.filmIds) ? offering.filmIds : []).map((id) => text(id, 80)).filter((id) => catalog.some((film) => text(film.id, 80) === id));
+  if (linked.length) return linked;
+  const direction = canonicalFilmCategory(offering.direction);
+  return catalog.filter((film) => filmInCategory(film, direction)).map((film) => text(film.id, 80));
+}
+
+/** A sized service of the direction that sells this film (projectOfferingForFilm); never an unrelated one. */
+function offeringForFilm(payload: Row, scope: string, film: Row): Row | undefined {
+  const direction = canonicalFilmCategory(scope.replace(/_film$/, ""));
+  return rows((payload.settings as Row | undefined)?.serviceOfferings)
+    .filter((item) => canonicalFilmCategory(item.direction) === direction && item.active !== false && !offeringIsDraft(item))
+    .filter((item) => !(item.proposalOptional && !(Number(item.pricePerSqft) > 0)))
+    .filter((item) => offeringUnit(item) === "sqft" && item.noFilm !== true)
+    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || text(a.name, 160).localeCompare(text(b.name, 160)))
+    .find((item) => offeringFilmIds(payload, item).includes(text(film.id, 80)));
+}
+
+type FilmMove = { scope: string; offering: Row } | null;
+
+/**
+ * Where a window goes with this film: null when the film belongs to the window's own direction (only the film
+ * changes), the direction and service when it moves, or a refusal when no service of that direction sells it.
+ */
+function filmMoveFor(payload: Row, order: Row, win: Row, film: Row): { move: FilmMove } | { problem: string } {
+  const current = text(win.measureScope, 40) || text(order.serviceType, 40) || scopeOf(order);
+  const category = canonicalFilmCategory(current.replace(/_film$/, "")) || "solar";
+  const scope = filmInCategory(film, category) ? current : scopeOfFilm(film);
+  if (scope === current) return { move: null };
+  const offering = offeringForFilm(payload, scope, film);
+  if (!offering) {
+    return {
+      problem: `Film ${filmLabel(film)} belongs to another direction (${scope}), and no service of that direction sells it, so the windows cannot move there. The owner links the film to a service in «Услуги и цены»; nothing was changed.`,
+    };
+  }
+  return { move: { scope, offering } };
+}
+
+/** The window moves to the film's direction under its service, with the service's price and pay (applyWindowOffering). */
+function moveWindow(order: Row, win: Row, move: NonNullable<FilmMove>) {
+  const { scope, offering } = move;
+  win.measureScope = scope;
+  if (scope === "smart_film" && SMART_BLOCKED_TYPES.includes(text(win.winType, 40))) {
+    win.winType = "picture";
+    win.panelCount = 1;
+    delete win.frenchCols;
+    delete win.frenchRows;
+    win.panelsAuto = true;
+    win.panels = [{ id: uid(), label: "Glass", width: Number(win.width) || 0, height: Number(win.height) || 0, role: "single" }];
+    win.objectKind = "window";
+  }
+  win.offeringId = text(offering.id, 80);
+  win.offeringName = text(offering.name, 160);
+  win.pricePerSqft = Number(offering.pricePerSqft) || 0;
+  win.offeringInstallerRate = Number(offering.installerRatePerSqft) || 0;
+  if (typeof offering.materialCostPerUnit === "number") win.offeringMaterialCost = offering.materialCostPerUnit;
+  else delete win.offeringMaterialCost;
+  const id = text(offering.id, 80);
+  order.offeringIds = [...new Set([...(Array.isArray(order.offeringIds) ? order.offeringIds : []), id])];
+  const units = order.offeringUnits && typeof order.offeringUnits === "object" ? (order.offeringUnits as Row) : {};
+  order.offeringUnits = { ...units, [id]: units[id] || offeringUnit(offering) };
+  order.serviceTypes = [...new Set([...(Array.isArray(order.serviceTypes) ? order.serviceTypes : []), scope])];
+}
+
+const scopeName = (scope: string) =>
+  ({ solar_film: "Солнцезащитная плёнка", protective_film: "Защитная плёнка", decorative_film: "Декоративная плёнка", privacy_film: "Приватная плёнка", smart_film: "Смарт плёнка" })[scope] || scope;
+const moveNote = (move: NonNullable<FilmMove>, count: number) =>
+  `${count} окн. перенесено в «${scopeName(move.scope)}», услуга «${text(move.offering.name, 160)}» $${round2(Number(move.offering.pricePerSqft) || 0)}/кв. фт`;
+
 // ---------- edit_crm_project_window ----------
 
 export type PlanResult = { ok: true; changed: boolean; payload?: Row; order: Row; client: Row | undefined; detail: Row; summary: string } | Fail;
@@ -227,6 +330,7 @@ export function planEditWindow(payload: Row, args: Row, input: { scope: TaskScop
 
   let note = "";
   let target: WindowHit | undefined;
+  let filmMove: FilmMove = null;
   if (op === "add") {
     if (!roomName) return { ok: false, code: "invalid_payload", message: "room is required to add a window (a room of the project, or a new one)." };
     const read = readRow(args, "window");
@@ -249,10 +353,16 @@ export function planEditWindow(payload: Row, args: Row, input: { scope: TaskScop
     setPanels(win);
     if (args.verified !== false && args.verified !== "false") verify(win);
     else Object.assign(win, { measurementSource: "CUSTOMER", measurement_source: "CUSTOMER", verificationStatus: "UNVERIFIED" });
-    if (film) putFilm(win, film, "manual");
+    let moved = "";
+    if (film) {
+      const where = filmMoveFor(payload, order, win, film);
+      if ("problem" in where) return { ok: false, code: "invalid_payload", message: where.problem };
+      if (where.move) { moveWindow(order, win, where.move); moved = `; ${moveNote(where.move, 1)}`; filmMove = where.move; }
+      putFilm(win, film, "manual");
+    }
     room.windows = [...rows(room.windows), win];
     target = { room, win };
-    note = `Добавлено окно «${text(win.name, 120)}» ${sizeOf(win)} в «${text(room.name, 160)}»`;
+    note = `Добавлено окно «${text(win.name, 120)}» ${sizeOf(win)} в «${text(room.name, 160)}»${moved}`;
   } else {
     const wanted = text(args.window, 120);
     if (!wanted) return { ok: false, code: "invalid_payload", message: "window is required: its id or name (dry_run with op change shows nothing; use replace_crm_project_windows with dry_run to list them)." };
@@ -316,8 +426,11 @@ export function planEditWindow(payload: Row, args: Row, input: { scope: TaskScop
         changes.push(side === "out" ? "снаружи" : "изнутри");
       }
       if (film) {
+        const where = filmMoveFor(payload, order, win, film);
+        if ("problem" in where) return { ok: false, code: "invalid_payload", message: where.problem };
+        if (where.move) { moveWindow(order, win, where.move); filmMove = where.move; }
         putFilm(win, film, "manual");
-        changes.push(`плёнка ${filmLabel(film)}`);
+        changes.push(`плёнка ${filmLabel(film)}${where.move ? ` (${moveNote(where.move, 1)})` : ""}`);
       }
       if (roomName && roomKey(roomName) !== roomKey(room.name)) {
         const to = roomFor(roomName);
@@ -339,7 +452,8 @@ export function planEditWindow(payload: Row, args: Row, input: { scope: TaskScop
     window_id: text(target?.win.id, 80),
     before,
     after,
-    film_warning: film && text(film.category, 40) && !fold(scope).includes(fold(film.category).split(" ")[0]) ? `Film category «${text(film.category, 40)}» differs from the project's direction «${scope}».` : undefined,
+    film_warning: film && !filmMove && text(film.category, 40) && !fold(scope).includes(fold(film.category).split(" ")[0]) ? `Film category «${text(film.category, 40)}» differs from the project's direction «${scope}».` : undefined,
+    moved_to: filmMove ? { direction: filmMove.scope, service: text(filmMove.offering.name, 160), price_per_sqft: Number(filmMove.offering.pricePerSqft) || 0 } : undefined,
   };
   const summary = `${dryRun ? "Dry run, nothing written. " : ""}${note}. Project now ${after.panes} pane(s), ${after.sqft} sq ft.`;
   if (dryRun) return { ok: true, changed: false, order: open.found, client: open.client, detail, summary };
@@ -377,15 +491,40 @@ export function planSetFilm(payload: Row, args: Row, input: { scope: TaskScope; 
   } else {
     targets = roomsOf(order).flatMap((room) => rows(room.windows).map((win) => ({ room, win })));
     where = "весь проект";
-    const scope = scopeOf(order);
-    order.projectFilmByScope = { ...((order.projectFilmByScope as Row | undefined) || {}), [scope]: text(film.id, 80) };
   }
   if (!targets.length) return { ok: false, code: "invalid_payload", message: "There are no windows there yet; add them first." };
   const whole = !wantedWindows.length && !roomName;
-  for (const { win } of targets) putFilm(win, film, whole ? "project" : "manual");
+  // Every window is checked before any is changed: a film no service of its direction sells changes nothing.
+  const moves: FilmMove[] = [];
+  for (const { win } of targets) {
+    const where = filmMoveFor(payload, order, win, film);
+    if ("problem" in where) return { ok: false, code: "invalid_payload", message: where.problem };
+    moves.push(where.move);
+  }
+  const movedBy = new Map<string, { move: NonNullable<FilmMove>; count: number }>();
+  targets.forEach(({ win }, index) => {
+    const move = moves[index];
+    if (move) {
+      moveWindow(order, win, move);
+      const key = `${move.scope}|${text(move.offering.id, 80)}`;
+      movedBy.set(key, { move, count: (movedBy.get(key)?.count || 0) + 1 });
+    }
+    putFilm(win, film, whole ? "project" : "manual");
+  });
+  if (whole) {
+    const scopes = [...new Set(targets.map(({ win }) => text(win.measureScope, 40) || scopeOf(order)))];
+    order.projectFilmByScope = { ...((order.projectFilmByScope as Row | undefined) || {}), ...Object.fromEntries(scopes.map((scope) => [scope, text(film.id, 80)])) };
+  }
   const sqft = round2(targets.reduce((sum, { win }) => sum + sqftOf(Number(win.width) || 0, Number(win.height) || 0, Number(win.qty) || 1), 0));
-  const note = `Плёнка ${filmLabel(film)}: ${where} (${targets.length} размер(ов), ${sqft} кв. фт)`;
-  const detail: Row = { film: { id: text(film.id, 80), label: filmLabel(film) }, windows: targets.length, sqft, dry_run: flag(args.dry_run) };
+  const movedNotes = [...movedBy.values()].map(({ move, count }) => moveNote(move, count));
+  const note = `Плёнка ${filmLabel(film)}: ${where} (${targets.length} размер(ов), ${sqft} кв. фт)${movedNotes.length ? "; " + movedNotes.join("; ") : ""}`;
+  const detail: Row = {
+    film: { id: text(film.id, 80), label: filmLabel(film) },
+    windows: targets.length,
+    sqft,
+    moved: [...movedBy.values()].map(({ move, count }) => ({ windows: count, direction: move.scope, service: text(move.offering.name, 160), price_per_sqft: Number(move.offering.pricePerSqft) || 0 })),
+    dry_run: flag(args.dry_run),
+  };
   if (flag(args.dry_run)) return { ok: true, changed: false, order: open.found, client: open.client, detail, summary: `Dry run, nothing written. ${note}.` };
   stamp(order, open.by, input.source, note, now);
   reopenEstimate(order, "Плёнка изменена через шлюз CRM — расчёт требует повторной проверки", open.by, now.toISOString());

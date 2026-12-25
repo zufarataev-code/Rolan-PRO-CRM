@@ -21,7 +21,7 @@ import {
   type ProposalSendChannel,
 } from "@/features/proposals/send-outcome";
 import { sendPrimaryGmail } from "@/features/gmail/service";
-import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { getTwilioConfig, sendSms, sendWhatsApp, twilioErrorDetail, WHATSAPP_WINDOW_CLOSED, whatsappSessionOpen } from "@/features/twilio/service";
 import { holdForClientHours } from "@/features/client-hours/queue";
 import type { ClientMessageDraft } from "@/features/client-hours/worker";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
@@ -35,6 +35,9 @@ import type { CalculatorCard } from "@/features/calculator/types";
 import { proposalRecipientName } from "@/features/proposals/recipient";
 import { protectedPaymentInstructions } from "@/features/payments/public-options";
 import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
+import { clientEnglish } from "@/features/proposals/client-english";
+import { clientPromoOffer, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
+import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 
 type SessionLike = {
   user: {
@@ -408,31 +411,8 @@ async function enforceProposalChoiceGroups(
 }
 
 async function recalculateProposalTotals(tx: ProposalDbClient, proposalId: string) {
-  const items = await tx.proposalItem.findMany({
-    where: {
-      proposal_id: proposalId,
-    },
-    select: {
-      line_price: true,
-      client_selected: true,
-    },
-  });
-
-  const subtotal = items.reduce((sum, item) => sum + toNumber(item.line_price), 0);
-  const selectedTotal = items.reduce(
-    (sum, item) => sum + (item.client_selected ? toNumber(item.line_price) : 0),
-    0,
-  );
-
-  return tx.proposal.update({
-    where: {
-      proposal_id: proposalId,
-    },
-    data: {
-      subtotal_amount: subtotal,
-      selected_total_amount: selectedTotal,
-    },
-  });
+  // Owner, 2026-12-24: a running promo comes off the selected total; after it ends the base price applies.
+  return recalculateProposalTotalsWithPromo(tx as Prisma.TransactionClient, proposalId);
 }
 
 function buildProposalItemTitle(
@@ -778,7 +758,41 @@ export async function getProposalById(session: SessionLike, proposalId: string) 
     include: proposalInclude,
   });
 
-  return proposal ? serializeProposalDetail(proposal) : null;
+  return proposal ? { ...serializeProposalDetail(proposal), phone_delivery: await proposalPhoneDelivery(proposal.proposal_id) } : null;
+}
+
+/**
+ * Dec 24 (Jan's КП went out as «email + WhatsApp» and the WhatsApp came back undelivered): the КП window shows
+ * what Twilio really reported for the КП's WhatsApp and SMS messages, newest first, with the SMS fallback.
+ */
+export async function proposalPhoneDelivery(proposalId: string) {
+  let rows: Array<{ message_sid: string; status: string; error_code: string | null; to_number: string; sent_at: Date; raw_payload: unknown }> = [];
+  try {
+    rows = await prisma.twilioMessage.findMany({
+      where: { direction: "out", raw_payload: { path: ["proposal_id"], equals: proposalId } },
+      orderBy: { sent_at: "desc" },
+      take: 6,
+      select: { message_sid: true, status: true, error_code: true, to_number: true, sent_at: true, raw_payload: true },
+    });
+  } catch {
+    rows = [];
+  }
+  return rows.map((row) => {
+    const payload = row.raw_payload && typeof row.raw_payload === "object" && !Array.isArray(row.raw_payload)
+      ? (row.raw_payload as Record<string, unknown>)
+      : {};
+    return {
+      channel: payload.channel === "whatsapp" ? ("whatsapp" as const) : ("sms" as const),
+      status: row.status,
+      error_code: row.error_code,
+      detail: row.error_code ? twilioErrorDetail(row.status, row.error_code) : null,
+      to: row.to_number,
+      at: row.sent_at.toISOString(),
+      fallback_of: typeof payload.fallback_of === "string" ? payload.fallback_of : null,
+      sms_fallback: typeof payload.sms_fallback === "string" ? payload.sms_fallback : null,
+      sid: row.message_sid,
+    };
+  });
 }
 
 export async function createProposalFromSurvey(
@@ -1462,7 +1476,7 @@ export async function updateProposalItem(
 }
 
 /** Delivery channels used by sendProposal; tests pass stand-ins (no Gmail/Twilio calls). */
-const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours };
+const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours, whatsappSessionOpen };
 
 async function marginGuardBlocksProposal(orderId?: string | null) {
   if (!orderId) return false;
@@ -1492,6 +1506,8 @@ export async function sendProposal(
     getTwilioConfig: () => { ready: boolean; whatsappReady: boolean };
     /** Owner, 2026-12-17: outside client hours the КП link waits for 8:00. Tests may leave it out. */
     holdForClientHours?: (draft: ClientMessageDraft) => Promise<{ send_at: string } | null>;
+    /** Twilio 63016: whether the client wrote to us in WhatsApp within 24 hours. Tests may leave it out (open). */
+    whatsappSessionOpen?: (phone: string) => Promise<boolean>;
   } = defaultProposalDelivery,
 ) {
   const proposal = await prisma.proposal.findFirst({
@@ -1598,9 +1614,15 @@ export async function sendProposal(
   }
   if (phone) {
     const twilio = delivery.getTwilioConfig();
-    // WhatsApp first; outside the 24-hour window Twilio rejects free text
-    // (needs a template), so SMS is the fallback and the link still arrives.
-    const attempts: Array<"whatsapp" | "sms"> = [...(twilio.whatsappReady ? ["whatsapp" as const] : []), ...(twilio.ready ? ["sms" as const] : [])];
+    // WhatsApp first, inside the client's 24-hour WhatsApp window. Outside it Twilio accepts free text and
+    // reports it undelivered minutes later (63016, Jan's КП on Dec 24), so the link goes by SMS instead.
+    const windowOpen = twilio.whatsappReady
+      ? (delivery.whatsappSessionOpen ? await delivery.whatsappSessionOpen(phone).catch(() => false) : true)
+      : false;
+    const attempts: Array<"whatsapp" | "sms"> = [...(windowOpen ? ["whatsapp" as const] : []), ...(twilio.ready ? ["sms" as const] : [])];
+    if (twilio.whatsappReady && !windowOpen && !twilio.ready) {
+      channels.push({ channel: "whatsapp", to: phone, ok: false, error: WHATSAPP_WINDOW_CLOSED });
+    }
     let phoneHeld = false;
     if (attempts.length && delivery.holdForClientHours) {
       const first = attempts[0];
@@ -1621,9 +1643,13 @@ export async function sendProposal(
     }
     for (const phoneChannel of phoneHeld ? [] : attempts) {
       try {
+        // The WhatsApp message carries its SMS fallback: Twilio's «undelivered» callback sends the same text by SMS.
         const sent = phoneChannel === "whatsapp"
-          ? await delivery.sendWhatsApp({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id })
-          : await delivery.sendSms({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id });
+          ? await delivery.sendWhatsApp({
+            to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id,
+            rawPayload: { proposal_id: proposal.proposal_id, ...(attempts.includes("sms") ? { sms_fallback: true } : {}) },
+          })
+          : await delivery.sendSms({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id, rawPayload: { proposal_id: proposal.proposal_id } });
         channels.push({ channel: phoneChannel, to: phone, ok: true, id: sent.sid ?? null });
         break;
       } catch (error) {
@@ -1649,6 +1675,8 @@ export async function sendProposal(
         data: {
           status: PROPOSAL_STATUSES.SENT,
           sent_at: proposal.sent_at ?? new Date(),
+          // Owner's rule «КП действует 5 дней»: counted from the first send; a resend keeps the date.
+          ...(proposal.sent_at ? {} : { valid_until: proposalValidUntil(new Date()) }),
         },
       })
       : { count: 0 };
@@ -1747,6 +1775,11 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       title: true,
       status: true,
       selected_total_amount: true,
+      promo_offer: true,
+      property_type: true,
+      promo_accepted_at: true,
+      sent_at: true,
+      client_viewed_at: true,
       deal: {
         select: {
           lead_id: true,
@@ -1809,6 +1842,16 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
         : ("unchanged" as const);
     }
 
+    // Owner, 2026-12-24: «КП принято» inside the promo keeps the promo price; after it, the base price.
+    if (proposalPromoOffer(proposal)?.discount) {
+      if (!proposal.promo_accepted_at && promoActive(proposalPromoOffer(proposal), proposal)) {
+        await tx.proposal.updateMany({ where: { proposal_id: proposalId, promo_accepted_at: null }, data: { promo_accepted_at: new Date() } });
+      }
+      const totals = await recalculateProposalTotals(tx, proposalId);
+      // Codex review of PR 953: approved after the promo ended, the total goes back to the base price, and an
+      // unpaid percentage deposit follows it here, as on the client's signature (a locked КP is not synced later).
+      await syncUnpaidDepositToTotal(tx, { proposal_id: proposalId, property_type: proposal.property_type }, Number(totals.selected_total_amount));
+    }
     await supersedeOtherVariants(tx, variants.group, proposalId);
     await onProposalApproved(tx, {
       actorUserId: session.user.user_id,
@@ -2058,7 +2101,7 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
   if (options.countAsClientView === true) {
     await recordPublicProposalView(accessToken);
   }
-  const proposal = await prisma.proposal.findUnique({
+  let proposal = await prisma.proposal.findUnique({
     where: {
       access_token: accessToken,
     },
@@ -2066,10 +2109,91 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
   });
   if (!proposal) return null;
 
+  // Owner, 2026-12-24: when the promo has ended since the total was last saved, the page, the approval and
+  // the deposit go back to the base price. An approved КП keeps what the client approved.
+  const offer = proposalPromoOffer(proposal);
+  if (offer?.discount && !isProposalPublicLocked(proposal.status) && !isProposalSuperseded(proposal.status)) {
+    const stale = await prisma.$transaction(async (tx) => {
+      const before = Number(proposal!.selected_total_amount);
+      const totals = await recalculateProposalTotals(tx, proposal!.proposal_id);
+      if (Number(totals.selected_total_amount) === before) return false;
+      await syncUnpaidDepositToTotal(tx, proposal!, Number(totals.selected_total_amount));
+      return true;
+    });
+    if (stale) {
+      proposal = await prisma.proposal.findUnique({ where: { access_token: accessToken }, include: proposalInclude });
+      if (!proposal) return null;
+    }
+  }
+
   return {
     ...serializePublicProposal(proposal),
     variant_label: proposal.variant_label ?? null,
+    valid_through: publicValidThrough(proposal),
+    offer: publicProposalOffer(proposal),
+    options: await publicProposalOptions(proposal),
   };
+}
+
+/** The base total of the lines the client has selected (the promo is not taken off here). */
+function selectedBaseTotal(proposal: { proposal_items?: Array<{ line_price: unknown; client_selected: boolean }> }) {
+  return (proposal.proposal_items ?? []).reduce((sum, item) => sum + (item.client_selected ? toNumber(item.line_price as any) : 0), 0);
+}
+
+function publicProposalOffer(proposal: any) {
+  return clientPromoOffer(proposalPromoOffer(proposal), proposal, selectedBaseTotal(proposal));
+}
+
+/**
+ * Owner, 2026-12-24: «гибкая система» — the client sees the project's options side by side (film, price per
+ * sq ft, promo and its end, total) and opens the one he wants to approve. Closed options are left out.
+ */
+async function publicProposalOptions(proposal: { proposal_id: string; variant_group: string | null }) {
+  const group = proposal.variant_group;
+  if (!group) return [];
+  const members = await prisma.proposal.findMany({
+    where: {
+      OR: [{ variant_group: group }, { proposal_id: group }],
+      status: { notIn: [PROPOSAL_STATUSES.SUPERSEDED, PROPOSAL_STATUSES.EXPIRED, "cancelled"] },
+    },
+    orderBy: { created_at: "asc" },
+    select: {
+      proposal_id: true,
+      access_token: true,
+      variant_label: true,
+      status: true,
+      promo_offer: true,
+      promo_accepted_at: true,
+      sent_at: true,
+      client_viewed_at: true,
+      selected_total_amount: true,
+      proposal_items: { select: { line_price: true, client_selected: true } },
+    },
+  });
+  if (members.length < 2) return [];
+  return members.map((member, index) => {
+    const offer = clientPromoOffer(proposalPromoOffer(member), member, selectedBaseTotal(member));
+    return {
+      token: member.access_token,
+      current: member.proposal_id === proposal.proposal_id,
+      label: clientEnglishLabel(member.variant_label, index),
+      film: offer?.film ?? null,
+      area_sqft: offer?.area_sqft ?? null,
+      base_per_sqft: offer?.base_per_sqft ?? null,
+      promo_per_sqft: offer?.active ? offer.promo_per_sqft : null,
+      base_total: offer?.base_total ?? toNumber(member.selected_total_amount),
+      total: offer?.total ?? toNumber(member.selected_total_amount),
+      promo_active: Boolean(offer?.active && offer.discount),
+      ends_at: offer?.active ? offer.ends_at : null,
+      days_from_send: offer?.active ? offer.days_from_send : null,
+      includes: offer?.includes ?? null,
+    };
+  });
+}
+
+function clientEnglishLabel(label: string | null, index: number) {
+  const text = clientEnglish(label ?? "", "");
+  return text || (index === 0 ? "Option 1" : `Option ${index + 1}`);
 }
 
 /**
@@ -2420,6 +2544,8 @@ export async function signPublicAgreement(
       },
     });
 
+    // Owner, 2026-12-24: approved inside the promo — the promo price stays the client's after it ends.
+    const promoWon = promoActive(proposalPromoOffer(proposal), proposal, approvedAt);
     await tx.proposal.update({
       where: {
         proposal_id: proposal.proposal_id,
@@ -2428,10 +2554,14 @@ export async function signPublicAgreement(
         status: PROPOSAL_STATUSES.AGREEMENT_SIGNED,
         client_updated_at: approvedAt,
         ...(depositDueBy ? { expires_at: depositDueBy } : {}),
+        ...(promoWon && !proposal.promo_accepted_at ? { promo_accepted_at: approvedAt } : {}),
       },
     });
 
-    await recalculateProposalTotals(tx, proposal.proposal_id);
+    const totals = await recalculateProposalTotals(tx, proposal.proposal_id);
+    if (proposalPromoOffer(proposal)?.discount) {
+      await syncUnpaidDepositToTotal(tx, proposal, Number(totals.selected_total_amount));
+    }
     await supersedeOtherVariants(tx, variants.group, proposal.proposal_id);
     await createProposalEvent(tx, {
       proposalId: proposal.proposal_id,
