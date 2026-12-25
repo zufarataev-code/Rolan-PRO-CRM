@@ -46356,11 +46356,11 @@ function financeCategoryLabel(category) {
   return FINANCE_CATEGORY_OPTIONS.find(([key]) => key === category)?.[1] || category || 'Прочее';
 }
 
-function financePayrollOwed(range = financePeriodRange()) {
+// The same number as «Зарплата» and «Деньги»: this week with what is left from the weeks before.
+function financePayrollOwed() {
+  const week = payrollPeriodBounds('week', 0);
   const users = (db.users || []).filter(u => u.role !== 'owner' && u.active !== false);
-  const accrued = users.reduce((sum, user) => sum + calcUserPayoutForPeriod(user.id, range.start, range.end).total, 0);
-  const paid = users.reduce((sum, user) => sum + payrollPaidForPeriod(user.id, range.start, range.end), 0);
-  return Math.max(0, accrued - paid);
+  return users.reduce((sum, user) => sum + payrollPeriodDue(user.id, week.start, week.end, calcUserPayoutForPeriod(user.id, week.start, week.end).total).total, 0);
 }
 
 function financeStockValue() {

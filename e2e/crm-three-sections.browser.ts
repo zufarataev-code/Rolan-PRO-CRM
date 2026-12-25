@@ -169,6 +169,9 @@ async function main() {
       }), undefined, {timeout: 60_000}).then(() => true, () => false);
       if (!frame) failures.push(`${label}: «Операции» did not open under the tabs`);
       await page.waitForTimeout(800);
+      const operations = await page.evaluate(() => Array.from(document.querySelectorAll('iframe')).map((node) => { try { return node.contentDocument?.querySelector('.app-shell[data-view="accounting"]')?.textContent || ''; } catch { return ''; } }).join(' '));
+      const due = operations.match(/зарплата к выплате\s+(\S*\$[\d\s\u00a0\u202f.,]+)/i);
+      if (!due || Math.abs(dollars(due[1]) - money.payroll) > 1) failures.push(`${label}: «Операции» says payroll ${due?.[1] || 'nothing'}, «Обзор» says ${money.payroll}`);
       await save(page, `money-operations-${label}`);
 
       await open('/crm/analytics', '.crm-m-sum, .crm-m-tile');
