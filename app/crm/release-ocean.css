@@ -1372,7 +1372,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
 
 /* The owner's period table is dark in both themes: day names on the phone and the row under the
    cursor kept the light theme's dark ink and light fill, so the words disappeared. */
-.rp-crm .rp-main-brand .crm-owner-period-cards b {
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-owner-period-cards b {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4;
 }
