@@ -5,8 +5,10 @@ import test from "node:test";
 import {
   createZadarmaApiSignature,
   normalizeZadarmaPhone,
+  callMayHaveRecording,
   pickZadarmaRecordingLink,
   validateZadarmaWebhook,
+  zadarmaRecordingMark,
 } from "./service";
 
 test("normalizes US and international Zadarma phone numbers", () => {
@@ -41,6 +43,14 @@ test("validates signed incoming and outgoing webhooks", () => {
     if (previous === undefined) delete process.env.ZADARMA_API_SECRET;
     else process.env.ZADARMA_API_SECRET = previous;
   }
+});
+
+test("keeps the recording id from the end of the call and from the ready notice", () => {
+  assert.deepEqual(zadarmaRecordingMark({ event: "NOTIFY_OUT_END", is_recorded: "1", call_id_with_rec: "rec-9" }), { recordingId: "rec-9", recorded: true });
+  assert.deepEqual(zadarmaRecordingMark({ event: "NOTIFY_RECORD", call_id_with_rec: "rec-9" }), { recordingId: "rec-9", recorded: true });
+  assert.deepEqual(zadarmaRecordingMark({ event: "NOTIFY_END", is_recorded: "0" }), { recordingId: null, recorded: false });
+  assert.equal(callMayHaveRecording({ is_recorded: false, disposition: "answered", duration_seconds: 40 }), true);
+  assert.equal(callMayHaveRecording({ is_recorded: false, disposition: "no answer", duration_seconds: 0 }), false);
 });
 
 test("picks a recording link from Zadarma's single or list response", () => {

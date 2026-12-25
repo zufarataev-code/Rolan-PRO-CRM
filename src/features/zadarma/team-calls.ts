@@ -17,7 +17,7 @@ export async function listTeamCalls(options: { days: number; extension: string }
       take: TEAM_CALL_LIST_LIMIT,
       select: {
         pbx_call_id: true, direction: true, phone_number: true, internal_number: true, disposition: true,
-        duration_seconds: true, is_recorded: true, started_at: true, analyzed_at: true, analysis: true,
+        duration_seconds: true, is_recorded: true, recording_id: true, started_at: true, analyzed_at: true, analysis: true,
       },
     }),
     // Totals count the whole period, not only the calls shown in the list.

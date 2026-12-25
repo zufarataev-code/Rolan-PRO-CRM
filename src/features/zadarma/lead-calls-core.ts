@@ -87,6 +87,7 @@ export type LeadCallRecord = {
   disposition: string | null;
   duration_seconds: number;
   is_recorded: boolean;
+  recording_id?: string | null;
   started_at: Date | string;
 };
 
@@ -137,7 +138,7 @@ export function buildLeadCallHistory(calls: LeadCallRecord[], clicks: LeadCallCl
     direction: call.direction === "incoming" ? "incoming" : "outgoing",
     result: callResultLabel(call),
     durationSeconds: call.duration_seconds,
-    recorded: call.is_recorded,
+    recorded: call.is_recorded || Boolean(call.recording_id) || (String(call.disposition || "").toLowerCase() === "answered" && call.duration_seconds > 0),
     pbxCallId: call.pbx_call_id,
     source: "zadarma",
   }));
