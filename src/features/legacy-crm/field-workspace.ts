@@ -282,12 +282,13 @@ function effectiveLegacyRole(roles: readonly string[]) {
   return null;
 }
 
-function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
-  // An employee with several field roles has one card per role (surveyor card,
-  // installer card); keep each own card's role instead of collapsing both.
+function safeUser(user: JsonObject, own: boolean, roles: readonly string[], keepOwnRole = false) {
+  // One own card follows the server role. Several own cards keep the role stored on each card,
+  // so the measurer card is not rewritten while the installer cabinet is open.
   const heldRoles = legacyRoleNames(roles);
+  const storedRole = String(user.role || "");
   const effectiveRole = own
-    ? (heldRoles.has(String(user.role || "")) ? String(user.role) : effectiveLegacyRole(roles))
+    ? (keepOwnRole || heldRoles.has(storedRole) ? storedRole || effectiveLegacyRole(roles) : effectiveLegacyRole(roles))
     : null;
   const result: JsonObject = {
     id: user.id,
@@ -399,7 +400,7 @@ export function createFieldWorkspace(
   const users = (Array.isArray(payload.users) ? payload.users : [])
     .filter(isObject)
     .filter((user) => referencedUserIds.has(String(user.id || "")))
-    .map((user) => safeUser(user, identityIds.has(String(user.id || "")), roles));
+    .map((user) => safeUser(user, identityIds.has(String(user.id || "")), roles, identityIds.size > 1));
   const clients = (Array.isArray(payload.clients) ? payload.clients : [])
     .filter(isObject)
     .filter((client) => clientIds.has(String(client.id || "")))

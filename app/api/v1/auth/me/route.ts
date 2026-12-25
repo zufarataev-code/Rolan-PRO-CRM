@@ -24,7 +24,8 @@ export async function GET(request: NextRequest) {
       user_id: user.user_id,
       email: user.email,
       full_name: user.full_name,
-      roles: result.session.roles,
+      // The legacy cabinet switch lists every held role. Server checks still use the active role.
+      roles: heldRoles,
       heldRoles,
       activeRole: "activeRole" in result.session ? result.session.activeRole : result.session.roles[0] ?? null,
       last_login_at: user.last_login_at,
