@@ -15,7 +15,7 @@ function load(name: string) {
 
 const names = [
   "payrollLaYmd", "payrollLaWeekday", "payrollAddDays", "payrollLaWall", "payrollPeriodBounds",
-  "payrollActiveWeekMark", "payrollWeekMarksBetween", "payrollWeekPaid", "payrollCarryStart",
+  "payrollActiveWeekMark", "payrollWeekMarksBetween", "payrollWeekPaid", "payrollCarryRealTime", "payrollCarryStart",
   "payrollCarryParts", "payrollCarryBefore", "payrollLaterWeekMark",
 ];
 
@@ -75,4 +75,22 @@ test("the payroll page explains «с прошлых недель» and an overpa
   assert.match(html, /payrollCarryNoteHtml\(p\.user\.id, start/);
   assert.match(html, /переплата с прошлых недель/);
   assert.match(load("payrollCarryNoteHtml"), /role !== 'owner'/);
+});
+
+test("«с прошлых недель» starts at the first real date: empty dates and 1 January 1970 are skipped", () => {
+  const context = vm.createContext({
+    db: {
+      orders: [
+        { createdAt: null, paidAt: null, installationDoneAt: "", actSignedAt: "T12:00:00.000Z" },
+        { createdAt: 0, paidAt: "1970-01-01T00:00:00.000Z" },
+        { createdAt: "2025-07-31T18:00:00Z", installationDoneAt: "2025-08-04T18:00:00Z" },
+      ],
+      users: [{ id: "u", hiredAt: null, createdAt: "1970-01-01T00:00:00Z", payConfig: { guaranteedSince: "" } }],
+      payrollWeekMarks: [],
+    },
+    calcUserPayoutForPeriod: () => ({ total: 0 }),
+    payrollPaidForPeriod: () => 0,
+  });
+  vm.runInContext(names.map(load).join("\n"), context);
+  assert.equal(context.payrollCarryStart().toISOString(), "2025-07-31T18:00:00.000Z");
 });

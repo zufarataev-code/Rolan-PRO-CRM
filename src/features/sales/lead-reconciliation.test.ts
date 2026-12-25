@@ -95,3 +95,15 @@ test("historical route is owner session only and writes only immutable historica
   assert.doesNotMatch(route,/tx\.(?:lead|deal|project|conversionEvent|metaCapiOutbox|notification|task)\.(?:create|update|delete|upsert)/);
   assert.doesNotMatch(route,/handleLeadMissedCall|ensureQualifiedLeadConversion|enqueueLeadStage|sendSms/);
 });
+
+test("TintWiz stage is optional, bounded, explicitly contact-only evidence and survives snapshot round trip", () => {
+  const evidence = {stage:"proposal_viewed",project_ref:"PO #123",match:"contact_only"};
+  const enriched = normalizeHistoryInput({...input,tintwiz_stage:evidence},now)!;
+  assert.deepEqual(enriched.tintwiz_stage,evidence);
+  assert.deepEqual(normalizeSnapshot(snapshotOf(enriched),now)?.tintwiz_stage,evidence);
+  assert.equal(normalizeHistoryInput({...input,tintwiz_stage:{...evidence,stage:"closed_won"}},now),null);
+  assert.equal(normalizeHistoryInput({...input,tintwiz_stage:{...evidence,match:"confirmed_project"}},now),null);
+  assert.equal(normalizeHistoryInput({...input,tintwiz_stage:{...evidence,project_ref:""}},now),null);
+  assert.ok(!normalizeHistoryInput(input,now)?.tintwiz_stage);
+  assert.notEqual(historyActivityId(lead.lead_id,snapshotOf(enriched)),historyActivityId(lead.lead_id,snapshotOf(row())));
+});
