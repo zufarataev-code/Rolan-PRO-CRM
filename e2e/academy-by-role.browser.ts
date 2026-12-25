@@ -83,7 +83,12 @@ async function main() {
           }
           if (!frame) { failures.push(`${at}: the CRM did not open`); await context.close(); continue; }
           await page.waitForTimeout(1_500);
-          const shot = async (name: string, fullPage = false) => { await page.screenshot({path: `${OUT}/${name}-${at}.jpg`, type: 'jpeg', quality: 75, fullPage}); };
+          const shot = async (name: string, target: any = page) => {
+            const data = (await target.screenshot({path: `${OUT}/${name}-${at}.jpg`, type: 'jpeg', quality: 70})).toString('base64');
+            if (process.env.E2E_PRINT_SCREENSHOTS !== '1') return;
+            console.log(`@@SHOT ${name}-${at} ${data.length}`);
+            for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name}-${at} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+          };
           const readable = async (scope: string, where: string) => {
             for (const item of (await dimTexts(frame, scope)).filter(text => text.ratio < 3)) failures.push(`unreadable ${where}@${at}: "${item.text}" ${item.ink} on ${item.ground} = ${item.ratio} (${item.where})`);
           };
@@ -91,7 +96,7 @@ async function main() {
           // A field role goes there by its own menu item, not only by a direct call.
           if (!office) {
             need(await frame.evaluate(`[...document.querySelectorAll('.app-sidebar [onclick], .app-sidebar button')].some(item => /Академия/.test(item.textContent || ''))`), `${at}: no Академия in the menu`);
-            await frame.evaluate(`state.view = 'academy'; render();`);
+            await frame.evaluate(`state.view = 'academy'; renderNow();`);
           }
           await frame.locator('[data-academy]').waitFor({state: 'visible', timeout: 20_000}).catch(() => {});
           if (!await frame.locator('[data-academy]').count()) { failures.push(`${at}: the Academy did not open`); await shot('failed'); await context.close(); continue; }
@@ -102,7 +107,7 @@ async function main() {
 
           for (const tab of PEOPLE[3].tabs) {
             if (!person.tabs.includes(tab) && (phone || theme === 'light')) continue;
-            await frame.evaluate(`academySetTab('${tab}')`);
+            await frame.evaluate(`academySetTab('${tab}'); renderNow();`);
             await page.waitForTimeout(200);
             const words = await frame.locator('[data-academy]').innerText();
             const active = await frame.evaluate('academyTab()');
@@ -114,20 +119,20 @@ async function main() {
             need(wide <= 1, `${at}: ${tab} scrolls sideways by ${wide}`);
             if (person.role === 'installer' || person.role === 'measurer' || theme === 'emerald') {
               // The page scrolls inside the CRM's own pane: the picture of the block is whole, with its own ground.
-              await frame.locator('[data-academy]').screenshot({path: `${OUT}/${tab}-${at}.jpg`, type: 'jpeg', quality: 70}).catch(() => {});
+              await shot(tab, frame.locator('[data-academy]')).catch(() => {});
             }
           }
 
           // Its windows: a lesson, the exam and the exam's result.
-          await frame.evaluate(`academySetTab('training'); academyOpenVideoLesson(academyLessons()[0].id)`);
+          await frame.evaluate(`academySetTab('training'); academyOpenVideoLesson(academyLessons()[0].id); renderNow();`);
           await readable('.modal-content', 'lesson');
           await shot('lesson');
-          await frame.evaluate(`academyOpenStageExam(academyStages().at(-1).id)`);
+          await frame.evaluate(`academyOpenStageExam(academyStages().at(-1).id); renderNow();`);
           await readable('.modal-content', 'exam');
           await shot('exam');
-          await frame.evaluate(`academySubmitStageExam(academyStages().at(-1).id)`);
+          await frame.evaluate(`academySubmitStageExam(academyStages().at(-1).id); renderNow();`);
           await readable('.modal-content', 'result');
-          await frame.evaluate('closeModal()');
+          await frame.evaluate('closeModal(); renderNow();');
 
           if (person.role === 'installer' && phone && theme === 'emerald') {
             const lesson = await frame.evaluate('academyLessons()[0].id');
