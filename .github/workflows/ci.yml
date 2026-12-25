@@ -256,6 +256,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: One employee card with several roles
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/team-one-card.browser.ts
+
+      - name: One employee card screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: team-one-card-screenshots
+          path: test-results/team-one-card/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Road compensation on the project and in payroll
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

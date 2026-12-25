@@ -137,6 +137,21 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
+/* The side menu follows the theme: on its light ground the light ink above could not be read. */
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-sidebar :is(p, span, small) {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+/* The map keeps its own light ground, so its loading line, credits and pop-ups need dark ink. */
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer #installer-map {
+  background: #dddddd;
+  color: #12342c !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer #installer-map :is(.h-full, .leaflet-control-attribution, .leaflet-control-attribution *, .leaflet-popup-content, .leaflet-popup-content :not(a)) {
+  color: #12342c !important;
+  -webkit-text-fill-color: #12342c !important;
+}
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-action-note,
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-work-group > h3 {
   display: inline-block;
