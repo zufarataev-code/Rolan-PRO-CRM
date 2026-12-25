@@ -63,6 +63,7 @@ export async function POST(request: NextRequest) {
       relationship: String(body.relationship ?? ""),
       source: String(body.source ?? ""),
       serviceId: String(body.serviceId ?? ""),
+      companyName: String(body.companyName ?? ""),
       contactRules: contactFieldRules(payload.settings?.contactFieldRules),
       stageRules: requiredFieldRules(payload.settings).projectCreate,
       emailOptional: body.fromTintwiz === true || body.retroactive === true,

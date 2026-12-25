@@ -54,6 +54,17 @@ Count a paid messaging lead once, only when the signed provider evidence belongs
 - Owner, 2026-12-23. The kanban shows projects only. A consultation or measurement that still belongs to a lead stays off the kanban, is marked as a lead on the calendar, and opens that lead. A real project with a scheduled visit stays on the kanban.
 - Visit times are the office clock in America/Los_Angeles. The calendar does not follow a phone set to UTC. Rewriting times already stored is a separate data repair and needs the owner's yes.
 
+## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met sales plan (Owner)
+
+- Owner, 2026-12-22. From January 1, 2027: a base salary independent of projects, a percent of gross profit, and a higher percent of the whole month's gross profit when the month's sales plan is met. Sales are counted over the same closed projects as the percent («Вот эту формулу и фиксируем»). This replaces the plan in gross profit named earlier the same day. The figures are in the terms form and the employee cards.
+- A project is closed when the installation is done and the client has paid everything. It counts in the month of the later of the two dates. Projects in progress are shown as expected, never as earned.
+- Terms carry a start month. Earlier months, and projects paid in them, keep the terms they had.
+- Rework that is not the manager's fault does not lower the profit his percent is counted from. The profit of the project and of the company always includes every cost.
+- Only the owner says whose mistake it was (default, a setting). A closed project whose film or labour cost is missing waits for the owner before a percent is accrued (default, a setting).
+- Sold projects with a margin under 20% and discounts over 5% are shown to the owner only. Nothing is blocked. Installer pay stays hidden from managers.
+- Terms are set for each manager separately (Owner, the same day): his own base, percents and sales plan, from a named month, and past months are not recalculated. A manager's terms can also carry a percent of the gross profit of another manager's closed projects. The company pays it on top: it is not taken from the other manager's percent and does not count toward the plan of the one who receives it. Names and amounts are kept in the CRM employee cards, not here: this repository is public.
+- A manager receives only his own pay terms and numbers. The server removes other people's rates, salaries, bonuses and payouts from what it sends him, and only the owner records payouts.
+
 ## 2026-12-22 — Voice and photo measurement stays a draft until confirmed
 
 - Owner, 2026-12-22. Dictation, typed notes, or a photo can propose measurement rows. Those rows stay a draft until a person confirms them. Existing windows are not overwritten. The switch ships off. The AI connector can create the same draft and cannot confirm it.
