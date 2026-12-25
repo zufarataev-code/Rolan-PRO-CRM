@@ -17,7 +17,7 @@ export async function onboardingSession(request: NextRequest, roles: readonly Ro
     return { ok: false as const, response: apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, preview ? "В просмотре чужого кабинета это сделать нельзя." : "Войдите в CRM под своим именем.") };
   }
   const writes = !["GET", "HEAD"].includes(request.method.toUpperCase());
-  if (writes && (auth.session.preview || auth.session.viaApiKey)) {
+  if (writes && (auth.session.preview || ("viaApiKey" in auth.session && auth.session.viaApiKey))) {
     return { ok: false as const, response: apiError(403, "forbidden", "Это делает только сам человек под своим входом.") };
   }
   return { ok: true as const, session: auth.session };

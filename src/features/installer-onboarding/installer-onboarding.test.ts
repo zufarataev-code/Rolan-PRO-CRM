@@ -78,7 +78,7 @@ test("every write asks for the person themself, and contracts of the team are th
     assert.equal(source.match(/export async function (GET|POST)/g)?.length, source.match(/await onboardingSession\(request/g)?.length, file);
   }
   assert.doesNotMatch(route("team/route.ts"), /ROLE_CODES\.(?!OWNER)/);
-  assert.match(readFileSync("src/features/installer-onboarding/http.ts", "utf8"), /writes && \(auth\.session\.preview \|\| auth\.session\.viaApiKey\)/);
+  assert.match(readFileSync("src/features/installer-onboarding/http.ts", "utf8"), /writes && \(auth\.session\.preview \|\| \("viaApiKey" in auth\.session && auth\.session\.viaApiKey\)\)/);
 });
 
 // ---------- The screens ----------
