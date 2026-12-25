@@ -439,6 +439,17 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
           if (box.width < 2 || box.height < 2) continue;
           if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
         }
+        // A week row that scrolls sideways hides the next day past 390px, even when the row itself fits the screen.
+        if (location.pathname.startsWith('/crm/calendar')) {
+          for (const el of document.querySelectorAll('.crm-cal-board, .crm-cal-day')) {
+            if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true})) continue;
+            const overflow = getComputedStyle(el).overflowX;
+            if (el.scrollWidth > innerWidth + 2 || ((overflow === 'auto' || overflow === 'scroll') && el.scrollWidth > el.clientWidth + 2)) {
+              return (el.className && String(el.className).slice(0, 40)) + ' scrolls ' + el.scrollWidth;
+            }
+            if (el.getBoundingClientRect().right > limit) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(el.getBoundingClientRect().right);
+          }
+        }
         const kinds = document.querySelector('.crm-cal-kinds');
         if (kinds && getComputedStyle(kinds).overflowX !== 'visible' && kinds.scrollWidth > kinds.clientWidth + 2) return 'calendar chips scroll';
         return '';

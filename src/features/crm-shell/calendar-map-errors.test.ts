@@ -35,4 +35,7 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   assert.match(page, /order-last lg:order-none/);
   // The kind tiles wrap into a grid on a phone, so none are cut off at 390px.
   assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  // The week stacks on a phone: each day and its cards, with no sideways scroll.
+  assert.match(page, /crm-cal-board flex flex-col gap-2 lg:grid lg:grid-cols-7/);
+  assert.doesNotMatch(page, /crm-cal-board[^"]*overflow-x-auto/);
 });
