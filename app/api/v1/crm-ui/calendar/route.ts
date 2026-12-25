@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 
-import { applyCalendarFilter, parseProjectFilter } from "@/features/crm-shell/project-filter";
 import { crmShellResponse } from "@/features/crm-shell/server";
 import type { CrmCalendar } from "@/features/crm-shell/types";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -13,5 +12,7 @@ export async function GET(request: NextRequest) {
   if (!response.ok) return response;
   const body = (await response.json()) as { data?: CrmCalendar };
   if (!body.data) return apiError(500, "calculation_failed", "Не удалось посчитать данные.");
-  return apiSuccess(applyCalendarFilter(body.data, parseProjectFilter(params)));
+  // The calendar is filtered only by its own day / week / month and kind tiles.
+  // Leftover projects query params such as tags= or stages= must not hide visits.
+  return apiSuccess(body.data);
 }

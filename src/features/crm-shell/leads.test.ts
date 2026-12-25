@@ -116,3 +116,13 @@ test("historical observations filter independently without rewriting the working
   assert.deepEqual(filterLeads(data,"history:none","").map(r=>r.id),["b"]);
   assert.ok(leadFilters(data,stages).some(chip=>chip.id==="history:declined"&&chip.count===1));
 });
+
+test("TintWiz proposal evidence is separately filterable and does not alter actual CRM stage or outcome", () => {
+  const reconciliation = { checked_at:"2026-12-24T17:00:00Z", decision:"review" as const, decision_detail:"Same contact only", next_action:"Check project", next_touch_at:null, events:[], tintwiz_stage:{stage:"proposal_viewed" as const,project_ref:"PO #123",match:"contact_only" as const} };
+  const data=leadRows([lead("a","NEW_LEAD",{historical_reconciliation:reconciliation}),lead("b","NEW_LEAD")],stages,now);
+  assert.equal(data[0].stageCode,"NEW_LEAD");
+  assert.equal(data[0].outcomeStage,null);
+  assert.equal(data[0].contactTag,null);
+  assert.deepEqual(filterLeads(data,"tintwiz:proposal_viewed", "").map(r=>r.id),["a"]);
+  assert.ok(leadFilters(data,stages).some(chip=>chip.id==="tintwiz:proposal_viewed"&&chip.count===1));
+});
