@@ -63,4 +63,10 @@ test("history: Zadarma calls with the employee's name, phone taps, newest first"
     ["Danil", "Разговор 1:05", "zadarma"],
   ]);
   assert.equal(rows[1].recorded, true);
+  const unmarked = buildLeadCallHistory(
+    [{ pbx_call_id: "p2", direction: "outgoing", phone_number: "+18055550100", internal_number: "100", disposition: "answered", duration_seconds: 40, is_recorded: false, recording_id: "rec-2", started_at: "2026-12-18T17:10:00.000Z" }],
+    [],
+    extensionNames(payload),
+  );
+  assert.equal(unmarked[0].recorded, true);
 });

@@ -25,6 +25,9 @@ test("manual call result merges with the Zadarma call on the same number", () =>
 });
 
 test("recordings play from a temporary Zadarma link and owner can run a Russian review", () => {
+  assert.match(html, /function callHistoryHtml\(clientId/);
+  assert.match(html, /coldPlayRecording\('\$\{jsQuote\(x\.providerCallId\)\}'\)/);
+  assert.match(html, /coldPlayRecording\('\$\{jsQuote\(x\.pbxCallId\)\}'\)/);
   assert.match(html, /zadarmaApi\('\/recording\/' \+ encodeURIComponent\(pbxCallId\)\)/);
   assert.match(html, /zadarmaApi\('\/analyze\/' \+ encodeURIComponent\(pbxCallId\), \{/);
   assert.match(html, /if \(!coldIsOwner\(\)\) \{ alert\('Разбор звонков доступен владельцу'\)/);

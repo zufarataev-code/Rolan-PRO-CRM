@@ -38,6 +38,9 @@ test("each call names the employee and the lead with that phone, newest first", 
   assert.equal(rows[1].leadId, "L2");
   assert.equal(rows[1].result, "Разговор 1:15");
   assert.equal(rows[2].reviewed, true);
+  assert.equal(rows[1].recorded, true);
+  const kept = buildTeamCallRows([call({ is_recorded: false, recording_id: "rec-1" })], names, leads);
+  assert.equal(kept[0].recorded, true);
 });
 
 test("leads are looked up by the last four digits of the calls' phones", () => {

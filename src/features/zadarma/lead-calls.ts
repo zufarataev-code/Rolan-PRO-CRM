@@ -79,7 +79,7 @@ export async function listLeadCalls(session: Session, leadId: string) {
           where: { phone_number: { endsWith: key } },
           orderBy: { started_at: "desc" },
           take: 50,
-          select: { pbx_call_id: true, direction: true, phone_number: true, internal_number: true, disposition: true, duration_seconds: true, is_recorded: true, started_at: true },
+          select: { pbx_call_id: true, direction: true, phone_number: true, internal_number: true, disposition: true, duration_seconds: true, is_recorded: true, recording_id: true, started_at: true },
         })
       : Promise.resolve([]),
     prisma.activityLog.findMany({

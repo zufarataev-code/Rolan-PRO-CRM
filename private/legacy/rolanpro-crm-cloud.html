@@ -16572,6 +16572,7 @@ function callHistoryHtml(clientId, limit = 6) {
           <span class="text-gray-500">${fmtDateTime(x.at)}</span>
           ${u ? `<span class="text-gray-400">· ${u.name}</span>` : ''}
           ${x.note ? `<span class="text-gray-600 truncate" title="${x.note}">— ${x.note}</span>` : ''}
+          ${x.provider === 'zadarma' && x.providerCallId && (x.recorded || x.recordingId || (x.outcome === 'answered' && Number(x.duration) > 0)) ? `<button class="btn-ghost text-xs" onclick="coldPlayRecording('${jsQuote(x.providerCallId)}')">▶ Запись</button>` : ''}
         </div>`;
       }
       return `<div class="text-xs py-0.5 flex items-center gap-2">
@@ -17730,7 +17731,7 @@ function orderCommunicationFeed(o, c, limit = 8) {
     }));
   const calls = (db.calls || [])
     .filter(x => x.orderId === orderId || (!x.orderId && x.clientId === clientId))
-    .map(x => ({ at: x.at, icon: '📞', title: 'Звонок', body: CALL_OUTCOMES[x.outcome]?.label || x.outcome || '', by: x.by }));
+    .map(x => ({ at: x.at, icon: '📞', title: 'Звонок', body: CALL_OUTCOMES[x.outcome]?.label || x.outcome || '', by: x.by, pbxCallId: x.provider === 'zadarma' ? x.providerCallId : '', recorded: Boolean(x.recorded || x.recordingId || (x.outcome === 'answered' && Number(x.duration) > 0)) }));
   const smses = (db.smsLog || [])
     .filter(x => x.orderId === orderId || (!x.orderId && x.clientId === clientId))
     .filter(x => !smsMessageKeys.has(`${(x.body || '').slice(0, 80)}|${String(x.at || '').slice(0, 16)}`))
@@ -17835,7 +17836,7 @@ function renderOrderCommunicationHub(o, c) {
               ${x.body ? `<div class="text-xs text-slate-600 mt-1 text-safe">${academyEsc(x.body)}</div>` : ''}
               <div class="flex items-center justify-between gap-2 mt-2">
                 <span class="tag border ${communicationStatusClass(x.status)}">${communicationStatusLabel(x.status)}</span>
-                ${x.direction === 'in' && ['sms','whatsapp'].includes(x.channel) ? `<button class="text-xs font-bold text-blue-600 hover:underline" onclick="openClientConversation('${o.id}','${x.channel}')">Открыть диалог</button>` : url ? `<a class="text-xs font-bold text-blue-600 hover:underline" href="${url}" target="_blank" rel="noopener">Открыть канал</a>` : ''}
+                ${x.pbxCallId && x.recorded ? `<button class="text-xs font-bold text-blue-600 hover:underline" onclick="coldPlayRecording('${jsQuote(x.pbxCallId)}')">▶ Запись</button>` : x.direction === 'in' && ['sms','whatsapp'].includes(x.channel) ? `<button class="text-xs font-bold text-blue-600 hover:underline" onclick="openClientConversation('${o.id}','${x.channel}')">Открыть диалог</button>` : url ? `<a class="text-xs font-bold text-blue-600 hover:underline" href="${url}" target="_blank" rel="noopener">Открыть канал</a>` : ''}
               </div>
               ${x.detail ? `<div class="text-[11px] text-slate-400 mt-1">${academyEsc(x.detail)}</div>` : ''}
               ${actor ? `<div class="text-[11px] text-slate-400 mt-1">${academyEsc(actor.name)}</div>` : ''}
@@ -27389,7 +27390,7 @@ async function coldPlayRecording(pbxCallId) {
     if (!data?.url || !/^https:\/\//i.test(data.url)) throw new Error('Zadarma не вернула ссылку на запись');
     state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:520px">
       <h3 class="font-black text-xl mb-3">▶ Запись разговора</h3>
-      <audio controls autoplay preload="none" src="${academyEsc(data.url)}" style="width:100%"></audio>
+      <audio controls autoplay preload="none" src="${academyEsc(data.url)}" style="width:100%" onerror="this.insertAdjacentHTML('afterend','<div class=&quot;text-xs text-red-700 mt-2&quot;>Запись не открылась. Нажмите ещё раз: ссылка Zadarma временная.</div>')"></audio>
       <div class="text-xs text-gray-500 mt-2">Ссылка временная, её выдаёт Zadarma. CRM запись не хранит.</div>
       <button class="btn-ghost w-full mt-4" onclick="closeModal()">Закрыть</button>
     </div></div>`;
@@ -48454,7 +48455,7 @@ async function syncZadarmaCalls() {
       if (externalId && processed.has(externalId)) {
         // Запись (NOTIFY_RECORD) может прийти после окончания звонка — обновляем флаг.
         const known = db.calls.find(c => c.provider === 'zadarma' && c.providerCallId === externalId);
-        if (known && call.is_recorded === true && !known.recorded) { known.recorded = true; known.recordingId = call.recording_id || known.recordingId || null; changed = true; }
+        if (known && (call.is_recorded === true || call.recording_id) && (!known.recorded || (call.recording_id && known.recordingId !== call.recording_id))) { known.recorded = true; known.recordingId = call.recording_id || known.recordingId || null; changed = true; }
         return;
       }
       if (!externalId || !call.ended_at) return;

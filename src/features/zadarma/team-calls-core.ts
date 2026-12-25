@@ -99,7 +99,7 @@ export function buildTeamCallRows(calls: TeamCallRecord[], names: Map<string, st
         client: (lead?.name ?? "").trim(),
         result: callResultLabel(call),
         durationSeconds: call.duration_seconds,
-        recorded: call.is_recorded,
+        recorded: call.is_recorded || Boolean(call.recording_id) || (String(call.disposition || "").toLowerCase() === "answered" && call.duration_seconds > 0),
         reviewed: Boolean(call.analyzed_at),
         ...reviewHeadline(call.analysis),
       };

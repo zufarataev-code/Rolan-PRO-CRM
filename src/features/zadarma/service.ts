@@ -122,6 +122,21 @@ export function validateZadarmaWebhook(payload: ZadarmaPayload, signature: strin
   return safeEqual(expected, signature.trim());
 }
 
+/** Zadarma sends the recording id on the end event and again when the file is ready. */
+export function zadarmaRecordingMark(payload: { event?: string; is_recorded?: string; call_id_with_rec?: string }) {
+  const recordingId = String(payload.call_id_with_rec || "").trim();
+  return {
+    recordingId: recordingId || null,
+    recorded: payload.is_recorded === "1" || payload.event === "NOTIFY_RECORD" || Boolean(recordingId),
+  };
+}
+
+/** A finished conversation can be asked for a recording even if the ready-notice never arrived. */
+export function callMayHaveRecording(call: { is_recorded?: boolean; recording_id?: string | null; disposition?: string | null; duration_seconds?: number }) {
+  if (call.is_recorded || call.recording_id) return true;
+  return String(call.disposition || "").toLowerCase() === "answered" && (call.duration_seconds || 0) > 0;
+}
+
 function callTime(value: string | undefined) {
   if (!value) return new Date();
   if (/^\d{10,13}$/.test(value)) {
@@ -145,6 +160,7 @@ export async function recordZadarmaWebhook(payload: ZadarmaPayload) {
   const isEnd = event === "NOTIFY_END" || event === "NOTIFY_OUT_END";
   const isAnswer = event === "NOTIFY_ANSWER";
   const isRecord = event === "NOTIFY_RECORD";
+  const recording = zadarmaRecordingMark(payload);
   return prisma.zadarmaCall.upsert({
     where: { pbx_call_id: pbxCallId },
     create: {
@@ -155,8 +171,8 @@ export async function recordZadarmaWebhook(payload: ZadarmaPayload) {
       called_did: normalizeZadarmaPhone(payload.called_did) || null,
       disposition,
       duration_seconds: duration,
-      is_recorded: payload.is_recorded === "1" || isRecord,
-      recording_id: payload.call_id_with_rec || null,
+      is_recorded: recording.recorded,
+      recording_id: recording.recordingId,
       started_at: startedAt,
       answered_at: isAnswer ? new Date() : null,
       ended_at: isEnd ? new Date() : null,
@@ -169,8 +185,9 @@ export async function recordZadarmaWebhook(payload: ZadarmaPayload) {
       called_did: normalizeZadarmaPhone(payload.called_did) || undefined,
       disposition: disposition || undefined,
       duration_seconds: duration || undefined,
-      is_recorded: payload.is_recorded === "1" || isRecord || undefined,
-      recording_id: payload.call_id_with_rec || undefined,
+      // A later event without a recording must not erase an id that already arrived.
+      is_recorded: recording.recorded || undefined,
+      recording_id: recording.recordingId || undefined,
       answered_at: isAnswer ? new Date() : undefined,
       ended_at: isEnd ? new Date() : undefined,
       raw_payload: payload,
@@ -200,12 +217,22 @@ export function pickZadarmaRecordingLink(result: Record<string, unknown>) {
 }
 
 /** Temporary download link for a call recording (Zadarma keeps the audio, the CRM never stores it). */
-export async function getZadarmaRecordingLink(pbxCallId: string, lifetimeSeconds = 1800) {
+export async function getZadarmaRecordingLink(pbxCallId: string, lifetimeSeconds = 1800, recordingId?: string | null) {
   const id = pbxCallId.trim();
   if (!/^[\w.\-:]{3,100}$/.test(id)) throw new Error("Invalid Zadarma call id.");
   const lifetime = String(Math.min(Math.max(Math.floor(lifetimeSeconds), 180), 5_184_000));
-  const result = await zadarmaRequest("/v1/pbx/record/request/", { pbx_call_id: id, lifetime });
-  const link = pickZadarmaRecordingLink(result);
-  if (!link) throw new Error("Zadarma has no recording for this call yet.");
-  return link;
+  const attempts: Array<Record<string, string>> = [{ pbx_call_id: id, lifetime }];
+  const callId = String(recordingId || "").trim();
+  if (callId && /^[\w.\-:]{3,120}$/.test(callId)) attempts.push({ call_id: callId, lifetime });
+  let lastError: unknown = null;
+  for (const params of attempts) {
+    try {
+      const link = pickZadarmaRecordingLink(await zadarmaRequest("/v1/pbx/record/request/", params));
+      if (link) return link;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (lastError instanceof Error) throw lastError;
+  throw new Error("Zadarma has no recording for this call yet.");
 }
