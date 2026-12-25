@@ -259,6 +259,7 @@ jobs:
       - name: One employee card with several roles
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/team-one-card.browser.ts
 
       - name: One employee card screenshots

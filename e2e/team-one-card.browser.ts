@@ -47,7 +47,12 @@ async function main() {
         });
         return context;
       };
-      const shot = (target: any, name: string) => target.screenshot({path: `${OUT}/${name}-${label}.jpg`, type: 'jpeg', quality: 80});
+      const shot = async (target: any, name: string) => {
+        const data = (await target.screenshot({path: `${OUT}/${name}-${label}.jpg`, type: 'jpeg', quality: 70})).toString('base64');
+        if (process.env.E2E_PRINT_SCREENSHOTS !== '1') return;
+        console.log(`@@SHOT ${name}-${label} ${data.length}`);
+        for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name}-${label} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+      };
       const boss = await signIn(owner.email);
       const stateUrl = base + '/api/v1/legacy-crm/state';
       if ((await boss.request.get(stateUrl)).status() === 404) {
@@ -69,7 +74,8 @@ async function main() {
       const measurer = cards.find((card: any) => card.role === 'measurer'), installer = cards.find((card: any) => card.role === 'installer');
       assert.ok(measurer && installer && cards.length === 2, 'the server still keeps one card per role');
       measurer.payConfig = {type: 'fixed_per_job', fixedPerJob: 70};
-      installer.payConfig = {type: 'per_sqft', ratePerSqft: 2.5};
+      // Not 2.5: that is a built-in rate, which a one-time clean-up of a new database clears.
+      installer.payConfig = {type: 'per_sqft', ratePerSqft: 2.75};
       installer.phone = '+13105550177';
       if (!(state.payload.clients || []).some((client: any) => client.id === 'e2e2r-client')) state.payload.clients = [...(state.payload.clients || []), {id: 'e2e2r-client', name: 'QA Two Roles Client', phone: '+13105550178', email: '', createdAt: new Date().toISOString()}];
       const order = (id: string, status: string, extra: object) => ({id, number: id.toUpperCase(), clientId: 'e2e2r-client', status, title: 'QA', address: '1 Test St, Los Angeles, CA', createdAt: new Date().toISOString(), installerIds: [], areas: [], payments: [], expenses: [], comments: [], photos: [], files: [], history: [], checklist: [], ...extra});
@@ -87,7 +93,7 @@ async function main() {
       need(await tile.count() === 1, `team@${label}: ${await tile.count()} tiles for one person`);
       const text = (await tile.first().innerText()).replace(/\s+/g, ' ');
       report.push(`tile@${label}: ${text}`);
-      need(/Замерщик \+ Специалист по установке/i.test(text) && text.includes('+13105550177') && text.includes('$70/заказ') && text.includes('$2.5/sqft'), `team@${label}: roles, phone or pay are missing`);
+      need(/Замерщик \+ Специалист по установке/i.test(text) && text.includes('+13105550177') && text.includes('$70/заказ') && text.includes('$2.75/sqft'), `team@${label}: roles, phone or pay are missing`);
       need(/Также в этой роли: [^\n]*QA Две Роли/.test((await frame.locator('body').innerText()).replace(/\s+/g, ' ')), `team@${label}: the installers' group does not name the person`);
       const wide = await frame.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       need(wide <= 1, `team@${label} scrolls sideways by ${wide}`);
@@ -157,8 +163,10 @@ async function main() {
       need(await ownRole() === (first === 'installer' ? 'measurer' : 'installer'), `sign-in@${label}: the switch left the person as ${await ownRole()}`);
       await shot(own, 'signed-in-switched');
       if (await ownRole() === 'installer' && phone) {
-        await own.evaluate(() => (window as any).selectAppView('installerMore')).catch(() => {});
-        need(await own.locator('.installer-more-row[data-role-switch]').count() === 1, `more@${label}: no switch in «Ещё»`);
+        await own.locator('.mobile-primary-nav button[aria-label="Ещё"]').click({timeout: 10_000}).catch((error: Error) => failures.push(`more@${label}: ${error.message}`));
+        const row = own.locator('.installer-more-row[data-role-switch]');
+        await row.first().waitFor({state: 'visible', timeout: 10_000}).catch(() => {});
+        need(await row.count() === 1, `more@${label}: ${await row.count()} switches in «Ещё»: ${(await own.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`);
         await shot(own, 'installer-more');
       }
       await own.reload({waitUntil: 'networkidle'});
