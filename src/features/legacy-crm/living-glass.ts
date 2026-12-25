@@ -92,6 +92,12 @@ const LIGHT_INK = `
   color: #153339;
   -webkit-text-fill-color: currentColor;
 `;
+/**
+ * Light surfaces that open inside a window of the dark theme: the body of «Расчёт проекта» and of the other workspace
+ * windows, the light boxes above, the cards the embed look keeps light, and a printed document on its white sheet.
+ * Their headings and tables keep their own dark ink; everything else in the window is light on dark.
+ */
+const ON_DARK_WINDOW = `:not(.order-workspace-modal-body *, .pdf-document *, ${LIGHT_BOX_SELECTOR}, :is(${LIGHT_BOX_SELECTOR}) *, [data-rp-embed="1"] :is(.card, .bg-white, .erp-intake-card) *)`;
 
 export const LIVING_GLASS_CSS = `
 @font-face {
@@ -175,7 +181,8 @@ ${EMERALD} ${WORKSPACE} {
    Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
    look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
 ${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
-${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT} {${LIGHT_INK}}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {${LIGHT_INK}}
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */
 @media (max-width: 767px) {
   ${ANY_THEME} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) :is(${FIELD_LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {${LIGHT_INK}}
@@ -987,26 +994,36 @@ ${FIELD_SHELL} .rolanpro-top-user-avatar {
 }
 
 /* Owner, 2026-12-22: in the dark theme a modal table kept the embed's dark ink, and the payroll
-   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark. */
+   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark.
+   A light sheet inside a window (see ON_DARK_WINDOW) keeps its dark ink: no white text on white. */
 ${EMERALD} .modal-content {
   color: #E8F5EF !important;
 }
-${EMERALD} .modal-content :is(h1, h2, h3, h4) {
+${EMERALD} .modal-content :is(h1, h2, h3, h4)${ON_DARK_WINDOW} {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${EMERALD} .modal-content table,
-${EMERALD} .modal-content table :is(th, td) {
+${EMERALD} .modal-content table${ON_DARK_WINDOW},
+${EMERALD} .modal-content table :is(th, td)${ON_DARK_WINDOW} {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500) {
+${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500)${ON_DARK_WINDOW} {
   color: #B9D3C8 !important;
   -webkit-text-fill-color: #B9D3C8 !important;
 }
-${EMERALD} .modal-content table a {
+${EMERALD} .modal-content table a${ON_DARK_WINDOW} {
   color: #acd9ff !important;
   -webkit-text-fill-color: #acd9ff !important;
+}
+/* The light fill above is inherited: a tag, a button or a field in the table keeps its own ink on its own ground. */
+${EMERALD} .modal-content table :is(.tag, button, .btn-primary, .btn-ghost, input, select, textarea, ${LIGHT_BOX_SELECTOR}) {
+  -webkit-text-fill-color: currentColor !important;
+}
+/* The pay terms window: its field names and hints kept the light theme's grey (1.8:1 on the dark window). */
+${EMERALD} .modal-content:has(#pc-type) :is(label, p) {
+  color: #D5F3E6 !important;
+  -webkit-text-fill-color: #D5F3E6 !important;
 }
 ${EMERALD} .modal-content .emp-tile {
   background: rgb(8 36 32) !important;
@@ -1122,6 +1139,27 @@ ${THEME} .rpc .project-tag-edit {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4 !important;
   border-color: #8fd0b4 !important;
+}
+/* The project total on these cards: its amber marks keep dark ink, its label and link stay light. */
+${THEME} .rpc .project-total-edit :is(.tag, .rp-price-manual) {
+  background: #FEF3C7 !important;
+  color: #78350F !important;
+  -webkit-text-fill-color: #78350F !important;
+}
+${THEME} .rpc .project-total-edit label {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+/* The light theme gives fields a mint ground: on these cards that hid the light sum in the field. */
+${THEME} .rpc ${FORM_FIELD} {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .project-total-edit .rp-price-reset {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
 }
 ${THEME} .rpc .order-clean-stage-btn.current,
 ${THEME} .rpc .order-clean-stage-btn.current :is(span) {

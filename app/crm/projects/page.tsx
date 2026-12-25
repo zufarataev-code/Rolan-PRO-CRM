@@ -267,6 +267,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
                 <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
                 {card.accent ? <div className="mt-0.5"><Pill tone="muted">{card.accent.label}</Pill></div> : null}
                 {card.withoutMeasure ? <div className="mt-0.5"><Pill tone="info">Без замера</Pill></div> : null}
+                {card.missing?.length ? <div className="mt-0.5" data-intake-gaps><Pill tone="warn">Не заполнено: {card.missing.join(", ")}</Pill></div> : null}
               </td>
               <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{card.sum > 0 ? moneyShort(card.sum) : ""}</td>
               <td className={cn("px-3 py-2 text-right tabular-nums whitespace-nowrap", card.debt > 0 && "text-destructive")}>{card.debt > 0 ? moneyShort(card.debt) : ""}</td>
