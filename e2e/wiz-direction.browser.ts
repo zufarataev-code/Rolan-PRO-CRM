@@ -104,6 +104,8 @@ async function main() {
       const errors: string[] = [];
       page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
       page.on('dialog', (dialog: any) => { report.push(`dialog@${label}: ${dialog.message().replace(/\s+/g, ' ').slice(0, 160)}`); dialog.accept(); });
+      // The working CRM saves to the server a moment after a change; leaving the page before that drops it.
+      const settled = () => page.waitForFunction(() => { const w = window as any; return typeof w.cloudHasPendingChanges !== 'function' || !w.cloudHasPendingChanges(); }, null, {timeout: 15_000});
       const money = (id: string) => page.evaluate((oid: string) => { const w = window as any; const o = w.getOrder(oid); return {revenue: w.orderRevenue(o), paid: o.paid, status: o.status, serviceType: o.serviceType || '', note: (o.timeline || []).filter((e: any) => e.key === 'direction_moved').map((e: any) => e.note)}; }, id);
 
       // 1. The card of a paid imported project asks to check its direction.
@@ -141,6 +143,7 @@ async function main() {
       const noticeGone = await page.locator('[data-wiz-direction-notice]').count();
       if (noticeGone) failures.push(`card-move@${label}: the notice stays after the change`);
       await shot(page, `card-after-${label}`);
+      await settled();
 
       // 3. The projects list: the owner fixes the other two imports at once.
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/section/orders`, {waitUntil: 'networkidle'});
@@ -171,7 +174,7 @@ async function main() {
         if (!row.note.some((note: string) => /массовая правка импорта TintWiz/.test(note))) failures.push(`bulk-move@${label}: no history entry on ${IDS[index + 1]}`);
       });
       await shot(page, `bulk-after-${label}`);
-      await page.waitForTimeout(1500);
+      await settled();
       await page.reload({waitUntil: 'networkidle'});
       await page.waitForFunction((id: string) => typeof (window as any).getOrder === 'function' && !!(window as any).getOrder(id), IDS[1]);
       const bulkReloaded = await Promise.all(IDS.slice(1).map(money));
