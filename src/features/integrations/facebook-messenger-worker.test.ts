@@ -350,28 +350,46 @@ test("a customer who asks for a call gets «yes», and the number and the time r
 
 
 // A mocked Worker run: fake KV, assistant, Graph and CRM. Each webhook delivery is awaited to the end.
-async function runWorker(deliveries: unknown[][], assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>, gapMs = 0, object = "page") {
+async function runWorker(
+  deliveries: unknown[][],
+  assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>,
+  gapMs = 0,
+  setup: { kvWritesFail?: boolean; initialState?: Record<string, unknown>; object?: string } | string = {},
+) {
+  const options = typeof setup === "string" ? { object: setup } : setup;
+  const object = options.object ?? "page";
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
+  if (options.initialState) kv.set("messenger:1", JSON.stringify(options.initialState));
+  let kvWrites = 0;
   const env = {
-    ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v", MESSENGER_APP_SECRET: "offline",
+    ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v", HUMAN_PAUSE_MS: "0",
+    MESSENGER_APP_SECRET: "offline",
     ROLANPRO_CRM_URL: "https://crm.test", ROLANPRO_CRM_SHARED_SECRET: "01234567890123456789012345678901",
     CHAT: {
       async get(key: string, options?: { type: "json" }) {
         const raw = kv.get(key) ?? null;
         return options?.type === "json" ? (raw ? JSON.parse(raw) : null) : raw;
       },
-      async put(key: string, value: string) { kv.set(key, value); },
+      async put(key: string, value: string) {
+        kvWrites += 1;
+        if (options.kvWritesFail) throw new Error("KV put() limit exceeded for the day.");
+        kv.set(key, value);
+      },
     },
   };
   const crm: Array<Record<string, unknown>> = [];
   const sent: string[] = [];
+  const systemPrompts: string[] = [];
+  const assistantInputs: string[] = [];
   let assistantCalls = 0;
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: unknown, init?: { body?: string }) => {
     const url = String(input);
     const body = init?.body ? JSON.parse(init.body) : {};
     if (url.includes("api.anthropic.com")) {
+      if (typeof body.system === "string") systemPrompts.push(body.system);
+      assistantInputs.push(JSON.stringify(body.messages ?? []));
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(await assistant(assistantCalls++)) }] }), { status: 200 });
     }
     if (url.startsWith("https://crm.test")) {
@@ -399,7 +417,7 @@ async function runWorker(deliveries: unknown[][], assistant: (call: number) => R
   } finally {
     globalThis.fetch = realFetch;
   }
-  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls };
+  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites, systemPrompts, assistantInputs };
 }
 
 // Codex review of #728: «Call me tomorrow at 10, my number is 8185550100» from a customer with no name was
@@ -467,6 +485,211 @@ test("Worker keeps the smart-glass ad product when the customer only says privac
     normalizeLeadData({ adTitle: "Switchable privacy glass" }, "actually I need frosted film").serviceType,
     "Decorative Film",
   );
+});
+
+// Dec 11: the Cloudflare account ran out of its 1,000 free KV writes a day and the bot stopped answering,
+// because every reply was saved to KV before it was sent and the failed save threw.
+test("the bot still answers when KV writes fail", async () => {
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Hi, how much is smart film?" } }]],
+    () => ({ reply: "Hi, this is Gene from RolanPRO. Happy to help with smart film.", stage: "qualifying", lead: {} }),
+    0,
+    { kvWritesFail: true },
+  );
+  assert.deepEqual(result.sent, ["Hi, this is Gene from RolanPRO. Happy to help with smart film."]);
+});
+
+// Codex review of #843: messages at 0, 2 and 4 seconds are one burst, but the run for the last one read the
+// buffer at about 6.5 seconds and dropped the first message as «already answered». Nothing had answered it.
+test("a long burst keeps its first message until the burst is answered", async () => {
+  const result = await runWorker(
+    [
+      [{ sender: { id: "1" }, message: { mid: "m1", text: "My name is Alice" } }],
+      [{ sender: { id: "1" }, message: { mid: "m2", text: "I need solar film" } }],
+      [{ sender: { id: "1" }, message: { mid: "m3", text: "In Agoura Hills" } }],
+    ],
+    () => ({ reply: "Thanks, Alice.", stage: "qualifying", lead: {} }),
+    2000,
+  );
+  assert.equal(result.assistantCalls, 1, "one answer for the burst");
+  assert.match(result.assistantInputs[0], /My name is Alice/);
+  assert.match(result.assistantInputs[0], /I need solar film/);
+  assert.match(result.assistantInputs[0], /In Agoura Hills/);
+});
+
+test("a customer message costs two KV writes (three on the first touch), no «clear» write", async () => {
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Hi" } }]],
+    () => ({ reply: "Hi, this is Gene from RolanPRO.", stage: "qualifying", lead: {} }),
+  );
+  assert.equal(result.sent.length, 1);
+  // A first touch also writes a short-lived «opening» copy (attribution, Dec 23); there is no «clear» write.
+  assert.equal(result.kvWrites, 3, "the burst buffer, the opening copy and the conversation");
+  const next = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m2", text: "Thanks" } }]],
+    () => ({ reply: "You're welcome.", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: result.state },
+  );
+  assert.equal(next.kvWrites, 2, "a known conversation: the burst buffer and the conversation only");
+});
+
+// Dec 19: Zufar asked to train Gene on Danil's best calls: speak like a person, answer the question,
+// and bring product questions to a free measurement even when the lead left no contact.
+test("Gene gets the sales playbook on every reply, after the conversation rules", async () => {
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "How much is smart film?" } }]],
+    () => ({ reply: "It depends on the size of the glass.", stage: "qualifying", lead: {} }),
+  );
+  const system = result.systemPrompts[0] ?? "";
+  assert.match(system, /GENE'S SALES PLAYBOOK/);
+  assert.ok(
+    system.indexOf("GENE'S SALES PLAYBOOK") > system.indexOf("CONVERSATION RULES"),
+    "the playbook comes after the general rules, so it wins where they disagree",
+  );
+});
+
+test("Gene's playbook closes to a free measurement without pushing for a phone or giving discounts", async () => {
+  const { SALES_PLAYBOOK } = await import("../../../integrations/facebook-messenger-worker/src/knowledge");
+  assert.match(SALES_PLAYBOOK, /booked free on-site measurement\. Do this even when the lead form gave no phone/);
+  assert.match(SALES_PLAYBOOK, /never insist on a phone number/);
+  assert.match(SALES_PLAYBOOK, /Never name any price, amount, range, ballpark, minimum, per-foot rate, discount, promo or sale, not even when the customer insists/);
+  assert.match(SALES_PLAYBOOK, /Never lower the price yourself/);
+  assert.match(SALES_PLAYBOOK, /"stop"/);
+  assert.match(SALES_PLAYBOOK, /never promise dimming/);
+  assert.doesNotMatch(SALES_PLAYBOOK, /\$\s?\d/, "owner, Dec 23: Gene names no price at all, not even a range");
+  assert.doesNotMatch(SALES_PLAYBOOK, /most (?:home )?projects (?:come out|land) around/i, "no ballpark ranges");
+  assert.match(SALES_PLAYBOOK, /we need to clarify a few details[^.]*\), then ask when it's convenient for us to call them/);
+  assert.match(SALES_PLAYBOOK, /If the customer insists on a number: stay warm[^.]*\. Do not invent a number/);
+  assert.match(SALES_PLAYBOOK, /If a callback is already arranged, do not ask for the call time again/);
+  for (const filler of ["Great question", "Absolutely!", "I understand your concern"]) {
+    assert.ok(SALES_PLAYBOOK.includes(`"${filler}"`), `${filler} is listed only as a banned phrase`);
+  }
+});
+
+// Owner, 2026-12-23, live conversations: «stop» got «Hey, what's up? How can I help?».
+test("«stop» gets one fixed polite answer from the code, without the model", async () => {
+  for (const text of ["Stop", "STOP messaging me", "please stop.", "Unsubscribe"]) {
+    const result = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text } }]], () => ({ reply: "Hey, what's up?", stage: "qualifying", lead: {} }));
+    assert.equal(result.assistantCalls, 0, text);
+    assert.deepEqual(result.sent, ["Sorry for the trouble. We won't message you again. If you ever need us, just write here."], text);
+    assert.equal(result.state.stage, "closed");
+    assert.equal(result.state.optedOut, true);
+    assert.equal(result.crm.length, 0, "no name and number, so there is no CRM lead to mark");
+  }
+  const notStop = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text: "Will the film stop the heat?" } }]], () => ({ reply: "Yes, a ceramic film blocks most of it.", stage: "qualifying", lead: {} }));
+  assert.equal(notStop.assistantCalls, 1, "a question that mentions «stop» is a normal question");
+  const russian = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text: "Стоп" } }]], () => ({ reply: "", stage: "qualifying", lead: {} }), 0, { initialState: { history: [], lead: { language: "ru" }, stage: "qualifying", escalated: false } });
+  assert.match(russian.sent[0], /^Извините за беспокойство\. Больше не будем вам писать/);
+});
+
+// Owner, 2026-12-23: «если пишут стоп, то извиняюсь и дальше не пишем». The mark reaches the CRM lead, and
+// the customer who writes again later is answered again.
+test("«stop» marks the CRM lead, and a later message from the customer is answered again", async () => {
+  const known = { history: [], lead: { name: "Rose Lee", phone: "8185550100" }, stage: "qualifying", escalated: false, leadCapturedEventId: "e1" };
+  const stopped = await runWorker([[{ sender: { id: "1" }, message: { mid: "m9", text: "STOP" } }]], () => ({ reply: "x", stage: "qualifying", lead: {} }), 0, { initialState: known });
+  assert.equal(stopped.assistantCalls, 0);
+  assert.equal(stopped.crm.length, 1, "the mark goes to the same CRM lead");
+  assert.equal(stopped.crm[0].external_contact_id, "1");
+  assert.equal(stopped.crm[0].callback_time, undefined, "a stop never books a callback");
+  assert.match(String(stopped.crm[0].message), /^STOP: the customer asked in Messenger not to be messaged/);
+
+  const back = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m10", text: "Hi again, do you do frosted film for a bathroom?" } }]],
+    () => ({ reply: "We do, frosted film works well for bathrooms. Is it one window?", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: stopped.state },
+  );
+  assert.deepEqual(back.sent, ["We do, frosted film works well for bathrooms. Is it one window?"]);
+  assert.equal(back.state.optedOut, false);
+});
+
+// Owner, 2026-12-23: after the callback was arranged, «In pane» and «One pane» each got the same canned
+// «Of course, Everette! Our colleague will call you… What time works best…» instead of an answer.
+test("once a callback is arranged, a new message gets a real answer, not the callback text again", async () => {
+  const arranged = { history: [], lead: { name: "Everette Diaz", phone: "8185550100" }, stage: "callback_requested", escalated: false };
+  const answer = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "One pane" } }]],
+    () => ({ reply: "Got it, single pane. Our specialist will bring the right samples.", stage: "qualifying", wantsCall: true, lead: {} }),
+    0,
+    { initialState: arranged },
+  );
+  assert.deepEqual(answer.sent, ["Got it, single pane. Our specialist will bring the right samples."]);
+
+  const askedAgain = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Can you just call me?" } }]],
+    () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: {} }),
+    0,
+    { initialState: arranged },
+  );
+  assert.match(askedAgain.sent[0], /^Of course, Everette! Our colleague will call you/, "asking for the call again still gets «yes»");
+});
+
+// Owner, 2026-12-23: Rose wrote «✅» and «after the holidays, I will get back to you», got «What time works best
+// for a quick call…», and answered «Will you please read my above message».
+test("a message that needs no answer gets a short «noted», not the call question", async () => {
+  const known = { history: [], lead: { name: "Rose", phone: "8185550100" }, stage: "qualifying", escalated: false, leadCapturedEventId: "e1" };
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "✅ after the holidays, I will get back to you" } }]],
+    () => ({ reply: "", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: known },
+  );
+  assert.equal(result.sent.length, 1);
+  assert.match(result.sent[0], /^Thank you, Rose, noted/);
+  assert.doesNotMatch(result.sent[0], /What time works best|call/);
+});
+
+test("Gene's playbook answers «I never messaged you» kindly and never repeats the callback text", () => {
+  const source = workerSource();
+  assert.match(source, /never messaged us, didn't ask for help/);
+  assert.match(source, /Never answer "This chat is for window film questions"/);
+  assert.match(source, /Never repeat "our colleague will call you"/);
+  assert.match(source, /latest message asks for a phone call/);
+});
+
+// Owner, 2026-12-23: «чтобы нельзя было отличить от человека» — but Gene never claims to be a person.
+test("Gene sounds like a person yet answers honestly when asked if it is a bot", async () => {
+  const { SALES_PLAYBOOK, CONVERSATION_RULES } = await import("../../../integrations/facebook-messenger-worker/src/knowledge");
+  assert.match(SALES_PLAYBOOK, /Never send the same sentence twice in a conversation/);
+  assert.match(SALES_PLAYBOOK, /Never invent personal experiences, a life story/);
+  assert.match(SALES_PLAYBOOK, /sincerely asks whether they are talking to a bot, AI or a real person, say in one short sentence that you are Gene, RolanPRO's virtual assistant, and offer a call or a message from Danil/);
+  assert.match(SALES_PLAYBOOK, /Never say or hint that you are a human/);
+  assert.match(CONVERSATION_RULES, /Never claim to be a human/);
+  assert.doesNotMatch(SALES_PLAYBOOK, /(?:pretend|say|claim) (?:that )?you are (?:a )?(?:human|real person)/i, "the playbook wins over the rules, so it must never tell Gene to pass as a person");
+
+  const asked = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Wait, am I talking to a bot?" } }]],
+    () => ({ reply: "I'm Gene, RolanPRO's virtual assistant. Danil from our team can call you if you'd like.", stage: "qualifying", lead: {} }),
+  );
+  assert.deepEqual(asked.sent, ["I'm Gene, RolanPRO's virtual assistant. Danil from our team can call you if you'd like."]);
+  assert.equal(asked.state.stage, "qualifying", "an honest answer is not a call request or a hand-off by itself");
+});
+
+test("the reply waits about as long as typing it would take, counted from the typing dots", async () => {
+  const { humanPauseMs } = await import("../../../integrations/facebook-messenger-worker/src/index");
+  assert.equal(humanPauseMs("Got it.", 0), 1000 + 7 * 35);
+  assert.equal(humanPauseMs("x".repeat(500), 0), 6000, "never longer than the limit");
+  assert.equal(humanPauseMs("Got it.", 5000), 0, "thinking time already covered the pause");
+  assert.equal(humanPauseMs("Got it.", 0, 0), 0, "turned off");
+});
+
+// Owner, 2026-12-23: «кто оставил контакты, тот наш клиент… в США люди любят переписываться».
+test("a customer with contacts keeps getting real answers in the chat after giving the number", async () => {
+  const { SALES_PLAYBOOK } = await import("../../../integrations/facebook-messenger-worker/src/knowledge");
+  assert.match(SALES_PLAYBOOK, /A customer who left a phone number or other contacts is our customer: keep the conversation going here all the way to the call and the free measurement/);
+  assert.match(SALES_PLAYBOOK, /Never end with only "our manager will contact you"/);
+
+  const withContacts = { history: [], lead: { name: "Mike Stone", phone: "8185550100" }, stage: "qualifying", escalated: false, leadCapturedEventId: "e1" };
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "How much for 4 windows?" } }]],
+    () => ({ reply: "To give you an exact price we need a few details, like the glass and the sizes. When is a good time for a quick call to 818-555-0100?", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: withContacts },
+  );
+  assert.equal(result.sent.length, 1);
+  assert.doesNotMatch(result.sent[0], /\$\s?\d/, "no price");
+  assert.match(result.sent[0], /When is a good time for a quick call/);
 });
 
 test("signed ad-only delivery survives later contact, conflicting ad and assistant output", async () => {

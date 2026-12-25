@@ -23,7 +23,7 @@ import {
   type LeadData,
 } from "./booking";
 import { CrmRequestError, postToCrm, type CrmEnv } from "./crm";
-import { CONVERSATION_RULES, FALLBACK_PROMPT, ROLANPRO_KNOWLEDGE } from "./knowledge";
+import { CONVERSATION_RULES, FALLBACK_PROMPT, ROLANPRO_KNOWLEDGE, SALES_PLAYBOOK } from "./knowledge";
 
 const ANTHROPIC_MODEL = "claude-haiku-4-5-20251001";
 const GRAPH_API = "https://graph.facebook.com/v21.0";
@@ -43,6 +43,8 @@ type Env = CrmEnv & {
   PAGE_ID: string;
   IG_ID?: string;
   VERIFY_TOKEN: string;
+  /** Upper limit of the «typing…» pause before a reply, in ms; "0" turns it off (tests). Default 6000. */
+  HUMAN_PAUSE_MS?: string;
   MESSENGER_APP_SECRET: string;
   SYS_PROMPT?: string;
   CHAT: KvNamespace;
@@ -73,6 +75,8 @@ type ConversationState = {
   lastEventId?: string;
   offeredSlots?: CrmSlot[];
   updated?: string;
+  /** The customer wrote «stop»: nobody writes to them first in any channel. Cleared when they write again. */
+  optedOut?: boolean;
 };
 
 type AssistantOutput = {
@@ -104,7 +108,7 @@ Collect these fields one at a time and return them in lead: name, phone, service
 Detect the language of the customer's latest message and store it in lead.language as a BCP-47 language tag such as en, es, ru, de, fr, ar, zh, or the appropriate tag for any other language. Always reply naturally in that language. If the customer switches languages, switch with them and update lead.language. Never transliterate when the customer's writing system is supported.
 Use stage "qualifying" until those details are collected. Do not say that an appointment is booked; only the application may confirm that after PostgreSQL accepts the booking.
 Consult before collecting: if the customer asks about a product, benefits, warranty, film choice, heat, glare, UV, privacy, or glass compatibility, answer that question first using the verified knowledge. Then ask only one relevant diagnostic or booking question. Never reply with a vague status such as "checking CRM"; the application itself will show real slots when ready.
-When the customer asks for a phone call, a callback, or to talk to a person, set wantsCall to true; if they also name a time for the call, put it into lead.callbackTime in their own words (for example "tomorrow at 10 AM"). Otherwise wantsCall is false.
+When the customer's latest message asks for a phone call, a callback, or to talk to a person, set wantsCall to true; an earlier request in the conversation does not count, and once a callback is arranged answer the new message itself; if they also name a time for the call, put it into lead.callbackTime in their own words (for example "tomorrow at 10 AM"). Otherwise wantsCall is false.
 Return only JSON with reply, stage, escalate, escalateReason, wantsCall, and lead. Use an empty string for unknown lead fields and never infer customer facts.`;
 
 
@@ -260,7 +264,7 @@ async function askAssistant(
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
       max_tokens: 800,
-      system: `${storedPrompt || env.SYS_PROMPT || FALLBACK_PROMPT}\n\n${ROLANPRO_KNOWLEDGE}\n\n${CRM_BOOKING_PROMPT}\n\n${CONVERSATION_RULES}\n\n${knownLeadFacts(lead)}\n\n${stateInstruction}`,
+      system: `${storedPrompt || env.SYS_PROMPT || FALLBACK_PROMPT}\n\n${ROLANPRO_KNOWLEDGE}\n\n${CRM_BOOKING_PROMPT}\n\n${CONVERSATION_RULES}\n\n${SALES_PLAYBOOK}\n\n${knownLeadFacts(lead)}\n\n${stateInstruction}`,
       messages: history,
     }),
   });
@@ -371,6 +375,54 @@ function callbackQuestion(lead: LeadData, customerAsked = false) {
   return `${greeting} ${hours} What time works best for a quick call to ${lead.phone.trim()}?`;
 }
 
+const STOP_PATTERN =
+  /^\s*(?:please\s+)?(?:stop(?:\s+(?:messaging|texting|writing|contacting|sending)(?:\s+(?:me|messages))?)?|unsubscribe|remove me|para|parar|basta|стоп|хватит|отпишите(?:\s+меня)?|не\s+пишите(?:\s+мне)?)\s*[.!]*\s*$/iu;
+
+/** Owner, 2026-12-23: «stop» gets one fixed, polite answer from the code, never a model guess. */
+export function isStopRequest(text: string) {
+  return STOP_PATTERN.test(text);
+}
+
+export function stopReply(language?: string) {
+  const normalized = normalizeLanguage(language);
+  if (normalized === "ru") return "Извините за беспокойство. Больше не будем вам писать. Если понадобимся, просто напишите сюда.";
+  if (normalized === "es") return "Disculpe la molestia. No le escribiremos más. Si alguna vez nos necesita, escríbanos aquí.";
+  return "Sorry for the trouble. We won't message you again. If you ever need us, just write here.";
+}
+
+export const STOP_CRM_NOTE =
+  "STOP: the customer asked in Messenger not to be messaged. Do not text, call or message them first; answer only if they write again.";
+
+/** The «stop» mark for the CRM lead: the same lead (same contact), a new event, no callback time. */
+export function stopCrmPayload(lead: LeadData, event: { eventId: string; senderId: string }, pageId: string) {
+  return { ...crmLeadPayload(lead, `${event.eventId}:stop`, event.senderId, pageId), callback_time: undefined, message: STOP_CRM_NOTE };
+}
+
+const CALL_REQUEST_PATTERN =
+  /\b(?:call|calling|phone|ring|callback|talk to|speak (?:to|with))\b|позвон|звонок|созвон|llam(?:ar|en|eme|ada)/iu;
+
+/** Whether this very message asks for a call, as opposed to the conversation having asked for one earlier. */
+export function asksForCall(text: string) {
+  return CALL_REQUEST_PATTERN.test(text);
+}
+
+/** A short «noted» for a message the assistant had nothing to say to (an emoji, «thanks», «I'll get back to you»). */
+export function acknowledgement(lead: LeadData) {
+  const name = firstName(lead);
+  return `${name ? `Thank you, ${name}` : "Thank you"}, noted. If anything comes up, just write here.`;
+}
+
+/**
+ * Owner, 2026-12-23: «чтобы нельзя было отличить от человека». A person needs a moment to type: the reply waits
+ * about as long as typing it would take (1 s plus 35 ms a character, up to the limit), counted from when the
+ * «typing…» dots appeared, so the time spent thinking is not added twice.
+ */
+export function humanPauseMs(reply: string, elapsedMs: number, limitMs = 6000) {
+  if (limitMs <= 0) return 0;
+  const typing = Math.min(limitMs, 1000 + reply.length * 35);
+  return Math.max(0, typing - elapsedMs);
+}
+
 function callbackConfirmed(lead: LeadData) {
   const name = firstName(lead);
   return `${name ? `Got it, ${name}` : "Got it"} — our manager will call you ${lead.callbackTime?.trim() || "soon"}. If anything changes, just message us here.`;
@@ -420,9 +472,18 @@ async function availableSlots(env: Env) {
   return result.slots;
 }
 
+/**
+ * A failed KV write must never cost the customer a reply. On the free plan KV allows 1,000 writes a day
+ * per account; past that every write fails until the daily reset, and before this guard the bot went
+ * silent. The reply still goes out; only the memory of this turn is lost.
+ */
 async function persistState(env: Env, key: string, state: ConversationState) {
   state.updated = new Date().toISOString();
-  await env.CHAT.put(key, JSON.stringify(state), { expirationTtl: CONVERSATION_TTL_SECONDS });
+  try {
+    await env.CHAT.put(key, JSON.stringify(state), { expirationTtl: CONVERSATION_TTL_SECONDS });
+  } catch (error) {
+    console.error("kv_write", error);
+  }
 }
 
 /**
@@ -626,6 +687,37 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     }
     console.log(JSON.stringify({ event: "lead_form_parsed", key, fields: Object.keys(formLead) }));
   }
+  if (isStopRequest(event.text)) {
+    // Owner, 2026-12-23: a live «stop» got «Hey, what's up?». The answer is fixed and nothing else is asked.
+    state.history.push({ role: "user", content: event.text });
+    const stopLanguage = normalizeLanguage(state.lead.language);
+    const text = stopLanguage === "ru" || stopLanguage === "es"
+      ? stopReply(stopLanguage)
+      : await localizeOperationalMessage(env, stopReply(), state.lead.language, true);
+    state.history.push({ role: "assistant", content: JSON.stringify({ reply: text, stage: "closed" }) });
+    if (state.history.length > HISTORY_LIMIT) state.history = state.history.slice(-HISTORY_LIMIT);
+    state.stage = "closed";
+    state.escalated = false;
+    state.optedOut = true;
+    await persistState(env, key, state);
+    await sendMessage(env, event, text);
+    // Owner, 2026-12-23: «если пишут стоп, то извиняюсь и дальше не пишем». The mark goes to the lead in the
+    // CRM too, so SMS, calls and managers see it. Without a name and a number there is no CRM lead to mark.
+    if (leadReadyForCrm(state.lead)) {
+      try {
+        await postToCrm(env, "/api/integrations/facebook-messenger/leads", stopCrmPayload(state.lead, event, env.PAGE_ID));
+      } catch (error) {
+        console.error("crm_stop_mark", error);
+      }
+    }
+    console.log(JSON.stringify({ event: "stop_requested", key }));
+    return;
+  }
+  if (state.optedOut) {
+    // They wrote again themselves, so answering is welcome again.
+    state.optedOut = false;
+    console.log(JSON.stringify({ event: "opt_out_cleared", key }));
+  }
   if (firstTouch && event.platform === "messenger") {
     // Cover the assistant's response time without writing the conversation key twice in a second.
     await env.CHAT.put("opening:" + key, JSON.stringify(state), { expirationTtl: 60 })
@@ -678,6 +770,7 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   if (state.history.length > HISTORY_LIMIT) state.history = state.history.slice(-HISTORY_LIMIT);
   await graphPost(env, endpoint, { recipient: { id: event.senderId }, sender_action: "mark_seen" });
   await graphPost(env, endpoint, { recipient: { id: event.senderId }, sender_action: "typing_on" });
+  const typingStartedAt = Date.now();
 
   let output: AssistantOutput;
   try {
@@ -707,7 +800,10 @@ async function handleEvent(env: Env, event: MessengerEvent) {
 
   // Owner, 2026-11-26: the customer asks for a call — the answer is always «yes, our colleague will call you
   // in business hours»; the bot asks for the number and a convenient time and hands it to the manager.
-  if (output.wantsCall) {
+  // Owner, 2026-12-23: once the callback is arranged, an answer like «One pane» kept getting the same canned
+  // «Of course! Our colleague will call you…». Repeat it only when this very message asks for a call again.
+  const callAlreadyArranged = callbackMode && !asksForCall(event.text) && !output.lead?.callbackTime?.trim();
+  if (output.wantsCall && !callAlreadyArranged) {
     const namedTime = output.lead?.callbackTime?.trim();
     // Confirm only a callback the manager will actually see: the CRM takes a lead with a name and a number.
     // Otherwise keep the time and ask for what is missing; the time reaches the CRM with the complete lead.
@@ -751,10 +847,14 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     ? await localizeOperationalMessage(env, missingFieldPrompt, state.lead.language)
     : output.reply || await localizeOperationalMessage(
         env,
-        callbackQuestion(state.lead),
+        // An empty answer is usually a message that needs none («✅», «after the holidays I'll get back to you»).
+        // A customer who already left a number or has a callback/booking gets a short «noted», not the call question.
+        state.lead.phone?.trim() || callbackMode || alreadyBooked ? acknowledgement(state.lead) : callbackQuestion(state.lead),
         state.lead.language,
         true,
       );
+  const pause = humanPauseMs(reply, Date.now() - typingStartedAt, Number(env.HUMAN_PAUSE_MS ?? 6000) || 0);
+  if (pause) await sleep(pause);
   await sendMessage(env, event, reply);
   console.log(JSON.stringify({ key, stage: state.stage, leadCaptured: Boolean(state.leadCapturedEventId) }));
 }
@@ -787,7 +887,24 @@ export function groupEventsBySender(events: MessengerEvent[]) {
   return result;
 }
 
-type BurstItem = { id: string; text: string; at: number; ad?: MessengerEvent["ad"] };
+export type BurstItem = { id: string; text: string; at: number; ad?: MessengerEvent["ad"] };
+
+/**
+ * The messages of the burst still waiting for an answer. Messages count as one burst while each came within two
+ * windows of the next one (and the newest within two windows of now). Anything before a longer pause was already
+ * answered by its own run. Working it out this way replaces the «clear the buffer» write (one KV write per
+ * message instead of two) and never drops the start of a long burst that nothing has answered yet.
+ */
+export function currentBurst(items: BurstItem[], now: number): BurstItem[] {
+  const limit = BURST_WINDOW_MS * 2;
+  let start = items.length;
+  let next = now;
+  while (start > 0 && next - items[start - 1].at < limit) {
+    next = items[start - 1].at;
+    start -= 1;
+  }
+  return items.slice(start);
+}
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -801,7 +918,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
     try {
       const raw = await env.CHAT.get(bufferKey);
       const items = raw ? JSON.parse(raw) as BurstItem[] : [];
-      return Array.isArray(items) ? items.filter((item) => Date.now() - item.at < 30_000) : [];
+      return Array.isArray(items) ? currentBurst(items, Date.now()) : [];
     } catch {
       return [];
     }
@@ -826,11 +943,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   const last = latest[latest.length - 1];
   if (last && last.id !== event.eventId) return; // a newer message will answer for both
   const texts = latest.length ? latest.map((item) => item.text) : [event.text];
-  try {
-    await env.CHAT.put(bufferKey, "[]", { expirationTtl: 60 });
-  } catch (error) {
-    console.error("burst_clear", error);
-  }
+  // No separate «clear» write: currentBurst() drops old items by time (Dec 11, free KV writes run out).
   // Keep the first message's attribution even when that message was organic.
   const ad = latest.length ? latest[0].ad : event.ad;
   return handleEvent(env, { ...event, ad, text: [...new Set(texts)].join("\n") });
