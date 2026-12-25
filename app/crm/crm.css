@@ -960,17 +960,6 @@ html:has(.rp-crm-working-section.is-shown) body {
   color: #f4fff9;
   border-color: #8fd0b4;
 }
-.rp-crm .crm-team[data-staff="1"] {
-  position: relative;
-  z-index: 12;
-  pointer-events: none;
-}
-.rp-crm .crm-team[data-staff="1"] .crm-team-tabs {
-  pointer-events: auto;
-}
-.rp-crm:has(.crm-team[data-staff="1"]) .rp-crm-working-section.is-shown {
-  inset: calc(var(--crm-header-offset, var(--crm-header-height)) + 4.35rem) 0 var(--crm-dock-height) var(--crm-sidebar-width);
-}
 @media (max-width: 1023px) {
   .rp-crm .crm-contractor-dialog {
     align-items: start;

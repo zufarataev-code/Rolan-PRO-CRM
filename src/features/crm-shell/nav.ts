@@ -140,17 +140,19 @@ export const CRM_NAV: CrmNavGroup[] = [
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
-const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", notifications: "Уведомления", inbox: "Сообщения клиентов" };
+const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", notifications: "Уведомления", inbox: "Сообщения клиентов", team: "Команда" };
+/** Of those, the ones the working CRM opens to the owner only. */
+const KEPT_OWNER_ONLY = new Set(["team"]);
 
 /** Sections the new interface asks the working CRM to open by #/section/<key>, and who may open them. */
-export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section), ...Object.keys(KEPT).map((key) => ({ section: key, ownerOnly: false }))]
+export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section), ...Object.keys(KEPT).map((key) => ({ section: key, ownerOnly: KEPT_OWNER_ONLY.has(key) }))]
   .filter((item) => !OWN_ADDRESS[item.section ?? ""])
   .map((item) => ({ key: item.section ?? "", ownerOnly: Boolean(item.ownerOnly) }));
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
 export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer") {
   if (role === "installer") return null;
-  const item = KEPT[key] ? { title: KEPT[key], ownerOnly: false } : ALL_ITEMS.find((entry) => entry.section === key);
+  const item = KEPT[key] ? { title: KEPT[key], ownerOnly: KEPT_OWNER_ONLY.has(key) } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
   return { title: item.title, src: `/legacy-crm${OWN_ADDRESS[key] ?? `#/section/${key}`}` };
 }
@@ -210,11 +212,4 @@ export function crmNavigateTarget(data: unknown): string | null {
 export const CRM_AGENT_PATH = "/crm/agent";
 export function crmAgentFrame(pathname: string) {
   return /^\/crm\/agent\/?$/.test(pathname) ? { title: "Агент Rolan PRO", src: "/legacy-crm#/ai" } : null;
-}
-
-/** «Штатные» on /crm/team is the working CRM team section, shown in the one frame of the visit. */
-export function crmTeamFrame(pathname: string, role: "owner" | "manager" | "installer", offstaff: boolean) {
-  if (role !== "owner" || offstaff) return null;
-  if (!/^\/crm\/team\/?$/.test(pathname)) return null;
-  return { title: "Команда", src: "/legacy-crm#/section/team" };
 }

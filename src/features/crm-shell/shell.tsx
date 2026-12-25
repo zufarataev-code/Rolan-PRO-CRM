@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { GlobalSearch } from "@/features/crm-shell/global-search";
 import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
-import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, crmTeamFrame, type CrmNavItem } from "@/features/crm-shell/nav";
+import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
 import { guardFieldContrast } from "@/features/crm-shell/field-contrast";
@@ -325,7 +325,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const holidayOn = useHolidayLogoEnabled();
   const [menuOpen, setMenuOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const [teamOffstaff, setTeamOffstaff] = useState(false);
 
   // The phone bar wraps the search onto a second row. The embedded workspace is
   // fixed, so it follows the bar's real height rather than the one-row fallback.
@@ -348,13 +347,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     window.addEventListener("rp-crm-open-menu", open);
     return () => window.removeEventListener("rp-crm-open-menu", open);
   }, []);
-
-  useEffect(() => {
-    const sync = () => setTeamOffstaff(document.documentElement.dataset.rpTeamTab === "offstaff");
-    sync();
-    window.addEventListener("rp-crm-team-tab", sync);
-    return () => window.removeEventListener("rp-crm-team-tab", sync);
-  }, [pathname]);
 
   useEffect(() => {
     if (role === "installer" && !pathname.startsWith("/crm/calendar")) window.location.replace("/legacy-crm");
@@ -391,7 +383,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   // The short form lives on this address. The old intake window is not opened here.
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
-  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff));
+  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
 
   const dock = role === "installer" ? [
     { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
@@ -494,8 +486,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       <CrmAiAgent hidden={Boolean(section)} />
 
       <div className="rp-main-brand">
-        {/* /crm/team keeps its tabs mounted while the staff frame opens and closes. */}
-        {section && !/^\/crm\/team\/?$/.test(pathname) ? children : <main className="rp-crm-content">{children}</main>}
+        {section ? children : <main className="rp-crm-content">{children}</main>}
       </div>
 
       <nav

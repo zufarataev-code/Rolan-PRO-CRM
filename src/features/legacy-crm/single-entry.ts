@@ -18,7 +18,7 @@
  */
 
 /** Sections the new frame has redrawn: their own page, not /crm/section/<key>. */
-const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks" };
+const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks", inventory: "/crm/inventory", team: "/crm/team" };
 
 /** Addresses the working CRM opens without #/section/. */
 const OWN: Record<string, string> = { "#/service-pricing": "/crm/section/servicePricing", "#/installer-operations": "/crm/section/installerOps" };
