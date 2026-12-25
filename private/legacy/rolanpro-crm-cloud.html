@@ -21167,6 +21167,42 @@ function userExtraRoles(u) { return Array.isArray(u?.extraRoles) ? u.extraRoles.
 function userHasRole(u, role) { return !!u && (u.role === role || userExtraRoles(u).includes(role)); }
 /** The team page groups people by their main role only, so nobody is listed twice. */
 function usersByMainRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
+// Owner, 2026-12-25: «я специалист и монтажник под одной почтой, это неправильно — одному человеку
+// можно добавить 2 роли». The server keeps one legacy card per role (projects, measurements and pay
+// are recorded on that card's id), and all cards of one account share its login. The team page joins
+// them into ONE person for display; the cards and everything recorded on them stay as they are.
+function teamPersonCards(u) {
+  if (!u) return [];
+  const order = ['owner', 'manager', 'measurer', 'installer'];
+  const login = String(u.email || '').trim().toLowerCase();
+  const cards = (db.users || []).filter(card => card && card.active !== false && (card.id === u.id || (login && String(card.email || '').trim().toLowerCase() === login)));
+  return cards.length ? cards.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)) : [u];
+}
+/** Everybody in the group of the first of their roles, once. */
+function teamPeopleByRole(role) { return usersByMainRole(role).filter(u => teamPersonCards(u)[0].id === u.id); }
+/** All roles of a person: one per card, then «Также работает как» that has no card of its own. */
+function teamPersonRoles(u) {
+  const cards = teamPersonCards(u);
+  const roles = cards.map(card => ({ card, role: card.role, extra: false }));
+  cards.forEach(card => userExtraRoles(card).forEach(role => { if (!roles.some(item => item.role === role)) roles.push({ card, role, extra: true }); }));
+  return roles;
+}
+/** People listed under another role who also work in this one. */
+function teamPeopleAlsoInRole(role) {
+  return (db.users || []).filter(u => u && u.active !== false && u.role !== role && teamPersonCards(u)[0].id === u.id && teamPersonRoles(u).some(item => item.role === role));
+}
+/** Work in progress of one person in one role, whichever of the person's cards it is recorded on. */
+function teamRoleActiveCount(u, role) {
+  const ids = teamPersonCards(u).map(card => card.id);
+  const open = o => !['completed', 'review_received'].includes(o.status);
+  return (db.orders || []).filter(o => {
+    // Владелец не ведёт заказы лично — у него в работе вся компания.
+    if (role === 'owner') return open(o);
+    if (role === 'manager') return ids.includes(o.managerId) && open(o);
+    if (role === 'measurer') return ids.includes(o.measurerId) && ['measurement_scheduled', 'measurement_done'].includes(o.status);
+    return (o.installerIds || []).some(id => ids.includes(id)) && open(o);
+  }).length;
+}
 // Every picker of people offers only working employees: an archived or
 // unlinked card stays for history but never as a candidate (Owner, 2026-10-20).
 function activeUsers(roles = null) { return (db.users || []).filter(u => u && u.active !== false && (!roles || roles.some(role => userHasRole(u, role)))); }
@@ -21735,7 +21771,9 @@ async function notifyStatusChange(order, options = {}) {
   // карточки (SMS через Twilio), не только в приложении и Telegram. Отправка
   // идёт в фоне и не блокирует смену статуса; результат виден в истории проекта.
   if (options.skipSms !== true) {
-    const smsRecipients = [...recipientIds].map(getUser).filter(u => u && u.phone && u.notifySms !== false && u.id !== currentUser()?.id);
+    const smsRecipients = [...recipientIds].map(getUser).filter(u => u && u.phone && u.notifySms !== false && u.id !== currentUser()?.id)
+      // One person with two roles has the same phone on both cards: one event, one SMS.
+      .filter((u, index, all) => all.findIndex(other => other.phone === u.phone) === index);
     if (smsRecipients.length) {
       const smsBody = `RolanPRO · ${order.number} — ${T(order.status)}. ${clientName}${client?.address ? ', ' + String(client.address).slice(0, 60) : ''}. Откройте CRM: ${location.origin}/legacy-crm#/order/${order.id}`;
       Promise.allSettled(smsRecipients.map(u => sendSmsViaTwilio(u.phone, smsBody, { orderId: order.id, clientId: order.clientId || null, audience: 'staff' }).then(() => ({ ok: true, name: u.name }), error => ({ ok: false, name: u.name, error })))).then(settled => {
@@ -23101,6 +23139,9 @@ function renderAppShell() {
             <div class="text-xs text-slate-400">${T(u.role)}</div>
           </div>
         </div>
+        ${cloudOtherRoleCards().map(card => `<button type="button" class="nav-item w-full mt-1 text-left" data-role-switch="${card.id}" title="Перейти в кабинет: ${academyEsc(teamRoleName(card))}" onclick="cloudSwitchRole('${card.id}')">
+          <span class="nav-icon">${navIconSvg('team', '⇄')}</span><span class="nav-label">Кабинет: ${academyEsc(teamRoleName(card))}</span>
+        </button>`).join('')}
         <button class="nav-item w-full mt-1" onclick="logout()">
           <span class="nav-icon">${navIconSvg('logout', '🚪')}</span><span class="sidebar-logout-label">${T('logout')}</span>
         </button>
@@ -25974,72 +26015,128 @@ function renderTeam() {
         <button class="btn-primary text-sm" onclick="openTeamMemberForm()">+ Добавить сотрудника</button>
       </div>
     </div>` : ''}
-    ${groups.map(g => `
+    ${groups.map(g => {
+      const people = teamPeopleByRole(g.role);
+      const also = teamPeopleAlsoInRole(g.role);
+      return `
       <div class="card">
-        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${usersByMainRole(g.role).length}</h3>
+        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${people.length}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${usersByMainRole(g.role).map(u => {
-            const activeOrders = db.orders.filter(o => {
-              // Владелец не ведёт заказы лично — у него в работе вся компания.
-              if (g.role === 'owner') return !['completed','review_received'].includes(o.status);
-              if (g.role === 'manager') return o.managerId === u.id && !['completed','review_received'].includes(o.status);
-              if (g.role === 'measurer') return o.measurerId === u.id && ['measurement_scheduled','measurement_done'].includes(o.status);
-              return (o.installerIds||[]).includes(u.id) && !['completed','review_received'].includes(o.status);
-            }).length;
-            const pc = u.payConfig || {};
-            return `
-            <div class="p-3 bg-gray-50 rounded-lg">
+          ${people.map(u => teamPersonTileHtml(u, canManage)).join('')}
+        </div>
+        ${also.length ? `<div class="team-also-in-role text-xs text-gray-500 ${people.length ? 'mt-3' : ''}">Также в этой роли: ${also.map(u => `<b>${academyEsc(u.name)}</b>`).join(', ')}</div>` : ''}
+      </div>`;
+    }).join('')}
+  </div>
+  `;
+}
+
+function teamPayText(u) {
+  const pc = u?.payConfig || {};
+  return pc.type === 'commission' ? (typeof managerPayTermsText === 'function' ? managerPayTermsText(u) : pc.commissionPct + '% от выручки')
+    : pc.type === 'per_sqft' ? '$' + (pc.ratePerSqft || 0.30) + '/sqft'
+    : pc.type === 'fixed_per_job' ? '$' + (pc.fixedPerJob || 0) + '/заказ'
+    : pc.type === 'salary' ? '$' + (pc.monthlySalary || (pc.weeklySalary || 0) * 4.33 || 0) + '/мес'
+    : '—';
+}
+
+/** One person: the shared data and buttons once, then work, pay and cabinet of each role. */
+function teamPersonTileHtml(u, canManage) {
+  const cards = teamPersonCards(u);
+  const roles = teamPersonRoles(u);
+  const several = cards.length > 1;
+  const mine = canManage || cards.some(card => card.id === currentUser()?.id);
+  const phone = cards.map(card => card.phone).find(Boolean) || '—';
+  const roleTitle = item => item.extra ? (teamRoleOptionByLegacy(item.role)?.name || T(item.role)) : teamRoleName(item.card);
+  const cabinetButton = item => canManage && u.role !== 'owner' && !item.extra
+    ? `<button class="btn-ghost text-xs" onclick="openTeamCabinet('${item.card.id}')">👁 Открыть кабинет</button>` : '';
+  return `
+            <div class="p-3 bg-gray-50 rounded-lg" data-team-person="${u.id}">
               <div class="flex items-center gap-3">
-                ${teamAvatarHtml(u, 56)}
+                ${teamAvatarHtml(cards.find(card => card.photo) || u, 56)}
                 <div class="flex-1 min-w-0">
-                  <div class="font-medium truncate">${teamIsSeniorInstaller(u) ? '⭐ ' : ''}${u.name}</div>
-                  <div class="text-xs text-gray-500">${academyEsc(teamRoleName(u))} · ${u.phone||'—'}</div>
+                  <div class="font-medium truncate">${cards.some(teamIsSeniorInstaller) ? '⭐ ' : ''}${u.name}</div>
+                  <div class="text-xs text-gray-500">${academyEsc(roles.map(roleTitle).join(' + '))} · ${phone}</div>
                 </div>
               </div>
               <!-- Подписи словами: три значка подряд (✏️ 💰 🔑) не читались,
                    а title на телефоне не показывается вообще. -->
               <div class="flex gap-1 mt-2 flex-wrap">
-                ${canManage || currentUser()?.id === u.id
-                  ? `<button class="btn-ghost text-xs" onclick="openTeamMemberEdit('${u.id}')">✏️ Изменить</button>`
-                  : ''}
-                ${canManage || currentUser()?.id === u.id
-                  ? `<button class="btn-ghost text-xs" onclick="openTeamMemberPhoto('${u.id}')">📷 Фото</button>`
-                  : ''}
-                <button class="btn-ghost text-xs" onclick="openUserPayConfig('${u.id}')">💰 Зарплата</button>
+                ${mine ? `<button class="btn-ghost text-xs" onclick="openTeamMemberEdit('${u.id}')">✏️ Изменить</button>` : ''}
+                ${mine ? `<button class="btn-ghost text-xs" onclick="openTeamMemberPhoto('${u.id}')">📷 Фото</button>` : ''}
+                ${several ? '' : `<button class="btn-ghost text-xs" onclick="openUserPayConfig('${u.id}')">💰 Зарплата</button>`}
+                ${several ? '' : cabinetButton(roles[0])}
                 ${canManage ? `<button class="btn-ghost text-xs" onclick="openTeamMemberAccess('${u.id}')">🔑 Доступ</button>` : ''}
-                ${canManage && g.role !== 'owner'
+                ${canManage && u.role !== 'owner'
                   ? `<button class="btn-ghost text-xs text-red-600" onclick="archiveTeamMemberFromCard('${u.id}')">🗑 Удалить</button>`
                   : ''}
               </div>
+              ${several ? roles.map(item => `
+              <div class="mt-2 pt-2 border-t border-slate-200" data-team-role="${item.role}">
+                <div class="flex items-center justify-between gap-2 text-sm">
+                  <span class="font-medium">${academyEsc(roleTitle(item))}</span>
+                  <span class="text-gray-500">${T('activeOrders')}: <b class="text-blue-600">${teamRoleActiveCount(u, item.role)}</b></span>
+                </div>
+                ${item.extra ? '' : `<div class="mt-1 flex items-center justify-between gap-2 text-xs">
+                  <span class="text-gray-500">Зарплата:</span>
+                  <span class="text-emerald-700 font-semibold">${teamPayText(item.card)}</span>
+                </div>
+                <div class="flex gap-1 mt-2 flex-wrap">
+                  ${cabinetButton(item)}
+                  <button class="btn-ghost text-xs" onclick="openUserPayConfig('${item.card.id}')">💰 Зарплата</button>
+                </div>`}
+              </div>`).join('') : `
               <div class="mt-2 flex items-center justify-between text-sm">
                 <span class="text-gray-500">${T('activeOrders')}:</span>
-                <span class="font-semibold text-blue-600">${activeOrders}</span>
+                <span class="font-semibold text-blue-600">${teamRoleActiveCount(u, u.role)}</span>
               </div>
               <div class="mt-1 flex items-center justify-between text-xs">
                 <span class="text-gray-500">Зарплата:</span>
-                <span class="text-emerald-700 font-semibold">${
-                  pc.type === 'commission' ? (typeof managerPayTermsText === 'function' ? managerPayTermsText(u) : pc.commissionPct + '% от выручки')
-                  : pc.type === 'per_sqft' ? '$' + (pc.ratePerSqft || 0.30) + '/sqft'
-                  : pc.type === 'fixed_per_job' ? '$' + (pc.fixedPerJob || 0) + '/заказ'
-                  : pc.type === 'salary' ? '$' + (pc.monthlySalary || (pc.weeklySalary || 0) * 4.33 || 0) + '/мес'
-                  : '—'
-                }</span>
-              </div>
+                <span class="text-emerald-700 font-semibold">${teamPayText(u)}</span>
+              </div>`}
               <div class="mt-1 flex items-center justify-between text-xs">
                 <span class="text-gray-500">Telegram:</span>
-                <span class="${u.telegramChatId?'text-green-600':'text-gray-400'}">${u.telegramChatId ? '✓' : '—'}</span>
+                <span class="${cards.some(card => card.telegramChatId) ? 'text-green-600' : 'text-gray-400'}">${cards.some(card => card.telegramChatId) ? '✓' : '—'}</span>
               </div>
               <div class="mt-2 flex items-center justify-between text-xs gap-2">
                 <span class="text-gray-500">Вход:</span>
                 <span class="text-emerald-700 font-semibold">почта и пароль</span>
               </div>
             </div>`;
-          }).join('')}
-        </div>
-      </div>
-    `).join('')}
-  </div>
-  `;
+}
+
+/**
+ * Owner, 2026-12-25: «как мне зайти туда, переключиться между ролями». Opens the cabinet of exactly
+ * this role as the employee sees it, for viewing only. The server gives the preview every role of
+ * the person, so the switch between roles works in it as it does after the person's own sign-in.
+ */
+async function openTeamCabinet(cardId) {
+  const card = getUser(cardId);
+  if (!card || currentUser()?.role !== 'owner') return;
+  const message = (payload, fallback) => payload?.errors?.[0]?.message || fallback;
+  try {
+    const listResponse = await fetch('/api/v1/team', { cache: 'no-store' });
+    const list = await listResponse.json();
+    if (!listResponse.ok) return alert(message(list, 'Не удалось загрузить сотрудников.'));
+    const login = String(card.email || '').trim().toLowerCase();
+    const members = Array.isArray(list?.data) ? list.data : [];
+    const member = members.find(item => Array.isArray(item.legacyUserIds) && item.legacyUserIds.includes(cardId))
+      || (login ? members.find(item => String(item.email || '').trim().toLowerCase() === login) : null);
+    if (!member) return alert('Учётная запись сотрудника не найдена. Откройте «Доступ» и проверьте привязку.');
+    const response = await fetch('/api/v1/team/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: member.userId }),
+    });
+    const result = await response.json();
+    if (!response.ok) return alert(message(result, 'Не удалось открыть кабинет.'));
+    try { localStorage.setItem('rolanpro_cloud_card', cardId); } catch (_) {}
+    // Inside /crm this page is a frame without the menu; the cabinet needs the whole window.
+    (window.top || window).location.assign(result?.data?.redirectTo || '/legacy-crm');
+  } catch (error) {
+    console.error('[Team] cabinet preview failed', error);
+    alert('Сервер не ответил. Попробуйте ещё раз.');
+  }
 }
 
 // ---------- СОТРУДНИКИ И ДОСТУПЫ ----------
@@ -26203,6 +26300,7 @@ function teamPhotoRemove(previewSize = 64) {
 function openTeamMemberPhoto(userId) {
   const u = getUser(userId);
   if (!u) return;
+  const currentPhoto = teamPersonCards(u).map(card => card.photo).find(Boolean) || '';
   const viewer = currentUser();
   if (viewer?.role !== 'owner' && viewer?.id !== u.id) {
     alert('Изменять фотографию можно только в своей карточке.');
@@ -26215,13 +26313,13 @@ function openTeamMemberPhoto(userId) {
       <p class="text-xs text-gray-500 mb-5">${academyEsc(u.name)} · изображение будет видно в разделе «Команда» и в меню CRM.</p>
 
       <div class="flex flex-col items-center text-center">
-        <div id="tm-photo-preview" class="mb-4">${u.photo
-          ? `<img src="${u.photo}" alt="${academyEsc(u.name || '')}" style="width:144px;height:144px;border-radius:6px;object-fit:cover;">`
+        <div id="tm-photo-preview" class="mb-4">${currentPhoto
+          ? `<img src="${currentPhoto}" alt="${academyEsc(u.name || '')}" style="width:144px;height:144px;border-radius:6px;object-fit:cover;">`
           : `<div class="brand-gradient text-white flex items-center justify-center font-black text-4xl" style="width:144px;height:144px;border-radius:6px;">${academyEsc((u.name || '?')[0])}</div>`}</div>
-        <input type="hidden" id="tm-photo-data" value="${u.photo || ''}">
+        <input type="hidden" id="tm-photo-data" value="${currentPhoto}">
         <div class="flex gap-2 flex-wrap justify-center">
-          <button class="btn-primary text-sm" onclick="teamPhotoPickerClick('${u.id}',144)">📷 ${u.photo ? 'Заменить фото' : 'Загрузить фото'}</button>
-          ${u.photo ? `<button class="btn-ghost text-sm text-red-600" onclick="teamPhotoRemove(144)">Убрать фото</button>` : ''}
+          <button class="btn-primary text-sm" onclick="teamPhotoPickerClick('${u.id}',144)">📷 ${currentPhoto ? 'Заменить фото' : 'Загрузить фото'}</button>
+          ${currentPhoto ? `<button class="btn-ghost text-sm text-red-600" onclick="teamPhotoRemove(144)">Убрать фото</button>` : ''}
         </div>
         <div class="text-xs text-gray-400 mt-3">Подойдут JPG, PNG, WebP и фото с iPhone, включая HEIC. CRM сама обрежет изображение до квадрата и уменьшит размер.</div>
       </div>
@@ -26246,8 +26344,8 @@ function submitTeamMemberPhoto(userId) {
     if (err) { err.textContent = 'Не удалось распознать изображение. Выберите другой файл.'; err.classList.remove('hidden'); }
     return;
   }
-  if (photo) u.photo = photo;
-  else delete u.photo;
+  // One person, one photo: the owner's change reaches every role card of the person.
+  (viewer.role === 'owner' ? teamPersonCards(u) : [u]).forEach(card => { if (photo) card.photo = photo; else delete card.photo; });
   save();
   closeModal();
   render();
@@ -26269,6 +26367,12 @@ function openTeamMemberEdit(userId) {
     alert('Редактировать можно только свои данные.');
     return;
   }
+  // A person with several role cards is edited once; the values are taken from whichever card has them.
+  const cards = teamPersonCards(u);
+  const several = cards.length > 1;
+  const currentPhoto = cards.map(card => card.photo).find(Boolean) || '';
+  const phoneCard = u.phone ? u : cards.find(card => card.phone) || u;
+  const extraRoleOptions = teamExtraRoleOptions().filter(option => !several || !cards.some(card => card.role === option.role));
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal team-member-modal p-6">
@@ -26276,23 +26380,23 @@ function openTeamMemberEdit(userId) {
       <p class="text-xs text-gray-500 mb-4">Личные данные сотрудника. Владелец может изменить почту и роль прямо здесь.</p>
 
       <div class="flex items-center gap-3 mb-4">
-        <div id="tm-photo-preview">${u.photo
-          ? `<img src="${u.photo}" style="width:64px;height:64px;border-radius:6px;object-fit:cover;">`
+        <div id="tm-photo-preview">${currentPhoto
+          ? `<img src="${currentPhoto}" style="width:64px;height:64px;border-radius:6px;object-fit:cover;">`
           : '<div class="w-16 h-16 rounded-full bg-slate-200 flex items-center justify-center text-slate-400">нет</div>'}</div>
         <div class="flex flex-col gap-1">
           <button class="btn-ghost text-xs" onclick="teamPhotoPickerClick('${u.id}')">Загрузить фото</button>
           <button class="btn-ghost text-xs text-red-600" onclick="teamPhotoRemove()">Убрать</button>
         </div>
       </div>
-      <input type="hidden" id="tm-photo-data" value="${u.photo || ''}">
+      <input type="hidden" id="tm-photo-data" value="${currentPhoto}">
 
       <label>Имя и фамилия</label>
       <input id="tm-edit-name" value="${academyEsc(u.name || '')}">
 
       <label class="mt-3">Телефон</label>
-      <input id="tm-edit-phone" value="${academyEsc(u.phone || '')}" placeholder="+1 818...">
+      <input id="tm-edit-phone" value="${academyEsc(phoneCard.phone || '')}" placeholder="+1 818...">
       <!-- Owner, 2026-11-06: у каждого сотрудника телефон в карточке, и на него приходят уведомления CRM. -->
-      <label class="text-sm mt-2" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="tm-edit-sms" style="width:auto" ${u.notifySms === false ? '' : 'checked'}> SMS-уведомления на этот номер</label>
+      <label class="text-sm mt-2" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="tm-edit-sms" style="width:auto" ${phoneCard.notifySms === false ? '' : 'checked'}> SMS-уведомления на этот номер</label>
       <div class="text-xs text-gray-400 mt-1">Новый проект, замер, монтаж, оплата — коротким SMS, как и в приложении${telegramConnected() ? ' и в Telegram' : ''}.</div>
 
       <label class="mt-3">Почта для входа</label>
@@ -26301,7 +26405,12 @@ function openTeamMemberEdit(userId) {
              ${isOwner ? '' : 'disabled style="opacity:.6;cursor:not-allowed;"'}>
       <div class="text-xs text-gray-400 mt-1">После сохранения новая почта сразу станет логином сотрудника.</div>
 
-      <label class="mt-3">Роль</label>
+      ${several ? `<label class="mt-3">Роли</label>
+        <div id="tm-edit-roles" class="flex items-center justify-between gap-2 flex-wrap">
+          <b class="text-sm">${academyEsc(cards.map(teamRoleName).join(' + '))}</b>
+          ${isOwner && typeof openRolanProTeam === 'function' ? `<button class="btn-ghost text-xs" onclick="closeModal(); openRolanProTeam()">Изменить роли</button>` : ''}
+        </div>
+        <div class="text-xs text-gray-400 mt-1">Один вход и одна карточка. Имя, телефон, почта и фото общие, зарплата у каждой роли своя.</div>` : `<label class="mt-3">Роль</label>
       ${isOwner && u.id !== viewer?.id
         ? `<select id="tm-edit-role">
             ${TEAM_ROLE_OPTIONS.map(option => `<option value="${option.legacyRole}" ${u.role === option.legacyRole && !teamIsSeniorInstaller(u) ? 'selected' : ''}>${academyEsc(option.name)}</option>${option.legacyRole === 'installer' ? `<option value="installer_senior" ${teamIsSeniorInstaller(u) ? 'selected' : ''}>Старший монтажник${db.settings?.seniorInstallerBonusEnabled === true ? ` · +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к доле` : ''}</option>` : ''}`).join('')}
@@ -26311,10 +26420,10 @@ function openTeamMemberEdit(userId) {
              style="opacity:.6;cursor:not-allowed;">
            <div class="text-xs text-gray-400 mt-1">${isOwner
              ? 'Свою роль владельца менять нельзя, чтобы не потерять доступ к CRM.'
-             : 'Роль сотрудника может изменить только владелец.'}</div>`}
+             : 'Роль сотрудника может изменить только владелец.'}</div>`}`}
 
-      ${isOwner ? `<label class="mt-3">Также работает как</label>
-        <div class="flex gap-4 flex-wrap">${teamExtraRoleOptions().map(option => `<label class="text-sm" style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="tm-edit-extra-role" value="${option.role}" style="width:auto" ${userExtraRoles(u).includes(option.role) ? 'checked' : ''}> ${academyEsc(option.name)}</label>`).join('')}</div>
+      ${isOwner && extraRoleOptions.length ? `<label class="mt-3">Также работает как</label>
+        <div class="flex gap-4 flex-wrap">${extraRoleOptions.map(option => `<label class="text-sm" style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="tm-edit-extra-role" value="${option.role}" style="width:auto" ${userExtraRoles(u).includes(option.role) ? 'checked' : ''}> ${academyEsc(option.name)}</label>`).join('')}</div>
         <div class="text-xs text-gray-400 mt-1">Сотрудник появится в выборе замерщика или монтажника и сможет вести свои замеры и монтажи. Разделы и доступ остаются по основной роли.</div>` : ''}
 
       ${isOwner ? `<button class="btn-ghost text-sm w-full mt-2" onclick="openTeamMemberAccess('${u.id}')">🔑 Изменить пароль и доступ</button>` : ''}
@@ -26425,6 +26534,7 @@ async function submitTeamMemberEdit(userId) {
   if (!u) return;
   const viewer = currentUser();
   const isOwner = viewer?.role === 'owner';
+  const cards = teamPersonCards(u);
   if (viewer?.role !== 'owner' && viewer?.id !== u.id) return;
 
   const name = (document.getElementById('tm-edit-name')?.value || '').trim();
@@ -26432,7 +26542,8 @@ async function submitTeamMemberEdit(userId) {
   const currentEmail = String(u.email || '').trim().toLowerCase();
   const enteredEmail = (document.getElementById('tm-edit-email')?.value || '').trim().toLowerCase();
   const requestedRoleValue = isOwner
-    ? (document.getElementById('tm-edit-role')?.value || u.role)
+    // No role field on the card of a person with several roles: each role card keeps its own role.
+    ? (document.getElementById('tm-edit-role')?.value || (teamIsSeniorInstaller(u) ? 'installer_senior' : u.role))
     : u.role;
   // Owner, 2026-11-06: «Старший монтажник» — роль в списке; для сервера это монтажник, старшинство — в карточке.
   const requestedSenior = requestedRoleValue === 'installer_senior';
@@ -26513,6 +26624,18 @@ async function submitTeamMemberEdit(userId) {
   }
   if (photo) u.photo = photo;
   else delete u.photo;
+  // The other role cards of the same person: shared data only. Role, pay, level and history stay their own.
+  if (isOwner) {
+    cards.filter(card => card.id !== u.id).forEach(card => {
+      card.name = u.name;
+      card.phone = u.phone;
+      card.notifySms = u.notifySms;
+      if (photo) card.photo = photo; else delete card.photo;
+      // «Также работает как» for a role the person already has a card for would list them twice in pickers.
+      const rest = userExtraRoles(card).filter(role => !cards.some(item => item.role === role));
+      if (rest.length) card.extraRoles = rest; else delete card.extraRoles;
+    });
+  }
 
   save();
   closeModal();
@@ -30565,6 +30688,7 @@ function renderInstallerMore() {
     <button type="button" class="card installer-more-row" onclick="selectAppView('academy')">Академия</button>
     <button type="button" class="card installer-more-row" onclick="installerOpenProblem()">Сообщить о проблеме</button>
     <button type="button" class="card installer-more-row" onclick="${order ? `openTechnicalSheet('${order.id}')` : `alert('Документов пока нет')`}">Документы</button>
+    ${cloudOtherRoleCards().map(card => `<button type="button" class="card installer-more-row" data-role-switch="${card.id}" onclick="cloudSwitchRole('${card.id}')">Перейти в кабинет: ${academyEsc(teamRoleName(card))}</button>`).join('')}
     <button type="button" class="card installer-more-row" onclick="logout()">Выйти</button>
   </section>`;
 }
@@ -52031,6 +52155,20 @@ function cloudSelectRole(userId) {
   loginAsUser(user);
   cloudRememberDeviceView();
   render();
+}
+
+// Owner, 2026-12-25: «как мне переключиться между ролями». Someone with several roles used to find the
+// switch only behind «Выйти». Only roles of this sign-in are offered: a preview of one role has none.
+function cloudOtherRoleCards() {
+  if (!ROLANPRO_CLOUD || cloudAllowedLegacyIds.length < 2) return [];
+  const codes = Array.isArray(cloudCurrentUser?.roles) ? cloudCurrentUser.roles : [];
+  return cloudAllowedLegacyIds.map(getUser).filter(card => card && card.active !== false && card.id !== state.currentUserId && codes.includes(teamRoleOptionByLegacy(card.role)?.code));
+}
+function cloudSwitchRole(userId) {
+  state.modal = null;
+  state.mobileSidebarOpen = false;
+  state.openOrderId = null;
+  cloudSelectRole(userId);
 }
 
 async function cloudServerLogout() {
