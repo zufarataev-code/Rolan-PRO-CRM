@@ -44,6 +44,11 @@ ${PAGE} :is(.ops-chip, .ops-tab, .tag, .btn-ghost, input:not([type="radio"], [ty
   border: 1px solid var(--ac-line) !important;
 }
 
+/* On a phone a table turns into cards, and that layer paints them white. */
+${PAGE} table tbody > tr { background: transparent !important; border-color: var(--ac-line) !important; }
+${PAGE} table[data-rolanpro-mobile-generic="1"] tbody > tr { background: var(--ac-inner) !important; }
+${PAGE} td[data-mobile-label]::before { color: var(--ac-muted) !important; -webkit-text-fill-color: currentcolor !important; }
+
 /* The letters take the ink of the box. */
 ${PAGE} :not(.btn-primary, .btn-primary *) {
   color: var(--ac-ink) !important;

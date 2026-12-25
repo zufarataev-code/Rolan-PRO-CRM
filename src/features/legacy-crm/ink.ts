@@ -94,7 +94,8 @@ ${ANY} :where(${PLATES.join(", ")}) {
 ${EMERALD} :where(${PLATES.join(", ")}) { ${LIGHT_INK} ${ALIASES} background: #0f3d30 !important; }
 
 /* A table shows the box it stands in; the phone layer paints its rows white. Tinted rows keep their tint. */
-${EMERALD} :where(.card, .modal-content) :where(table, tbody, thead, tr, td, th):not([class*="bg-"]) { background: transparent !important; }
+${EMERALD} :where(.card, .ops-card, .modal-content) :where(table, tbody, thead, tr, td, th):not([class*="bg-"]) { background: transparent !important; }
+${EMERALD} :where(.ops-card) td[data-mobile-label]::before { color: var(--ink-muted) !important; }
 
 /* 2. Fields: a field is a box too. */
 ${LIGHT} :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
