@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { wholeRows } from "./format";
 import { periodProfit } from "./profit";
 
 const costs = { film: 1000, installers: 800, managers: 300, other: 100, salaries: 500 };
@@ -28,4 +29,20 @@ test("without the bank the expenses written in CRM are used, and a loss stays a 
   assert.equal(profit.left, 1000 - 2700 - 150);
   assert.deepEqual(profit.outside, { inProjects: 0, owner: 0, unsorted: 0 });
   assert.equal(periodProfit({ revenue: 0, costs, bank: null, spentInCrm: [] }).leftPct, null);
+});
+
+test("the whole dollars on the screen add up to the total under them", () => {
+  const costs = [3762.4, 2375, 570, 0, 262.8, 330, 0];
+  const left = 11400 - costs.reduce((sum, value) => sum + value, 0);
+  const shown = wholeRows(costs, 11400 - Math.round(left));
+  assert.equal(11400 - shown.reduce((sum, value) => sum + value, 0), Math.round(left));
+  shown.forEach((value, index) => assert.ok(Math.abs(value - costs[index]) < 1));
+  assert.deepEqual([shown[3], shown[6]], [0, 0]);
+  for (let seed = 1; seed < 400; seed += 1) {
+    const rows = [seed * 7.37, seed * 1.113, 0, seed % 5, (seed * 91.7) % 300].map((value) => Math.round(value * 100) / 100);
+    const total = rows.reduce((sum, value) => sum + value, 0);
+    assert.equal(wholeRows(rows, total).reduce((sum, value) => sum + value, 0), Math.round(total));
+  }
+  // A total that is not made of these rows leaves them as they are.
+  assert.deepEqual(wholeRows([10.4, 5.6], 100), [10, 6]);
 });

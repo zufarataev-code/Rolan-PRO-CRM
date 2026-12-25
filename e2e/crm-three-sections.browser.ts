@@ -28,7 +28,9 @@ function withProjects(payload: any) {
   });
   const client = (key: string, name: string) => ({id: TAG + key, name, phone: '+13105550170', email: '', source: 'google', createdAt: ago(3), address: '1200 Wilshire Blvd, Los Angeles, CA 90017'});
   const order = (key: string, number: string, status: string, qty: number, extra: any) => ({
-    ...payProject({id: TAG + key, number, ...people, status, qty, expenses: [payExpense(`${TAG}${key}-x`, 'Расходники', 40)]} as any), clientId: TAG + key, createdAt: ago(3), ...extra,
+    ...payProject({id: TAG + key, number, ...people, status, qty, expenses: [payExpense(`${TAG}${key}-x`, 'Расходники', 40)]} as any), clientId: TAG + key, createdAt: ago(3),
+    // The road is written down, so the background count does not change the petrol between two pictures.
+    distanceKm: 60, distanceSource: 'manual', ...extra,
   });
   return {
     ...payload,
@@ -91,6 +93,7 @@ async function main() {
   assert.ok(original, 'no workspace in the test database');
   const password = randomUUID();
   const failures: string[] = [];
+  const profits = new Set<string>();
   const plaid = await prisma.plaidSettings.findUnique({where: {settings_id: 'primary'}});
   let browser: any;
   const signIn = async (user: any, options: any, theme: string) => {
@@ -175,6 +178,13 @@ async function main() {
       await save(page, `money-operations-${label}`);
 
       await open('/crm/analytics', '.crm-m-sum, .crm-m-tile');
+      await page.locator('[data-profit-table]').waitFor({state: 'visible', timeout: 20_000});
+      const cells = (await page.locator('[data-profit-table] tbody td').allInnerTexts()).map((text: string) => dollars(text.split('·')[0]));
+      const left = cells.pop() ?? NaN;
+      const [earned, ...costs] = cells.map((value: number) => Math.abs(value));
+      if (earned - costs.reduce((total: number, value: number) => total + value, 0) !== left) failures.push(`${label}: the lines of «Прибыль» do not add up to ${left}: ${cells.join(' ')}`);
+      if (dollars(await page.locator('.crm-m-top-sum .crm-m-sum').first().innerText()) !== left) failures.push(`${label}: «Осталось компании» at the top is not ${left}`);
+      profits.add([...cells, left].join(' '));
       await shot('analytics');
       await open('/crm/system', 'iframe[title="Сервисы и агенты"]');
       await page.waitForTimeout(1500);
@@ -195,6 +205,7 @@ async function main() {
       await context.close();
     }
 
+    if (profits.size !== 1) failures.push(`the same week has different profit on different screens: ${[...profits].join(' | ')}`);
     if (!manager) failures.push('no manager in the test database');
     else {
       const context = await signIn(manager, {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, deviceScaleFactor: 2}, 'emerald');

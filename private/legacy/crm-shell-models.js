@@ -305,6 +305,8 @@ function crmShellAnalytics(user, request) {
   });
   const costs = { film: 0, installers: 0, managers: 0, other: 0 };
   let revenue = 0;
+  // The road is counted in the background after a project is made; until then its petrol is 0, and the screen says so.
+  let noRoad = 0;
   const managers = new Map();
   const directions = new Map();
   const films = new Map();
@@ -316,6 +318,7 @@ function crmShellAnalytics(user, request) {
     costs.installers += (Number(parts.installers) || 0) + (Number(parts.travelCompensation) || 0);
     costs.managers += (Number(parts.manager) || 0) + (Number(parts.measurer) || 0);
     costs.other += (Number(parts.gas) || 0) + (Number(parts.consumables) || 0) + (Number(parts.extraServicesCost) || 0) + (Number(parts.manual) || 0);
+    if (Number(db.settings?.pricingDefaults?.gasPerKm) > 0 && !(Number(order.distanceKm) > 0) && order.distanceSource !== 'manual' && !orderExplicitExpense(order, 'gas')) noRoad += 1;
     const manager = getUser(order.managerId);
     const seller = managers.get(order.managerId || '') || { id: order.managerId || '', name: manager ? manager.name || '' : 'Без менеджера', count: 0, sum: 0 };
     seller.count += 1; seller.sum += price; managers.set(order.managerId || '', seller);
@@ -354,6 +357,7 @@ function crmShellAnalytics(user, request) {
     user: crmShellUser(user),
     period: view,
     projects: done.length,
+    noRoad,
     revenue: crmShellCents(revenue),
     costs: { film: crmShellCents(costs.film), installers: crmShellCents(costs.installers), managers: crmShellCents(costs.managers), other: crmShellCents(costs.other), salaries: crmShellCents(salaries) },
     rows: pulse.rows, totals: pulse.totals,

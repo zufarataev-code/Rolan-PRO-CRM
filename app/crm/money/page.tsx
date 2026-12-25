@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { BankFeeds } from "../../../components/bank-feeds";
-import { money, moneyExact, plural } from "@/features/crm-shell/format";
+import { money, moneyExact, plural, wholeRows } from "@/features/crm-shell/format";
 import { Bars, MoneyCard, MoneyChip, MoneyTile, PeriodPicker, Segments, dayText, periodWord, projectLink } from "@/features/crm-shell/money-ui";
 import { crmMoneyTab, type CrmMoneyTab } from "@/features/crm-shell/nav";
 import { useCrmRole } from "@/features/crm-shell/shell";
@@ -66,11 +66,12 @@ function Debts({ debt, today }: { debt: CrmMoney["debt"]; today: string }) {
 }
 
 function Income({ income, period }: { income: CrmMoney["income"]; period: CrmPeriodId }) {
+  const shown = wholeRows(income.methods.map((row) => row.total), income.total);
   return (
     <MoneyCard title={`Пришло за ${periodWord(period)}`} label="Пришло">
       <span className="crm-m-sum">{money(income.total)}</span>
       <small>{income.count} {plural(income.count, "оплата", "оплаты", "оплат")} от клиентов</small>
-      <Bars rows={income.methods.map((row) => ({ key: row.label, label: row.label, value: row.total }))} />
+      <Bars rows={income.methods.map((row, index) => ({ key: row.label, label: row.label, value: shown[index] }))} />
       {income.undated.count ? <p className="crm-m-note">Ещё {money(income.undated.total)} оплачено без даты, в период это не попало.</p> : null}
     </MoneyCard>
   );
@@ -80,12 +81,13 @@ function Spent({ data }: { data: CrmMoney }) {
   const bank = data.bank?.connected ? data.bank : null;
   const rows = bank ? bank.spent : data.spentInCrm;
   const total = bank ? bank.spentTotal : rows.reduce((sum, row) => sum + row.total, 0);
+  const shown = wholeRows(rows.map((row) => row.total), total);
   const late = bank?.since && bank.since > data.period.start;
   return (
     <MoneyCard title={`Ушло за ${periodWord(data.period.period)}`} chip={<MoneyChip tone={bank ? "good" : "warn"}>{bank ? "из банка" : "из CRM"}</MoneyChip>} label="Ушло">
       <span className="crm-m-sum is-bad">{money(total)}</span>
       <small>{bank ? "Без переводов между своими счетами" : `${data.bank ? "Банк не подключён" : "Банк не ответил"}, показаны расходы из CRM`}</small>
-      <Bars tone="bad" rows={rows.map((row) => ({ key: row.code, label: row.label, value: row.total }))} />
+      <Bars tone="bad" rows={rows.map((row, index) => ({ key: row.code, label: row.label, value: shown[index] }))} />
       {late ? <p className="crm-m-note">Операции из банка есть только с {dayText(bank!.since!)}.</p> : null}
     </MoneyCard>
   );

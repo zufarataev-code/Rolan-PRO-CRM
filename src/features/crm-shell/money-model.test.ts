@@ -18,7 +18,7 @@ function run<T>(data: unknown, request: EngineRequest, viewer: typeof owner | ty
   return runCrmEngine<T>(data, viewer, request, script);
 }
 type Analytics = {
-  error?: string; projects: number; revenue: number; costs: Record<string, number>; managers: { name: string; count: number; sum: number }[];
+  error?: string; projects: number; noRoad: number; revenue: number; costs: Record<string, number>; managers: { name: string; count: number; sum: number }[];
   directions: { title: string; count: number; sum: number }[]; totals: { received: number; revenue: number }; films: { label: string; area: number }[];
 };
 const dayAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
@@ -90,6 +90,20 @@ crmShellRun = function (input) {
   assert.ok(page.total > 0, "the workspace has pay to compare");
   assert.ok(Math.abs(money.payroll.total - page.total) < 0.05);
   assert.equal(run<CrmOverview>(data, { model: "overview" }).payrollDue, money.payroll.total);
+});
+
+test("a project without a counted road is named, and its petrol changes only that line", () => {
+  const road = (km: number) => {
+    const data = workspace() as Workspace & { settings: { pricingDefaults?: Record<string, number> } };
+    data.settings.pricingDefaults = { ...data.settings.pricingDefaults, gasPerKm: 0.5 };
+    data.orders.forEach((order) => Object.assign(order, { distanceKm: km, distanceSource: km ? "auto" : "", extraExpenses: [] }));
+    return run<Analytics>(data, { model: "analytics", period: "week", shift: 0 });
+  };
+  const before = road(0); const after = road(100);
+  assert.equal(before.noRoad, before.projects);
+  assert.equal(after.noRoad, 0);
+  assert.ok(Math.abs(after.costs.other - before.costs.other - 50 * after.projects) < 0.05);
+  assert.deepEqual({ ...after.costs, other: 0 }, { ...before.costs, other: 0 });
 });
 
 test("analytics counts finished work once: managers and directions add up to the same revenue", () => {

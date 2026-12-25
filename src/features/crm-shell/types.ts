@@ -184,6 +184,8 @@ export type CrmAnalytics = {
   user: CrmShellUser;
   period: CrmPeriodView;
   projects: number;
+  /** Projects whose road is not counted yet: their petrol is not in the costs. */
+  noRoad: number;
   revenue: number;
   profit: CrmProfit;
   rows: NonNullable<CrmOverview["periodPulse"]>["rows"];
