@@ -535,6 +535,8 @@ test("the entry card wears the stage card's header, panels and square fields", (
   const rule = (selector: string) => new RegExp(`\\n\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(html)?.[1] ?? "";
   const page = rule(".order-workspace-modal-body.hist-page");
   for (const part of ["max-height: none", "overflow: visible", "background: transparent"]) assert.ok(page.includes(part), `no white sheet with its own scroll: ${part}`);
+  assert.match(html, /@media \(min-width: 1100px\) \{[\s\S]*\.hist-card \{[\s\S]*grid-template-columns: minmax\(0, 1\.05fr\) minmax\(0, 1fr\)/);
+  assert.match(html, /@media \(max-width: 720px\) \{ \.hist-list-row/);
   const sec = rule(".hist-sec");
   assert.match(sec, /border-radius: 6px/, "the stage panel's corners");
   assert.match(sec, /background: var\(--lg-panel/, "the stage panel's glass");
@@ -560,6 +562,10 @@ test("the card: no film ordered/arrives, sections object → people → services
   assert.doesNotMatch(card, /Плёнка заказана|Плёнка приходит/);
   const at = (text: string) => { const i = card.indexOf(text); assert.ok(i >= 0, text); return i; };
   assert.ok(at("Объект и сроки</h4>") < at("Кто вёл</h4>") && at("Кто вёл</h4>") < at("Услуги</h4>") && at("Услуги</h4>") < at("Оплата</h4>"));
+  assert.match(card, /data-hist-object/);
+  assert.match(card, /data-hist-people/);
+  assert.match(card, /data-hist-services/);
+  assert.match(card, /data-hist-pay/);
   assert.ok(card.includes("historySetPaymentMethod('o900','zelle')") && card.includes("historySetPaymentMethod('o900','wire')"));
   assert.ok(card.includes("Подтверждаю оплату"));
   assert.doesNotMatch(card, /hist-close-account-/, "where the money came to is the owner's");

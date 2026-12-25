@@ -8850,7 +8850,7 @@ function renderHistoryEntryCard(o) {
     ${typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
     ${historyArchiveNoticeHtml(o)}
 
-    <section class="hist-sec">
+    <section class="hist-sec" data-hist-object>
       <h4><span class="hist-num">1</span>Объект и сроки</h4>
       ${historyAddressFieldHtml(o, address, editable)}
       <div class="hist-distance">${distanceLine}</div>
@@ -8864,7 +8864,7 @@ function renderHistoryEntryCard(o) {
       </div>
     </section>
 
-    <section class="hist-sec">
+    <section class="hist-sec" data-hist-people>
       <h4><span class="hist-num">2</span>Кто вёл</h4>
       <div class="hist-g2">
         <label class="hist-f">Менеджер<select ${dis} onchange="historySetField('${o.id}','managerId',this.value)"><option value="">—</option>${managers.map(user => `<option value="${user.id}" ${o.managerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
@@ -8873,7 +8873,7 @@ function renderHistoryEntryCard(o) {
       ${o.measurerId ? `<div class="hist-g2"><label class="hist-f">Дата замера<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.historicalMeasurementDate)}" onchange="if(historyDateOk(this))historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
     </section>
 
-    <section class="hist-sec">
+    <section class="hist-sec" data-hist-services>
       <h4><span class="hist-num">3</span>Услуги</h4>
       ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
@@ -8891,7 +8891,7 @@ function renderHistoryEntryCard(o) {
       <div class="hist-muted">Идёт в карточку сотрудника: sq ft в час и заработок в час.</div>
     </section>` : ''; })()}
 
-    <section class="hist-sec">
+    <section class="hist-sec" data-hist-pay>
       <h4><span class="hist-num">4</span>Оплата</h4>
       <div class="hist-g2">
         <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
