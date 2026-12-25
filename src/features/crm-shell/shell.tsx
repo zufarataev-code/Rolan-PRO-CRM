@@ -19,6 +19,7 @@ import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } fr
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
+import { RoleSwitcher } from "@/features/crm-shell/role-switcher";
 
 type Role = "owner" | "manager" | "installer";
 
@@ -441,6 +442,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           </div>
           <div className="rp-bar-end">
             <OfficeBar />
+            <RoleSwitcher />
             <UnreadBell className="shrink-0" />
             <UserChip name={userName} role={role} />
           </div>

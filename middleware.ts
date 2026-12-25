@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/env";
 import { canonicalRolePath } from "@/lib/auth/canonical-route";
 import { PREVIEW_COOKIE, isPreviewWriteAllowed } from "@/lib/auth/preview-edge";
 import { getRolesForPath, hasAnyRole } from "@/lib/auth/rbac";
+import { ACTIVE_ROLE_COOKIE } from "@/lib/auth/active-role";
 
 type EdgeSessionPayload = {
   roles: string[];
@@ -174,7 +175,9 @@ export async function middleware(request: NextRequest) {
       return deny(request, 401, "invalid_session", "Session is invalid or expired.");
     }
 
-    if (requiredRoles && !hasAnyRole(session.roles, requiredRoles)) {
+    const activeRole = request.cookies.get(ACTIVE_ROLE_COOKIE)?.value;
+    const checkedRoles = activeRole && session.roles.includes(activeRole) ? [activeRole] : session.roles;
+    if (requiredRoles && !hasAnyRole(checkedRoles, requiredRoles)) {
       return deny(request, 403, "forbidden", "Insufficient role permissions.");
     }
 

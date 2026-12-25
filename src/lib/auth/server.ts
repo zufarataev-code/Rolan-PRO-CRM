@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { hasAnyRole } from "@/lib/auth/rbac";
 import { PREVIEW_COOKIE, isPreviewWriteAllowed, resolvePreviewSession, type PreviewInfo } from "@/lib/auth/preview";
+import { ACTIVE_ROLE_COOKIE, resolveActiveRole } from "@/lib/auth/active-role";
 import { sessionMatchesCurrentCredentials, verifySessionToken, type SessionPayload } from "@/lib/auth/session";
 import { INTEGRATION_KEY_PREFIX, assistantKeyOwnerId, integrationKeyFromHeaders } from "@/features/integrations/api-keys";
 
@@ -52,12 +53,33 @@ export async function getRealRequestSession(request: NextRequest) {
     return null;
   }
 
+  const heldRoles = user.user_accesses.map((access) => access.role.code);
   return {
     user,
-    roles: user.user_accesses.map((access) => access.role.code),
+    roles: heldRoles,
+    heldRoles,
+    activeRole: null as string | null,
     payload,
     preview: null as PreviewInfo | null,
     viaApiKey: false,
+  };
+}
+
+/** Permission checks see only the cabinet the person is in. Held roles stay on the session for the switcher. */
+export function applyActiveRole<T extends { roles: string[]; user: { last_active_role?: string | null }; preview: PreviewInfo | null }>(
+  session: T,
+  cookieRole: string | undefined,
+) {
+  const heldRoles = session.roles;
+  if (session.preview) {
+    return { ...session, heldRoles, activeRole: heldRoles.length === 1 ? heldRoles[0] : null };
+  }
+  const activeRole = resolveActiveRole(heldRoles, cookieRole, session.user.last_active_role);
+  return {
+    ...session,
+    heldRoles,
+    activeRole,
+    roles: activeRole ? [activeRole] : heldRoles,
   };
 }
 
@@ -93,8 +115,9 @@ export async function getRequestSession(request: NextRequest) {
     return null;
   }
 
+  if ("viaApiKey" in session && session.viaApiKey) return session;
   const previewed = await resolvePreviewSession(session, request.cookies.get(PREVIEW_COOKIE)?.value);
-  return previewed ?? session;
+  return applyActiveRole(previewed ?? session, request.cookies.get(ACTIVE_ROLE_COOKIE)?.value);
 }
 
 export async function requireRequestSession(

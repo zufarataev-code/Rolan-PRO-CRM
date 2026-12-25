@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-25 — One person holds several roles, and the open cabinet uses one of them
+
+- Owner, 2026-12-25. One email is one person. That person may hold several roles. «Команда» shows one card. Legacy role cards stay, because projects, measurements and payroll are recorded on those card ids.
+- After sign-in the server checks the chosen role, not the union. The last chosen role is stored in `users.last_active_role`. The installer role opens the existing installer cabinet. This change does not redesign that cabinet.
 
 ## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
 

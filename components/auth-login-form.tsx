@@ -11,6 +11,7 @@ type LoginResponse = {
     user?: {
       must_change_password?: boolean;
       roles?: string[];
+      activeRole?: string;
     };
   };
   errors?: Array<{ message?: string }>;
@@ -60,7 +61,7 @@ export function AuthLoginForm() {
       window.location.assign(
         payload.data?.user?.must_change_password
           ? "/change-password"
-          : safeNext || destinationForRoles(payload.data?.user?.roles ?? []),
+          : safeNext || destinationForRoles(payload.data?.user?.activeRole ? [payload.data.user.activeRole] : payload.data?.user?.roles ?? []),
       );
     } catch {
       setError("Сервер недоступен. Попробуйте ещё раз.");

@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { hasAnyRole } from "@/lib/auth/rbac";
 import { PREVIEW_COOKIE, resolvePreviewSession, type PreviewInfo } from "@/lib/auth/preview";
+import { ACTIVE_ROLE_COOKIE } from "@/lib/auth/active-role";
+import { applyActiveRole } from "@/lib/auth/server";
 import { sessionMatchesCurrentCredentials, verifySessionToken } from "@/lib/auth/session";
 
 export async function getAppSession() {
@@ -57,7 +59,7 @@ export async function getAppSession() {
 
   // Server-rendered pages follow the same "view as employee" rule as the API.
   const previewed = await resolvePreviewSession(session, cookieStore.get(PREVIEW_COOKIE)?.value);
-  return previewed ?? session;
+  return applyActiveRole(previewed ?? session, cookieStore.get(ACTIVE_ROLE_COOKIE)?.value);
 }
 
 export async function requireAppSession(requiredRoles?: readonly RoleCode[]) {
