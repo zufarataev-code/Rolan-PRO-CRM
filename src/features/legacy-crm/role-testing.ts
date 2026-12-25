@@ -8,7 +8,7 @@ export const ROLE_TESTING_HTML = String.raw`
 .rp-role-test-card button { width:100%; min-height:44px; }
 #rolanpro-preview-bar { flex-wrap:wrap; }
 #rolanpro-preview-bar button { min-height:36px; }
-@media(max-width:520px) { .rp-role-test-grid { grid-template-columns:1fr; } #rolanpro-preview-bar span { flex:1 1 100%; font-size:12px; } }
+@media(max-width:520px) { .rp-role-test-grid { grid-template-columns:1fr; } #rolanpro-preview-bar { flex-wrap:nowrap; gap:6px; padding:0 8px; } #rolanpro-preview-bar button { padding:5px 8px; font-size:12px; } #rolanpro-preview-bar span { flex:1 1 auto; } #rolanpro-preview-bar i { display:none; } }
 </style>
 <script>
 (() => {

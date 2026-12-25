@@ -429,6 +429,7 @@ export async function GET(request: NextRequest) {
         font: 600 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       }
       #rolanpro-preview-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #rolanpro-preview-bar i { font-style: normal; }
       #rolanpro-preview-bar button {
         flex: none; border: 0; border-radius: 4px; padding: 5px 10px; cursor: pointer;
         background: #fff; color: #7c2d12; font: inherit;
@@ -436,7 +437,7 @@ export async function GET(request: NextRequest) {
       body { padding-top: 40px !important; }
     </style>
     <div id="rolanpro-preview-bar" role="status">
-      <span>Вы смотрите глазами: ${escapeHtml(session.user.full_name)}. Только просмотр — изменения не сохраняются.</span>
+      <span><i>Вы смотрите глазами: </i>${escapeHtml(session.user.full_name)}<i>. Только просмотр — изменения не сохраняются.</i></span>
       <button type="button" onclick="openRoleTesting()">Другие роли</button>
       <button type="button" id="rolanpro-preview-exit">Выйти из просмотра</button>
     </div>

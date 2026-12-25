@@ -122,6 +122,17 @@ async function main() {
       await role('installer', 'open the installer cabinet');
       await page.waitForTimeout(1_500);
       await shot(page, 'cabinet-installer');
+      // Every text of a cabinet can be read on its own ground, in both themes.
+      const readable = async (target: any, step: string) => {
+        for (const scope of phone ? ['.app-content', '.mobile-primary-nav'] : ['.app-content', '.app-sidebar', '.app-topbar .topbar-user-pill']) {
+          const found = await dimTexts(target, scope);
+          report.push(`${step}@${label} ${scope}: ${JSON.stringify(found)}`);
+          found.filter(item => item.ratio < 3).forEach(item => failures.push(`${step}@${label}: unreadable «${item.text}» ${item.ratio} ${item.ink} on ${item.ground} ${item.where}`));
+        }
+      };
+      const bar = await page.evaluate(() => { const box = document.getElementById('rolanpro-preview-bar')!.getBoundingClientRect(); return Array.from(document.querySelectorAll('#rolanpro-preview-bar button')).every(button => { const own = button.getBoundingClientRect(); return own.top >= box.top && own.bottom <= box.bottom && own.left >= 0 && own.right <= window.innerWidth; }); });
+      need(bar, `preview@${label}: the buttons do not fit the preview bar`);
+      await readable(page, 'cabinet installer dark');
       const turn = async (target: any, title: RegExp) => {
         if (phone) await target.locator('.app-topbar .topbar-user-pill').first().click({timeout: 10_000});
         const menu = target.locator('.phone-user-menu button').filter({hasText: title});
@@ -135,6 +146,7 @@ async function main() {
       await role('measurer', 'switch inside the preview');
       await page.waitForTimeout(1_500);
       await shot(page, 'cabinet-measurer');
+      await readable(page, 'cabinet measurer dark');
       await page.locator('#rolanpro-preview-exit').click();
       await page.waitForURL((url: URL) => url.pathname === '/crm/team', {timeout: 20_000}).catch(() => failures.push(`exit@${label}: ended at ${page.url()}`));
       await closeDarkSection(page);
@@ -158,10 +170,12 @@ async function main() {
       need(first === 'measurer' || first === 'installer', `sign-in@${label}: opened as ${first}`);
       await own.waitForTimeout(1_000);
       await shot(own, 'signed-in');
+      await readable(own, `signed in ${first}`);
       await turn(own, first === 'installer' ? /Замерщик/i : /Специалист по установке/i);
       await own.waitForTimeout(1_500);
       need(await ownRole() === (first === 'installer' ? 'measurer' : 'installer'), `sign-in@${label}: the switch left the person as ${await ownRole()}`);
       await shot(own, 'signed-in-switched');
+      await readable(own, 'switched');
       if (await ownRole() === 'installer' && phone) {
         await own.locator('.mobile-primary-nav button[aria-label="Ещё"]').click({timeout: 10_000}).catch((error: Error) => failures.push(`more@${label}: ${error.message}`));
         const row = own.locator('.installer-more-row[data-role-switch]');
