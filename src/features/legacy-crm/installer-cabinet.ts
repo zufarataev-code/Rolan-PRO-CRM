@@ -806,13 +806,13 @@ html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installe
 export const INSTALLER_CABINET_HTML = `<style id="rolanpro-installer-cabinet">${INSTALLER_CABINET_CSS}</style>
 <script id="rolanpro-installer-cabinet-script">
 (() => {
-  const icons = { dashboard: "home", installations: "installers", analytics: "reports", calendar: "calendar", more: "team" };
+  const icons = { dashboard: "home", installations: "installers", payroll: "payroll", calendar: "calendar", more: "team" };
   const paint = () => {
     const shell = document.querySelector(".app-shell.role-installer");
     if (!shell) return;
     shell.querySelectorAll(".mobile-primary-nav button").forEach((button) => {
       const label = (button.getAttribute("aria-label") || "").trim();
-      const key = label === "Сегодня" ? "dashboard" : label === "Работы" ? "installations" : label === "Неделя" ? "analytics" : label === "Календарь" ? "calendar" : label === "Ещё" || label === "Открыть все разделы" ? "more" : "";
+      const key = label === "Сегодня" ? "dashboard" : label === "Работы" ? "installations" : label === "Зарплата" ? "payroll" : label === "Календарь" ? "calendar" : label === "Ещё" || label === "Открыть все разделы" ? "more" : "";
       const slot = button.querySelector(".mobile-primary-nav-icon");
       const file = icons[key];
       if (!slot || !file || slot.querySelector("img")) return;

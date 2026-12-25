@@ -6,7 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -165,7 +165,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [selected, setSelected] = useState(initialToday);
   const role = useCrmRole();
   const [kind, setKind] = useState("all");
-  const [mineOnly, setMineOnly] = useState(role === "installer");
+  const installer = role === "installer";
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
@@ -175,17 +175,20 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?from=${days[0]}&to=${days[days.length - 1]}`);
   const today = data?.today ?? todayKey();
 
+  const visibleEvents = useMemo(() => (installer ? installerCalendarEvents(data?.events ?? []) : (data?.events ?? [])), [data, installer]);
   const byDay = useMemo(() => {
     const map = new Map<string, CrmCalendarEvent[]>();
-    for (const event of data?.events ?? []) {
-      if (kind !== "all" && event.kind !== kind) continue;
-      if (role === "installer" && mineOnly && event.mine === false) continue;
+    for (const event of visibleEvents) {
+      if (installer) {
+        if (kind !== "all" && !installerEventWorkKinds(event).includes(kind)) continue;
+      } else if (kind !== "all" && event.kind !== kind) continue;
       map.set(event.day, [...(map.get(event.day) ?? []), event]);
     }
     return map;
-  }, [data, kind, mineOnly, role]);
+  }, [visibleEvents, kind, installer]);
   const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
-  const kindCount = (id: string) => (data?.events ?? []).filter((event) => id === "all" || event.kind === id).length;
+  const kindCount = (id: string) => visibleEvents.filter((event) => id === "all" || event.kind === id).length;
+  const workCounts = installerJobWorkCounts(visibleEvents);
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
 
   const periodEvents = useMemo(() => [...byDay.values()].flat(), [byDay]);
@@ -219,7 +222,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
 
       {/* On a phone the arrows, «Сегодня» and the period fit in one row (Owner, 2026-12-21: «всё большое»). */}
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className={cn("mb-2 flex items-center gap-2", installer ? "crm-cal-installer-bar flex-nowrap" : "flex-wrap")}>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Назад" onClick={() => move(-1)}>
             <ChevronLeftIcon />
@@ -246,38 +249,52 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       </div>
 
-      {role === "installer" ? (
-        <div className="mb-2 flex flex-wrap gap-2">
-          <button type="button" aria-pressed={mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(true)}>Мои монтажи</button>
-          {(data?.events ?? []).some((event) => event.mine === false) ? (
-            <button type="button" aria-pressed={!mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", !mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
-          ) : null}
-        </div>
-      ) : null}
-
-      <ol className="crm-cal-legend" aria-label="Цвет работы">
-        {CALENDAR_WORK_LEGEND.map((item) => (
-          <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
-        ))}
-      </ol>
-
-      {/* The kinds are the legend and the filter at once: a square tile in the kind's colour, as the funnel. */}
-      <ol className="crm-source-stages crm-cal-kinds" aria-label="Тип события">
-        {CALENDAR_KINDS.map((chip) => (
-          <li key={chip.id}>
+      {installer ? (
+        <div className="crm-cal-kinds crm-cal-work-chips mb-2" aria-label="Тип работы">
+          {INSTALLER_WORK_CHIPS.map((chip) => (
             <button
+              key={chip.id}
               type="button"
               aria-pressed={kind === chip.id}
               onClick={() => setKind(chip.id)}
-              className="crm-overview-stage crm-source-stage"
+              className="crm-cal-work-chip"
               style={{ "--crm-source": chip.color } as CSSProperties}
             >
-              <span className="crm-overview-stage-name">{chip.title}</span>
-              <b className="crm-overview-stage-count">{data ? kindCount(chip.id) : "—"}</b>
+              <span>{chip.title}</span>
+              <b>{data ? workCounts[chip.id] : "—"}</b>
             </button>
-          </li>
-        ))}
-      </ol>
+          ))}
+          <button type="button" className="crm-cal-map-icon" aria-pressed={showMap} aria-label={showMap ? "Скрыть карту" : "Показать карту"} onClick={toggleMap}>
+            <MapIcon className="size-4" />
+          </button>
+        </div>
+      ) : (
+        <>
+          <ol className="crm-cal-legend" aria-label="Цвет работы">
+            {CALENDAR_WORK_LEGEND.map((item) => (
+              <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
+            ))}
+          </ol>
+
+          {/* The kinds are the legend and the filter at once: a square tile in the kind's colour, as the funnel. */}
+          <ol className="crm-source-stages crm-cal-kinds" aria-label="Тип события">
+            {CALENDAR_KINDS.map((chip) => (
+              <li key={chip.id}>
+                <button
+                  type="button"
+                  aria-pressed={kind === chip.id}
+                  onClick={() => setKind(chip.id)}
+                  className="crm-overview-stage crm-source-stage"
+                  style={{ "--crm-source": chip.color } as CSSProperties}
+                >
+                  <span className="crm-overview-stage-name">{chip.title}</span>
+                  <b className="crm-overview-stage-count">{data ? kindCount(chip.id) : "—"}</b>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
 
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
@@ -302,9 +319,11 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           </div>
           ) : null}
             {/* The map's own switch, on every screen: the one in the top bar is not shown on a phone. */}
+            {installer ? null : (
             <Button variant="outline" size="sm" className="ml-auto hidden lg:inline-flex" aria-pressed={showMap} onClick={toggleMap}>
               <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
             </Button>
+            )}
           </div>
           {showMap ? (
             <CalendarMap
@@ -316,7 +335,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ) : null}
         </div>
       ) : null}
-      {data ? (
+      {data && !installer ? (
         <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
           <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
             <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}

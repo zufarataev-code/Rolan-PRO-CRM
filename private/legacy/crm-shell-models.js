@@ -529,7 +529,12 @@ function crmShellCalendar(user, from, to) {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
     const palette = calendarEventPalette(ev.kind);
-    const workKind = ev.service?.kind || '';
+    const orderKinds = (() => {
+      if (ev.service?.kind) return [ev.service.kind];
+      if (ev.kind !== 'install' || typeof projectServiceGroups !== 'function' || typeof installWorkKind !== 'function') return [];
+      return [...new Set(projectServiceGroups(o).map(group => installWorkKind(group)).filter(Boolean))];
+    })();
+    const workKind = orderKinds[0] || '';
     const savedColors = (db.settings && db.settings.calendarColors) || {};
     const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
     const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
@@ -538,6 +543,7 @@ function crmShellCalendar(user, from, to) {
       id: String(ev.id),
       kind: ev.kind,
       workKind,
+      workKinds: orderKinds,
       service: ev.service?.name || '',
       title: (ev.info && ev.info.title) || '',
       color: workColor || kindColor,
@@ -568,7 +574,7 @@ function crmShellCalendar(user, from, to) {
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
       mine: user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
-  }).filter(event => user.role !== 'installer' || event.kind === 'install' || event.kind === 'complaint');
+  }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
   return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
 }
 

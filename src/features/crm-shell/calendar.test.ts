@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, CALENDAR_WORK_LEGEND, addDays, calendarDays, calendarEventColor, calendarKindColor, rangeLabel, shiftAnchor, weekStart, groupCalendarDay, serviceCountLabel } from "./calendar";
+import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, addDays, calendarDays, calendarEventColor, calendarKindColor, installerCalendarEvents, installerJobWorkCounts, rangeLabel, shiftAnchor, weekStart, groupCalendarDay, serviceCountLabel } from "./calendar";
 
 test("a week starts on Monday and has seven days", () => {
   assert.equal(weekStart("2026-11-18"), "2026-11-16");
@@ -68,4 +68,18 @@ test("services of one project on one day stand together, everything else stays o
 
 test("the count of services is written in Russian", () => {
   assert.deepEqual([2, 5, 21].map(serviceCountLabel), ["2 услуги", "5 услуг", "21 услуга"]);
+});
+
+test("the installer calendar keeps only his installs, and a job with several work types counts in each chip", () => {
+  assert.deepEqual(INSTALLER_WORK_CHIPS.map((chip) => chip.title), ["Все", "Силикон", "Электромонтаж", "Плёнка"]);
+  const events = [
+    { id: "a-film", kind: "install", projectId: "job-a", workKind: "film", workKinds: ["film", "silicone"], mine: true },
+    { id: "a-silicone", kind: "install", projectId: "job-a", workKind: "silicone", mine: true },
+    { id: "b-electric", kind: "install", projectId: "job-b", workKind: "electric", mine: true },
+    { id: "measure", kind: "measure", projectId: "job-c", mine: true },
+    { id: "claim", kind: "complaint", projectId: "job-d", mine: true },
+    { id: "other", kind: "install", projectId: "job-e", workKind: "film", mine: false },
+  ];
+  assert.deepEqual(installerCalendarEvents(events).map((event) => event.id), ["a-film", "a-silicone", "b-electric"]);
+  assert.deepEqual(installerJobWorkCounts(installerCalendarEvents(events)), { all: 2, silicone: 1, electric: 1, film: 1 });
 });

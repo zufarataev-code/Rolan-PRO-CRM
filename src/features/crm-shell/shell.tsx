@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { CalendarDaysIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
+import { BanknoteIcon, CalendarDaysIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -396,7 +396,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const dock = role === "installer" ? [
     { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
     { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
-    { title: "Неделя", href: "/legacy-crm#/analytics", icon: InboxIcon },
+    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
     { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
   ] : [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },

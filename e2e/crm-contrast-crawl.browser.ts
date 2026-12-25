@@ -51,7 +51,7 @@ const ROUTES = [
 ];
 
 /** What an installer opens on the phone. */
-const INSTALLER_ROUTES = ['/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/analytics', '/legacy-crm#/order/contrast-closed'];
+const INSTALLER_ROUTES = ['/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/payroll', '/legacy-crm#/order/contrast-closed'];
 const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/field/measure'];
 const MANAGER_ROUTES = ['/crm', '/crm/projects', '/crm/calendar', '/legacy-crm'];
 
@@ -491,7 +491,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       if (role === 'installer' && path === '/legacy-crm') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path === '/legacy-crm#/more') await page.locator('.installer-more-row', {hasText: 'Профиль'}).waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path.includes('#/order/')) await page.locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'installer' && path === '/legacy-crm#/analytics') await page.getByText('Эта неделя').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path === '/legacy-crm#/payroll') await page.getByText('К выплате').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'measurer') await page.locator('h1, .field-day-hero, .app-shell').first().waitFor({state: 'visible', timeout: 45_000});
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'manager' && path === '/crm') await page.locator('.crm-week-card, .rp-crm').first().waitFor({state: 'attached', timeout: 45_000});

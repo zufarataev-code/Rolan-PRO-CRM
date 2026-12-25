@@ -70,8 +70,8 @@ function load(extra: Row = {}) {
     academyEsc: (value: unknown) => String(value),
     ...extra,
   });
-  vm.runInContext(fn(stages, 'installerCabinetExtraLabel') + fn(stages, 'installerCabinetPaySummary') + analyticsBlock()
-    + '; this.renderInstallerAnalytics = renderInstallerAnalytics; this.installerCabinetPaySummary = installerCabinetPaySummary;', ctx);
+  vm.runInContext(fn(stages, 'installerCabinetExtraLabel') + fn(stages, 'installerCabinetPaySummary') + fn(stages, 'installerSalaryDue') + analyticsBlock()
+    + '; this.renderInstallerAnalytics = renderInstallerAnalytics; this.installerCabinetPaySummary = installerCabinetPaySummary; this.installerSalaryDue = installerSalaryDue;', ctx);
   return ctx;
 }
 
@@ -90,20 +90,28 @@ test('the cabinet summary adds up to the same total as «Зарплата» and 
   assert.equal(pay.extras[1].waits, true);
 });
 
-test('the installer cabinet shows the payroll sums and keeps the unclosed project as «ожидает закрытия»', () => {
+test('К выплате excludes amounts waiting for the object to close', () => {
+  const ctx = load();
+  const pay = ctx.installerCabinetPaySummary({ id: 'me' }, { total: payrollTotal, breakdown }, ctx.payrollPeriodBounds());
+  const due = ctx.installerSalaryDue(pay);
+  assert.equal(due.due, 190.5, 'confirmed closed work and the bonus');
+  assert.equal(due.pending, 215, 'the open project and its road stay apart');
+  assert.equal(due.due + due.pending, pay.total);
+  assert.notEqual(due.due, pay.total, 'pending close is not inside К выплате');
+});
+
+test('the installer salary screen shows confirmed pay and keeps the unclosed amount off «К выплате»', () => {
   const ctx = load();
   const page = ctx.renderInstallerAnalytics();
-  assert.match(page, /<small>Заработано<\/small><strong>\$190\.50<\/strong>/, 'Заработано = confirmed payroll money');
+  assert.match(page, /<small>К выплате<\/small><strong>\$190\.50<\/strong>/, 'К выплате = confirmed payroll money');
+  assert.match(page, /Ожидает закрытия объекта<\/span><b>\$215\.00<\/b>/);
   assert.doesNotMatch(page, /С прошлых недель/, 'the installer does not see «с прошлых недель»');
-  assert.doesNotMatch(page, /\$310\.00/);
-  assert.match(page, /R-TEST-1 · Client<\/b>\s*<div>\$150\.50<\/div>/, 'closed project shows its payroll sum');
-  assert.match(page, /R-TEST-2 · Client<\/b>\s*<div>ожидает закрытия<\/div>/, 'open project shows no sum, as before');
-  assert.match(page, /Бонусы и доплаты/);
+  assert.doesNotMatch(page, /\$405\.50/, 'pending close is not added to К выплате');
   assert.match(page, /Доплата<\/span><b>\$40\.00/);
   assert.doesNotMatch(page, /доплата по проекту/, 'the owner\'s comment stays in «Зарплата»');
-  assert.match(page, /Дорога<\/span><b>ожидает закрытия/);
-  assert.match(page, /Ещё 1 объект ожидает закрытия/);
+  assert.match(page, /По неделям/);
   assert.doesNotMatch(page, /\$999/, 'the old per-project share is not used when the payroll count exists');
+  assert.doesNotMatch(page, /retail|Цена для клиента|маржа/i);
 });
 
 test('without the payroll count the cabinet falls back to the old per-project share', () => {

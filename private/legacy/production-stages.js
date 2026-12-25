@@ -14970,6 +14970,13 @@ function installerCabinetPaySummary(user, calc, bounds) {
   const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
   return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), paid, objects: [...objects.values()], extras };
 }
+/** «К выплате» is confirmed money only. Amounts waiting for the object to close stay on their own line. */
+function installerSalaryDue(pay) {
+  const due = Number((Number(pay?.confirmed) || 0).toFixed(2));
+  const paid = Number((Number(pay?.paid) || 0).toFixed(2));
+  const pending = Number((Number(pay?.pending) || 0).toFixed(2));
+  return { due, paid, pending, balance: Number(Math.max(0, due - paid).toFixed(2)) };
+}
 function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];
   if (typeof payrollSalaryAccruals !== 'function') return rows;

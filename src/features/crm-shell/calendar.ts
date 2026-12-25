@@ -112,6 +112,36 @@ export const CALENDAR_WORK_LEGEND = [
   { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
 ] as const;
 
+/** Installer calendar filters. A job with several work types counts in each chip. */
+export const INSTALLER_WORK_CHIPS = [
+  { id: "all", title: "Все", color: "#8FD0B4" },
+  { id: "silicone", title: "Силикон", color: CALENDAR_WORK_COLORS.silicone },
+  { id: "electric", title: "Электромонтаж", color: CALENDAR_WORK_COLORS.electric },
+  { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
+] as const;
+
+export function installerCalendarEvents<T extends { kind: string; mine?: boolean }>(events: T[]) {
+  return events.filter((event) => event.kind === "install" && event.mine !== false);
+}
+
+export function installerEventWorkKinds(event: { workKind?: string; workKinds?: string[] }) {
+  const kinds = [...(event.workKinds || []), event.workKind || ""].filter(Boolean);
+  return [...new Set(kinds)];
+}
+
+export function installerJobWorkCounts(events: Array<{ id: string; kind: string; projectId?: string; workKind?: string; workKinds?: string[] }>) {
+  const jobs = new Map<string, Set<string>>();
+  for (const event of events) {
+    if (event.kind !== "install") continue;
+    const key = event.projectId || event.id;
+    const kinds = jobs.get(key) ?? new Set<string>();
+    for (const kind of installerEventWorkKinds(event)) kinds.add(kind);
+    jobs.set(key, kinds);
+  }
+  const count = (id: string) => (id === "all" ? jobs.size : [...jobs.values()].filter((kinds) => kinds.has(id)).length);
+  return { all: count("all"), silicone: count("silicone"), electric: count("electric"), film: count("film") };
+}
+
 /** A service card uses its work colour. Other events keep the kind colour. */
 export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
   if (event.kind === "install" && event.color) return event.color;
