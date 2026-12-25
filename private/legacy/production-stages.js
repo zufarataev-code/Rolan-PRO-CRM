@@ -385,13 +385,17 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
-  let base = typeof installerServiceShare === 'function' ? installerServiceShare(o, userId) : 0;
+  // #928: each installer gets their share of every service (quantity × rate × coefficient ÷ its crew).
+  // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
+  // pays that sum, split equally between its crew, without the senior bonus on top.
+  const typedPayout = typeof installerTypedServiceShare === 'function' ? installerTypedServiceShare(o, userId) : 0;
+  let base = (typeof installerServiceShare === 'function' ? installerServiceShare(o, userId) : 0) - typedPayout;
   // A stage is a share of its service budget; the visit minimum and the road
   // are paid once, on the project (Owner, 2026-10-30).
-  if (o._stageScope) return base * installerSeniorFactor(user);
+  if (o._stageScope) return base * installerSeniorFactor(user) + typedPayout;
   const extra = typeof installerVisitExtras === 'function' ? installerVisitExtras(o) : { topUp: 0, travel: { perPerson: 0 } };
   base += extra.topUp / installerIds.length;
-  return base * installerSeniorFactor(user) + extra.travel.perPerson;
+  return base * installerSeniorFactor(user) + typedPayout + extra.travel.perPerson;
 }
 
 /** Owner, 2026-12-21: the crew's pay for one service typed by the owner («Монтажникам за услугу, $»);
@@ -401,6 +405,21 @@ function projectLineManualInstallerPay(line) {
   if (value === undefined || value === null || value === '') return null;
   const amount = Number(value);
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+/** Owner, 2026-12-22: the same typed sum for a service measured by windows. It is kept per service
+ *  (the windows of one service together) in o.windowsInstallerPayManual, keyed by the service's id. */
+function projectWindowsManualInstallerPay(o, groupId) {
+  const map = o?.windowsInstallerPayManual;
+  if (!map || typeof map !== 'object' || Array.isArray(map) || !groupId) return null;
+  return projectLineManualInstallerPay({ installerPayManual: map[groupId] });
+}
+/** The services measured by windows that have a typed crew pay, with that sum. */
+function projectWindowsTypedPayGroups(o) {
+  if (!o?.windowsInstallerPayManual || typeof projectServiceGroups !== 'function') return [];
+  return projectServiceGroups(o)
+    .filter(group => group.windows.length)
+    .map(group => ({ group, amount: projectWindowsManualInstallerPay(o, group.id) }))
+    .filter(item => item.amount != null);
 }
 /** Owner, 2026-12-20: «если я пишу услуги, за что платим, то они должны отображаться» — a project entered
  *  on the history card pays every service on its own work date, also before the project is closed. */
@@ -465,7 +484,9 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
   const seniorFactor = installerSeniorFactor(user);
   const accruals = userLines.map(({ line, date }) => {
     const crewCount = Math.max(1, new Set(line.installerIds || []).size);
-    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * seniorFactor;
+    // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets: split equally,
+    // no senior bonus on top (Owner, 2026-12-22: the typed sum is split equally).
+    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
     return {
       kind: pc.type,
       orderId: o.id,
@@ -622,7 +643,8 @@ function payrollAddExtras(user, startDate, endDate, orders, result) {
   // Only the whole-company count has them: a call for one project or a copy of the list does not.
   if (!user || orders !== db.orders) return result;
   const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate), ...payrollAdjustmentItems(user, startDate, endDate),
-    ...(typeof managerTeamItems === 'function' ? managerTeamItems(user, startDate, endDate) : [])];
+    ...(typeof managerTeamItems === 'function' ? managerTeamItems(user, startDate, endDate) : []),
+    ...(typeof projectTravelCompensationItems === 'function' ? projectTravelCompensationItems(user, startDate, endDate) : [])];
   if (!extras.length) return result;
   extras.forEach(item => {
     if (item.kind === 'adjustment' && item.paid) return;
@@ -712,7 +734,10 @@ function installerBonusThisMonth(user, now = new Date()) {
 }
 function renderInstallerPayExtras(user) {
   const x = installerPayExtras(user);
-  if (!(x.weekly > 0) && !x.bonuses.length) return '';
+  const road = typeof projectTravelCompensationCounts !== 'function' ? [] : (db.orders || []).filter(o => projectTravelCompensationCounts(o) && projectTravelCompensation(o, user.id) > 0)
+    .map(o => ({ o, amount: projectTravelCompensation(o, user.id), at: projectTravelCompensationDate(o) }))
+    .sort((a, b) => (b.at?.getTime() || 0) - (a.at?.getTime() || 0)).slice(0, 20);
+  if (!(x.weekly > 0) && !x.bonuses.length && !road.length) return '';
   const span = w => `${fmtDate(w.monday.toISOString())} – ${fmtDate(w.sunday.toISOString())}`;
   return `
   <div class="card mb-6" data-installer-pay-extras>
@@ -726,6 +751,11 @@ function renderInstallerPayExtras(user) {
       <h4 class="font-semibold mt-4 mb-1">Бонус сверх сделки</h4>
       <table class="w-full text-sm"><tbody>
         ${x.bonuses.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(`${String(b.date).slice(0, 10)}T12:00:00`)}</td><td class="p-1.5">Бонус сверх сделки${b.note ? ` · ${academyEsc(b.note)}` : ''}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(b.amount)}</td></tr>`).join('')}
+      </tbody></table>` : ''}
+    ${road.length ? `
+      <h4 class="font-semibold mt-4 mb-1">Компенсация за дорогу</h4>
+      <table class="w-full text-sm" data-installer-travel-compensation><tbody>
+        ${road.map(({ o, amount, at }) => `<tr class="border-t"><td class="p-1.5 text-xs">${at ? fmtDate(at.toISOString()) : 'ждёт даты монтажа'}</td><td class="p-1.5">${academyEsc(o.number || 'Проект')}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(amount)}</td></tr>`).join('')}
       </tbody></table>` : ''}
   </div>`;
 }
@@ -2864,12 +2894,15 @@ function orderInstallerPayoutBreakdown(o) {
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
     const windows = measureAllWindows(o);
-    const total = (windows.reduce((sum, { win }) => sum + windowInstallerPayout(win), 0)
+    const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+    const typedWindows = new Set(typed.flatMap(item => item.group.windows));
+    const total = (windows.reduce((sum, { win }) => sum + (typedWindows.has(win) ? 0 : windowInstallerPayout(win)), 0)
       + projectActiveQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0)) * installerComplexityFactor(o);
     const work = orderAdditionalWorkPayoutForUser(o, null, 1);
-    return { total: total + work + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
+    const typedTotal = typed.reduce((sum, item) => sum + item.amount, 0);
+    return { total: total + work + typedTotal + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
   }
   const byInstaller = installerIds.map(userId => {
     const user = getUser(userId);
@@ -8109,6 +8142,31 @@ function historyInstallerPayFieldHtml(o, row, dis) {
   try { byRate = historyLineRatePay(o, line); } catch { byRate = 0; }
   return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
 }
+/** The same field for a service measured by windows; the rate sum is the windows' pay × complexity. */
+function historyWindowsInstallerPayFieldHtml(o, row, dis) {
+  if (typeof projectWindowsManualInstallerPay !== 'function') return '';
+  let line = null;
+  try { line = projectLines(o).find(item => item.key === row.key && item.kind === 'windows'); } catch { line = null; }
+  if (!line) return '';
+  const manual = projectWindowsManualInstallerPay(o, row.key);
+  let byRate = 0;
+  try { byRate = (line.windows || []).reduce((sum, win) => sum + (Number(windowInstallerPayout(win)) || 0), 0) * installerComplexityFactor(o); } catch { byRate = 0; }
+  return `<div class="hist-g2" data-hist-installer-pay data-hist-windows-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetWindowsInstallerPay('${o.id}','${jsQuote(row.key)}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она, поровну.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, поровну, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+}
+function historySetWindowsInstallerPay(oid, groupKey, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || currentUser()?.role !== 'owner') return;
+  if (!projectServiceGroups(o).some(group => group.id === groupKey && group.windows.length)) return;
+  const text = String(value ?? '').trim();
+  const amount = Number(text);
+  const map = o.windowsInstallerPayManual && typeof o.windowsInstallerPayManual === 'object' && !Array.isArray(o.windowsInstallerPayManual) ? { ...o.windowsInstallerPayManual } : {};
+  if (!text) delete map[groupKey];
+  else if (Number.isFinite(amount) && amount >= 0) map[groupKey] = Math.round(amount * 100) / 100;
+  else return;
+  if (Object.keys(map).length) o.windowsInstallerPayManual = map; else delete o.windowsInstallerPayManual;
+  projectEstimateMarkChanged(o, text ? `Монтажникам за услугу: ${fmtMoney(map[groupKey])}` : 'Оплата монтажникам за услугу — снова по ставке');
+  save(); historyRefresh(oid);
+}
 function historySetLineInstallerPay(oid, lineId, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o) || currentUser()?.role !== 'owner') return;
@@ -9414,6 +9472,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
         ${dateField(row)}
       </div>
+      ${owner && typeof historyWindowsInstallerPayFieldHtml === 'function' ? historyWindowsInstallerPayFieldHtml(o, row, dis) : ''}
       ${crew(row)}
       ${historyContractorPayoutHtml(o, row, dis)}
       ${useLine(row)}
@@ -9523,6 +9582,7 @@ function renderHistoryEntryCard(o) {
       <div class="hist-g2">${crewIds.map(id => `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, часов<input ${dis} type="number" min="0" step="0.5" value="${Number(o.laborHours?.[id]) || ''}" placeholder="например 6" onchange="historySetLaborHours('${o.id}','${id}',this.value)"></label>`).join('')}</div>
       <div class="hist-muted">Идёт в карточку сотрудника: sq ft в час и заработок в час.</div>
     </section>` : ''; })()}
+    ${typeof projectTravelCompensationHtml === 'function' ? projectTravelCompensationHtml(o, [...new Set(rows.flatMap(row => row.installerIds || []))]) : ''}
 
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
@@ -10168,14 +10228,17 @@ function historyEconomics(o) {
   // price, or of this gross profit for a manager paid from it (Owner, 2026-12-18, Данил).
   const managerBase = managerRule ? managerRule.base : typeof managerCommissionBase === 'function' && manager ? managerCommissionBase(manager) : 'revenue';
   const managerPay = typeof managerCommissionAmount === 'function' && manager ? managerCommissionAmount(o, manager, gross) : revenue * managerPct / 100;
-  const beforeTax = gross - managerPay;
+  // The road compensation is paid by the company after the gross profit, so it does not move the manager's percent.
+  const road = typeof projectTravelCompensationMap === 'function'
+    ? Object.keys(projectTravelCompensationMap(o)).reduce((total, id) => total + projectTravelCompensation(o, id), 0) : 0;
+  const beforeTax = gross - managerPay - road;
   const taxPct = historyTaxReservePct();
   const tax = Math.max(0, beforeTax) * taxPct / 100;
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
     revenue, film, smartFilm, filmGaps, supplies, materials, labor, laborRows, staff, adjustments, crew: crew.byInstaller || [], cost, gross,
-    managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, beforeTax, taxPct, tax, net,
+    managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, road, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
 }
@@ -10199,6 +10262,7 @@ function historyEconomicsHtml(o, editable) {
       ${line('Себестоимость', fmtMoney(e.cost), 'sub')}
       ${line('Валовая прибыль', fmtMoney(e.gross), 'sub')}
       ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}${e.managerOthersFault > 0 ? `, не считая чужих ошибок на ${fmtMoney(e.managerOthersFault)}` : ''}`, fmtMoney(e.managerPay)) : ''}
+      ${e.road > 0 ? line('Компенсация за дорогу', fmtMoney(e.road)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
       <div class="hist-muted">Плёнка и расходники — по цене закупки склада (смарт — по закупке под проект); монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
@@ -10458,6 +10522,64 @@ function installerVisitExtras(o) {
   const floor = installerPayRules().minimumPerVisit * installTripCount(o);
   return { topUp: Math.max(0, floor - orderInstallerBrigadeBase(o)), travel };
 }
+// ---------- КОМПЕНСАЦИЯ ЗА ДОРОГУ (Owner, 2026-12-22) ----------
+// A sum the owner types for one installer on one project, for the road. It is its own line
+// «Компенсация за дорогу» in «Зарплата» and in the installer's own pay, tied to that project, not a bonus.
+function projectTravelCompensationMap(o) {
+  const map = o?.travelCompensation;
+  return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+}
+function projectTravelCompensation(o, userId) {
+  const amount = Number(projectTravelCompensationMap(o)[userId]);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0;
+}
+/** The day the road is paid for: the day the installation was done (or the act, for an older project). */
+function projectTravelCompensationDate(o) {
+  // The first real date: a broken legacy value such as «T12:00:00.000Z» must not hide the act date.
+  for (const at of [o?.installationDoneAt, o?.actSignedAt]) {
+    const time = at ? new Date(at).getTime() : NaN;
+    if (Number.isFinite(time)) return new Date(time);
+  }
+  return null;
+}
+function projectTravelCompensationCounts(o) {
+  if (!o || o.status === 'cancelled' || o.deletedAt) return false;
+  return !(o.quickEntryDraft && o.quickProjectImportedCompleted !== true);
+}
+function projectTravelCompensationItems(user, startDate, endDate) {
+  if (!user) return [];
+  return (db.orders || []).filter(projectTravelCompensationCounts).map(o => ({ o, amount: projectTravelCompensation(o, user.id), at: projectTravelCompensationDate(o) }))
+    .filter(({ amount, at }) => amount > 0 && at && at >= startDate && at <= endDate)
+    .map(({ o, amount, at }) => ({
+      kind: 'travel_comp', orderId: o.id, orderNumber: o.number, accrualId: `travelcomp:${o.id}:${user.id}`,
+      amount, label: 'Компенсация за дорогу', date: at.toISOString(),
+    }));
+}
+function projectSetTravelCompensation(oid, userId, value) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner' || !userId) return;
+  const map = { ...projectTravelCompensationMap(o) };
+  const amount = Math.round(Math.max(0, Math.min(100000, Number(value) || 0)) * 100) / 100;
+  if (amount > 0) map[userId] = amount; else delete map[userId];
+  if (Object.keys(map).length) o.travelCompensation = map; else delete o.travelCompensation;
+  save();
+  render();
+}
+/** The project's road compensation: the owner types a sum for each installer; an installer sees their own. */
+function projectTravelCompensationHtml(o, crewIds) {
+  const viewer = currentUser();
+  const owner = viewer?.role === 'owner';
+  const ids = [...new Set([...(crewIds || []), ...Object.keys(projectTravelCompensationMap(o))])].filter(id => getUser(id));
+  const shown = owner ? ids : ids.filter(id => id === viewer?.id && projectTravelCompensation(o, id) > 0);
+  if (!shown.length) return '';
+  return `<section class="hist-sec" data-travel-compensation>
+      <h4>Компенсация за дорогу</h4>
+      <div class="hist-g2">${shown.map(id => owner
+        ? `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, $<input type="number" min="0" step="1" value="${projectTravelCompensation(o, id) || ''}" placeholder="нет" onchange="projectSetTravelCompensation('${o.id}','${id}',this.value)"></label>`
+        : `<div class="hist-f">${academyEsc(getUser(id)?.name || '')}<b>${fmtMoney(projectTravelCompensation(o, id))}</b></div>`).join('')}</div>
+      <div class="hist-muted">Отдельной строкой «Компенсация за дорогу» в «Зарплате» и у монтажника, в неделю монтажа этого проекта.</div>
+    </section>`;
+}
 /** Road distance and drive time from the office, counted once per address. */
 async function projectTravelRefresh(oid, force = false) {
   const o = getOrder(oid);
@@ -10501,6 +10623,7 @@ function installTravelHtml(o) {
   return `<div class="install-travel">
     <div class="install-travel-top">🚗 ${academyEsc(where)}</div>
     <div class="install-travel-pay">${verdict}</div>
+    ${typeof projectTravelCompensationMap !== 'function' ? '' : (() => { const viewer = currentUser(); const ids = viewer?.role === 'owner' || viewer?.role === 'manager' ? Object.keys(projectTravelCompensationMap(o)) : [viewer?.id]; const parts = ids.filter(id => projectTravelCompensation(o, id) > 0).map(id => `${academyEsc(getUser(id)?.name || '')} ${money || id === viewer?.id ? fmtMoney(projectTravelCompensation(o, id)) : ''}`.trim()); return parts.length ? `<div class="install-travel-pay" data-travel-compensation-line>Компенсация за дорогу: <b>${parts.join(', ')}</b></div>` : ''; })()}
     <label class="install-travel-edit">Часы дороги туда-обратно<input type="number" min="0" step="0.5" inputmode="decimal" value="${t.manual ? t.hours : ''}" placeholder="${t.hours || 'авто'}" onchange="projectTravelSetHours('${o.id}', this.value)"></label>
   </div>`;
 }
@@ -14540,10 +14663,20 @@ function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customE
 function payrollActiveWeekMark(userId, weekStart) {
   return (db.payrollWeekMarks || []).find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
 }
+/** Active week marks of one person whose week starts between two days (YYYY-MM-DD, both included). */
+function payrollWeekMarksBetween(userId, fromYmd, toYmd) {
+  return (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt
+    && (!fromYmd || mark.weekStart >= fromYmd) && (!toYmd || mark.weekStart <= toYmd));
+}
+/** Paid in a period: payments plus the weeks marked paid. A week shows its own mark; a month or a custom
+ *  period counts every week marked inside it, by the week's Monday (Dec 2026: «Выплачено» in «Месяц» and
+ *  «Свой период» did not see the weeks marked paid). */
 function payrollWeekPaid(userId, start, end, weekStart) {
   const recorded = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, start, end)) || 0 : 0;
-  const mark = weekStart ? payrollActiveWeekMark(userId, weekStart) : null;
-  return Number((recorded + (mark ? Number(mark.amount) || 0 : 0)).toFixed(2));
+  const marks = weekStart
+    ? [payrollActiveWeekMark(userId, weekStart)].filter(Boolean)
+    : payrollWeekMarksBetween(userId, payrollLaYmd(start), payrollLaYmd(end));
+  return Number((recorded + marks.reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0)).toFixed(2));
 }
 function payrollCarryStart() {
   const times = (db.orders || []).flatMap(order => [order.createdAt, order.installationDoneAt, order.actSignedAt, order.paidAt])
@@ -14556,14 +14689,39 @@ function payrollCarryStart() {
   if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
   return new Date(Math.min(...times));
 }
-function payrollCarryBefore(userId, start) {
+/** What «с прошлых недель» is made of: everything earned from the first day the CRM knows, minus payments
+ *  and week marks before the period. Nothing is cleared or hidden; the parts are shown to the owner. */
+function payrollCarryParts(userId, start) {
   const before = new Date(start.getTime() - 1);
   const from = payrollCarryStart();
-  if (before < from) return 0;
+  if (before < from) return { from, earned: 0, paid: 0, marked: 0, carry: 0 };
   const earned = Number(calcUserPayoutForPeriod(userId, from, before).total) || 0;
   const paid = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, from, before)) || 0 : 0;
   const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < payrollLaYmd(start)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
-  return Number(Math.max(0, earned - paid - marked).toFixed(2));
+  // A negative carry is an overpayment: work moved to a later week after its week was marked paid
+  // stays paid there and does not come back as owed (Dec 2026: risk of paying twice).
+  return { from, earned, paid, marked, carry: Number((earned - paid - marked).toFixed(2)) };
+}
+function payrollCarryBefore(userId, start) {
+  return payrollCarryParts(userId, start).carry;
+}
+/** The first week after this one that is already marked paid for the person, if any. */
+function payrollLaterWeekMark(userId, weekStart) {
+  return (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart > weekStart)
+    .sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)))[0] || null;
+}
+/** The owner's line under a person's pay: where «с прошлых недель» comes from, and a warning on a week
+ *  whose later week is already marked paid. */
+function payrollCarryNoteHtml(userId, start, weekStart) {
+  if (currentUser()?.role !== 'owner') return '';
+  const parts = payrollCarryParts(userId, start);
+  const lines = [];
+  if (parts.earned || parts.paid || parts.marked) {
+    lines.push(`С прошлых недель считается с ${fmtDate(parts.from.toISOString())}: начислено ${fmtMoney(parts.earned)}, выплачено ${fmtMoney(parts.paid)}, отмечено по неделям ${fmtMoney(parts.marked)}${parts.carry < 0 ? `, переплата ${fmtMoney(-parts.carry)}` : ''}.`);
+  }
+  const later = weekStart ? payrollLaterWeekMark(userId, weekStart) : null;
+  if (later) lines.push(`Неделя с ${later.weekStart} уже отмечена выплаченной: то, что здесь к выплате, могло уйти в ту выплату. Смотрите сумму в самой поздней неделе.`);
+  return lines.length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.join('<br>')}</div>` : '';
 }
 /** What one person is due for a period, the same way the payroll page shows it to the owner. */
 function payrollPeriodDue(userId, start, end, total) {
@@ -14579,6 +14737,10 @@ function payrollMarkWeekPaid(userId, weekStart) {
   const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(weekStart, 12, 0, 0, 0));
   if (bounds.startYmd !== weekStart) return alert('Отметка ставится только на неделю с понедельника.');
   if (payrollActiveWeekMark(userId, weekStart)) return alert('Эта неделя уже отмечена.');
+  // A week before an already marked week: that later mark paid everything owed up to it, so marking
+  // this one would pay the same work twice.
+  const later = payrollLaterWeekMark(userId, weekStart);
+  if (later) return alert(`Неделя с ${later.weekStart} уже отмечена выплаченной, и в ту выплату вошло всё, что было к выплате до неё. Чтобы отметить эту неделю, сначала снимите отметку с более поздней.`);
   const accrued = Number(calcUserPayoutForPeriod(userId, bounds.start, bounds.end).total) || 0;
   const paid = payrollWeekPaid(userId, bounds.start, bounds.end, weekStart);
   const carry = payrollCarryBefore(userId, bounds.start);
@@ -14633,19 +14795,34 @@ function installerServiceShareLines(order, userId) {
   if (!order || !userId || typeof projectLines !== 'function') return [];
   const lines = projectLines(order);
   const windowOfferings = new Set(lines.filter(line => (line.windows || []).length && line.offeringId).map(line => line.offeringId));
+  // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
+  // pays that sum once, split equally between its crew, instead of quantity × rate × coefficient.
+  const typedGroups = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(order) : [];
+  const typedOf = line => ((line.windows || []).length ? typedGroups.find(item => item.group.windows.some(win => line.windows.includes(win))) : null);
+  const typedPaid = new Set();
   return lines.flatMap(line => {
     if (installerLineContractorOnly(line)) return [];
     if (!(line.windows || []).length && line.offeringId && windowOfferings.has(line.offeringId)) return [];
+    const typed = typedOf(line);
+    if (typed && typedPaid.has(typed)) return [];
+    if (typed) typedPaid.add(typed);
     const crewIds = installerStaffCrew((line.installerIds || []).length ? line.installerIds : order.installerIds);
     if (!crewIds.includes(userId)) return [];
     const crew = Math.max(1, crewIds.length);
-    const qty = Number(line.qty) || 0;
-    const rate = installerLineRate(line);
-    const coef = installerLineCoefficient(order, line);
-    const total = Math.round(qty * rate * coef * 100) / 100;
+    const qty = typed ? lines.filter(other => typedOf(other) === typed).reduce((sum, other) => sum + (Number(other.qty) || 0), 0) : Number(line.qty) || 0;
+    // Owner, 2026-12-21: the sum typed in «Монтажникам за услугу» is the whole crew's pay for this
+    // service, instead of quantity × rate × coefficient — in payroll, the cabinet and the project's profit.
+    const manual = typed ? typed.amount : (typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay((line.sources || [])[0] || line) : null);
+    const coef = manual != null ? 1 : installerLineCoefficient(order, line);
+    const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
+    const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
     const amount = Math.round((total / crew) * 100) / 100;
-    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total }];
+    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}) }];
   });
+}
+/** The part of the share the owner typed for a service measured by windows: it takes no senior bonus. */
+function installerTypedServiceShare(order, userId) {
+  return Math.round(installerServiceShareLines(order, userId).filter(line => line.typed).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
 }
 function installerServiceShare(order, userId) {
   return Math.round(installerServiceShareLines(order, userId).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
@@ -14704,7 +14881,7 @@ function payrollWeekStatementHtml(user, breakdown, start, end) {
       const closed = Boolean(order?.actSignedAt);
       // A manager's percent, his base salary and his percent from another manager are not crew work.
       const office = ['commission', 'salary', 'team'].includes(item.kind);
-      const services = order && !office ? payrollStatementServices(user, order) : [];
+      const services = order && !office && item.kind !== 'travel_comp' ? payrollStatementServices(user, order) : [];
       const hours = order ? Math.max(0, Number(order.laborHours?.[user.id]) || 0) : 0;
       const miles = order ? (Number(order.travel?.miles) > 0 ? Number(order.travel.miles) : (Number(order.distanceKm) > 0 ? Number(order.distanceKm) / 1.609 : 0)) : 0;
       const silicone = services.filter(line => line.kind === 'silicone').reduce((sum, line) => sum + line.qty, 0);
@@ -14713,7 +14890,7 @@ function payrollWeekStatementHtml(user, breakdown, start, end) {
       const status = item.kind === 'bonus' ? 'Бонус' : item.preliminary && !order ? 'предварительно' : order && !closed && !office ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
       return `<div class="payroll-statement-line" style="border-top:1px solid rgb(185 211 200 / .35);padding:.45rem 0">
         <div><b>${item.date ? academyEsc(fmtDate(item.date)) : '—'}</b> · ${order ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${order.id}')">${academyEsc(order.number || 'Проект')}</a>` : '—'}${client ? ` (${academyEsc(client)})` : ''}</div>
-        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : detail}</div>
+        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : item.kind === 'travel_comp' ? 'Компенсация за дорогу' : detail}</div>
         ${office ? '' : `<div class="text-xs text-gray-500">Силикон: ${silicone > 0 ? `${silicone} sq ft` : 'нет'} · Снятие плёнки: ${removal > 0 ? `${removal} sq ft` : 'нет'} · Часы: ${hours > 0 ? hours : '—'} · Мили: ${miles > 0 ? miles.toFixed(1) : '—'}</div>`}
         <div><b>${item.preliminary ? fmtMoney(item.pendingAmount) : fmtMoney(item.amount)}</b> · ${status}${item.kind === 'bonus' && !item.paid && currentUser()?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" onclick="payrollRemoveBonus('${item.bonusId}')">✕</button>` : ''}</div>
       </div>`;

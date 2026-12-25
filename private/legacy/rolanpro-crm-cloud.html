@@ -19764,13 +19764,21 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
+  // A service measured by windows whose crew pay the owner typed pays that sum, split equally, without the senior bonus.
+  const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+  const typedWindows = new Set(typed.flatMap(item => item.group.windows));
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
+    if (typedWindows.has(win)) return sum;
     const crew = projectServiceCrew(o, win);
     if (!crew.includes(userId)) return sum;
     return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) / Math.max(1, crew.length);
   }, 0);
+  const typedPayout = typed.reduce((sum, { group, amount }) => {
+    const crew = projectServiceAssignment(o, group).installerIds || [];
+    return crew.includes(userId) ? sum + amount / Math.max(1, new Set(crew).size) : sum;
+  }, 0);
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user);
-  return (filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length)) * installerSeniorFactor(user);
+  return (filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length)) * installerSeniorFactor(user) + typedPayout;
 }
 /** Senior installer: the crew splits the job equally. The old +10% stays off
  * until the owner turns seniorInstallerBonusEnabled on. */
@@ -19786,7 +19794,10 @@ function orderInstallerPayoutBreakdown(o) {
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
     const windows = measureAllWindows(o);
-    const total = windows.reduce((sum, { win }) => sum + windowInstallerPayout(win), 0)
+    const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+    const typedWindows = new Set(typed.flatMap(item => item.group.windows));
+    const total = windows.reduce((sum, { win }) => sum + (typedWindows.has(win) ? 0 : windowInstallerPayout(win)), 0)
+      + typed.reduce((sum, item) => sum + item.amount, 0)
       + projectActiveQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0);
@@ -19999,11 +20010,14 @@ function orderPSS(o) {
     ? managerCommissionAmount(o, assignedManager)
     : rev * managerPct / 100;
   const marketing = orderAdAllocation(o);
+  // Owner, 2026-12-22: the road compensation on the project is a company cost; the manager's percent stays as it was.
+  const travelCompensation = typeof projectTravelCompensationMap === 'function'
+    ? Object.keys(projectTravelCompensationMap(o)).reduce((sum, id) => sum + projectTravelCompensation(o, id), 0) : 0;
   return {
     film, installers, gas, manager: mgr, measurer: meas,
     consumables: consum, rent, extraServicesCost: extraSvcCost, manual: manualExp,
-    marketing,
-    total: film + installers + gas + mgr + meas + consum + rent + extraSvcCost + manualExp + marketing,
+    marketing, travelCompensation,
+    total: film + installers + gas + mgr + meas + consum + rent + extraSvcCost + manualExp + marketing + travelCompensation,
   };
 }
 function orderMargin(o) {
@@ -20184,9 +20198,32 @@ function syncOrderPaid(o) {
 function paymentLocalDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
+/**
+ * A project marked paid before the payment list existed keeps its amount only in `o.paid`. Before the
+ * first payment is recorded, that amount becomes its own line, so the new payment adds to it instead of
+ * replacing it (Dec 2026: a new payment wiped what had already been paid).
+ */
+function keepLegacyOrderPaid(o) {
+  if (!o) return;
+  const payments = orderPayments(o);
+  const legacyPaid = Math.round((Number(o.paid) || 0) * 100) / 100;
+  if (payments.length || legacyPaid <= 0) return;
+  payments.push({
+    id: 'pay_' + uid(),
+    amount: legacyPaid,
+    date: String(o.paidAt || '').slice(0, 10) || paymentLocalDate(),
+    method: o.paymentMethod || '',
+    note: 'Оплачено до списка платежей',
+    accountId: null,
+    recordedBy: state.currentUserId || null,
+    recordedAt: new Date().toISOString(),
+    legacyPaid: true,
+  });
+}
 function addOrderPayment(orderId, data) {
   const o = getOrder(orderId);
   if (!o) return;
+  if (typeof keepLegacyOrderPaid === 'function') keepLegacyOrderPaid(o);
   orderPayments(o).push({
     id: 'pay_' + uid(),
     amount: Number(data.amount) || 0,
@@ -33520,6 +33557,8 @@ function projectLines(o) {
     if (group.windows.length) {
       const first = group.windows[0];
       const sum = fn => group.windows.reduce((total, win) => total + (Number(fn(win)) || 0), 0);
+      // Owner, 2026-12-22: the crew's pay the owner typed for a service measured by windows («Монтажникам за услугу»).
+      const windowsTypedPay = typeof projectWindowsManualInstallerPay === 'function' ? projectWindowsManualInstallerPay(o, group.id) : null;
       return {
         ...base,
         kind: 'windows',
@@ -33531,7 +33570,8 @@ function projectLines(o) {
         qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
         price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
         materialCost: sum(win => windowFilmCost(win)),
-        installerPay: sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
+        installerPay: windowsTypedPay != null ? windowsTypedPay : sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
+        installerPayTyped: windowsTypedPay != null,
       };
     }
     const line = group.lines[0] || {};
@@ -33556,6 +33596,7 @@ function projectLines(o) {
     if (manualInstallerPay != null) installerPay = manualInstallerPay;
     return {
       ...base,
+      installerPayTyped: manualInstallerPay != null,
       kind,
       offeringId: line.offeringId || '',
       includedBy: line.includedBy || '',
@@ -50192,7 +50233,8 @@ function renderPayroll() {
           <div>
             <div class="font-semibold">${p.user.name}</div>
             <div class="text-xs text-gray-500">${T(p.user.role)} • ${p.breakdown.length} начислений</div>
-            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · с прошлых недель ${fmtMoney(p.carry)}</div>`}
+            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · ${p.carry < 0 ? `переплата с прошлых недель ${fmtMoney(-p.carry)}` : `с прошлых недель ${fmtMoney(p.carry)}`}</div>`}
+            ${typeof payrollCarryNoteHtml === 'function' ? payrollCarryNoteHtml(p.user.id, start, bounds.week ? bounds.startYmd : '') : ''}
           </div>
         </div>
         <div class="flex items-center gap-3">
@@ -50200,7 +50242,7 @@ function renderPayroll() {
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}','payroll',0)">📊 Карточка</button>` : ''}
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
           ${viewer?.role === 'owner' && bounds.week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(p.user.id, bounds.startYmd) ? `<button class="btn-ghost text-sm" onclick="payrollUndoWeekPaid('${p.user.id}','${bounds.startYmd}')">Снять отметку</button>` : ''}
-          ${viewer?.role === 'owner' && bounds.week && p.total > 0 ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')">Отметить выплачено за неделю</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && p.total > 0 && !(typeof payrollLaterWeekMark === 'function' && payrollLaterWeekMark(p.user.id, bounds.startYmd)) ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')">Отметить выплачено за неделю</button>` : ''}
         </div>
       </div>
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}

@@ -256,6 +256,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Road compensation on the project and in payroll
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/travel-compensation.browser.ts
+
+      - name: Road compensation screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travel-compensation-screenshots
+          path: test-results/travel-compensation/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Quick entry card of finished projects, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
