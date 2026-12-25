@@ -1,0 +1,84 @@
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { isHistory, clientSummary } from "./validate";
+import type { History } from "./economics";
+function fixture(): History {
+  return {
+    version: 1,
+    asOf: "2026-12-01",
+    clients: {
+      "1": {
+        id: "1",
+        name: "A",
+        company: "",
+        crm: "abc",
+        segment: "other",
+        created: false,
+        closed: 1,
+        paidJobs: 1,
+      },
+    },
+    rows: [
+      {
+        id: "4",
+        c: "1",
+        po: "1",
+        status: "Paid in Full",
+        inv: "Paid",
+        bill: 70000,
+        paid: 70000,
+        price: null,
+        date: "2026-10-01",
+        day: "",
+        area: 1200,
+        panes: 2,
+        lines: [{ k: "decor", a: 1200, n: 2, src: "", models: [] }],
+        hint: "",
+        flags: [],
+        installers: "",
+        loc: "",
+        crm: "",
+        crmPaid: 70000,
+        internal: "",
+        invoice: "7",
+      },
+    ],
+    receipts: [{ channel: "Google Ads", cents: 12000, date: "2026-10-15" }],
+    bank: [],
+  };
+}
+test("only validated project areas, references, dates, cents and distinct invoices", () => {
+  const h = fixture();
+  assert(isHistory(h));
+  const r = h.rows[0];
+  for (const diff of [
+    { area: 0 },
+    { c: "9" },
+    { price: 5.75 },
+    { date: "2026-11-31" },
+    { internal: "../" },
+    { lines: [{ ...r.lines[0], k: "toString" }] },
+    { rawNotes: "x" },
+  ])
+    assert.equal(isHistory({ ...h, rows: [{ ...r, ...diff }] }), false);
+  assert(!isHistory({ ...h, rows: [r, { ...r, id: "11" }] }));
+  assert(!isHistory({ ...h, receipts: [{ ...h.receipts[0], link: "https://example.org/" }] }));
+});
+test("do not add CRM payments twice or map multiple people to one card", () => {
+  const h = fixture();
+  assert.equal(clientSummary(h).abc.paid, 70000);
+  h.clients["2"] = { ...h.clients["1"], id: "2" };
+  assert.equal(clientSummary(h).abc, undefined);
+});
+test("owner report uses a separate revision, disallows API keys and preview, and never posts accounting data", () => {
+  const source = readFileSync("app/api/v1/crm-ui/clients/history/route.ts", "utf8");
+  assert.match(source, /\[ROLE_CODES\.OWNER\]/);
+  assert.match(source, /viaApiKey/);
+  assert.match(source, /session\.preview/);
+  assert.match(source, /private, no-store/);
+  assert.match(source, /request\.nextUrl\.origin/);
+  assert.match(source, /owner-client-history-v1/);
+  assert.match(source, /revision:\s*input\.revision/);
+  assert.doesNotMatch(source, /["']primary["']|\.payment\.|\.activityLog\.|\.project\./);
+});

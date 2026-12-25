@@ -30,7 +30,8 @@ function whatsappHref(phone: string) {
   return `https://wa.me/${digits.length === 10 ? `1${digits}` : digits}`;
 }
 
-function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client: CrmClientRow) => void }) {
+type ClientHistory = { contact: string; closed: number; paid: number | null };
+function ClientCard({ client, onOpen, history }: { history?: ClientHistory; client: CrmClientRow; onOpen: (client: CrmClientRow) => void }) {
   const wa = whatsappHref(client.phone);
   const openCard = (event: MouseEvent<HTMLElement>) => {
     if (event.defaultPrevented) return;
@@ -92,6 +93,17 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
         {client.debt > 0 ? <Pill tone="warn">долг {money(client.debt)}</Pill> : null}
         {client.portal ? <Pill tone="info">Портал</Pill> : null}
       </div>
+
+      {history ? (
+        <Link
+          className="text-sm font-medium underline"
+          href={"/crm/clients/history?contact=" + encodeURIComponent(history.contact)}
+          onClick={(event) => event.stopPropagation()}
+        >
+          TintWiz · закрыто {history.closed} · {history.paid == null ? "сумма не указана" :
+            "оплаты " + (history.paid / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} ↗
+        </Link>
+      ) : null}
 
       {client.source || client.referredBy ? (
         <div className={styles.source}>
@@ -165,6 +177,9 @@ export default function CrmClientsPage() {
   }, [data, query, segment, periodState.rows]);
 
   const owner = data?.user.role === "owner";
+  const history = useCrmData<{ clients: Record<string, ClientHistory> }>(
+    "/api/v1/crm-ui/clients/history?view=summary", { enabled: owner },
+  );
   const segments: Array<[Segment, string, number]> = data
     ? [
         ["all", owner ? "Все" : "Мои", data.counts.all],
@@ -177,6 +192,7 @@ export default function CrmClientsPage() {
   return (
     <>
       <PageHeader title="Клиенты" sub={data ? `Всего: ${data.counts.all}` : "Карточки клиентов"} loading={loading} onReload={() => void reload()}>
+        {owner ? <Button asChild variant="outline"><Link href="/crm/clients/history">История и затраты</Link></Button> : null}
         <Button asChild className="rp-create">
           <Link href={LEGACY_CLIENTS}>+ Клиент</Link>
         </Button>
@@ -211,7 +227,7 @@ export default function CrmClientsPage() {
           {clients.length ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {clients.map((client) => (
-                <ClientCard key={client.id} client={client} onOpen={openClient} />
+                <ClientCard history={owner ? history.data?.clients[client.id] : undefined} key={client.id} client={client} onOpen={openClient} />
               ))}
             </div>
           ) : (
