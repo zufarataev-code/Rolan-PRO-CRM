@@ -1436,7 +1436,7 @@ html:has(.rp-crm-working-section.is-shown) body {
   }
 }
 /* Light-theme contrast plates are more specific than the skin. Projects and calendar stay dark, with light letters. */
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
   [data-project-list], .bg-card, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day, .crm-overview-stage,
   a.mb-3.inline-flex, button.inline-flex, button.min-h-7, .crm-cal-legend, h2, p.text-muted-foreground
 ):not([aria-pressed="true"]) {
@@ -1445,16 +1445,16 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
   .crm-overview-stage-name, .crm-overview-stage-count, .text-muted-foreground, .crm-cal-legend li, b, strong, a, td, th
 ) {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin [data-project-list] tbody tr {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin [data-project-list] tbody tr {
   background: rgb(4 28 32 / .96) !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
   button[aria-pressed="true"], [role="tab"][aria-selected="true"]
 ) {
   background-color: #8fd0b4 !important;
@@ -1470,16 +1470,16 @@ html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution
   -webkit-text-fill-color: #0c2e28 !important;
   background: #f4fbf7 !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] :is(span, b, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count):not(.bg-primary) {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] :is(span, b, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count):not(.bg-primary) {
   color: #0c362f !important;
   -webkit-text-fill-color: #0c362f !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .bg-primary,
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] span.bg-card.text-muted-foreground {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .bg-primary,
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] span.bg-card.text-muted-foreground {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .crm-cal-weekdays span:not([aria-pressed="true"]) {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .crm-cal-weekdays span:not([aria-pressed="true"]) {
   background-color: rgb(4 28 32 / .96) !important;
   background-image: none !important;
   color: #e7f6ef !important;
@@ -1490,7 +1490,7 @@ html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-marker-icon * {
   color: #04241c !important;
   -webkit-text-fill-color: #04241c !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
   color: #0c2e28 !important;
   -webkit-text-fill-color: #0c2e28 !important;
 }
