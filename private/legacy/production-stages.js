@@ -5054,6 +5054,63 @@ async function assistantKeyRevoke() {
   loadAssistantKey(true);
 }
 
+// ---------- КЛЮЧ ДЛЯ PWI PHONE ----------
+// Opens only /phone-crm/v1 (contacts, Do Not Call, finished calls); shown once and can be switched off here.
+async function loadPwiPhoneKey(force = false) {
+  if (currentUser()?.role !== 'owner') return;
+  const s = state.pwiPhoneKey || {};
+  if (s.loading || (!force && s.loadedAt)) return;
+  state.pwiPhoneKey = { ...s, loading: true };
+  const response = await fetch('/api/v1/settings/integration-keys?integration=pwi_phone', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+  const payload = response?.ok ? await response.json().catch(() => null) : null;
+  state.pwiPhoneKey = { key: payload?.data || null, loadedAt: Date.now(), loading: false, error: response?.ok ? '' : `Сервер ответил ${response?.status || 'нет ответа'}` };
+  render();
+}
+function pwiPhoneKeyPanelHtml() {
+  if (currentUser()?.role !== 'owner') return '';
+  const a = state.pwiPhoneKey;
+  if (!a || (!a.loadedAt && !a.loading)) setTimeout(() => loadPwiPhoneKey(), 0);
+  const key = a?.key;
+  return `<div class="p-4 border ${key?.active ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-white'}" data-pwi-phone-key>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <div class="font-semibold text-sm mb-1">📞 PWI Phone</div>
+        <p class="text-xs text-gray-600">${key?.active ? `Ключ активен (${academyEsc(key.key_prefix || '')}…)${key.last_used_at ? ` · телефон обращался ${academyEsc(new Date(key.last_used_at).toLocaleString('ru-RU'))}` : ' · телефон ещё не обращался'}` : 'Не подключено.'} Телефон видит имена, номера, почту и проекты всех клиентов и лидов, проверяет «Не звонить» и присылает завершённые звонки. Больше ключ ничего не открывает.</p>
+        ${a?.error ? `<p class="text-xs text-red-700 mt-1">${academyEsc(a.error)}</p>` : ''}
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <button class="btn-primary text-sm" onclick="pwiPhoneKeyCreate()">${key?.active ? 'Новый ключ' : 'Создать ключ'}</button>
+        ${key?.active ? `<button class="btn-ghost text-sm text-red-600" onclick="pwiPhoneKeyRevoke()">Отключить</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+async function pwiPhoneKeyCreate() {
+  if (currentUser()?.role !== 'owner') return;
+  if (state.pwiPhoneKey?.key?.active && !confirm('Создать новый ключ? Старый сразу перестанет работать — исходящие звонки PWI Phone остановятся, пока ключ не заменят.')) return;
+  try {
+    const response = await fetch('/api/v1/settings/integration-keys', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ integration: 'pwi_phone' }) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.data?.key) throw new Error(payload?.errors?.[0]?.message || `Сервер ответил ${response.status}`);
+    state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:40rem">
+      <h3 class="font-semibold text-lg mb-1">Ключ для PWI Phone</h3>
+      <p class="text-sm text-gray-600 mb-3">Показан один раз. Вставьте его в консоли PWI Phone: адрес CRM — <code>${academyEsc(location.origin)}</code>, тип ключа — Bearer.</p>
+      <textarea id="pwi-phone-key-value" readonly aria-label="Ключ для PWI Phone" style="width:100%;height:4.5rem;font-family:monospace;font-size:13px">${academyEsc(payload.data.key)}</textarea>
+      <div class="flex gap-2 mt-3 justify-end"><button class="btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('pwi-phone-key-value').value); this.textContent='Скопировано'">Скопировать ключ</button><button class="btn-ghost" onclick="closeModal()">Готово</button></div>
+    </div></div>`;
+    state.pwiPhoneKey = { ...(state.pwiPhoneKey || {}), loadedAt: 0 };
+    loadPwiPhoneKey(true);
+  } catch (error) {
+    alert('Не удалось создать ключ: ' + (error?.message || error));
+  }
+}
+async function pwiPhoneKeyRevoke() {
+  if (currentUser()?.role !== 'owner' || !confirm('Отключить ключ? PWI Phone сразу потеряет доступ к CRM, исходящие звонки остановятся.')) return;
+  const response = await fetch('/api/v1/settings/integration-keys?integration=pwi_phone', { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
+  if (!response?.ok) alert('Ключ не отключён. Попробуйте ещё раз.');
+  loadPwiPhoneKey(true);
+}
+
 // ---------- ШЛЮЗ ДЛЯ CLAUDE И CHATGPT (Owner, 2026-12-07) ----------
 // «Давай так сделаем, чтобы тебе CRM была доступна… ты просто даёшь ему
 // информацию, и он загружает». Each assistant gets its own connector address
