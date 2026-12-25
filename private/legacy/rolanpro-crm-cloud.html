@@ -48310,10 +48310,14 @@ function renderAiSidebar() {
           <div>Привет! Я ассистент в вашей CRM.</div>
           <div class="mt-3 text-xs">Попробуйте:</div>
           <div class="mt-2 space-y-1">
+            ${currentUser()?.role === 'measurer' ? `
+            <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Какие у меня замеры?')">📐 Какие у меня замеры?</button>
+            <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Какие шаги замера?')">✅ Какие шаги замера?</button>
+            <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Какую плёнку ставить на Low-E окно на юг?')">🎞 Какую плёнку выбрать?</button>` : `
             <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Покажи неоплаченные заказы')">📋 Покажи неоплаченные заказы</button>
             <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Сколько мы заработали в прошлом месяце?')">💰 Сколько заработали в прошлом месяце?</button>
             <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Какие монтажи на завтра?')">📅 Какие монтажи на завтра?</button>
-            <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Топ-5 клиентов по выручке')">⭐ Топ-5 клиентов по выручке</button>
+            <button class="block w-full text-left px-3 py-2 bg-white rounded-lg hover:bg-blue-50 text-xs" onclick="aiAsk('Топ-5 клиентов по выручке')">⭐ Топ-5 клиентов по выручке</button>`}
           </div>
         </div>
       ` : _aiHistory.map(m => `
@@ -48345,10 +48349,11 @@ async function aiAsk(text) {
   _aiHistory.push({ role: 'assistant', content: '' });  // placeholder
   render();
   // Build CRM data context for the AI
+  const measurer = currentUser()?.role === 'measurer';
   const visibleOrders = visibleOrdersForUser(currentUser());
   const visibleClients = visibleClientsForUser(currentUser());
   const canSeeMoney = ['owner','manager'].includes(currentUser()?.role);
-  const compactData = JSON.stringify({
+  const compactData = measurer ? '' : JSON.stringify({
     today: new Date().toISOString().slice(0,10),
     settings: { companyName: db.settings.companyName, currency: db.settings.currency, advancePct: db.settings.advancePct },
     orders: visibleOrders.slice(0, 200).map(o => ({
@@ -48362,7 +48367,8 @@ async function aiAsk(text) {
       name: c.name, phone: c.phone, email: c.email, address: c.address, type: c.type,
     })),
   });
-  const sys = (db.settings.ai?.systemPersona || '') + '\n\nДанные CRM:\n' + compactData.slice(0, 30000);
+  // The measurer's CRM facts are attached by the server from assigned measurements only.
+  const sys = measurer ? '' : (db.settings.ai?.systemPersona || '') + '\n\nДанные CRM:\n' + compactData.slice(0, 30000);
   try {
     const reply = await callClaude(
       _aiHistory.filter(m => m.content).map(m => ({ role: m.role, content: m.content })),
