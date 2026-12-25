@@ -267,6 +267,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
                 <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
                 {card.accent ? <div className="mt-0.5"><Pill tone="muted">{card.accent.label}</Pill></div> : null}
                 {card.withoutMeasure ? <div className="mt-0.5"><Pill tone="info">Без замера</Pill></div> : null}
+                {card.missing?.length ? <div className="mt-0.5" data-intake-gaps><Pill tone="warn">Не заполнено: {card.missing.join(", ")}</Pill></div> : null}
               </td>
               <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{card.sum > 0 ? moneyShort(card.sum) : ""}</td>
               <td className={cn("px-3 py-2 text-right tabular-nums whitespace-nowrap", card.debt > 0 && "text-destructive")}>{card.debt > 0 ? moneyShort(card.debt) : ""}</td>
@@ -296,11 +297,17 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
 
 export default function CrmProjectsPage() {
   const { filter, setFilter, query: filterQuery, ready } = useProjectFilter();
-  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`, { enabled: ready });
   const [query] = useCrmSearchQuery();
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
+  // Owner, 2026-12-25: the board is the standard funnel. Period, stage and tag
+  // filters stay on «Список» only, and leftover board query values must not hide cards.
+  const listFilter = view === "list";
+  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(
+    `/api/v1/crm-ui/projects${listFilter && filterQuery ? `?${filterQuery}` : ""}`,
+    { enabled: listFilter ? ready : true },
+  );
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const router = useRouter();
   // Tags just set here, shown at once; the next answer of the server carries the same.
@@ -363,13 +370,23 @@ export default function CrmProjectsPage() {
 
   // The main screen links to a stage of the funnel: /crm/projects#install, or to #bez-zamera.
   useEffect(() => {
-    if (!ready) return;
     const fromHash = window.location.hash.replace("#", "");
-    if (fromHash === WITHOUT_MEASURE_HASH) setFilter({ withoutMeasure: true });
-    else if (fromHash === "measure" || fromHash === "proposal" || fromHash === "install") setFilter({ stages: [fromHash] });
-    else if (fromHash === "payment" || fromHash === "done") setFilter({ stages: ["complete"] });
-    else if (fromHash) setStage(fromHash);
-  }, [ready, setFilter]);
+    if (!fromHash) return;
+    if (fromHash === WITHOUT_MEASURE_HASH) {
+      setView("list");
+      if (ready) setFilter({ withoutMeasure: true });
+      return;
+    }
+    if (view === "list") {
+      if (!ready) return;
+      if (fromHash === "measure" || fromHash === "proposal" || fromHash === "install") setFilter({ stages: [fromHash] });
+      else if (fromHash === "payment" || fromHash === "done") setFilter({ stages: ["complete"] });
+      else setStage(fromHash);
+      return;
+    }
+    // On the board the hash only chooses the phone column. It does not hide the other stages.
+    setStage(fromHash === "complete" ? "done" : fromHash);
+  }, [ready, setFilter, view]);
 
   // Period, stage and tags are applied on the server. Search stays on this screen.
   const columns = useMemo(() => {
@@ -410,7 +427,7 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <ProjectFilterBar filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} />
+          {view === "list" ? <ProjectFilterBar filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} /> : null}
           <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />

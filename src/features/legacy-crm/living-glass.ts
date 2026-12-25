@@ -61,6 +61,12 @@ export const LIGHT_BOXES = [
 const LIGHT_UTILITIES = ["amber", "blue", "cyan", "emerald", "green", "indigo", "orange", "purple", "red", "rose", "teal", "violet", "yellow", "sky"]
   .flatMap((hue) => [`.bg-${hue}-50`, `.bg-${hue}-100`]);
 const LIGHT_BOX_SELECTOR = [...LIGHT_BOXES.map((name) => `.${name}`), ...LIGHT_UTILITIES, ".topbar-user-pill"].join(", ");
+/**
+ * Light surfaces that open inside a window of the dark theme: the body of «Расчёт проекта» and of the other workspace
+ * windows, the light boxes above, the cards the embed look keeps light, and a printed document on its white sheet.
+ * Their headings and tables keep their own dark ink; everything else in the window is light on dark.
+ */
+const ON_DARK_WINDOW = `:not(.order-workspace-modal-body *, .pdf-document *, ${LIGHT_BOX_SELECTOR}, :is(${LIGHT_BOX_SELECTOR}) *, [data-rp-embed="1"] :is(.card, .bg-white, .erp-intake-card) *)`;
 
 export const LIVING_GLASS_CSS = `
 @font-face {
@@ -92,8 +98,7 @@ ${OFFICE} {
   --lg-action-text: #fff;
   --lg-logo: url("/brand/rolan-pro-logo-dark.svg");
   --lg-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .45)),
-    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  --lg-canvas: #f7f8f9;
   --text: var(--lg-text);
   --text-muted: var(--lg-muted);
   --bg: var(--lg-ground);
@@ -144,7 +149,8 @@ ${EMERALD} ${WORKSPACE} {
    Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
    look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
 ${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
-${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT} {
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {
   --lg-text: #153339;
   --lg-muted: #405f65;
   --lg-accent: #14675d;
@@ -912,9 +918,11 @@ ${UI} .orders-command-head {
 }
 /* Named role dashboards use the same continuous panorama as the office home. */
 ${FIELD_SHELL} .field-day-hero {
-  background: linear-gradient(110deg, rgb(5 40 36 / .88), rgb(5 40 36 / .64));
+  background-color: #014248 !important;
+  background-image: linear-gradient(160deg, #014248, #012428) !important;
   border-block-start-color: #68d9b9;
   border-radius: 2px;
+  color: #eaf7f1 !important;
 }
 ${FIELD_SHELL} .field-section-head > :is(h3,button) {
   background: var(--lg-input);
@@ -923,7 +931,8 @@ ${FIELD_SHELL} .field-section-head > :is(h3,button) {
 }
 ${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
 ${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
-  color: #effcf9;
+  color: #eaf7f1 !important;
+  -webkit-text-fill-color: #eaf7f1 !important;
 }
 ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
   background: var(--coast-panel);
@@ -944,26 +953,36 @@ ${FIELD_SHELL} .rolanpro-top-user-avatar {
 }
 
 /* Owner, 2026-12-22: in the dark theme a modal table kept the embed's dark ink, and the payroll
-   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark. */
+   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark.
+   A light sheet inside a window (see ON_DARK_WINDOW) keeps its dark ink: no white text on white. */
 ${EMERALD} .modal-content {
   color: #E8F5EF !important;
 }
-${EMERALD} .modal-content :is(h1, h2, h3, h4) {
+${EMERALD} .modal-content :is(h1, h2, h3, h4)${ON_DARK_WINDOW} {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${EMERALD} .modal-content table,
-${EMERALD} .modal-content table :is(th, td) {
+${EMERALD} .modal-content table${ON_DARK_WINDOW},
+${EMERALD} .modal-content table :is(th, td)${ON_DARK_WINDOW} {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500) {
+${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500)${ON_DARK_WINDOW} {
   color: #B9D3C8 !important;
   -webkit-text-fill-color: #B9D3C8 !important;
 }
-${EMERALD} .modal-content table a {
+${EMERALD} .modal-content table a${ON_DARK_WINDOW} {
   color: #acd9ff !important;
   -webkit-text-fill-color: #acd9ff !important;
+}
+/* The light fill above is inherited: a tag, a button or a field in the table keeps its own ink on its own ground. */
+${EMERALD} .modal-content table :is(.tag, button, .btn-primary, .btn-ghost, input, select, textarea, ${LIGHT_BOX_SELECTOR}) {
+  -webkit-text-fill-color: currentColor !important;
+}
+/* The pay terms window: its field names and hints kept the light theme's grey (1.8:1 on the dark window). */
+${EMERALD} .modal-content:has(#pc-type) :is(label, p) {
+  color: #D5F3E6 !important;
+  -webkit-text-fill-color: #D5F3E6 !important;
 }
 ${EMERALD} .modal-content .emp-tile {
   background: rgb(8 36 32) !important;
@@ -1080,6 +1099,27 @@ ${THEME} .rpc .project-tag-edit {
   -webkit-text-fill-color: #8fd0b4 !important;
   border-color: #8fd0b4 !important;
 }
+/* The project total on these cards: its amber marks keep dark ink, its label and link stay light. */
+${THEME} .rpc .project-total-edit :is(.tag, .rp-price-manual) {
+  background: #FEF3C7 !important;
+  color: #78350F !important;
+  -webkit-text-fill-color: #78350F !important;
+}
+${THEME} .rpc .project-total-edit label {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+/* The light theme gives fields a mint ground: on these cards that hid the light sum in the field. */
+${THEME} .rpc ${FORM_FIELD} {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .project-total-edit .rp-price-reset {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
 ${THEME} .rpc .order-clean-stage-btn.current,
 ${THEME} .rpc .order-clean-stage-btn.current :is(span) {
   color: #fff !important;
@@ -1178,6 +1218,99 @@ ${EMERALD} .btn-primary {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
   border: 1px solid #8fd0b4 !important;
+}
+/* Owner, 2026-12-25: he opens the measurer's and the installer's cabinets from «Команда». In the dark theme the
+   employee's name was dark ink on the dark top bar; on a phone the task card keeps its light ground, so its number and
+   address need dark ink, and the bottom bar keeps its dark ground, so its captions need light ink. */
+@media (min-width: 768px) {
+  ${EMERALD} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) .topbar-user-pill :is(.rolanpro-top-user-name, .rolanpro-top-user-role) {
+    color: #E8F5EF !important;
+    -webkit-text-fill-color: #E8F5EF !important;
+  }
+}
+@media (max-width: 767px) {
+  ${SHELL}.role-measurer .app-content .field-task-card :is(.field-task-kicker, .field-task-meta, .field-task-meta a) {
+    color: #14506b !important;
+    -webkit-text-fill-color: #14506b !important;
+  }
+  ${SHELL}.role-measurer .app-content .field-task-card .field-task-meta { border-inline-start-color: #14506b; }
+  ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button { color: #d7f3e8 !important; }
+  ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button.active { color: #8fd0b4 !important; }
+}
+
+/* Light theme: the measurer and installer phone chrome stays light, with dark letters.
+   The dark theme keeps the ocean photograph and the light letters from the working CRM. */
+@media (max-width: 767px) {
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) {
+    background: #f7f8f9 !important;
+    color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .app-topbar {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    border-bottom-color: #d2e3da !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .topbar-title {
+    background-image: url("/brand/rolan-pro-logo-dark.svg") !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.topbar-user-pill, .topbar-user-lines b) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .topbar-user-lines small {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .mobile-primary-nav {
+    background: #ffffff !important;
+    border-top-color: #d2e3da !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .mobile-primary-nav button {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-day-next,
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-day-next :is(strong, span, small) {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.field-primary-action, .field-day-next button) {
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-kicker,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-meta,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-meta a {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+}
+
+/* Phone measurer cards stay light mint in the dark theme. Their labels stay dark.
+   The next-visit plate stays dark, so its letters stay light. */
+@media (max-width: 767px) {
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
+  }
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next,
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next :is(strong, span, small) {
+    color: #eaf7f1 !important;
+    -webkit-text-fill-color: #eaf7f1 !important;
+  }
 }
 `;
 

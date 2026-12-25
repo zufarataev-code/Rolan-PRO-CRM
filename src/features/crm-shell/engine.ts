@@ -161,6 +161,7 @@ export type EngineRequest =
   | { model: "inventory" }
   | { model: "materials" }
   | { model: "calendar"; from: string; to: string }
+  | { model: "myPay"; from: string; to: string }
   | { model: "project"; projectId: string }
   | { model: "margin"; projectId: string };
 

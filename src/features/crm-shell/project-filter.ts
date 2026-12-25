@@ -1,15 +1,14 @@
 /**
- * One filter for the projects list, the kanban and the CRM calendar
- * (Owner, 2026-12-24). Period, stages and tags travel in the URL and in this browser.
+ * Period, stage and tag filter for the projects «Список»
+ * (Owner, 2026-12-24). The kanban board and the calendar do not read this
+ * filter (Owner, 2026-12-25).
  */
 
-import type { CrmCalendarEvent, CrmProjectCard, CrmProjectsBoard } from "./types";
+import type { CrmProjectCard, CrmProjectsBoard } from "./types";
 import {
-  calendarModeForUnit,
   clampPeriodOffset,
   isProjectPeriodUnit,
   migrateLegacyPeriod,
-  projectPeriodAnchorKey,
   projectPeriodCounts,
   projectPeriodLabel,
   rowsInProjectPeriod,
@@ -228,31 +227,3 @@ export function applyProjectBoardFilter(board: CrmProjectsBoard, filter: Project
     },
   };
 }
-
-export function eventMatchesProjectFilter(event: CrmCalendarEvent, filter: ProjectBoardFilter) {
-  if (filter.withoutMeasure && event.withoutMeasure !== true) return false;
-  if (filter.tags.length && !cardMatchesTags(event, filter.tags)) return false;
-  if (!filter.stages.length) return true;
-  const allowed = columnsForStages(filter.stages);
-  return Boolean(event.stage && allowed.has(event.stage));
-}
-
-export function applyCalendarFilter<T extends { events: CrmCalendarEvent[] }>(calendar: T, filter: ProjectBoardFilter): T {
-  if (!filter.stages.length && !filter.tags.length && !filter.withoutMeasure) return calendar;
-  return { ...calendar, events: calendar.events.filter((event) => eventMatchesProjectFilter(event, filter)) };
-}
-
-/** The calendar keeps visits of the chosen project stages, including a measurement of a project now at КП. */
-export function calendarStageNote(stages: readonly string[]) {
-  const titles = PROJECT_STAGE_FILTERS.filter((stage) => stages.includes(stage.id)).map((stage) => stage.title);
-  if (!titles.length) return "";
-  if (titles.length === 1) return `События проектов на этапе ${titles[0]}`;
-  return `События проектов на этапах ${titles.join(", ")}`;
-}
-
-export function calendarAnchorForFilter(filter: ProjectBoardFilter, now = new Date()) {
-  if (filter.unit === "all") return projectPeriodAnchorKey("month", 0, now);
-  return projectPeriodAnchorKey(filter.unit, filter.offset, now);
-}
-
-export { calendarModeForUnit };

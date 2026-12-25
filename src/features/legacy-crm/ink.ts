@@ -41,6 +41,8 @@ export const DARK_BOXES = [
 
 /** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
 const MORE_LIGHT_BOXES = [
+  // The sheet of «Расчёт проекта» and of the other workspace windows is pale in both themes.
+  ".order-workspace-modal-body:not(.hist-page)",
   ".rp-dirwin-body", ".rp-cashier-crumb:not(.current)", ".rp-kpwin-costs", ".install-travel", ".manager-room-tab", ".catalog-roll-widths label", ".rpe-measure",
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
 ];
@@ -52,7 +54,8 @@ const ALWAYS_DARK = [
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
-  ".claim-card", ".claim-dialog",
+  // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
+  ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
 ];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
@@ -80,6 +83,8 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* Claim cards stay dark only in the dark theme. In the light theme they are white, so their letters stay dark. */
+${EMERALD} :where(.claim-card, .claim-dialog) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${PLATES.join(", ")}) {
   ${DARK_INK} ${ALIASES}
   background: rgb(232 246 240 / .96) !important;
@@ -98,6 +103,11 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
+/* The project overview and the window of an extra payment stay dark in both themes, and so do their fields.
+   The claim window is white in the light theme, so its fields keep the dark letters of that theme.
+   The document exception stays here too: it adds weight, without it the general rule above wins. */
+${LIGHT} :where(.rpc, .installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;
@@ -134,6 +144,11 @@ ${ANY} :where(button:disabled, .opacity-50, .rp-dirwin-step.locked) { opacity: .
 ${LIGHT} :where(.bg-gray-100.rounded-full > .bg-purple-600) { background: #d9c2fb !important; }
 ${LIGHT} :where(.bg-gray-100.rounded-full > .bg-blue-500) { background: #a9cdf8 !important; }
 ${EMERALD} :where(.bg-gray-100.rounded-full > .bg-blue-500) { background: #1c4a80 !important; }
+/* The load bars stay pale indigo and purple. In the dark theme their labels are light, so the fill is darkened under them. */
+${EMERALD} :where(.bg-gray-100.rounded-full > .bg-indigo-300) { background: #3d4c8a !important; }
+${EMERALD} :where(.bg-gray-100.rounded-full > .bg-purple-300) { background: #5b3d86 !important; }
+${EMERALD} :where(.hist-list-tag) { background: #0f3d30 !important; color: #d7f3e8 !important; }
+${EMERALD} :where(.hist-list-tag.draft, .hist-list-tag.costs) { background: #3d2a12 !important; color: #ffdc9f !important; }
 
 ${ANY} :where(.rp-cashier-crumb, .rp-cashier-crumb-n) { color: var(--ink) !important; opacity: 1 !important; }
 ${ANY} :where(.rp-cashier-crumb-n) { background: transparent !important; }
