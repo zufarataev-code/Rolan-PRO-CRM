@@ -3,14 +3,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
-  applyCalendarFilter,
   applyProjectBoardFilter,
-  calendarStageNote,
   parseProjectFilter,
   projectFilterQuery,
   serializeProjectFilter,
 } from "./project-filter";
-import type { CrmCalendarEvent, CrmProjectsBoard } from "./types";
+import type { CrmProjectsBoard } from "./types";
 
 const now = new Date(2026, 11, 24, 12, 0, 0);
 const card = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -73,36 +71,24 @@ test("stage chips keep КП, замер, монтаж and завершение, 
   assert.deepEqual(closed.columns.flatMap((column) => column.cards.map((item) => item.id)), ["d1"]);
 });
 
-test("the calendar keeps events of the chosen stages", () => {
-  const events = [
-    { id: "1", kind: "measure", stage: "measure", tagIds: ["hot"], projectId: "m1" },
-    { id: "2", kind: "install", stage: "install", tagIds: [], projectId: "i1" },
-    { id: "3", kind: "consultation", stage: "", lead: true, projectId: "" },
-  ] as CrmCalendarEvent[];
-  const filtered = applyCalendarFilter({ events }, parseProjectFilter(new URLSearchParams("stages=measure")));
-  assert.deepEqual(filtered.events.map((event) => event.id), ["1"]);
-});
-
-test("the calendar names the project stage behind the visits", () => {
-  assert.equal(calendarStageNote([]), "");
-  assert.equal(calendarStageNote(["proposal"]), "События проектов на этапе КП");
-  assert.equal(calendarStageNote(["proposal", "measure"]), "События проектов на этапах КП, Замер");
-});
-
-test("projects and calendar read the same query on the server", () => {
+test("the projects list keeps the period and stage filter; the board and calendar do not inherit it", () => {
   const projects = readFileSync("app/api/v1/crm-ui/projects/route.ts", "utf8");
   const calendar = readFileSync("app/api/v1/crm-ui/calendar/route.ts", "utf8");
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
   const cal = readFileSync("app/crm/calendar/page.tsx", "utf8");
   assert.match(projects, /applyProjectBoardFilter/);
-  assert.match(calendar, /applyCalendarFilter/);
+  assert.doesNotMatch(calendar, /applyCalendarFilter/);
+  assert.doesNotMatch(calendar, /parseProjectFilter/);
   assert.match(page, /ProjectFilterBar/);
   assert.match(page, /useProjectFilter/);
-  assert.match(page, /enabled: ready/);
-  assert.match(cal, /ProjectFilterBar/);
-  assert.match(cal, /useProjectFilter/);
-  assert.match(cal, /enabled: ready/);
-  assert.match(cal, /calendarStageNote/);
+  assert.match(page, /view === "list" \? <ProjectFilterBar/);
+  assert.match(page, /listFilter && filterQuery/);
+  assert.match(page, /enabled: listFilter \? ready : true/);
+  assert.doesNotMatch(cal, /ProjectFilterBar/);
+  assert.doesNotMatch(cal, /useProjectFilter/);
+  assert.doesNotMatch(cal, /calendarStageNote/);
+  assert.doesNotMatch(cal, /filterQuery/);
+  assert.match(cal, /\/api\/v1\/crm-ui\/calendar\?from=\$\{days\[0\]\}&to=\$\{days\[days\.length - 1\]\}/);
   assert.match(cal, /crm-projects-skin/);
   assert.match(page, /crm-projects-skin/);
   const bar = readFileSync("src/features/crm-shell/project-filter-bar.tsx", "utf8");
