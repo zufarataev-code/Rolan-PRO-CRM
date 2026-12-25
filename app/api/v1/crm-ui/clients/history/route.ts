@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
+import { historySameOrigin } from "@/lib/http/history-origin";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { isHistory, maxBytes, clientSummary } from "@/features/client-history/validate";
 
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
   const access = await owner(request);
   if (access.error) return access.error;
   if (
-    request.headers.get("origin") !== request.nextUrl.origin ||
+    !historySameOrigin(request) ||
     request.headers.get("content-type")?.split(";")[0] !== "application/json"
   )
     return apiError(403, "forbidden", "Откройте импорт в CRM.");

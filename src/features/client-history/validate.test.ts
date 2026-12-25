@@ -77,7 +77,9 @@ test("owner report uses a separate revision, disallows API keys and preview, and
   assert.match(source, /viaApiKey/);
   assert.match(source, /session\.preview/);
   assert.match(source, /private, no-store/);
-  assert.match(source, /request\.nextUrl\.origin/);
+  assert.match(source, /!historySameOrigin\(request\)/);
+  const archive = readFileSync("app/api/v1/legacy-crm/tintwiz-history-import/route.ts", "utf8");
+  assert.match(archive, /!historySameOrigin\(request\)/);
   assert.match(source, /owner-client-history-v1/);
   assert.match(source, /revision:\s*input\.revision/);
   assert.doesNotMatch(source, /["']primary["']|\.payment\.|\.activityLog\.|\.project\./);

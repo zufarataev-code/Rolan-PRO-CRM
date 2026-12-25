@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
+import { historySameOrigin } from "@/lib/http/history-origin";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { buildWizHistoryEntries, planWizHistoryCsv, searchWizHistory } from "@/features/legacy-crm/wiz-history-import";
 
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const owner = await getOwner(request);
   if (owner.error) return owner.error;
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (!historySameOrigin(request)) {
     return apiError(403, "origin_not_allowed", "Откройте импорт из рабочего окна CRM.");
   }
   if (Number(request.headers.get("content-length") ?? 0) > 5_000_000) {
