@@ -192,7 +192,6 @@ export default function CrmClientsPage() {
   return (
     <>
       <PageHeader title="Клиенты" sub={data ? `Всего: ${data.counts.all}` : "Карточки клиентов"} loading={loading} onReload={() => void reload()}>
-        {owner ? <Button asChild variant="outline"><Link href="/crm/clients/history">История и затраты</Link></Button> : null}
         <Button asChild className="rp-create">
           <Link href={LEGACY_CLIENTS}>+ Клиент</Link>
         </Button>
@@ -201,6 +200,13 @@ export default function CrmClientsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
+          {owner ? (
+            <div className="mb-3 flex min-w-0 flex-wrap justify-end">
+              <Button asChild variant="outline" className="max-w-full">
+                <Link href="/crm/clients/history">История и затраты</Link>
+              </Button>
+            </div>
+          ) : null}
           <CrmPeriodFilter state={periodState} label="Добавлен" />
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Группы клиентов">
             {segments.map(([key, title, count]) => {

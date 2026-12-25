@@ -82,3 +82,9 @@ test("owner report uses a separate revision, disallows API keys and preview, and
   assert.match(source, /revision:\s*input\.revision/);
   assert.doesNotMatch(source, /["']primary["']|\.payment\.|\.activityLog\.|\.project\./);
 });
+
+test("history link stays in the page, outside the narrow mobile toolbar", () => {
+  const page = readFileSync("app/crm/clients/page.tsx", "utf8");
+  assert.match(page, /<\/PageHeader>[\s\S]+href="\/crm\/clients\/history"/);
+  assert.doesNotMatch(page.split("</PageHeader>")[0], /href="\/crm\/clients\/history"/);
+});
