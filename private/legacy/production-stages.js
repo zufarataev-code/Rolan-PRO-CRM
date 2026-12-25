@@ -9035,7 +9035,7 @@ function historyAddMeasuredService(oid) {
 // A draft is not company money until «Добавить проект» (orderIncludedInFinancialReports), so drafts are
 // shown apart with what they would add.
 /**
- * Дата, по которой выполненный проект встаёт в месяц. Owner, 2026-12-25: Zakaz #900 пропал из
+ * Дата, по которой выполненный проект встаёт в месяц. Owner, 2026-12-25: выполненный проект пропал из
  * «Выполненных» — у него дата завершения сохранилась битой («T12:00:00.000Z»), new Date давал
  * Invalid Date и проект не попадал ни в один месяц. Берём первую настоящую дату по очереди.
  */
