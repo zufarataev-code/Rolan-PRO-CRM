@@ -16699,9 +16699,34 @@ function toggleOrderCommunicationHub(orderId) {
   if (state.communicationOpenOrders[orderId]) markInboundSmsReadForOrder(orderId);
   render();
 }
+function measurerAssignedOrders(user = currentUser()) {
+  if (!user || user.role !== 'measurer') return [];
+  return (db?.orders || []).filter(order => order.measurerId === user.id);
+}
+function measurerAssignedClients(user = currentUser()) {
+  const ids = new Set(measurerAssignedOrders(user).map(order => order.clientId).filter(Boolean));
+  return (db?.clients || []).filter(client => ids.has(client.id));
+}
+function measurerAssignedPhoneKeys(user = currentUser()) {
+  return new Set(measurerAssignedClients(user).flatMap(client => [client.phone, client.whatsappPhone]).map(zadarmaPhoneKey).filter(key => key.length === 10));
+}
+function measurerCanAccessMessage(message, user = currentUser()) {
+  if (!message || !user || user.role !== 'measurer') return false;
+  const order = message.orderId ? getOrder(message.orderId) : null;
+  if (order) return orderUserCanMeasure(order, user);
+  // Field workspace already drops other people's projects. A leftover orderId
+  // that is not in this browser is someone else's conversation.
+  if (message.orderId) return false;
+  if (message.clientId && measurerAssignedClients(user).some(client => client.id === message.clientId)) return true;
+  const phones = measurerAssignedPhoneKeys(user);
+  const from = zadarmaPhoneKey(message.meta?.from);
+  const to = zadarmaPhoneKey(message.meta?.to);
+  return phones.has(from) || phones.has(to);
+}
 function inboundMessageVisibleToUser(message, user = currentUser()) {
   if (!message || message.direction !== 'in' || !user) return false;
   if (user.role === 'owner') return true;
+  if (user.role === 'measurer') return measurerCanAccessMessage(message, user);
   const order = getOrder(message.orderId);
   // A message with no project yet (a new WhatsApp lead, or an SMS whose number
   // is not on a card) is still the manager's to read and answer.
@@ -16748,7 +16773,11 @@ function whatsappPhoneThreadMessages(phone, channel = state.phoneThreadChannel |
   return [...twilioRemoteMessages, ...twilioScheduledMessages]
     .filter(x => (x.channel || 'sms') === channel)
     .filter(x => zadarmaPhoneKey(x.direction === 'in' ? x.meta?.from : x.meta?.to) === digits)
-    .filter(x => { const order = getOrder(x.orderId); return !order || orderUserCanAccess(order); })
+    .filter(x => {
+      const user = typeof currentUser === 'function' ? currentUser() : null;
+      if (user?.role === 'measurer') return measurerCanAccessMessage(x, user) || (x.direction !== 'in' && measurerAssignedPhoneKeys(user).has(digits));
+      const order = getOrder(x.orderId); return !order || orderUserCanAccess(order);
+    })
     .sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 // What happened to our message, in words: a text that waits for 8:00 must not look like a sent one.
@@ -16785,6 +16814,8 @@ function phoneThreadHeaderHtml(phone, channel) {
 }
 // One window for a number without a project, SMS or WhatsApp.
 function openPhoneThread(phone, channel) {
+  const user = typeof currentUser === 'function' ? currentUser() : null;
+  if (user?.role === 'measurer' && !measurerAssignedPhoneKeys(user).has(zadarmaPhoneKey(phone))) return;
   state.whatsappThreadPhone = phone;
   state.phoneThreadChannel = channel;
   const whatsapp = channel === 'whatsapp';
@@ -16896,7 +16927,10 @@ function openInboundMessagesInbox() {
       <div class="modal-content workspace-modal overflow-hidden p-0" data-inbound-inbox style="max-width:50rem;height:min(760px,92vh);display:flex;flex-direction:column;">
         <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
           <div><div class="text-xs font-black text-blue-700 uppercase">SMS и WhatsApp</div><h3 class="text-xl font-black">Входящие сообщения</h3><div class="text-xs text-slate-500 mt-1">Сообщения по доступным вам заказам</div></div>
-          <button class="btn-ghost" onclick="closeModal()">✕</button>
+          <div class="flex items-center gap-2">
+            <button type="button" class="btn-primary text-sm" onclick="openNewClientMessagePicker()">Новое сообщение</button>
+            <button class="btn-ghost" onclick="closeModal()">✕</button>
+          </div>
         </div>
         <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3">
           ${messages.length ? messages.map(message => {
@@ -16923,6 +16957,49 @@ function openInboundMessagesInbox() {
     </div>`;
   render();
   refreshPhoneThreadLeads(() => { if (typeof state.modal === 'string' && state.modal.includes('data-inbound-inbox')) openInboundMessagesInbox(); });
+}
+function messagePickerClients(user = currentUser()) {
+  if (user?.role === 'measurer') return measurerAssignedClients(user);
+  return visibleClientsForUser(user);
+}
+function openNewClientMessagePicker() {
+  const clients = messagePickerClients().slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
+  state.modal = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+      <div class="modal-content workspace-modal overflow-hidden p-0" data-new-message-picker style="max-width:36rem;height:min(760px,92vh);display:flex;flex-direction:column;">
+        <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
+          <div><div class="text-xs font-black text-blue-700 uppercase">SMS и WhatsApp</div><h3 class="text-xl font-black">Новое сообщение</h3><div class="text-xs text-slate-500 mt-1">${currentUser()?.role === 'measurer' ? 'Только клиенты ваших замеров, включая уже сданные' : 'Выберите клиента'}</div></div>
+          <button class="btn-ghost" onclick="closeModal()">✕</button>
+        </div>
+        <div class="px-5 py-3 border-b bg-white">
+          <input id="new-message-client-search" class="w-full" placeholder="Имя или телефон" oninput="renderNewClientMessagePicker(this.value)">
+        </div>
+        <div id="new-message-client-list" class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-2">${newClientMessagePickerRows(clients)}</div>
+      </div>
+    </div>`;
+  render();
+}
+function newClientMessagePickerRows(clients) {
+  if (!clients.length) return `<div class="card text-center text-gray-500">Нет клиентов, которым можно написать.</div>`;
+  return clients.map(client => {
+    const order = visibleOrdersForUser().filter(item => item.clientId === client.id).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+    const phone = client.phone || client.whatsappPhone || '';
+    return `<button type="button" class="card w-full text-left" onclick="${order ? `openClientConversation('${order.id}','${client.preferredChannel === 'whatsapp' ? 'whatsapp' : 'sms'}')` : `openPhoneThread('${academyEsc(jsQuote(phone))}','sms')`}" ${phone || order ? '' : 'disabled'}>
+      <div class="font-black text-slate-900">${academyEsc(client.name || 'Клиент')}</div>
+      <div class="text-xs text-slate-500 mt-1">${academyEsc(phone || 'нет телефона')}${order ? ` · ${academyEsc(order.number || '')}` : ''}</div>
+    </button>`;
+  }).join('');
+}
+function renderNewClientMessagePicker(query) {
+  const list = document.getElementById('new-message-client-list');
+  if (!list) return;
+  const q = String(query || '').trim().toLowerCase();
+  const digits = zadarmaPhoneKey(query);
+  const clients = messagePickerClients().filter(client => {
+    if (!q) return true;
+    return String(client.name || '').toLowerCase().includes(q) || (digits.length >= 3 && zadarmaPhoneKey(client.phone || client.whatsappPhone).includes(digits));
+  }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
+  list.innerHTML = newClientMessagePickerRows(clients);
 }
 // Owner, 2026-11-22: «обмениваться файлами по WhatsApp в CRM». Photos show inline,
 // PDFs and videos as a link; the 📎 button uploads to storage and sends in WhatsApp.
@@ -16980,6 +17057,7 @@ function clientConversationMessages(orderId) {
   return [...twilioRemoteMessages, ...twilioScheduledMessages]
     .filter(x => x.orderId === orderId || (!getOrder(x.orderId) && phones.has(zadarmaPhoneKey(x.direction === 'in' ? x.meta?.from : x.meta?.to))))
     .filter(x => ['sms','whatsapp'].includes(x.channel || 'sms'))
+    .filter(x => (typeof currentUser !== 'function' || currentUser()?.role !== 'measurer') || measurerCanAccessMessage(x) || x.orderId === orderId)
     .sort((a,b) => String(a.at).localeCompare(String(b.at)));
 }
 function renderClientConversationMessages(orderId) {
@@ -17011,6 +17089,7 @@ function openClientConversation(orderId, preferredChannel = 'sms') {
   const o = getOrder(orderId);
   const c = getClient(o?.clientId);
   if (!o || !c) return;
+  if (!orderUserCanAccess(o)) return;
   const channel = preferredChannel === 'whatsapp' ? 'whatsapp' : 'sms';
   state.clientConversationOrderId = orderId;
   state.clientConversationChannel = channel;
@@ -22419,7 +22498,7 @@ function parseHash() {
     state.view = 'notifications'; state.openOrderId = null; state.modal = null;
     try { markAllRead(); } catch (error) { console.warn('[CRM] notifications', error); }
   }
-  if (/^#\/inbox\/?$/.test(h) && crmSectionOpenAllowed('orders')) {
+  if (/^#\/inbox\/?$/.test(h) && (crmSectionOpenAllowed('orders') || currentUser()?.role === 'measurer')) {
     state.view = 'notifications'; state.openOrderId = null;
     try { openInboundMessagesInbox(); } catch (error) { console.warn('[CRM] client messages', error); }
   }
@@ -29543,7 +29622,7 @@ function renderMeasurerList(tasks) {
           <button type="button" class="field-primary-action" onclick="${action.onclick}">${academyEsc(action.title)}</button>
           <button type="button" onclick="openOrder('${o.id}')">Проект</button>
           <button type="button" aria-label="Позвонить" onclick="startCall('${academyEsc(c?.phone || '')}','${academyEsc(c?.id || '')}','${o.id}')">📞</button>
-          <a href="${whatsappLink(c?.phone || '', 'Здравствуйте, я замерщик Rolan PRO, еду к вам на замер.')}" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
+          <button type="button" aria-label="Чат" onclick="openClientConversation('${o.id}','${c?.preferredChannel === 'whatsapp' ? 'whatsapp' : 'sms'}')" ${!c?.phone ? 'disabled' : ''}>💬</button>
         </div>
       </article>`;
     }).join('')}
@@ -37165,7 +37244,7 @@ function renderOrderDetails(id) {
         ${o.addressLabel ? `<div class="text-xs text-gray-500 mt-1">Объект: ${academyEsc(o.addressLabel)}</div>` : ''}
 	        <div class="flex gap-1 mt-3 flex-wrap">
 	          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}','${o.id}')">📞</button>
-	          ${canManage ? `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}, статус: ${T(o.status)}. ${clientPortalUrl(o.id)}`)}" target="_blank">💬 WA</a>` : `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Я замерщик RolanPRO по заказу ${o.number}.`)}" target="_blank">💬 WA</a>`}
+	          ${canManage ? `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}, статус: ${T(o.status)}. ${clientPortalUrl(o.id)}`)}" target="_blank">💬 WA</a>` : `<button type="button" class="btn-ghost text-sm" onclick="openClientConversation('${o.id}','${c?.preferredChannel === 'whatsapp' ? 'whatsapp' : 'sms'}')">💬 Чат</button>`}
 	          ${canManage && c.email ? `<a class="btn-ghost text-sm" href="${emailLink(c.email, `Заказ ${o.number}`, `Статус: ${T(o.status)}. Отслеживание: ${clientPortalUrl(o.id)}`)}">✉</a>` : ''}
 	        </div>
       </div>
@@ -48519,7 +48598,8 @@ async function syncTwilioMessages() {
   if (!ROLANPRO_CLOUD) return;
   try {
     const result = await twilioApi('/messages');
-    const next = Array.isArray(result?.messages) ? result.messages : [];
+    const raw = Array.isArray(result?.messages) ? result.messages : [];
+    const next = currentUser()?.role === 'measurer' ? raw.filter(message => measurerCanAccessMessage(message) || (message.direction !== 'in' && measurerAssignedPhoneKeys().has(zadarmaPhoneKey(message.meta?.to)))) : raw;
     const nextScheduled = Array.isArray(result?.scheduled) ? result.scheduled : [];
     const before = [...twilioRemoteMessages, ...twilioScheduledMessages].map(x => `${x.id}:${x.status}`).join('|');
     const after = [...next, ...nextScheduled].map(x => `${x.id}:${x.status}`).join('|');

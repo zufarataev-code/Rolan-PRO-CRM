@@ -1,6 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
 
+## 2026-12-25 — A measurer reads and writes only conversations of their assigned measurements
+
+- Owner, 2026-12-25. A measurer sees SMS and WhatsApp only for clients and projects where they are the assigned measurer (`order.measurerId`). The same rule limits the new-message client picker and the chat button on the visit card.
+- Assignment stays after the visit is finished. A completed or past measurement keeps `measurerId`, so the measurer keeps that conversation. Archived projects stay outside the field workspace and outside this message scope.
+- The server enforces the rule on the Twilio messages and media APIs. Hiding a thread in the browser is not enough: a measurer who asks for another client's message by id, order, or client is refused. Owner, manager, and other roles keep their current message access.
+
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 
 - Историческая сверка из старой CRM и телефонии является доказательной записью, а не ручным изменением этапа. Импорт только владельцем после точного сопоставления и предпросмотра; сохранение отдельным историческим ActivityLog. Не вызываются функции отправок, начисления платежей и рекламной конверсии.
