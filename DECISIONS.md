@@ -8,6 +8,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-25 — On a computer the project entry card uses two columns
+
+- Owner, 2026-12-25. An open project card was one long column. On a wide computer the card uses the width beside the menu: client beside object and dates, who led the project beside payment. The phone and tablet keep the single column. Fields, saving and section order in the page stay the same.
+
 ## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
 
 - Owner, 2026-12-24. `/crm/projects` no longer uses the fixed chips «Сегодня / Вчера / Эта неделя…». The period is День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit and a «Сегодня» reset. A project still counts on the day it was made, measured or installed.
