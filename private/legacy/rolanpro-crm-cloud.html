@@ -6643,7 +6643,7 @@
   .kpi-value { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
   /* === Operations academy === */
   .ops-hero {
-    background: linear-gradient(135deg, #0f172a 0%, #164e63 44%, #155e75 100%);
+    background: #164e63 linear-gradient(135deg, #0f172a 0%, #164e63 44%, #155e75 100%);
     color: white;
     border-radius: 6px;
     padding: 1.25rem;
@@ -6711,7 +6711,7 @@
     aspect-ratio: 16 / 9;
     border-radius: 4px;
     border: 1px solid #cbd5e1;
-    background: linear-gradient(135deg, #0f172a, #1e293b);
+    background: #1e293b linear-gradient(135deg, #0f172a, #1e293b);
     color: white;
     display: flex;
     align-items: center;
@@ -43842,7 +43842,7 @@ function academyRenderInstallWork(dir, q) {
   if (!onSite && !handover && !before && !films && !glassCard) return `<div class="ops-card">${T('empty')}</div>`;
   return `
   <div class="space-y-4" data-academy-install>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${onSite}<div class="space-y-4">${handover}${before}</div></div>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${onSite}${handover}${before}</div>
     ${films ? `<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${films}</div>` : ''}
     ${glassCard}
   </div>`;

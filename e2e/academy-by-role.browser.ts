@@ -117,18 +117,24 @@ async function main() {
             await readable('[data-academy]', tab);
             const wide = await frame.evaluate('document.documentElement.scrollWidth - window.innerWidth');
             need(wide <= 1, `${at}: ${tab} scrolls sideways by ${wide}`);
-            if (person.role === 'installer' || person.role === 'measurer' || theme === 'emerald') {
-              // The page scrolls inside the CRM's own pane: the picture of the block is whole, with its own ground.
-              await shot(tab, frame.locator('[data-academy]')).catch(() => {});
+            if (person.role === 'installer' || theme === 'emerald') {
+              // The page scrolls inside the CRM's own pane: for one picture the window is as tall as the whole tab.
+              const height = Number(await frame.evaluate(`document.querySelector('[data-academy]').scrollHeight`)) + 420;
+              await page.setViewportSize({width: viewport.width, height: Math.min(height, 6_000)});
+              await page.waitForTimeout(400);
+              await shot(tab);
+              await page.setViewportSize(viewport);
             }
           }
 
           // Its windows: a lesson, the exam and the exam's result.
           await frame.evaluate(`academySetTab('training'); academyOpenVideoLesson(academyLessons()[0].id); renderNow();`);
           await readable('.modal-content', 'lesson');
+          await page.waitForTimeout(500);
           await shot('lesson');
           await frame.evaluate(`academyOpenStageExam(academyStages().at(-1).id); renderNow();`);
           await readable('.modal-content', 'exam');
+          await page.waitForTimeout(500);
           await shot('exam');
           await frame.evaluate(`academySubmitStageExam(academyStages().at(-1).id); renderNow();`);
           await readable('.modal-content', 'result');
@@ -155,6 +161,7 @@ async function main() {
     if (made.length) await prisma.user.updateMany({where: {user_id: {in: made}}, data: {is_active: false}}).catch(() => {});
     await prisma.$disconnect();
   }
+  for (const failure of failures) console.log(`FAIL ${failure}`);
   assert.deepEqual(failures, []);
   console.log('academy by role: ok');
 }

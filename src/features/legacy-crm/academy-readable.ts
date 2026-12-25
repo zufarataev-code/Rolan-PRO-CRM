@@ -60,6 +60,10 @@ ${PAGE} :is(.ops-chip, .ops-tab).active {
   background: var(--ac-on) !important;
   border-color: var(--ac-on) !important;
 }
+/* The header stands on its own dark ground: no plate under its title, and its three figures stay in one row on a phone. */
+${PAGE} .ops-hero h2 { background: none !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+${WEIGHT} .academy-ui .ops-hero .grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+${WEIGHT} .academy-ui .ops-card input:not([type="radio"], [type="checkbox"]) { padding-inline: 12px !important; }
 ${PAGE} .ops-hero .opacity-75, ${PAGE} .ops-hero .opacity-80, ${PAGE} .ops-hero .opacity-90 { opacity: 1 !important; }
 `;
 
