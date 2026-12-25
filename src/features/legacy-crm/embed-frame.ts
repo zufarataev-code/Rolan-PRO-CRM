@@ -19,6 +19,9 @@ const AI = `${ON}[data-rp-embed-ai="1"]`;
 // no second search or «+ Проект» of the working CRM above the card.
 const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 
+// The last rules, from .settings-hub on (Owner, 2026-12-24: the CRM takes the whole screen): lists and tiles of the
+// working CRM drop their own page width and put more tiles in a row; a paragraph keeps a readable line. The entry
+// card of one finished project stays a form.
 export const EMBED_FRAME_CSS = `
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
 ${ON} .app-sidebar,
@@ -87,6 +90,15 @@ ${CARD} .project-command-hero .order-clean-progress { margin-top: .28rem !import
 ${CARD} .order-clean-stage-btn { padding: .1rem .25rem !important; gap: .06rem !important; }
 ${CARD} .order-clean-stage-btn-hint { display: none !important; }
 ${CARD} .order-clean-shell { gap: .45rem !important; }
+${ON} .settings-hub,
+${ON} .service-direction-home,
+${ON} .qe.hist-section,
+${ON} .rates-page:has(.rates-tiles) { max-width: none; }
+${ON} .settings-hub-grid,
+${ON} .service-direction-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+${ON} .settings-hub > :not(.settings-hub-grid) { max-width: 980px; }
+${ON} .app-content p:not(.text-center),
+${ON} .rates-note { max-width: 90ch; }
 `;
 
 /** The shared emerald look for every section shown inside the shell. Visual only. */

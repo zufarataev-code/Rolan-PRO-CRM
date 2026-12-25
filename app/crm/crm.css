@@ -93,6 +93,12 @@
   .rp-crm .grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* Owner, 2026-12-24: the CRM takes the whole screen. The page has no width limit; a paragraph has one,
+     so a line stays readable on a wide monitor. A max-w-* class on the paragraph still wins. */
+  .rp-crm-content p:not(.text-center) {
+    max-width: 90ch;
+  }
 }
 
 .rp-crm .rp-side-brand,
@@ -126,7 +132,7 @@
 .rp-crm-topbar-inner {
   display: flex;
   align-items: center;
-  width: min(100%, 90rem);
+  width: 100%;
   margin-inline: auto;
   padding-inline: var(--crm-gutter);
 }
@@ -141,7 +147,7 @@
 }
 
 .rp-crm-content {
-  width: min(100%, 90rem);
+  width: 100%;
   margin-inline: auto;
   /* The sticky bar can wrap on a phone. Content starts below the measured bar, never under it. */
   padding: max(clamp(1rem, 2.1vw, 2rem), 0.75rem) var(--crm-gutter) calc(var(--crm-dock-height) + 2rem);

@@ -1,5 +1,5 @@
 .page {
-  width: min(100%, 1120px);
+  width: 100%;
   margin: 0 auto;
   padding: clamp(16px, 3.5vw, 42px) clamp(12px, 3vw, 32px) 64px;
   color: var(--lg-text);
@@ -92,7 +92,7 @@
 .card { padding: clamp(12px, 2.4vw, 22px); margin-bottom: 14px; }
 .card h2 { margin: 0 0 10px; font-size: 1.08rem; letter-spacing: -0.02em; }
 
-.field { display: grid; gap: 6px; margin-bottom: 12px; font-size: 0.875rem; font-weight: 600; }
+.field { display: grid; gap: 6px; max-width: 40rem; margin-bottom: 12px; font-size: 0.875rem; font-weight: 600; }
 
 .field input, .field select, .txControls select, .filters input[type="month"] {
   min-height: 44px;

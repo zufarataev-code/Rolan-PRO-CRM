@@ -8,6 +8,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-24 — The CRM takes the whole screen on a computer (Owner)
+
+- Owner, 2026-12-24. The shell (`.rp-crm-content`, `.rp-crm-topbar-inner` in `app/crm/crm.css`) has no page width limit. A new screen must not add its own centred page column. Readability is kept on the text itself: a paragraph is at most 90ch. A form (the entry card of one finished project, key fields) may stay narrow.
+
 ## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
 
 - Owner, 2026-12-24. `/crm/projects` no longer uses the fixed chips «Сегодня / Вчера / Эта неделя…». The period is День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit and a «Сегодня» reset. A project still counts on the day it was made, measured or installed.
