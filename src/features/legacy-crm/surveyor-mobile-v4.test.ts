@@ -30,9 +30,9 @@ test("surveyor today view uses assigned work and resumes the canonical measureme
 
   assert.match(dashboard, /field-day-hero/);
   assert.match(dashboard, /const assigned = measurerVisibleOrders\(u\.id\)/);
-  // One button: accept, start or continue — the same step as on the card.
-  assert.match(dashboard, /const nextAction = nextTask \? measurerOrderPrimaryAction\(nextTask\) : null;/);
-  assert.match(dashboard, /onclick="\$\{nextAction\.onclick\}"/);
+  // One button opens the visit card; the card then leads through one step at a time.
+  assert.match(dashboard, /openMeasurerGuidedVisit\('\$\{nextTask\.id\}'\)/);
+  assert.match(dashboard, /Открыть выезд/);
   assert.match(dashboard, /localDateKey\(o\.measurementAt\) === todayKey/, 'today in local time');
   assert.match(dashboard, /Сдано за месяц/);
   // Owner, 2026-12-17: «Принять замер» only takes the job; the measure window opens on site.
@@ -49,10 +49,9 @@ test("surveyor task cards keep the existing operational actions", () => {
     legacy.indexOf("// ---------- INSTALLER VIEWS ----------"),
   );
 
-  // Accept / start / continue come from measurerOrderPrimaryAction; «Завершить
-  // замер» moved into the measurement, where missing items are shown in place.
-  assert.match(tasks, /const action = measurerOrderPrimaryAction\(o\);/);
-  assert.match(tasks, /openOrder\('\$\{o\.id\}'\)/);
+  // The card opens the guided visit; call and WhatsApp stay on the list.
+  assert.match(tasks, /openMeasurerGuidedVisit\('\$\{o\.id\}'\)/);
+  assert.match(tasks, /Открыть выезд/);
   assert.match(tasks, /startCall/);
   assert.match(tasks, /whatsappLink/);
   assert.match(tasks, /sq ft/);

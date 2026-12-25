@@ -7819,6 +7819,29 @@
   .field-task-actions > * { min-width: 0; min-height: 48px; display: grid; place-items: center; padding: .4rem; border: 0; border-right: 1px solid #e2e8f0; border-radius: 0; background: transparent; color: #334155; font-size: .7rem; font-weight: 800; text-align: center; }
   .field-task-actions > *:last-child { border-right: 0; }
   .field-task-actions .field-primary-action { background: #10253f; color: #fff; }
+  .measurer-guided { max-width: 720px; margin: 0 auto 5.5rem; }
+  .measurer-guided-card { border: 1px solid #d5e3dc; border-radius: 12px; background: #fff; color: #102033; padding: 1rem; box-shadow: 0 8px 24px rgba(16,37,63,.06); }
+  .measurer-guided-back { border: 0; background: #f4f8f6; color: #0b3d32; font-weight: 800; min-height: 44px; padding: 0 .8rem; border-radius: 8px; margin-bottom: .6rem; }
+  .measurer-guided-kicker { color: #0b6b8f; font-size: .72rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+  .measurer-guided h2 { margin: .2rem 0; font-size: 1.35rem; line-height: 1.15; color: #102033; }
+  .measurer-guided-meta { color: #3d524c; font-size: .9rem; line-height: 1.4; }
+  .measurer-guided-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .3rem; margin: .9rem 0 .4rem; }
+  .measurer-guided-steps button { min-height: 52px; border: 1px solid #d5e3dc; border-radius: 8px; background: #f4f8f6; color: #3d524c; font-size: .62rem; font-weight: 800; padding: .25rem .1rem; }
+  .measurer-guided-steps button.done { background: #e5f6ee; color: #0b5a4a; border-color: #b7e0cc; }
+  .measurer-guided-steps button.current { background: #10253f; color: #fff; border-color: #10253f; }
+  .measurer-guided-progress { height: 6px; border-radius: 99px; background: #e5eee9; overflow: hidden; margin-bottom: .8rem; }
+  .measurer-guided-progress > span { display: block; height: 100%; background: #0f8a62; }
+  .measurer-guided-hint { margin: .4rem 0 .8rem; padding: .75rem .8rem; border-radius: 8px; background: #f3faf7; color: #14362f; font-size: .95rem; line-height: 1.4; }
+  .measurer-guided-primary { width: 100%; min-height: 56px; border: 0; border-radius: 10px; background: #0f6b4c; color: #fff; font-size: 1.05rem; font-weight: 850; }
+  .measurer-guided-secondary { width: 100%; min-height: 48px; margin-top: .5rem; border: 1px solid #c5d5ce; border-radius: 10px; background: #fff; color: #14362f; font-weight: 800; }
+  .measurer-guided-checks { list-style: none; margin: .2rem 0 .8rem; padding: 0; }
+  .measurer-guided-checks li { display: flex; gap: .5rem; align-items: flex-start; padding: .45rem 0; border-bottom: 1px solid #e7efeb; color: #14362f; font-size: .92rem; }
+  .measurer-guided-checks li.missing { color: #8a3b12; }
+  .measurer-guided .measure-finish-issues { margin-top: .7rem; padding: .7rem; border-radius: 8px; background: #fff6e8; color: #6a3410; }
+  @media (max-width: 520px) {
+    .measurer-guided-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .measurer-guided { padding-bottom: 1rem; }
+  }
   .field-task-compose { border: 1px solid #dce5ee; border-radius: 6px; background: #fff; overflow: hidden; }
   .field-task-compose > summary { padding: .9rem 1rem; cursor: pointer; color: #10253f; font-weight: 850; list-style: none; }
   .field-task-compose > summary::-webkit-details-marker { display: none; }
@@ -29429,6 +29452,129 @@ function measurerArchiveHtml(archive) {
   if (!archive.length) return '';
   return `<details class="mt-4" data-measurer-archive><summary class="field-section-head" style="cursor:pointer;list-style:none"><h3>🗄 Архив просроченных (${archive.length})</h3><span class="text-xs text-gray-500">старше ${measurerArchiveDays()} дней</span></summary>${renderMeasurerList(archive)}</details>`;
 }
+/** Guided visit steps. Status still comes from the saved accept, visit, sizes and photos. */
+const MEASURER_GUIDED_STEPS = [
+  { key: 'accept', title: 'Принять', hint: 'Примите выезд. Менеджер увидит, что вы взяли замер в работу.' },
+  { key: 'depart', title: 'Выехал', hint: 'Нажмите «Выехал», когда садитесь в машину. Откроется маршрут, клиенту уйдёт ссылка: кто к нему едет.' },
+  { key: 'onsite', title: 'На объекте', hint: 'Когда вы у двери клиента, нажмите «На объекте». С этого момента считается время замера.' },
+  { key: 'sizes', title: 'Размеры', hint: 'Внесите комнаты, окна и размеры в том же окне замера, что и раньше: ширина, высота и стекло.' },
+  { key: 'photos', title: 'Фото', hint: 'Сфотографируйте окна и особенности объекта. Фото сохраняются в проект как фото с замера.' },
+  { key: 'summary', title: 'Итог', hint: 'Проверьте список. Если чего-то не хватает, вернитесь на нужный шаг. Сдать замер можно только когда обязательные пункты закрыты.' },
+];
+function measurerGuidedPhotos(o) {
+  return (o?.photos || []).filter(photo => !photo.category || photo.category === 'measurement');
+}
+function measurerGuidedHasSizes(o) {
+  return typeof measureAllWindows === 'function' && measureAllWindows(o).some(({ win }) => Number(win.width) > 0 && Number(win.height) > 0);
+}
+function measurerGuidedStepKey(o) {
+  if (!o || o.measurementDoneAt || o.status !== 'measurement_scheduled') return 'done';
+  if (!o.measurementAcceptedAt) return 'accept';
+  const visit = typeof measureVisit === 'function' ? measureVisit(o) : (o.measureVisit || {});
+  if (!visit.enRouteAt && !visit.startedAt) return 'depart';
+  if (!visit.startedAt) return 'onsite';
+  if (!measurerGuidedHasSizes(o)) return 'sizes';
+  if (!measurerGuidedPhotos(o).length && !state.measurerGuidedPhotosDone?.[o.id]) return 'photos';
+  return 'summary';
+}
+function measurerGuidedChecks(o) {
+  const visit = typeof measureVisit === 'function' ? measureVisit(o) : (o.measureVisit || {});
+  const sizeIssues = typeof orderMeasurementCompletionIssues === 'function' ? orderMeasurementCompletionIssues(o, { film: false }) : [];
+  const techIssues = typeof orderTechnicalMeasurementIssues === 'function' ? orderTechnicalMeasurementIssues(o) : [];
+  const photos = measurerGuidedPhotos(o).length;
+  return [
+    { ok: !!o.measurementAcceptedAt, text: o.measurementAcceptedAt ? 'Замер принят' : 'Примите замер' },
+    { ok: !!(visit.enRouteAt || visit.startedAt), text: (visit.enRouteAt || visit.startedAt) ? 'Выезд отмечен' : 'Отметьте «Выехал»' },
+    { ok: !!visit.startedAt, text: visit.startedAt ? 'Вы на объекте' : 'Отметьте «На объекте»' },
+    { ok: !sizeIssues.length && measurerGuidedHasSizes(o), text: sizeIssues[0] || (measurerGuidedHasSizes(o) ? 'Размеры внесены' : 'Внесите размеры окон') },
+    { ok: !techIssues.length, text: techIssues[0] || 'Стекло и доступ указаны' },
+    { ok: photos > 0, optional: true, text: photos ? `Фото с замера: ${photos}` : 'Фото желательны, но сдать замер можно и без них' },
+  ];
+}
+function openMeasurerGuidedVisit(oid) {
+  state.measurerGuidedFocus = null;
+  openOrder(oid);
+}
+function measurerGuidedShowStep(oid, key) {
+  state.measurerGuidedFocus = { oid, key };
+  render();
+}
+function measurerGuidedSkipPhotos(oid) {
+  state.measurerGuidedPhotosDone = state.measurerGuidedPhotosDone || {};
+  state.measurerGuidedPhotosDone[oid] = true;
+  state.measurerGuidedFocus = null;
+  render();
+}
+function measurerGuidedAddPhoto(oid) {
+  state.photoCategory = 'measurement';
+  if (typeof addOrderPhoto === 'function') addOrderPhoto(oid);
+}
+function measurerGuidedNext(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const step = (state.measurerGuidedFocus?.oid === oid && state.measurerGuidedFocus.key) || measurerGuidedStepKey(o);
+  state.measurerGuidedFocus = null;
+  if (step === 'accept') { acceptMeasurementTask(oid); return; }
+  if (step === 'depart') { measureVisitDepart(oid); return; }
+  if (step === 'onsite') { measureVisitStart(oid); return; }
+  if (step === 'sizes') { openMeasurerV25ForOrder(oid); return; }
+  if (step === 'photos') { measurerGuidedAddPhoto(oid); return; }
+  if (step === 'summary') { completeManagerMeasurement(oid); return; }
+  openMeasurerV25ForOrder(oid);
+}
+function renderMeasurerGuidedVisit(o) {
+  const c = getClient(o.clientId);
+  const derived = measurerGuidedStepKey(o);
+  const focus = state.measurerGuidedFocus?.oid === o.id ? state.measurerGuidedFocus.key : '';
+  const step = derived === 'done' ? 'done' : (focus && MEASURER_GUIDED_STEPS.some(item => item.key === focus) ? focus : derived);
+  const derivedIndex = derived === 'done' ? MEASURER_GUIDED_STEPS.length : Math.max(0, MEASURER_GUIDED_STEPS.findIndex(item => item.key === derived));
+  const index = Math.max(0, MEASURER_GUIDED_STEPS.findIndex(item => item.key === (step === 'done' ? 'summary' : step)));
+  const current = MEASURER_GUIDED_STEPS[index] || MEASURER_GUIDED_STEPS[0];
+  const day = o.measurementAt ? new Date(o.measurementAt).toLocaleDateString('ru-RU', { timeZone: 'America/Los_Angeles' }) : '';
+  const clock = typeof measureWindowTimeText === 'function' ? measureWindowTimeText(o) : '';
+  const when = [day, clock].filter(Boolean).join(', ');
+  const address = orderAddress(o, c) || 'Адрес не указан';
+  const checks = measurerGuidedChecks(o);
+  const requiredMissing = checks.filter(item => !item.ok && !item.optional);
+  const primary = step === 'done' ? 'Посмотреть размеры'
+    : step === 'accept' ? 'Принять замер'
+    : step === 'depart' ? 'Выехал на замер'
+    : step === 'onsite' ? 'Я на объекте'
+    : step === 'sizes' ? 'Внести размеры'
+    : step === 'photos' ? 'Сделать фото'
+    : requiredMissing.length ? 'Проверить, чего не хватает'
+    : 'Завершить замер';
+  const photos = measurerGuidedPhotos(o);
+  return `
+  <section class="measurer-guided" data-measurer-guided="${academyEsc(step)}">
+    <button type="button" class="measurer-guided-back" onclick="state.view='dashboard'; location.hash=''; render();">← Сегодня</button>
+    <div class="measurer-guided-card">
+      <div class="measurer-guided-kicker">${academyEsc(o.number)} · выезд на замер</div>
+      <h2>${academyEsc(c?.name || 'Клиент')}</h2>
+      <div class="measurer-guided-meta">${academyEsc(address)}</div>
+      <div class="measurer-guided-meta">${academyEsc(when || 'Время не указано')}${c?.phone ? ` · ${academyEsc(c.phone)}` : ''}</div>
+      ${typeof measureArrivalBadgeHtml === 'function' && measureArrivalBadgeHtml(o) ? `<div class="mt-2">${measureArrivalBadgeHtml(o)}</div>` : ''}
+      <div class="measurer-guided-steps" aria-label="Шаги замера">
+        ${MEASURER_GUIDED_STEPS.map((item, i) => {
+          const reached = step === 'done' || i <= derivedIndex;
+          const cls = step !== 'done' && item.key === step ? 'current' : (i < derivedIndex ? 'done' : '');
+          return `<button type="button" class="${cls}" ${reached ? `onclick="measurerGuidedShowStep('${o.id}','${item.key}')"` : 'disabled'}>${i + 1}<br>${academyEsc(item.title)}</button>`;
+        }).join('')}
+      </div>
+      <div class="measurer-guided-progress" aria-hidden="true"><span style="width:${step === 'done' ? 100 : Math.round(((index + 1) / MEASURER_GUIDED_STEPS.length) * 100)}%"></span></div>
+      <div class="measurer-guided-hint"><b>Сейчас: ${academyEsc(step === 'done' ? 'Замер сдан' : current.title)}.</b> ${academyEsc(step === 'done' ? 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.' : current.hint)}</div>
+      ${step === 'sizes' ? `<div class="measurer-guided-meta">Окон с размерами: ${measureAllWindows(o).filter(({ win }) => Number(win.width) > 0 && Number(win.height) > 0).length}</div>` : ''}
+      ${step === 'photos' || photos.length ? `<div class="measurer-guided-meta">Фото с замера: ${photos.length}</div>` : ''}
+      ${step === 'summary' || step === 'done' ? `<ul class="measurer-guided-checks">${checks.map(item => `<li class="${item.ok ? '' : 'missing'}">${item.ok ? '✓' : '•'} ${academyEsc(item.text)}</li>`).join('')}</ul>` : ''}
+      <button type="button" class="measurer-guided-primary" onclick="measurerGuidedNext('${o.id}')">${academyEsc(primary)}</button>
+      ${step === 'depart' && address !== 'Адрес не указан' ? `<button type="button" class="measurer-guided-secondary" onclick="measureVisitOpenRoute(getOrder('${o.id}'))">Открыть маршрут</button>` : ''}
+      ${step === 'photos' ? `<button type="button" class="measurer-guided-secondary" onclick="measurerGuidedSkipPhotos('${o.id}')">К итогу без нового фото</button>` : ''}
+      ${step === 'summary' ? `<button type="button" class="measurer-guided-secondary" onclick="openMeasurerV25ForOrder('${o.id}')">Вернуться к размерам</button><button type="button" class="measurer-guided-secondary" onclick="measurerGuidedAddPhoto('${o.id}')">Добавить фото</button>` : ''}
+      ${c?.phone ? `<button type="button" class="measurer-guided-secondary" onclick="startCall('${academyEsc(c.phone)}','${academyEsc(c.id || '')}','${o.id}')">Позвонить клиенту</button>` : ''}
+      <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
+    </div>
+  </section>`;
+}
 function renderMeasurerDashboard() {
   const u = currentUser();
   const now = new Date();
@@ -29441,7 +29587,6 @@ function renderMeasurerDashboard() {
   const waitingAccept = open.filter(o => !o.measurementAcceptedAt).length;
   const overdue = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) < todayKey).length;
   const completedThisMonth = assigned.filter(o => o.measurementDoneAt && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
-  const nextAction = nextTask ? measurerOrderPrimaryAction(nextTask) : null;
   const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'выезд' : 'выезда'}` : nextTask ? `Ближайший замер — ${fieldDayLabel(nextTask.measurementAt)}` : 'Замеров пока нет';
   const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : '', archive.length ? `в архиве: ${archive.length}` : ''].filter(Boolean).join(' · ');
   return `
@@ -29457,7 +29602,7 @@ function renderMeasurerDashboard() {
           <strong>${academyEsc(nextClient?.name || nextTask.number)}</strong>
           <span>${academyEsc(orderAddress(nextTask, nextClient) || 'Адрес не указан')}</span>
         </div>
-        <button type="button" onclick="${nextAction.onclick}">${academyEsc(nextAction.title)}</button>
+        <button type="button" onclick="openMeasurerGuidedVisit('${nextTask.id}')">Открыть выезд</button>
       </div>` : `
       <div class="field-day-next">
         <div class="field-day-time">✓</div>
@@ -29515,13 +29660,12 @@ function renderMeasurerList(tasks) {
       const c = getClient(o.clientId);
       const accepted = !!o.measurementAcceptedAt;
       const open = measurerTaskOpen(o);
-      const action = measurerOrderPrimaryAction(o);
       const scopes = [...new Set([...orderMeasureScopes(o), ...measureAllWindows(o).map(({ win }) => win.measureScope).filter(Boolean)])];
       const sqft = orderMeasuredSqft(o);
       const windows = measureAllWindows(o).length;
       return `
       <article class="field-task-card">
-        <div class="field-task-card-main">
+        <div class="field-task-card-main" role="button" tabindex="0" onclick="openMeasurerGuidedVisit('${o.id}')">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <div class="field-task-kicker">${academyEsc(o.number)}</div>
@@ -29540,8 +29684,8 @@ function renderMeasurerList(tasks) {
         ${windows ? `<div class="mt-2 text-sm text-gray-600">${windows} ${windows === 1 ? 'окно' : windows < 5 ? 'окна' : 'окон'} · <b>${sqft.toFixed(1)} sq ft</b></div>` : ''}
         </div>
         <div class="field-task-actions" data-rp-keep-layout>
-          <button type="button" class="field-primary-action" onclick="${action.onclick}">${academyEsc(action.title)}</button>
-          <button type="button" onclick="openOrder('${o.id}')">Проект</button>
+          <button type="button" class="field-primary-action" onclick="openMeasurerGuidedVisit('${o.id}')">${open ? 'Открыть выезд' : 'Открыть замер'}</button>
+          <button type="button" onclick="openMeasurerGuidedVisit('${o.id}')">Проект</button>
           <button type="button" aria-label="Позвонить" onclick="startCall('${academyEsc(c?.phone || '')}','${academyEsc(c?.id || '')}','${o.id}')">📞</button>
           <a href="${whatsappLink(c?.phone || '', 'Здравствуйте, я замерщик Rolan PRO, еду к вам на замер.')}" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
         </div>
@@ -36675,6 +36819,10 @@ function renderOrderDetails(id) {
   if (u.role === 'installer') {
     return renderInstallerTechnicalWorkspace(o, c, u);
   }
+  // Owner, 2026-12-25: the measurer's visit is one guided card. Managers keep the project card.
+  if (u.role === 'measurer' && o.measurerId === u.id && ['measurement_scheduled', 'measurement_done'].includes(o.status)) {
+    return renderMeasurerGuidedVisit(o);
+  }
   // «Кабинет проекта» — пробный вид владельца (private/legacy/project-cabinet.js).
   if (typeof projectCabinetEnabled === 'function' && projectCabinetEnabled(u) && state.projectCabinetBypass !== o.id) return editBanner + projectCabinetHtml(o, c, u, { canManage, canMeasure, canSeeMoney });
   if (!state.orderClassicMode || u.role !== 'owner') {
@@ -38489,7 +38637,11 @@ function managerMeasureFooterActionHtml(o) {
     const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
     const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
-    const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
+    const visit = !clientSizes && currentUser()?.role !== 'measurer' && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
+    // The measurer finishes from the guided card, after sizes and photos. The window only saves sizes.
+    if (!clientSizes && currentUser()?.role === 'measurer' && o.measurerId === currentUser()?.id) {
+      return `<button class="btn-primary manager-measure-exit" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="closeModal(); openMeasurerGuidedVisit('${oid}')">Размеры сохранены — дальше</button>`;
+    }
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
