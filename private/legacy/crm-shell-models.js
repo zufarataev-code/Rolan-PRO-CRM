@@ -681,6 +681,14 @@ function crmShellInventory(user) {
       if (!catalogId || catalogId === '__no_catalog') return;
       reservedSqft[catalogId] = (reservedSqft[catalogId] || 0) + num(row.consumedSqft || row.materialConsumptionSqft);
     });
+    // Quick service lines are not in the cut plan. Count only the lines that are still active.
+    const quickDemand = typeof projectQuickRequiredSqftByCatalog === 'function' && typeof projectActiveQuickLines === 'function'
+      ? projectQuickRequiredSqftByCatalog(order, projectActiveQuickLines(order))
+      : {};
+    Object.entries(quickDemand || {}).forEach(([catalogId, sqft]) => {
+      if (!catalogId) return;
+      reservedSqft[catalogId] = (reservedSqft[catalogId] || 0) + num(sqft);
+    });
   });
   const film = (db.settings.catalog || []).filter(c => c && filmWarehouseRolls(c.id).length).map(c => {
     const stats = warehouseCatalogStockStats(c.id);
@@ -720,7 +728,10 @@ function crmShellInventory(user) {
     .sort((a, b) => (a.status === 'ok') - (b.status === 'ok') || a.name.localeCompare(b.name, 'ru'));
   const tools = ensureTools().map(t => ({ id: String(t.id), name: text(t.name) || 'Инструмент', number: text(t.invNumber), condition: text(toolConditionInfo(t.condition).label), problem: t.condition !== 'good', tone: t.condition === 'good' ? 'ok' : t.condition === 'worn' ? 'warn' : 'danger', holder: name(t.holderId) }));
   // Newest first. Enough for «Прошлый месяц» in the period filter (Owner, 2026-12-17), not the whole history.
-  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => ({ id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', itemId: text(m.catalogId || m.itemId), qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) }));
+  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => {
+    const roll = (db.inventory || []).find(item => item && (item.id === m.itemId || item.rollCode === m.itemId));
+    return { id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', itemId: text(m.itemId), catalogId: text(m.catalogId || roll?.catalogId), qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) };
+  });
   return {
     user: crmShellUser(user),
     kpi: { stockValue: Math.round(stockValue), needs: needs.length, out: needs.filter(x => x.qty <= 0).length, active: active.length },

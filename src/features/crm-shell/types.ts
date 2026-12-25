@@ -327,7 +327,7 @@ export type CrmSupplyStock = { id: string; name: string; qty: number; min: numbe
 
 export type CrmToolRow = { id: string; name: string; number: string; condition: string; problem: boolean; tone: "ok" | "warn" | "danger"; holder: string };
 
-export type CrmMovementRow = { id: string; at: string; receipt: boolean; item: string; itemId: string; qty: number; unit: string; project: CrmProjectRef; who: string };
+export type CrmMovementRow = { id: string; at: string; receipt: boolean; item: string; itemId: string; catalogId: string; qty: number; unit: string; project: CrmProjectRef; who: string };
 
 export type CrmInventory = {
   user: CrmShellUser;

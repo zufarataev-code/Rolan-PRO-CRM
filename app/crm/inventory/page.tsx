@@ -125,7 +125,11 @@ export default function CrmInventoryPage() {
 
   const selected = data?.film.find((film) => film.id === openFilm) ?? null;
   const selectedMoves = selected
-    ? (data?.movements ?? []).filter((move) => (selected.sku && move.item.includes(selected.sku)) || selected.name.includes(move.item) || move.item.includes(selected.name) || selected.rollRows.some((roll) => roll.id === move.itemId || roll.code === move.itemId))
+    ? (data?.movements ?? []).filter((move) => {
+        if (move.catalogId) return move.catalogId === selected.id;
+        if (move.itemId) return selected.rollRows.some((roll) => roll.id === move.itemId || roll.code === move.itemId);
+        return move.item === selected.name || Boolean(selected.sku && move.item === selected.sku);
+      })
     : [];
 
   function sortBy(key: SortKey) {
