@@ -1225,8 +1225,49 @@ ${EMERALD} .btn-primary {
     -webkit-text-fill-color: #14506b !important;
   }
   ${SHELL}.role-measurer .app-content .field-task-card .field-task-meta { border-inline-start-color: #14506b; }
-  ${SHELL}.role-measurer .mobile-primary-nav button { color: #d7f3e8 !important; }
-  ${SHELL}.role-measurer .mobile-primary-nav button.active { color: #8fd0b4 !important; }
+  ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button { color: #d7f3e8 !important; }
+  ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button.active { color: #8fd0b4 !important; }
+}
+
+/* Light theme: the measurer and installer phone chrome stays light, with dark letters.
+   The dark theme keeps the ocean photograph and the light letters from the working CRM. */
+@media (max-width: 767px) {
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) {
+    background: #f7f8f9 !important;
+    color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .app-topbar {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    border-bottom-color: #d2e3da !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .topbar-title {
+    background-image: url("/brand/rolan-pro-logo-dark.svg") !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.topbar-user-pill, .topbar-user-lines b) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .topbar-user-lines small {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .mobile-primary-nav {
+    background: #ffffff !important;
+    border-top-color: #d2e3da !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .mobile-primary-nav button {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
 }
 `;
 

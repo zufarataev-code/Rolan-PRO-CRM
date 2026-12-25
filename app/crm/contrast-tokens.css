@@ -437,8 +437,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
     color: #a0ecd0 !important;
     -webkit-text-fill-color: currentcolor !important;
   }
-  /* The week table of the owner is dark glass in both themes. */
-  .rp-crm .rp-main-brand .crm-owner-period-table :is(td, b, strong) {
+  /* The week table of the owner is dark glass in the dark theme only. */
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-owner-period-table :is(td, b, strong) {
     color: #f7fffb !important;
     -webkit-text-fill-color: currentcolor !important;
   }

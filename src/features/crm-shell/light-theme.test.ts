@@ -14,4 +14,7 @@ test("light theme paints a light ground and sidebar, and does not select the dar
   const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
   assert.match(glass, /--lg-canvas: #f7f8f9;/);
   assert.match(glass, /crm-coastal-glass\.webp/);
+  assert.match(glass, /role-measurer, \.role-installer/);
+  const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
+  assert.match(tokens, /html\[data-rp-crm-theme="emerald"\] \.rp-crm \.rp-main-brand \.crm-owner-period-table/);
 });

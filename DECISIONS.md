@@ -4,6 +4,7 @@
 ## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
 
 - Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.
+- The measurer and installer phone chrome follows the same rule: light theme is a light ground with dark letters; dark theme keeps the ocean photograph.
 
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 
