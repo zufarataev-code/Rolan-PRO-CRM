@@ -13,7 +13,7 @@ import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { runInWorkingCrm, workingShownTimes } from "@/features/crm-shell/working-frame";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { cn } from "@/lib/utils";
 
@@ -137,9 +137,11 @@ export default function CrmClientsPage() {
 
   // The client's own edit window («Паспорт клиента») in the ONE working CRM of the visit, shown as «Клиенты».
   const openClient = (client: CrmClientRow) => {
+    // The window opens after the frame has re-read «Клиенты» for this tap, so the re-read cannot close it.
+    const shownAfter = workingShownTimes();
     router.push(LEGACY_CLIENTS);
     void runInWorkingCrm<ClientEditWindow, void>(
-      (win) => clientEditorReady(win, client.id),
+      (win) => clientEditorReady(win, client.id, shownAfter),
       (win) => win.openClientContactProfile?.(client.id),
       60000,
     ).then((done) => {
