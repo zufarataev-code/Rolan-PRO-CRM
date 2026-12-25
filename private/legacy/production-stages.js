@@ -14678,12 +14678,18 @@ function payrollWeekPaid(userId, start, end, weekStart) {
     : payrollWeekMarksBetween(userId, payrollLaYmd(start), payrollLaYmd(end));
   return Number((recorded + marks.reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0)).toFixed(2));
 }
+/** Dec 2026: an empty date read as a date is 1 January 1970, and a salary then counted from 1970 came to
+ *  millions. Only a real date counts here: empty values and anything before 2000 are skipped. */
+function payrollCarryRealTime(value) {
+  if (value === null || value === undefined || value === '' || value === 0) return NaN;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) && time >= Date.UTC(2000, 0, 1) ? time : NaN;
+}
 function payrollCarryStart() {
   const times = (db.orders || []).flatMap(order => [order.createdAt, order.installationDoneAt, order.actSignedAt, order.paidAt])
-    .map(value => new Date(value).getTime()).filter(time => Number.isFinite(time));
+    .map(payrollCarryRealTime).filter(time => Number.isFinite(time));
   (db.users || []).forEach(user => {
-    const since = user?.payConfig?.guaranteedSince || user?.hiredAt || user?.createdAt;
-    const time = since ? new Date(since).getTime() : NaN;
+    const time = [user?.payConfig?.guaranteedSince, user?.hiredAt, user?.createdAt].map(payrollCarryRealTime).find(Number.isFinite);
     if (Number.isFinite(time)) times.push(time);
   });
   if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
@@ -14895,9 +14901,10 @@ function installerCabinetPaySummary(user, calc, bounds) {
   });
   const round = value => Number((Number(value) || 0).toFixed(2));
   objects.forEach(row => { row.amount = round(row.amount); });
-  const carry = user && bounds?.start && typeof payrollCarryBefore === 'function' ? round(payrollCarryBefore(user.id, bounds.start)) : 0;
+  // «С прошлых недель» is not shown to the installer until the owner has confirmed the old debt; the
+  // owner sees it in «Зарплата».
   const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
-  return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), carry, paid, objects: [...objects.values()], extras };
+  return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), paid, objects: [...objects.values()], extras };
 }
 function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];

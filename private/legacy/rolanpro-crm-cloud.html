@@ -30356,7 +30356,6 @@ function renderInstallerAnalytics() {
       <div><small>Часы на объектах</small><strong>${hours.toFixed(1)}</strong></div>
       <div><small>Объектов</small><strong>${objects.size}</strong></div>
       <div><small>Заработано</small><strong>${fmtMoney(closedPay)}</strong></div>
-      ${pay && pay.carry ? `<div data-installer-carry><small>С прошлых недель</small><strong>${fmtMoney(pay.carry)}</strong></div>` : ''}
       ${pay && pay.paid ? `<div data-installer-paid><small>Выплачено за неделю</small><strong>${fmtMoney(pay.paid)}</strong></div>` : ''}
     </div>
     ${waitingCount ? `<p class="text-sm" data-installer-waiting>${waitingCount === 1 ? 'Ещё 1 объект ожидает закрытия: деньги за него появятся' : `Ещё ${waitingCount} ${waitingCount < 5 ? 'объекта' : 'объектов'} ожидают закрытия: деньги за них появятся`} в «Заработано» после подписания акта.</p>` : ''}

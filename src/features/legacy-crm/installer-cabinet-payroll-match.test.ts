@@ -81,7 +81,7 @@ test('the cabinet summary adds up to the same total as «Зарплата» and 
   assert.equal(pay.total, payrollTotal, 'cabinet total equals the payroll count');
   assert.equal(pay.confirmed, 120 + 30.5 + 40, 'closed project and the bonus are confirmed money');
   assert.equal(pay.pending, 200 + 15, 'the open project and its road wait for the act');
-  assert.equal(pay.carry, 310, '«с прошлых недель» comes from the payroll carry');
+  assert.equal(pay.carry, undefined, '«с прошлых недель» is not given to the installer until the owner confirms the old debt');
   const closed = pay.objects.find((row: Row) => row.order.id === 'closed');
   assert.equal(closed.amount, 150.5, 'the project line is the payroll count, not the old service share');
   assert.equal(pay.extras.length, 2, 'bonus and road are separate lines');
@@ -94,7 +94,8 @@ test('the installer cabinet shows the payroll sums and keeps the unclosed projec
   const ctx = load();
   const page = ctx.renderInstallerAnalytics();
   assert.match(page, /<small>Заработано<\/small><strong>\$190\.50<\/strong>/, 'Заработано = confirmed payroll money');
-  assert.match(page, /С прошлых недель<\/small><strong>\$310\.00/);
+  assert.doesNotMatch(page, /С прошлых недель/, 'the installer does not see «с прошлых недель»');
+  assert.doesNotMatch(page, /\$310\.00/);
   assert.match(page, /R-TEST-1 · Client<\/b>\s*<div>\$150\.50<\/div>/, 'closed project shows its payroll sum');
   assert.match(page, /R-TEST-2 · Client<\/b>\s*<div>ожидает закрытия<\/div>/, 'open project shows no sum, as before');
   assert.match(page, /Бонусы и доплаты/);
