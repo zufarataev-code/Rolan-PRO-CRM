@@ -78,7 +78,7 @@ function onboardingButtonWords(step) {
 function installerOnboardingMarksHtml() {
   const data = onboardingWant().data;
   if (!data || data.step === 'done') return '';
-  return `<div class="card" data-onboarding-marks>
+  return `<div class="card" style="margin-bottom:12px" data-onboarding-marks>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">${onboardingMarks(data.step).map(mark => `<span class="tag" style="padding:4px 10px;border:1px solid currentColor;border-radius:999px;font-weight:700">${mark}</span>`).join('')}</div>
     <p>${onboardingNextWords(data)}</p>
     ${data.step === 'contract_wait' ? '' : `<button type="button" class="btn-primary" style="min-height:48px;margin-top:10px" onclick="onboardingOpen()">${onboardingButtonWords(data.step)}</button>`}

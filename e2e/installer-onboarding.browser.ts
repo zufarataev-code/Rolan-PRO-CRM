@@ -81,14 +81,21 @@ async function main() {
         // 1. The first login: the course opens by itself.
         const staff = await signIn(EMAIL);
         const page = await staff.newPage();
-        const dialogs: string[] = [];
-        page.on('dialog', (dialog: any) => { dialogs.push(dialog.message()); dialog.accept().catch(() => {}); });
         page.on('pageerror', (error: Error) => failures.push(`pageerror@${at}: ${error.message}`));
         const step = async (name: string, selector: string) => {
           const found = page.locator(selector).first();
           await found.waitFor({state: 'visible', timeout: 30_000}).catch(async () => { await shot(`failed-${name}`, page); throw new Error(`${name}@${at}: ${selector} did not show. ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500)}`); });
           await page.waitForTimeout(500);
           return found;
+        };
+        /** The CRM shows its own message card instead of the browser's window: read it and close it. */
+        const notice = async (words: RegExp, problem: string) => {
+          const card = page.locator('#crm-notice-layer');
+          if (!await card.waitFor({state: 'visible', timeout: 5_000}).then(() => true, () => false)) { failures.push(`${problem}@${at}`); return; }
+          const text = await card.innerText();
+          need(words.test(text), `${problem}@${at}: ${text}`);
+          await page.locator('#crm-notice-ok').click();
+          await card.waitFor({state: 'detached', timeout: 5_000});
         };
         /** The page scrolls inside the CRM's own pane: the window is made as tall as the course for one picture. */
         const whole = async (name: string) => {
@@ -142,7 +149,7 @@ async function main() {
         await (await step('exam start', '[data-exam-start]')).click();
         await step('exam', '[data-exam]');
         await page.locator('[data-exam-submit]').click();
-        need(dialogs.some(text => /Ответьте на все вопросы/.test(text)), `exam@${at}: an empty exam was accepted`);
+        await notice(/Ответьте на все вопросы/, 'an empty exam was accepted');
         await answer(false);
         await whole('6-exam');
         await page.locator('[data-exam-submit]').click();
@@ -189,7 +196,7 @@ async function main() {
         await step('contract', '[data-contract]');
         await whole('11-contract');
         await page.locator('[data-contract-sign]').click();
-        need(dialogs.some(text => /Отметьте, что прочитали/.test(text)), `contract@${at}: signed without the consent`);
+        await notice(/Отметьте, что прочитали/, 'signed without the consent');
         await page.locator('#onboarding-consent').check();
         await page.locator('#onboarding-name').fill(NAME);
         await page.locator('[data-contract-sign]').click();
