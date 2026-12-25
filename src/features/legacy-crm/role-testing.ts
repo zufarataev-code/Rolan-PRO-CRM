@@ -15,6 +15,8 @@ export const ROLE_TESTING_HTML = String.raw`
   const roles = [['OWNER','Владелец'],['MANAGER','Менеджер'],['CONSULTANT','Замерщик'],['INSTALLER','Установщик']];
   const esc = value => String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let generation = 0;
+  // Inside /crm this page is a frame whose own menu is hidden: a role is opened in the whole window.
+  const go = href => (window.top || window).location.assign(href);
   window.openRoleTesting = async function() {
     const currentGeneration = ++generation;
     state.modal = '<div class="modal-backdrop"><div class="modal-content p-6"><h3 class="font-bold text-lg">Проверка ролей</h3><p class="mt-3">Загрузка сотрудников…</p><button class="btn-ghost mt-4" onclick="closeModal()">Закрыть</button></div></div>';
@@ -41,13 +43,13 @@ export const ROLE_TESTING_HTML = String.raw`
     const response = await fetch('/api/v1/team/preview', { method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId,role}) });
     const payload = await response.json();
     if(!response.ok) return alert(payload.errors?.[0]?.message || 'Не удалось открыть роль');
-    location.assign(payload.data.redirectTo || '/legacy-crm');
+    go(payload.data.redirectTo || '/legacy-crm');
     } catch(error) { alert('Не удалось открыть роль. Повторите попытку.'); }
   };
   window.leaveRoleTesting = async function() {
     try {
     const response = await fetch('/api/v1/team/preview', {method:'DELETE'});
-    if(response.ok) location.assign('/legacy-crm?view=owner&v='+Date.now()+'#/overview');
+    if(response.ok) go('/crm');
     else alert('Не удалось выйти из просмотра. Повторите попытку.');
     } catch(error) { alert('Не удалось выйти из просмотра. Повторите попытку.'); }
   };

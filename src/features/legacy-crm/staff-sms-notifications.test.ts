@@ -33,7 +33,7 @@ test('«Старший монтажник» is a visible role: in the role selec
   assert.match(html, /if \(isOwner\) \{ if \(requestedSenior\) u\.installerLevel = 'senior'; else delete u\.installerLevel; \}/);
   assert.match(html, /value="INSTALLER_SENIOR"/);
   assert.match(html, /code === 'INSTALLER_SENIOR' \? 'INSTALLER' : code/, 'the server still sees an installer');
-  assert.match(html, /\$\{teamIsSeniorInstaller\(u\) \? '⭐ ' : ''\}\$\{u\.name\}/);
+  assert.match(html, /\$\{cards\.some\(teamIsSeniorInstaller\) \? '⭐ ' : ''\}\$\{u\.name\}/);
   assert.match(html, /installerPickLabel\(m\) : m\.name/);
   assert.match(stagesSrc, /installerPickLabel\(u\) : u\.name/);
 });

@@ -449,7 +449,8 @@ export async function GET(request: NextRequest) {
         };
         document.getElementById('rolanpro-preview-exit')?.addEventListener('click', async () => {
           await fetch('/api/v1/team/preview', { method: 'DELETE' }).catch(() => null);
-          location.assign('/legacy-crm?panel=team');
+          // Back to «Команда», where the cabinet was opened.
+          (window.top || window).location.assign('/crm/team');
         });
       })();
     </script>
