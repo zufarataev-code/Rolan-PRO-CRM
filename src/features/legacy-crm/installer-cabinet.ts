@@ -31,7 +31,9 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   background: #002024 !important;
   color: #F4FFF9 !important;
   border-bottom: 1px solid rgb(143 208 180 / .55) !important;
-  box-shadow: 0 0 18px rgb(143 208 180 / .18) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar,
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar * {
@@ -133,9 +135,34 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   color: #F7FFFB !important;
   -webkit-text-fill-color: #F7FFFB !important;
 }
-html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(p, span, small, .field-task-meta, .text-gray-500, .text-slate-500, .installer-action-note) {
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(p, span, small, .field-task-meta, .text-gray-500, .text-slate-500, .installer-action-note):not(.tech-sheet *, .pdf-document *) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
+}
+/* The technical sheet stays a light document, with dark letters. */
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.tech-sheet, .pdf-document, .card:has(.tech-sheet)) {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #0f172a !important;
+  border-color: #d2e3da !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.tech-sheet, .pdf-document),
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.tech-sheet, .pdf-document) * {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.bg-slate-50, .bg-white, .bg-gray-50) {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.bg-slate-50, .bg-white, .bg-gray-50) * {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .tag {
+  background: #e7f6ef !important;
+  color: #0f3d30 !important;
+  -webkit-text-fill-color: #0f3d30 !important;
 }
 /* The side menu follows the theme: on its light ground the light ink above could not be read. */
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-sidebar :is(p, span, small) {
@@ -280,6 +307,75 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .mobile-primary-nav {
   background: #002024 !important;
   border-top: 1px solid rgb(143 208 180 / .45) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-content {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-week-switch b,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-pay .installer-week-switch b {
+  display: inline-block !important;
+  padding: 6px 10px !important;
+  border-radius: 8px !important;
+  background: #0d3a32 !important;
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-overdue {
+  margin: 10px 0 0 !important;
+  padding: 8px 10px !important;
+  border-radius: 10px !important;
+  background: #0d3a32 !important;
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+  border: 1px solid #8FD0B4 !important;
+}
+/* Project card: action tiles, the stage, done services and the status pill stay dark, with light letters. */
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.order-clean-stage, .order-action-card, .order-clean-shell .card, [data-installer-services] .bg-white, .order-clean-topbar) {
+  background: #145a4c !important;
+  background-image: none !important;
+  color: #F7FFFB !important;
+  border: 1px solid #8FD0B4 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.order-action-title, .order-action-sub, .order-clean-stage-title, .order-clean-stage-sub, .order-clean-stage .text-xs, .order-clean-topbar, .order-clean-topbar *) {
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-stage-title {
+  color: #B8FFE0 !important;
+  -webkit-text-fill-color: #B8FFE0 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.status-badge, .tag, .order-clean-topbar .tag) {
+  background: #0d3a32 !important;
+  background-image: none !important;
+  color: #B8FFE0 !important;
+  -webkit-text-fill-color: #B8FFE0 !important;
+  border: 1px solid #8FD0B4 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer [data-installer-services] :is(b, span, .text-gray-500, .text-xs) {
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-pay-summary {
+  display: grid !important;
+  gap: 2px !important;
+  width: 100% !important;
+  text-align: left !important;
+  margin-top: 10px !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-pay-summary strong {
+  font-size: 1.35rem !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-pay .installer-week-line {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 4px !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-pay .installer-week-line :is(span, b) {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  min-width: 0 !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .mobile-primary-nav button {
   color: #D7F3E8 !important;
@@ -619,6 +715,46 @@ html body .modal-content .cut-roll-run-controls button.active {
     color: #0f172a !important;
     -webkit-text-fill-color: #0f172a !important;
   }
+}
+/* Last word: the technical sheet is a light document, including its headings. */
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-shell .tech-sheet,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-shell .tech-sheet * {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .order-clean-shell .card:has(.tech-sheet) {
+  background: #ffffff !important;
+  border-color: #d2e3da !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .tag,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .tag * {
+  background: #e7f6ef !important;
+  color: #0f3d30 !important;
+  -webkit-text-fill-color: #0f3d30 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet [style*="background"] span,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .rounded-full {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .flex.items-center.justify-center {
+  background: #ffffff !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet svg g[stroke="#475569"] text,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet svg text[fill="#475569"] {
+  fill: #0f172a !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .smart-room-title span {
+  background: #1d4ed8 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .smart-install-inline,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .smart-install-inline svg {
+  background: #ffffff !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet svg g[stroke="#475569"] {
+  stroke: #cbd5e1 !important;
 }
 #rolanpro-cloud-status {
   background: #0d2821 !important;

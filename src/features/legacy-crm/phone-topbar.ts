@@ -26,6 +26,12 @@ export const PHONE_TOPBAR_CSS = `
     border-bottom: 1px solid rgb(143 208 180 / .55) !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html body .app-shell .mobile-primary-nav {
+    background: #002024 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   html body .app-shell .app-topbar > .topbar-icon-btn,
   html body .app-shell .app-topbar > div:empty { display: none !important; }

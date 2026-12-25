@@ -7910,8 +7910,8 @@
     .app-shell.role-installer .topbar-title * { display: none !important; }
     .app-shell.role-measurer .topbar-actions,
     .app-shell.role-installer .topbar-actions { display: flex !important; align-items: center; gap: 8px; }
-    .app-shell.role-measurer .topbar-actions > *:not(.topbar-user-pill):not([aria-label^="Уведомления"]),
-    .app-shell.role-installer .topbar-actions > *:not(.topbar-user-pill):not([aria-label^="Уведомления"]) { display: none !important; }
+    .app-shell.role-measurer .topbar-actions > *:not(.topbar-user-pill):not(.phone-search-toggle):not([aria-label^="Уведомления"]):not([aria-label^="Входящие сообщения"]),
+    .app-shell.role-installer .topbar-actions > *:not(.topbar-user-pill):not(.phone-search-toggle):not([aria-label^="Уведомления"]):not([aria-label^="Входящие сообщения"]) { display: none !important; }
     .app-shell.role-measurer .topbar-user-pill,
     .app-shell.role-installer .topbar-user-pill {
       display: flex !important;
@@ -30481,7 +30481,7 @@ function renderInstallerAnalytics() {
       <div><small>Заработано</small><strong>${fmtMoney(closedPay)}</strong></div>
       ${pay && pay.paid ? `<div data-installer-paid><small>Выплачено за неделю</small><strong>${fmtMoney(pay.paid)}</strong></div>` : ''}
     </div>
-    ${waitingCount ? `<p class="text-sm" data-installer-waiting>${waitingCount === 1 ? 'Ещё 1 объект ожидает закрытия: деньги за него появятся' : `Ещё ${waitingCount} ${waitingCount < 5 ? 'объекта' : 'объектов'} ожидают закрытия: деньги за них появятся`} в «Заработано» после подписания акта.</p>` : ''}
+    ${waitingCount ? `<p class="text-sm installer-overdue" data-installer-waiting>${waitingCount === 1 ? 'Ещё 1 объект ожидает закрытия: деньги за него появятся' : `Ещё ${waitingCount} ${waitingCount < 5 ? 'объекта' : 'объектов'} ожидают закрытия: деньги за них появятся`} в «Заработано» после подписания акта.</p>` : ''}
     <div class="card">
       <h3>Услуги за неделю</h3>
       ${Object.values(services).length ? Object.values(services).map(line => `<div class="installer-week-line installer-week-service"><span>${academyEsc(line.name)}</span><b>${line.qty.toFixed(1)} ${academyEsc(line.unit || '')} · ${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}

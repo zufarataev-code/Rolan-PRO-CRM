@@ -39,4 +39,9 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.match(INSTALLER_CABINET_CSS, /white-space: nowrap/);
   assert.match(INSTALLER_CABINET_CSS, /installer-week-service|installer-week \.installer-week-line/);
   assert.match(readFileSync("src/lib/auth/rbac.ts", "utf8"), /\/api\/v1\/crm-ui\/calendar/);
+  assert.doesNotMatch(html, /function renderInstallerPay\(/);
+  assert.match(INSTALLER_CABINET_CSS, /\.order-action-card/);
+  assert.match(INSTALLER_CABINET_CSS, /\.tech-sheet/);
+  assert.match(readFileSync("app/crm/crm.css", "utf8"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.doesNotMatch(readFileSync("app/crm/release-ocean.css", "utf8"), /linear-gradient\(to bottom, transparent, rgb\(0 10 12/);
 });

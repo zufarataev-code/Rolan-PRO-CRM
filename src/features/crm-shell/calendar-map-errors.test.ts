@@ -33,6 +33,6 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   assert.match(page, /"Скрыть карту" : "Показать карту"/);
   assert.match(page, /matchMedia\("\(min-width: 1024px\)"\)/);
   assert.match(page, /order-last lg:order-none/);
-  // The kind tiles are one small row on a phone.
-  assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds \{[^}]*grid-auto-flow: column/);
+  // The kind tiles wrap into a grid on a phone, so none are cut off at 390px.
+  assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });

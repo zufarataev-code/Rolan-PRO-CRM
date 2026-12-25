@@ -51,8 +51,9 @@ const ROUTES = [
 ];
 
 /** What an installer opens on the phone. */
-const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/legacy-crm'];
-const MEASURER_ROUTES = ['/legacy-crm', '/field/measure'];
+const INSTALLER_ROUTES = ['/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/analytics', '/legacy-crm#/order/contrast-closed'];
+const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/field/measure'];
+const MANAGER_ROUTES = ['/crm', '/crm/projects', '/crm/calendar', '/legacy-crm'];
 
 /** Windows of the working CRM, opened by the same functions as its buttons. */
 const WINDOWS: Array<[string, string]> = [
@@ -89,7 +90,7 @@ const WINDOWS: Array<[string, string]> = [
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
-type Role = 'owner' | 'installer' | 'measurer';
+type Role = 'owner' | 'manager' | 'installer' | 'measurer';
 type Row = {measured: number; found: number; samples: Bad[]};
 
 function luminance(r: number, g: number, b: number) {
@@ -349,8 +350,10 @@ function withFixtures(payload: any) {
     order('contrast-visit-2', 'QA-CONTRAST-3', 'installation_scheduled', {installationAt: day(2), installerIds: crew, serviceTypes: ['smart_film']}),
     order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
     order('contrast-new', 'QA-CONTRAST-5', 'new', {measurements: {rooms: []}}),
-    order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), installerIds: crew,
-      installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []})];
+    order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), installerIds: crew,
+      installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []}),
+    order('contrast-waiting', 'QA-CONTRAST-7', 'installation_done', {installationAt: day(-1), installationDoneAt: day(-1), installerIds: crew}),
+    order('contrast-closed', 'QA-CONTRAST-8', 'completed', {installationAt: day(-3), installationDoneAt: day(-3), actSignedAt: day(-2), installerIds: crew})];
   return payload;
 }
 
@@ -419,6 +422,30 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     if (await page.getByText(/Данные не загрузились/).count()) failures.push(`${key}: the screen shows a load error`);
     report[key] = {measured, found: seen.size, samples: [...seen.values()]};
     if (measured < MIN_TEXTS) failures.push(`${key}: only ${measured} texts were measured, the screen did not draw`);
+    if (phone) {
+      const spill = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`(() => {
+        const limit = innerWidth + 2;
+        if (document.documentElement.scrollWidth > innerWidth + 2) return 'page ' + document.documentElement.scrollWidth;
+        const scrolls = (el) => {
+          for (let at = el; at && at !== document.body; at = at.parentElement) {
+            const overflow = getComputedStyle(at).overflowX;
+            if ((overflow === 'auto' || overflow === 'scroll') && at.scrollWidth > at.clientWidth + 2 && at.getBoundingClientRect().right <= limit) return true;
+          }
+          return false;
+        };
+        for (const el of document.querySelectorAll('body *')) {
+          if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true})) continue;
+          const box = el.getBoundingClientRect();
+          if (box.width < 2 || box.height < 2) continue;
+          if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
+        }
+        const kinds = document.querySelector('.crm-cal-kinds');
+        if (kinds && getComputedStyle(kinds).overflowX !== 'visible' && kinds.scrollWidth > kinds.clientWidth + 2) return 'calendar chips scroll';
+        return '';
+      })()`).catch(() => '')));
+      const cut = spill.find(Boolean);
+      if (cut) failures.push(`${key}: wider than the 390px screen (${cut})`);
+    }
   };
   const wanted = (name: string) => !ONLY || ONLY.split(',').some((part) => name.includes(part));
   const step = async (name: string, action: () => Promise<unknown>, still?: () => Promise<unknown>) => {
@@ -438,6 +465,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
   };
   const open = async (path: string) => {
     await page.goto(BASE + path, {waitUntil: 'domcontentloaded', timeout: 45_000});
+    if (path.includes('#')) await page.reload({waitUntil: 'domcontentloaded', timeout: 45_000});
     await page.locator('.rp-crm-working-skeleton').first().waitFor({state: 'hidden', timeout: 45_000});
     if (path === '/crm/control-center') await page.frameLocator('iframe[title="Центр управления"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
     if (path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
@@ -445,13 +473,17 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     if (path === '/crm/bank') await page.getByText('Загружаю…', {exact: true}).waitFor({state: 'hidden', timeout: 45_000});
   };
 
-  if (role === 'installer' || role === 'measurer') {
-    const routes = role === 'measurer' ? MEASURER_ROUTES : INSTALLER_ROUTES;
+  if (role === 'installer' || role === 'measurer' || role === 'manager') {
+    const routes = role === 'measurer' ? MEASURER_ROUTES : role === 'manager' ? MANAGER_ROUTES : INSTALLER_ROUTES;
     for (const path of routes) await step(path, async () => {
       await open(path);
-      if (role === 'installer' && path !== '/crm/calendar') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path === '/legacy-crm') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path === '/legacy-crm#/more') await page.locator('.installer-more-row', {hasText: 'Профиль'}).waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path.includes('#/order/')) await page.locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path === '/legacy-crm#/analytics') await page.getByText('Эта неделя').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'measurer') await page.locator('h1, .field-day-hero, .app-shell').first().waitFor({state: 'visible', timeout: 45_000});
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'manager' && path === '/crm') await page.locator('.crm-week-card, .rp-crm').first().waitFor({state: 'attached', timeout: 45_000});
     });
     await context.close();
     return;
@@ -538,7 +570,10 @@ async function main() {
   const measurer = await prisma.user.findFirst({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.CONSULTANT}}}}});
   const measurerCard = ((original.payload as any).users || []).find((user: any) => user.role === 'measurer');
   assert.ok(measurer && measurerCard, 'the test workspace has no measurer');
-  const people = [[owner, ownerCard.id], [installer, installerCard.id], [measurer, measurerCard.id]] as const;
+  const manager = await prisma.user.findFirst({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.MANAGER}}}}});
+  const managerCard = ((original.payload as any).users || []).find((user: any) => user.role === 'manager');
+  assert.ok(manager && managerCard, 'the test workspace has no manager');
+  const people = [[owner, ownerCard.id], [manager, managerCard.id], [installer, installerCard.id], [measurer, measurerCard.id]] as const;
   const password = randomUUID();
   const report: Record<string, Row> = {};
   const failures: string[] = [];
@@ -549,11 +584,11 @@ async function main() {
     await mkdir(OUT, {recursive: true});
     const {chromium} = createRequire(process.cwd() + '/package.json')(process.env.E2E_PLAYWRIGHT_MODULE || 'playwright');
     browser = await chromium.launch(process.env.CONTRAST_CHROME ? {executablePath: process.env.CONTRAST_CHROME} : {});
-    const combos = THEMES.flatMap((theme) => [...WIDTHS.map((width) => [theme, width, 'owner'] as const), [theme, 390, 'installer'] as const, [theme, 390, 'measurer'] as const])
+    const combos = THEMES.flatMap((theme) => [...WIDTHS.map((width) => [theme, width, 'owner'] as const), ...WIDTHS.map((width) => [theme, width, 'manager'] as const), [theme, 390, 'installer'] as const, [theme, 390, 'measurer'] as const])
       .filter(([theme, width, role]) => !process.env.CONTRAST_COMBOS || process.env.CONTRAST_COMBOS.split(',').includes(`${theme}-${width}${role === 'owner' ? '' : `-${role}`}`));
     assert.ok(combos.length, 'no theme and width to check');
-    await Promise.all(combos.map(([theme, width, role]) => runCombo(browser, theme, width, role, {email: role === 'owner' ? owner.email : role === 'measurer' ? measurer.email : installer.email, password}, report, failures)
-      .catch((error) => { failures.push(`${theme} ${width}: ${String(error).split('\n')[0]}`); })));
+    await Promise.all(combos.map(([theme, width, role]) => runCombo(browser, theme, width, role, {email: role === 'owner' ? owner.email : role === 'manager' ? manager.email : role === 'measurer' ? measurer.email : installer.email, password}, report, failures)
+      .catch((error) => { failures.push(`${theme} ${width} ${role}: ${String(error).split('\n')[0]}`); })));
   } finally {
     await browser?.close();
     for (const [user] of people) await prisma.user.update({where: {user_id: user.user_id}, data: {password_hash: user.password_hash, must_change_password: user.must_change_password, legacy_user_ids: user.legacy_user_ids}});

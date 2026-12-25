@@ -173,6 +173,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   background: #f7f8f9 !important;
   border-color: rgb(0 46 50 / .08);
   box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar,
@@ -182,7 +184,9 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-dock {
 }
 
 .rp-crm .rp-crm-dock {
-  background: rgb(247 248 249 / .94) !important;
+  background: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .rp-crm :is([data-slot="card"], .bg-card, .rp-crm-surface, .crm-overview-panel, .crm-overview-stage, .crm-week-day, .crm-priority-card) {
@@ -759,18 +763,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     overflow-y: auto;
     padding-bottom: calc(var(--crm-dock-height, 4.5rem) + 5.25rem);
   }
-  .rp-crm::after {
-    content: "";
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--crm-dock-height, 4.5rem);
-    z-index: 19;
-    height: 56px;
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, rgb(0 10 12 / .72));
-  }
-  .rp-crm:has(.rp-intake)::after { display: none; }
+  .rp-crm::after { content: none; display: none; }
   .rp-crm .rp-crm-working-section.is-shown {
     bottom: var(--crm-dock-height, 4.5rem) !important;
   }
