@@ -41,6 +41,8 @@ export const DARK_BOXES = [
 
 /** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
 const MORE_LIGHT_BOXES = [
+  // The sheet of «Расчёт проекта» and of the other workspace windows is pale in both themes.
+  ".order-workspace-modal-body:not(.hist-page)",
   ".rp-dirwin-body", ".rp-cashier-crumb:not(.current)", ".rp-kpwin-costs", ".install-travel", ".manager-room-tab", ".catalog-roll-widths label", ".rpe-measure",
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
 ];
@@ -52,6 +54,8 @@ const ALWAYS_DARK = [
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+  // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
+  ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
   ".claim-card", ".claim-dialog",
 ];
 
@@ -98,6 +102,9 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
+/* The project overview, the window of an extra payment and the warranty claim windows are dark in both themes, and so are their fields.
+   The document exception stays here too: it adds weight, without it the general rule above wins. */
+${LIGHT} :where(.rpc, .installer-adjust-modal, .claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;
