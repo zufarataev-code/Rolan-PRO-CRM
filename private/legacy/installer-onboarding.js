@@ -246,7 +246,7 @@ function onboardingExamHtml(data) {
     <div style="display:grid;gap:16px;margin-top:16px;max-width:760px">
       ${data.exam.map((item, number) => `<fieldset class="bg-slate-50 border rounded-lg p-3" style="min-width:0" data-question="${item.id}">
         <legend style="float:left;width:100%;font-weight:700">${number + 1}. ${academyEsc(item.q)}</legend>
-        <div style="clear:both;display:grid;gap:4px;padding-top:8px">${item.options.map((option, position) => `<label style="display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 0;font-weight:400"><input type="radio" name="onb-${item.id}" style="width:22px;height:22px;flex:none;margin:0" ${own.answers[item.id] === position ? 'checked' : ''} onchange="onboardingAnswer('${item.id}', ${position})"><span>${academyEsc(option)}</span></label>`).join('')}</div>
+        <div style="clear:both;display:grid;gap:4px;padding-top:8px">${item.options.map((option, position) => `<label style="display:flex;gap:12px;align-items:center;min-height:44px;margin:0;padding:4px 0;font-size:1rem;line-height:1.4;font-weight:400"><input type="radio" name="onb-${item.id}" style="width:22px;height:22px;min-height:22px;flex:none;margin:0" ${own.answers[item.id] === position ? 'checked' : ''} onchange="onboardingAnswer('${item.id}', ${position})"><span>${academyEsc(option)}</span></label>`).join('')}</div>
       </fieldset>`).join('')}
     </div>
     <p id="onboarding-answered" class="mt-3 font-semibold">${onboardingAnsweredWords(own)}</p>
@@ -294,9 +294,9 @@ function onboardingContractHtml(data) {
     <p class="mt-1">Прочитайте договор целиком. Если что-то непонятно, сначала спросите, потом подписывайте.</p>
     <div class="bg-slate-50 border rounded-lg p-3 mt-3" style="white-space:pre-wrap;max-height:60vh;overflow:auto" tabindex="0" data-contract-text>${academyEsc(contract.body)}</div>
     <p class="mt-2">От компании подписал: <b>${academyEsc(contract.companySigner)}</b>, ${academyEsc(fmtDateTime(contract.offeredAt))}</p>
-    ${data.preview ? '' : `<label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-weight:400"><input type="checkbox" id="onboarding-consent" style="width:24px;height:24px;flex:none;margin:0" ${own.consent ? 'checked' : ''} onchange="onboardingState().consent=this.checked"><span>Я прочитал договор и согласен подписать его электронно. Моё имя ниже значит то же, что подпись на бумаге.</span></label>
+    ${data.preview ? '' : `<label style="display:flex;gap:12px;align-items:center;min-height:44px;margin-top:12px;font-size:1rem;line-height:1.4;font-weight:400"><input type="checkbox" id="onboarding-consent" style="width:24px;height:24px;min-height:24px;flex:none;margin:0" ${own.consent ? 'checked' : ''} onchange="onboardingState().consent=this.checked"><span>Я прочитал договор и согласен подписать его электронно. Моё имя ниже значит то же, что подпись на бумаге.</span></label>
     <label for="onboarding-name" class="mt-3" style="display:block">Имя и фамилия полностью</label>
-    <input id="onboarding-name" autocomplete="name" maxlength="160" style="width:100%;min-height:48px" value="${academyEsc(own.name)}" oninput="onboardingState().name=this.value">
+    <input id="onboarding-name" autocomplete="name" maxlength="160" style="width:100%;min-height:48px;padding:10px 12px" value="${academyEsc(own.name)}" oninput="onboardingState().name=this.value">
     <button type="button" class="btn-primary mt-3" style="width:100%;min-height:52px" data-contract-sign ${own.busy ? 'disabled' : ''} onclick="onboardingSign()">Подписать договор</button>
     <p class="text-sm text-slate-600 mt-2">Дату поставит CRM. Копия останется у вас в профиле и у компании. Можно попросить подписать на бумаге.</p>`}
   </div>`;
@@ -365,7 +365,7 @@ function onboardingOfferOpen(userId) {
 }
 function onboardingOfferHtml() {
   const offer = state.onboardingOffer;
-  const field = 'width:100%;min-height:44px';
+  const field = 'width:100%;min-height:44px;padding:10px 12px';
   return `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-6" role="dialog" aria-label="Дать договор" data-contract-offer>
     <h3 class="text-xl font-semibold">Договор для ${academyEsc(offer.person)}</h3>
     <p class="text-sm mt-1">Монтажник увидит этот текст после экзамена и подпишет сам. После подписи текст изменить нельзя.</p>
