@@ -3585,6 +3585,25 @@
     font-weight: 800;
     color: #92400e;
   }
+  .solar-film-recommend {
+    margin-top: .55rem;
+    padding: .55rem .65rem;
+    border: 1px solid #99d5c8;
+    border-radius: 8px;
+    background: #f0fdfa;
+    color: #0f172a;
+  }
+  .solar-film-recommend-head {
+    font-size: .62rem;
+    font-weight: 900;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #0f766e;
+  }
+  .solar-film-recommend-main { margin-top: .15rem; font-weight: 800; }
+  .solar-film-recommend-why { margin-top: .15rem; font-size: .75rem; color: #334155; }
+  .solar-film-recommend-warn { margin-top: .25rem; font-size: .72rem; font-weight: 700; color: #92400e; }
+  .solar-film-recommend-actions, .solar-film-recommend-alts { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
   .manager-measure-kpis {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -29457,7 +29476,7 @@ const MEASURER_GUIDED_STEPS = [
   { key: 'accept', title: 'Принять', hint: 'Примите выезд. Менеджер увидит, что вы взяли замер в работу.' },
   { key: 'depart', title: 'Выехал', hint: 'Нажмите «Выехал», когда садитесь в машину. Откроется маршрут, клиенту уйдёт ссылка: кто к нему едет.' },
   { key: 'onsite', title: 'На объекте', hint: 'Когда вы у двери клиента, нажмите «На объекте». С этого момента считается время замера.' },
-  { key: 'sizes', title: 'Размеры', hint: 'Внесите комнаты, окна и размеры в том же окне замера, что и раньше: ширина, высота и стекло.' },
+  { key: 'sizes', title: 'Размеры', hint: 'Внесите комнаты, окна и размеры в том же окне замера, что и раньше: ширина, высота и стекло. Для солнцезащитной CRM предложит плёнку по стеклу и стороне фасада.' },
   { key: 'photos', title: 'Фото', hint: 'Сфотографируйте окна и особенности объекта. Фото сохраняются в проект как фото с замера.' },
   { key: 'summary', title: 'Итог', hint: 'Проверьте список. Если чего-то не хватает, вернитесь на нужный шаг. Сдать замер можно только когда обязательные пункты закрыты.' },
 ];
@@ -38471,7 +38490,7 @@ function renderManagerMeasureModal(oid) {
                           <details class="manager-window-technical">
                             <summary>Стекло, доступ и технические характеристики${windowRemovalRequired(w) ? ' · требуется демонтаж' : ''}</summary>
                             <div class="manager-window-fields mt-3">
-                              ${needsSolar ? `<div class="manager-window-field"><label>Сторона фасада</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','orientation',this.value)">${managerOrientationOptionsHtml(w.orientation || '')}</select><button type="button" class="btn-ghost text-xs mt-1" onclick="managerCaptureCompass('${oid}','${r.id}','${w.id}')">🧭 По компасу</button></div><div class="manager-window-field"><label>Сторона установки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','side',this.value)"><option value="">Выберите</option><option value="in" ${w.side==='in'?'selected':''}>Изнутри</option><option value="out" ${w.side==='out'?'selected':''}>Снаружи</option></select></div><div class="manager-window-field"><label>Доступ / высота</label><select onchange="managerSetSolarAccess('${oid}','${r.id}','${w.id}',this.value)">${managerSolarAccessOptionsHtml(w.access || '')}</select></div>` : ''}
+                              ${needsSolar ? `<div class="manager-window-field"><label>Сторона фасада</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','orientation',this.value)">${managerOrientationOptionsHtml(w.orientation || '')}</select><button type="button" class="btn-ghost text-xs mt-1" onclick="managerCaptureCompass('${oid}','${r.id}','${w.id}')">🧭 По компасу</button></div><div class="manager-window-field"><label>Сторона установки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','side',this.value)"><option value="">Выберите</option><option value="in" ${w.side==='in'?'selected':''}>Изнутри</option><option value="out" ${w.side==='out'?'selected':''}>Снаружи</option></select></div><div class="manager-window-field"><label>Доступ / высота</label><select onchange="managerSetSolarAccess('${oid}','${r.id}','${w.id}',this.value)">${managerSolarAccessOptionsHtml(w.access || '')}</select></div><div class="manager-window-field"><label>Цель клиента</label><select onchange="managerSetSolarGoal('${oid}','${r.id}','${w.id}',this.value)"><option value="">Не указана</option>${MEASURE_SOLAR_GOALS.map(goal => `<option value="${academyEsc(goal)}" ${(w.solar?.goal || '') === goal ? 'selected' : ''}>${academyEsc(goal)}</option>`).join('')}</select></div><div class="manager-window-field"><label>Рама</label><select onchange="managerSetSolarFrame('${oid}','${r.id}','${w.id}',this.value)"><option value="">Не указана</option>${MEASURE_FRAME_TYPES.map(frame => `<option value="${academyEsc(frame)}" ${(w.frameType || '') === frame ? 'selected' : ''}>${academyEsc(frame)}</option>`).join('')}</select></div>` : ''}
                               <div class="manager-window-field wide"><label>Тип и прочность стекла</label>${managerGlassChipHtml(oid, r.id, w)}${needsSolar ? managerSolarRiskHtml(w) + managerSolarAdviceHtml(w) : ''}</div>
                               <label class="manager-window-removal-check ${windowRemovalRequired(w) ? 'active' : ''}"><input type="checkbox" ${windowRemovalRequired(w) ? 'checked' : ''} onchange="managerSetWindowRemoval('${oid}','${r.id}','${w.id}',this.checked)"><span>Требуется демонтаж старой плёнки${windowRemovalRequired(w) ? ` · ${windowActualAreaSqft(w).toFixed(2)} sqft` : ''}</span></label>
                             </div>
