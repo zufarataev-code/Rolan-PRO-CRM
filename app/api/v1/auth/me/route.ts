@@ -12,8 +12,10 @@ export async function GET(request: NextRequest) {
   }
 
   const { user } = result.session;
+  const heldRoles = "heldRoles" in result.session ? result.session.heldRoles : result.session.roles;
   // The legacy CRM resolves the employee by these ids; never return none.
-  const legacyUserIds = await ensureLegacyIdentity(user, result.session.roles, {
+  // Card creation uses every held role, even while one cabinet is open.
+  const legacyUserIds = await ensureLegacyIdentity(user, heldRoles, {
     persist: !result.session.preview,
   });
 
@@ -23,6 +25,8 @@ export async function GET(request: NextRequest) {
       email: user.email,
       full_name: user.full_name,
       roles: result.session.roles,
+      heldRoles,
+      activeRole: "activeRole" in result.session ? result.session.activeRole : result.session.roles[0] ?? null,
       last_login_at: user.last_login_at,
       must_change_password: result.session.preview ? false : user.must_change_password,
       legacy_user_ids: legacyUserIds,
