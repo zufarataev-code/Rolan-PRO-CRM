@@ -1211,6 +1211,24 @@ ${EMERALD} .btn-primary {
   -webkit-text-fill-color: #f7fffb !important;
   border: 1px solid #8fd0b4 !important;
 }
+/* Owner, 2026-12-25: he opens the measurer's and the installer's cabinets from «Команда». In the dark theme the
+   employee's name was dark ink on the dark top bar; on a phone the task card keeps its light ground, so its number and
+   address need dark ink, and the bottom bar keeps its dark ground, so its captions need light ink. */
+@media (min-width: 768px) {
+  ${EMERALD} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) .topbar-user-pill :is(.rolanpro-top-user-name, .rolanpro-top-user-role) {
+    color: #E8F5EF !important;
+    -webkit-text-fill-color: #E8F5EF !important;
+  }
+}
+@media (max-width: 767px) {
+  ${SHELL}.role-measurer .app-content .field-task-card :is(.field-task-kicker, .field-task-meta, .field-task-meta a) {
+    color: #14506b !important;
+    -webkit-text-fill-color: #14506b !important;
+  }
+  ${SHELL}.role-measurer .app-content .field-task-card .field-task-meta { border-inline-start-color: #14506b; }
+  ${SHELL}.role-measurer .mobile-primary-nav button { color: #d7f3e8 !important; }
+  ${SHELL}.role-measurer .mobile-primary-nav button.active { color: #8fd0b4 !important; }
+}
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;
