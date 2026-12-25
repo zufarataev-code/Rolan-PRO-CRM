@@ -54,18 +54,16 @@ test("human-readable ages and env status", () => {
   assert.equal(envStatus(false, "Stripe").status, "down");
 });
 
-test("owner sees the control center link in the working CRM", () => {
+test("the services page opens from the settings and the menu of the working CRM", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /href="\/crm\/control-center"/);
+  assert.match(html, /href="\/crm\/system"/);
+  assert.match(html, /crmStay\('\/crm\/system'\)/);
 });
 
-test("cached project numbers are flagged as not live when the database fails", () => {
-  const source = readFileSync("src/features/owner/control-center.ts", "utf8");
-  assert.match(source, /staleError: message/);
-  // A missing workspace row must not look like a healthy empty business.
-  assert.match(source, /if \(!rows\[0\]\) throw new Error\("workspace_not_initialized"\)/);
+test("the services page shows no money and no projects: they are counted in one place, in «Деньги»", () => {
   const page = readFileSync("app/legacy-crm/control-center/page.tsx", "utf8");
-  assert.match(page, /Цифры по проектам не живые/);
+  assert.match(page, /Сервисы и агенты/);
+  assert.doesNotMatch(page, /getControlCenterOps|Нам должны|Клиенты должны/);
 });
 
 test("control center lives inside the /legacy-crm namespace so it is not redirected away", async () => {

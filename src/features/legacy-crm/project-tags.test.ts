@@ -95,7 +95,7 @@ test("the /crm list sets a client's tags in its own small window, without openin
   assert.match(frame, /if \(!\(await saveWorkingFrame\(sharedFrame\)\)\) return null;/, "the save is confirmed by the server");
   const models = readFileSync("private/legacy/crm-shell-models.js", "utf8");
   assert.match(models, /tagIds: \(Array\.isArray\(o\.statusTags\) \? o\.statusTags : \[\]\)\.map\(String\),/);
-  assert.match(models, /return \{ user: crmShellUser\(user\), columns, tagList \};/);
+  assert.match(models, /return \{ user: crmShellUser\(user\), columns, tagList, withoutMeasure \};/);
 });
 
 test("the whole set of tags is saved in one call, with an own tag, and no window opens", () => {

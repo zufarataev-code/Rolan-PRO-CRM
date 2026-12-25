@@ -100,7 +100,6 @@ export type CrmOverview = {
   bank?: Pick<CrmBankMoney, "connected" | "test" | "cash" | "syncedAt"> & { needsLogin: boolean } | null;
   /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
   ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
-  withoutMeasure?: CrmWithoutMeasureStats | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
   periodPulse?: {
@@ -202,6 +201,7 @@ export type CrmProjectsBoard = {
   user: CrmShellUser;
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
   tagList?: CrmProjectTag[];
+  withoutMeasure?: CrmWithoutMeasureStats | null;
   /** Counts and the range label of the shared projects filter, when the request asked for one. */
   filter?: {
     unit: string;

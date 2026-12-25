@@ -8,12 +8,12 @@ import "../../../styles/living-glass.css";
 export const dynamic = "force-dynamic";
 
 /**
- * The menu opens «Счета и карты» inside /crm. This address still draws the
+ * «Счета и карты» is a tab of «Деньги» in /crm. This address still draws the
  * feeds when the working CRM asks for them in its own overlay (?embed=1).
  */
 export default async function LegacyCrmBankPage({ searchParams }: { searchParams?: Promise<{ embed?: string }> }) {
   const embed = searchParams ? (await searchParams).embed : undefined;
-  if (embed !== "1") redirect("/crm/bank");
+  if (embed !== "1") redirect("/crm/money?tab=accounts");
   const session = await getAppSession();
   if (!session) redirect("/login");
   if (session.preview || !session.roles.includes(ROLE_CODES.OWNER)) redirect("/legacy-crm");

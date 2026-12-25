@@ -595,11 +595,8 @@ function crmShellOverview(user, request) {
     const margins = attention.map((row) => row.marginPct).filter((value) => typeof value === 'number');
     ownerDesk = { stockValue, team, marginPct: margins.length ? Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length) : null };
   }
-  // Owner, 2026-12-17: orders closed without a measurement — how many, for how much, and the conversion.
-  let withoutMeasure = null;
-  try { withoutMeasure = typeof closedWithoutMeasureStats === 'function' ? closedWithoutMeasureStats(crmShellOrders(user)) : null; } catch (error) { withoutMeasure = null; }
   return {
-    owed, owedTotal: debt.total, owedCount: debt.count, owedOld: user.role === 'owner' ? debt.old : null, ownerDesk, withoutMeasure,
+    owed, owedTotal: debt.total, owedCount: debt.count, owedOld: user.role === 'owner' ? debt.old : null, ownerDesk,
     user: crmShellUser(user),
     activeCount: board.activeCount, activeRevenue: board.activeRevenue, activePaid: board.activePaid, awaiting: board.awaiting,
     reachedCount: board.reachedCount, lineTotal: board.lineTotal, lineDone: board.lineDone,
@@ -634,7 +631,10 @@ function crmShellProjects(user) {
   // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
   let tagList = [];
   try { tagList = projectTagDictionary().map(tag => ({ id: String(tag.id), label: String(tag.label || ''), color: String(tag.color || '') })); } catch (error) { tagList = []; }
-  return { user: crmShellUser(user), columns, tagList };
+  // Owner, 2026-12-17: orders closed without a measurement: how many, for how much, and the conversion.
+  let withoutMeasure = null;
+  try { withoutMeasure = typeof closedWithoutMeasureStats === 'function' ? closedWithoutMeasureStats(crmShellOrders(user)) : null; } catch (error) { withoutMeasure = null; }
+  return { user: crmShellUser(user), columns, tagList, withoutMeasure };
 }
 
 /** One project: the working card's stages, next step, services and the tour data. */

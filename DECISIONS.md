@@ -8,6 +8,12 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-25 — Money is shown in three sections and counted in one place
+
+- Owner, 2026-12-25 («Собирай» on the pictures). «Главная» answers what to do today, «Деньги» what we have and who owes, «Аналитика» how the business does. «Центр управления», «Счета и карты» and the owner's «Отчёты» are no longer separate menu items; their old addresses redirect.
+- One rule for each figure, wherever it is shown. Came in: every client payment by its own day. Owed: the remainder of active projects the client has agreed to; closed projects with a remainder stand apart and are not in the sum. Bank: each real account once, also when the bank is connected twice. Payroll: the sum of «Зарплата» for this week with the carry-over. Spent: bank operations without transfers between own accounts. Profit: installs of the period minus their costs, salaries, advertising and office from the bank; unsorted operations are named, not guessed.
+- A new screen takes a money figure from the `money`, `analytics` or `overview` model of `crm-shell-models.js`; it does not count it again.
+
 ## 2026-12-25 — The calendar and the projects board do not use the period and stage panel
 
 - Owner, 2026-12-25. `/crm/calendar` keeps only «День / Неделя / Месяц» and the tiles «Все / Консультации / Замеры / Монтажи / Рекламации». The projects period, stage and tag panel is not shown there, and leftover query values such as `?tags=` do not hide visits.

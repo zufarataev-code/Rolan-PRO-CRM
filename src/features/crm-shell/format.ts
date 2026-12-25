@@ -2,6 +2,11 @@ export function money(value: number) {
   return `$${new Intl.NumberFormat("ru-RU").format(Math.round(Number(value) || 0))}`;
 }
 
+/** A bank balance to the cent: «$1 250,40». */
+export function moneyExact(value: number) {
+  return `$${new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0)}`;
+}
+
 /** $12 400 → «$12,4 тыс.» for tight places (column heads, chart axes). */
 export function moneyShort(value: number) {
   const amount = Number(value) || 0;

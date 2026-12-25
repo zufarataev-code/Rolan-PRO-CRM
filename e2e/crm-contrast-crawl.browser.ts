@@ -41,11 +41,11 @@ const CLIENT = 'contrast-client';
 const FILM = 'contrast-film-prime95';
 
 const ROUTES = [
-  '/crm', '/crm/leads', '/crm/projects', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
+  '/crm', '/crm/leads', '/crm/projects', '/crm/money', '/crm/money?tab=accounts', '/crm/money?tab=operations', '/crm/analytics', '/crm/system', '/crm/calls', '/crm/section/coldcalls',
   '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks', '/crm/section/claims',
   '/crm/section/installerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
-  '/crm/section/ratesCosts', '/crm/section/paymentsdue', '/crm/section/accounting', '/crm/bank',
-  '/crm/section/payroll', '/crm/section/reports', '/crm/team', '/crm/section/academy', '/crm/section/referrals',
+  '/crm/section/ratesCosts', '/crm/section/paymentsdue',
+  '/crm/section/payroll', '/crm/team', '/crm/section/academy', '/crm/section/referrals',
   '/crm/section/reviews', '/crm/materials', '/crm/section/settings', '/crm/agent', `/crm/projects/${P}`, `/crm/projects/${P}/services`,
   `/crm/projects/${HISTORY}`,
 ];
@@ -437,8 +437,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
   const open = async (path: string) => {
     await page.goto(BASE + path, {waitUntil: 'domcontentloaded', timeout: 45_000});
     await page.locator('.rp-crm-working-skeleton').first().waitFor({state: 'hidden', timeout: 45_000});
-    if (path === '/crm/control-center') await page.frameLocator('iframe[title="Центр управления"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
-    if (path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
+    if (path === '/crm/system') await page.frameLocator('iframe[title="Сервисы и агенты"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
+    if (path === '/crm/money?tab=operations' || path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
   };
 
   if (role === 'installer') {
@@ -454,7 +454,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     await step(path, async () => {
       await open(path);
       // Home draws its panels one after another: the check waits for the visits it has planted.
-      if (path === '/crm') await page.locator('.crm-week-card').first().waitFor({state: 'attached', timeout: 45_000});
+      if (path === '/crm') await page.locator('.is-installs .crm-m-row').first().waitFor({state: 'attached', timeout: 45_000});
+      if (path === '/crm/money' || path === '/crm/analytics') await page.locator('.crm-m-sum').first().waitFor({state: 'visible', timeout: 45_000});
     });
     if (path === '/crm' && wanted(path)) {
       await selfTest(page, page.mainFrame(), '.rp-crm', `${combo} shell`, failures);
@@ -462,8 +463,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       await page.keyboard.press('Escape');
     }
     if (path === '/crm') await step('week of installs', async () => {
-      if (!(await page.locator('.crm-week-card').count())) await open('/crm');
-      await page.locator('.crm-week-card').first().scrollIntoViewIfNeeded({timeout: 45_000});
+      if (!(await page.locator('.is-installs .crm-m-row').count())) await open('/crm');
+      await page.locator('.is-installs .crm-m-row').first().scrollIntoViewIfNeeded({timeout: 45_000});
     });
     if (path === '/crm/projects') await step('/crm/projects list', () => page.getByRole('tab', {name: /Список/}).first().click());
     if (path === '/crm/calendar') {

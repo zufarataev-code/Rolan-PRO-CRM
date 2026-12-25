@@ -307,6 +307,20 @@ jobs:
           E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-shell.browser.ts
 
+      - name: «Главная», «Деньги», «Аналитика» show the same figures
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/crm-three-sections.browser.ts
+
+      - name: Three sections screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-three-sections-screenshots
+          path: test-results/crm-three-sections/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Payroll modal contrast
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
