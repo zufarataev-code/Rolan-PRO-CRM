@@ -173,3 +173,15 @@ test("a role opened from inside /crm takes the whole window, and leaving it retu
   assert.match(roles, /if\(response\.ok\) go\('\/crm'\)/);
   assert.match(readFileSync("app/legacy-crm/route.ts", "utf8"), /rolanpro-preview-exit'\)[\s\S]{0,320}\(window\.top \|\| window\)\.location\.assign\('\/crm\/team'\)/);
 });
+
+test("texts of the cabinets opened from «Команда» can be read on their own ground", () => {
+  const installer = readFileSync("src/features/legacy-crm/installer-cabinet.ts", "utf8");
+  const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
+  // The light ink of the installer's cards does not reach the side menu, nor the light map.
+  const cards = installer.indexOf(".app-shell.role-installer :is(p, span, small, .field-task-meta");
+  const menu = installer.indexOf(".app-shell.role-installer .app-sidebar :is(p, span, small)");
+  assert.ok(cards > 0 && menu > cards);
+  assert.match(installer, /#installer-map \{\s+background: #dddddd;\s+color: #12342c !important;/);
+  assert.match(glass, /\.topbar-user-pill :is\(\.rolanpro-top-user-name, \.rolanpro-top-user-role\) \{\s+color: #E8F5EF !important;/);
+  assert.match(glass, /\.mobile-primary-nav button \{ color: #d7f3e8 !important; \}/);
+});

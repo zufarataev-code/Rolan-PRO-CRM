@@ -142,6 +142,16 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   color: inherit !important;
   -webkit-text-fill-color: currentColor !important;
 }
+/* The map keeps its own light ground, so its loading line, credits and pop-ups need dark ink. */
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer #installer-map {
+  background: #dddddd;
+  color: #12342c !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer #installer-map :is(.h-full, .leaflet-control-attribution, .leaflet-control-attribution *, .leaflet-popup-content, .leaflet-popup-content :not(a)) {
+  color: #12342c !important;
+  -webkit-text-fill-color: #12342c !important;
+}
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-action-note,
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-work-group > h3 {
   display: inline-block;
