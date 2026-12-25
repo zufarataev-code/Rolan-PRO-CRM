@@ -321,6 +321,8 @@ export const PHONE_TOPBAR_HTML = `<style id="rolanpro-phone-topbar">${PHONE_TOPB
     add(person?.photo ? "Заменить фото" : "Добавить фото", () => window.crmPickOwnPhoto?.());
     if (person?.role === "installer") add("Профиль", () => window.selectAppView?.("installerProfile"));
     if (person?.role === "owner") add("Проверка ролей", () => window.openRoleTesting?.());
+    // Someone with several roles moves between their cabinets here, without signing out.
+    for (const card of window.cloudOtherRoleCards?.() ?? []) add("Кабинет: " + window.teamRoleName(card), () => window.cloudSwitchRole(card.id));
     add("Выйти", () => window.logout?.());
     document.body.appendChild(menu);
   };
@@ -371,7 +373,9 @@ export const PHONE_TOPBAR_HTML = `<style id="rolanpro-phone-topbar">${PHONE_TOPB
         }
         event.preventDefault();
         event.stopPropagation();
-        if (!user()?.photo) window.crmPickOwnPhoto?.();
+        // Without a photo the tap goes straight to adding one, except for someone with several roles:
+        // the switch between their cabinets is in this menu («Добавить фото» is there too).
+        if (!user()?.photo && !(window.cloudOtherRoleCards?.() ?? []).length) window.crmPickOwnPhoto?.();
         else openMenu(pill);
       };
       pill.addEventListener("click", tap);
