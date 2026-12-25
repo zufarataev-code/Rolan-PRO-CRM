@@ -99,3 +99,20 @@ test("the period filter counts days in local time, weeks from Monday", () => {
   assert.equal(weekDays(items, "lastweek", now)[0].title, "Пн 7");
   assert.deepEqual(weekDays(items, "30d", now), [], "the day strip is only for a week");
 });
+
+test("historical observations filter independently without rewriting the working stage or call tag", () => {
+  const reconciliation = {
+    checked_at:"2026-12-24T17:00:00Z", decision:"declined" as const, decision_detail:"Explicit refusal in email",
+    next_action:"No further outreach", next_touch_at:null, events:[
+      {at:"2026-12-24T16:00:00Z",channel:"email" as const,direction:"in" as const,source_ref:"ref",detail:"No thank you"},
+    ],
+  };
+  const data=leadRows([lead("a","NEW_LEAD",{historical_reconciliation:reconciliation}),lead("b","NEW_LEAD")],stages,now);
+  assert.equal(data[0].stageCode,"NEW_LEAD");
+  assert.equal(data[0].contactTag,null);
+  assert.equal(data[0].stageClosed,false);
+  assert.equal(data[0].reconciliation?.decision,"declined");
+  assert.deepEqual(filterLeads(data,"history:declined","").map(r=>r.id),["a"]);
+  assert.deepEqual(filterLeads(data,"history:none","").map(r=>r.id),["b"]);
+  assert.ok(leadFilters(data,stages).some(chip=>chip.id==="history:declined"&&chip.count===1));
+});

@@ -1,6 +1,21 @@
 # ROLANPRO CRM — Decision Log
 
+
+## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
+
+- Историческая сверка из старой CRM и телефонии является доказательной записью, а не ручным изменением этапа. Импорт только владельцем после точного сопоставления и предпросмотра; сохранение отдельным историческим ActivityLog. Не вызываются функции отправок, начисления платежей и рекламной конверсии.
+- Фактический рабочий этап и подтверждение продажи остаются каноническими. Любое несовпадение контакта/объекта и непроверенный результат звонка остаются явной неопределённостью. Следующий шаг из истории — рекомендация, не новая задача или запланированная отправка.
+
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
+
+## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
+
+- Owner, 2026-12-24. `/crm/projects` no longer uses the fixed chips «Сегодня / Вчера / Эта неделя…». The period is День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit and a «Сегодня» reset. A project still counts on the day it was made, measured or installed.
+- The same period and the stage chips КП / Замер / Монтаж / Завершение stay when the person switches Список, Доска and `/crm/calendar`. The choice lives in the URL and in this browser. «Закрыт без замера» and the existing project tags remain filters.
+
+## 2026-12-23 — Installer crew pay is equal unless the owner turns the senior percent on (Owner)
+
+- Owner, 2026-12-23. A service is split equally among the staff on it. The old senior percent stays in settings and stays off until the owner turns it on. The owner can add a named extra payment on the project card; cash already handed over is marked paid so the weekly payroll does not pay it again.
 
 ## 2026-12-23 — A calendar visit is a large card; only services of one project share a compact card
 
@@ -38,6 +53,17 @@ Count a paid messaging lead once, only when the signed provider evidence belongs
 
 - Owner, 2026-12-23. The kanban shows projects only. A consultation or measurement that still belongs to a lead stays off the kanban, is marked as a lead on the calendar, and opens that lead. A real project with a scheduled visit stays on the kanban.
 - Visit times are the office clock in America/Los_Angeles. The calendar does not follow a phone set to UTC. Rewriting times already stored is a separate data repair and needs the owner's yes.
+
+## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met sales plan (Owner)
+
+- Owner, 2026-12-22. From January 1, 2027: a base salary independent of projects, a percent of gross profit, and a higher percent of the whole month's gross profit when the month's sales plan is met. Sales are counted over the same closed projects as the percent («Вот эту формулу и фиксируем»). This replaces the plan in gross profit named earlier the same day. The figures are in the terms form and the employee cards.
+- A project is closed when the installation is done and the client has paid everything. It counts in the month of the later of the two dates. Projects in progress are shown as expected, never as earned.
+- Terms carry a start month. Earlier months, and projects paid in them, keep the terms they had.
+- Rework that is not the manager's fault does not lower the profit his percent is counted from. The profit of the project and of the company always includes every cost.
+- Only the owner says whose mistake it was (default, a setting). A closed project whose film or labour cost is missing waits for the owner before a percent is accrued (default, a setting).
+- Sold projects with a margin under 20% and discounts over 5% are shown to the owner only. Nothing is blocked. Installer pay stays hidden from managers.
+- Terms are set for each manager separately (Owner, the same day): his own base, percents and sales plan, from a named month, and past months are not recalculated. A manager's terms can also carry a percent of the gross profit of another manager's closed projects. The company pays it on top: it is not taken from the other manager's percent and does not count toward the plan of the one who receives it. Names and amounts are kept in the CRM employee cards, not here: this repository is public.
+- A manager receives only his own pay terms and numbers. The server removes other people's rates, salaries, bonuses and payouts from what it sends him, and only the owner records payouts.
 
 ## 2026-12-22 — Voice and photo measurement stays a draft until confirmed
 

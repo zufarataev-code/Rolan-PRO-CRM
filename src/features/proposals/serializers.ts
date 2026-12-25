@@ -4,6 +4,7 @@ import { clientEnglish, clientEnglishDeep, createClientEnglishNamer } from "@/fe
 import { lineSqft, proposalSizesHidden, textWithoutGlassCount, textWithoutSizes, withoutGlasses, withoutSizes } from "@/features/proposals/hide-sizes";
 import { proposalItemDirection } from "@/features/proposals/service-showcase";
 import { smartOverview } from "@/features/proposals/smart-overview";
+import { proposalWarranty } from "@/features/proposals/warranty";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -294,6 +295,8 @@ export function serializePublicProposal(proposal: any) {
   return {
     proposal_id: proposal.proposal_id,
     sizes_hidden: hideSizes,
+    // Owner, 2026-12-21: a second КП of the project may carry its own warranty (features/proposals/warranty.ts).
+    warranty: proposalWarranty(proposal),
     // Owner, 2026-12-21: with the sizes hidden the client still sees at once the general wiring scheme on
     // the example of one office and the total sq ft, both counted here from the CRM measurement.
     smart_overview: hideSizes ? smartOverview(proposal.proposal_items) : null,
