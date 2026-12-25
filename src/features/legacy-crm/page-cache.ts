@@ -28,6 +28,7 @@ export const LEGACY_PAGE_FILES = [
   "project-cabinet.js",
   "owner-board.js",
   "project-claims.js",
+  "installer-onboarding.js",
 ] as const;
 
 export type LegacyPage = {
@@ -58,13 +59,8 @@ const store: PageStore = ((globalThis as Record<symbol, PageStore | undefined>)[
 
 export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number], string>): LegacyPage {
   const stitched = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(
-    composeProductionHtml(
-      composeProductionHtml(
-        composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["production-stages.js"]), files["project-cabinet.js"]),
-        files["owner-board.js"],
-      ),
-      files["project-claims.js"],
-    ),
+    // Every module after the first file, in the order of the list.
+    LEGACY_PAGE_FILES.slice(1).reduce((page, file) => composeProductionHtml(page, files[file]), files["rolanpro-crm-cloud.html"]),
   )));
   const configured = withContactFieldRules(stitched);
   const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(configured) : configured;

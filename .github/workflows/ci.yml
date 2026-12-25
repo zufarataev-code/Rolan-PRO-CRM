@@ -286,6 +286,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: First login of an installer, course to signed contract
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/installer-onboarding.browser.ts
+
+      - name: First login of an installer screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-onboarding-screenshots
+          path: test-results/installer-onboarding/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Road compensation on the project and in payroll
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

@@ -23294,6 +23294,7 @@ function renderView() {
       case 'calendar': return renderCalendar();
       case 'installerMore': return renderInstallerMore();
       case 'installerProfile': return renderInstallerProfile();
+      case 'installerCourse': return typeof renderInstallerCourse === 'function' ? renderInstallerCourse() : renderInstallerDashboard();
       case 'academy': return renderAcademy();
       case 'tasks': return renderTasksView();
     }
@@ -25976,6 +25977,7 @@ function renderTeam() {
         <button class="btn-primary text-sm" onclick="openTeamMemberForm()">+ Добавить сотрудника</button>
       </div>
     </div>` : ''}
+    ${typeof onboardingTeamHtml === 'function' ? onboardingTeamHtml() : ''}
     ${groups.map(g => {
       const people = teamPeopleByRole(g.role);
       const also = teamPeopleAlsoInRole(g.role);
@@ -30086,6 +30088,7 @@ function renderInstallerDashboard() {
   <section class="installer-today" aria-label="Сегодня">
     ${typeof claimInstallerTodayHtml === 'function' ? claimInstallerTodayHtml(u) : ''}
     ${installerHelloHtml(u)}
+    ${typeof installerOnboardingMarksHtml === 'function' ? installerOnboardingMarksHtml() : ''}
     ${nextTask ? `
       <article class="card installer-object-card">
         <div class="installer-object-kicker">${academyEsc(nextTask.number || '')}</div>
@@ -30562,6 +30565,7 @@ function renderInstallerProfile() {
   const coefs = db.settings?.complexityCoefs || {};
   const docs = Array.isArray(u.staffDocuments) ? u.staffDocuments : [];
   const contracts = Array.isArray(u.staffContracts) ? u.staffContracts : [];
+  const signedHere = typeof installerOnboardingContractsHtml === 'function' ? installerOnboardingContractsHtml() : '';
   const labels = { protective: 'Защитная', smart: 'Smart', solar: 'Солнцезащитная', decorative: 'Декоративная', privacy: 'Приватность', other: 'Другое' };
   return `<section class="installer-profile-screen">
     <div class="card installer-profile">
@@ -30596,7 +30600,8 @@ function renderInstallerProfile() {
       ${Object.keys(labels).map(key => `<div class="installer-week-line"><span>${labels[key]}</span><b>$${Number(rates[key] || pc.ratePerSqft || 0).toFixed(2)} / sq ft</b></div>`).join('')}
       ${Object.entries(INSTALLER_COMPLEXITY_LABELS).map(([key, label]) => `<div class="installer-week-line"><span>${academyEsc(label)}</span><b>×${Number(coefs[key] || 1)}</b></div>`).join('')}
       <h3>Договоры</h3>
-      ${contracts.length ? contracts.map(doc => `<a class="btn-ghost" href="${academyEsc(doc.url || '#')}" target="_blank" rel="noopener">${academyEsc(doc.name || 'Договор')}</a>`).join('') : '<p>Подписанных договоров пока нет.</p>'}
+      ${signedHere}
+      ${contracts.length ? contracts.map(doc => `<a class="btn-ghost" href="${academyEsc(doc.url || '#')}" target="_blank" rel="noopener">${academyEsc(doc.name || 'Договор')}</a>`).join('') : signedHere ? '' : '<p>Подписанных договоров пока нет.</p>'}
     </div>
   </section>`;
 }
@@ -30646,6 +30651,7 @@ function renderInstallerMore() {
     </div>
     ${installerShiftOn() ? `<button type="button" class="card installer-more-row" onclick="stopCanonicalInstallerShift()">Завершить смену</button>` : ''}
     <button type="button" class="card installer-more-row" onclick="selectAppView('installerProfile')">Профиль</button>
+    ${typeof installerOnboardingRowHtml === 'function' ? installerOnboardingRowHtml() : ''}
     <button type="button" class="card installer-more-row" onclick="selectAppView('academy')">Академия</button>
     <button type="button" class="card installer-more-row" onclick="installerOpenProblem()">Сообщить о проблеме</button>
     <button type="button" class="card installer-more-row" onclick="${order ? `openTechnicalSheet('${order.id}')` : `alert('Документов пока нет')`}">Документы</button>
@@ -43625,6 +43631,7 @@ function renderAcademy() {
       </div>
       <div class="ops-progress mt-4"><div style="width:${pct}%"></div></div>
     </section>
+    ${access?.lessonRole === 'installer' && typeof installerOnboardingAcademyHtml === 'function' ? installerOnboardingAcademyHtml() : ''}
 
     <section class="ops-card">
       <div class="flex flex-wrap gap-2 mb-3">

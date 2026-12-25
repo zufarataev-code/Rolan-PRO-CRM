@@ -48,6 +48,9 @@ model User {
   push_deliveries         PushDelivery[]     @relation("push_delivery_recipient")
   gmail_connections       GmailConnection[] @relation("gmail_connection_connected_by")
   twilio_messages         TwilioMessage[]  @relation("twilio_message_actor")
+  course_progress         InstallerCourseProgress[] @relation("installer_course_user")
+  installer_contracts     InstallerContract[] @relation("installer_contract_user")
+  offered_contracts       InstallerContract[] @relation("installer_contract_offered_by")
 
   @@map("users")
 }
@@ -2017,4 +2020,47 @@ model AiOauthToken {
 
   @@index([client_id])
   @@map("ai_oauth_tokens")
+}
+
+/// How far an installer is in the first-login course. One row per course version:
+/// a new version is taken again and the old result stays.
+model InstallerCourseProgress {
+  user_id        String    @db.Uuid
+  course_version String    @db.VarChar(20)
+  /// Ids of the lessons read.
+  lessons        String[]  @default([])
+  /// The open exam: [{ id, order }], what was asked and how its options were shuffled.
+  attempt        Json?
+  attempts       Int       @default(0)
+  /// Best result, percent.
+  score          Int?
+  passed_at      DateTime? @db.Timestamptz(6)
+  created_at     DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime  @updatedAt @db.Timestamptz(6)
+  user           User      @relation("installer_course_user", fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@id([user_id, course_version])
+  @@map("installer_course_progress")
+}
+
+/// A contract the owner gave one installer. The text is stored as it was signed.
+model InstallerContract {
+  contract_id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id           String    @db.Uuid
+  title             String    @db.VarChar(200)
+  body              String    @db.Text
+  /// SHA-256 of title and body: the installer signs exactly the text they were shown.
+  body_hash         String    @db.VarChar(64)
+  company_signer    String    @db.VarChar(160)
+  offered_by        String    @db.Uuid
+  offered_at        DateTime  @default(now()) @db.Timestamptz(6)
+  signed_name       String?   @db.VarChar(160)
+  signed_at         DateTime? @db.Timestamptz(6)
+  signed_user_agent String?   @db.Text
+  withdrawn_at      DateTime? @db.Timestamptz(6)
+  user              User      @relation("installer_contract_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+  offered_by_user   User      @relation("installer_contract_offered_by", fields: [offered_by], references: [user_id], onDelete: Restrict)
+
+  @@index([user_id, offered_at])
+  @@map("installer_contracts")
 }
