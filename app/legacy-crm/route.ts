@@ -363,6 +363,8 @@ export async function GET(request: NextRequest) {
         const originalRenderAccounting = window.renderAccounting;
         if (typeof originalRenderAccounting === 'function') {
           window.renderAccounting = function renderAccountingWithBank() {
+            // Inside «Деньги» the tab «Счета и карты» is right above: no second door to it.
+            if (document.documentElement.dataset.rpEmbed === '1') return originalRenderAccounting.apply(this, arguments);
             return '<div class="card p-4 mb-4 flex items-center justify-between gap-3 flex-wrap">'
               + '<div><div class="font-black">🏦 Счета и карты</div>'
               + '<div class="text-sm text-gray-500">Балансы и операции из банков и карт — автоматически, с разнесением по категориям.</div></div>'

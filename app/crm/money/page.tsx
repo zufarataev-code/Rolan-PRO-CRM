@@ -84,7 +84,7 @@ function Spent({ data }: { data: CrmMoney }) {
   return (
     <MoneyCard title={`Ушло за ${periodWord(data.period.period)}`} chip={<MoneyChip tone={bank ? "good" : "warn"}>{bank ? "из банка" : "из CRM"}</MoneyChip>} label="Ушло">
       <span className="crm-m-sum is-bad">{money(total)}</span>
-      <small>{bank ? "Без переводов между своими счетами" : "Банк не ответил, показаны расходы из CRM"}</small>
+      <small>{bank ? "Без переводов между своими счетами" : `${data.bank ? "Банк не подключён" : "Банк не ответил"}, показаны расходы из CRM`}</small>
       <Bars tone="bad" rows={rows.map((row) => ({ key: row.code, label: row.label, value: row.total }))} />
       {late ? <p className="crm-m-note">Операции из банка есть только с {dayText(bank!.since!)}.</p> : null}
     </MoneyCard>

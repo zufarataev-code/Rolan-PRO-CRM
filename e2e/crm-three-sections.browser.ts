@@ -46,6 +46,8 @@ function withProjects(payload: any) {
 
 /** Chase once and BMO connected twice, the way it happened in December 2026. */
 async function plantBank(prisma: PrismaClient) {
+  // The screens read the banks of the environment written in the settings; without settings that is the sandbox.
+  await prisma.plaidSettings.upsert({where: {settings_id: 'primary'}, create: {settings_id: 'primary', client_id: 'e2ethreesections', secret_encrypted: 'e2e', environment: 'production'}, update: {environment: 'production'}});
   const now = new Date();
   const connect = async (key: string, institution: string, name: string, mask: string, balance: number, rows: Array<[string, number, string, number]>) => {
     const connection = await prisma.bankConnection.create({data: {
@@ -89,6 +91,7 @@ async function main() {
   assert.ok(original, 'no workspace in the test database');
   const password = randomUUID();
   const failures: string[] = [];
+  const plaid = await prisma.plaidSettings.findUnique({where: {settings_id: 'primary'}});
   let browser: any;
   const signIn = async (user: any, options: any, theme: string) => {
     const context = await browser.newContext({timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...options});
@@ -213,6 +216,8 @@ async function main() {
   } finally {
     await browser?.close();
     await prisma.bankConnection.deleteMany({where: {plaid_item_id: {startsWith: TAG}}});
+    if (plaid) await prisma.plaidSettings.update({where: {settings_id: 'primary'}, data: {environment: plaid.environment}});
+    else await prisma.plaidSettings.deleteMany({where: {client_id: 'e2ethreesections'}});
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as never, revision: {increment: 1}}});
     for (const user of [owner, manager]) {
       if (user) await prisma.user.update({where: {user_id: user.user_id}, data: {password_hash: user.password_hash, must_change_password: user.must_change_password}});

@@ -165,3 +165,10 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   .crm-m-grid.is-home > .is-wide { order: 1; }
   .crm-m-grid.is-home > .is-installs { order: 2; }
 }
+/* Five columns and four periods still fit a 375 px phone. */
+@container crm-m-page (max-width: 30rem) {
+  .rp-crm .crm-m-seg button { padding-inline: 0.125rem; font-size: 0.8125rem; letter-spacing: 0; }
+  .rp-crm .crm-m-table.is-days { font-size: 0.75rem; letter-spacing: 0; }
+  .rp-crm .crm-m-table.is-days :is(th, td) { padding: 0.5rem 0.25rem; white-space: nowrap; }
+  .rp-crm .crm-m-table.is-days thead th { font-size: 0.625rem; }
+}

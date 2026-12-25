@@ -100,7 +100,7 @@ function ByDay({ data }: { data: CrmAnalytics }) {
     <MoneyCard title={data.period.period === "week" ? "По дням" : "По частям периода"} label="По дням">
       {rows.length ? (
         <div className="crm-m-scroll">
-          <table className="crm-m-table">
+          <table className="crm-m-table is-days">
             <thead><tr><th>Когда</th><th>Монтажей</th><th>На сумму</th><th>Пришло</th><th>Зарплата</th></tr></thead>
             <tbody>
               {rows.map((row) => <tr key={row.key}><th scope="row">{row.label}</th><td>{row.installs}</td><td>{money(row.revenue)}</td><td>{money(row.received)}</td><td>{money(row.payroll)}</td></tr>)}

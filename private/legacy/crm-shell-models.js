@@ -445,7 +445,8 @@ function crmShellPeriodPulse(user, period, shift) {
     if (done && done >= start && done < end) {
       const row = econ(order);
       const bucket = ensure(bucketKey(done));
-      bucket.installs += order.installationDoneAt ? 1 : 0;
+      // The planned ones too: the sum beside this number holds them as well.
+      bucket.installs += 1;
       bucket.revenue += row.revenue;
       bucket.costs += row.costs;
       bucket.net += row.net;
