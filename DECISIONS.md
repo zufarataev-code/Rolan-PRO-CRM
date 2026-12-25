@@ -8,6 +8,11 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-25 — The calendar keeps its own day, week and month; the projects filter stays on projects
+
+- Owner, 2026-12-25. `/crm/calendar` keeps only «День / Неделя / Месяц» and the tiles «Все / Консультации / Замеры / Монтажи / Рекламации». The projects period, stage and tag panel is not shown there, and leftover query values such as `?tags=` do not hide visits.
+- `/crm/projects` still uses the period День / Неделя / Месяц / Год / Всё время and the stage chips КП / Замер / Монтаж / Завершение. This replaces the 2026-12-24 rule that the calendar shared that filter.
+
 ## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
 
 - Owner, 2026-12-24. `/crm/projects` no longer uses the fixed chips «Сегодня / Вчера / Эта неделя…». The period is День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit and a «Сегодня» reset. A project still counts on the day it was made, measured or installed.
