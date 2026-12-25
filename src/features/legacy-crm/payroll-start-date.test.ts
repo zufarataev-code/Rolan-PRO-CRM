@@ -18,6 +18,7 @@ const names = [
   "payrollActiveWeekMark", "payrollWeekMarksBetween", "payrollWeekPaid", "payrollCarryRealTime", "payrollCarryStart",
   "payrollUserStartYmd", "payrollUserStart", "payrollClosedBeforeStart", "payrollCarryRaw",
   "payrollCarryParts", "payrollCarryBefore", "payrollSetStartDate", "payrollClearStartDate",
+  "payrollLaterWeekMark", "payrollCarryNoteHtml", "payrollStartControlHtml",
 ];
 
 // One installer; jobs, marks and payments are generic test numbers.
@@ -43,6 +44,9 @@ function sandbox(jobs: { at: string; amount: number }[], marks: { weekStart: str
     alert: (text: string) => { throw new Error(text); },
     save: () => saved.push(1),
     render: () => {},
+    // The CRM's own helpers; there is no global esc() in the CRM page.
+    academyEsc: (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"),
+    jsQuote: (value: unknown) => String(value ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"),
   });
   vm.runInContext(names.map(load).join("\n"), context);
   return { context: context as any, saved };
@@ -99,4 +103,19 @@ test("only the owner sets the day, and a manager's save cannot change it", () =>
   assert.match(load("payrollSetStartDate"), /role !== 'owner'/);
   assert.match(load("payrollClearStartDate"), /role !== 'owner'/);
   assert.match(protection, /"payrollStartsOn"\] as const/);
+});
+
+test("the owner's line under a person's pay draws in both states with the CRM's own helpers", () => {
+  const { context } = sandbox([{ at: "2026-10-10T20:00:00Z", amount: 500 }, { at: "2026-12-16T20:00:00Z", amount: 300 }]);
+  const start = week(context, "2026-12-23T20:00:00Z").start;
+  const open = context.payrollCarryNoteHtml("u", start, "2026-12-21");
+  assert.match(open, /Считать зарплату с этой даты/);
+  assert.match(open, /value="2026-12-21"/);
+  context.payrollSetStartDate("u", "2026-12-14");
+  const closed = context.payrollCarryNoteHtml("u", start, "2026-12-21");
+  assert.match(closed, /Вернуть старый долг/);
+  assert.match(closed, /\$500/);
+  for (const name of ["payrollCarryNoteHtml", "payrollStartControlHtml"]) {
+    assert.doesNotMatch(load(name), /(^|[^A-Za-z])esc\(/, `${name} must not call a bare esc()`);
+  }
 });

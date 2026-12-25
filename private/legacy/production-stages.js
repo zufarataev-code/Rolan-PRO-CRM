@@ -14762,11 +14762,11 @@ function payrollStartControlHtml(userId, start) {
   const ymd = payrollUserStartYmd(userId);
   if (ymd) {
     const closed = payrollClosedBeforeStart(userId);
-    return `<span data-payroll-start>Зарплата считается с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё до этой даты закрыто без выплаты${closed > 0 ? `: ${fmtMoney(closed)}` : ''}. <button type="button" class="btn-ghost text-xs" onclick="payrollClearStartDate('${esc(jsQuote(userId))}')">Вернуть старый долг</button></span>`;
+    return `<span data-payroll-start>Зарплата считается с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё до этой даты закрыто без выплаты${closed > 0 ? `: ${fmtMoney(closed)}` : ''}. <button type="button" class="btn-ghost text-xs" onclick="payrollClearStartDate('${academyEsc(jsQuote(userId))}')">Вернуть старый долг</button></span>`;
   }
   if (!(payrollCarryParts(userId, start).carry > 0)) return '';
   const monday = payrollLaYmd(start);
-  return `<span data-payroll-start>Закрыть всё до даты без выплаты: <input type="date" class="text-xs" style="width:auto" value="${esc(monday)}" data-payroll-start-input="${esc(userId)}"> <button type="button" class="btn-ghost text-xs" onclick="payrollSetStartDate('${esc(jsQuote(userId))}', this.previousElementSibling.value)">Считать зарплату с этой даты</button></span>`;
+  return `<span data-payroll-start>Закрыть всё до даты без выплаты: <input type="date" class="text-xs" style="width:auto" value="${academyEsc(monday)}" data-payroll-start-input="${academyEsc(userId)}"> <button type="button" class="btn-ghost text-xs" onclick="payrollSetStartDate('${academyEsc(jsQuote(userId))}', this.previousElementSibling.value)">Считать зарплату с этой даты</button></span>`;
 }
 function payrollSetStartDate(userId, ymd) {
   if (currentUser()?.role !== 'owner') return alert('Дату начала зарплаты меняет только владелец.');
