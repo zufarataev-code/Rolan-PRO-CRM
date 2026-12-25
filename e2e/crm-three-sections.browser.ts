@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir, readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {PrismaClient} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
@@ -66,6 +66,16 @@ async function plantBank(prisma: PrismaClient) {
   await connect('bmo-2', 'BMO', 'Business Checking', '7702', 900, ads);
 }
 
+/** A picture for the artifact, and for the job log where the artifact cannot be downloaded. */
+async function save(page: any, name: string) {
+  const path = `${OUT}/${name}.jpg`;
+  await page.screenshot({path, type: 'jpeg', quality: 75});
+  if (process.env.E2E_PRINT_SCREENSHOTS !== '1') return;
+  const data = (await readFile(path)).toString('base64');
+  console.log(`@@SHOT ${name} ${data.length}`);
+  for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+}
+
 async function main() {
   await mkdir(OUT, {recursive: true});
   const prisma = new PrismaClient();
@@ -120,7 +130,7 @@ async function main() {
             .slice(0, 5).map((el) => `${el.tagName}.${el.getAttribute('class')} ${(el.textContent || '').slice(0, 30)}`);
         });
         if (wide.length) failures.push(`${name}-${label}: wider than the screen: ${wide.join(' | ')}`);
-        await page.screenshot({path: `${OUT}/${name}-${label}.png`});
+        await save(page, `${name}-${label}`);
         await page.setViewportSize({width, height});
       };
       const tile = async (title: string) => dollars(await page.locator('.crm-m-tile', {hasText: title}).first().locator('.crm-m-tile-value').innerText());
@@ -156,13 +166,13 @@ async function main() {
       }), undefined, {timeout: 60_000}).then(() => true, () => false);
       if (!frame) failures.push(`${label}: «Операции» did not open under the tabs`);
       await page.waitForTimeout(800);
-      await page.screenshot({path: `${OUT}/money-operations-${label}.png`});
+      await save(page, `money-operations-${label}`);
 
       await open('/crm/analytics', '.crm-m-sum, .crm-m-tile');
       await shot('analytics');
-      await open('/crm/system', 'iframe');
+      await open('/crm/system', 'iframe[title="Сервисы и агенты"]');
       await page.waitForTimeout(1500);
-      await page.screenshot({path: `${OUT}/system-${label}.png`});
+      await save(page, `system-${label}`);
       await open('/crm/projects', '[data-project-list], .crm-board, h1');
       await shot('projects');
 
@@ -186,7 +196,7 @@ async function main() {
       await page.goto(BASE + '/crm', {waitUntil: 'domcontentloaded'});
       await page.locator('.crm-m-tile').first().waitFor({state: 'visible', timeout: 45_000});
       await page.waitForTimeout(500);
-      await page.screenshot({path: `${OUT}/manager-home.png`});
+      await save(page, `manager-home`);
       for (const hidden of ['На счетах', 'Зарплата к выплате']) if (await page.getByText(hidden).count()) failures.push(`a manager sees «${hidden}»`);
       for (const path of ['money', 'analytics']) {
         const status = (await context.request.get(`${BASE}/api/v1/crm-ui/${path}?period=week&shift=0`)).status();

@@ -13,10 +13,10 @@ import { cn } from "@/lib/utils";
 
 export function MoneyCard({ title, chip, aside, children, className, label }: { title?: ReactNode; chip?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; label?: string }) {
   return (
-    <Card className={cn("crm-m-card", className)} role={label ? "region" : undefined} aria-label={label}>
+    <Card className={cn("crm-m-card block gap-0 px-4 py-3.5", className)} role={label ? "region" : undefined} aria-label={label}>
       {title || aside ? (
         <div className="crm-m-head">
-          <h2>{title}{chip ? <> {chip}</> : null}</h2>
+          <div className="crm-m-title"><h2>{title}</h2>{chip}</div>
           {aside}
         </div>
       ) : null}

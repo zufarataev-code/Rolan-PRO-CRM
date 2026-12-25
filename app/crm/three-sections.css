@@ -49,17 +49,16 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 }
 
 .crm-m-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; align-items: start; }
+.crm-m-grid:is(.is-home, .is-three) { align-items: stretch; }
 
 .rp-crm .crm-m-card {
-  display: block;
   min-width: 0;
-  padding: 0.875rem 1rem;
-  gap: 0;
   font-size: 0.9375rem;
   line-height: 1.4;
 }
 
 .rp-crm .crm-m-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; margin-bottom: 0.5rem; }
+.rp-crm .crm-m-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
 .rp-crm .crm-m-head h2 { font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
 .rp-crm .crm-m-note, .rp-crm .crm-m-card small { color: var(--m-muted); font-size: 0.8125rem; line-height: 1.4; }
 .rp-crm .crm-m-note { margin-top: 0.5rem; }

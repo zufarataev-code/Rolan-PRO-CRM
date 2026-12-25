@@ -310,6 +310,7 @@ jobs:
       - name: «Главная», «Деньги», «Аналитика» show the same figures
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-three-sections.browser.ts
 
       - name: Three sections screenshots
