@@ -41,5 +41,5 @@ test("the visible legacy employee cards expose the same safe delete action", () 
   assert.match(source, /method: 'DELETE'/);
   assert.match(source, /Старые проекты, работы и начисления сохранятся/);
   assert.match(source, /card\.active = false/);
-  assert.match(source, /g\.role !== 'owner'/);
+  assert.match(source, /canManage && u\.role !== 'owner'\s+\? `<button class="btn-ghost text-xs text-red-600" onclick="archiveTeamMemberFromCard/);
 });
