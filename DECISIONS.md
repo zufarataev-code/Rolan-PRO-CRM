@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-25 — Solar film hint uses the glass, the facade, and the catalog
+
+- Owner, 2026-12-25. On a solar-control window the measurer sees a recommended catalog film, one or two alternatives, a short reason, and a warning. One tap applies the suggestion. Manual choice stays.
+- The hint reuses the saved glass profile, Low-E, tint, facade side, and compass. Client goal and frame type are optional and do not block an old record.
+- Dark absorptive film is not suggested for double-pane, Low-E, or tinted glass, especially facing south or west. The editable rule table is `solarFilmRecommendRules()`. Other film directions are unchanged.
+
 ## 2026-12-25 — Замерщик ведёт выезд по шагам
 
 - Владелец, 2026-12-25: текущий портал замерщика путает. Нажатие на выезд открывает карточку клиента, и CRM ведёт по одному шагу: Принять, Выехал, На объекте, Размеры, Фото, Итог. На экране одна главная кнопка, номер шага и короткая подсказка.

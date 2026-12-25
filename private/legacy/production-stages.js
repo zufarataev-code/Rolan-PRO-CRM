@@ -12992,7 +12992,150 @@ function windowFilmQuickSelectHtml(o, room, win) {
     <option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option>
     <option value="${windowFilmOnSiteValue()}" ${win.filmOnSite ? 'selected' : ''}>🎨 Клиент выберет на месте</option>
     ${Object.keys(groups).map(key => `<optgroup label="${academyEsc(key)}">${groups[key].map(film => `<option value="${academyEsc(film.id)}" ${!win.filmOnSite && win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}
-  </select></label>${chosen}${windowFilmOnSiteNoteHtml(o, win)}`;
+  </select></label>${chosen}${windowFilmOnSiteNoteHtml(o, win)}${typeof solarFilmRecommendHtml === 'function' ? solarFilmRecommendHtml(o, room, win) : ''}`;
+}
+/**
+ * Solar film suggestion. Edit solarFilmRecommendRules() to tune the hint.
+ * Same table as src/features/legacy-crm/solar-film-recommend.ts.
+ */
+function solarFilmRecommendRules() {
+  return {
+  hotSides: ['S', 'SE', 'SW', 'W'],
+  darkVltMax: 25,
+  mediumVltMax: 45,
+  lowEHotMinVlt: 50,
+  iguHotMinVlt: 35,
+  tintedMinVlt: 35,
+  largePaneSqft: 35,
+  goals: {
+    'Heat reduction': 'tser',
+    'Energy savings': 'tser',
+    'Glare reduction': 'lowVlt',
+    'Daytime privacy': 'lowVlt',
+    'UV protection': 'safe',
+    'Fade protection': 'safe',
+  },
+  knownFilms: [
+    { match: ['SP-5%', 'SP-5', 'MP05', 'SP05'], vlt: 5.7, tser: 93.3 },
+    { match: ['SP-15%', 'SP-15', 'MP15', 'SP15'], vlt: 14, tser: 88.5 },
+    { match: ['SP-20%', 'SP-20', 'MP20', 'SP20'], vlt: 23.5, tser: 83.2 },
+    { match: ['SP-35%', 'SP-35', 'MP35', 'SP35'], vlt: 35.5, tser: 77.1 },
+    { match: ['SP-50%', 'SP-50', 'MP50', 'SP50'], vlt: 58.1, tser: 68.2 },
+    { match: ['SP-70%', 'SP-70', 'MP70', 'SP70'], vlt: 68, tser: 63.6 },
+  ],
+  };
+}
+function solarFilmText(film) {
+  return `${film?.brand || ''} ${film?.productName || ''} ${film?.model || ''} ${film?.modelCode || ''}`.toUpperCase();
+}
+function solarFilmSpecs(film, rules = solarFilmRecommendRules()) {
+  const text = solarFilmText(film);
+  const known = [...rules.knownFilms]
+    .sort((a, b) => Math.max(...b.match.map(token => String(token).length)) - Math.max(...a.match.map(token => String(token).length)))
+    .find(row => row.match.some(token => text.includes(String(token).toUpperCase())));
+  const named = text.match(/(\d+(?:\.\d+)?)\s*%/) || text.match(/(?:SP|MP|ATR|SELECT|NRE)?\s*0?(\d{1,2})(?:\s|$)/);
+  const namedVlt = named ? Number(named[1]) : null;
+  const shade = namedVlt != null && namedVlt >= 5 && namedVlt <= 80 ? namedVlt : null;
+  const vlt = film?.vlt != null && Number.isFinite(Number(film.vlt)) ? Number(film.vlt) : (known?.vlt ?? shade);
+  const tser = film?.tser != null && Number.isFinite(Number(film.tser)) ? Number(film.tser) : (known?.tser ?? null);
+  return { vlt, tser };
+}
+function solarRecommendGlass(win = {}) {
+  const profile = typeof managerGlassProfile === 'function' ? managerGlassProfile(win) : {};
+  const legacy = String(win.glassType || '');
+  return {
+    construction: profile.construction || 'unknown',
+    treatment: profile.treatment || 'unknown',
+    lowE: profile.lowE ?? /Low-E/i.test(legacy),
+    tinted: profile.tinted ?? /Tinted/i.test(legacy),
+    known: (profile.construction && profile.construction !== 'unknown') || (profile.treatment && profile.treatment !== 'unknown') || !!profile.lowE || !!profile.tinted || (!!legacy && !/unknown/i.test(legacy)),
+  };
+}
+function solarFilmBlockedReason(film, win, rules = solarFilmRecommendRules()) {
+  const glass = solarRecommendGlass(win);
+  const vlt = solarFilmSpecs(film, rules).vlt ?? 50;
+  const hot = rules.hotSides.includes(String(win.orientation || ''));
+  if (glass.construction === 'triple_pane_igu') return 'тройной стеклопакет';
+  if (glass.treatment === 'wired') return 'армированное стекло';
+  if (glass.construction === 'double_pane_igu' && vlt <= 15) return 'тёмная плёнка на стеклопакете';
+  if (glass.construction === 'double_pane_igu' && hot && vlt < rules.iguHotMinVlt) return 'стеклопакет на юг/запад';
+  if ((glass.lowE || glass.tinted) && hot && vlt < rules.lowEHotMinVlt) return 'Low-E или тонировка на солнце';
+  if ((glass.lowE || glass.tinted) && vlt < rules.tintedMinVlt) return 'Low-E или тонировка';
+  if (glass.treatment !== 'tempered' && vlt <= 10) return 'SP-5% только на закалённое стекло';
+  return '';
+}
+function solarFilmScore(film, goal, rules = solarFilmRecommendRules()) {
+  const specs = solarFilmSpecs(film, rules);
+  const mode = rules.goals[goal] || 'tser';
+  if (mode === 'lowVlt') return -(specs.vlt ?? 50);
+  if (mode === 'safe') return specs.vlt ?? 50;
+  return specs.tser ?? (100 - (specs.vlt ?? 50));
+}
+function recommendSolarFilm(win = {}, catalog = [], rules = solarFilmRecommendRules()) {
+  const warnings = [];
+  const glass = solarRecommendGlass(win);
+  const orientation = String(win.orientation || '');
+  const goal = String(win.solar?.goal || '');
+  const hot = rules.hotSides.includes(orientation);
+  const area = typeof windowActualAreaSqft === 'function' ? windowActualAreaSqft(win) : 0;
+  if (!glass.known) warnings.push('Сначала укажите стекло: одинарное или пакет, Low-E, тонировка.');
+  if (!orientation) warnings.push('Укажите сторону фасада: от неё зависит нагрев.');
+  if (glass.construction === 'triple_pane_igu') warnings.push('Тройной стеклопакет: внутреннюю плёнку обычно не ставят.');
+  if (glass.treatment === 'wired') warnings.push('Армированное стекло легко трескается от нагрева.');
+  if (glass.treatment === 'laminated') warnings.push('Ламинированное стекло: перед установкой нужна проверка.');
+  if ((glass.lowE || String(glass.construction).includes('igu')) && hot) warnings.push('Риск термошока: тёмная поглощающая плёнка на пакете или Low-E, если окно смотрит на юг или запад.');
+  if (area >= rules.largePaneSqft) warnings.push('Большое стекло: производитель просит проверить термонапряжение.');
+  if (/steel|aluminum|concrete/i.test(String(win.frameType || ''))) warnings.push('Металлическая или бетонная рама усиливает краевое напряжение.');
+  const films = (catalog || []).filter(film => film && !film.archived && (!film.category || /solar|солнц/i.test(String(film.category)) || (typeof measureScopeByCatalog === 'function' && measureScopeByCatalog(film) === 'solar_film')));
+  const allowed = films
+    .map(film => ({ film, block: solarFilmBlockedReason(film, win, rules) }))
+    .filter(row => !row.block)
+    .sort((a, b) => solarFilmScore(b.film, goal, rules) - solarFilmScore(a.film, goal, rules));
+  if (!allowed.length) return { ready: false, primary: null, alternatives: [], reason: 'В каталоге нет безопасной солнцезащитной плёнки для этого стекла. Выберите вручную после проверки.', warnings };
+  const labelOf = film => (typeof catalogShortLabel === 'function' ? catalogShortLabel(film) : [film.brand, film.model].filter(Boolean).join(' '));
+  const choice = film => ({ id: film.id, label: labelOf(film), ...solarFilmSpecs(film, rules) });
+  const primary = choice(allowed[0].film);
+  return {
+    ready: glass.known && !!orientation,
+    primary,
+    alternatives: allowed.slice(1, 3).map(row => choice(row.film)),
+    reason: `${primary.label}: ${glass.known ? 'стекло и сторона фасада учтены' : 'стекло ещё не подтверждено, выбран осторожный вариант'}.${goal ? ` Цель клиента: ${goal}.` : ''} Плёнку можно сменить вручную.`,
+    warnings,
+  };
+}
+function solarFilmRecommendHtml(o, room, win) {
+  const scope = win.measureScope || (typeof orderMeasureScope === 'function' ? orderMeasureScope(o) : '');
+  if (scope !== 'solar_film' && !(typeof managerWindowNeedsSolarFields === 'function' && managerWindowNeedsSolarFields(o, win, scope))) return '';
+  const rec = recommendSolarFilm(win, db.settings.catalog || []);
+  const apply = rec.primary ? `<button type="button" class="btn-primary text-xs" onclick="applySolarFilmRecommend('${o.id}','${room.id}','${win.id}','${rec.primary.id}')">Поставить ${academyEsc(rec.primary.label)}</button>` : '';
+  const alts = rec.alternatives.length ? `<div class="solar-film-recommend-alts">Ещё можно: ${rec.alternatives.map(item => `<button type="button" class="btn-ghost text-xs" onclick="applySolarFilmRecommend('${o.id}','${room.id}','${win.id}','${item.id}')">${academyEsc(item.label)}</button>`).join('')}</div>` : '';
+  return `<div class="solar-film-recommend" data-solar-film-recommend>
+    <div class="solar-film-recommend-head">Рекомендация плёнки</div>
+    <div class="solar-film-recommend-main">${rec.primary ? academyEsc(rec.primary.label) : 'Нет безопасного варианта'}</div>
+    <div class="solar-film-recommend-why">${academyEsc(rec.reason)}</div>
+    ${rec.warnings.map(text => `<div class="solar-film-recommend-warn">${academyEsc(text)}</div>`).join('')}
+    <div class="solar-film-recommend-actions">${apply}</div>
+    ${alts}
+  </div>`;
+}
+function applySolarFilmRecommend(oid, rid, wid, catalogId) {
+  if (typeof projectSetWindowFilm === 'function') projectSetWindowFilm(oid, rid, wid, catalogId, true);
+}
+function managerSetSolarGoal(oid, rid, wid, goal) {
+  const o = getOrder(oid);
+  const w = o?.measurements?.rooms?.find(x => x.id === rid)?.windows?.find(x => x.id === wid);
+  if (!o || !w) return;
+  w.solar = { ...(w.solar || {}), goal: goal || '' };
+  save();
+  refreshManagerMeasureModal(oid);
+}
+function managerSetSolarFrame(oid, rid, wid, frameType) {
+  const o = getOrder(oid);
+  const w = o?.measurements?.rooms?.find(x => x.id === rid)?.windows?.find(x => x.id === wid);
+  if (!o || !w) return;
+  w.frameType = frameType || '';
+  save();
+  refreshManagerMeasureModal(oid);
 }
 /** Picks a sized service of the film's direction that sells this film (or the first one). */
 function projectOfferingForFilm(scopeKey, film) {
