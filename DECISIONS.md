@@ -12,6 +12,11 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-25 — The calendar and the projects board do not use the period and stage panel
+
+- Owner, 2026-12-25. `/crm/calendar` keeps only «День / Неделя / Месяц» and the tiles «Все / Консультации / Замеры / Монтажи / Рекламации». The projects period, stage and tag panel is not shown there, and leftover query values such as `?tags=` do not hide visits.
+- Owner, 2026-12-25. The projects board «Доска» is the standard funnel: toolbar «Доска / Список», «Ожидают материал», «Новый проект», and the existing columns stay. The same panel is not shown on the board, and leftover period, stage or tag values do not hide cards. The panel stays on «Список». This replaces the 2026-12-24 rule that the board shared that filter.
+
 ## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
 
 - Owner, 2026-12-24. `/crm/projects` no longer uses the fixed chips «Сегодня / Вчера / Эта неделя…». The period is День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit and a «Сегодня» reset. A project still counts on the day it was made, measured or installed.
