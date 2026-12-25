@@ -135,3 +135,8 @@ test("the month picker of the list no longer moves the old analytics month", () 
   ctx.historySetListMonth("<script>");
   assert.equal(ctx.quickEntryState().listMonth, "all", "an unknown value falls back to all projects");
 });
+
+test("the «выполнен» tag stays readable on the dark emerald list", () => {
+  const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
+  assert.match(glass, /\$\{EMERALD\} \.hist-list-tag:not\(\.draft, \.costs\) \{\n  color: #d7f3e8 !important;/);
+});

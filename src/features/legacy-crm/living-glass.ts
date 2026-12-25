@@ -1158,6 +1158,12 @@ ${EMERALD} .hist-pill.man {
   background: #0f3d30 !important;
   border: 1px solid #8fd0b4 !important;
 }
+/* «выполнен» / «TintWiz» / «у владельца» tags in «Выполненные проекты»: dark green letters on the dark
+   input fill were 1.7:1 in emerald once the list opened on all completed projects (Owner, 2026-12-25). */
+${EMERALD} .hist-list-tag:not(.draft, .costs) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
 ${EMERALD} .hist-card .btn-ghost,
 ${EMERALD} .order-clean-topbar .btn-ghost,
 ${EMERALD} .project-entry-bar .btn-ghost {
