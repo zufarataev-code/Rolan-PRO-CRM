@@ -56,7 +56,6 @@ const ALWAYS_DARK = [
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
   // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
   ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
-  ".claim-card", ".claim-dialog",
 ];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
@@ -84,6 +83,8 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* Claim cards stay dark only in the dark theme. In the light theme they are white, so their letters stay dark. */
+${EMERALD} :where(.claim-card, .claim-dialog) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${PLATES.join(", ")}) {
   ${DARK_INK} ${ALIASES}
   background: rgb(232 246 240 / .96) !important;

@@ -1599,9 +1599,14 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
     }
     html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
       b, strong, a, span, td, th, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count
-    ) {
+    ):not(.bg-primary) {
       color: #002e32 !important;
       -webkit-text-fill-color: #002e32 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin span.bg-primary {
+      background-color: #004d4f !important;
+      color: #f7f8f9 !important;
+      -webkit-text-fill-color: #f7f8f9 !important;
     }
     html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button:not(.bg-primary) {
       background-color: #ffffff !important;
@@ -1671,7 +1676,7 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
 
   html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
     b, strong, a, td, th, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count, .crm-source-stage, .crm-cal-legend li
-  ) {
+  ):not(.bg-primary) {
     color: #002e32 !important;
     -webkit-text-fill-color: #002e32 !important;
   }
@@ -1703,13 +1708,22 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
 
   html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
     button[aria-pressed="true"], [role="tab"][aria-selected="true"]
-  ) :is(span, b, .text-sm, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count) {
+  ) :is(span, b, .text-sm, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count):not(.bg-primary) {
     color: #002e32 !important;
     -webkit-text-fill-color: #002e32 !important;
   }
 
   html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .bg-primary,
-  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button.bg-primary {
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button.bg-primary,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .bg-primary * {
+    background-color: #004d4f !important;
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+
+  /* Today's date sits on the dark green pill. Later dark-letter rules must not repaint it. */
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin .crm-cal-day span.bg-primary,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin span.bg-primary.text-sm {
     background-color: #004d4f !important;
     color: #f7f8f9 !important;
     -webkit-text-fill-color: #f7f8f9 !important;

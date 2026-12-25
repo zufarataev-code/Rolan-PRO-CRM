@@ -148,6 +148,12 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(h1, h2, h3, b
   -webkit-text-fill-color: #002e32;
 }
 
+/* The bank and other coastal headers stay a dark photo strip, so their title stays light. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(h1, p) {
+  color: #f0faf8 !important;
+  -webkit-text-fill-color: #f0faf8 !important;
+}
+
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(.text-muted-foreground, .crm-overview-meta) {
   color: #004d4f !important;
   -webkit-text-fill-color: #004d4f;
