@@ -71,7 +71,7 @@ test("stage chips keep КП, замер, монтаж and завершение, 
   assert.deepEqual(closed.columns.flatMap((column) => column.cards.map((item) => item.id)), ["d1"]);
 });
 
-test("projects keep the period and stage filter; the calendar does not inherit it", () => {
+test("the projects list keeps the period and stage filter; the board and calendar do not inherit it", () => {
   const projects = readFileSync("app/api/v1/crm-ui/projects/route.ts", "utf8");
   const calendar = readFileSync("app/api/v1/crm-ui/calendar/route.ts", "utf8");
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
@@ -81,7 +81,9 @@ test("projects keep the period and stage filter; the calendar does not inherit i
   assert.doesNotMatch(calendar, /parseProjectFilter/);
   assert.match(page, /ProjectFilterBar/);
   assert.match(page, /useProjectFilter/);
-  assert.match(page, /enabled: ready/);
+  assert.match(page, /view === "list" \? <ProjectFilterBar/);
+  assert.match(page, /listFilter && filterQuery/);
+  assert.match(page, /enabled: listFilter \? ready : true/);
   assert.doesNotMatch(cal, /ProjectFilterBar/);
   assert.doesNotMatch(cal, /useProjectFilter/);
   assert.doesNotMatch(cal, /calendarStageNote/);

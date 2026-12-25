@@ -26,7 +26,7 @@ function writeUrl(filter: ProjectBoardFilter) {
 }
 
 /**
- * Shared period and stage filter for the projects list and the kanban.
+ * Period and stage filter for the projects «Список».
  * The URL wins; otherwise this browser's last choice.
  */
 export function useProjectFilter() {

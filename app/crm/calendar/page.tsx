@@ -169,9 +169,9 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
-  // The projects period/stage/tag filter stays on /crm/projects. The calendar
-  // keeps its own day / week / month and kind tiles, and does not inherit a
-  // hidden projects filter from the URL or from this browser.
+  // The projects period/stage/tag filter stays on the projects «Список».
+  // The calendar keeps its own day / week / month and kind tiles, and does not
+  // inherit a hidden projects filter from the URL or from this browser.
   const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?from=${days[0]}&to=${days[days.length - 1]}`);
   const today = data?.today ?? todayKey();
 
