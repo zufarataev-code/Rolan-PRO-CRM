@@ -1181,3 +1181,6 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
 - In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 
+
+### 2026-12-20 PT — staged work-mail integration
+Keep Gmail and mail routing unchanged while validating a native owner-only read view for the new mail backend. A dedicated server-side service identity can read only the fixed work mailbox, under a distinct edge access audience. The owner specified the repository’s built-in Drive for the separate documents integration, not Google Drive. No document migration in this change.
