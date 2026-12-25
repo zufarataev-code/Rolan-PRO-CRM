@@ -433,11 +433,21 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
     color: #a0ecd0 !important;
     -webkit-text-fill-color: currentcolor !important;
   }
-  /* The week table of the owner is dark glass in both themes. */
-  .rp-crm .rp-main-brand .crm-owner-period-table :is(td, b, strong) {
+  /* The week table of the owner is dark glass in the dark theme only. */
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-owner-period-table :is(td, b, strong) {
     color: #f7fffb !important;
     -webkit-text-fill-color: currentcolor !important;
   }
   /* Owner, 2026-12-24 «календарь у всех единый… сделай такой же»: installers and measurers get these same
      rules as the office, so their calendar looks exactly like the owner's; only the data differs. */
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary,
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary :is(span, b, .tabular-nums) {
+    background-color: #004d4f !important;
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm [data-crm-unread-count] {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+  }
 }
