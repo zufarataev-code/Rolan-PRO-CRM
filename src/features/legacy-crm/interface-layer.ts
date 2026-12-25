@@ -281,8 +281,7 @@ html:not([data-rp-style="classic"]) body:has(#app > .app-shell) {
   background-attachment: fixed !important;
 }
 html[data-rp-crm-theme="light"]:not([data-rp-style="classic"]) body:has(#app > .app-shell) {
-  --rp-workspace-canvas: linear-gradient(125deg, rgba(229, 245, 232, .44), rgba(244,255,249,.14)),
-    url('/brand/crm-panoramic-reference.webp') center center / cover no-repeat;
+  --rp-workspace-canvas: #f7f8f9;
 }
 html:not([data-rp-style="classic"]) .app-shell .app-topbar {
   background: var(--rp-single-chrome);

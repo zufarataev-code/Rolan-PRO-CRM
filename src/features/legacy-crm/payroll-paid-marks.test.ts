@@ -16,7 +16,7 @@ function load(name: string) {
 const names = [
   "payrollLaYmd", "payrollLaWeekday", "payrollAddDays", "payrollLaWall", "payrollPeriodBounds",
   "payrollActiveWeekMark", "payrollWeekMarksBetween", "payrollWeekPaid", "payrollCarryRealTime", "payrollCarryStart",
-  "payrollCarryParts", "payrollCarryBefore", "payrollLaterWeekMark",
+  "payrollUserStartYmd", "payrollUserStart", "payrollCarryRaw", "payrollCarryParts", "payrollCarryBefore", "payrollLaterWeekMark",
 ];
 
 // One person, one job worth 100 per accrual day; marks and payments are generic test numbers.
@@ -31,6 +31,7 @@ function sandbox(jobs: { at: string; amount: number }[], marks: { weekStart: str
       total: jobs.filter(job => new Date(job.at) >= from && new Date(job.at) <= to).reduce((sum, job) => sum + job.amount, 0),
     }),
     payrollPaidForPeriod: () => payments,
+    getUser: () => null,
   });
   vm.runInContext(names.map(load).join("\n"), context);
   return context;

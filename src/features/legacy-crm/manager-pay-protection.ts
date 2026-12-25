@@ -11,7 +11,7 @@ function keep(target: Row, source: Row | undefined, field: string) {
 }
 
 /** The numbers of a person's pay card; how he is paid (the type, an installer's rates) is not among them. */
-const PAY_FIELDS = ["profitTerms", "baseSalary", "salesPlan", "monthlySalary", "weeklySalary", "commissionPct", "commissionBase"] as const;
+const PAY_FIELDS = ["profitTerms", "baseSalary", "salesPlan", "monthlySalary", "weeklySalary", "commissionPct", "commissionBase", "payrollStartsOn"] as const;
 /** Where an employee is paid and his papers: the owner's and the employee's own, never a colleague's. */
 const STAFF_RECORD_FIELDS = ["payoutDetails", "payoutHistory", "staffDocuments", "staffContracts"] as const;
 const isSalaryPlan = (plan: Row) => plan.autoFrom === "team" || /^opx_(salary_|owner_salary$|measurer_salary$)/.test(String(plan.id));
