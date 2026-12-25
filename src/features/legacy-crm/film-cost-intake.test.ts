@@ -39,7 +39,9 @@ function load(file: "html" | "stages", world: { cutCost: number | null; quickPer
     projectActiveQuickLines: (o: Json) => (o.extraServices || []).filter((line: Json) => line.quickProjectLine && line.active !== false),
   };
   vm.createContext(context);
-  const code = [fn(html, "filmInventoryMaterialCost"), fn(html, "orderQuickLineMaterialCost"), fn(html, "orderFilmPriceGaps"), fn(html, "orderFilmPriceGapNoteHtml"),
+  // Smart film is priced by the owner's purchase, so the film cost asks these functions about every film.
+  const smart = ["canonicalCatalogCategory", "catalogIsSmartFilm", "orderSmartFilmPurchase", "orderSmartFilmWriteOffCost", "orderSmartFilmCost"].map((name) => fn(html, name));
+  const code = [...smart, fn(html, "filmInventoryMaterialCost"), fn(html, "orderQuickLineMaterialCost"), fn(html, "orderFilmPriceGaps"), fn(html, "orderFilmPriceGapNoteHtml"),
     file === "html" ? fn(html, "orderFilmCost") : fn(stages, "orderFilmCost")].join("\n");
   vm.runInContext(`${code}\nthis.api = { orderFilmCost, orderFilmPriceGaps, orderFilmPriceGapNoteHtml };`, context);
   return context.api as { orderFilmCost: (o: Json) => number; orderFilmPriceGaps: (o: Json) => Json[]; orderFilmPriceGapNoteHtml: (o: Json) => string };

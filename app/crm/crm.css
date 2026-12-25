@@ -152,6 +152,15 @@
   /* --crm-header-offset is the measured bar (it wraps on a phone). The fallback is the one-row height. */
   inset: var(--crm-header-offset, var(--crm-header-height)) 0 var(--crm-dock-height) var(--crm-sidebar-width);
 }
+/* Tailwind marks inline-flex !important, so the phone rule that hides this button lost and the button sat under the bar. */
+@media (max-width: 767px) {
+  .rp-crm header.rp-crm-topbar .rp-menu-btn {
+    display: none !important;
+  }
+  .rp-crm .rp-crm-working-section.is-shown {
+    bottom: calc(var(--crm-dock-height, 4.5rem) + 0.5rem) !important;
+  }
+}
 
 /* Owner, 2026-12-17: on iPhone the working CRM «ran around» like a screen inside the screen — a swipe
    that reached the end of the frame scrolled the page under it and dragged the frame along.
@@ -884,9 +893,12 @@ html:has(.rp-crm-working-section.is-shown) body {
   flex-wrap: wrap;
   gap: 0.45rem 0.8rem;
   margin: 0 0 0.55rem;
-  padding: 0;
+  padding: 0.35rem 0.55rem;
   list-style: none;
+  border-radius: 4px;
+  background: rgb(4 28 32 / .88);
   color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
   font-size: 12px;
   font-weight: 650;
 }
@@ -972,6 +984,17 @@ html:has(.rp-crm-working-section.is-shown) body {
     .rp-crm:has(.crm-contractor-dialog)::after {
       display: none !important;
     }
+  }
+}
+
+/* The button utilities are important inside this layer, so a plain "display: none !important" outside it loses.
+   Below the desktop width refresh lives in the menu; on a phone the menu opens from the dock. */
+@layer utilities {
+  @media (max-width: 1023px) {
+    .rp-crm header.rp-crm-topbar .rp-reload-desk { display: none !important; }
+  }
+  @media (max-width: 767px) {
+    .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
   }
 }
 
@@ -1124,4 +1147,433 @@ html:has(.rp-crm-working-section.is-shown) body {
     outline-offset: 1px !important;
     box-shadow: 0 0 0 1px #8fd0b4 !important;
   }
+}
+
+/* Shared period and stage filter of /crm/projects and /crm/calendar. Mint is the accent; text on mint is dark.
+   The panel, the list, the board and the calendar use the same dark emerald as the table on /crm. */
+.rp-crm .crm-project-filter {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 0.85rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid rgb(143 208 180 / .35);
+  border-radius: 8px;
+  background: rgb(4 28 32 / .88);
+  color: #e7f6ef;
+  font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
+}
+
+.rp-crm .crm-project-filter-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+}
+
+.rp-crm .crm-project-filter-label {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-project-filter-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.25rem;
+  border-radius: 6px;
+  background: rgb(4 28 32 / .72);
+}
+
+.rp-crm .crm-project-filter-arrow,
+.rp-crm .crm-project-filter-today {
+  min-height: 2.4rem;
+  min-width: 2.4rem;
+  border: 1px solid rgb(143 208 180 / .45);
+  border-radius: 4px;
+  background: rgb(4 28 32 / .72);
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  font-weight: 700;
+}
+
+.rp-crm .crm-project-filter-today {
+  padding: 0 0.7rem;
+}
+
+.rp-crm .crm-project-filter-arrow:disabled {
+  opacity: 0.4;
+}
+
+.rp-crm .crm-project-filter-range {
+  min-width: 8.5rem;
+  padding: 0 0.35rem;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.rp-crm .crm-project-filter-units,
+.rp-crm .crm-project-filter-stages,
+.rp-crm .crm-project-filter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.rp-crm .crm-project-filter-tags-wrap {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.rp-crm .crm-project-filter-tags-toggle {
+  justify-self: start;
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  border: 1px solid rgb(143 208 180 / .45);
+  border-radius: 4px;
+  background: rgb(4 28 32 / .72);
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.rp-crm .crm-project-filter-tags {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+  scrollbar-width: thin;
+}
+
+.rp-crm .crm-project-filter-units button,
+.rp-crm .crm-project-filter-stages button,
+.rp-crm .crm-project-filter-tags button {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  border: 1px solid rgb(143 208 180 / .45);
+  border-radius: 4px;
+  background: rgb(4 28 32 / .72);
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rp-crm .crm-project-filter-units i,
+.rp-crm .crm-project-filter-stages i,
+.rp-crm .crm-project-filter-tags i {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.rp-crm .crm-project-filter-units button[aria-pressed="true"],
+.rp-crm .crm-project-filter-stages button[aria-pressed="true"],
+.rp-crm .crm-project-filter-tags-toggle[aria-expanded="true"] {
+  background: #8fd0b4;
+  border-color: #8fd0b4;
+  color: #0c362f;
+  -webkit-text-fill-color: #0c362f;
+}
+
+.rp-crm .crm-project-filter-units button[aria-pressed="true"] i,
+.rp-crm .crm-project-filter-stages button[aria-pressed="true"] i {
+  opacity: 0.9;
+}
+
+@media (max-width: 430px) {
+  .rp-crm .crm-project-filter-range {
+    min-width: 0;
+    flex: 1 1 7rem;
+    font-size: 0.82rem;
+  }
+  .rp-crm .crm-project-filter-units,
+  .rp-crm .crm-project-filter-stages {
+    flex-wrap: wrap;
+  }
+  .rp-crm .crm-project-filter-tags {
+    flex-wrap: nowrap;
+  }
+  .rp-crm .crm-project-filter-step {
+    width: 100%;
+  }
+  .rp-crm .crm-project-filter-range {
+    flex: 1 1 auto;
+  }
+}
+
+/* Default light theme still paints /crm/projects and /crm/calendar like the dark table on /crm.
+   Tailwind utilities are important and live in @layer utilities, so these overrides sit in that layer too. */
+@layer utilities {
+.rp-crm .crm-projects-skin {
+  color: #e7f6ef;
+}
+.rp-crm .crm-projects-skin .crm-cal-stage-note {
+  margin: -0.35rem 0 0.7rem;
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.rp-crm .crm-projects-skin :is([data-project-list], .bg-card, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day, .crm-overview-stage) {
+  background-color: rgb(4 28 32 / .9) !important;
+  background-image: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9)) !important;
+  color: #e7f6ef !important;
+  border-color: rgb(143 208 180 / .45) !important;
+}
+.rp-crm .crm-projects-skin :is(h2, b, strong, .text-sm, .text-xs, a, td, th, li) {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+.rp-crm .crm-projects-skin :is(.text-muted-foreground, .crm-overview-meta) {
+  color: #b7e6d6 !important;
+  -webkit-text-fill-color: #b7e6d6 !important;
+}
+.rp-crm .crm-projects-skin .text-destructive {
+  color: #ffb3b8 !important;
+  -webkit-text-fill-color: #ffb3b8 !important;
+}
+.rp-crm .crm-projects-skin [data-project-list] {
+  border: 1px solid rgb(143 208 180 / .35);
+  border-radius: 6px;
+}
+.rp-crm .crm-projects-skin [data-project-list] tbody tr {
+  background: rgb(4 28 32 / .55);
+}
+.rp-crm .crm-projects-skin .rp-kanban-col {
+  background-color: rgb(6 28 32 / .88) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--col, #8fd0b4) 18%, rgb(6 28 32)), rgb(4 22 26 / .92)) !important;
+}
+.rp-crm .crm-projects-skin .rp-kanban-col > div:first-child b,
+.rp-crm .crm-projects-skin .rp-kanban-card :is(b, strong, .text-sm, .text-xs) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+.rp-crm .crm-projects-skin .rp-kanban-card {
+  background-color: rgb(8 32 36 / .96) !important;
+  background-image: linear-gradient(165deg, color-mix(in srgb, var(--stage, #8fd0b4) 28%, rgb(8 32 36)), rgb(4 22 26 / .94)) !important;
+  color: #f4fff9 !important;
+  border-color: var(--stage, #8fd0b4) !important;
+}
+.rp-crm .crm-projects-skin .rp-kanban-card .text-muted-foreground {
+  color: #d5f3e6 !important;
+  -webkit-text-fill-color: #d5f3e6 !important;
+}
+.rp-crm .crm-projects-skin .rp-kanban-card .text-primary {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
+.rp-crm .crm-projects-skin .crm-cal-event,
+.rp-crm .crm-projects-skin .crm-cal-event * {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+.rp-crm .crm-projects-skin .crm-cal-event .text-muted-foreground {
+  color: #b7e6d6 !important;
+  -webkit-text-fill-color: #b7e6d6 !important;
+}
+.rp-crm .crm-projects-skin .crm-project-filter-units button[aria-pressed="true"],
+.rp-crm .crm-projects-skin .crm-project-filter-stages button[aria-pressed="true"],
+.rp-crm .crm-projects-skin .crm-project-filter-tags button[aria-pressed="true"] {
+  color: #0c362f !important;
+  -webkit-text-fill-color: #0c362f !important;
+}
+.rp-crm .crm-projects-skin [data-project-list] thead,
+.rp-crm .crm-projects-skin [data-project-list] th {
+  background: rgb(8 40 44 / .96) !important;
+  color: #d5f3e6 !important;
+  -webkit-text-fill-color: #d5f3e6 !important;
+}
+.rp-crm .crm-projects-skin .bg-muted,
+.rp-crm .crm-projects-skin [class*="bg-muted"] {
+  background: rgb(8 40 44 / .92) !important;
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+.rp-crm .crm-projects-skin .crm-overview-stage-name,
+.rp-crm .crm-projects-skin .crm-overview-stage-count,
+.rp-crm .crm-projects-skin .crm-source-stage {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+.rp-crm .crm-projects-skin .rp-phone-view,
+.rp-crm .crm-projects-skin .rp-view-desk {
+  background: rgb(4 28 32 / .88) !important;
+}
+.rp-crm .crm-projects-skin [role="tab"] {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+.rp-crm .crm-projects-skin [role="tab"][aria-selected="true"] {
+  background: #8fd0b4 !important;
+  background-image: none !important;
+  color: #0c362f !important;
+  -webkit-text-fill-color: #0c362f !important;
+}
+.rp-crm .crm-projects-skin .rp-phone-view + div [role="tab"][aria-selected="false"],
+.rp-crm .crm-projects-skin [aria-label="Этапы воронки"] [role="tab"] {
+  background: rgb(4 28 32 / .92) !important;
+  background-image: none !important;
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+  border-color: rgb(143 208 180 / .45) !important;
+}
+.rp-crm .crm-projects-skin [aria-label="Этапы воронки"] [role="tab"][aria-selected="true"] {
+  background: #8fd0b4 !important;
+  color: #0c362f !important;
+  -webkit-text-fill-color: #0c362f !important;
+}
+.rp-crm .crm-projects-skin button[aria-label^="Теги клиента"] {
+  color: #d5f3e6 !important;
+  -webkit-text-fill-color: #d5f3e6 !important;
+  border-color: rgb(143 208 180 / .55) !important;
+}
+.rp-crm .crm-projects-skin button.ml-auto,
+.rp-crm .crm-projects-skin .crm-cal-map-bar button {
+  background: rgb(4 28 32 / .92) !important;
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+  border-color: rgb(143 208 180 / .45) !important;
+}
+.rp-crm .crm-projects-skin [data-calendar-stage-note],
+.rp-crm .crm-projects-skin .crm-cal-stage-note {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  background: rgb(4 28 32 / .88);
+}
+.rp-crm .crm-projects-skin h2 {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  background: rgb(4 28 32 / .88);
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+/* Refresh stays in the menu below the desktop bar. On a phone the menu button stays in the bottom dock. These hides sit in the utilities layer so they stay above Tailwind's important inline-flex. */
+@media (max-width: 1023px) {
+  .rp-crm:has(.crm-projects-skin) header.rp-crm-topbar .rp-reload-desk {
+    display: none !important;
+  }
+}
+/* Light-theme cards are forced pale in contrast-tokens, inside @layer utilities. This override stays in that layer and is more specific, so the projects skin keeps a dark ground under its light letters. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is([data-project-list], .bg-card, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day, li, tr, td, th) {
+    background-color: #042024 !important;
+    background-image: none !important;
+    color: #e7f6ef !important;
+    -webkit-text-fill-color: #e7f6ef !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(b, strong, a, .text-sm, .text-xs, .text-muted-foreground) {
+    color: #e7f6ef !important;
+    -webkit-text-fill-color: #e7f6ef !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .rp-crm:has(.crm-projects-skin) header.rp-crm-topbar .rp-menu-btn {
+    display: none !important;
+  }
+}
+/* The phone dock covers the bottom of the calendar. Extra padding lets the last card scroll clear of the menu. */
+@media (max-width: 1023px) {
+  .rp-crm:has(.crm-projects-skin) main.rp-crm-content {
+    padding-bottom: calc(var(--crm-dock-height, 3.5rem) + 6.5rem) !important;
+  }
+}
+/* Light-theme contrast plates are more specific than the skin. Projects and calendar stay dark, with light letters. */
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+  [data-project-list], .bg-card, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day, .crm-overview-stage,
+  a.mb-3.inline-flex, button.inline-flex, button.min-h-7, .crm-cal-legend, h2, p.text-muted-foreground
+):not([aria-pressed="true"]) {
+  background-color: rgb(4 28 32 / .96) !important;
+  background-image: none !important;
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+  .crm-overview-stage-name, .crm-overview-stage-count, .text-muted-foreground, .crm-cal-legend li, b, strong, a, td, th
+) {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin [data-project-list] tbody tr {
+  background: rgb(4 28 32 / .96) !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+  button[aria-pressed="true"], [role="tab"][aria-selected="true"]
+) {
+  background-color: #8fd0b4 !important;
+  background-image: none !important;
+  color: #0c362f !important;
+  -webkit-text-fill-color: #0c362f !important;
+}
+.rp-crm .crm-projects-skin .leaflet-control-attribution,
+.rp-crm .crm-projects-skin .leaflet-control-attribution a,
+html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution,
+html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
+  color: #0c2e28 !important;
+  -webkit-text-fill-color: #0c2e28 !important;
+  background: #f4fbf7 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] :is(span, b, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count):not(.bg-primary) {
+  color: #0c362f !important;
+  -webkit-text-fill-color: #0c362f !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .bg-primary,
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] span.bg-card.text-muted-foreground {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .crm-cal-weekdays span:not([aria-pressed="true"]) {
+  background-color: rgb(4 28 32 / .96) !important;
+  background-image: none !important;
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+}
+html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-marker-icon,
+html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-marker-icon * {
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
+  color: #0c2e28 !important;
+  -webkit-text-fill-color: #0c2e28 !important;
+}
+/* The light-letter rule above lives in @layer utilities, so an unlayered dark rule loses. These stay in that layer and are more specific. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"]),
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"]) :is(span, b, i, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count, .tabular-nums):not(.bg-card, .bg-primary) {
+    color: #0c362f !important;
+    -webkit-text-fill-color: #0c362f !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"]) {
+    background-color: #8fd0b4 !important;
+    background-image: none !important;
+  }
+  /* The day count sits on a dark badge, and today's number sits on the green pill. Both keep light letters. */
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin button[aria-pressed="true"] :is(span.bg-card, span.bg-primary) {
+    color: #e7f6ef !important;
+    -webkit-text-fill-color: #e7f6ef !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution,
+  html:not([data-rp-crm-theme="emerald"]) body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution a,
+  html:not([data-rp-crm-theme="emerald"]) body .rp-crm .crm-projects-skin .leaflet-container .leaflet-control-attribution a {
+    color: #0c2e28 !important;
+    -webkit-text-fill-color: #0c2e28 !important;
+    background: #f4fbf7 !important;
+  }
+}
 }

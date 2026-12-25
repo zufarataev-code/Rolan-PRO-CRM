@@ -61,6 +61,12 @@ export const LIGHT_BOXES = [
 const LIGHT_UTILITIES = ["amber", "blue", "cyan", "emerald", "green", "indigo", "orange", "purple", "red", "rose", "teal", "violet", "yellow", "sky"]
   .flatMap((hue) => [`.bg-${hue}-50`, `.bg-${hue}-100`]);
 const LIGHT_BOX_SELECTOR = [...LIGHT_BOXES.map((name) => `.${name}`), ...LIGHT_UTILITIES, ".topbar-user-pill"].join(", ");
+/**
+ * Light surfaces that open inside a window of the dark theme: the body of «Расчёт проекта» and of the other workspace
+ * windows, the light boxes above, the cards the embed look keeps light, and a printed document on its white sheet.
+ * Their headings and tables keep their own dark ink; everything else in the window is light on dark.
+ */
+const ON_DARK_WINDOW = `:not(.order-workspace-modal-body *, .pdf-document *, ${LIGHT_BOX_SELECTOR}, :is(${LIGHT_BOX_SELECTOR}) *, [data-rp-embed="1"] :is(.card, .bg-white, .erp-intake-card) *)`;
 
 export const LIVING_GLASS_CSS = `
 @font-face {
@@ -144,7 +150,8 @@ ${EMERALD} ${WORKSPACE} {
    Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
    look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
 ${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
-${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT} {
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {
   --lg-text: #153339;
   --lg-muted: #405f65;
   --lg-accent: #14675d;
@@ -439,7 +446,16 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-primary, .pu
 ${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button.active {
   background: var(--lg-action) !important;
   color: var(--lg-action-text) !important;
+  -webkit-text-fill-color: var(--lg-action-text) !important;
+  border: 1px solid #8fd0b4 !important;
   box-shadow: inset 0 1px rgba(255,255,255,.4), 0 6px 18px rgba(4, 24, 17, .19);
+}
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-primary:disabled {
+  opacity: 1 !important;
+  background: #0a2c24 !important;
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+  border-color: #8fd0b4 !important;
 }
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost {
@@ -935,26 +951,36 @@ ${FIELD_SHELL} .rolanpro-top-user-avatar {
 }
 
 /* Owner, 2026-12-22: in the dark theme a modal table kept the embed's dark ink, and the payroll
-   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark. */
+   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark.
+   A light sheet inside a window (see ON_DARK_WINDOW) keeps its dark ink: no white text on white. */
 ${EMERALD} .modal-content {
   color: #E8F5EF !important;
 }
-${EMERALD} .modal-content :is(h1, h2, h3, h4) {
+${EMERALD} .modal-content :is(h1, h2, h3, h4)${ON_DARK_WINDOW} {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${EMERALD} .modal-content table,
-${EMERALD} .modal-content table :is(th, td) {
+${EMERALD} .modal-content table${ON_DARK_WINDOW},
+${EMERALD} .modal-content table :is(th, td)${ON_DARK_WINDOW} {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500) {
+${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500)${ON_DARK_WINDOW} {
   color: #B9D3C8 !important;
   -webkit-text-fill-color: #B9D3C8 !important;
 }
-${EMERALD} .modal-content table a {
+${EMERALD} .modal-content table a${ON_DARK_WINDOW} {
   color: #acd9ff !important;
   -webkit-text-fill-color: #acd9ff !important;
+}
+/* The light fill above is inherited: a tag, a button or a field in the table keeps its own ink on its own ground. */
+${EMERALD} .modal-content table :is(.tag, button, .btn-primary, .btn-ghost, input, select, textarea, ${LIGHT_BOX_SELECTOR}) {
+  -webkit-text-fill-color: currentColor !important;
+}
+/* The pay terms window: its field names and hints kept the light theme's grey (1.8:1 on the dark window). */
+${EMERALD} .modal-content:has(#pc-type) :is(label, p) {
+  color: #D5F3E6 !important;
+  -webkit-text-fill-color: #D5F3E6 !important;
 }
 ${EMERALD} .modal-content .emp-tile {
   background: rgb(8 36 32) !important;
@@ -974,7 +1000,7 @@ ${EMERALD} .hist-card,
 ${EMERALD} .hist-page {
   color: #E8F5EF;
 }
-${EMERALD} .hist-card :is(.hist-sec, .hist-hero, .hist-svc, .hist-todo, .project-command-hero) {
+${EMERALD} .hist-card :is(.hist-sec, .hist-hero, .hist-svc, .hist-todo, .project-command-hero, .installer-adjust) {
   background: #12352c !important;
   color: #E8F5EF !important;
   border-color: rgb(185 211 200 / .45) !important;
@@ -997,6 +1023,49 @@ ${EMERALD} .hist-card .hist-chip {
 }
 @media (max-width: 720px) {
   ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
+}
+/* Owner extra installer pay sits on the same dark card as the rest of the project. */
+${EMERALD} .installer-adjust,
+${EMERALD} .modal-content.installer-adjust-modal,
+${EMERALD} .installer-pay-breakdown {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .installer-adjust :is(b, span, div, label),
+${EMERALD} .modal-content.installer-adjust-modal :is(h3, label, span),
+${EMERALD} .installer-pay-breakdown :is(summary, div) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .installer-adjust .btn-primary,
+${EMERALD} .modal-content.installer-adjust-modal .btn-primary {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
+${EMERALD} .installer-adjust .btn-primary:disabled,
+${EMERALD} .modal-content.installer-adjust-modal .btn-primary:disabled {
+  opacity: 1 !important;
+  background: #0a2c24 !important;
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .installer-adjust-person input[type="checkbox"],
+${EMERALD} .modal-content.installer-adjust-modal input[type="checkbox"] {
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  min-width: 1.25rem !important;
+  max-width: 1.25rem !important;
+  padding: 0 !important;
+  flex: 0 0 auto;
+}
+${EMERALD} .modal-content.installer-adjust-modal :is(input[type="number"], input[type="date"], input[type="text"], input[type="search"]) {
+  background: #0a2c24 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
 }
 
 /* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */
@@ -1027,6 +1096,27 @@ ${THEME} .rpc .project-tag-edit {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4 !important;
   border-color: #8fd0b4 !important;
+}
+/* The project total on these cards: its amber marks keep dark ink, its label and link stay light. */
+${THEME} .rpc .project-total-edit :is(.tag, .rp-price-manual) {
+  background: #FEF3C7 !important;
+  color: #78350F !important;
+  -webkit-text-fill-color: #78350F !important;
+}
+${THEME} .rpc .project-total-edit label {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+/* The light theme gives fields a mint ground: on these cards that hid the light sum in the field. */
+${THEME} .rpc ${FORM_FIELD} {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .project-total-edit .rp-price-reset {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
 }
 ${THEME} .rpc .order-clean-stage-btn.current,
 ${THEME} .rpc .order-clean-stage-btn.current :is(span) {

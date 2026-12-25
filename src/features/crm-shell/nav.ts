@@ -50,6 +50,7 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 
 /** Menu title → colour icon file in /brand/menu. */
 const NAV_IMAGES: Record<string, string> = {
+  "Рекламации": "claims",
   "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
   "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
@@ -104,6 +105,7 @@ export const CRM_NAV: CrmNavGroup[] = [
     title: "Работа",
     items: [
       { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+      section("Рекламации", "claims", CheckSquareIcon),
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
