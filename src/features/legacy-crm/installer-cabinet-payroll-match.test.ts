@@ -85,8 +85,8 @@ test('the cabinet summary adds up to the same total as «Зарплата» and 
   const closed = pay.objects.find((row: Row) => row.order.id === 'closed');
   assert.equal(closed.amount, 150.5, 'the project line is the payroll count, not the old service share');
   assert.equal(pay.extras.length, 2, 'bonus and road are separate lines');
-  assert.match(pay.extras[0].label, /^Бонус: доплата по проекту$/);
-  assert.equal(pay.extras[1].label, 'Компенсация за дорогу');
+  assert.equal(pay.extras[0].label, 'Доплата', 'the owner\'s bonus comment is not shown to the installer');
+  assert.equal(pay.extras[1].label, 'Дорога');
   assert.equal(pay.extras[1].waits, true);
 });
 
@@ -98,8 +98,9 @@ test('the installer cabinet shows the payroll sums and keeps the unclosed projec
   assert.match(page, /R-TEST-1 · Client<\/b>\s*<div>\$150\.50<\/div>/, 'closed project shows its payroll sum');
   assert.match(page, /R-TEST-2 · Client<\/b>\s*<div>ожидает закрытия<\/div>/, 'open project shows no sum, as before');
   assert.match(page, /Бонусы и доплаты/);
-  assert.match(page, /Бонус: доплата по проекту<\/span><b>\$40\.00/);
-  assert.match(page, /Компенсация за дорогу<\/span><b>ожидает закрытия/);
+  assert.match(page, /Доплата<\/span><b>\$40\.00/);
+  assert.doesNotMatch(page, /доплата по проекту/, 'the owner\'s comment stays in «Зарплата»');
+  assert.match(page, /Дорога<\/span><b>ожидает закрытия/);
   assert.match(page, /Ещё 1 объект ожидает закрытия/);
   assert.doesNotMatch(page, /\$999/, 'the old per-project share is not used when the payroll count exists');
 });
@@ -109,4 +110,49 @@ test('without the payroll count the cabinet falls back to the old per-project sh
   const page = ctx.renderInstallerAnalytics();
   assert.doesNotMatch(page, /Бонусы и доплаты/);
   assert.doesNotMatch(page, /С прошлых недель/);
+});
+
+// «Работы» and «Сегодня»: a project's share comes from the payroll count when it has the project.
+function loadShare(calcItems: Row[], road = 0) {
+  const order = { id: 'h1', number: 'R-TEST-3', actSignedAt: '2026-12-15T20:00:00Z', installerIds: ['me', 'mate'] };
+  const ctx: any = vm.createContext({
+    getUser: (id: string) => ({ id, role: 'installer', payConfig: { type: 'per_sqft' } }),
+    calcUserPayoutForPeriod: (_id: string, _s: Date, _e: Date, orders: Row[]) => ({ breakdown: orders.includes(order) ? calcItems : [] }),
+    projectTravelCompensation: () => road,
+    projectTravelCompensationCounts: () => true,
+    // The old formula, which differs on purpose: quantity × rate × coefficient ÷ crew.
+    orderInstallerPayoutForUser: () => 999,
+    installerServiceShare: () => 999,
+    installerAdjustmentTotal: () => 0,
+    payrollWeekPaid: () => 0,
+    fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`,
+  });
+  vm.runInContext(['installerOrderPayrollItems', 'installerOrderPayrollShare', 'installerPayStatus'].map(name => fn(stages, name)).join('\n')
+    + '; this.installerPayStatus = installerPayStatus; this.installerOrderPayrollShare = installerOrderPayrollShare;', ctx);
+  return { ctx, order };
+}
+
+test('a project counted in «Зарплата» shows the same share on «Работы» and «Сегодня», road included', () => {
+  const { ctx, order } = loadShare([
+    { orderId: 'h1', kind: 'per_sqft', label: 'Smart · 50 sq ft', amount: 100 },
+    { orderId: 'h1', kind: 'per_sqft', label: 'Зоны · 2', amount: 50 },
+  ], 25);
+  assert.equal(ctx.installerOrderPayrollShare(order, 'me'), 175);
+  const status = ctx.installerPayStatus(order, 'me');
+  assert.equal(status.amount, 175);
+  assert.match(status.label, /^\$175\.00 — начислено$/);
+});
+
+test('work the payroll has not counted yet keeps the planned share', () => {
+  const { ctx, order } = loadShare([]);
+  assert.equal(ctx.installerOrderPayrollShare(order, 'me'), null);
+  assert.equal(ctx.installerPayStatus(order, 'me').amount, 999);
+});
+
+test('an unclosed project shows no sum on «Работы» and «Сегодня»', () => {
+  const { ctx, order } = loadShare([{ orderId: 'h1', kind: 'per_sqft', label: 'Smart', amount: 100 }]);
+  const status = ctx.installerPayStatus({ ...order, actSignedAt: null }, 'me');
+  assert.equal(status.pending, true);
+  assert.equal(status.label, 'ожидает закрытия');
+  assert.doesNotMatch(status.label, /\$/);
 });

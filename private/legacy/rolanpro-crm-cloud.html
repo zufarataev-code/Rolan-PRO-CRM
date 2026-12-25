@@ -29862,10 +29862,15 @@ function installerServiceLines(order, userId) {
   return kept;
 }
 function installerPayBreakdownHtml(order, userId) {
-  const lines = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(order, userId) : [];
+  if (!order?.actSignedAt) return '';
+  // Dec 2026: when «Зарплата» already counts the project, its lines are shown, so the sum here is the payroll's.
+  const counted = typeof installerOrderPayrollItems === 'function' ? installerOrderPayrollItems(order, userId) : [];
+  const lines = counted.length ? [] : (typeof installerServiceShareLines === 'function' ? installerServiceShareLines(order, userId) : []);
   const extras = typeof installerAdjustmentRows === 'function' ? installerAdjustmentRows(order).filter(item => item.userId === userId) : [];
-  if (!lines.length && !extras.length) return '';
-  const serviceRows = lines.map(line => `<div>${academyEsc(line.name)}: ${line.qty} × $${Number(line.rate).toFixed(2)} × ${line.coef} ÷ ${line.crew} чел = ${fmtMoney(line.amount)}</div>`).join('');
+  if (!counted.length && !lines.length && !extras.length) return '';
+  const serviceRows = counted.length
+    ? counted.map(item => `<div>${academyEsc(item.label || 'Работа')}: ${fmtMoney(item.amount)}</div>`).join('')
+    : lines.map(line => `<div>${academyEsc(line.name)}: ${line.qty} × $${Number(line.rate).toFixed(2)} × ${line.coef} ÷ ${line.crew} чел = ${fmtMoney(line.amount)}</div>`).join('');
   const extraRows = extras.map(item => `<div>Доплата: ${academyEsc(item.reason || '')} · ${fmtMoney(item.amount)}${item.alreadyPaid ? ' · уже выдано' : ''}</div>`).join('');
   return `<details class="installer-pay-breakdown"><summary>Из чего сумма</summary>${serviceRows}${extraRows}</details>`;
 }
@@ -36589,7 +36594,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
-      <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney((typeof installerPayStatus === 'function' ? installerPayStatus(o, u?.id).amount : orderInstallerPayoutPerPerson(o, u?.id)))}</b></span>
+      <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${(() => { const s = typeof installerPayStatus === 'function' ? installerPayStatus(o, u?.id) : { amount: orderInstallerPayoutPerPerson(o, u?.id) }; return s.pending ? academyEsc(s.label) : fmtMoney(s.amount); })()}</b></span>
       ${typeof installerPayBreakdownHtml === 'function' ? installerPayBreakdownHtml(o, u?.id) : ''}
     </div>
     <div class="order-clean-shell">
