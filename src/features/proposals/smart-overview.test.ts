@@ -9,7 +9,7 @@ import { SmartGeneralScheme } from "../../components/smart-general-scheme";
 import { SmartPrintDeck } from "../../components/smart-proposal-story";
 import { serializePublicProposal } from "./serializers";
 import { smartRoomPlans } from "./service-showcase";
-import { hasWallSwitch, smartOverview, smartSchemeParts, type SmartOverview } from "./smart-overview";
+import { hasWallSwitch, smartOverview, smartSchemeParts, smartSpecsFor, type SmartOverview } from "./smart-overview";
 
 // The components are compiled for Next.js (automatic JSX); the test runner needs React by name.
 (globalThis as any).React = React;
@@ -189,4 +189,10 @@ test("the wall switch line is known by its role from the measurement or by its n
     assert.equal(hasWallSwitch([line({ title_en })]), false, title_en);
   }
   assert.equal(hasWallSwitch(null), false);
+});
+
+test("technical data next to the drawing names the wall switch and voice only with that line", () => {
+  const control = (wallSwitch: boolean) => smartSpecsFor(wallSwitch).find((spec) => spec.label.en === "Control")!.value;
+  assert.deepEqual(control(false), { en: "Remote", ru: "Пульт" });
+  assert.match(control(true).en, /wall switch.*Alexa/);
 });

@@ -8,6 +8,7 @@ import { visibleCloseSteps } from "@/features/proposals/close-steps";
 import {
   DIRECTION_SHOWCASES,
   RP_LOGO_SRC,
+  hasWallSwitch,
   smartDrawingSvg,
   smartRoomPlans,
   type ProposalLanguage,
@@ -609,7 +610,7 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
   const picked = lines.find((line) => line.kind === "choice" && line.selected && line.color);
   const look = SMART_FILM_LOOKS[picked?.color ?? filmColor];
   const plans = smartRoomPlans(items);
-  const specs = smartSpecsFor(overview);
+  const specs = smartSpecsFor(overview ? overview.wallSwitch : hasWallSwitch(items));
   const photoBenefits = smartBenefitsFor(warranty).filter((benefit) => benefit.photo);
   const textBenefits = smartBenefitsFor(warranty).filter((benefit) => !benefit.photo);
   let page = 0;
