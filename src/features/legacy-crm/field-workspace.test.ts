@@ -523,6 +523,30 @@ test("an installer's save cannot change a project's frozen approved amounts", ()
   assert.deepEqual(merged.orders[0].serviceApprovedAmounts, frozen);
 });
 
+test("a measurer save keeps «Принять», «Выехал» and arrival, and a later stale save cannot erase them", () => {
+  const field = createFieldWorkspace(workspace, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
+  const submitted = structuredClone(field);
+  submitted.orders[0].measurementAcceptedAt = "2026-12-25T18:00:00.000Z";
+  submitted.orders[0].measureVisit = {
+    enRouteAt: "2026-12-25T18:05:00.000Z",
+    enRouteBy: "measure",
+    startedAt: "2026-12-25T18:40:00.000Z",
+    startedBy: "measure",
+  };
+  const saved = mergeFieldWorkspace(workspace, submitted, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
+  assert.equal(saved.orders[0].measurementAcceptedAt, "2026-12-25T18:00:00.000Z");
+  assert.equal(saved.orders[0].measureVisit.enRouteAt, "2026-12-25T18:05:00.000Z");
+  assert.equal(saved.orders[0].measureVisit.startedAt, "2026-12-25T18:40:00.000Z");
+
+  const stale = structuredClone(createFieldWorkspace(saved, [ROLE_CODES.CONSULTANT], ["measure"]));
+  delete stale.orders[0].measurementAcceptedAt;
+  stale.orders[0].measureVisit = {};
+  const kept = mergeFieldWorkspace(saved, stale, [ROLE_CODES.CONSULTANT], ["measure"]) as Record<string, any>;
+  assert.equal(kept.orders[0].measurementAcceptedAt, "2026-12-25T18:00:00.000Z");
+  assert.equal(kept.orders[0].measureVisit.enRouteAt, "2026-12-25T18:05:00.000Z");
+  assert.equal(kept.orders[0].measureVisit.startedAt, "2026-12-25T18:40:00.000Z");
+});
+
 test("an installer receives the after-photo and geofence switches, and a window check stays on that installer", () => {
   const payload = {
     users: [{ id: "install", role: "installer", name: "Installer" }, { id: "other", role: "installer", name: "Other" }],

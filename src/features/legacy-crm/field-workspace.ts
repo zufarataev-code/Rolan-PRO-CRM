@@ -42,6 +42,7 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "measurerNotes",
   "installerNotes",
   "measurementAcceptedAt",
+  "measureVisit",
   "measurementDoneAt",
   "technicalSheet",
   "technicalSheetUpdatedAt",
@@ -169,6 +170,22 @@ function redactFinancialData(value: unknown, parentKey = ""): unknown {
       .filter(([key]) => !FINANCIAL_KEY.test(key))
       .map(([key, item]) => [key, redactFinancialData(item, key)]),
   );
+}
+
+const MEASURE_VISIT_STAMPS = ["enRouteAt", "enRouteBy", "startedAt", "startedBy", "finishedAt", "finishedBy", "minutes", "lateMinutes"] as const;
+
+/**
+ * «Выехал», «Начал» and «Закончил» live on order.measureVisit. A field save used
+ * to drop that object, so the measurer saw the stamp until the next reload.
+ * A stamp already saved stays: a stale browser cannot clear the trip.
+ */
+function mergeFieldMeasureVisit(current: unknown, submitted: unknown): JsonObject {
+  const saved: JsonObject = isObject(current) ? clone(current) : {};
+  if (!isObject(submitted)) return saved;
+  for (const key of MEASURE_VISIT_STAMPS) {
+    if (saved[key] == null && submitted[key] != null && submitted[key] !== "") saved[key] = clone(submitted[key]);
+  }
+  return saved;
 }
 
 function mergeOperationalValue(current: unknown, submitted: unknown): unknown {
@@ -696,6 +713,18 @@ export function mergeFieldWorkspace(
           if (isObject(submittedChecks[id])) mergedChecks[id] = clone(submittedChecks[id]);
         }
         next.installerWindowChecks = mergedChecks;
+        continue;
+      }
+      if (key === "measureVisit") {
+        next.measureVisit = mergeFieldMeasureVisit(currentOrder.measureVisit, submitted.measureVisit);
+        continue;
+      }
+      if (key === "measurementAcceptedAt") {
+        // Accepting the visit is a one-way stamp. A browser that has not seen it keeps it.
+        if (currentOrder.measurementAcceptedAt) next.measurementAcceptedAt = currentOrder.measurementAcceptedAt;
+        else if (typeof submitted.measurementAcceptedAt === "string" && submitted.measurementAcceptedAt) {
+          next.measurementAcceptedAt = submitted.measurementAcceptedAt;
+        }
         continue;
       }
       if (key === "timeline") {
