@@ -264,7 +264,7 @@ ${SHELL} .mobile-fab {
 
 /* Mobile staff already have their own navigation and geometry; recolor only. */
 ${FIELD_SHELL} :is(.field-task-card, .field-metric-strip, .field-calendar-toggle,
-  .field-task-compose, .field-task-row, .field-day-hero, .field-day-next) {
+  .field-task-compose, .field-task-row, .field-day-hero, .field-day-next, .measurer-guided-card) {
   background: var(--lg-panel);
   border-color: var(--lg-line);
   color: var(--text);
@@ -932,7 +932,7 @@ ${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders
 ${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
   color: #effcf9;
 }
-${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
+${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip,.measurer-guided-card) {
   background: var(--coast-panel);
   border-block-start: 2px solid var(--coast-rule);
   border-radius: 2px;

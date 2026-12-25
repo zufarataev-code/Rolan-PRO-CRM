@@ -63,7 +63,8 @@ test('the window draws the right face: title, steps, on-site blocks, confirming 
   assert.match(modal, /\$\{clientSizes \? `<span class="mm-size-source[\s\S]{0,400}'✓ Замерил замерщик' : 'От клиента'\}<\/span>` : `<button/);
   assert.match(modal, /\$\{!clientSizes && managerConfirmableWindows\(o\)\.length \?/);
   const footer = fn(html, 'managerMeasureFooterActionHtml');
-  assert.match(footer, /const visit = !clientSizes && typeof measureVisitBarHtml === 'function' \? measureVisitBarHtml\(o\) : '';/);
+  assert.match(footer, /const visit = !clientSizes && currentUser\(\)\?\.role !== 'measurer' && typeof measureVisitBarHtml === 'function' \? measureVisitBarHtml\(o\) : '';/);
+  assert.match(footer, /Размеры сохранены — дальше/);
 });
 
 test('who made the measurement is written down when it is finished', () => {
