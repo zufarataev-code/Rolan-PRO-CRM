@@ -152,7 +152,7 @@ export function TeamCalls() {
   const { data, error, loading, reload } = useCrmData<TeamCallsData>(query);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-4">
+    <div className="w-full py-4">
       <PageHeader title="Звонки команды" sub="Кто с кем говорил, записи и разбор разговоров" loading={loading} onReload={reload}>
         <select className="bg-card h-9 rounded-lg border px-2 text-sm" aria-label="Период" value={days} onChange={(event) => setDays(Number(event.target.value))}>
           {TEAM_CALL_DAYS.map((value) => <option key={value} value={value}>{`За ${value} дней`}</option>)}

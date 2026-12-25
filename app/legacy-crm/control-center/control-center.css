@@ -13,8 +13,6 @@
   display: grid;
   gap: clamp(1.125rem, 2.1vw, 1.75rem);
   width: 100%;
-  max-width: 82.5rem;
-  margin-inline: auto;
 }
 
 .cc-top {
