@@ -319,6 +319,7 @@ function withFixtures(payload: any) {
   const users = payload.users || [];
   const owner = users.find((user: any) => user.role === 'owner')?.id || null;
   const installer = users.find((user: any) => user.role === 'installer')?.id;
+  const measurer = users.find((user: any) => user.role === 'measurer')?.id;
   const crew = installer ? [installer] : [];
   const film = (id: string, category: string, filmCategory: string, brand: string, model: string) => ({id, category, filmCategory, brand, model, active: true});
   const window = (id: string, scope: string, offeringId: string, offeringName: string, catalogId: string, pricePerSqft: number) =>
@@ -346,7 +347,7 @@ function withFixtures(payload: any) {
     order(P, 'QA-CONTRAST-1', 'measurement_done'),
     order(VISIT, 'QA-CONTRAST-2', 'installation_scheduled', {installationAt: day(1), installerIds: crew}),
     order('contrast-visit-2', 'QA-CONTRAST-3', 'installation_scheduled', {installationAt: day(2), installerIds: crew, serviceTypes: ['smart_film']}),
-    order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {measurementAt: day(1, 20), measurements: {rooms: []}}),
+    order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
     order('contrast-new', 'QA-CONTRAST-5', 'new', {measurements: {rooms: []}}),
     order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), installerIds: crew,
       installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []})];
@@ -440,6 +441,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     await page.locator('.rp-crm-working-skeleton').first().waitFor({state: 'hidden', timeout: 45_000});
     if (path === '/crm/control-center') await page.frameLocator('iframe[title="Центр управления"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
     if (path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
+    if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
+    if (path === '/crm/bank') await page.getByText('Загружаю…', {exact: true}).waitFor({state: 'hidden', timeout: 45_000});
   };
 
   if (role === 'installer' || role === 'measurer') {
@@ -448,6 +451,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       await open(path);
       if (role === 'installer' && path !== '/crm/calendar') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'measurer') await page.locator('h1, .field-day-hero, .app-shell').first().waitFor({state: 'visible', timeout: 45_000});
+      if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
     });
     await context.close();
     return;

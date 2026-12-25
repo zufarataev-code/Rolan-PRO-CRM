@@ -110,13 +110,13 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-crm-dock a,
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-crm-dock button,
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-crm-dock svg {
   color: #002e32 !important;
-  -webkit-text-fill-color: #002e32;
+  -webkit-text-fill-color: #002e32 !important;
   stroke: currentcolor;
 }
 
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-crm-dock [aria-current="page"] {
   color: #004d4f !important;
-  -webkit-text-fill-color: #004d4f;
+  -webkit-text-fill-color: #004d4f !important;
 }
 
 @media (max-width: 1023px) {
@@ -152,6 +152,16 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(h1, h2, h3, b
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(h1, p) {
   color: #f0faf8 !important;
   -webkit-text-fill-color: #f0faf8 !important;
+}
+
+/* The bank loading line sits on the photo, under the dark header. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-glass-route main > [class*="bank-feeds_muted"] {
+  display: inline-block;
+  padding: .2rem .5rem;
+  border-radius: 4px;
+  background: #ffffff !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
 }
 
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(.text-muted-foreground, .crm-overview-meta) {
@@ -325,5 +335,13 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-owner-tile span {
   html:not([data-rp-crm-theme="emerald"]):not(#rp-light-keep) body .rp-crm .rp-main-brand .crm-projects-skin .text-destructive {
     color: #8f2027 !important;
     -webkit-text-fill-color: #8f2027 !important;
+  }
+
+  /* The selected stage chip stays dark green. Its count keeps the light letters of that chip. */
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-keep) body .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-keep) body .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary :is(span, b, .tabular-nums) {
+    background-color: #004d4f !important;
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
   }
 }

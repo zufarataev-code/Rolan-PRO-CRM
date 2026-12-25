@@ -1268,6 +1268,40 @@ ${EMERALD} .btn-primary {
     color: #004d4f !important;
     -webkit-text-fill-color: #004d4f !important;
   }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-day-next,
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-day-next :is(strong, span, small) {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.field-primary-action, .field-day-next button) {
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-kicker,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-meta,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-meta a {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+}
+
+/* Phone measurer cards stay light mint in the dark theme. Their labels stay dark.
+   The next-visit plate stays dark, so its letters stay light. */
+@media (max-width: 767px) {
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
+  }
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next,
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next :is(strong, span, small) {
+    color: #eaf7f1 !important;
+    -webkit-text-fill-color: #eaf7f1 !important;
+  }
 }
 `;
 

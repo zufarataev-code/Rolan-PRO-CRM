@@ -1728,4 +1728,12 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
     color: #f7f8f9 !important;
     -webkit-text-fill-color: #f7f8f9 !important;
   }
+
+  /* The selected stage chip is mint in the light theme. Its count stays on that mint, with dark letters. */
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin [aria-label="Этапы воронки"] [role="tab"][aria-selected="true"],
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin [aria-label="Этапы воронки"] [role="tab"][aria-selected="true"] :is(span, b, .tabular-nums) {
+    background-color: #d2e3da !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
 }
