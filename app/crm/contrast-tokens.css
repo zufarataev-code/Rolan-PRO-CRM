@@ -93,6 +93,17 @@ html[data-rp-crm-theme="emerald"] .rp-crm header.rp-crm-topbar .rp-user-text sma
   -webkit-text-fill-color: #08372c !important;
 }
 .rp-crm .rp-user-menu button:hover { background: #d7f3e8 !important; }
+/* Owner, 2026-12-26: no white boxes in the dark theme. There the account menu is emerald with light letters. */
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu {
+  background: #0f3d30 !important;
+  border-color: #8fd0b4;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu button {
+  background: transparent !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu button:hover { background: #145a4c !important; }
 
 /* Light letters on the green create button. The old dark ink failed on the mid green. */
 .rp-crm .rp-create,

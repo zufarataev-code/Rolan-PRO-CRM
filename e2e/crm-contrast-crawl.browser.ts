@@ -119,6 +119,16 @@ function wrongSurfaces(theme: string, surfaces: Surface[]) {
   return [...seen.values()];
 }
 const SURFACE_REPORT_ONLY = process.env.SURFACE_REPORT_ONLY === '1';
+/**
+ * Screens whose boxes are reported but do not fail the check yet, each with its reason:
+ * - the installer's and the measurer's cabinets: emerald cards in both themes are the owner's decision of 2026-12-23
+ *   (installer-cabinet.ts), and the cut sheet is a light paper document on purpose; the owner is asked whether the
+ *   light theme should make them light too;
+ * - «windows and sizes»: that window is being rebuilt in its own pull request, which brings its colours.
+ */
+function surfacesOwed(role: Role, name: string) {
+  return role === 'installer' || role === 'measurer' || name === 'window: windows and sizes';
+}
 
 /** Every readable text of one document: own text, field values, placeholders, SVG labels. */
 const COLLECT = `(() => {
@@ -509,7 +519,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     if (await page.getByText(/Данные не загрузились/).count()) failures.push(`${key}: the screen shows a load error`);
     const surfaces = wrongSurfaces(theme, result.surfaces);
     report[key] = {measured, found: seen.size, samples: [...seen.values()], surfaces};
-    if (surfaces.length && !SURFACE_REPORT_ONLY) failures.push(`${key}: ${theme === 'light' ? 'dark' : 'white'} boxes: ${surfaces.slice(0, 4).join('; ')}`);
+    if (surfaces.length && !SURFACE_REPORT_ONLY && !surfacesOwed(role, name)) failures.push(`${key}: ${theme === 'light' ? 'dark' : 'white'} boxes: ${surfaces.slice(0, 4).join('; ')}`);
     if (measured < MIN_TEXTS) failures.push(`${key}: only ${measured} texts were measured, the screen did not draw`);
     if (phone) {
       const spill = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`(() => {

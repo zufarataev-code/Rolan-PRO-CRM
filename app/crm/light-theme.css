@@ -152,10 +152,16 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(h1, h2, h3, b
   -webkit-text-fill-color: #002e32;
 }
 
-/* The bank and other coastal headers stay a dark photo strip, so their title stays light. */
-html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(h1, p) {
-  color: #f0faf8 !important;
-  -webkit-text-fill-color: #f0faf8 !important;
+/* Owner, 2026-12-26: no dark boxes in the light theme. The bank and the other coastal headers keep their sea photo,
+   and their title sits on a light plate on it, in dark letters. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy {
+  --lg-muted: #405f65;
+  --muted-foreground: #405f65;
+  background: rgb(255 255 255 / .92) !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(h1, p, .rp-coastal-subtitle, .cc-sub) {
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
 }
 
 /* The bank loading line sits on the photo, under the dark header. */
@@ -348,4 +354,65 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-owner-tile span {
     color: #f7f8f9 !important;
     -webkit-text-fill-color: #f7f8f9 !important;
   }
+}
+
+/* Owner, 2026-12-26: no dark boxes in the light theme. The note on «Подрядчики» is a light plate here. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm :is(.crm-contractors-lead, .crm-contractors-hired) {
+  background: rgb(255 255 255 / .92) !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
+
+/* Owner, 2026-12-26: the new project sheet is light in the light theme (release-ocean.css draws it dark for the
+   dark theme). The brand-green «Создать» stays green. */
+html:not([data-rp-crm-theme="emerald"]) .rp-intake { background: rgb(2 12 14 / .45); }
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-sheet {
+  background: #f7fbf9 !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339;
+  border-color: rgb(38 98 104 / .28);
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-scroll h2, .rp-intake-scroll label, .rp-intake-b2b label) {
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-step, .rp-intake-summary summary, .rp-intake-summary-body b, .rp-pos-card small, .rp-pos-lines small, .rp-pos-back, .rp-addr-box button small, .rp-addr-note) {
+  color: #14675d !important;
+  -webkit-text-fill-color: #14675d;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake input, .rp-intake select, .rp-intake textarea) {
+  background: #ffffff !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339;
+  border-color: rgb(38 98 104 / .42);
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-hits button, .rp-intake-services button:not(.is-on), .rp-pos-card:not(.is-on), .rp-addr-box button) {
+  background: #ffffff;
+  color: #153339;
+  -webkit-text-fill-color: #153339;
+  border-color: rgb(38 98 104 / .42);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-addr-box button:hover, .rp-addr-box button.is-active) { background: #e5f4ee; }
+html:not([data-rp-crm-theme="emerald"]) .rp-intake .rp-addr-box { background: #ffffff; border-color: rgb(38 98 104 / .42); }
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-pos-lines li, .rp-addr-card, .rp-intake-link) { border-color: rgb(38 98 104 / .32); }
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-summary {
+  background: #eef7f3;
+  color: #153339;
+  -webkit-text-fill-color: #153339;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-error {
+  color: #9b273d !important;
+  -webkit-text-fill-color: #9b273d;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-actions {
+  background: #f7fbf9;
+  border-top-color: rgb(38 98 104 / .2);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-actions button[type="button"] {
+  border-color: rgb(38 98 104 / .42) !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339;
+}
+@media (max-width: 800px) {
+  html:not([data-rp-crm-theme="emerald"]) .rp-intake { background: #f7fbf9; }
 }
