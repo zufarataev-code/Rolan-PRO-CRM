@@ -165,7 +165,8 @@ async function main() {
         await shot(`${name}-full-talk`);
         for (const [mode, now] of [['closed', quiet], ['open', seen]]) console.log(`@@SEEN ${name}-${look} panel ${mode}: ${now.width}x${now.height}, blocks ${now.blocksSeen.length}/${now.blocks.length}, controls ${now.controlsSeen}/${now.controls}, screens ${now.screens}, seen: ${now.blocksSeen.join(' | ')}`);
         // Nothing is lost: the same number of fields and buttons as before the page was made compact.
-        const all = phone ? 91 : id === FILLED ? 141 : 47;
+        // «Перезвонить» in the client block (#925) is the one that came after that.
+        const all = phone ? 92 : id === FILLED ? 142 : 48;
         if (seen.controls !== all) failures.push(`${name}-${look}: ${seen.controls} fields and buttons, there were ${all}`);
         const least = phone ? 0 : BLOCKS_SEEN[`${name}-${width}`];
         if (quiet.blocksSeen.length < least) failures.push(`${name}-${look}: ${quiet.blocksSeen.length} blocks on one screen, expected ${least}`);
