@@ -11,6 +11,8 @@ import { ensureQualifiedLeadConversion } from "@/features/google-ads/conversion-
 import { enqueueLeadStage } from "@/features/meta-capi/events";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 import { handleLeadMissedCall } from "@/features/sales/lead-first-touch";
+import { stopLeadTouchChain } from "@/features/sales/lead-touch-chain";
+import { stageStopReason } from "@/features/sales/lead-touch-chain-core";
 import { sourceTagByCode } from "@/features/leads/source-tag";
 import { normalizeLeadIdentity } from "@/features/sales/lead-identity";
 import { EMAIL_PATTERN } from "@/features/sales/lead-measure-ready";
@@ -238,7 +240,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       },
     } });
     if (changed) await enqueueLeadStage(tx, { leadId, stageCode: stageCode!, occurredAt: activity.created_at, eventId: activity.activity_id });
-    return { lead_id: leadId, missedCall: tagChanged && body.contact_tag === "NOT_REACHED" };
+    return { lead_id: leadId, missedCall: tagChanged && body.contact_tag === "NOT_REACHED", stageCode: changed ? stageCode : null };
   });
 
   if (lead === "converted") {
@@ -255,6 +257,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   // «Не дозвонились»: the client gets a human SMS asking for a convenient time, the manager a task to call again.
   if (lead.missedCall) await handleLeadMissedCall({ leadId: lead.lead_id, actorUserId: auth.session.user.user_id });
+  // «15 касаний»: booked or declined stops the chain; a decline also closes the call tasks (nothing while it is off).
+  const chainStop = stageStopReason(lead.stageCode);
+  if (chainStop === "booked" || chainStop === "declined") await stopLeadTouchChain(lead.lead_id, chainStop);
 
   return apiSuccess({
     lead_id: lead.lead_id,
