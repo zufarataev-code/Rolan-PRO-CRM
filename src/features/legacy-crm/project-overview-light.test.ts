@@ -18,6 +18,9 @@ test("the project overview has white cards and dark ink in the light theme", () 
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc :is(input`), /background: #ffffff !important;[\s\S]*-webkit-text-fill-color: #153339 !important;/, "the total field is white with dark digits");
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc .order-clean-stage-btn:not(.current) {`), /color-mix\(in srgb, var\(--stage, #64748b\) 10%, #fff\)/, "the stage line keeps the normal card's light tints");
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc .rpc-photo {`), /background: #eef4f2 !important;/, "the photo frame is light");
+
+  // «Повторный» at the top of R-261226-516 was dark letters on a dark chip (Dec 26).
+  assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc .project-tag {`), /background: color-mix\(in srgb, var\(--tag, #14675d\) 14%, #ffffff\) !important;[\s\S]*color: color-mix\(in srgb, var\(--tag, #14675d\) 55%, #06120f\) !important;/, "a tag is a pale chip of its colour with dark letters");
 });
 
 test("the dark overview rules hold only in the dark theme", () => {

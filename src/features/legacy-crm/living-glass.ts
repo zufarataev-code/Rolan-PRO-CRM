@@ -1235,7 +1235,14 @@ ${LIGHT_THEME} .rpc .order-clean-stage-btn.skipped {
   background: #f3f6f5 !important;
   border-color: rgb(38 98 104 / .2) !important;
 }
-${LIGHT_THEME} .rpc :is(.project-tag, .project-tag-edit) {
+/* Tags at the top of the overview («Повторный» and the rest) keep their own colour: a pale tint of it with dark letters of it. */
+${LIGHT_THEME} .rpc .project-tag {
+  background: color-mix(in srgb, var(--tag, #14675d) 14%, #ffffff) !important;
+  color: color-mix(in srgb, var(--tag, #14675d) 55%, #06120f) !important;
+  -webkit-text-fill-color: color-mix(in srgb, var(--tag, #14675d) 55%, #06120f) !important;
+  border-color: var(--tag, #14675d) !important;
+}
+${LIGHT_THEME} .rpc .project-tag-edit {
   background: #eef8f6 !important;
   color: #14675d !important;
   -webkit-text-fill-color: #14675d !important;
