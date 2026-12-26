@@ -64,7 +64,7 @@ async function main() {
     for (const phone of [false, true]) {
       const name = phone ? 'phone' : 'desktop';
       const context = await browser.newContext({viewport: phone ? {width: 390, height: 844} : {width: 1440, height: 900}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
-      await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', 'light');`);
+      await context.addInitScript(`window.__name = window.__name || ((fn) => fn); try { localStorage.setItem('rolanpro.crm.theme.v1', 'light'); } catch { /* about:blank has no storage */ }`);
       const login = await context.request.post(BASE + '/api/v1/auth/login', {data: {email: manager.email, password}});
       assert.equal(login.status(), 200, 'login failed');
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
