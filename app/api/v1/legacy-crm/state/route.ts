@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 
+import { protectClientActSignature } from "@/features/acts/act-guard";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -278,6 +279,10 @@ export async function PUT(request: NextRequest) {
   );
   // P0 review #8: one waiting owner request per project and manager.
   dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
+  // Owner, 2026-12-20: «никто не может подписать акт, кроме клиента». The act signature and
+  // the move to «Акт подписан» come only from the client's link — for every role and in
+  // «Режим наладки» too (not a business-rule check that the testing mode lifts).
+  const act_guard_refusals = protectClientActSignature(currentWorkspace.payload as Record<string, any>, nextPayload as Record<string, any>);
 
   // Owner, 2026-11-27: «пока тестируем — сними все ограничения». Only the owner turns
   // the testing mode on or off; while it is on (as saved before this request), a save is
@@ -437,7 +442,11 @@ export async function PUT(request: NextRequest) {
   const act_signature_results = isPrivileged ? [] : fieldActSignatureResults(body.payload,
     nextPayload as Record<string, unknown>,
     new Set(((stagePayload.orders || []) as Record<string, any>[]).map((order) => String(order?.id ?? ""))));
-  const actSignatureAttempts = new Set(act_signature_results.filter((result) => result.accepted || result.reason === "already_signed").map((result) => result.id));
+  const actSignatureAttempts = new Set([
+    ...act_signature_results.filter((result) => result.accepted || result.reason === "already_signed").map((result) => result.id),
+    // A refused move to «Акт подписан» goes back to the browser with the server's status.
+    ...act_guard_refusals.map((refusal) => refusal.id),
+  ]);
   // P0 review #8 (round 5): the stored edit requests (owner and manager only — field roles do
   // not make them), so the browser confirms a request from the server's answer.
   const edit_request_updates = isPrivileged
@@ -449,5 +458,7 @@ export async function PUT(request: NextRequest) {
       productionStages: order.productionStages || (Array.isArray(order.serviceScopeApprovals) ? [] : undefined), serviceScopeApprovals: order.serviceScopeApprovals,
       // Round 10 (Codex review 9, blocker 5): the amounts the server stored beside the approvals.
       ...(isPrivileged ? { serviceApprovedAmounts: order.serviceApprovedAmounts ?? null } : {}), status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
-      stageExpenses: (order.extraExpenses || []).filter((expense: Record<string, any>) => expense.stageDerived === true) })) });
+      stageExpenses: (order.extraExpenses || []).filter((expense: Record<string, any>) => expense.stageDerived === true) })),
+    // Owner, 2026-12-20: projects whose «Акт подписан» the team tried to set — only the client signs.
+    act_guard_refusals });
 }

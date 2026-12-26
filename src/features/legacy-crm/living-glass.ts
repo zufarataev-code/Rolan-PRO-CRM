@@ -27,7 +27,7 @@ const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="rang
  * added without landing here or being repainted by a layer.
  */
 export const LIGHT_BOXES = [
-  "account-order-card", "account-stat", "act-signature-pad", "addr-suggest-box", "addr-suggest-item",
+  "account-order-card", "account-stat", "act-client-state", "act-client-state-done", "addr-suggest-box", "addr-suggest-item",
   "address-card-mini", "address-overlay-card", "address-overlay-head", "client-autofill-note", "client-request-card",
   "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
   "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",

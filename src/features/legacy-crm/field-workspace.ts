@@ -517,34 +517,11 @@ function mergeFieldServiceProgress(
   return result;
 }
 
-// P0, 2026-12-06: the installer's act signature (R-002 was signed twice: the server
-// dropped it). It is not a generic mutable field: only these limits are accepted, and
-// the date, the collector and the history record are the server's own.
+// Owner, 2026-12-20: «никто не может подписать акт, кроме клиента». The act is signed
+// only on the client's own link (src/features/acts). A field save never signs it; a
+// signing attempt from an older field browser is answered and dropped.
 const ACT_SIGNATURE_EVENT_KEYS = new Set(["act_signature", "act_signed"]);
 const POST_ACT_STATUSES = new Set(["act_signed", "payment_received", "completed", "review_received"]);
-const ACT_NAME_MAX = 120;
-const ACT_IMAGE_MAX = 400_000; // characters of the data URL (a 600×220 line drawing is a few KB)
-const ACT_WORK_MAX_LINES = 40;
-const ACT_WORK_LINE_MAX = 300;
-const ACT_IMAGE_PREFIX = "data:image/png;base64,";
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
-function validActSignature(value: unknown): { name: string; image: string; work: string[] } | null {
-  if (!isObject(value)) return null;
-  const name = typeof value.name === "string" ? value.name.trim() : "";
-  if (!name || name.length > ACT_NAME_MAX) return null;
-  const image = typeof value.image === "string" ? value.image : "";
-  if (!image.startsWith(ACT_IMAGE_PREFIX) || image.length > ACT_IMAGE_MAX) return null;
-  const base64 = image.slice(ACT_IMAGE_PREFIX.length);
-  if (!base64 || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
-  const bytes = Buffer.from(base64.slice(0, 16), "base64");
-  if (bytes.length < PNG_SIGNATURE.length || PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) return null;
-  const work = value.work === undefined ? [] : value.work;
-  if (!Array.isArray(work) || work.length > ACT_WORK_MAX_LINES) return null;
-  if (work.some((line) => typeof line !== "string" || line.length > ACT_WORK_LINE_MAX)) return null;
-  return { name, image, work: work as string[] };
-}
-
 const ACT_ATTEMPT_ID = /^[A-Za-z0-9_-]{6,64}$/;
 
 /** The browser's signing attempt (order.actSignatureAttempt): never stored as the act itself. */
@@ -554,52 +531,11 @@ function actSignatureAttemptId(submitted: unknown): string | null {
   return typeof id === "string" && ACT_ATTEMPT_ID.test(id) ? id : null;
 }
 
-/**
- * The employee's own active installer cards: the cards the server directory resolves for
- * this employee (as GET does), whose saved role is «installer» and which are not switched off.
- * A surveyor card of the same employee, or a shared legacy id, does not sign.
- */
-function activeInstallerCardIds(payload: JsonObject, signerIds: Set<string>) {
-  const users = Array.isArray(payload.users) ? payload.users : [];
-  return new Set(users
-    .filter((user) => isObject(user) && signerIds.has(String(user.id || "")) && user.role === "installer" && user.active !== false)
-    .map((user) => String((user as JsonObject).id)));
-}
-
-/**
- * Accepts the act signature only from an installer whose own active installer card is on
- * the saved crew of a project whose installation is done and not signed yet. Returns the
- * signing installer's card id when accepted.
- */
-function mergeFieldActSignature(
-  currentOrder: JsonObject,
-  submitted: JsonObject,
-  next: JsonObject,
-  roles: readonly string[],
-  installerCardIds: Set<string>,
-  now: string,
-): string | null {
-  if (!roles.includes(ROLE_CODES.INSTALLER)) return null;
-  if (String(currentOrder.status || "") !== "installation_done") return null;
-  if (currentOrder.actSignature) return null;
-  const attemptId = actSignatureAttemptId(submitted);
-  if (!attemptId) return null;
-  const savedCrew = Array.isArray(currentOrder.installerIds) ? currentOrder.installerIds.map(String) : [];
-  const actor = savedCrew.find((id) => installerCardIds.has(id));
-  if (!actor) return null;
-  const signature = validActSignature(submitted.actSignatureAttempt);
-  if (!signature) return null;
-  next.actSignature = { ...signature, attemptId, signedAt: now, collectedBy: actor };
-  next.actSignedAt = now;
-  next.status = "act_signed";
-  return actor;
-}
-
 export type FieldActSignatureResult = {
   id: string;
   attemptId: string;
   accepted: boolean;
-  reason?: "already_signed" | "not_assigned" | "not_ready" | "refused";
+  reason?: "already_signed" | "not_assigned" | "client_link_only";
   actSignature?: unknown;
   actSignedAt?: unknown;
   status?: unknown;
@@ -629,9 +565,8 @@ export function fieldActSignatureResults(
     }
     const signature = isObject(saved.actSignature) ? saved.actSignature : null;
     const own = { actSignature: signature ? clone(signature) : null, actSignedAt: saved.actSignedAt ?? null, status: saved.status };
-    if (signature && signature.attemptId === attemptId) results.push({ id, attemptId, accepted: true, ...own });
-    else if (signature) results.push({ id, attemptId, accepted: false, reason: "already_signed", ...own });
-    else results.push({ id, attemptId, accepted: false, reason: String(saved.status || "") === "installation_done" ? "refused" : "not_ready", status: saved.status });
+    if (signature) results.push({ id, attemptId, accepted: false, reason: "already_signed", ...own });
+    else results.push({ id, attemptId, accepted: false, reason: "client_link_only", status: saved.status });
   }
   return results;
 }
@@ -646,13 +581,10 @@ export function mergeFieldWorkspace(
   submittedPayload: JsonObject,
   roles: readonly string[],
   legacyUserIds: readonly string[],
-  options: { actSignerLegacyIds?: readonly string[] } = {},
+  // Kept for callers: the act is no longer signed from the field (Owner, 2026-12-20).
+  _options: { actSignerLegacyIds?: readonly string[] } = {},
 ) {
   const identityIds = fieldIdentityIds(currentPayload, roles, legacyUserIds);
-  // The act is signed only through the employee's own active installer cards, resolved by
-  // the server directory like GET does (P0 review #2).
-  const installerCardIds = activeInstallerCardIds(currentPayload,
-    fieldIdentityIds(currentPayload, roles, options.actSignerLegacyIds ?? legacyUserIds));
   const currentOrders = (Array.isArray(currentPayload.orders) ? currentPayload.orders : []).filter(isObject);
   const submittedOrders = new Map(
     (Array.isArray(submittedPayload.orders) ? submittedPayload.orders : [])
@@ -761,23 +693,14 @@ export function mergeFieldWorkspace(
       next.status = "installation_in_progress";
       if (restarted) timeline.push({ at: new Date().toISOString(), key: "installation_in_progress", by: serviceEvents[0]?.by ?? [...identityIds][0], source: "services" });
     }
-    // The installer's act signature: accepted once, stamped here (see mergeFieldActSignature).
-    const signedAt = new Date().toISOString();
-    const signer = mergeFieldActSignature(currentOrder, submitted, next, roles, installerCardIds, signedAt);
-    if (signer) {
-      const signature = next.actSignature as JsonObject;
-      timeline.push({ at: signedAt, key: "act_signature", by: signer, note: `Акт подписан клиентом: ${String(signature.name)}` });
-      timeline.push({ at: signedAt, key: "act_signed", by: signer });
-    }
-    // A signed act stays signed: a stale or repeated field save keeps the first signature,
-    // its date and a status of «Акт подписан» or later.
+    // The act is the client's own (their link): a field save keeps the server's act, its date
+    // and a status of «Акт подписан» or later, and never moves a project to «Акт подписан».
     if (currentOrder.actSignature) next.actSignature = clone(currentOrder.actSignature);
-    else if (!signer) delete next.actSignature;
+    else delete next.actSignature;
     if (currentOrder.actSignedAt) next.actSignedAt = currentOrder.actSignedAt;
-    else if (!signer) delete next.actSignedAt;
+    else delete next.actSignedAt;
     if (POST_ACT_STATUSES.has(String(currentOrder.status)) && !POST_ACT_STATUSES.has(String(next.status))) next.status = currentOrder.status;
-    // «act_signed» stays a server step: a field browser cannot set it without an accepted signature.
-    if (String(next.status) === "act_signed" && !signer && String(currentOrder.status) !== "act_signed") next.status = currentOrder.status;
+    if (POST_ACT_STATUSES.has(String(next.status)) && !POST_ACT_STATUSES.has(String(currentOrder.status))) next.status = currentOrder.status;
     // A field close is announced, and its film written off, by the
     // owner/manager CRM that claims this mark (a field CRM cannot send staff
     // notices or change stock).

@@ -3964,10 +3964,9 @@
   .crm-notice-actions { display:flex; justify-content:flex-end; align-items:center; gap:.75rem; margin-top:14px; }
   .crm-notice-more { font-size:.75rem; color:#64748b; }
   .project-command-signed { margin-top:.6rem; padding:.45rem .7rem; border:1px solid #86efac; background:#f0fdf4; border-radius:4px; font-size:.85rem; color:#166534; display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-  .act-signature-pad { width:100%; height:180px; border:2px dashed #94a3b8; border-radius:4px; background:#fff; touch-action:none; display:block; }
+  .act-client-state { padding:.7rem .85rem; border:1px solid #bfdbfe; background:#eff6ff; border-radius:4px; color:#1e3a8a; line-height:1.45; }
+  .act-client-state-done { border-color:#86efac; background:#f0fdf4; color:#166534; }
   .act-signature-work ul { list-style:disc; padding-left:1.1rem; }
-  .act-signature-accept { display:flex; gap:.6rem; align-items:flex-start; font-size:.85rem; }
-  .act-signature-accept input { width:20px; height:20px; flex:0 0 20px; margin-top:2px; }
   .manager-size-placeholder { border-color:#f59e0b !important; background:#fffbeb !important; }
   /* Owner, 2026-12-18: sizes are typed on site, in the sun — big dark digits on a light field. */
   .manager-window-field input[type="number"] { font-size:18px; font-weight:800; color:#0f172a; background-color:#fff; }
@@ -21864,6 +21863,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
     openQuickProjectEntry(o.id);
     return false;
   }
+  if (typeof actStatusNeedsClient === 'function' && actStatusNeedsClient(o, newStatus)) return false; // Owner, 2026-12-20: only the client signs the act.
   // Owner, 2026-12-26: a funnel project's KP is accepted by the client alone (his online signature or his payment);
   // no role, the owner included, and no mode moves it to «КП принято» or later by hand. A project entered after the
   // fact keeps the manual step. The server refuses the same save (client-accepts-proposal.ts).
@@ -22043,17 +22043,28 @@ async function autoNotifyClient(o, statusKey) {
   // Owner, 2026-11-28: «приходит уведомление, что выехала бригада — по ссылке клиент
   // видит, кто к нему едет: фото, имя, телефон». The en-route notice carries the visit link.
   const link = statusKey === 'installation_en_route' ? await clientVisitLink(o.id) : '';
-  const smsBody = link && !smsText.includes(link) ? `${smsText} Who is coming: ${link}` : smsText;
+  // Owner, 2026-12-20: «после выполнения работ клиенту поступает ссылку на подпись акта».
+  // The completion notice carries the client's own act link — only the client signs.
+  let actLink = statusKey === 'installation_done' && !o.actSignature && typeof clientActLink === 'function' ? await clientActLink(o.id) : '';
+  // The link goes out only once the server holds the act (work and price): no empty act to sign.
+  if (actLink && !(await persistClientActRequest(o))) actLink = '';
+  const actSms = actLink ? ` Please check the work and sign the certificate of completion: ${actLink}` : '';
+  const actEmail = actLink ? `\n\nPlease check the work and sign the certificate of completion here:\n${actLink}\n\nAfter you sign, the page shows the balance due and how to pay.` : '';
+  const smsBody = `${link && !smsText.includes(link) ? `${smsText} Who is coming: ${link}` : smsText}${actLink && !smsText.includes(actLink) ? actSms : ''}`;
   const emailText = emailTpl?.body
     ? fillTemplate(emailTpl.body, emailVars(o))
     : smsText;
-  const emailBody = link && !emailText.includes(link) ? `${emailText}\n\nКто к вам едет (фото, имя, телефон): ${link}` : emailText;
+  const emailBody = `${link && !emailText.includes(link) ? `${emailText}\n\nКто к вам едет (фото, имя, телефон): ${link}` : emailText}${actLink && !emailText.includes(actLink) ? actEmail : ''}`;
   await dispatchClientCommunication(o, subject, emailBody, `${statusKey}_client_notice`, {
     statusKey,
     kind: 'status',
     smsBody,
     emailBody,
   });
+  if (actLink) {
+    o.actRequest = { ...(o.actRequest || {}), sentAt: new Date().toISOString(), sentBy: state.currentUserId || null, sentWith: 'installation_done_notice' };
+    save();
+  }
 }
 
 // ---------- NOTIFICATIONS ----------
@@ -22629,7 +22640,8 @@ function orderPrimaryNextAction(o) {
     return { icon: '🔧', title: stage, sub: first ? `${typeof installRangeText === 'function' ? installRangeText(first) || fmtDateTime(first.installationAt) : fmtDateTime(first.installationAt)}${crew ? ' · ' + crew : ''}. Бригада отмечает выполнение у себя; акт и оплата — после монтажа.` : 'Проверьте календарь и бригаду.', variant: 'soft', onclick: `scheduleInstallationPrompt('${o.id}')` };
   }
   if (['installation_done', 'act_signed'].includes(o.status) && orderPaidBeforeCrm(o)) return { icon: '✓', title: 'Старый заказ, оплачен до CRM', sub: 'Монтаж сделан, в долгах его нет. Делать ничего не нужно.', variant: 'soft', onclick: `openOrder('${o.id}')` };
-  if (o.status === 'installation_done') return { icon: '✍️', title: 'Подпись клиента под актом', sub: 'Клиент расписывается на экране — на месте или при встрече. Акт с подписью сохраняется в проекте.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
+  // Owner, 2026-12-20: only the client signs the act — on their own link. The team sends the link.
+  if (o.status === 'installation_done') return { icon: '✍️', title: o.actRequest?.sentAt ? 'Акт у клиента — ждём подпись' : 'Отправить клиенту акт на подпись', sub: o.actRequest?.sentAt ? 'Клиент подписывает акт сам, по своей ссылке. Проект станет «Акт подписан» сам, после этого — оплата.' : 'Подписывает только клиент — по своей ссылке. После подписи откроется оплата.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
   if (o.status === 'act_signed') return orderAmountDue(o) > 0.01
     ? { icon: '💳', title: 'Получить оплату', sub: `Клиент должен ${fmtMoneyCents(orderAmountDue(o))}. Укажите сумму и способ — проект станет «Оплачен», когда сумма будет полной.`, variant: 'primary', onclick: `openPaymentModal('${o.id}',{kind:'final',thenStatus:'payment_received'})` }
     : { icon: '💳', title: 'Отметить оплату', sub: 'Вся сумма получена — фиксируем оплату по заказу.', variant: 'primary', onclick: `changeStatus('${o.id}','payment_received')` };
@@ -22650,9 +22662,8 @@ function installerOrderPrimaryAction(o) {
   if (o.status === 'installation_accepted') return { icon: '🚗', title: 'Выехал на объект', sub: 'Зафиксировать начало поездки.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_en_route')` };
   if (o.status === 'installation_en_route') return { icon: '▶', title: 'Начать монтаж', sub: 'Перед началом заполните приёмку и сделайте фото.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_in_progress')` };
   if (o.status === 'installation_in_progress') return { icon: '✓', title: 'Отметить мои услуги выполненными', sub: 'Сначала фото после работы. Можно отмечать и по одной услуге — ниже, в «Мои услуги».', variant: 'success', onclick: `projectMarkMyServicesDone('${o.id}')` };
-  // P0 review #1: a signature the server has not confirmed yet is sent again, not signed again.
-  if (o.status === 'installation_done' && o.actSignatureAttempt && !o.actSignature) return { icon: '⏳', title: 'Отправить подпись ещё раз', sub: 'Подпись клиента записана на устройстве, сервер её ещё не подтвердил.', variant: 'primary', onclick: `sendFieldActSignature('${o.id}')` };
-  if (o.status === 'installation_done') return { icon: '✍️', title: 'Подпись клиента под актом', sub: 'Дайте клиенту телефон: он проверит работы и распишется пальцем на экране.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
+  // Owner, 2026-12-20: the crew does not collect the signature — the client signs the act on their own link.
+  if (o.status === 'installation_done') return { icon: '✍️', title: 'Акт подписывает клиент', sub: 'Клиент получит ссылку от менеджера и подпишет акт сам. Монтажнику ничего делать не нужно.', variant: 'soft', onclick: `openActSignature('${o.id}')` };
   return { icon: '🧰', title: 'Открыть ТЗ-лист', sub: 'Схема, размеры, материалы и лист раскроя.', variant: 'soft', onclick: `openTechnicalSheet('${o.id}')` };
 }
 function renderOrderActionCard(a) {
@@ -31659,7 +31670,7 @@ function renderOrderCleanProgress(o) {
     proposalMeta,
     '',
     o.installationAt ? fmtInstallSpan(o) : '',
-    o.actSignature ? 'подписан' : '',
+    o.actSignature ? 'подписан' : o.actRequest?.sentAt ? 'ссылка у клиента' : '',
     money && orderRevenue(o) > 0 ? `${fmtMoneyCents(paidTotal)} из ${fmtMoneyCents(orderRevenue(o))}` : '',
     '',
   ];
@@ -42227,11 +42238,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.
   });
 }
 
-// ---------- ПОДПИСЬ КЛИЕНТА ПОД АКТОМ (Owner, 2026-10-23) ----------
-// «Акт подписан» was a button with no signature. Now the client checks the
-// work on the installer's phone (or the manager's tablet), types the name and
-// signs with a finger; the signature, name and time stay in the project and
-// in a printable certificate.
+// ---------- АКТ: ПОДПИСЫВАЕТ ТОЛЬКО КЛИЕНТ ПО ССЫЛКЕ (Owner, 2026-12-20) ----------
+// «Никто не может подписать акт, кроме клиента… после выполнения работ клиенту приходит
+// ссылка на подпись акта, что он принимает работу, и после этого мы получаем оплату.
+// Это ответственность, должно быть только так.» The team no longer signs on its own
+// screen (manager, installer or owner). When the installation is done the client gets
+// their own link (the status notice, or «Отправить клиенту ссылку» here); they check the
+// work and sign it there, and the server alone moves the project to «Акт подписан».
+// Then the payment step opens. The signed act stays printable (openSignedActDocument).
+const ACT_POST_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
 function actSignatureWorkLines(o) {
   return projectLines(o).filter(line => !line.excluded).map(line => {
     const qty = Number(line.qty) || 0;
@@ -42240,149 +42255,150 @@ function actSignatureWorkLines(o) {
     return `${title || line.name || 'Service'}${qty ? ` — ${Math.round(qty * 100) / 100} ${line.unitShort || line.unit || ''}`.trimEnd() : ''}`;
   });
 }
+/** A project entered after the fact keeps its own close (one card for completed work). */
+function actHistoricalProject(o) {
+  return !!(o && (o.quickEntry === true || o.quickEntryDraft === true || o.quickProjectImportedCompleted === true || o.historyMode === true || o._imported === true));
+}
+/**
+ * Owner, 2026-12-20: «никто не может подписать кроме клиента». No status change skips the
+ * client's signature (also in «режим наладки»): the server moves the project to «Акт подписан»
+ * when the client signs on their link. Projects entered after the fact keep their own close.
+ */
+function actStatusNeedsClient(o, newStatus) {
+  if (!o || !ACT_POST_STATUSES.includes(newStatus) || ACT_POST_STATUSES.includes(o.status) || o.actSignature || actHistoricalProject(o)) return false;
+  alert('Акт подписывает только клиент — по своей ссылке. После подписи проект сам станет «Акт подписан», и откроется оплата.');
+  if (orderUserCanManage(currentUser())) openActSignature(o.id);
+  return true;
+}
+/** What the client's act page shows: the work, the windows and the project price, as they are now. */
+function prepareClientActRequest(o) {
+  if (!o) return null;
+  const windows = measureAllWindows(o).reduce((sum, { win }) => sum + (Number(win.actualQty ?? win.qty) || 1), 0);
+  o.actRequest = {
+    ...(o.actRequest || {}),
+    work: actSignatureWorkLines(o).slice(0, 40),
+    windows,
+    total: Math.round(orderRevenue(o) * 100) / 100,
+    preparedAt: new Date().toISOString(),
+    preparedBy: state.currentUserId || null,
+  };
+  return o.actRequest;
+}
+/** Writes the act to the project and waits for the server to confirm it. false: not saved. */
+async function persistClientActRequest(o) {
+  if (!prepareClientActRequest(o)) return false;
+  save();
+  if (!ROLANPRO_CLOUD || !cloudReady) return !ROLANPRO_CLOUD;
+  return cloudPersistConfirmed();
+}
+async function clientActLink(orderId) {
+  try {
+    const response = await fetch(`/api/v1/legacy-crm/act-link?order=${encodeURIComponent(orderId)}`, { credentials: 'same-origin', cache: 'no-store' });
+    const payload = response.ok ? await response.json() : null;
+    return payload?.data?.url || '';
+  } catch (_) { return ''; }
+}
+/** The client's message with the act link (English: the client reads it). */
+function clientActMessage(o, link) {
+  const c = getClient(o.clientId) || {};
+  const first = String(c.name || '').trim().split(/\s+/)[0] || 'there';
+  return {
+    subject: `RolanPRO · ${o.number || ''} · Certificate of completion`,
+    sms: `RolanPRO: the work on project ${o.number || ''} is complete. Please check it and sign the certificate of completion here: ${link}`,
+    email: `Hello ${first},\n\nThe work on project ${o.number || ''} is complete. Please check it and sign the certificate of completion here:\n${link}\n\nAfter you sign, the page shows the balance due and how to pay.\n\nThank you,\nRolanPRO`,
+  };
+}
+/** «Акт» on the project: who signs (the client), where the link is, the signed act. */
 function openActSignature(oid) {
   const o = getOrder(oid);
   if (!o) return;
   const c = getClient(o.clientId) || {};
-  const lines = actSignatureWorkLines(o);
-  const windows = measureAllWindows(o).reduce((sum, { win }) => sum + (Number(win.actualQty ?? win.qty) || 1), 0);
+  const canManage = orderUserCanManage(currentUser());
+  const sig = o.actSignature;
+  const lines = sig?.work?.length ? sig.work : actSignatureWorkLines(o);
+  const sent = o.actRequest?.sentAt;
+  let body;
+  if (sig) {
+    const due = typeof orderAmountDue === 'function' ? orderAmountDue(o) : 0;
+    body = `
+      <div class="act-client-state act-client-state-done mt-3">
+        <div class="font-bold">✓ Клиент подписал акт: ${academyEsc(sig.name || '')}</div>
+        <div class="text-sm">${academyEsc(fmtDateTime(sig.signedAt || o.actSignedAt))}${sig.via === 'client_link' ? ' · по своей ссылке' : ''}</div>
+      </div>
+      <div class="flex gap-2 mt-4 flex-wrap">
+        <button class="btn-primary flex-1" onclick="openSignedActDocument('${o.id}')">Открыть акт</button>
+        ${canManage && o.status === 'act_signed' && due > 0.01 ? `<button class="btn-ghost" onclick="closeModal(); openPaymentModal('${o.id}',{kind:'final',thenStatus:'payment_received'})">Получить оплату · ${academyEsc(fmtMoneyCents(due))}</button>` : ''}
+        <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
+      </div>`;
+  } else if (o.status === 'installation_done') {
+    body = `
+      <div class="act-client-state mt-3">
+        <div class="font-bold">Акт подписывает только клиент — по своей ссылке.</div>
+        <div class="text-sm">Ни менеджер, ни монтажник, ни владелец подписать за клиента не могут. Клиент проверит работы и распишется у себя в телефоне — проект сам станет «Акт подписан», и откроется оплата.</div>
+        <div class="text-sm mt-2">${sent ? `Ссылка отправлена клиенту ${academyEsc(fmtDateTime(sent))}. Ждём подпись.` : 'Ссылка клиенту ещё не отправлялась.'}</div>
+      </div>
+      ${canManage ? `<div class="flex gap-2 mt-4 flex-wrap">
+        <button class="btn-primary flex-1" onclick="sendClientActLink('${o.id}')">${sent ? 'Отправить ссылку ещё раз' : 'Отправить клиенту ссылку'}</button>
+        <button class="btn-ghost" onclick="copyClientActLink('${o.id}', this)">Скопировать ссылку</button>
+        <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
+      </div>` : `<div class="text-sm text-gray-600 mt-3">Ссылку на подпись клиенту отправляет менеджер.</div>
+      <div class="flex gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>`}`;
+  } else {
+    body = `
+      <div class="act-client-state mt-3">
+        <div class="font-bold">Акт откроется клиенту после монтажа.</div>
+        <div class="text-sm">Когда все услуги выполнены, клиент получит ссылку и сам подпишет акт.</div>
+      </div>
+      <div class="flex gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>`;
+  }
   state.modal = `
   <div class="modal-backdrop">
-    <div class="modal-content workspace-modal p-5 act-signature-modal" style="max-width:34rem">
-      <div class="text-xs text-blue-700 font-semibold">Certificate of completion · Акт выполненных работ</div>
+    <div class="modal-content workspace-modal p-5" style="max-width:34rem">
+      <div class="text-xs text-blue-700 font-semibold">Акт выполненных работ</div>
       <h3 class="font-black text-xl mt-1">${academyEsc(o.number || '')} · ${academyEsc(c.name || '')}</h3>
       <p class="text-sm text-gray-600">${academyEsc(orderAddress(o, c) || '')}</p>
       <div class="act-signature-work mt-3">
-        <div class="font-bold text-sm">Completed work${windows ? ` · ${windows} windows` : ''}</div>
+        <div class="font-bold text-sm">Работы в акте</div>
         <ul class="text-sm mt-1">${lines.map(line => `<li>${academyEsc(line)}</li>`).join('') || '<li>Window film installation</li>'}</ul>
       </div>
-      <label class="mt-3">Client name / Имя клиента</label>
-      <input id="act-sign-name" value="${academyEsc(c.name || '')}" autocomplete="name">
-      <label class="mt-3">Signature / Подпись — sign with your finger</label>
-      <canvas id="act-sign-pad" class="act-signature-pad" width="600" height="220" aria-label="Подпись клиента"></canvas>
-      <label class="act-signature-accept mt-3"><input id="act-sign-accept" type="checkbox"><span>I confirm the work listed above is completed and accepted. · Работы выполнены и приняты.</span></label>
-      <div class="flex gap-2 mt-4 flex-wrap">
-        <button class="btn-primary flex-1" onclick="confirmActSignature('${o.id}')">Sign · Подписать</button>
-        <button class="btn-ghost" onclick="actSignaturePadClear()">Clear · Стереть</button>
-        <button class="btn-ghost" onclick="closeModal()">Отмена</button>
-      </div>
+      ${body}
     </div>
   </div>`;
   render();
-  setTimeout(actSignaturePadInit, 0);
 }
-function actSignaturePadInit() {
-  const canvas = document.getElementById('act-sign-pad');
-  if (!canvas || canvas.dataset.ready) return;
-  canvas.dataset.ready = '1';
-  canvas.dataset.strokes = '0';
-  const ctx = canvas.getContext('2d');
-  ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
-  let drawing = false;
-  const point = event => {
-    const rect = canvas.getBoundingClientRect();
-    return { x: (event.clientX - rect.left) * canvas.width / rect.width, y: (event.clientY - rect.top) * canvas.height / rect.height };
-  };
-  canvas.addEventListener('pointerdown', event => { drawing = true; canvas.setPointerCapture?.(event.pointerId); const p = point(event); ctx.beginPath(); ctx.moveTo(p.x, p.y); event.preventDefault(); });
-  canvas.addEventListener('pointermove', event => { if (!drawing) return; const p = point(event); ctx.lineTo(p.x, p.y); ctx.stroke(); canvas.dataset.strokes = String(Number(canvas.dataset.strokes || 0) + 1); event.preventDefault(); });
-  const stop = () => { drawing = false; };
-  canvas.addEventListener('pointerup', stop);
-  canvas.addEventListener('pointercancel', stop);
-  canvas.addEventListener('pointerleave', stop);
-}
-function actSignaturePadClear() {
-  const canvas = document.getElementById('act-sign-pad');
-  if (!canvas) return;
-  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-  canvas.dataset.strokes = '0';
-}
-function confirmActSignature(oid) {
+/** Owner / manager: sends the client their act link (SMS and email, as the project's channels allow). */
+async function sendClientActLink(oid) {
   const o = getOrder(oid);
-  const canvas = document.getElementById('act-sign-pad');
-  if (!o || !canvas) return;
-  const name = String(document.getElementById('act-sign-name')?.value || '').trim();
-  if (!name) { alert('Введите имя клиента.'); return; }
-  if (Number(canvas.dataset.strokes || 0) < 5) { alert('Попросите клиента расписаться в поле подписи.'); return; }
-  if (!document.getElementById('act-sign-accept')?.checked) { alert('Клиент должен отметить, что работы приняты.'); return; }
-  // P0, 2026-12-06: an installer's signature goes to the server in one save and is shown
-  // as signed only after the server stamps it. The owner/manager flow below is unchanged.
-  if (ROLANPRO_CLOUD && !orderUserCanManage(currentUser())) return confirmFieldActSignature(oid, name, canvas);
-  const signedAt = new Date().toISOString();
-  o.actSignature = {
-    name: name.slice(0, 120),
-    signedAt,
-    collectedBy: state.currentUserId || null,
-    // PNG of a line drawing at 600×220 is a few kilobytes.
-    image: canvas.toDataURL('image/png'),
-    work: actSignatureWorkLines(o).slice(0, 40),
-  };
+  if (!o || !orderUserCanManage(currentUser())) return;
+  if (o.actSignature) { alert('Клиент уже подписал акт.'); openActSignature(oid); return; }
+  if (o.status !== 'installation_done') { alert('Ссылка на акт отправляется после завершения монтажа.'); return; }
+  const c = getClient(o.clientId);
+  if (!c) { alert('У проекта нет клиента.'); return; }
+  if (!confirm(`Отправить клиенту ${c.name || ''} ссылку на подпись акта по проекту ${o.number || ''}?`)) return;
+  if (!(await persistClientActRequest(o))) { alert('Акт ещё не сохранён на сервере, ссылка не отправлена. Когда вверху появится «Сохранено», нажмите ещё раз.'); return; }
+  const link = await clientActLink(oid);
+  if (!link) { alert('Не удалось получить ссылку. Проверьте интернет и попробуйте ещё раз.'); return; }
+  const message = clientActMessage(o, link);
+  const notes = await dispatchClientCommunication(o, message.subject, message.sms, 'act_link_client_notice', { manual: true, kind: 'operational', smsBody: message.sms, emailBody: message.email });
+  o.actRequest = { ...(o.actRequest || {}), sentAt: new Date().toISOString(), sentBy: state.currentUserId || null };
   o.timeline = o.timeline || [];
-  o.timeline.push({ at: signedAt, key: 'act_signature', by: state.currentUserId, note: `Акт подписан клиентом: ${o.actSignature.name}` });
+  o.timeline.push({ at: o.actRequest.sentAt, key: 'act_link_sent', by: state.currentUserId, note: `Ссылка на подпись акта${Array.isArray(notes) && notes.length ? ': ' + notes.join('; ') : ''}` });
   save();
-  closeModal();
-  changeStatus(oid, 'act_signed');
+  if (Array.isArray(notes) && notes.length) alert(`Ссылка на акт: ${notes.join('; ')}`);
+  openActSignature(oid);
 }
-// P0 review #1 (2026-12-06): the installer's signing attempt is kept apart from the act
-// (order.actSignatureAttempt, with its own id). The act appears on the device only from the
-// server's explicit answer for this project and attempt (act_signature_results, applied in
-// cloudPersist). An unknown outcome keeps the attempt — nothing is rolled back — and the
-// same attempt can be sent again; the server answers a repeat of an accepted one «accepted».
-// No staff or client messages are sent from the field signing (review #3).
-const actSignatureInFlight = new Set();
-const actSignatureResults = {};
-async function confirmFieldActSignature(oid, name, canvas) {
+async function copyClientActLink(oid, button) {
   const o = getOrder(oid);
-  if (!o || actSignatureInFlight.has(oid)) return false;
-  if (o.actSignature) { alert('Акт по этому проекту уже подписан.'); closeModal(); render(); return false; }
-  if (o.status !== 'installation_done') { alert('Акт подписывается после завершения монтажа.'); return false; }
-  // The server stamps the date, the collector and the history record itself.
-  o.actSignatureAttempt = { attemptId: `act_${uid()}`, name: name.slice(0, 120), image: canvas.toDataURL('image/png'), work: actSignatureWorkLines(o).slice(0, 40) };
-  closeModal();
-  return sendFieldActSignature(oid);
-}
-/** Sends (or sends again) the waiting signing attempt and shows the server's answer. */
-async function sendFieldActSignature(oid) {
-  const o = getOrder(oid);
-  const attempt = o?.actSignatureAttempt;
-  if (!attempt?.attemptId || actSignatureInFlight.has(oid)) return false;
-  actSignatureInFlight.add(oid);
-  cloudStatus('Сохраняем подпись акта…');
-  save();
-  try { await cloudPersistConfirmed(); } catch (_) { /* the outcome is read below */ } finally { actSignatureInFlight.delete(oid); }
-  let result = actSignatureResults[oid]?.attemptId === attempt.attemptId ? actSignatureResults[oid] : null;
-  if (!result) {
-    // Unknown outcome (no answer): re-read the server's copy — the save may have landed.
-    try { if (typeof cloudPullRemoteChanges === 'function') await cloudPullRemoteChanges(); } catch (_) { /* still unknown */ }
-    const pulled = getOrder(oid);
-    if (pulled?.actSignature?.attemptId === attempt.attemptId) {
-      result = { id: oid, attemptId: attempt.attemptId, accepted: true };
-      delete pulled.actSignatureAttempt;
-      save();
-    }
+  if (!o || !orderUserCanManage(currentUser())) return;
+  if (!(await persistClientActRequest(o))) { alert('Акт ещё не сохранён на сервере, ссылка не скопирована. Когда вверху появится «Сохранено», нажмите ещё раз.'); return; }
+  const link = await clientActLink(oid);
+  if (!link) { alert('Не удалось получить ссылку. Проверьте интернет и попробуйте ещё раз.'); return; }
+  try {
+    await navigator.clipboard.writeText(link);
+    if (button) button.textContent = 'Ссылка скопирована';
+  } catch (_) {
+    prompt('Ссылка на подпись акта для клиента:', link);
   }
-  const fresh = getOrder(oid);
-  if (result?.accepted && fresh?.actSignature) {
-    cloudStatus('Акт подписан', 'green');
-    alert(`Акт подписан клиентом: ${fresh.actSignature.name}.`);
-    render();
-    return true;
-  }
-  if (result?.reason === 'already_signed' && fresh?.actSignature) {
-    cloudStatus('Акт уже подписан', 'green');
-    alert(`Акт по этому проекту уже подписан: ${fresh.actSignature.name}.`);
-  } else if (result) {
-    cloudStatus('Сервер не принял подпись акта', 'red');
-    alert(result.reason === 'not_assigned'
-      ? 'Сервер не принял подпись акта: вы больше не в бригаде этого проекта. Обратитесь к менеджеру.'
-      : result.reason === 'not_ready'
-        ? 'Сервер не принял подпись акта: монтаж по проекту ещё не завершён. Обновите карточку.'
-        : 'Сервер не принял подпись акта. Проверьте, что вы в бригаде проекта, и попросите клиента подписать ещё раз.');
-  } else {
-    cloudStatus('Подпись акта ещё не подтверждена сервером', 'red');
-    alert('Подпись клиента записана на этом устройстве, но сервер её ещё не подтвердил. CRM отправит её повторно; можно нажать «Отправить подпись ещё раз». Клиенту расписываться заново не нужно.');
-  }
-  render();
-  return false;
 }
 /** Printable certificate with the client's signature (opens in a new tab). */
 function openSignedActDocument(oid) {
