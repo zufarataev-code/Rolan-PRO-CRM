@@ -127,12 +127,12 @@ function depositSandbox(o: any, typed: string) {
     cloudStatus: (m: string) => calls.push('status:' + m),
   };
   vm.createContext(ctx);
-  vm.runInContext(['orderPayments', 'orderPaidTotal', 'syncOrderPaid', 'addOrderPayment', 'markOrderDepositReceived'].map(n => fn(html, n)).join('') + ['projectRunningDepositHtml', 'projectRecordRunningDeposit'].map(n => fn(stages, n)).join(''), ctx);
+  vm.runInContext(['orderPayments', 'orderPaidTotal', 'syncOrderPaid', 'addOrderPayment', 'markOrderDepositReceived'].map(n => fn(html, n)).join('') + ['projectEnteredRetroactively', 'projectRunningDepositHtml', 'projectRecordRunningDeposit', 'projectTakesCashAdvance'].map(n => fn(stages, n)).join(''), ctx);
   return ctx;
 }
 
-test('a running project: the manager types the deposit sum in the card row; it becomes a payment and the deposit is marked', () => {
-  const o: any = { id: 'o', status: 'installation_scheduled', timeline: [] };
+test('a project moved from the old system: the manager types the deposit sum in the card row; it becomes a payment and the deposit is marked', () => {
+  const o: any = { id: 'o', status: 'installation_scheduled', timeline: [], _imported: true };
   const ctx = depositSandbox(o, '1500');
   const row = ctx.projectRunningDepositHtml(o, { canManage: true, money: true });
   assert.match(row, /Аванс уже получен\? Впишите сумму/);
@@ -149,15 +149,31 @@ test('a running project: the manager types the deposit sum in the card row; it b
 });
 
 test('the deposit row asks for a sum and stays away from closed projects, history entries and the KP step', () => {
-  const o: any = { id: 'o', status: 'new' };
+  const o: any = { id: 'o', status: 'new', _imported: true };
   const empty = depositSandbox(o, '');
   assert.equal(empty.projectRecordRunningDeposit('o'), false);
   assert.ok(empty.calls.includes('alert:Впишите сумму аванса.'));
   assert.equal(o.payments, undefined);
   for (const other of [{ status: 'completed' }, { status: 'new', quickEntry: true }, { status: 'new', quickEntryDraft: true }, { status: 'proposal_accepted' }, { status: 'new', paymentTerms: 'after_completion' }]) {
-    const p: any = { id: 'p', ...other };
+    const p: any = { id: 'p', _imported: true, ...other };
     assert.equal(depositSandbox(p, '10').projectRunningDepositHtml(p, { canManage: true, money: true }), '', JSON.stringify(other));
   }
   assert.equal(depositSandbox(o, '10').projectRunningDepositHtml(o, { canManage: false, money: true }), '', 'only who manages the project');
   assert.match(stages, /\$\{projectRunningDepositHtml\(o, \{ canManage, money \}\)\}/, 'the row is in the project card');
+});
+
+// Owner, 2026-12-26: «ручной ввод аванса тоже не нужен, это касалось заказов, которые мы переносили… возможно, он оплатил кэшем, тогда мы это пишем».
+test('an ordinary project has no typed deposit row; cash goes through the payment window', () => {
+  const o: any = { id: 'o', status: 'installation_scheduled', timeline: [] };
+  const ctx = depositSandbox(o, '1500');
+  const rights = { canManage: true, money: true };
+  assert.equal(ctx.projectRunningDepositHtml(o, rights), '');
+  assert.equal(ctx.projectRecordRunningDeposit('o'), false);
+  assert.equal(o.payments, undefined);
+  assert.equal(ctx.projectTakesCashAdvance(o, rights), true);
+  for (const other of [{ depositReceived: true }, { _imported: true }, { historyMode: true }, { status: 'completed' }, { status: 'cancelled' }, { paymentTerms: 'after_completion' }]) {
+    assert.equal(ctx.projectTakesCashAdvance({ ...o, ...other }, rights), false, JSON.stringify(other));
+  }
+  assert.equal(ctx.projectTakesCashAdvance(o, { canManage: false, money: true }), false);
+  assert.match(stages, /openPaymentModal\('\$\{o\.id\}', \{ kind: 'deposit', method: 'cash' \}\)/, 'the same window as «+ Поступление»');
 });

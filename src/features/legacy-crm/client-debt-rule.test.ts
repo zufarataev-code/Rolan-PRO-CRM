@@ -101,7 +101,8 @@ test('an old TintWiz order is not a debt, and nothing about its money is written
   // Income, profit and payroll never ask this rule.
   for (const name of ['orderRevenue', 'orderPaidTotal', 'orderPSS', 'orderMargin', 'payrollSalaryAccruals', 'payrollPaidForPeriod', 'buildCashDashboard', 'buildProductPnL', 'buildMarketingRoi']) assert.doesNotMatch(fn(html, name), /orderPaidBeforeCrm|oldOrderStillOwed/, name);
   const users = [html, stages, models].flatMap(source => source.match(/orderPaidBeforeCrm\(/g) || []).length;
-  assert.equal(users, 12, 'a new use of the rule needs a look: it may only touch debts');
+  // Two of them only keep a bank Zelle from being recorded or asked about on such an order (bankIncomePlan).
+  assert.equal(users, 14, 'a new use of the rule needs a look: it may only touch debts');
 });
 
 test('the owner returns an old order to the debts and takes the mark off; others cannot', () => {

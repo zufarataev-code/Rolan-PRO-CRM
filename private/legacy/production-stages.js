@@ -5071,6 +5071,7 @@ function projectFeedHtml(o, c, u, ctx) {
   const docs = `<div class="project-feed-chips">
       ${projectFeedBtn(money ? 'КП и документы' : 'Документы', `projectCardOpenWorkspace('documents')`)}
       ${money ? projectFeedBtn('Invoice', `openProjectInvoice('${o.id}')`) : ''}
+      ${projectTakesCashAdvance(o, { canManage, money }) ? projectFeedBtn('Записать наличные', `openPaymentModal('${o.id}', { kind: 'deposit', method: 'cash' })`) : ''}
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
       ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
       ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
@@ -5083,7 +5084,9 @@ function projectFeedHtml(o, c, u, ctx) {
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
     ${projectPastProjectsHtml(o, money)}
+    ${projectBankHintHtml(o)}
     ${projectRunningDepositHtml(o, { canManage, money })}
+    ${projectAdvanceLineHtml(o, { money })}
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
@@ -14356,9 +14359,13 @@ function managerResultsReportHtml(orders) {
  * The manager marks «Аванс получен» and types the sum right in the card's row. It is a payment
  * like any other (orderPayments + markOrderDepositReceived), so «получено» and «долг» agree.
  * Not for a historical entry (its money is closed by the owner) or a closed project.
+ *
+ * Owner, 2026-12-26: «ручной ввод аванса тоже не нужен, это касалось для заказов, которые мы переносили».
+ * The row stays on projects moved in from the old system or entered after the fact. In an ordinary project
+ * a Zelle is found in the bank, a card comes by the КП link, and cash goes in by «Записать наличные».
  */
 function projectRunningDepositHtml(o, { canManage = false, money = false } = {}) {
-  if (!o || !canManage || !money || o.depositReceived || o.quickEntry || o.quickEntryDraft) return '';
+  if (!o || !canManage || !money || o.depositReceived || o.quickEntry || o.quickEntryDraft || !projectEnteredRetroactively(o)) return '';
   // At «КП принято» the next-step card already asks for the deposit of the KP.
   if (CLOSED_PROJECT_STATUSES.includes(o.status) || o.status === 'proposal_accepted' || o.paymentTerms === 'after_completion') return '';
   const methods = typeof PAYMENT_METHODS !== 'undefined' ? PAYMENT_METHODS : [{ id: 'zelle', label: 'Zelle' }];
@@ -14369,9 +14376,34 @@ function projectRunningDepositHtml(o, { canManage = false, money = false } = {})
     <button type="button" class="project-feed-btn" onclick="projectRecordRunningDeposit('${o.id}')">Аванс получен</button>
   </div>`;
 }
+/** Owner, 2026-12-26: «возможно, он оплатил кешем, тогда мы это пишем» — the usual payment window, with cash chosen. */
+function projectTakesCashAdvance(o, { canManage = false, money = false } = {}) {
+  return !!(o && canManage && money && !o.depositReceived && !projectEnteredRetroactively(o)
+    && !CLOSED_PROJECT_STATUSES.includes(o.status) && !['cancelled', 'canceled'].includes(o.status) && o.paymentTerms !== 'after_completion');
+}
+/** A Zelle in the bank that may be this project's: the owner says yes or no. Nothing is counted before that. */
+function projectBankHintHtml(o) {
+  if (currentUser()?.role !== 'owner' || typeof bankHintOf !== 'function') return '';
+  const hint = bankHintOf(o);
+  if (!hint) return '';
+  return `<div class="project-feed-deposit" data-project-feed="bank-hint">
+    <span class="project-feed-deposit-label">В банк пришёл Zelle <b>${fmtMoneyCents(hint.amount)}</b> · ${academyEsc(hint.name)} · ${fmtDate(`${hint.date}T12:00:00`)}. Совпало: ${academyEsc(hint.reason)}. Это оплата этого проекта?</span>
+    ${projectFeedBtn('Да, записать', `bankHintAccept('${o.id}')`, 'primary')}
+    ${projectFeedBtn('Не этот проект', `bankHintDismiss('${o.id}')`)}
+  </div>`;
+}
+/** The advance as it was recorded: how much, how, by whom and when. */
+function projectAdvanceLineHtml(o, { money = false } = {}) {
+  if (!o || !money || !o.depositReceived || CLOSED_PROJECT_STATUSES.includes(o.status)) return '';
+  const pay = (Array.isArray(o.payments) ? o.payments : []).find(p => Number(p?.amount) > 0);
+  if (!pay || (pay.method !== 'cash' && !pay.bankTransactionId)) return '';
+  const who = getUser(pay.recordedBy)?.name;
+  const by = pay.autoMatched ? 'CRM нашла в банке' : who ? `записал(а) ${who}` : 'записано в CRM';
+  return `<div class="project-feed-deposit" data-project-feed="advance"><span class="project-feed-deposit-label">Аванс <b>${fmtMoneyCents(pay.amount)}</b> · ${academyEsc(paymentMethodLabel(pay.method))} · ${fmtDate(`${pay.date}T12:00:00`)} · ${academyEsc(by)}${pay.recordedAt ? ` ${fmtDateTime(pay.recordedAt)}` : ''}</span></div>`;
+}
 function projectRecordRunningDeposit(oid) {
   const o = getOrder(oid);
-  if (!o || o.depositReceived || o.quickEntry || o.quickEntryDraft || !orderUserCanSeeMoney(o, currentUser())) return false;
+  if (!o || o.depositReceived || o.quickEntry || o.quickEntryDraft || !projectEnteredRetroactively(o) || !orderUserCanSeeMoney(o, currentUser())) return false;
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return false;
   const typed = String(document.getElementById(`running-deposit-${oid}`)?.value ?? '').trim().replace(',', '.');
   const amount = Math.round((Number(typed) || 0) * 100) / 100;

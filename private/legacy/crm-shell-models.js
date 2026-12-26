@@ -897,6 +897,97 @@ function crmShellMyPay(user, from, to) {
   };
 }
 
+/** Every record of the workspace as text, to tell what one run changed. */
+function crmShellRecords() {
+  const lists = new Map(), rest = new Map();
+  Object.entries(db).forEach(([key, value]) => {
+    if (Array.isArray(value) && value.every(item => item && typeof item === 'object' && item.id)) {
+      lists.set(key, new Map(value.map(item => [String(item.id), JSON.stringify(item)])));
+    } else rest.set(key, JSON.stringify(value));
+  });
+  return { lists, rest };
+}
+/**
+ * What changed since `before`: new records whole, old ones by their changed fields only, so an edit someone
+ * makes meanwhile in another field is kept. Anything this cannot describe is named in `blocked`, and then
+ * the server writes nothing.
+ */
+function crmShellChanges(before) {
+  const after = crmShellRecords();
+  const changes = [], blocked = [];
+  after.rest.forEach((text, key) => { if (before.rest.get(key) !== text && !(before.lists.has(key) && text === '[]')) blocked.push(key); });
+  after.lists.forEach((records, key) => {
+    const old = before.lists.get(key) || new Map();
+    if (before.rest.has(key)) { blocked.push(key); return; }
+    old.forEach((_, id) => { if (!records.has(id)) blocked.push(`${key}:${id}`); });
+    records.forEach((text, id) => {
+      const was = old.get(id);
+      if (was === text) return;
+      const now = JSON.parse(text);
+      if (was === undefined) { changes.push({ key, id, add: now }); return; }
+      const then = JSON.parse(was), set = {};
+      Object.keys({ ...then, ...now }).forEach(field => {
+        if (JSON.stringify(then[field]) !== JSON.stringify(now[field])) set[field] = now[field] === undefined ? null : now[field];
+      });
+      changes.push({ key, id, set });
+    });
+  });
+  return { changes, blocked };
+}
+/**
+ * The one model that changes data (Owner, 2026-12-26: a client's Zelle must move his project). It runs the same
+ * functions as the working CRM over a copy and returns the changes; zelle-match.ts writes them with the
+ * workspace revision checked. The client gets no message from here: only a press in the CRM sends those.
+ */
+function crmShellBankMatch(user, request) {
+  if (user.role !== 'owner') return { error: 'forbidden' };
+  __filmPlanRenderCache = null;
+  autoNotifyClient = async function () {};
+  render = function () {};
+  const proposals = Array.isArray(request.proposals) ? request.proposals : [];
+  // The accounts get their default fields on first use; that is not a change of ours.
+  financeData();
+  const before = crmShellRecords();
+  const owners = (db.users || []).filter(u => u.role === 'owner' && u.active !== false).map(u => u.id);
+  // A question about money that the bank has since removed or corrected leaves the card.
+  (db.orders || []).forEach(o => {
+    if (!o.bankHint || !request.since || String(o.bankHint.date) < request.since) return;
+    const tx = bankHintRow(o.bankHint, request.transactions);
+    if (!tx) o.bankHint = null;
+    else if (tx.transactionId !== o.bankHint.transactionId) o.bankHint = { ...o.bankHint, transactionId: tx.transactionId };
+  });
+  const plan = bankIncomePlan(request.transactions, proposals);
+  const recorded = [];
+  plan.sure.forEach(({ tx, orderId, proposalId, depositId }) => {
+    // First the client's signature (it moves the project to «КП принято»), then his money.
+    const server = proposals.find(p => p.proposalId === proposalId)?.server;
+    if (server) premiumApplyServerProposalState(orderId, server, proposalId);
+    const o = getOrder(orderId);
+    if (!o || o.depositReceived) return;
+    bankIncomeApply(o, tx, { auto: true, depositId });
+    if (!o.depositReceived) return;
+    recorded.push({ transactionId: tx.transactionId, orderId, depositId, number: o.number || '', amount: tx.amount });
+    [...new Set([...owners, o.managerId].filter(Boolean))].forEach(id => pushInAppNotification(id, `Пришёл аванс по Zelle · ${o.number || ''}`,
+      `${getClient(o.clientId)?.name || 'Клиент'}: ${fmtMoneyCents(tx.amount)} в банке, записано в проект. Можно назначать монтаж.`, `#/order/${o.id}`));
+  });
+  const asked = new Set();
+  const offers = new Map();
+  plan.maybe.forEach(item => offers.set(item.orderId, [...(offers.get(item.orderId) || []), item]));
+  offers.forEach((items, orderId) => {
+    const o = getOrder(orderId);
+    // The question already on the card stays until it is answered; only then comes the next one.
+    if (!o || items.some(({ tx }) => o.bankHint?.transactionId === tx.transactionId)) return;
+    const { tx, reason } = [...items].sort((a, b) => String(b.tx.date).localeCompare(String(a.tx.date)))[0];
+    o.bankHint = { transactionId: tx.transactionId, amount: tx.amount, date: tx.date, name: tx.name, institution: tx.institution, mask: tx.mask, reason, at: new Date().toISOString() };
+    if (asked.has(tx.transactionId)) return;
+    asked.add(tx.transactionId);
+    owners.forEach(id => pushInAppNotification(id, `Чей это Zelle: ${fmtMoneyCents(tx.amount)}?`, `Похоже на проект ${o.number || ''}. Откройте его и ответьте «да» или «нет».`, `#/order/${o.id}`));
+  });
+  // Recorded in the CRM earlier, but the КП page still asks the client to pay: the server finishes that step.
+  const settle = proposals.filter(p => p.depositId && (getOrder(p.orderId)?.payments || []).some(pay => pay?.bankTransactionId && pay.kpDepositId === p.depositId))
+    .map(p => ({ depositId: p.depositId, orderId: p.orderId }));
+  return { recorded, settle, asked: [...asked], ...crmShellChanges(before) };
+}
 /** The installer's own cabinet on the server (Owner, 2026-12-25). It runs over the field workspace, where client
  *  prices, other people's pay and other people's projects are already removed, and gives back ready lines only:
  *  the same count as «Зарплата», the list for the warehouse and his finished objects. */
@@ -952,7 +1043,7 @@ function crmShellInstallerCabinet(user, request) {
 }
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
-  // Reading only: nothing computed here is ever written back.
+  // Reading only: nothing computed here is ever written back. The one exception, bankMatch, returns its changes as data.
   save = function () {};
   db = payload;
   migrateSchema();
@@ -986,6 +1077,7 @@ function crmShellRun(input) {
   if (request.model === 'tasks') return JSON.stringify(crmShellTasks(user));
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
   if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
+  if (request.model === 'bankMatch') return JSON.stringify(crmShellBankMatch(user, request));
   if (request.model === 'installerCabinet') return JSON.stringify(crmShellInstallerCabinet(user, request));
   if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));
   return JSON.stringify({ error: 'unknown_model' });

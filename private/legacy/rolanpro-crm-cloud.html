@@ -1757,7 +1757,7 @@
   .project-feed-deposit { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 10px; border:1px solid #e5e7eb; border-radius:10px; margin-top:8px; }
   .project-feed-deposit input { width:120px; }
   .project-feed-deposit select { width:auto; }
-  .project-feed-deposit-label { font-size:13px; color:#475569; }
+  .project-feed-deposit-label { font-size:13px; color:#475569; min-width:0; overflow-wrap:anywhere; }
   .project-feed-top > .project-feed-gate { max-width:260px; display:flex; flex-direction:column; justify-content:center; }
   .project-feed-top > .project-feed-gate[open] { grid-column:1 / -1; max-width:none; }
   .project-feed-next { background:#fff; border:1px solid #D9DEE6; border-radius:6px; padding:8px 10px; display:flex; align-items:center; gap:12px; min-width:0; }
@@ -20711,11 +20711,12 @@ function openPaymentModal(orderId, opts = {}) {
   const due = orderAmountDue(o);
   const deposit = opts.kind === 'deposit';
   const suggested = deposit ? orderExpectedDeposit(o) : due;
+  const method = opts.method || kpOnlinePaymentMethod(o.kpOnline?.method);
   state._paymentModal = { orderId: o.id, kind: deposit ? 'deposit' : (opts.kind || 'payment'), thenStatus: opts.thenStatus || '' };
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-6" style="max-width:30rem;">
-      <h3 class="font-semibold text-lg mb-1">${deposit ? 'Аванс по КП' : opts.thenStatus ? 'Оплата по проекту' : 'Отметить поступление'}</h3>
+      <h3 class="font-semibold text-lg mb-1">${deposit && opts.method === 'cash' ? 'Аванс наличными' : deposit ? 'Аванс по КП' : opts.thenStatus ? 'Оплата по проекту' : 'Отметить поступление'}</h3>
       <p class="text-xs text-gray-500 mb-4">${academyEsc(o.number)} · ${academyEsc(c?.name || '')} · сумма проекта ${fmtMoney(orderRevenue(o))} · получено ${fmtMoney(orderRevenue(o) - due)} · к оплате ${fmtMoney(due)}</p>
       ${opts.thenStatus ? `<p class="text-sm mb-3" style="color:#92400e">Проект станет «Оплачен», когда поступления покроют всю сумму. Частичная оплата сохранится, статус не изменится.</p>` : ''}
 
@@ -20724,7 +20725,7 @@ function openPaymentModal(orderId, opts = {}) {
 
       <label class="mt-3">Способ</label>
       <select id="pay-method">
-        ${PAYMENT_METHODS.map(m => `<option value="${m.id}" ${kpOnlinePaymentMethod(o.kpOnline?.method) === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
+        ${PAYMENT_METHODS.map(m => `<option value="${m.id}" ${method === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
       </select>
 
       <label class="mt-3">На какой счёт пришли деньги</label>
@@ -20738,7 +20739,7 @@ function openPaymentModal(orderId, opts = {}) {
 
       <div class="flex gap-2 mt-5 flex-wrap">
         <button class="btn-primary flex-1" onclick="confirmPayment('${o.id}')">Отметить</button>
-        ${deposit ? `<button class="btn-ghost" onclick="waiveProjectDeposit('${o.id}')">Без аванса</button>` : ''}
+        ${deposit && !opts.method ? `<button class="btn-ghost" onclick="waiveProjectDeposit('${o.id}')">Без аванса</button>` : ''}
         <button class="btn-ghost" onclick="closeModal()">Отмена</button>
       </div>
     </div>
@@ -20801,6 +20802,11 @@ function markOrderDepositReceived(o, amount) {
   o.depositReceivedAt = new Date().toISOString();
   o.timeline = o.timeline || [];
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
+  // The project no longer waits for the deposit, whichever way the money came.
+  if (Array.isArray(o.statusTags) && o.statusTags.includes('deposit_wait')) {
+    o.statusTags = o.statusTags.filter(tag => tag !== 'deposit_wait');
+    o.statusTagsUpdatedAt = o.depositReceivedAt;
+  }
   // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
   if (typeof materialReadinessOnDeposit === 'function') materialReadinessOnDeposit(o);
@@ -20917,14 +20923,18 @@ async function syncServerDepositPaid(o) {
 let bankIncomeRows = null;
 let bankIncomeLoading = false;
 let bankIncomeError = '';
+/** What the bank shows as income now. */
+async function bankIncomeLoad() {
+  const response = await fetch('/api/v1/finance/bank/income', { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) throw new Error(`bank income ${response.status}`);
+  const payload = await response.json();
+  return Array.isArray(payload?.data?.transactions) ? payload.data.transactions : [];
+}
 async function refreshBankIncome(force) {
   if (currentUser()?.role !== 'owner' || bankIncomeLoading || (bankIncomeRows && !force) || typeof fetch !== 'function') return;
   bankIncomeLoading = true;
   try {
-    const response = await fetch('/api/v1/finance/bank/income', { credentials: 'same-origin', cache: 'no-store' });
-    if (!response.ok) throw new Error(`bank income ${response.status}`);
-    const payload = await response.json();
-    bankIncomeRows = Array.isArray(payload?.data?.transactions) ? payload.data.transactions : [];
+    bankIncomeRows = await bankIncomeLoad();
     bankIncomeError = '';
   } catch (error) {
     console.warn('[Деньги] приход из банка недоступен', error);
@@ -20978,6 +20988,167 @@ async function bankIncomeMarkBank(txId, body) {
   });
   if (!response.ok) throw new Error(`bank patch ${response.status}`);
 }
+/**
+ * The bank payment becomes a confirmed payment of the project, and a covered deposit moves the project on,
+ * the same as a payment by link. The owner's press here and on the project card, and the server's own match
+ * (src/features/payments/zelle-match.ts), all come through this one function.
+ */
+function bankIncomeApply(o, tx, { auto = false, depositId = '' } = {}) {
+  const account = bankIncomeFinanceAccount(tx);
+  const place = `${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}`;
+  addOrderPayment(o.id, {
+    amount: tx.amount,
+    date: tx.date,
+    method: /zelle/i.test(String(tx.name || '')) ? 'zelle' : (/check|cheque|mobile deposit/i.test(String(tx.name || '')) ? 'check' : 'wire'),
+    note: `${place}: ${tx.name}`.slice(0, 200),
+    accountId: account?.id || null,
+    bankTransactionId: tx.transactionId,
+  });
+  const kept = orderPayments(o)[orderPayments(o).length - 1];
+  const claim = premiumProposalsForOrder(o.id).find(p => p.paymentClaim?.status === 'pending_review');
+  if (claim && Math.abs((Number(claim.paymentClaim.amount) || 0) - tx.amount) <= 0.01) {
+    claim.paymentClaim = { ...claim.paymentClaim, status: 'confirmed', confirmedAt: new Date().toISOString(), bankTransactionId: tx.transactionId };
+  }
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'payment_bank_matched', by: auto ? null : state.currentUserId || null, note: `${auto ? 'CRM сама нашла оплату' : 'Оплата'} ${fmtMoney(tx.amount)} ${auto ? 'в банке' : 'из банка'} (${place}, ${tx.date})` });
+  if (auto && kept) { kept.recordedBy = null; kept.autoMatched = true; }
+  if (!o.depositReceived && paymentCoversDeposit(o, tx.amount)) {
+    if (depositId && kept) kept.kpDepositId = depositId;
+    markOrderDepositReceived(o, tx.amount);
+    syncServerDepositPaid(o);
+  }
+  if (o.bankHint?.transactionId === tx.transactionId) o.bankHint = null;
+}
+/** Words that say nothing about who the payer is. */
+const BANK_NAME_NOISE = new Set(['inc', 'llc', 'llp', 'corp', 'co', 'ltd', 'company', 'the', 'and', 'mr', 'mrs', 'ms', 'dr', 'jr', 'sr']);
+function bankNameWords(value) {
+  return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-zа-я]+/).filter(w => w.length >= 2 && !BANK_NAME_NOISE.has(w));
+}
+/**
+ * Who sent the Zelle, by the bank's own words: what stands after «Zelle from», up to the reference code or the
+ * payer's memo. Empty when the bank does not say it this way. A memo is written by the payer and may name anyone.
+ */
+function bankPayerWords(text) {
+  const sent = String(text || '').match(/\bzelle\b[\s:-]*(?:(?:instant|incoming|money|payment|pmt|pymt|transfer|credit|deposit|received|recd)\b[\s:-]*)*from\b[\s:]*(.+)/i);
+  if (!sent) return [];
+  const name = sent[1]
+    .split(/[,;:/|"“”«»()*#]|\s-\s/)[0]
+    .split(/\s(?=\S*\d)|\s(?=(?:memo|notes?|message|msg|for|re|ref|reference|conf|confirmation|id|trace|on|via|to)\b)/i)[0];
+  return bankNameWords(name);
+}
+/** The sender is this person: the sender's name begins and ends with the first and the last word of the client's. */
+function bankIncomePayerIs(text, name) {
+  const words = bankNameWords(name), payer = bankPayerWords(text);
+  if (words.length < 2 || payer.length < 2 || payer.length > 4) return false;
+  const [first, last] = [words[0], words[words.length - 1]];
+  const [from, till] = [payer[0], payer[payer.length - 1]];
+  return (from === first && till === last) || (from === last && till === first);
+}
+/** The name stands anywhere in the bank text, the memo too: enough for a question or a doubt, never for recording. */
+function bankIncomeNameMentioned(text, name) {
+  const words = bankNameWords(name);
+  if (words.length < 2) return false;
+  const all = new Set(bankNameWords(text));
+  return all.has(words[0]) && all.has(words[words.length - 1]);
+}
+/** How long an unrecognised Zelle is offered on the project card. */
+const BANK_HINT_DAYS = 14;
+/**
+ * What each Zelle from the bank is (Owner, 2026-12-26: «когда клиент оплачивает Zelle, нужно как-то это
+ * переплетать и менять статус»).
+ *
+ * `sure`: the client signed the КП, exactly its deposit came on or after that day, the sender is the client or
+ * the signer by first and last name, and no other project or payment fits. Only these are recorded without a press.
+ * `maybe`: something fits, not everything. It is offered to the owner on the project card and never recorded.
+ * An old order paid before the CRM (orderPaidBeforeCrm) waits for no money: it is neither recorded nor asked about.
+ */
+function bankIncomePlan(transactions, proposals, today = paymentLocalDate()) {
+  const linked = bankIncomeLinkedIds();
+  const same = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 0.01 && Number(b) > 0;
+  const rows = (transactions || []).filter(tx => !tx.pending && /zelle/i.test(String(tx.name || '')) && Number(tx.amount) > 0 && !linked.has(tx.transactionId));
+  const open = bankIncomeOpenOrders();
+  const paidBy = (o, tx, signer) => bankIncomePayerIs(tx.name, getClient(o.clientId)?.name) || bankIncomePayerIs(tx.name, signer);
+  const named = (o, tx, signer) => bankIncomeNameMentioned(tx.name, getClient(o.clientId)?.name) || bankIncomeNameMentioned(tx.name, signer);
+  const nameReason = (o, tx, signer) => paidBy(o, tx, signer) ? 'имя клиента' : named(o, tx, signer) ? 'имя клиента в тексте платежа' : '';
+  const waiting = (proposals || []).map(p => ({ p, o: getOrder(p.orderId) })).filter(({ p, o }) => o && !orderPaidBeforeCrm(o)
+    && !o.depositReceived && orderPaidTotal(o) <= 0.01 && !['cancelled', 'canceled', 'closed'].includes(o.status)
+    && getPremiumProposalByOrder(o.id)?.canonicalProposalId === p.proposalId);
+  const signerOf = o => waiting.find(w => w.o.id === o.id)?.p.signer || '';
+  const sure = [], maybe = [];
+  rows.forEach(tx => {
+    const byAmount = waiting.filter(({ p }) => same(p.amount, tx.amount));
+    const fits = byAmount.filter(({ p, o }) => p.signedOn && p.signedOn <= tx.date && paidBy(o, tx, p.signer)
+      && !(o.bankHintDismissed || []).includes(tx.transactionId));
+    // The same client may owe the same sum on another project, or have sent it twice: then a person decides.
+    const rival = open.some(({ o, due }) => o.id !== fits[0]?.o.id && named(o, tx, signerOf(o))
+      && (same(due, tx.amount) || (!o.depositReceived && same(orderExpectedDeposit(o), tx.amount))));
+    const twin = rows.some(other => other !== tx && same(other.amount, tx.amount) && fits.some(({ p, o }) => named(o, other, p.signer)));
+    if (fits.length === 1 && !rival && !twin) {
+      sure.push({ tx, orderId: fits[0].o.id, proposalId: fits[0].p.proposalId, depositId: fits[0].p.depositId });
+      return;
+    }
+    const age = Math.round((new Date(`${today}T12:00:00`) - new Date(`${tx.date}T12:00:00`)) / 86400000);
+    if (age > BANK_HINT_DAYS) return;
+    const found = new Map(byAmount.map(({ p, o }) => [o.id, [nameReason(o, tx, p.signer), 'сумма аванса'].filter(Boolean).join(' и ')]));
+    waiting.forEach(({ p, o }) => { if (!found.has(o.id) && named(o, tx, p.signer)) found.set(o.id, nameReason(o, tx, p.signer)); });
+    bankIncomeSuggestions(tx, open.filter(({ o }) => !orderPaidBeforeCrm(o))).filter(x => x.score >= 110).forEach(x => { if (!found.has(x.o.id)) found.set(x.o.id, x.reasons.join(', ')); });
+    // The sum may already be on the project, written by hand or by the card.
+    const targets = [...found].filter(([id]) => {
+      const o = getOrder(id);
+      return !(o.bankHintDismissed || []).includes(tx.transactionId) && !orderPayments(o).some(pay => same(pay.amount, tx.amount) && !pay.bankTransactionId);
+    });
+    // A sum that fits half of the projects tells nothing: such a payment stays in the owner's list only.
+    if (targets.length && targets.length <= 3) targets.forEach(([orderId, reason]) => maybe.push({ tx, orderId, reason }));
+  });
+  const sureOrders = new Set(sure.map(x => x.orderId));
+  return { sure, maybe: maybe.filter(x => !sureOrders.has(x.orderId)) };
+}
+/** The Zelle offered on this project, while nobody recorded or refused it. */
+function bankHintOf(o) {
+  const hint = o?.bankHint;
+  if (!hint?.transactionId || (o.bankHintDismissed || []).includes(hint.transactionId) || bankIncomeLinkedIds().has(hint.transactionId)) return null;
+  return hint;
+}
+/** The offered operation as the bank shows it now: the same one, or its copy from the bank's other connection. */
+function bankHintRow(hint, rows) {
+  const linked = bankIncomeLinkedIds();
+  const fits = (rows || []).filter(row => !row.pending && !linked.has(row.transactionId) && Math.abs((Number(row.amount) || 0) - hint.amount) <= 0.01);
+  return fits.find(row => row.transactionId === hint.transactionId)
+    || fits.find(row => row.date === hint.date && row.name === hint.name && row.institution === hint.institution && (row.mask || '') === (hint.mask || '')) || null;
+}
+/** «Да, записать» on the project card. The question may be days old, so the bank is asked again before money is counted. */
+async function bankHintAccept(orderId) {
+  const asked = bankHintOf(getOrder(orderId));
+  if (!asked || currentUser()?.role !== 'owner') return;
+  let rows;
+  try {
+    rows = await bankIncomeLoad();
+  } catch (error) {
+    console.warn('[Деньги] приход из банка недоступен', error);
+    alert('Не удалось проверить этот платёж в банке, поэтому он не записан. Попробуйте ещё раз.');
+    return;
+  }
+  // The project may have changed while the bank answered: a second press or another device.
+  const o = getOrder(orderId);
+  const hint = bankHintOf(o);
+  if (hint?.transactionId !== asked.transactionId) { render(); return; }
+  const tx = bankHintRow(hint, rows);
+  o.bankHint = null;
+  if (tx) { await bankIncomeKeep(o, tx); return; }
+  save();
+  render();
+  alert('Банк отменил или изменил этот платёж. В проект ничего не записано.');
+}
+/** «Не этот проект»: the question leaves this card; the payment stays in «Приход из банка». */
+function bankHintDismiss(orderId) {
+  const o = getOrder(orderId);
+  const hint = bankHintOf(o);
+  if (!hint || currentUser()?.role !== 'owner') return;
+  o.bankHintDismissed = [...(o.bankHintDismissed || []), hint.transactionId].slice(-20);
+  o.bankHint = null;
+  save();
+  render();
+}
 /** «Записать оплату»: the bank payment becomes a confirmed payment of the chosen project. */
 async function bankIncomeRecord(txId) {
   const tx = (bankIncomeRows || []).find(row => row.transactionId === txId);
@@ -20987,25 +21158,11 @@ async function bankIncomeRecord(txId) {
   if (bankIncomeLinkedIds().has(txId)) { alert('Этот платёж уже записан в проект.'); return; }
   const due = orderAmountDue(o);
   if (tx.amount > due + 0.01 && !confirm(`Платёж ${fmtMoney(tx.amount)} больше остатка по проекту ${o.number || ''} (${fmtMoney(due)}). Всё равно записать?`)) return;
-  const account = bankIncomeFinanceAccount(tx);
-  addOrderPayment(o.id, {
-    amount: tx.amount,
-    date: tx.date,
-    method: /zelle/i.test(String(tx.name || '')) ? 'zelle' : (/check|cheque|mobile deposit/i.test(String(tx.name || '')) ? 'check' : 'wire'),
-    note: `${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}: ${tx.name}`.slice(0, 200),
-    accountId: account?.id || null,
-    bankTransactionId: tx.transactionId,
-  });
-  const claim = premiumProposalsForOrder(o.id).find(p => p.paymentClaim?.status === 'pending_review');
-  if (claim && Math.abs((Number(claim.paymentClaim.amount) || 0) - tx.amount) <= 0.01) {
-    claim.paymentClaim = { ...claim.paymentClaim, status: 'confirmed', confirmedAt: new Date().toISOString(), bankTransactionId: tx.transactionId };
-  }
-  o.timeline = o.timeline || [];
-  o.timeline.push({ at: new Date().toISOString(), key: 'payment_bank_matched', by: state.currentUserId || null, note: `Оплата ${fmtMoney(tx.amount)} из банка (${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}, ${tx.date})` });
-  if (!o.depositReceived && paymentCoversDeposit(o, tx.amount)) {
-    markOrderDepositReceived(o, tx.amount);
-    syncServerDepositPaid(o);
-  }
+  await bankIncomeKeep(o, tx);
+}
+/** Records the payment on the project and tells the bank side whose it is. One path for every button. */
+async function bankIncomeKeep(o, tx) {
+  bankIncomeApply(o, tx);
   save();
   try {
     await bankIncomeMarkBank(tx.transactionId, { category_code: 'CLIENT_PAYMENT', note: `Оплата проекта ${o.number || o.id}` });

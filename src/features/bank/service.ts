@@ -11,6 +11,7 @@ import {
 } from "./categories";
 import { decryptBankSecret, encryptBankSecret } from "./crypto";
 import { dayRange, monthRange, runningBalances } from "./chronology";
+import { dropRepeatedConnections, isClientIncome } from "./income-rows";
 import { BANK_OAUTH_NOT_REGISTERED } from "./oauth";
 import {
   createPlaidClient,
@@ -453,6 +454,8 @@ export async function updateBankTransaction(
  * the one place client money is counted. Stripe payouts are left out (card
  * payments are already on the project), so are transfers between own accounts
  * and money the owner already said is not a client's («Прочий доход», checked).
+ * A client's Zelle that the bank calls a transfer is money from a client
+ * (Owner, 2026-12-26), and a bank connected twice shows it once: income-rows.ts.
  */
 export async function bankIncomeToPost(options: { days?: number } = {}) {
   const settings = await getPlaidSettingsSummary();
@@ -462,6 +465,7 @@ export async function bankIncomeToPost(options: { days?: number } = {}) {
   });
   const accounts = connections.flatMap((connection) => connection.accounts.map((account) => ({
     accountId: account.account_id,
+    connectionId: connection.connection_id,
     institution: connection.institution_name ?? "Банк",
     name: account.name,
     mask: account.mask,
@@ -477,29 +481,36 @@ export async function bankIncomeToPost(options: { days?: number } = {}) {
       OR: [
         { category_code: null },
         { category_code: "CLIENT_PAYMENT" },
-        { category_code: "OTHER_INCOME", review_status: { not: "confirmed" } },
+        { category_code: "OTHER_INCOME" },
+        { category_code: "TRANSFER", name: { contains: "zelle", mode: "insensitive" } },
       ],
     },
     orderBy: [{ date: "desc" }, { created_at: "desc" }],
-    take: 500,
+    take: 1000,
   });
   const byId = new Map(accounts.map((account) => [account.accountId, account]));
+  const all = rows.map((tx) => {
+    const account = byId.get(tx.account_id);
+    return {
+      transactionId: tx.transaction_id,
+      date: tx.date.toISOString().slice(0, 10),
+      amount: Math.round(Math.abs(Number(tx.amount)) * 100) / 100,
+      // «Zelle payment from …» carries the sender; the short merchant name may be just «Zelle».
+      name: /zelle/i.test(tx.name) ? tx.name : tx.merchant_name || tx.name,
+      pending: tx.pending,
+      category: tx.category_code,
+      reviewStatus: tx.review_status,
+      note: tx.note,
+      institution: account?.institution ?? "Банк",
+      accountName: account?.name ?? "",
+      mask: account?.mask ?? null,
+      connectionId: account?.connectionId ?? "",
+    };
+  });
+  const confirmed = new Set(all.filter((row) => row.reviewStatus === "confirmed").map((row) => row.transactionId));
   return {
-    transactions: rows.map((tx) => {
-      const account = byId.get(tx.account_id);
-      return {
-        transactionId: tx.transaction_id,
-        date: tx.date.toISOString().slice(0, 10),
-        amount: Math.round(Math.abs(Number(tx.amount)) * 100) / 100,
-        name: tx.merchant_name || tx.name,
-        pending: tx.pending,
-        category: tx.category_code,
-        reviewStatus: tx.review_status,
-        note: tx.note,
-        institution: account?.institution ?? "Банк",
-        accountName: account?.name ?? "",
-        mask: account?.mask ?? null,
-      };
-    }),
+    transactions: dropRepeatedConnections(all, confirmed)
+      .filter((row) => row.category === "CLIENT_PAYMENT" || (row.reviewStatus !== "confirmed" && isClientIncome(row)))
+      .slice(0, 500),
   };
 }
