@@ -59,6 +59,10 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
       await context.route('**/api/v1/legacy-crm/state', (route: any) => route.request().method() === 'GET' ? route.continue()
         : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
+      // Sixteen project pages would each ask the public address services about made-up addresses. They then slow
+      // this machine down for the checks that follow, so here they answer «nothing found» at once.
+      await context.route(/^https:\/\/(photon\.komoot\.io|nominatim\.openstreetmap\.org|router\.project-osrm\.org)\//, (route: any) =>
+        route.fulfill({headers: {'access-control-allow-origin': '*'}, json: route.request().url().includes('photon') ? {features: []} : route.request().url().includes('nominatim') ? [] : {code: 'NoRoute', routes: []}}));
       const page = await context.newPage();
       page.on('pageerror', (error: Error) => failures.push(`${look}: page error ${error.message}`));
       page.on('dialog', (dialog: any) => { failures.push(`${look}: a message «${dialog.message()}»`); dialog.dismiss().catch(() => {}); });
