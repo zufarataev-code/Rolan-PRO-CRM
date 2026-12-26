@@ -56,7 +56,7 @@ export default function Dynamics(){
   const [from,setFrom]=useState(`${year}-01-01`),[to,setTo]=useState(day),[range,setRange]=useState({from:`${year}-01-01`,to:day});
   const {data,error,loading,reload}=useCrmData<Timeline>(`/api/v1/crm-ui/owner-dynamics?from=${range.from}&to=${range.to}`);
   const set=(f:string,t:string)=>{setFrom(f);setTo(t);setRange({from:f,to:t});};
-  return <div className="rp-dyn"><header><div><small>ROLAN PRO · ВЛАДЕЛЕЦ</small><h1>Аналитика · Динамика</h1><p>История и реальные движения денег, любой период</p></div><button onClick={()=>void reload()}>Обновить</button></header>
+  return <div className="rp-dyn"><header><div><small>ROLAN PRO · ВЛАДЕЛЕЦ</small><h1>Аналитика · Динамика</h1><p>История и реальные движения денег, любой период</p><Link href="/crm/analytics/company">← Аналитика компании</Link></div><button onClick={()=>void reload()}>Обновить</button></header>
     <div className="rp-dyn-card rp-dyn-period"><button onClick={()=>set(`${year}-01-01`,day)}>Текущий год</button><button onClick={()=>set(`${year-1}-01-01`,`${year-1}-12-31`)}>Прошлый год</button><button onClick={()=>set("2000-01-01",day)}>Вся история</button><form onSubmit={e=>{e.preventDefault();if(from&&to&&from<=to)setRange({from,to});}}><label>С <input type="date" required value={from} min="2000-01-01" max={to} onChange={e=>setFrom(e.target.value)}/></label><label>По <input type="date" required value={to} min={from} max={day} onChange={e=>setTo(e.target.value)}/></label><button type="submit">Применить</button></form></div>
     {loading?<LoadingBlock/>:data?<Report key={range.from+range.to} data={data}/>:<LoadError message={error}/>}
   </div>;

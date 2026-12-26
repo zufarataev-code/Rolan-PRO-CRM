@@ -41,7 +41,7 @@ const CLIENT = 'contrast-client';
 const FILM = 'contrast-film-prime95';
 
 const ROUTES = [
-  '/crm', '/crm/leads', '/crm/projects', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
+  '/crm', '/crm/analytics/company', '/crm/leads', '/crm/projects', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
   '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks', '/crm/section/claims',
   '/crm/section/installerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
   '/crm/section/ratesCosts', '/crm/section/paymentsdue', '/crm/section/accounting', '/crm/bank',
@@ -493,6 +493,10 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
   };
 
   if (role === 'installer' || role === 'measurer' || role === 'manager') {
+    if (role === 'manager') {
+      const privateDashboard = await context.request.get(BASE + '/api/v1/crm-ui/company-dashboard?unit=year');
+      if (privateDashboard.status() !== 403) failures.push(combo + ': owner dashboard API not forbidden for manager');
+    }
     const routes = role === 'measurer' ? MEASURER_ROUTES : role === 'manager' ? MANAGER_ROUTES : INSTALLER_ROUTES;
     for (const path of routes) await step(path, async () => {
       await open(path);
