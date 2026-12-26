@@ -57,6 +57,9 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "productionStages",
   "installerWindowChecks",
   "complaints",
+  // Owner, 2026-12-11: the smart-film factory drawing is built when the measurer hands the measurement in
+  // (sizes and busbar edge only, no money), so the measurer's save keeps it.
+  "smartFactoryDrawing",
   "updatedAt",
 ]);
 
