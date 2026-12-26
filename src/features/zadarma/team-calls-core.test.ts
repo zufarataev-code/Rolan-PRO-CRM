@@ -68,7 +68,8 @@ test("only the owner reads the team's calls, and the page sits in the owner's me
 
 test("a second tap on «Позвонить» does not start a second Zadarma call, and the manager is told the call is recorded", () => {
   const button = readFileSync("src/features/crm-shell/lead-call.tsx", "utf8");
-  assert.match(button, /event\.preventDefault\(\);\n\s+\/\/ .*\n\s+if \(busy\) return;\n\s+setBusy\(true\);/);
+  // A ref, not `busy`: a fast double tap fires before React re-renders, so `busy` would still read false.
+  assert.match(button, /event\.preventDefault\(\);\n\s+if \(calling\.current\) return;\n\s+calling\.current = true;\n\s+setBusy\(true\);/);
   const calls = readFileSync("src/features/zadarma/lead-calls.ts", "utf8");
   assert.match(calls, /This call may be recorded/);
   assert.match(calls, /соединит с клиентом\. \$\{RECORDING_NOTICE\}/);

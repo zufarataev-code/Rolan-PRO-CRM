@@ -7686,7 +7686,9 @@ function closedWithoutMeasureStats(orders) {
     'installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
   const agreed = o => agreedStatuses.includes(o.status);
   const remote = (orders || []).filter(orderClosedWithoutMeasure);
-  const measured = (orders || []).filter(o => o && !orderClosedWithoutMeasure(o) && (o.measurementBy === 'survey' || (o.measurementBy !== 'client' && o.measurementDoneAt)));
+  // Client sizes that a measurer later confirmed on site are no longer «без замера», so they count as measured
+  // (the same on-site evidence orderClosedWithoutMeasure checks); otherwise such a project fell out of both groups.
+  const measured = (orders || []).filter(o => o && !orderClosedWithoutMeasure(o) && (o.measurementBy === 'survey' || o.measurementBy === 'client' || o.measurementDoneAt));
   const pct = (part, all) => (all.length ? Math.round((100 * part.length) / all.length) : null);
   const remoteAgreed = remote.filter(agreed);
   return {
