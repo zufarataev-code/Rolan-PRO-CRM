@@ -22,9 +22,15 @@ const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.sp
 
 /** Where a tap leads. A consultation booked from a lead opens that lead; the kanban shows projects only. */
 function eventHref(event: CrmCalendarEvent) {
-  if (!event.projectId) return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";
-  const installer = typeof document !== "undefined" && document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") === "installer";
-  return installer ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
+  // Installers and measurers work in their own project screens; the office opens the project in /crm.
+  const role = typeof document !== "undefined" ? document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") : "";
+  const field = role === "installer" || role === "measurer";
+  if (!event.projectId) {
+    // The leads screen is office-only: a measurer opens the booked consultation in his own screens instead.
+    if (field) return event.consultationId ? `/legacy-crm#/consultation/${encodeURIComponent(event.consultationId)}` : "";
+    return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";
+  }
+  return field ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
 }
 
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
