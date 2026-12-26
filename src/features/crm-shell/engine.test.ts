@@ -369,3 +369,47 @@ test("a manager gets his own pay counted from the real costs, and nobody else's"
   for (const other of changed.users.filter((user) => user.id !== "u_m1")) assert.ok(!text.includes(`"${other.id}"`), other.id);
   assert.ok(!/installerPay|laborRate|payConfig|payouts/i.test(text));
 });
+
+test("owner overview and Reports agree on work, deposits, split receipts and fixed-cost coverage", () => {
+  const compare = new vm.Script(`${source}
+    crmShellRun = function () {
+      const start = new Date(2026, 11, 1), end = new Date(2027, 0, 1);
+      const now = new Date(), shift = (2026 - now.getFullYear()) * 12 + 11 - now.getMonth();
+      const at = '2026-12-02T12:00:00Z';
+      db = { users: [], settings: { automations: { fixedCosts: true } }, orders: [
+        {id:'a', status:'measurement_done', paidAt:at, installationAt:at, revenue:6000},
+        {id:'b', status:'completed', actSignedAt:at, revenue:2000},
+        {id:'c', status:'cancelled', installationDoneAt:at, revenue:700},
+        {id:'d', status:'installation_done', installationDoneAt:at, revenue:1500},
+        {id:'e', status:'completed', quickEntryDraft:true, paidAt:at, revenue:400}
+      ] };
+      visibleOrdersForUser = () => db.orders;
+      orderRevenue = o => o.revenue;
+      orderPSS = () => ({total:300});
+      financeAllRows = () => [
+        {type:'income', date:'2026-12-01', amount:1000},
+        {type:'income', date:'2026-12-22', amount:600},
+        {type:'income', date:'2027-01-01', amount:500},
+        {type:'expense', date:at, amount:100},
+        {type:'transfer', date:at, amount:50}
+      ];
+      const owner = {role:'owner'};
+      const pulse = crmShellPeriodPulse(owner, 'month', shift);
+      const report = companyPeriodEarnings(start, new Date(end.getTime()-1));
+      const fixed = crmShellFixedPulse(owner);
+      return JSON.stringify({pulse, report, fixed, shift});
+    };`);
+  const result = runCrmEngine<{
+    pulse: NonNullable<CrmOverview["periodPulse"]>;
+    report: { revenue: number; collected: number; profit: number };
+    fixed: { revenue: number; contribution: number }; shift: number;
+  }>(payload, owner, { model: "overview" }, compare);
+  assert.equal(result.pulse.totals.revenue, 3500);
+  assert.equal(result.pulse.totals.received, 1600);
+  assert.equal(result.pulse.totals.installs, 1);
+  assert.equal(result.pulse.totals.revenue, result.report.revenue);
+  assert.equal(result.pulse.totals.received, result.report.collected);
+  assert.equal(result.pulse.totals.net, result.report.profit);
+  assert.equal(result.fixed.revenue, result.shift ? 0 : 3500);
+  assert.equal(result.fixed.contribution, result.shift ? 0 : 2900);
+});
