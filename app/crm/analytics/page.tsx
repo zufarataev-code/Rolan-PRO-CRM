@@ -151,7 +151,7 @@ export default function CrmAnalyticsPage() {
     <div className="crm-m-page">
       <PageHeader title="Аналитика" loading={loading} onReload={() => void reload()} />
       <MoneyCard>
-        <div className="crm-m-top">
+        <div className="crm-m-top is-period">
           <PeriodBar value={choice} onChange={setChoice} />
           {data ? (
             <div className="crm-m-top-sum">
@@ -177,7 +177,9 @@ export default function CrmAnalyticsPage() {
             </div>
           </div>
           <ByDay data={data} />
-          <Link className="crm-m-more" href="/crm/section/reportsFull">Маржа ниже нормы, скидки и расходы, которые не внесли</Link>
+          <MoneyCard title="Проверить проекты">
+            <Link className="crm-m-more" href="/crm/section/reportsFull">Маржа ниже нормы, скидки и расходы, которые не внесли</Link>
+          </MoneyCard>
         </>
       ) : null}
     </div>

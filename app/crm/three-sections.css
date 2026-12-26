@@ -154,6 +154,12 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   .rp-crm .crm-m-top { grid-template-columns: minmax(0, 1fr) auto; }
   .rp-crm .crm-m-tabs .crm-m-seg { max-width: 30rem; }
 }
+/* The common period bar keeps its one row; the sum beside it goes under it until there is room for both. */
+.rp-crm .crm-m-card div.rp-period[data-rp-period] { margin-block-end: 0; }
+.rp-crm .crm-m-top.is-period { grid-template-columns: minmax(0, 1fr); }
+@container crm-m-page (min-width: 68rem) {
+  .rp-crm .crm-m-top.is-period { grid-template-columns: minmax(0, 1fr) auto; }
+}
 /* On a phone the figures come right after what is urgent. */
 @container crm-m-page (max-width: 51.99rem) {
   .crm-m-grid.is-home > .is-wide { order: 1; }

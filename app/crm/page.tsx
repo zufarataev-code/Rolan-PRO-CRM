@@ -144,7 +144,7 @@ function Figures({ data }: { data: CrmOverview }) {
           href={bank && !bank.needsLogin ? "/crm/money" : "/crm/money?tab=accounts"}
         />
         {owed}
-        <MoneyTile title="Пришло за неделю" value={money(pulse?.totals.received ?? 0)} note={pulse ? weekText({ period: "week", start: pulse.start, last: pulse.end }) : undefined} href="/crm/money" />
+        <MoneyTile title="Пришло за неделю" value={money(pulse?.totals.received ?? 0)} note={pulse ? weekText({ start: pulse.start, last: pulse.end }) : undefined} href="/crm/money" />
         <MoneyTile title="Зарплата к выплате" value={data.payrollDue == null ? "нет данных" : money(data.payrollDue)} note="с остатком прошлых недель" href="/crm/section/payroll" />
       </div>
     </FigureCard>
