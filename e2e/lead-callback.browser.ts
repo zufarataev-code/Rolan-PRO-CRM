@@ -116,7 +116,8 @@ async function main() {
       const phone = width < 500;
       const label = `${phone ? 'phone' : 'desktop'}-${theme === 'light' ? 'light' : 'dark'}`;
       const scale = phone ? 2 : 1.5;
-      const context = await browser.newContext({viewport: {width, height: phone ? 844 : 900}, deviceScaleFactor: scale, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true} : {})});
+      // A tall window first, so each card fits whole (no fixed bars over it); the window shot uses a real screen.
+      const context = await browser.newContext({viewport: {width, height: 2200}, deviceScaleFactor: scale, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true} : {})});
       await context.addInitScript(`localStorage.setItem('rolanpro.crm.theme.v1', '${theme}'); localStorage.removeItem('rolanpro.crm.callback-snooze.v1');`);
       const login = await context.request.post(base + '/api/v1/auth/login', {data: {email: owner.email, password}});
       assert.equal(login.status(), 200);
@@ -139,21 +140,23 @@ async function main() {
       await context.route(/\/api\/v1\/leads\/qa-cb-open\/touches/, json(touches(null)));
       await context.route(/\/api\/v1\/leads\/qa-cb-paused\/touches/, json(touches(PAUSED)));
       await context.route(/\/api\/v1\/leads\/qa-cb-[a-z]+\/calls/, json({items: []}));
-      await context.route(/\/api\/v1\/callbacks\/due/, json({items: DUE}));
+      let due: typeof DUE = [];
+      await context.route(/\/api\/v1\/callbacks\/due/, (route: any) => json({items: due})(route));
       const page = await context.newPage();
       await page.goto(`${base}/crm/leads`, {waitUntil: 'networkidle'});
 
       const measure = async (name: string, target: any) => {
+        await target.scrollIntoViewIfNeeded();
         await target.evaluate((node: HTMLElement) => { document.querySelectorAll('[data-qa-shot]').forEach((el) => el.removeAttribute('data-qa-shot')); node.setAttribute('data-qa-shot', '1'); });
         await page.waitForTimeout(400);
         await save(`${name}-${label}`, await target.screenshot({type: 'png'}));
         const texts = await page.evaluate(COLLECT) as any[];
         assert.ok(texts.length > 3, `${name} ${label}: only ${texts.length} texts`);
-        const style = await page.evaluate(`(() => { const s = document.createElement('style'); s.id = 'qa-hide'; s.textContent = '[data-qa-shot], [data-qa-shot] * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important; caret-color: transparent !important; } [data-qa-shot] textarea::placeholder, [data-qa-shot] input::placeholder { color: transparent !important; }'; document.head.appendChild(s); return true; })()`);
-        assert.ok(style);
+        // Inline and important: the only way above every layer of the theme rules (a style sheet loses to them).
+        await page.evaluate(`document.querySelectorAll('[data-qa-shot], [data-qa-shot] *').forEach((el) => { el.dataset.qaStyle = el.getAttribute('style') ?? ''; for (const name of ['color', '-webkit-text-fill-color', 'caret-color']) el.style.setProperty(name, 'transparent', 'important'); el.style.setProperty('text-shadow', 'none', 'important'); el.style.setProperty('transition', 'none', 'important'); })`);
         await page.waitForTimeout(200);
         const {data, info} = await sharp(await target.screenshot({type: 'png'})).removeAlpha().raw().toBuffer({resolveWithObject: true});
-        await page.evaluate(`document.getElementById('qa-hide')?.remove()`);
+        await page.evaluate(`document.querySelectorAll('[data-qa-style]').forEach((el) => { const old = el.dataset.qaStyle; if (old) el.setAttribute('style', old); else el.removeAttribute('style'); delete el.dataset.qaStyle; })`);
         const pixel = (x: number, y: number): Rgb => {
           const i = (Math.min(info.height - 1, Math.max(0, Math.round(y * scale))) * info.width + Math.min(info.width - 1, Math.max(0, Math.round(x * scale)))) * 3;
           return [data[i], data[i + 1], data[i + 2]];
@@ -178,12 +181,16 @@ async function main() {
 
       // 2. A lead whose automatic messages wait for the agreed call.
       const pausedCard = page.locator('[data-slot="card"]', {hasText: 'David Moss'}).first();
-      await pausedCard.getByTestId('lead-callback').waitFor({state: 'visible', timeout: 20_000});
-      await pausedCard.getByTestId('lead-touches').getByText('История касаний', {exact: false}).click();
       await pausedCard.scrollIntoViewIfNeeded();
+      await pausedCard.getByTestId('lead-callback').waitFor({state: 'visible', timeout: 20_000});
+      // The touches block loads once it is on screen.
+      await pausedCard.getByTestId('lead-touches').getByText('История касаний', {exact: false}).click({timeout: 20_000});
       await measure('пауза', pausedCard);
 
       // 3. The window «Пора перезвонить», over the screen.
+      due = DUE;
+      await page.setViewportSize({width, height: phone ? 844 : 900});
+      await page.reload({waitUntil: 'networkidle'});
       const reminder = page.getByTestId('callback-reminder');
       await reminder.waitFor({state: 'visible', timeout: 20_000});
       await save(`окно-экран-${label}`, await page.screenshot({type: 'png'}));

@@ -124,7 +124,7 @@ export function CallbackReminderView({
       <div className="flex items-start gap-2">
         <BellRingIcon className={cn("mt-0.5 size-5 shrink-0", item.overdue ? "text-destructive" : "text-primary")} />
         <div className="min-w-0 flex-1">
-          <div className={cn("text-xs font-semibold", item.overdue ? "text-destructive" : "text-primary")}>
+          <div className={cn("text-xs font-semibold", item.overdue ? "text-destructive" : "text-foreground")}>
             {item.overdue ? "Просрочено · " : ""}Пора перезвонить · {dateTime(item.dueAt)}
           </div>
           <a href={cardLink(item)} className="block truncate text-base font-semibold hover:underline">{item.name}</a>
