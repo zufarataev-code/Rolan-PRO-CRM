@@ -11,6 +11,7 @@ const SHELL = `${OFFICE} .app-shell`;
 const OFFICE_LAYOUT = `${SHELL}:is(.role-owner, .role-manager)`;
 const FIELD_SHELL = `${SHELL}:is(.role-measurer, .role-installer)`;
 const EMERALD = `${THEME}[data-rp-crm-theme="emerald"]`;
+const LIGHT_THEME = `${THEME}:not([data-rp-crm-theme="emerald"])`;
 const UI = `${OFFICE} :is(.app-content, .modal-content, .ai-agent-panel, .kanban-fullscreen)`;
 const NON_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style *)";
 const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
@@ -129,7 +130,8 @@ ${OFFICE} {
   --lg-action-text: #fff;
   --lg-logo: url("/brand/rolan-pro-logo-dark.svg");
   --lg-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lg-canvas: #f7f8f9;
+  --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .45)),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
   --text: var(--lg-text);
   --text-muted: var(--lg-muted);
   --bg: var(--lg-ground);
@@ -1114,60 +1116,160 @@ ${EMERALD} .modal-content.installer-adjust-modal :is(input[type="number"], input
   border: 1px solid #8fd0b4 !important;
 }
 
-/* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */
-${THEME} .rpc,
-${THEME} .rpc-card {
+/* Owner, 2026-12-23: the project overview uses the same dark emerald cards in the dark theme. Light ink stays on those cards.
+   Owner, 2026-12-26: in the light theme it is light, like the normal project card (rules below). */
+${EMERALD} .rpc,
+${EMERALD} .rpc-card {
   color: #E8F5EF !important;
 }
-${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
+${EMERALD} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${THEME} .rpc .order-clean-stage-btn:not(.current) {
+${EMERALD} .rpc .order-clean-stage-btn:not(.current) {
   background: #0d2821 !important;
   border-color: rgb(143 208 180 / .45) !important;
   color: #E8F5EF !important;
 }
-${THEME} .rpc .order-clean-stage-btn:not(.current),
-${THEME} .rpc .order-clean-stage-btn:not(.current) :is(span) {
+${EMERALD} .rpc .order-clean-stage-btn:not(.current),
+${EMERALD} .rpc .order-clean-stage-btn:not(.current) :is(span) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
+${EMERALD} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4 !important;
 }
-${THEME} .rpc .project-tag-edit {
+${EMERALD} .rpc .project-tag-edit {
   background: #0d2821 !important;
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4 !important;
   border-color: #8fd0b4 !important;
 }
 /* The project total on these cards: its amber marks keep dark ink, its label and link stay light. */
-${THEME} .rpc .project-total-edit :is(.tag, .rp-price-manual) {
+${EMERALD} .rpc .project-total-edit :is(.tag, .rp-price-manual) {
   background: #FEF3C7 !important;
   color: #78350F !important;
   -webkit-text-fill-color: #78350F !important;
 }
-${THEME} .rpc .project-total-edit label {
+${EMERALD} .rpc .project-total-edit label {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
 /* The light theme gives fields a mint ground: on these cards that hid the light sum in the field. */
-${THEME} .rpc ${FORM_FIELD} {
+${EMERALD} .rpc ${FORM_FIELD} {
   background: #0d2821 !important;
   border-color: rgb(143 208 180 / .45) !important;
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${THEME} .rpc .project-total-edit .rp-price-reset {
+${EMERALD} .rpc .project-total-edit .rp-price-reset {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4 !important;
 }
-${THEME} .rpc .order-clean-stage-btn.current,
-${THEME} .rpc .order-clean-stage-btn.current :is(span) {
+${EMERALD} .rpc .order-clean-stage-btn.current,
+${EMERALD} .rpc .order-clean-stage-btn.current :is(span) {
   color: #fff !important;
   -webkit-text-fill-color: #fff !important;
+}
+
+/* Owner, 2026-12-26, light theme, «Обзор проекта»: «в светлой теме обзор тёмный, что за бред». In the light theme the
+   overview takes the normal project card's look: white cards, dark ink, the stage line in its own light tints.
+   The dark theme above stays as it was. project-cabinet.js paints the dark look without !important, so these win. */
+${LIGHT_THEME} .rpc {
+  --ink: #153339;
+  --muted: #405f65;
+  --line: rgb(38 98 104 / .27);
+  --acc: #14675d;
+  --acc2: #19796d;
+  --warn: #805012;
+  --info: #205c8d;
+  --sunk: #eef8f6;
+  color: #153339 !important;
+}
+${LIGHT_THEME} .rpc .rpc-card {
+  background: #ffffff !important;
+  border-color: var(--line) !important;
+  box-shadow: 0 8px 22px rgb(16 66 80 / .08) !important;
+  color: #153339 !important;
+}
+${LIGHT_THEME} .rpc :is(h1, .rpc-top h1, .rpc-ring b, .rpc-ring-w i, .rpc-next b, .rpc-row b, .rpc-st b, .rpc-num, .order-clean-progress-summary, .order-clean-progress-summary b) {
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
+${LIGHT_THEME} .rpc :is(h2, h1 small, .rpc-ring span, .rpc-ring small, .rpc-next span, .rpc-row small, .rpc-st em, .rpc-win small, .rpc-note, .order-clean-progress-summary-step) {
+  color: #405f65 !important;
+  -webkit-text-fill-color: #405f65 !important;
+}
+/* The heading sits on the white card, so it needs no plate of its own. */
+${LIGHT_THEME} .rpc .rpc-top h1 {
+  background: transparent !important;
+  padding: 0 !important;
+}
+${LIGHT_THEME} .rpc .rpc-ring-w circle:first-child { stroke: rgb(38 98 104 / .16); }
+${LIGHT_THEME} .rpc .rpc-measure { color: #805012 !important; -webkit-text-fill-color: #805012 !important; }
+${LIGHT_THEME} .rpc .rpc-pill.wait { color: #50605a !important; -webkit-text-fill-color: #50605a !important; }
+${LIGHT_THEME} .rpc .rpc-btn.ghost {
+  background: #eef8f6 !important;
+  border-color: var(--line) !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
+${LIGHT_THEME} .rpc .rpc-photo { background: #eef4f2 !important; }
+/* The closing line of the overview sits on the sea-view photograph, not on a card, so it gets a light plate of its own. */
+${LIGHT_THEME} .rpc > .rpc-note {
+  justify-self: center;
+  background: rgb(255 255 255 / .92) !important;
+  border-radius: 10px;
+  padding: 6px 12px !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
+/* The stage line: the normal project card's light tints (rolanpro-crm-cloud.html .order-clean-stage-btn). */
+${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current) {
+  background: color-mix(in srgb, var(--stage, #64748b) 10%, #fff) !important;
+  border-color: color-mix(in srgb, var(--stage, #64748b) 38%, #fff) !important;
+}
+${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current),
+${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current) :is(span, .order-clean-stage-btn-label) {
+  color: #141A26 !important;
+  -webkit-text-fill-color: #141A26 !important;
+}
+${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint,
+${LIGHT_THEME} .rpc .order-clean-stage-btn.skipped :is(.order-clean-stage-btn-label, .order-clean-stage-btn-hint) {
+  color: #405f65 !important;
+  -webkit-text-fill-color: #405f65 !important;
+}
+${LIGHT_THEME} .rpc .order-clean-stage-btn.skipped {
+  background: #f3f6f5 !important;
+  border-color: rgb(38 98 104 / .2) !important;
+}
+/* Tags at the top of the overview («Повторный» and the rest) keep their own colour: a pale tint of it with dark letters of it. */
+${LIGHT_THEME} .rpc .project-tag {
+  background: color-mix(in srgb, var(--tag, #14675d) 14%, #ffffff) !important;
+  color: color-mix(in srgb, var(--tag, #14675d) 55%, #06120f) !important;
+  -webkit-text-fill-color: color-mix(in srgb, var(--tag, #14675d) 55%, #06120f) !important;
+  border-color: var(--tag, #14675d) !important;
+}
+${LIGHT_THEME} .rpc .project-tag-edit {
+  background: #eef8f6 !important;
+  color: #14675d !important;
+  -webkit-text-fill-color: #14675d !important;
+  border-color: rgb(20 103 93 / .45) !important;
+}
+${LIGHT_THEME} .rpc ${FORM_FIELD} {
+  background: #ffffff !important;
+  border-color: rgb(38 98 104 / .42) !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
+${LIGHT_THEME} .rpc .project-total-edit label {
+  color: #405f65 !important;
+  -webkit-text-fill-color: #405f65 !important;
+}
+${LIGHT_THEME} .rpc .project-total-edit .rp-price-reset {
+  color: #14675d !important;
+  -webkit-text-fill-color: #14675d !important;
 }
 
 /* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
