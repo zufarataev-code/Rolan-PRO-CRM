@@ -453,6 +453,7 @@ jobs:
       - name: Only agreed projects are counted as client debt
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/client-debt.browser.ts
 
       - name: Client debt screenshots

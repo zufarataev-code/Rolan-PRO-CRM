@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {PrismaClient} from '@prisma/client';
@@ -26,6 +26,17 @@ const PROJECTS: {key: string; status: string; price: number; owes: number; extra
   // An old order brought over with its money in the project itself, not in the payments list.
   {key: 'oldpaid', status: 'completed', price: 7300, owes: 0, extra: {paid: 7300, _importSource: 'wiz'}},
 ];
+
+// The picture is also printed into the job log as base64 lines, like the other browser checks do.
+async function shot(page: any, name: string) {
+  const path = `${OUT}/${name}.jpg`;
+  await page.screenshot({path, type: 'jpeg', quality: 70});
+  if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
+    const data = (await readFile(path)).toString('base64');
+    console.log(`@@SHOT ${name} ${data.length}`);
+    for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+  }
+}
 
 async function main() {
   const prisma = new PrismaClient();
@@ -86,7 +97,7 @@ async function main() {
       report[`paymentsdue ${name}`] = {listed, prices, heading: text.match(/Ожидают оплаты · [^Z]{0,40}/)?.[0]};
       if (listed.join() !== owed.map(item => item.key).join()) failures.push(`«Ожидают оплаты» ${name}: listed ${listed.join(', ')}`);
       if (!text.includes(`· ${owed.length} · $${total.toLocaleString('en-US')}`)) failures.push(`«Ожидают оплаты» ${name}: the total is not ${owed.length} projects, $${total}`);
-      await due.page.screenshot({path: `${OUT}/paymentsdue-${name}.jpg`, type: 'jpeg', quality: 80});
+      await shot(due.page, `paymentsdue-${name}`);
       await due.page.close();
 
       const money = await section('/crm/section/accounting');
@@ -96,7 +107,7 @@ async function main() {
       if (!shown.includes(`$${total.toLocaleString('en-US')}`)) failures.push(`«Деньги» ${name}: ${shown}, not $${total}`);
       await tile.first().scrollIntoViewIfNeeded();
       await money.page.waitForTimeout(400);
-      await money.page.screenshot({path: `${OUT}/accounting-${name}.jpg`, type: 'jpeg', quality: 80});
+      await shot(money.page, `accounting-${name}`);
       await money.page.close();
 
       const home = await context.newPage();
@@ -109,7 +120,7 @@ async function main() {
       if (homeText.slice(homeText.indexOf('С кого получить деньги'), homeText.indexOf('С кого получить деньги') + 400).includes(CLIENTS[0])) failures.push(`home ${name}: a client who has not agreed is asked for money`);
       await debtors.scrollIntoViewIfNeeded().catch(() => {});
       await home.waitForTimeout(400);
-      await home.screenshot({path: `${OUT}/home-${name}.jpg`, type: 'jpeg', quality: 80});
+      await shot(home, `home-${name}`);
       await context.close();
     }
   } finally {
