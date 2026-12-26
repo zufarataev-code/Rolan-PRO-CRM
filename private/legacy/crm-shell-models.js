@@ -529,7 +529,30 @@ function crmShellCalendar(user, from, to) {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
     const palette = calendarEventPalette(ev.kind);
-    const workKind = ev.service?.kind || '';
+    const orderKinds = (() => {
+      if (ev.kind !== 'install') return [];
+      const kinds = new Set();
+      const add = kind => { if (kind === 'film' || kind === 'silicone' || kind === 'electric') kinds.add(kind); };
+      const mapText = value => {
+        const text = String(value || '').toLowerCase();
+        if (/силикон|silicon|герметик|sealant/.test(text)) add('silicone');
+        if (/блок|питан|электр|провод|power|wiring|electric|transform|трансформ/.test(text)) add('electric');
+        if (/smart|solar|protective|tint|плёнк|пленк|film|тонир|защитн|privacy|decorative/.test(text)) add('film');
+      };
+      if (ev.service?.kind) add(ev.service.kind);
+      if (ev.service?.name) mapText(ev.service.name);
+      if (typeof projectServiceGroups === 'function') {
+        projectServiceGroups(o).forEach(group => {
+          if (typeof installWorkKind === 'function') add(installWorkKind(group));
+          mapText(group.name);
+          if (group.windows?.length) add('film');
+        });
+      }
+      (o.extraServices || []).forEach(line => mapText(`${line.offeringName || ''} ${line.label || ''} ${line.name || ''}`));
+      if ((o.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
+      return [...kinds];
+    })();
+    const workKind = orderKinds[0] || '';
     const savedColors = (db.settings && db.settings.calendarColors) || {};
     const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
     const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
@@ -538,6 +561,7 @@ function crmShellCalendar(user, from, to) {
       id: String(ev.id),
       kind: ev.kind,
       workKind,
+      workKinds: orderKinds,
       service: ev.service?.name || '',
       title: (ev.info && ev.info.title) || '',
       color: workColor || kindColor,
@@ -568,7 +592,7 @@ function crmShellCalendar(user, from, to) {
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
       mine: user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
-  }).filter(event => user.role !== 'installer' || event.kind === 'install' || event.kind === 'complaint');
+  }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
   return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
 }
 

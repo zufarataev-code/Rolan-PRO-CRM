@@ -14730,18 +14730,45 @@ function payrollCarryStart() {
   if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
   return new Date(Math.min(...times));
 }
-/** What «с прошлых недель» is made of: everything earned from the first day the CRM knows, minus payments
- *  and week marks before the period. Nothing is cleared or hidden; the parts are shown to the owner. */
-function payrollCarryParts(userId, start) {
+/** Owner, 2026-12-25: «зарплату ребятам начисляй только с прошлой недели остальное им закрой, так как
+ *  они только в СРМ входят». A person's pay can start on a day of its own (payConfig.payrollStartsOn,
+ *  YYYY-MM-DD in Los Angeles): what was owed before it is closed without a payment. Nothing is deleted
+ *  and no payout is written, so «Деньги» and the reports see no expense; clearing the day brings the old
+ *  debt back exactly as it was. */
+function payrollUserStartYmd(userId) {
+  const ymd = String(getUser(userId)?.payConfig?.payrollStartsOn || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : '';
+}
+function payrollUserStart(userId) {
+  const ymd = payrollUserStartYmd(userId);
+  return ymd ? payrollLaWall(ymd, 0, 0, 0, 0) : null;
+}
+/** What was owed before the person's own start day: earned minus payments and week marks before it. */
+function payrollClosedBeforeStart(userId) {
+  const startAt = payrollUserStart(userId);
+  if (!startAt) return 0;
+  const parts = payrollCarryRaw(userId, payrollCarryStart(), startAt);
+  return Math.max(0, parts.carry);
+}
+function payrollCarryRaw(userId, from, start) {
   const before = new Date(start.getTime() - 1);
-  const from = payrollCarryStart();
-  if (before < from) return { from, earned: 0, paid: 0, marked: 0, carry: 0 };
+  if (before < from) return { earned: 0, paid: 0, marked: 0, carry: 0 };
   const earned = Number(calcUserPayoutForPeriod(userId, from, before).total) || 0;
   const paid = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, from, before)) || 0 : 0;
-  const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < payrollLaYmd(start)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
+  const fromYmd = payrollLaYmd(from), startYmd = payrollLaYmd(start);
+  const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < startYmd && (!payrollUserStartYmd(userId) || mark.weekStart >= fromYmd)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
+  return { earned, paid, marked, carry: Number((earned - paid - marked).toFixed(2)) };
+}
+/** What «с прошлых недель» is made of: everything earned from the first day the CRM knows (or the
+ *  person's own start day), minus payments and week marks before the period. Nothing is cleared or
+ *  hidden; the parts are shown to the owner. */
+function payrollCarryParts(userId, start) {
+  const known = payrollCarryStart();
+  const own = payrollUserStart(userId);
+  const from = own && own > known ? own : known;
   // A negative carry is an overpayment: work moved to a later week after its week was marked paid
   // stays paid there and does not come back as owed (Dec 2026: risk of paying twice).
-  return { from, earned, paid, marked, carry: Number((earned - paid - marked).toFixed(2)) };
+  return { from, ...payrollCarryRaw(userId, from, start) };
 }
 function payrollCarryBefore(userId, start) {
   return payrollCarryParts(userId, start).carry;
@@ -14760,9 +14787,46 @@ function payrollCarryNoteHtml(userId, start, weekStart) {
   if (parts.earned || parts.paid || parts.marked) {
     lines.push(`С прошлых недель считается с ${fmtDate(parts.from.toISOString())}: начислено ${fmtMoney(parts.earned)}, выплачено ${fmtMoney(parts.paid)}, отмечено по неделям ${fmtMoney(parts.marked)}${parts.carry < 0 ? `, переплата ${fmtMoney(-parts.carry)}` : ''}.`);
   }
+  lines.push(payrollStartControlHtml(userId, start));
   const later = weekStart ? payrollLaterWeekMark(userId, weekStart) : null;
   if (later) lines.push(`Неделя с ${later.weekStart} уже отмечена выплаченной: то, что здесь к выплате, могло уйти в ту выплату. Смотрите сумму в самой поздней неделе.`);
-  return lines.length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.join('<br>')}</div>` : '';
+  return lines.filter(Boolean).length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.filter(Boolean).join('<br>')}</div>` : '';
+}
+/** The owner's control under a person's pay: the day pay is counted from, or a way to set it. */
+function payrollStartControlHtml(userId, start) {
+  const ymd = payrollUserStartYmd(userId);
+  if (ymd) {
+    const closed = payrollClosedBeforeStart(userId);
+    return `<span data-payroll-start>Зарплата считается с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё до этой даты закрыто без выплаты${closed > 0 ? `: ${fmtMoney(closed)}` : ''}. <button type="button" class="btn-ghost text-xs" onclick="payrollClearStartDate('${academyEsc(jsQuote(userId))}')">Вернуть старый долг</button></span>`;
+  }
+  if (!(payrollCarryParts(userId, start).carry > 0)) return '';
+  const monday = payrollLaYmd(start);
+  return `<span data-payroll-start>Закрыть всё до даты без выплаты: <input type="date" class="text-xs" style="width:auto" value="${academyEsc(monday)}" data-payroll-start-input="${academyEsc(userId)}"> <button type="button" class="btn-ghost text-xs" onclick="payrollSetStartDate('${academyEsc(jsQuote(userId))}', this.previousElementSibling.value)">Считать зарплату с этой даты</button></span>`;
+}
+function payrollSetStartDate(userId, ymd) {
+  if (currentUser()?.role !== 'owner') return alert('Дату начала зарплаты меняет только владелец.');
+  const user = getUser(userId);
+  if (!user) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ymd || ''))) return alert('Выберите дату.');
+  const startAt = payrollLaWall(ymd, 0, 0, 0, 0);
+  const closed = Math.max(0, payrollCarryRaw(userId, payrollCarryStart(), startAt).carry);
+  if (!confirm(`${user.name}: зарплата будет считаться с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё, что было к выплате до этой даты (${fmtMoney(closed)}), закроется без выплаты. Деньги не переводятся, расходом это не записывается. Вернуть можно кнопкой «Вернуть старый долг».`)) return;
+  user.payConfig = { ...(user.payConfig || {}), payrollStartsOn: ymd };
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at: new Date().toISOString(), by: state.currentUserId, action: 'pay_start_set', userId, startsOn: ymd, closedAmount: closed });
+  save(); render();
+}
+function payrollClearStartDate(userId) {
+  if (currentUser()?.role !== 'owner') return alert('Дату начала зарплаты меняет только владелец.');
+  const user = getUser(userId);
+  const ymd = payrollUserStartYmd(userId);
+  if (!user || !ymd) return;
+  if (!confirm(`${user.name}: вернуть старый долг до ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}? Он снова появится в «с прошлых недель».`)) return;
+  const { payrollStartsOn, ...rest } = user.payConfig || {};
+  user.payConfig = rest;
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at: new Date().toISOString(), by: state.currentUserId, action: 'pay_start_cleared', userId, startsOn: ymd });
+  save(); render();
 }
 /** What one person is due for a period, the same way the payroll page shows it to the owner. */
 function payrollPeriodDue(userId, start, end, total) {
@@ -14940,6 +15004,68 @@ function installerCabinetPaySummary(user, calc, bounds) {
   // owner sees it in «Зарплата».
   const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
   return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), paid, objects: [...objects.values()], extras };
+}
+/** «К выплате» is confirmed money only. Amounts waiting for the object to close stay on their own line. */
+function installerSalaryDue(pay) {
+  const due = Number((Number(pay?.confirmed) || 0).toFixed(2));
+  const paid = Number((Number(pay?.paid) || 0).toFixed(2));
+  const pending = Number((Number(pay?.pending) || 0).toFixed(2));
+  return { due, paid, pending, balance: Number(Math.max(0, due - paid).toFixed(2)) };
+}
+/** Lines the installer salary screen shows. Closed service lines, доплаты and a prior-week carry add up to «К выплате». */
+function installerSalaryDisplay(user, calc, bounds) {
+  const pay = installerCabinetPaySummary(user, calc, bounds);
+  const due = installerSalaryDue(pay);
+  const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
+  const office = ['commission', 'salary', 'team'];
+  const services = [];
+  const extras = [];
+  const pendingObjects = [];
+  const closedOrders = new Map();
+  const pendingOrders = new Map();
+  let carry = 0;
+  const round = value => Number((Number(value) || 0).toFixed(2));
+  (calc?.breakdown || []).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    const amount = round(item.amount);
+    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    const object = order ? `${order.number || ''}`.trim() : '';
+    if (item.kind === 'carry' || /прошл/i.test(String(item.label || ''))) {
+      if (!waits) carry = round(carry + amount);
+      else pendingObjects.push({ object: object || 'Объект', label: 'Перенос с прошлых недель', amount });
+      return;
+    }
+    if (waits) {
+      if (order && !extraKinds.includes(item.kind)) {
+        const row = pendingOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+        row.amount = round(row.amount + amount);
+        pendingOrders.set(order.id, row);
+      } else pendingObjects.push({ object: object || 'Объект', label: item.label || installerCabinetExtraLabel(item), amount });
+      return;
+    }
+    if (!order || extraKinds.includes(item.kind)) {
+      extras.push({ label: installerCabinetExtraLabel(item), amount, preliminary: Boolean(item.preliminary) });
+      return;
+    }
+    const row = closedOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+    row.amount = round(row.amount + amount);
+    closedOrders.set(order.id, row);
+  });
+  const pushOrderLines = (bucket, row) => {
+    const object = `${row.order.number || ''}`.trim() || 'Объект';
+    const share = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(row.order, user?.id) : [];
+    if (share.length) {
+      share.forEach(line => bucket.push({ object, label: line.name || 'Услуга', qty: Number(line.qty) || 0, unit: line.unit || '', amount: round(line.amount) }));
+      const rest = round(row.amount - share.reduce((sum, line) => sum + round(line.amount), 0));
+      if (Math.abs(rest) >= 0.01) bucket.push({ object, label: rest > 0 ? 'Минимум за выезд' : 'Корректировка', amount: rest });
+      return;
+    }
+    bucket.push({ object, label: row.label || 'Услуга', amount: row.amount });
+  };
+  closedOrders.forEach(row => pushOrderLines(services, row));
+  pendingOrders.forEach(row => pushOrderLines(pendingObjects, row));
+  const listed = round(services.reduce((sum, line) => sum + line.amount, 0) + extras.reduce((sum, line) => sum + (line.preliminary ? 0 : line.amount), 0) + carry);
+  return { ...due, services, extras, pendingObjects, carry, listed };
 }
 function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];
