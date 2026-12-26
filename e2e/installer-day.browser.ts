@@ -196,9 +196,10 @@ async function main() {
     }
     const thisMonth = await statsBar.locator('[data-period-label]').innerText();
     await statsBar.getByRole('button', {name: 'Назад'}).click();
+    await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-stats"] [data-period-label]')?.textContent !== label, thisMonth, {timeout: 15_000});
     await seen(page, 'Часы по неделям', 'stats month before');
-    need(await statsBar.locator('[data-period-label]').innerText() !== thisMonth, 'the arrow does not change the period');
     await statsBar.getByRole('button', {name: 'Сегодня', exact: true}).click();
+    await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-stats"] [data-period-label]')?.textContent === label, thisMonth, {timeout: 15_000});
     await seen(page, 'История заказов', 'stats month');
     await shot(page, '09-analitika');
     await page.evaluate("selectAppView('installerMore')");

@@ -32,7 +32,8 @@ function themeCss(theme: keyof typeof THEMES) {
   const c = THEMES[theme];
   const text = (colour: string) => `color:${colour}!important;-webkit-text-fill-color:${colour}!important`;
   return [
-    `${scope}.iday,${scope} :is(h1,h2,h3,b,span,div,label,li,summary,button,a){${text(c.ink)}}`,
+    // The CRM's period bar brings its own colours, so the words inside it are left to it.
+    `${scope}.iday,${scope} :is(h1,h2,h3,b,span,div,label,li,summary,button,a):not(.rp-period *){${text(c.ink)}}`,
     `${scope} :is(small,.iday-muted,.iday-muted *,li){${text(c.muted)}}`,
     `${scope} .iday-line>b{${text(c.value)}}`,
     `${scope} .iday-card{background:${c.card} ${c.cardImage}!important;border:1px solid ${c.line}!important}`,
@@ -71,8 +72,8 @@ export const INSTALLER_DAY_CSS = `
 #iday h2{font-size:19px!important;font-weight:500!important}
 #iday h3{font-size:15px!important;font-weight:500!important;margin:0 0 8px!important}
 #iday small{display:block!important;font-size:13px!important;font-weight:500!important;line-height:1.35!important}
-#iday button{font-family:inherit!important;cursor:pointer!important;text-align:left!important;min-height:0!important;box-shadow:none!important}
-#iday button:disabled{opacity:1!important;cursor:default!important}
+#iday button:not(.rp-period *){font-family:inherit!important;cursor:pointer!important;text-align:left!important;min-height:0!important;box-shadow:none!important}
+#iday button:disabled:not(.rp-period *){opacity:1!important;cursor:default!important}
 #iday :is(button,a,input,textarea,summary):focus-visible{outline:3px solid ${DAY_COLOURS.drive}!important;outline-offset:2px!important}
 #iday .iday-card{display:block!important;width:100%!important;border-radius:4px!important;padding:14px!important;margin:0 0 14px!important;box-shadow:none!important;font-size:16px!important}
 #iday .iday-tile{display:block!important;position:relative!important;width:100%!important;border-radius:4px!important;padding:14px 14px 20px!important;margin:0 0 14px!important;font-size:16px!important}
