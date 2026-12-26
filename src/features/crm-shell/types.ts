@@ -193,6 +193,8 @@ export type CrmCalendarEvent = {
   kind: "consultation" | "measure" | "install" | "complaint";
   /** Work type of one service card: film, electric, finish, silicone, other. */
   workKind?: string;
+  /** Every work type on the job. A job with several types counts in each installer chip. */
+  workKinds?: string[];
   service?: string;
   title: string;
   color: string;

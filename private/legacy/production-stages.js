@@ -14970,6 +14970,68 @@ function installerCabinetPaySummary(user, calc, bounds) {
   const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
   return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), paid, objects: [...objects.values()], extras };
 }
+/** «К выплате» is confirmed money only. Amounts waiting for the object to close stay on their own line. */
+function installerSalaryDue(pay) {
+  const due = Number((Number(pay?.confirmed) || 0).toFixed(2));
+  const paid = Number((Number(pay?.paid) || 0).toFixed(2));
+  const pending = Number((Number(pay?.pending) || 0).toFixed(2));
+  return { due, paid, pending, balance: Number(Math.max(0, due - paid).toFixed(2)) };
+}
+/** Lines the installer salary screen shows. Closed service lines, доплаты and a prior-week carry add up to «К выплате». */
+function installerSalaryDisplay(user, calc, bounds) {
+  const pay = installerCabinetPaySummary(user, calc, bounds);
+  const due = installerSalaryDue(pay);
+  const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
+  const office = ['commission', 'salary', 'team'];
+  const services = [];
+  const extras = [];
+  const pendingObjects = [];
+  const closedOrders = new Map();
+  const pendingOrders = new Map();
+  let carry = 0;
+  const round = value => Number((Number(value) || 0).toFixed(2));
+  (calc?.breakdown || []).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    const amount = round(item.amount);
+    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    const object = order ? `${order.number || ''}`.trim() : '';
+    if (item.kind === 'carry' || /прошл/i.test(String(item.label || ''))) {
+      if (!waits) carry = round(carry + amount);
+      else pendingObjects.push({ object: object || 'Объект', label: 'Перенос с прошлых недель', amount });
+      return;
+    }
+    if (waits) {
+      if (order && !extraKinds.includes(item.kind)) {
+        const row = pendingOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+        row.amount = round(row.amount + amount);
+        pendingOrders.set(order.id, row);
+      } else pendingObjects.push({ object: object || 'Объект', label: item.label || installerCabinetExtraLabel(item), amount });
+      return;
+    }
+    if (!order || extraKinds.includes(item.kind)) {
+      extras.push({ label: installerCabinetExtraLabel(item), amount, preliminary: Boolean(item.preliminary) });
+      return;
+    }
+    const row = closedOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+    row.amount = round(row.amount + amount);
+    closedOrders.set(order.id, row);
+  });
+  const pushOrderLines = (bucket, row) => {
+    const object = `${row.order.number || ''}`.trim() || 'Объект';
+    const share = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(row.order, user?.id) : [];
+    if (share.length) {
+      share.forEach(line => bucket.push({ object, label: line.name || 'Услуга', qty: Number(line.qty) || 0, unit: line.unit || '', amount: round(line.amount) }));
+      const rest = round(row.amount - share.reduce((sum, line) => sum + round(line.amount), 0));
+      if (Math.abs(rest) >= 0.01) bucket.push({ object, label: rest > 0 ? 'Минимум за выезд' : 'Корректировка', amount: rest });
+      return;
+    }
+    bucket.push({ object, label: row.label || 'Услуга', amount: row.amount });
+  };
+  closedOrders.forEach(row => pushOrderLines(services, row));
+  pendingOrders.forEach(row => pushOrderLines(pendingObjects, row));
+  const listed = round(services.reduce((sum, line) => sum + line.amount, 0) + extras.reduce((sum, line) => sum + (line.preliminary ? 0 : line.amount), 0) + carry);
+  return { ...due, services, extras, pendingObjects, carry, listed };
+}
 function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];
   if (typeof payrollSalaryAccruals !== 'function') return rows;
