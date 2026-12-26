@@ -1890,7 +1890,9 @@
   /* The document buttons are the project's one button (projectFeedBtn), at the size the document chips had, so the card still fits one screen. */
   .project-feed-docs .project-feed-btn { flex:0 0 auto; min-width:auto; min-height:40px; padding:8px 12px; font-size:13px; }
   /* Все размеры проекта одним списком (Owner, 2026-12-26). The window takes its ground and ink from the theme: lines and fills are made of the ink itself. */
-  .project-sizes-bar { margin-right:auto; }
+  /* The total stays right after the heading in the markup; on screen the size buttons stand next to the title. */
+  .project-feed-head:has(> .project-sizes-bar) > h3 { order:-2; }
+  .project-sizes-bar { order:-1; margin-right:auto; }
   .project-sizes-bar .project-feed-btn { flex:0 0 auto; min-width:0; padding:9px 14px; }
   .project-sizes-modal { display:flex; flex-direction:column; width:min(96vw,72rem); max-width:72rem; max-height:92vh; overflow:hidden; }
   .project-sizes-head { flex:0 0 auto; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:10px 12px; padding:14px 18px; border-bottom:1px solid color-mix(in srgb,currentColor 22%,transparent); }
