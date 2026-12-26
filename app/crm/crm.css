@@ -1213,6 +1213,41 @@ html:has(.rp-crm-working-section.is-shown) body {
   font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
 }
 
+.rp-crm .crm-project-filter-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.6rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.65rem;
+  border: 1px solid #8fd0b4;
+  border-radius: 6px;
+  background: rgb(143 208 180 / .14);
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef !important;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-project-filter-active b {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  font-weight: 700;
+}
+
+.rp-crm .crm-project-filter-reset {
+  min-height: 2.4rem;
+  padding: 0 0.8rem;
+  border: 1px solid #8fd0b4;
+  border-radius: 4px;
+  background: #8fd0b4;
+  color: #0c362f !important;
+  -webkit-text-fill-color: #0c362f !important;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .rp-crm .crm-project-filter-period {
   display: flex;
   flex-wrap: wrap;
@@ -1834,6 +1869,26 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="inst
   }
 }
 
+/* Light theme: the «Включён фильтр» line and its reset button stay readable on the white filter card.
+   Same layer as the light plates above and one id more specific, so these win there. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .crm-project-filter .crm-project-filter-active {
+    background: #e3f3eb !important;
+    border-color: #2f7d5c !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .crm-project-filter .crm-project-filter-active :is(span, b) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .crm-project-filter button.crm-project-filter-reset {
+    background: #8fd0b4 !important;
+    border-color: #2f7d5c !important;
+    color: #0c362f !important;
+    -webkit-text-fill-color: #0c362f !important;
+  }
+}
 
 /*
  * The week on a phone: the computer week of cards, seven day columns at once (Owner, 2026-12-20: «неделя то
