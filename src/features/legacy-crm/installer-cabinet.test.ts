@@ -35,7 +35,7 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.match(html, /Мои условия/);
   assert.match(html, /\['payroll', 'Зарплата'/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /\/brand\/menu\/team\.webp/);
-  assert.match(INSTALLER_CABINET_HTML, /more: "team"/);
+  assert.match(INSTALLER_CABINET_HTML, /more: "control"/);
   assert.doesNotMatch(readFileSync("app/crm/calendar/page.tsx", "utf8"), /INSTALLER_WORK_LABELS/);
   assert.match(readFileSync("private/legacy/production-stages.js", "utf8"), /function installerSalaryDisplay/);
   assert.match(html, /installer-day-label/);

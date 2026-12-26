@@ -87,6 +87,7 @@ const WINDOWS: Array<[string, string]> = [
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
+  ['claim project picker', `claimOpenPicker(); setTimeout(() => { document.getElementById('claim-pick-q').value = 'QA-CONTRAST'; claimPickInput('QA-CONTRAST'); }, 200)`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
@@ -344,14 +345,16 @@ function withFixtures(payload: any) {
     {id: 'contrast-solar', name: 'Solar Control', direction: 'solar', pricePerSqft: 14, installerRatePerSqft: 2.5, filmIds: ['contrast-film-solar'], active: true}];
   payload.inventory = [...keep(payload.inventory), {id: 'contrast-roll', catalogId: FILM, lotNumber: 'QA-95', widthMm: 1524, originalLengthM: 75, remainingLengthM: 75, costTotal: 9000, dateReceived: created}];
   payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
+  // An open claim: the one line in the project and in the entry card, and the card in the section.
+  const claim = (id: string, orderId: string) => ({complaints: [{id, orderId, clientId: CLIENT, description: 'Пузыри на двух окнах в гостиной', type: 'warranty', source: 'client_call', cause: 'bubbles', status: 'new', photos: [], videos: [], createdAt: created, responsibleInstallerIds: [], audit: []}]});
   payload.orders = [...keep(payload.orders),
-    order(P, 'QA-CONTRAST-1', 'measurement_done'),
+    order(P, 'QA-CONTRAST-1', 'measurement_done', claim('contrast-claim-1', P)),
     order(VISIT, 'QA-CONTRAST-2', 'installation_scheduled', {installationAt: day(1), installerIds: crew}),
     order('contrast-visit-2', 'QA-CONTRAST-3', 'installation_scheduled', {installationAt: day(2), installerIds: crew, serviceTypes: ['smart_film']}),
     // A consultation and a measurement on the same day: the calendar shows them as rows inside one project card.
     order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {consultationAt: day(1, 19), measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
     order('contrast-new', 'QA-CONTRAST-5', 'new', {measurements: {rooms: []}}),
-    order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), installerIds: crew,
+    order(HISTORY, 'QA-CONTRAST-6', 'completed', {...claim('contrast-claim-2', HISTORY), quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), installerIds: crew,
       installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []}),
     order('contrast-waiting', 'QA-CONTRAST-7', 'installation_done', {installationAt: day(-1), installationDoneAt: day(-1), installerIds: crew}),
     order('contrast-closed', 'QA-CONTRAST-8', 'completed', {installationAt: day(-3), installationDoneAt: day(-3), actSignedAt: day(-2), installerIds: crew})];
@@ -541,6 +544,11 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     // The first server answer can redraw the card and close the editor: open it again until it stays.
     for (let i = 0; i < 5; i++) {
       await frame.evaluate(`projectEditStart('${P}')`);
+      // The film list is folded behind «Поменять»: open every one before the chips are measured.
+      await frame.locator('[data-film-change]').first().waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
+      for (let n = 0; n < 6 && await frame.locator('[data-film-change][aria-expanded="false"]').count(); n++) {
+        await frame.locator('[data-film-change][aria-expanded="false"]').first().click();
+      }
       await chosen.waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
       await settle(page);
       if (await chosen.isVisible()) break;

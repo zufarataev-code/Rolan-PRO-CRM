@@ -205,7 +205,7 @@ async function main() {
       await open(page, `#/order/${ids.active}`);
       await page.evaluate(() => localStorage.setItem('rp_project_cabinet', '1'));
       await open(page, `#/order/${ids.active}`);
-      // The overview is dark in every theme: the discount mark and the total beside it must be readable there.
+      // The overview follows the theme (light cards in the light one): the discount mark and the total beside it must be readable.
       await page.locator('.rpc [data-cabinet-total] [data-project-discount]').waitFor({state: 'visible', timeout: 10_000});
       const dimTotal = await dimTexts(page, '.rpc [data-cabinet-total]');
       report.push(`project-total@${label}: ${JSON.stringify(dimTotal)}`, `project-overview@${label}: ${JSON.stringify(await dimTexts(page, '.rpc'))}`);

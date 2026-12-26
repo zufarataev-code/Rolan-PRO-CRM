@@ -1,5 +1,6 @@
 # ROLANPRO CRM — Decision Log
 
+<<<<<<< HEAD
 ## 2026-12-26 — Private rates and historical recipient transfer evidence
 
 The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
@@ -16,6 +17,19 @@ The owner-only historical report can accept a private rate profile from the auth
 
 По уточнению владельца минимум монтажа Smart составляет $400 на каждого монтажника. При равном делении сдельной суммы доплата равна разнице между $400 × число монтажников и $5 × площадь Smart в sq ft, если разница положительная. Доплата показывается отдельно. Для обычного заказа до 100 sq ft остаётся общий минимум $200 на бригаду. Сценарные суммы хранятся отдельно от фактических выплат. Неизвестные ставка и площадь не подменяются нулём.
 
+=======
+## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
+
+- Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
+- The claim itself (statuses, act, SLA, roles, pay for the rework) is handled only in its card in the section. The claim data stays on the project as before.
+
+
+## 2026-12-26 — An old TintWiz order is paid before this CRM
+
+- Owner, 2026-12-26: the November orders are paid in full and the money of the older ones was received, except one client. A TintWiz import (`_importSource: 'wiz'`) finished before December 1, 2026 (Los Angeles) owes nothing, with or without an advance on record. One rule, `orderPaidBeforeCrm`; `orderDebt` and the server's receivables use it, a test keeps the two copies equal.
+- No payment, date or method is invented and the orders are not rewritten, so income, profit and payroll of past months stay as they were. Such an order is not closed as «Оплачен».
+- The owner returns a client who still owes with «Ещё должен» in «Ожидают оплаты» (`oldOrderStillOwed`). Client names never go into the code.
+>>>>>>> origin/main
 
 ## 2026-12-26 — One period filter in every section, except the funnel
 
@@ -28,10 +42,14 @@ The owner-only historical report can accept a private rate profile from the auth
 - One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
 - The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
 
-## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
+## 2026-12-26 — Light theme: light cards on the sea-view photograph; dark theme unchanged
 
-- Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.
-- The measurer and installer phone chrome follows the same rule: light theme is a light ground with dark letters; dark theme keeps the ocean photograph.
+- Owner: «убрал фон со светлой темы, а должен быть мой вид окна, который был». The light theme shows the same sea-view photograph as before 25 Dec behind the page: `bg-ocean` in /crm (no dark veil, phone included) and `crm-panoramic-reference` with a light veil inside the working CRM. Cards, menus, panels and the sidebar stay light with dark text; there are no dark blocks in the light theme.
+- Owner, same day: «в светлой теме обзор тёмный, что за бред». The project overview («Обзор проекта») is dark only in the dark theme; in the light theme it has white cards and the normal card's light stage buttons.
+- The dark theme keeps the ocean photograph, dark sidebar, and dark cards, pixel for pixel.
+- The measurer and installer phone chrome keeps its light bars with dark letters in the light theme.
+
+Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph», which took the photograph away from the light theme.
 
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 

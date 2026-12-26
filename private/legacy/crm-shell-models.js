@@ -93,8 +93,9 @@ function crmShellCard(o) {
     status: statusLabel(o.status),
     sum: revenue,
     paid,
-    // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes).
-    debt: orderClientOwes(o) ? Math.max(0, revenue - paid) : 0,
+    // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes), and an old
+    // TintWiz order is paid before the CRM (orderPaidBeforeCrm).
+    debt: orderClientOwes(o) && !orderPaidBeforeCrm(o) ? Math.max(0, revenue - paid) : 0,
     urgency: crmShellUrgency(o),
     sla: crmShellSla(o),
     sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
@@ -432,7 +433,9 @@ function crmShellProjects(user) {
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
     const items = orders.filter(order => stage.statuses.includes(order.status) || (stage.id === 'lead' && !known.has(order.status) && (order.consultationAt || order.measurementAt || order.installationAt)));
     const closed = stage.id === 'done';
-    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
+    // Owner, 2026-12-18: «проекты… должны быть то, что мы последние добавили» — an open stage shows the project
+    // added last on top (one made from a lead too); the closed stage keeps the last finished on top.
+    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : [...items].sort(crmNewestFirst);
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
       hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
@@ -721,7 +724,8 @@ function crmShellClients(user) {
       search: [clientDisplayName(c), c.name, c.companyName, clientPersonName(c), c.contactTitle, c.phone, c.email, c.address,
         ...book.map(a => `${a.label || ''} ${a.address || ''} ${a.unit || ''}`)].map(text).join(' ').toLowerCase(),
     };
-  }).sort((a, b) => time(b.lastAt) - time(a.lastAt) || a.name.localeCompare(b.name, 'ru'));
+  // Owner, 2026-12-18: the client added last is on top (the day the card was made, else of their first project).
+  }).sort((a, b) => time(b.createdAt) - time(a.createdAt) || time(b.lastAt) - time(a.lastAt) || a.name.localeCompare(b.name, 'ru'));
   return {
     user: crmShellUser(user),
     counts: { all: rows.length, b2c: rows.filter(row => !row.b2b).length, b2b: rows.filter(row => row.b2b).length, regular: rows.filter(row => row.regular).length },
@@ -883,6 +887,59 @@ function crmShellMyPay(user, from, to) {
   };
 }
 
+/** The installer's own cabinet on the server (Owner, 2026-12-25). It runs over the field workspace, where client
+ *  prices, other people's pay and other people's projects are already removed, and gives back ready lines only:
+ *  the same count as «Зарплата», the list for the warehouse and his finished objects. */
+function crmShellInstallerObject(order, user) {
+  const client = getClient(order.clientId);
+  const windows = (order.measurements?.rooms || []).flatMap(room => (room.windows || []).map(win => ({ win, room })));
+  const checks = order.installerWindowChecks?.[user.id] || {};
+  const services = [...new Set(installerServiceLines(order, user.id).map(line => line.name).filter(Boolean))];
+  return {
+    id: order.id,
+    number: String(order.number || ''),
+    client: installerFirstName(client),
+    address: String(orderAddress(order, client) || ''),
+    status: String(order.status || ''),
+    at: order.installationAt || '',
+    services,
+    windows: windows.length,
+    windowsDone: windows.filter(item => checks[item.win.id]).length,
+    rooms: [...new Set(windows.map(item => item.room.name || 'Комната'))],
+    sqft: Number(windows.reduce((sum, item) => sum + (Number(windowActualAreaSqft(item.win)) || 0), 0).toFixed(1)),
+    access: projectSiteSummary(order, getClient(order.clientId)),
+  };
+}
+function crmShellInstallerShare(order, user) {
+  return installerServiceShareLines(order, user.id).map(line => ({
+    name: line.name, qty: Number((Number(line.qty) || 0).toFixed(1)), unit: line.unit || 'sq ft', rate: line.rate, coef: line.coef, crew: line.crew, total: line.total, amount: line.amount, manual: Boolean(line.manual),
+  }));
+}
+function crmShellInstallerCabinet(user, request) {
+  if (user.role !== 'installer') return { error: 'forbidden' };
+  const bounds = { start: new Date(request.from), end: new Date(request.to), startYmd: String(request.week || '') };
+  const calc = calcUserPayoutForPeriod(user.id, bounds.start, bounds.end);
+  const pay = installerSalaryDisplay(user, calc, bounds);
+  const mine = installerVisibleOrders(user.id);
+  const summary = installerCabinetPaySummary(user, calc, bounds);
+  const objects = summary.objects.map(row => ({
+    ...crmShellInstallerObject(row.order, user), closed: row.closed, amount: row.amount, lines: crmShellInstallerShare(row.order, user),
+  }));
+  // «Всё» starts with the first real record, as in «Зарплата»: no weekly count over years that were not worked.
+  const from = request.historyAll ? payrollCarryStart() : new Date(request.historyFrom || request.from), to = new Date(request.historyTo || request.to);
+  const past = calcUserPayoutForPeriod(user.id, from, to);
+  const history = installerCabinetPaySummary(user, past, { start: from, end: to }).objects.map(row => ({
+    ...crmShellInstallerObject(row.order, user), closed: row.closed, amount: row.amount, doneAt: row.order.installationDoneAt || row.order.quickProjectEndAt || row.order.installationAt || '',
+  })).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
+  const upcoming = mine.filter(order => INSTALLER_OPEN_STATUSES.includes(order.status) && order.installationAt)
+    .sort((a, b) => String(a.installationAt).localeCompare(String(b.installationAt))).slice(0, 12)
+    .map(order => ({ ...crmShellInstallerObject(order, user), take: installerDayTakeRows(order) }));
+  return {
+    pay: { due: pay.due, paid: pay.paid, pending: pay.pending, balance: pay.balance, carry: pay.carry, extras: pay.extras.map(item => ({ label: item.label, amount: item.amount })), waiting: pay.pendingObjects },
+    objects, history, historyTotal: Number(((past && past.total) || 0).toFixed(2)), upcoming,
+    lessons: ACADEMY_LESSONS.filter(item => item.role === 'installer').map(item => ({ title: item.title, outcome: item.outcome, checklist: item.checklist })),
+  };
+}
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
   // Reading only: nothing computed here is ever written back.
@@ -919,6 +976,7 @@ function crmShellRun(input) {
   if (request.model === 'tasks') return JSON.stringify(crmShellTasks(user));
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
   if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
+  if (request.model === 'installerCabinet') return JSON.stringify(crmShellInstallerCabinet(user, request));
   if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));
   return JSON.stringify({ error: 'unknown_model' });
 }
