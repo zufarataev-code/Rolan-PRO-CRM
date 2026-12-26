@@ -661,7 +661,9 @@ function crmShellProjects(user) {
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
     const items = orders.filter(order => stage.statuses.includes(order.status) || (stage.id === 'lead' && !known.has(order.status) && (order.consultationAt || order.measurementAt || order.installationAt)));
     const closed = stage.id === 'done';
-    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
+    // Owner, 2026-12-18: «проекты… должны быть то, что мы последние добавили» — an open stage shows the project
+    // added last on top (one made from a lead too); the closed stage keeps the last finished on top.
+    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : [...items].sort(crmNewestFirst);
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
       hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
@@ -953,7 +955,8 @@ function crmShellClients(user) {
       search: [clientDisplayName(c), c.name, c.companyName, clientPersonName(c), c.contactTitle, c.phone, c.email, c.address,
         ...book.map(a => `${a.label || ''} ${a.address || ''} ${a.unit || ''}`)].map(text).join(' ').toLowerCase(),
     };
-  }).sort((a, b) => time(b.lastAt) - time(a.lastAt) || a.name.localeCompare(b.name, 'ru'));
+  // Owner, 2026-12-18: the client added last is on top (the day the card was made, else of their first project).
+  }).sort((a, b) => time(b.createdAt) - time(a.createdAt) || time(b.lastAt) - time(a.lastAt) || a.name.localeCompare(b.name, 'ru'));
   return {
     user: crmShellUser(user),
     counts: { all: rows.length, b2c: rows.filter(row => !row.b2b).length, b2b: rows.filter(row => row.b2b).length, regular: rows.filter(row => row.regular).length },
