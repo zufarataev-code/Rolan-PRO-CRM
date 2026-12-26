@@ -153,15 +153,16 @@ export function TeamCalls() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-4">
-      <PageHeader title="Звонки команды" sub="Кто с кем говорил, записи и разбор разговоров" loading={loading} onReload={reload}>
-        <select className="bg-card h-9 rounded-lg border px-2 text-sm" aria-label="Период" value={days} onChange={(event) => setDays(Number(event.target.value))}>
+      <PageHeader title="Звонки команды" sub="Кто с кем говорил, записи и разбор разговоров" loading={loading} onReload={reload} />
+      <div className="mb-3 flex flex-wrap gap-2">
+        <select className="bg-card h-9 min-w-0 flex-1 rounded-lg border px-2 text-sm" aria-label="Период" value={days} onChange={(event) => setDays(Number(event.target.value))}>
           {TEAM_CALL_DAYS.map((value) => <option key={value} value={value}>{`За ${value} дней`}</option>)}
         </select>
-        <select className="bg-card h-9 rounded-lg border px-2 text-sm" aria-label="Сотрудник" value={extension} onChange={(event) => setExtension(event.target.value)}>
+        <select className="bg-card h-9 min-w-0 flex-1 rounded-lg border px-2 text-sm" aria-label="Сотрудник" value={extension} onChange={(event) => setExtension(event.target.value)}>
           <option value="">Все сотрудники</option>
           {data?.people.map((person) => <option key={person.extension} value={person.extension}>{`${person.who} (вн. ${person.extension})`}</option>)}
         </select>
-      </PageHeader>
+      </div>
       <LoadError message={error} />
       {data && !data.zadarma ? (
         <p className="text-warning mb-3 text-sm font-medium">Zadarma ещё не подключена к CRM: звонки появятся здесь, когда ключи будут на сервере.</p>
