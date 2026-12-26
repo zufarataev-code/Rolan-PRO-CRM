@@ -136,10 +136,16 @@ async function main() {
       };
       /** The numbers in the stage heads (on a phone, in the stage chips) and the cards under them. */
       const stages = async (counts: number[]) => {
-        const seen = phone
-          ? await page.getByRole('tablist', {name: 'Этапы воронки'}).getByRole('tab').locator('span').allInnerTexts()
-          : await page.locator('section.rp-kanban-col').filter({visible: true}).locator('xpath=./div[1]/b/following-sibling::span[1]').allInnerTexts();
-        assert.deepEqual(seen.map(Number), counts, 'the numbers of the stages');
+        const heads = phone
+          ? page.getByRole('tablist', {name: 'Этапы воронки'}).getByRole('tab').locator('span')
+          : page.locator('section.rp-kanban-col').filter({visible: true}).locator('xpath=./div[1]/b/following-sibling::span[1]');
+        // The filter's own words follow the press at once, the stages wait for the answer of the server.
+        let seen = '';
+        for (const until = Date.now() + 6_000; Date.now() < until; await page.waitForTimeout(100)) {
+          seen = (await heads.allInnerTexts()).join(' ');
+          if (seen === counts.join(' ')) break;
+        }
+        assert.equal(seen, counts.join(' '), `the numbers of the stages: «${seen}», expected «${counts.join(' ')}»`);
         if (!phone) assert.equal(await page.locator('.rp-kanban-card').filter({visible: true}).count(), total(counts), 'the cards');
       };
       /** Every text of the filter against what really lies behind it. */
