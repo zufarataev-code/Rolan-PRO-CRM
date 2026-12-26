@@ -1,6 +1,5 @@
 # ROLANPRO CRM — Decision Log
 
-<<<<<<< HEAD
 ## 2026-12-26 — Private rates and historical recipient transfer evidence
 
 The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
@@ -17,7 +16,6 @@ The owner-only historical report can accept a private rate profile from the auth
 
 По уточнению владельца минимум монтажа Smart составляет $400 на каждого монтажника. При равном делении сдельной суммы доплата равна разнице между $400 × число монтажников и $5 × площадь Smart в sq ft, если разница положительная. Доплата показывается отдельно. Для обычного заказа до 100 sq ft остаётся общий минимум $200 на бригаду. Сценарные суммы хранятся отдельно от фактических выплат. Неизвестные ставка и площадь не подменяются нулём.
 
-=======
 ## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
 
 - Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
@@ -29,7 +27,6 @@ The owner-only historical report can accept a private rate profile from the auth
 - Owner, 2026-12-26: the November orders are paid in full and the money of the older ones was received, except one client. A TintWiz import (`_importSource: 'wiz'`) finished before December 1, 2026 (Los Angeles) owes nothing, with or without an advance on record. One rule, `orderPaidBeforeCrm`; `orderDebt` and the server's receivables use it, a test keeps the two copies equal.
 - No payment, date or method is invented and the orders are not rewritten, so income, profit and payroll of past months stay as they were. Such an order is not closed as «Оплачен».
 - The owner returns a client who still owes with «Ещё должен» in «Ожидают оплаты» (`oldOrderStillOwed`). Client names never go into the code.
->>>>>>> origin/main
 
 ## 2026-12-26 — One period filter in every section, except the funnel
 

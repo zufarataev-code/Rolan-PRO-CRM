@@ -1,10 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
-<<<<<<< HEAD
 ## 2026-12-26 — Owner-supplied historical costing profile and transfer reconciliation (Codex)
 
 - Stacked on PR #969, branch `codex/owner-history-rate-profile`. The existing owner-only history document accepts a validated, dated private rate profile, selected project period and duplicate-resistant historical recipient transfers. The report shows recipient transfers separately from confirmed salary/reimbursements/unclassified amounts; unknown extra costs never become zero. No workspace order/stock/payment/payroll writes or actual accounts are added.
 - Company-specific rates, source records and financial data are not in Git. Existing historical snapshots without a profile remain compatible. The focused tests and local production build passed; full macOS suite had three unrelated deploy-supervision failures (verify Linux CI before release). No deployment or live import has occurred.
+- Integration with current main retains both append-only history sections and follows main’s newer debt rule for imported completed orders; the older instruction to leave all no-payment records in debt is superseded. The newer light-theme decision also supersedes the earlier one.
 
 ## 2026-12-26 — Монтажи TintWiz в истории владельца (Codex)
 
@@ -35,7 +35,7 @@
 - Владелец видит предварительный просмотр JSON и отдельно сохраняет снимок в `owner-client-history-v1` с проверкой ревизии. Доступ по ключу API и в режиме предпросмотра роли закрыт. Этот экран не меняет проекты, начисления, фактические расходы и архив `tintwiz-history`. Подготовленный снимок в рабочую базу не загружен. Карточки клиентов сверялись отдельно через рабочий интерфейс.
 - Проверено локально. 21 профильный тест и TypeScript прошли. Проверены чтение, запись, конфликт версий и доступ API на имитации хранилища. В браузере проверены поиск, история, пересчёт одного и нескольких исполнителей и раздел рекламы на автономной сборке отчёта. В полном прогоне 2936 из 2944, после повтора с локальными портами остаются три проверки вывода wc на macOS (пробелы в MIN, KEPT, TREE). Скрипты релиза не менялись.
 - До объединения нужны Linux CI, production build, проверка на тестовой CRM и ревью. Локальный production build не запускался из-за нехватки места. После штатного релиза владелец сможет загрузить частный снимок в «Клиенты → История и затраты». Неопределённые плёнки и состав бригад требуют проверки. Оклады, комиссии без условий, рекламная атрибуция и проводки не добавлялись.
-=======
+
 ## 2026-12-26 — Кабинет монтажника: день, зарплата, аналитика, документы, академия и помощник Гена (Claude)
 
 - Ветка `claude/project-thread-p02q8h` от `main` (`09b7953`), PR #982. Владелец, 25.12: «как убер такси понимаешь?», 26.12: «делай» и «нашего ИИ агента для помощи, но он не должен говорить о вопросах, которые их не касаются: компания, цены». Слияние и выпуск только по его «сливай».
@@ -167,7 +167,6 @@
 - Воронка: у каждого шага свой цвет, тот же, что у колонки доски проектов (`ORDER_KANBAN_FUNNEL`): Лиды синий, Контакт бирюзовый, Замер фиолетовый, КП оранжевый, Заказы зелёный, Оплатили красный. Колонки «Проект» на доске нет, у него розовый. График: лиды синие, подтверждённые продажи ярко-зелёные; слова «лиды» и «подтверждённые продажи» в заголовке тех же цветов.
 - Полоски литые: один яркий цвет от края до края и свечение того же цвета, как владелец одобрил 26.12 для полосок доски проектов («полоски должны быть литыми»). Яркие тона (`neon`) взяты с той же картинки, базовые (`color`) остались для подписей. Классы `crm-neon-*` в `app/crm/crm.css`. Числа, шрифты и раскладка не менялись.
 - Проверка: `lead-analytics.test.ts` сверяет цвета шагов с доской; `e2e/lead-neon.browser.ts` в CI открывает экран в светлой и тёмной теме на 1440 и 390 px, меряет контраст каждой подписи блока (не ниже 4,5) и прикладывает снимки. Миграций нет.
->>>>>>> origin/main
 
 ## 2026-12-26 — Один фильтр времени во всей CRM: День, Неделя, Месяц, Год, Всё со стрелками (Claude)
 
