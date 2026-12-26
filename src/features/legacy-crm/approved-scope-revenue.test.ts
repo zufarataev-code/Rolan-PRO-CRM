@@ -108,7 +108,9 @@ function loadMoney(order: Row) {
     orderPaidTotal: () => 0, getClient: () => null, orderSiteType: () => 'RESIDENTIAL', localDateKey: () => '2026-12-06', orderAddress: () => '',
   });
   vm.runInContext([
-    ...['orderAmountDue', 'companyDepositPct', 'companyDepositCap', 'companyDepositFor', 'orderExpectedDeposit', 'orderDebt'].map(name => fn(html, name)),
+    ...['orderAmountDue', 'companyDepositPct', 'companyDepositCap', 'companyDepositFor', 'orderExpectedDeposit', 'orderClientOwes', 'orderPaidBeforeCrm', 'orderDebt'].map(name => fn(html, name)),
+    html.match(/^const PROJECT_PROPOSAL_ACCEPTED_STATUSES = \[[\s\S]*?\];/m)![0],
+    html.match(/^const OLD_ORDERS_PAID_BEFORE = .*$/m)![0],
     ...['invoiceDraft', 'invoiceTerm', 'invoiceTerms', 'invoiceAddDays', 'invoicePaymentMethods', 'invoiceNextNumber'].map(name => fn(stages, name)),
   ].join('\n'), ctx);
   // The project's rows as projectLines builds them: one per service, its current volume and price.

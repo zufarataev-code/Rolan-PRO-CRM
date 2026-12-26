@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { dateTime } from "./format";
-import { summarizeHistoricalTouches, type LeadHistorySnapshot, type HistoricalTouch } from "@/features/sales/lead-reconciliation-core";
+import { TINTWIZ_STAGE_LABEL, summarizeHistoricalTouches, type LeadHistorySnapshot, type HistoricalTouch } from "@/features/sales/lead-reconciliation-core";
 
 const CHANNEL: Record<HistoricalTouch["channel"], string> = {
   zadarma_recording: "Zadarma · запись звонка",
@@ -32,6 +32,10 @@ export function LeadReconciledHistory({ snapshot }: { snapshot: LeadHistorySnaps
         <b>Сверка истории · {DECISION[snapshot.decision]}</b>
         <span className="text-muted-foreground">На {dateTime(snapshot.checked_at)}</span>
       </div>
+      {snapshot.tintwiz_stage ? <div className="mt-2 rounded-md border px-2 py-1" aria-label="Исторический этап TintWiz">
+        <b>TintWiz: {TINTWIZ_STAGE_LABEL[snapshot.tintwiz_stage.stage]}</b>
+        <p className="text-muted-foreground break-words">{snapshot.tintwiz_stage.project_ref} · совпал контакт, связь конкретного объекта требует проверки.</p>
+      </div> : null}
       {snapshot.decision_detail ? <p className="mt-1 break-words">{snapshot.decision_detail}</p> : null}
       <dl className="mt-2 grid gap-1 sm:grid-cols-[auto_1fr]">
         <dt className="text-muted-foreground">Первое найденное касание</dt><dd>{fmt(info.first_observed)}</dd>

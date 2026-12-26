@@ -1,11 +1,12 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
+import { historySameOrigin } from "@/lib/http/history-origin";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
-import { buildWizHistoryEntries, planWizHistoryCsv, searchWizHistory } from "@/features/legacy-crm/wiz-history-import";
+import { buildWizHistoryEntries, planWizHistoryCsv, searchWizHistory, wizHistoryPreviewToken } from "@/features/legacy-crm/wiz-history-import";
 
 type Row = Record<string, unknown>;
 const HISTORY_ID = "tintwiz-history";
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const owner = await getOwner(request);
   if (owner.error) return owner.error;
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (!historySameOrigin(request)) {
     return apiError(403, "origin_not_allowed", "Откройте импорт из рабочего окна CRM.");
   }
   if (Number(request.headers.get("content-length") ?? 0) > 5_000_000) {
@@ -103,9 +104,13 @@ export async function POST(request: NextRequest) {
         clients: [...clients, ...oldEntries.map(e => e.client as Row)],
       });
       const revision = history?.revision ?? 0;
-      const token = createHash("sha256").update(JSON.stringify([primary.revision, revision, rows])).digest("hex");
+      const token = wizHistoryPreviewToken(rows, revision, plan);
       const counts = Object.fromEntries(Object.entries(plan).map(([key, value]) => [key, value.length]));
-      if (input.action === "preview") return apiSuccess({ ...counts, revision, token });
+      if (input.action === "preview") return apiSuccess({
+        ...counts, revision, token,
+        readyCodes: plan.ready.map(candidate => candidate.code),
+        reviewCodes: plan.hold,
+      });
       if (input.revision !== revision || input.token !== token) {
         return apiError(409, "revision_conflict", "CRM изменилась после проверки. Запустите предпросмотр снова.");
       }

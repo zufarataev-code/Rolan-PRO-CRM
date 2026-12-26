@@ -16,7 +16,7 @@ import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 const LEGACY_DIR = path.join(process.cwd(), "private", "legacy");
 // The modules the working CRM is composed from, plus the read models of the new interface.
-const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "crm-shell-models.js"];
+const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "crm-shell-models.js", "owner-dynamics-model.js"];
 export const DEFAULT_TIME_ZONE = "America/Los_Angeles";
 
 let compiled: vm.Script | null = null;
@@ -147,13 +147,14 @@ export function resolveTimeZone(value: string | null | undefined) {
 export type EngineViewer = {
   /** CRM cards this employee may act as (from the employee directory). */
   legacyUserIds: string[];
-  /** The CRM role the session is signed in with: "owner" or "manager". */
-  role: "owner" | "manager" | "installer";
+  /** The CRM role the session is signed in with. Field roles only read the calendar. */
+  role: "owner" | "manager" | "installer" | "measurer";
   timeZone?: string;
 };
 
 export type EngineRequest =
   | { model: "overview"; period?: string; shift?: number }
+  | { model: "ownerDynamics"; from: string; to: string }
   | { model: "projects" }
   | { model: "leadLinks" }
   | { model: "clients" }
@@ -161,6 +162,8 @@ export type EngineRequest =
   | { model: "inventory" }
   | { model: "materials" }
   | { model: "calendar"; from: string; to: string }
+  | { model: "myPay"; from: string; to: string }
+  | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string; historyAll?: boolean }
   | { model: "project"; projectId: string }
   | { model: "margin"; projectId: string };
 

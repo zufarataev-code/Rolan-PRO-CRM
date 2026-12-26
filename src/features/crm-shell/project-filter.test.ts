@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
-  applyCalendarFilter,
   applyProjectBoardFilter,
-  calendarStageNote,
+  EMPTY_PROJECT_FILTER,
   parseProjectFilter,
   projectFilterQuery,
   serializeProjectFilter,
 } from "./project-filter";
-import type { CrmCalendarEvent, CrmProjectsBoard } from "./types";
+import { KANBAN_PERIOD_STORAGE, kanbanPeriodQuery, parseKanbanPeriod, storedKanbanPeriod } from "./kanban-period";
+import type { CrmProjectsBoard } from "./types";
 
 const now = new Date(2026, 11, 24, 12, 0, 0);
 const card = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -73,36 +73,25 @@ test("stage chips keep КП, замер, монтаж and завершение, 
   assert.deepEqual(closed.columns.flatMap((column) => column.cards.map((item) => item.id)), ["d1"]);
 });
 
-test("the calendar keeps events of the chosen stages", () => {
-  const events = [
-    { id: "1", kind: "measure", stage: "measure", tagIds: ["hot"], projectId: "m1" },
-    { id: "2", kind: "install", stage: "install", tagIds: [], projectId: "i1" },
-    { id: "3", kind: "consultation", stage: "", lead: true, projectId: "" },
-  ] as CrmCalendarEvent[];
-  const filtered = applyCalendarFilter({ events }, parseProjectFilter(new URLSearchParams("stages=measure")));
-  assert.deepEqual(filtered.events.map((event) => event.id), ["1"]);
-});
-
-test("the calendar names the project stage behind the visits", () => {
-  assert.equal(calendarStageNote([]), "");
-  assert.equal(calendarStageNote(["proposal"]), "События проектов на этапе КП");
-  assert.equal(calendarStageNote(["proposal", "measure"]), "События проектов на этапах КП, Замер");
-});
-
-test("projects and calendar read the same query on the server", () => {
+test("the projects list keeps the period and stage filter; the board and calendar do not inherit it", () => {
   const projects = readFileSync("app/api/v1/crm-ui/projects/route.ts", "utf8");
   const calendar = readFileSync("app/api/v1/crm-ui/calendar/route.ts", "utf8");
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
   const cal = readFileSync("app/crm/calendar/page.tsx", "utf8");
   assert.match(projects, /applyProjectBoardFilter/);
-  assert.match(calendar, /applyCalendarFilter/);
+  assert.doesNotMatch(calendar, /applyCalendarFilter/);
+  assert.doesNotMatch(calendar, /parseProjectFilter/);
   assert.match(page, /ProjectFilterBar/);
   assert.match(page, /useProjectFilter/);
-  assert.match(page, /enabled: ready/);
-  assert.match(cal, /ProjectFilterBar/);
-  assert.match(cal, /useProjectFilter/);
-  assert.match(cal, /enabled: ready/);
-  assert.match(cal, /calendarStageNote/);
+  assert.match(page, /view === "list" \? <ProjectFilterBar/);
+  assert.match(page, /listFilter \? filterQuery : kanbanPeriodQuery/);
+  assert.match(page, /enabled: viewReady && \(!listFilter \|\| ready\)/);
+  assert.match(projects, /kanban \? KANBAN_PERIOD_TIME_ZONE/);
+  assert.doesNotMatch(cal, /ProjectFilterBar/);
+  assert.doesNotMatch(cal, /useProjectFilter/);
+  assert.doesNotMatch(cal, /calendarStageNote/);
+  assert.doesNotMatch(cal, /filterQuery/);
+  assert.match(cal, /\/api\/v1\/crm-ui\/calendar\?from=\$\{days\[0\]\}&to=\$\{days\[days\.length - 1\]\}/);
   assert.match(cal, /crm-projects-skin/);
   assert.match(page, /crm-projects-skin/);
   const bar = readFileSync("src/features/crm-shell/project-filter-bar.tsx", "utf8");
@@ -111,7 +100,8 @@ test("projects and calendar read the same query on the server", () => {
   const css = readFileSync("app/crm/crm.css", "utf8");
   assert.match(css, /@layer utilities \{[\s\S]*\.rp-crm:has\(\.crm-projects-skin\) header\.rp-crm-topbar \.rp-reload-desk \{\s*display: none !important;/);
   assert.match(css, /@layer utilities \{[\s\S]*\.rp-crm:has\(\.crm-projects-skin\) header\.rp-crm-topbar \.rp-menu-btn \{\s*display: none !important;/);
-  assert.match(css, /header\.rp-crm-topbar \.rp-logo-link \{\s*padding: 0 !important;\s*border-radius: 0 !important;\s*background: transparent !important;/);
+  // The phone bar shows the real dark logo in its own light cell on every screen (release-ocean.css): no exception here.
+  assert.doesNotMatch(css, /\.rp-logo-link \{[^}]*background: transparent/);
   assert.match(css, /main\.rp-crm-content \{\s*padding-bottom: calc\(var\(--crm-dock-height, 3\.5rem\) \+ 6\.5rem\) !important;/);
   assert.match(cal, /crm-cal-map-bar mb-2 flex justify-end lg:hidden/);
   assert.match(css, /\.crm-cal-map-bar button \{/);
@@ -120,4 +110,52 @@ test("projects and calendar read the same query on the server", () => {
   assert.doesNotMatch(page, /CrmPeriodFilter/);
   const hook = readFileSync("src/features/crm-shell/use-crm-data.ts", "utf8");
   assert.match(hook, /ticket !== seq\.current/);
+});
+
+
+test("kanban parameters and storage are independent; all resets step and ignores list filters", () => {
+  const params = new URLSearchParams("unit=year&offset=88&stages=proposal&tags=hot&bez=1&kanbanUnit=week&kanbanOffset=-1");
+  assert.deepEqual(parseKanbanPeriod(params), { unit: "week", offset: -1 });
+  assert.deepEqual(parseProjectFilter(params).stages, ["proposal"]);
+  assert.notEqual(KANBAN_PERIOD_STORAGE, "rp-crm-period:projects");
+  assert.equal(kanbanPeriodQuery({ unit: "month", offset: 1 }), "view=kanban&kanbanUnit=month&kanbanOffset=1");
+  assert.deepEqual(storedKanbanPeriod("year:-2"), { unit: "all", offset: 0 });
+  assert.deepEqual(storedKanbanPeriod("all:19"), { unit: "all", offset: 0 });
+  params.set("kanbanUnit", "all");
+  assert.deepEqual(parseKanbanPeriod(params), { unit: "all", offset: 0 });
+});
+
+test("kanban period filters complete columns, counts all matching dates once and recomputes money", () => {
+  const source = board();
+  const install = source.columns[2];
+  install.cards = Array.from({ length: 30 }, (_, i) => card("old-" + i, { createdAt: "2026-11-10" }));
+  install.cards.push(card("scheduled", { createdAt: "2026-11-11", measurementAt: "2026-12-24", installationAt: "2026-12-24", sum: 250 }));
+  const day = applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit: "day" }, now);
+  assert.deepEqual(day.columns.map(col => [col.id, col.count, col.sum]), [
+    ["measure", 1, 10], ["proposal", 0, 0], ["install", 1, 250], ["done", 1, 10],
+  ]);
+  assert.equal(day.filter.periodCounts.day, 3);
+  const all = applyProjectBoardFilter(source, EMPTY_PROJECT_FILTER, now);
+  assert.equal(all.columns[2].count, 31);
+  assert.equal(all.columns[2].sum, 550);
+});
+
+test("the Los Angeles day starts at local midnight, not the UTC day boundary", () => {
+  const previous = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const source = board();
+    const lead = source.columns[0];
+    lead.cards = [
+      card("before-midnight", { createdAt: "2026-12-24T07:59:59Z" }),
+      card("at-midnight", { createdAt: "2026-12-24T08:00:00Z" }),
+      card("late-local", { createdAt: "2026-12-25T07:59:59Z" }),
+      card("tomorrow", { createdAt: "2026-12-25T08:00:00Z" }),
+    ];
+    const day = applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit: "day" }, new Date("2026-12-24T18:00:00Z"));
+    assert.deepEqual(day.columns[0].cards.map((item) => item.id), ["at-midnight", "late-local"]);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
 });

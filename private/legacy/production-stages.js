@@ -244,7 +244,9 @@ function projectCardPendingTotalHtml(totals) {
   if (!(Number(totals?.pending) > 0)) return '';
   return `<span class="text-xs" data-project-pending-total style="display:block;color:#92400e;font-weight:600">Ждёт согласования ${fmtMoneyCents(totals.pending)}</span>`;
 }
-function projectCardDebtLabel(totals) {
+function projectCardDebtLabel(totals, o = null) {
+  // Before the client's yes nothing is owed (orderClientOwes): «Остаток $0» beside an unpaid price would read as paid.
+  if (o && typeof orderClientOwes === 'function' && !orderClientOwes(o)) return 'К оплате';
   return totals?.differs ? 'Остаток по согласованному объёму' : 'Остаток';
 }
 /**
@@ -385,13 +387,17 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
-  let base = typeof installerServiceShare === 'function' ? installerServiceShare(o, userId) : 0;
+  // #928: each installer gets their share of every service (quantity × rate × coefficient ÷ its crew).
+  // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
+  // pays that sum, split equally between its crew, without the senior bonus on top.
+  const typedPayout = typeof installerTypedServiceShare === 'function' ? installerTypedServiceShare(o, userId) : 0;
+  let base = (typeof installerServiceShare === 'function' ? installerServiceShare(o, userId) : 0) - typedPayout;
   // A stage is a share of its service budget; the visit minimum and the road
   // are paid once, on the project (Owner, 2026-10-30).
-  if (o._stageScope) return base * installerSeniorFactor(user);
+  if (o._stageScope) return base * installerSeniorFactor(user) + typedPayout;
   const extra = typeof installerVisitExtras === 'function' ? installerVisitExtras(o) : { topUp: 0, travel: { perPerson: 0 } };
   base += extra.topUp / installerIds.length;
-  return base * installerSeniorFactor(user) + extra.travel.perPerson;
+  return base * installerSeniorFactor(user) + typedPayout + extra.travel.perPerson;
 }
 
 /** Owner, 2026-12-21: the crew's pay for one service typed by the owner («Монтажникам за услугу, $»);
@@ -401,6 +407,21 @@ function projectLineManualInstallerPay(line) {
   if (value === undefined || value === null || value === '') return null;
   const amount = Number(value);
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+/** Owner, 2026-12-22: the same typed sum for a service measured by windows. It is kept per service
+ *  (the windows of one service together) in o.windowsInstallerPayManual, keyed by the service's id. */
+function projectWindowsManualInstallerPay(o, groupId) {
+  const map = o?.windowsInstallerPayManual;
+  if (!map || typeof map !== 'object' || Array.isArray(map) || !groupId) return null;
+  return projectLineManualInstallerPay({ installerPayManual: map[groupId] });
+}
+/** The services measured by windows that have a typed crew pay, with that sum. */
+function projectWindowsTypedPayGroups(o) {
+  if (!o?.windowsInstallerPayManual || typeof projectServiceGroups !== 'function') return [];
+  return projectServiceGroups(o)
+    .filter(group => group.windows.length)
+    .map(group => ({ group, amount: projectWindowsManualInstallerPay(o, group.id) }))
+    .filter(item => item.amount != null);
 }
 /** Owner, 2026-12-20: «если я пишу услуги, за что платим, то они должны отображаться» — a project entered
  *  on the history card pays every service on its own work date, also before the project is closed. */
@@ -465,7 +486,9 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
   const seniorFactor = installerSeniorFactor(user);
   const accruals = userLines.map(({ line, date }) => {
     const crewCount = Math.max(1, new Set(line.installerIds || []).size);
-    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * seniorFactor;
+    // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets: split equally,
+    // no senior bonus on top (Owner, 2026-12-22: the typed sum is split equally).
+    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
     return {
       kind: pc.type,
       orderId: o.id,
@@ -537,7 +560,7 @@ function payrollDayKey(value) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 function payrollIsExtraAccrual(accrualId) {
-  return /^(bonus|wkmin):/.test(String(accrualId || ''));
+  return /^(bonus|wkmin|team):/.test(String(accrualId || ''));
 }
 /** What was already paid against one bonus or one week's top-up. */
 function payrollPaidForAccrual(userId, accrualId) {
@@ -621,7 +644,9 @@ function payrollAdjustmentItems(user, startDate, endDate) {
 function payrollAddExtras(user, startDate, endDate, orders, result) {
   // Only the whole-company count has them: a call for one project or a copy of the list does not.
   if (!user || orders !== db.orders) return result;
-  const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate), ...payrollAdjustmentItems(user, startDate, endDate)];
+  const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate), ...payrollAdjustmentItems(user, startDate, endDate),
+    ...(typeof managerTeamItems === 'function' ? managerTeamItems(user, startDate, endDate) : []),
+    ...(typeof projectTravelCompensationItems === 'function' ? projectTravelCompensationItems(user, startDate, endDate) : [])];
   if (!extras.length) return result;
   extras.forEach(item => {
     if (item.kind === 'adjustment' && item.paid) return;
@@ -630,13 +655,18 @@ function payrollAddExtras(user, startDate, endDate, orders, result) {
   const total = Number(((Number(result.total) || 0) + extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)).toFixed(2));
   return { total, breakdown: [...(result.breakdown || []), ...extras] };
 }
+/** The week a bonus is written into: the week on the screen, or the current one when a longer period is open. */
+function payrollBonusWeek() {
+  const range = state.payrollRange;
+  if (range?.startYmd && range?.endYmd && (range.week || range.unit === 'month')) return range;
+  if (typeof payrollPeriodBounds !== 'function') return { startYmd: '', endYmd: payrollDayKey(new Date()) };
+  return payrollPeriodBounds('week', 0, '', '', range?.unit === 'day' && range.start ? new Date(range.start) : new Date());
+}
 function openPayrollBonus(userId, fromCard = false) {
   if (currentUser()?.role !== 'owner') return alert('Бонус назначает только владелец.');
   const user = getUser(userId);
   if (!user) return;
-  const week = state.payrollRange?.startYmd && state.payrollRange?.endYmd
-    ? state.payrollRange
-    : (typeof payrollPeriodBounds === 'function' ? payrollPeriodBounds('week', 0) : { startYmd: '', endYmd: payrollDayKey(new Date()) });
+  const week = payrollBonusWeek();
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content p-6" style="max-width:26rem" data-payroll-bonus="${user.id}">
@@ -661,7 +691,7 @@ function savePayrollBonus(userId, fromCard = false) {
   if (!(amount > 0)) return alert('Укажите сумму бонуса.');
   if (!note) return alert('Напишите комментарий к бонусу.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите неделю бонуса.');
-  const weekStart = state.payrollRange?.startYmd || date;
+  const weekStart = payrollBonusWeek().startYmd || date;
   db.payrollBonuses = db.payrollBonuses || [];
   db.payrollBonuses.push({ id: 'bonus_' + uid(), userId, amount, date, weekStart, note, createdBy: state.currentUserId, createdAt: new Date().toISOString() });
   save(); closeModal();
@@ -711,7 +741,10 @@ function installerBonusThisMonth(user, now = new Date()) {
 }
 function renderInstallerPayExtras(user) {
   const x = installerPayExtras(user);
-  if (!(x.weekly > 0) && !x.bonuses.length) return '';
+  const road = typeof projectTravelCompensationCounts !== 'function' ? [] : (db.orders || []).filter(o => projectTravelCompensationCounts(o) && projectTravelCompensation(o, user.id) > 0)
+    .map(o => ({ o, amount: projectTravelCompensation(o, user.id), at: projectTravelCompensationDate(o) }))
+    .sort((a, b) => (b.at?.getTime() || 0) - (a.at?.getTime() || 0)).slice(0, 20);
+  if (!(x.weekly > 0) && !x.bonuses.length && !road.length) return '';
   const span = w => `${fmtDate(w.monday.toISOString())} – ${fmtDate(w.sunday.toISOString())}`;
   return `
   <div class="card mb-6" data-installer-pay-extras>
@@ -726,6 +759,11 @@ function renderInstallerPayExtras(user) {
       <table class="w-full text-sm"><tbody>
         ${x.bonuses.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(`${String(b.date).slice(0, 10)}T12:00:00`)}</td><td class="p-1.5">Бонус сверх сделки${b.note ? ` · ${academyEsc(b.note)}` : ''}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(b.amount)}</td></tr>`).join('')}
       </tbody></table>` : ''}
+    ${road.length ? `
+      <h4 class="font-semibold mt-4 mb-1">Компенсация за дорогу</h4>
+      <table class="w-full text-sm" data-installer-travel-compensation><tbody>
+        ${road.map(({ o, amount, at }) => `<tr class="border-t"><td class="p-1.5 text-xs">${at ? fmtDate(at.toISOString()) : 'ждёт даты монтажа'}</td><td class="p-1.5">${academyEsc(o.number || 'Проект')}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(amount)}</td></tr>`).join('')}
+      </tbody></table>` : ''}
   </div>`;
 }
 
@@ -734,14 +772,63 @@ function renderInstallerPayExtras(user) {
 // счётчик… просто нужно математику, чтобы он видел свою зарплату». План — $50,000 продаж в месяц.
 // Each manager has his own terms: base salary a month, a percent, what the percent is taken from
 // (the project price or its gross profit) and a monthly sales plan.
-function managerCommissionBase(user) {
+//
+// Owner, 2026-12-22: base $1500, 5% of the gross profit of closed projects, and 7% of the whole month's
+// profit once the closed projects of the month bring the sales plan, $50,000 («Вот эту формулу и
+// фиксируем»); «условия оплаты меняем с НГ». The plan is in sales, the percent in profit. The terms are
+// a dated list in the employee card (payConfig.profitTerms: since 'YYYY-MM', baseSalary, pct, metPct,
+// plan); every month before the first date keeps the fields above and their old rule, to the cent.
+// Each manager has his own list, so a plan raised from a month on leaves the earlier months as they were.
+// The same day, a second manager: teamOf and teamPct add a percent of the
+// gross profit of another manager's closed projects. The company pays it on top; the other loses nothing.
+function managerMonthKey(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+function managerRealDate(...values) {
+  for (const value of values) {
+    if (!value) continue;
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return typeof value === 'string' ? value : date.toISOString();
+  }
+  return '';
+}
+function managerProfitTermsList(user) {
+  const pc = user?.payConfig;
+  if (pc?.type !== 'commission' || !Array.isArray(pc.profitTerms)) return [];
+  return pc.profitTerms.filter(item => item && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(item.since || '')))
+    .map(item => {
+      const pct = Math.max(0, Number(item.pct) || 0);
+      const metPct = item.metPct === undefined || item.metPct === null || item.metPct === '' ? pct : Math.max(0, Number(item.metPct) || 0);
+      const teamPct = Math.max(0, Number(item.teamPct) || 0);
+      const team = item.teamOf && item.teamOf !== user.id && teamPct > 0 ? { teamOf: String(item.teamOf), teamPct } : {};
+      return { since: item.since, baseSalary: Math.max(0, Number(item.baseSalary) || 0), pct, metPct, plan: Math.max(0, Number(item.plan) || 0), ...team };
+    })
+    .sort((a, b) => a.since.localeCompare(b.since));
+}
+/** What the owner settled on 2026-12-22, offered ready to save for a manager without such terms. */
+function managerProfitTermsDefaults() {
+  return { baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 };
+}
+/** The profit terms in force on a day, or null while the old terms still apply (`day` null = the old terms). */
+function managerProfitTerms(user, day = new Date()) {
+  const key = managerMonthKey(day);
+  return key ? managerProfitTermsList(user).filter(item => item.since <= key).pop() || null : null;
+}
+function managerCommissionBase(user, day = new Date()) {
+  if (managerProfitTerms(user, day)) return 'gross';
   return user?.payConfig?.commissionBase === 'gross' ? 'gross' : 'revenue';
 }
-function managerCommissionPct(user) {
+function managerCommissionPct(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (terms) return terms.pct;
   const pc = user?.payConfig || {};
   return pc.type === 'commission' ? Math.max(0, Number(pc.commissionPct) || 0) : 0;
 }
-function managerBaseSalary(user) {
+function managerBaseSalary(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (terms) return terms.baseSalary;
   const pc = user?.payConfig || {};
   return pc.type === 'commission' ? Math.max(0, Number(pc.baseSalary) || 0) : 0;
 }
@@ -759,38 +846,385 @@ function orderGrossProfitForCommission(o) {
     .reduce((sum, fn) => sum + part(fn), 0);
   return (Number(orderRevenue(o)) || 0) - cost;
 }
-function managerCommissionAmount(o, user, gross) {
-  const pct = managerCommissionPct(user);
-  if (!(pct > 0)) return 0;
-  if (managerCommissionBase(user) === 'gross') {
-    const base = gross === undefined || gross === null ? orderGrossProfitForCommission(o) : Number(gross) || 0;
-    // A project at a loss pays no percent; it never takes money back from the manager.
-    return Math.round(Math.max(0, base) * pct) / 100;
+/** The owner's switches for managers' pay, with the defaults that apply until he changes them. */
+function managerPaySettings() {
+  const saved = db?.settings?.managerPay || {};
+  const number = (value, fallback) => (value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) ? fallback : Math.max(0, Number(value)));
+  return {
+    discountPct: number(saved.discountPct, 5),
+    // One margin threshold for the whole CRM: «Обязательные поля и правила» (PR #882) holds it.
+    marginPct: number(db?.settings?.businessRules?.marginThresholdPercent, 20),
+    holdWithoutCosts: saved.holdWithoutCosts !== false,
+    faultOwnerOnly: saved.faultOwnerOnly !== false,
+  };
+}
+/**
+ * «Чья ошибка» (Owner, 2026-12-22: «Он ведь не виноват»). A rework cost marked as the installer's
+ * mistake or a film defect stays a real cost of the project; only the manager's percent is counted as
+ * if it had not happened. Exactly the amounts the project cost counts are given back, nothing else.
+ */
+function orderOthersFaultCost(o) {
+  const others = item => item && !item.stageDerived && ['installer', 'film'].includes(item.fault);
+  const rows = o?.extraExpenses || [];
+  if (!rows.some(others)) return 0;
+  const history = typeof projectIsHistory === 'function' && projectIsHistory(o);
+  return rows.filter(others).filter(item => {
+    if (history || !['gas', 'rent', 'consumables'].includes(item.type)) return true;
+    // Rent is not in the project's gross profit; gas and consumables count one row of their kind.
+    return item.type !== 'rent' && typeof orderExplicitExpense === 'function' && orderExplicitExpense(o, item.type) === item;
+  }).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+}
+function expenseFaultOptions() {
+  return [['', 'Не ошибка'], ['manager', 'Ошибка менеджера'], ['installer', 'Ошибка монтажника'], ['film', 'Брак плёнки']];
+}
+function expenseFaultEditable(o) {
+  const user = currentUser();
+  if (user?.role === 'owner') return true;
+  return !managerPaySettings().faultOwnerOnly && user?.role === 'manager' && o?.managerId === user.id;
+}
+/** «Чья ошибка» beside a project cost. Whoever may not set it sees only a mark that is already there. */
+function expenseFaultSelectHtml(o, expense, className = '') {
+  if (!expense || expense.stageDerived) return '';
+  const editable = expenseFaultEditable(o);
+  if (!editable && !expense.fault) return '';
+  return `<label class="${className} expense-fault" data-expense-fault>Чья ошибка<select ${editable ? '' : 'disabled'} title="Переделка не по вине менеджера не уменьшает его процент" onchange="expenseSetFault('${o.id}','${expense.id}',this.value)">${expenseFaultOptions().map(([value, label]) => `<option value="${value}" ${(expense.fault || '') === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`;
+}
+function expenseSetFault(oid, expenseId, value) {
+  const o = getOrder(oid);
+  const expense = (o?.extraExpenses || []).find(item => item.id === expenseId);
+  if (!expense || expense.stageDerived || !expenseFaultEditable(o)) return;
+  const option = expenseFaultOptions().find(([key]) => key === value);
+  if (!option) return;
+  if (value) expense.fault = value; else delete expense.fault;
+  projectEstimateMarkChanged(o, `Расход «${expense.label || 'без названия'}»: ${option[1].toLowerCase()}`);
+  save(); preservePositionForNextRender(); render();
+}
+/** Closed = the work is done and the client has paid everything. The date is the later of the two. */
+function managerOrderClosedAt(o) {
+  const paidAt = managerRealDate(o?.paidAt);
+  if (!paidAt) return '';
+  const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
+  if (!o.quickProjectImportedCompleted && !closed.includes(o.status)) return '';
+  const doneAt = managerRealDate(o.installationDoneAt, o.actSignedAt);
+  return doneAt && new Date(doneAt) > new Date(paidAt) ? doneAt : paidAt;
+}
+/**
+ * When a project counts in the manager's pay and by which terms (terms null = the old rule: the day it
+ * was paid). A project paid before the first month of the new terms stays with the old rule for good, so
+ * nothing accrued earlier moves; a percent already paid out keeps the date it was paid for.
+ */
+function managerOrderAccrual(o, user) {
+  const paidAt = managerRealDate(o?.paidAt);
+  const list = managerProfitTermsList(user);
+  if (!list.length || (paidAt && managerMonthKey(paidAt) < list[0].since)) return { date: paidAt, terms: null };
+  const paidOut = (o?.payouts || []).find(item => item.userId === user.id && item.paid && item.type === 'commission' && managerRealDate(item.accruedAt));
+  const date = paidOut ? managerRealDate(paidOut.accruedAt) : managerWeekPaidDate(o, user) || managerOrderClosedAt(o);
+  return { date, terms: date ? managerProfitTerms(user, date) : null };
+}
+/** The date a project was paid for with a week marked paid: closing it again later must not pay the percent twice. */
+function managerWeekPaidDate(o, user) {
+  for (const mark of db.payrollWeekMarks || []) {
+    if (mark.undoneAt || mark.userId !== user.id) continue;
+    const kept = (mark.projects || []).find(item => item.orderId === o?.id);
+    if (kept) return managerRealDate(kept.date);
   }
-  return (Number(orderRevenue(o)) || 0) * pct / 100;
+  return '';
+}
+/** The closed projects a week mark pays a manager for: this week's and the ones carried over. */
+function managerWeekMarkProjects(userId, end) {
+  const user = getUser(userId);
+  if (!managerProfitTermsList(user).length) return [];
+  return calcUserPayoutForPeriod(userId, payrollCarryStart(), end).breakdown
+    .filter(item => item.kind === 'commission' && item.orderId && managerProfitTerms(user, item.date) && !managerWeekPaidDate({ id: item.orderId }, user))
+    .map(item => ({ orderId: item.orderId, date: item.date }));
+}
+/** Smart film is in the project and its cost is unknown: no purchase by the owner and no old write-off. */
+function projectSmartPurchaseMissing(o) {
+  if (typeof orderSmartFilmPurchaseMissing !== 'function') return false;
+  let included = typeof projectIncludedDirectionOrder === 'function' ? projectIncludedDirectionOrder(o) : o;
+  if (included?.kpVariantLinesOff?.length) included = { ...included, extraServices: (included.extraServices || []).filter(line => !projectLineLeftOutBySignedKp(o, line)) };
+  return orderSmartFilmPurchaseMissing(included) && !(orderSmartFilmWriteOffCost(included) > 0);
+}
+/** What a project's cost still lacks: a closed project without costs would pay a percent of the whole price. */
+function projectMissingCosts(o) {
+  const part = fn => { try { return typeof fn === 'function' ? Number(fn(o)) || 0 : 0; } catch (error) { return 0; } };
+  const rows = o?.extraExpenses || [];
+  const typed = types => rows.filter(item => types.includes(item.type)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  let film = part(orderFilmCost), work = part(orderInstallerPayout), total;
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyEconomics === 'function') {
+    try { const e = historyEconomics(o); film = e.film; work = e.labor + e.staff; total = e.cost; } catch (error) { /* the plain parts below */ }
+  }
+  if (total === undefined) total = (Number(orderRevenue(o)) || 0) - orderGrossProfitForCommission(o);
+  // The owner's extra payment is on top of the crew's pay: alone it does not say the work is paid for.
+  const extra = part(typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal : null);
+  work -= extra;
+  if (!(total - extra > 0.005)) return ['расходы'];
+  const missing = [];
+  const area = part(typeof orderActualAreaSqft === 'function' ? orderActualAreaSqft : null);
+  const typedFilm = typed(['material', 'material_purchase', 'film']) > 0;
+  // Smart film costs only what the owner's purchase says. A project that also has solar film would look
+  // complete without it, so the missing purchase is named by itself (an old warehouse write-off counts).
+  if (!typedFilm && projectSmartPurchaseMissing(o)) missing.push('закупка смарт-плёнки');
+  else if (area > 0 && !(film > 0 || typedFilm)) missing.push('плёнка');
+  if (!(work + typed(['labor', 'subcontractor', 'helper']) > 0.005)) missing.push('работа');
+  // A hired person is put on the project with a zero sum first; next to staff pay the gap would not show.
+  else if (rows.some(item => item.type === 'labor' && item.performerKind === 'freelance' && !(Number(item.amount) > 0))) missing.push('оплата наёмного');
+  return missing;
+}
+/** Under the new terms a closed project without its costs waits for the owner's «Проверено» before it pays. */
+function managerOrderHold(o) {
+  if (!managerPaySettings().holdWithoutCosts || o?.costsReviewed?.at) return false;
+  if ((o?.payouts || []).some(item => item.paid && item.type === 'commission')) return false;
+  return projectMissingCosts(o).length > 0;
+}
+/**
+ * The manager's month under the new terms: sales of his closed projects against the plan, and the
+ * percent of their profit that applies to the whole month. Always over all projects of the workspace, whatever period
+ * is on the screen. Null while the old terms apply.
+ */
+function managerMonthResult(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (!terms) return null;
+  const key = managerMonthKey(day);
+  const self = managerMonthResult;
+  // The costs of a closed project also show the manager's pay, which asks for this month again.
+  if (self.busy) return { key, terms, plan: terms.plan, profit: 0, gross: 0, revenue: 0, projects: [], held: [], met: false, pct: terms.pct, left: terms.plan };
+  if (self.cache && self.cache.orders !== db.orders) self.cache = null;
+  const kept = self.cache?.months[`${user.id}:${key}`];
+  if (kept && kept.payConfig === user.payConfig) return kept.result;
+  const result = { key, terms, plan: terms.plan, profit: 0, gross: 0, revenue: 0, projects: [], held: [] };
+  self.busy = true;
+  try {
+    (db.orders || []).forEach(o => {
+      if (!o || o.managerId !== user.id) return;
+      const accrual = managerOrderAccrual(o, user);
+      if (!accrual.terms || managerMonthKey(accrual.date) !== key) return;
+      if (managerOrderHold(o)) { result.held.push(o); return; }
+      const gross = orderGrossProfitForCommission(o);
+      const profit = Math.max(0, gross + orderOthersFaultCost(o));
+      result.gross += gross;
+      result.profit += profit;
+      result.revenue += Number(orderRevenue(o)) || 0;
+      result.projects.push({ order: o, date: accrual.date, gross, profit });
+    });
+  } finally { self.busy = false; }
+  result.profit = Math.round(result.profit * 100) / 100;
+  result.revenue = Math.round(result.revenue * 100) / 100;
+  result.met = terms.plan > 0 && result.revenue >= terms.plan;
+  result.pct = result.met ? terms.metPct : terms.pct;
+  result.left = Math.max(0, terms.plan - result.revenue);
+  // Kept only until the current screen is drawn: any change of the data is counted afresh.
+  if (typeof queueMicrotask === 'function') {
+    if (!self.cache) { self.cache = { orders: db.orders, months: {} }; queueMicrotask(() => { self.cache = null; }); }
+    self.cache.months[`${user.id}:${key}`] = { payConfig: user.payConfig, result };
+  }
+  return result;
+}
+/** The rule one project is paid by: its month's percent once closed, today's terms while it is in progress. */
+function managerOrderRule(o, user) {
+  const accrual = managerOrderAccrual(o, user);
+  if (accrual.date && !accrual.terms) return { terms: null, date: accrual.date, pct: managerCommissionPct(user, null), base: managerCommissionBase(user, null), met: false };
+  if (accrual.terms) {
+    const month = managerMonthResult(user, accrual.date);
+    return { terms: accrual.terms, date: accrual.date, pct: month.pct, base: 'gross', met: month.met };
+  }
+  const terms = managerProfitTerms(user);
+  if (terms) return { terms, date: '', pct: terms.pct, base: 'gross', met: false };
+  return { terms: null, date: '', pct: managerCommissionPct(user, null), base: managerCommissionBase(user, null), met: false };
+}
+/**
+ * The percent a manager gets from another manager's closed projects (Owner, 2026-12-22).
+ * Counted from the same profit and on the same day as the other's own percent, by the terms in force that day;
+ * a met plan does not raise it and these projects are not in his plan. The line carries no orderId, so its
+ * payout is counted by its own id and is never written into the other manager's project.
+ */
+function managerTeamItems(user, startDate, endDate) {
+  const list = managerProfitTermsList(user);
+  const first = list.find(item => item.teamOf);
+  if (!first) return [];
+  const items = [];
+  (db.orders || []).forEach(o => {
+    if (!o || !o.managerId || o.managerId === user.id || !list.some(item => item.teamOf === o.managerId)) return;
+    const date = managerOrderClosedAt(o);
+    if (!date || managerMonthKey(o.paidAt) < first.since) return;
+    const at = new Date(date);
+    if (at < startDate || at > endDate) return;
+    const terms = managerProfitTerms(user, date);
+    if (terms?.teamOf !== o.managerId || managerOrderHold(o)) return;
+    const profit = Math.max(0, orderGrossProfitForCommission(o) + orderOthersFaultCost(o));
+    const amount = Math.round(profit * terms.teamPct) / 100;
+    if (!(amount > 0)) return;
+    items.push({ kind: 'team', orderId: null, accrualId: `team:${o.id}`, amount, date,
+      label: `${terms.teamPct}% от прибыли заказа ${o.number || o.id} (${managerTeamName(terms)}): ${fmtMoney(profit)}` });
+  });
+  return items;
+}
+function managerTeamName(terms) {
+  return terms?.teamOf ? getUser(terms.teamOf)?.name || 'другой менеджер' : '';
+}
+/** Gross profit for the percent; a manager who is also on the crew never counts his own percent into it. */
+function managerCommissionGross(o) {
+  const self = managerCommissionGross;
+  self.busy = self.busy || new Set();
+  if (self.busy.has(o)) return 0;
+  self.busy.add(o);
+  try { return orderGrossProfitForCommission(o); } finally { self.busy.delete(o); }
+}
+function managerCommissionAmount(o, user, gross) {
+  const rule = managerOrderRule(o, user);
+  if (!(rule.pct > 0)) return 0;
+  if (rule.base === 'gross') {
+    const base = gross === undefined || gross === null ? managerCommissionGross(o) : Number(gross) || 0;
+    // A project at a loss pays no percent; it never takes money back from the manager.
+    return Math.round(Math.max(0, base + (rule.terms ? orderOthersFaultCost(o) : 0)) * rule.pct) / 100;
+  }
+  return (Number(orderRevenue(o)) || 0) * rule.pct / 100;
 }
 function managerCommissionLabel(o, user, gross) {
-  const pct = managerCommissionPct(user);
-  if (managerCommissionBase(user) === 'gross') {
-    const base = gross === undefined || gross === null ? orderGrossProfitForCommission(o) : Number(gross) || 0;
-    return `${pct}% от валовой прибыли ${fmtMoney(base)} · проект ${fmtMoney(orderRevenue(o))}`;
+  const rule = managerOrderRule(o, user);
+  if (rule.base === 'gross') {
+    const base = gross === undefined || gross === null ? managerCommissionGross(o) : Number(gross) || 0;
+    const others = rule.terms ? orderOthersFaultCost(o) : 0;
+    return `${rule.pct}% от валовой прибыли ${fmtMoney(base + others)} · проект ${fmtMoney(orderRevenue(o))}${others > 0 ? ` · переделка не по вине менеджера ${fmtMoney(others)} не вычтена` : ''}${rule.met ? ' · план выполнен' : ''}`;
   }
-  return `${pct}% от ${fmtMoney(orderRevenue(o))}`;
+  return `${rule.pct}% от ${fmtMoney(orderRevenue(o))}`;
+}
+function managerProfitTermsText(terms) {
+  const parts = [];
+  if (terms.baseSalary > 0) parts.push(`Оклад ${fmtMoney(terms.baseSalary)} / мес`);
+  parts.push(`${terms.pct}% от валовой прибыли закрытых проектов`);
+  const raised = terms.plan > 0 && terms.metPct !== terms.pct;
+  return parts.join(' + ') + (terms.plan > 0 ? ` · план продаж ${fmtMoney(terms.plan)} / мес${raised ? `, при плане ${terms.metPct}% за весь месяц` : ''}` : '')
+    + (terms.teamOf ? ` · ещё ${terms.teamPct}% от прибыли закрытых проектов (${managerTeamName(terms)})` : '');
 }
 /** «Оклад $2,000 / мес + 5% от валовой прибыли · план $50,000» */
-function managerPayTermsText(user) {
-  const pct = managerCommissionPct(user);
+function managerPayTermsText(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (terms) return managerProfitTermsText(terms);
+  const pct = managerCommissionPct(user, day);
   const parts = [];
-  if (managerBaseSalary(user) > 0) parts.push(`Оклад ${fmtMoney(managerBaseSalary(user))} / мес`);
-  parts.push(`${pct}% ${managerCommissionBase(user) === 'gross' ? 'от валовой прибыли' : 'от выручки'} проекта`);
+  if (managerBaseSalary(user, day) > 0) parts.push(`Оклад ${fmtMoney(managerBaseSalary(user, day))} / мес`);
+  parts.push(`${pct}% ${managerCommissionBase(user, day) === 'gross' ? 'от валовой прибыли' : 'от выручки'} проекта`);
   const plan = managerSalesPlan(user);
   return parts.join(' + ') + (plan > 0 ? ` · план ${fmtMoney(plan)} / мес` : '');
 }
-/** Sales plan of the month that holds `day`: paid projects of this manager against his plan. */
+/** Terms already entered that start later: «С января 2027 г.: …». */
+function managerNextTermsText(user, day = new Date()) {
+  const key = managerMonthKey(day);
+  const next = managerProfitTermsList(user).find(item => item.since > key);
+  if (!next) return '';
+  const [year, month] = next.since.split('-').map(Number);
+  const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  return `С 1 ${months[month - 1]} ${year}: ${managerProfitTermsText(next)}`;
+}
+/**
+ * «Мои условия» for the manager (Owner, 2026-12-22: «пропиши это в его условия, чтобы он понимал»): the terms
+ * in force on the day, or the ones already entered that start later. The examples are counted from the terms
+ * themselves, so they change with them. Null under the old terms.
+ */
+function managerPayConditions(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day) || managerProfitTermsList(user).find(item => item.since > managerMonthKey(day));
+  if (!terms) return null;
+  const full = terms.plan > 0 ? terms.plan : managerProfitTermsDefaults().plan;
+  return {
+    ...terms, upcoming: terms.since > managerMonthKey(day), holdWithoutCosts: managerPaySettings().holdWithoutCosts,
+    ...(terms.teamOf ? { teamName: managerTeamName(terms) } : {}),
+    // A month under the plan, then the plan met with a thin margin and with a good one.
+    examples: [[0.8, 40], [1, 20], [1, 40]].map(([share, margin]) => {
+      const sales = Math.round(full * share);
+      const profit = sales * margin / 100;
+      const met = terms.plan > 0 && sales >= terms.plan;
+      const pct = met ? terms.metPct : terms.pct;
+      const percent = Math.round(profit * pct) / 100;
+      return { sales, margin, profit, met, pct, percent, total: terms.baseSalary + percent };
+    }),
+  };
+}
+function managerPayConditionsHtml(terms) {
+  if (!terms) return '';
+  const [year, month] = terms.since.split('-').map(Number);
+  const since = `${terms.upcoming ? 'с' : 'действуют с'} 1 ${['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'][month - 1]} ${year}`;
+  const raised = terms.plan > 0 && terms.metPct !== terms.pct;
+  return `<details class="mgr-terms" data-manager-conditions ${currentUser()?.role === 'manager' ? 'open' : ''}>
+    <summary>Мои условия · ${since}</summary>
+    <ul>
+      <li><b>Оклад:</b> ${fmtMoney(terms.baseSalary)} в месяц. От проектов не зависит.</li>
+      <li><b>Процент:</b> ${terms.pct}% от валовой прибыли закрытых заказов. Прибыль: цена заказа минус его расходы (плёнка, монтаж, бензин, материалы и другое).</li>
+      ${terms.plan > 0 ? `<li><b>План:</b> ${fmtMoney(terms.plan)} продаж в месяц, считаются закрытые заказы.${raised ? ` Выполнен план: ${terms.metPct}% со всей прибыли месяца вместо ${terms.pct}%.` : ''}</li>` : ''}
+      ${terms.teamOf ? `<li><b>Заказы другого менеджера (${academyEsc(terms.teamName)}):</b> ещё ${terms.teamPct}% от валовой прибыли его закрытых заказов. В ваш план они не входят.</li>` : ''}
+      <li><b>Заказ закрыт:</b> монтаж сделан и клиент оплатил всё. Заказ считается в том месяце, когда выполнено и то и другое.</li>
+      <li><b>Ошибки:</b> переделка по вине монтажника или из-за брака плёнки процент не уменьшает. Переделка по вине менеджера уменьшает прибыль, с которой он считается. Из оклада ничего не вычитается.</li>
+      ${terms.holdWithoutCosts ? '<li><b>Расходы:</b> если в закрытом заказе не внесены расходы, процент начислится после проверки владельца.</li>' : ''}
+    </ul>
+    <p class="mgr-terms-examples">Примеры за месяц</p>
+    <table>
+      <thead><tr><th>Продажи</th><th>Прибыль</th><th>Ставка</th><th>За месяц</th></tr></thead>
+      <tbody>${terms.examples.map(row => `<tr><td>${fmtMoney(row.sales)}</td><td><span>${fmtMoney(row.profit)}<small>маржа ${row.margin}%</small></span></td><td><span>${row.pct}%${row.met ? '<small>план выполнен</small>' : ''}</span></td><td><b>${fmtMoney(row.total)}</b></td></tr>`).join('')}</tbody>
+    </table>
+  </details>`;
+}
+/** The new terms in the employee card. The agreed terms are offered ready to save. */
+function managerProfitTermsFormHtml(user) {
+  const list = managerProfitTermsList(user);
+  const last = list[list.length - 1] || null;
+  const agreed = managerProfitTermsDefaults();
+  const now = new Date();
+  const nextMonth = managerMonthKey(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+  const value = key => (last || { since: nextMonth, ...agreed })[key];
+  const others = (db.users || []).filter(item => item && item.id !== user.id
+    && (item.id === last?.teamOf || (item.active !== false && (item.role === 'manager' || item.payConfig?.type === 'commission'))));
+  const history = list.length > 1 ? `<p class="text-xs text-gray-500 mt-1">Раньше: ${list.slice(0, -1).map(item => `с ${item.since}: ${academyEsc(managerProfitTermsText(item))}`).join('; ')}</p>` : '';
+  return `<div class="mt-4 pt-3 border-t" data-profit-terms>
+      <label class="flex items-center gap-2"><input id="pc-profitTermsOn" type="checkbox" style="width:auto" ${last ? 'checked' : ''} ${list.some(item => item.since <= managerMonthKey(now)) ? 'disabled' : ''} onchange="document.getElementById('pc-profitTermsBox').hidden=!this.checked"> Новые условия: процент с закрытых проектов</label>
+      <div id="pc-profitTermsBox" ${last ? '' : 'hidden'}>
+        <label class="mt-2">Действуют с месяца</label>
+        <input id="pc-profitSince" type="month" value="${value('since')}">
+        <label class="mt-2">Оклад в месяц ($)</label>
+        <input id="pc-profitBase" type="number" min="0" step="50" value="${value('baseSalary')}">
+        <label class="mt-2">Процент от прибыли закрытых проектов</label>
+        <input id="pc-profitPct" type="number" min="0" step="0.5" value="${value('pct')}">
+        <label class="mt-2">План продаж в месяц ($)</label>
+        <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan')}">
+        <label class="mt-2">Процент, если план выполнен</label>
+        <input id="pc-profitMetPct" type="number" min="0" step="0.5" value="${value('metPct')}">
+        <label class="mt-2">Ещё процент с заказов другого менеджера</label>
+        <select id="pc-profitTeamOf"><option value="">Нет</option>${others.map(item => `<option value="${academyEsc(item.id)}" ${item.id === last?.teamOf ? 'selected' : ''}>${academyEsc(item.name)}</option>`).join('')}</select>
+        <label class="mt-2">Сколько процентов от прибыли его закрытых проектов</label>
+        <input id="pc-profitTeamPct" type="number" min="0" step="0.5" value="${last?.teamPct || ''}" placeholder="например, 1">
+        <p class="text-xs text-gray-500 mt-1">Этот процент компания платит сверху: у другого менеджера ничего не вычитается, в план он не входит.</p>
+        <p class="text-xs text-gray-500 mt-1">Продажи и прибыль считаются по закрытым проектам: в том месяце, когда работа сделана и клиент всё оплатил. Повышенный процент берётся со всей прибыли месяца, поэтому процент лучше выплачивать после конца месяца. Месяцы раньше этой даты считаются по прежним условиям и не меняются.</p>
+        ${history}
+      </div>
+    </div>`;
+}
+/** Terms that already worked stay as they are; the saved ones replace what starts in the same month or later. */
+function managerProfitTermsSaved(user, form, now = new Date()) {
+  const list = managerProfitTermsList(user);
+  if (!form.on) return list.filter(item => item.since <= managerMonthKey(now));
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(form.since || ''))) return list;
+  const number = value => Math.max(0, parseFloat(String(value ?? '').replace(',', '.')) || 0);
+  const pct = number(form.pct);
+  const current = managerMonthKey(now);
+  const teamPct = number(form.teamPct);
+  const team = form.teamOf && form.teamOf !== user.id && teamPct > 0 ? { teamOf: form.teamOf, teamPct } : {};
+  return [
+    ...list.filter(item => item.since < form.since && item.since <= current),
+    { since: form.since, baseSalary: number(form.baseSalary), pct, metPct: String(form.metPct ?? '').trim() === '' ? pct : number(form.metPct), plan: number(form.plan), ...team },
+  ];
+}
+/** Plan of the month that holds `day`: paid sales under the old terms, sales of closed projects under the new ones. */
 function managerPlanProgress(user, day = new Date(), orders = db.orders) {
   const at = new Date(day);
   const start = new Date(at.getFullYear(), at.getMonth(), 1);
   const end = new Date(at.getFullYear(), at.getMonth() + 1, 0, 23, 59, 59, 999);
+  const month = managerMonthResult(user, day);
+  if (month) {
+    return {
+      start, end, profitTerms: true, plan: month.plan, sold: month.revenue, profit: month.profit, gross: month.gross, projects: month.projects.length,
+      pct: month.plan > 0 ? month.revenue / month.plan : 0, left: month.left, held: month.held.length,
+      rate: month.pct, basePct: month.terms.pct, metPct: month.terms.metPct, met: month.met,
+    };
+  }
   let sold = 0, projects = 0, gross = 0;
   (orders || []).forEach(o => {
     if (!o || o.managerId !== user?.id || !o.paidAt) return;
@@ -803,31 +1237,154 @@ function managerPlanProgress(user, day = new Date(), orders = db.orders) {
   const plan = managerSalesPlan(user);
   return { start, end, plan, sold, gross, projects, pct: plan > 0 ? sold / plan : 0, left: Math.max(0, plan - sold) };
 }
-/** What a manager sees in «Зарплата» and on his home screen: the terms, the plan counter and the sum. */
+/** Where a project stands, in the words of the project board. */
+function managerProjectStage(o) {
+  const funnel = typeof ORDER_KANBAN_FUNNEL !== 'undefined' ? ORDER_KANBAN_FUNNEL : [];
+  const index = funnel.findIndex(column => column.statuses.includes(o.status));
+  return { index, title: index >= 0 ? funnel[index].title : 'В работе' };
+}
+/** The manager's projects not closed yet, furthest first, with the percent each would bring by today's terms. */
+function managerActiveProjects(user) {
+  const accepted = typeof PROJECT_PROPOSAL_ACCEPTED_STATUSES !== 'undefined' ? PROJECT_PROPOSAL_ACCEPTED_STATUSES
+    : ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
+  return (db.orders || []).filter(o => o && o.managerId === user.id
+    && !['cancelled', 'canceled', 'lost', 'archived'].includes(o.status)
+    && !(typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(o))
+    && !managerOrderAccrual(o, user).date)
+    .map(o => {
+      const gross = orderGrossProfitForCommission(o);
+      const client = typeof getClient === 'function' ? getClient(o.clientId) : null;
+      const stage = managerProjectStage(o);
+      return {
+        id: o.id, number: o.number || '', client: client?.name || '', stage: stage.title, stageIndex: stage.index,
+        revenue: Number(orderRevenue(o)) || 0, profit: gross, expected: managerCommissionAmount(o, user, gross),
+        accepted: accepted.includes(o.status), paid: !!managerRealDate(o.paidAt),
+      };
+    })
+    .sort((a, b) => b.stageIndex - a.stageIndex || b.expected - a.expected);
+}
+/** Everything the manager's own screen shows, as plain numbers: the server counts the same thing for his browser. */
+function managerPayStatementData(user, start, end, breakdown) {
+  const items = Array.isArray(breakdown) ? breakdown : calcUserPayoutForPeriod(user.id, start, end).breakdown || [];
+  const sum = list => list.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+  // A week can end in the next month: while it runs, the plan and the terms are today's month.
+  const now = new Date(), day = now >= start && now <= end ? now : end;
+  const plan = managerPlanProgress(user, day);
+  const month = managerMonthResult(user, day);
+  const active = managerActiveProjects(user);
+  return {
+    terms: managerPayTermsText(user, day), nextTerms: managerNextTermsText(user, day),
+    conditions: managerPayConditions(user, day),
+    base: managerCommissionBase(user, day), rate: month ? month.pct : managerCommissionPct(user, day),
+    salary: sum(items.filter(item => item.kind === 'salary')),
+    commission: sum(items.filter(item => item.kind === 'commission')),
+    team: sum(items.filter(item => item.kind === 'team')),
+    other: sum(items.filter(item => !['salary', 'commission', 'team'].includes(item.kind))),
+    month: plan.start.toLocaleDateString('ru-RU', { month: 'long' }),
+    plan: { ...plan, start: undefined, end: undefined },
+    held: month ? month.held.map(o => ({ id: o.id, number: o.number || '' })) : [],
+    activeTotal: active.length, activeAccepted: active.filter(item => item.accepted).length,
+    expected: Math.round(active.filter(item => item.accepted).reduce((total, item) => total + item.expected, 0) * 100) / 100,
+    active: active.slice(0, 15),
+  };
+}
+/** Only a manager's own browser asks the server; the owner's has every cost and counts by itself. */
+function managerPayNeedsServer(user) {
+  return typeof ROLANPRO_CLOUD !== 'undefined' && ROLANPRO_CLOUD && typeof cloudReady !== 'undefined' && cloudReady
+    && user?.payConfig?.type === 'commission' && currentUser()?.role === 'manager' && currentUser()?.id === user.id;
+}
+/** The server's count for a period: null while it is loading, { error } or { statement, total, breakdown }. */
+function managerPayFromServer(user, start, end) {
+  const self = managerPayFromServer;
+  const from = new Date(start).toISOString(), to = new Date(end).toISOString();
+  const id = `${user.id}|${from}|${to}`;
+  self.answers = self.answers || new Map();
+  const kept = self.answers.get(id);
+  if (kept && (kept.pending || kept.revision === cloudRevision)) return kept.answer;
+  // While fresh numbers are on the way the last ones stay on the screen.
+  const entry = { revision: cloudRevision, pending: true, answer: kept?.answer && !kept.answer.error ? kept.answer : null };
+  self.answers.set(id, entry);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  fetch(`/api/v1/crm-ui/my-pay?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&tz=${encodeURIComponent(zone)}`, { credentials: 'same-origin', cache: 'no-store' })
+    .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+    .then(result => { entry.answer = result?.data?.statement ? result.data : { error: true }; })
+    .catch(() => { entry.answer = { error: true }; })
+    .finally(() => {
+      entry.pending = false;
+      if (typeof preservePositionForNextRender === 'function') preservePositionForNextRender();
+      render();
+    });
+  return entry.answer;
+}
+function managerPayRetry() {
+  managerPayFromServer.answers = new Map();
+  render();
+}
+/** The «Зарплата» card of a manager in his own browser, or null where the browser counts by itself. */
+function managerPayOwnCalc(user, start, end) {
+  if (!managerPayNeedsServer(user)) return null;
+  const answer = managerPayFromServer(user, start, end);
+  const number = value => Number(value) || 0;
+  return {
+    total: number(answer?.total), accrued: number(answer?.accrued), paid: number(answer?.paid), carry: number(answer?.carry),
+    breakdown: Array.isArray(answer?.breakdown) ? answer.breakdown : [], server: true, counted: Boolean(answer?.statement),
+  };
+}
+/** What a manager sees in «Зарплата» and on his home screen: the terms, the plan counter, the sum and his projects. */
 function managerPayStatementHtml(user, start, end, breakdown) {
   const pc = user?.payConfig || {};
   if (pc.type !== 'commission') return '';
-  const items = Array.isArray(breakdown) ? breakdown : calcUserPayoutForPeriod(user.id, start, end).breakdown || [];
-  const sum = list => list.reduce((total, item) => total + (Number(item.amount) || 0), 0);
-  const salary = sum(items.filter(item => item.kind === 'salary'));
-  const commission = sum(items.filter(item => item.kind === 'commission'));
-  const other = sum(items.filter(item => !['salary', 'commission'].includes(item.kind)));
-  const plan = managerPlanProgress(user, end);
-  const month = plan.start.toLocaleDateString('ru-RU', { month: 'long' });
+  // A manager's own browser never receives what the installers are paid, so it cannot count the profit
+  // itself: the server counts his numbers and sends only them.
+  if (typeof managerPayFromServer === 'function' && managerPayNeedsServer(user)) {
+    const answer = managerPayFromServer(user, start, end);
+    if (!answer) return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}"><div class="mgr-plan-foot">Считаем вашу зарплату…</div></div>`;
+    if (answer.error) return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}"><div class="mgr-plan-foot">Не удалось посчитать зарплату. <button type="button" class="btn-ghost text-xs" onclick="managerPayRetry()">Повторить</button></div></div>`;
+    return managerPayDataHtml(user, answer.statement);
+  }
+  return managerPayDataHtml(user, managerPayStatementData(user, start, end, breakdown));
+}
+function managerPayDataHtml(user, data) {
+  const plan = data.plan;
   const pctText = `${Math.round(plan.pct * 100)}%`;
   const math = [
-    salary > 0 ? `оклад ${fmtMoney(salary)}` : '',
-    `${managerCommissionPct(user)}% ${managerCommissionBase(user) === 'gross' ? 'от валовой прибыли' : 'от выручки'} ${fmtMoney(commission)}`,
-    other > 0 ? `бонусы ${fmtMoney(other)}` : '',
+    data.salary > 0 ? `оклад ${fmtMoney(data.salary)}` : '',
+    `${data.rate}% ${data.base === 'gross' ? 'от валовой прибыли' : 'от выручки'} ${fmtMoney(data.commission)}`,
+    data.team > 0 ? `с заказов другого менеджера ${fmtMoney(data.team)}` : '',
+    data.other > 0 ? `бонусы ${fmtMoney(data.other)}` : '',
   ].filter(Boolean).join(' + ');
+  const raised = plan.profitTerms && plan.metPct !== plan.basePct;
+  const foot = plan.profitTerms
+    ? `${plan.left > 0 ? `До плана осталось ${fmtMoney(plan.left)} продаж${raised ? `, тогда ${plan.metPct}% за весь месяц` : ''}` : `План выполнен${raised ? `: ${plan.metPct}% за весь месяц` : ''}`} · закрыто проектов: ${plan.projects} · прибыль для процента ${fmtMoney(plan.profit)}`
+    : `${plan.left > 0 ? `Осталось продать ${fmtMoney(plan.left)}` : 'План выполнен'} · ${plan.projects} оплаченных проектов · валовая прибыль ${fmtMoney(plan.gross)}`;
   return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}">
-    <div class="mgr-pay-terms">${academyEsc(managerPayTermsText(user))}</div>
+    <div class="mgr-pay-terms">${academyEsc(data.terms)}</div>
+    ${data.nextTerms ? `<div class="mgr-plan-foot" data-manager-next-terms>${academyEsc(data.nextTerms)}</div>` : ''}
     ${plan.plan > 0 ? `<div class="mgr-plan" data-manager-plan>
-      <div class="mgr-plan-head"><span>План на ${academyEsc(month)}</span><b>${fmtMoney(plan.sold)} из ${fmtMoney(plan.plan)} · ${pctText}</b></div>
+      <div class="mgr-plan-head"><span>${plan.profitTerms ? 'План продаж' : 'План'} на ${academyEsc(data.month)}</span><b>${fmtMoney(plan.sold)} из ${fmtMoney(plan.plan)} · ${pctText}</b></div>
       <div class="mgr-plan-track"><i style="width:${Math.min(100, Math.round(plan.pct * 100))}%"></i></div>
-      <div class="mgr-plan-foot">${plan.left > 0 ? `Осталось продать ${fmtMoney(plan.left)}` : 'План выполнен'} · ${plan.projects} оплаченных проектов · валовая прибыль ${fmtMoney(plan.gross)}</div>
-    </div>` : ''}
-    <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(salary + commission + other)}</b></div>
+      <div class="mgr-plan-foot">${foot}</div>
+    </div>` : plan.profitTerms ? `<div class="mgr-plan-foot">Закрыто за ${academyEsc(data.month)}: ${plan.projects} · прибыль для процента ${fmtMoney(plan.profit)}</div>` : ''}
+    ${data.held.length ? `<div class="mgr-plan-foot" data-manager-held>Ждут проверки расходов у владельца: ${data.held.map(item => `<button type="button" class="mgr-link" onclick="openOrder('${item.id}')">${academyEsc(item.number)}</button>`).join(', ')}. Процент по ним начислится после проверки.</div>` : ''}
+    <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(data.salary + data.commission + (Number(data.team) || 0) + data.other)}</b></div>
+    ${managerActiveProjectsHtml(data)}
+    ${managerPayConditionsHtml(data.conditions)}
+  </div>`;
+}
+function managerActiveProjectsHtml(data) {
+  if (!data.activeTotal) return '';
+  const rows = data.active.map(item => `<button type="button" class="mgr-job" onclick="openOrder('${item.id}')">
+      <span class="mgr-job-name"><b>${academyEsc(item.number)}</b>${item.client ? ` ${academyEsc(item.client)}` : ''}</span>
+      <span class="mgr-job-stage">${academyEsc(item.stage)}</span>
+      <span class="mgr-job-sum">${fmtMoney(item.revenue)}</span>
+      <span class="mgr-job-pay">${item.expected > 0 ? `+${fmtMoney(item.expected)}` : fmtMoney(0)}</span>
+    </button>`).join('');
+  const more = data.activeTotal - data.active.length;
+  return `<div class="mgr-jobs" data-manager-active>
+    <div class="mgr-plan-head"><span>В работе: ${data.activeTotal}</span><b>Ожидается ${fmtMoney(data.expected)}</b></div>
+    <div class="mgr-plan-foot">Сумма справа начислится, когда проект закрыт. В «ожидается» входят проекты, где клиент согласился: ${data.activeAccepted}.</div>
+    ${rows}
+    ${more > 0 ? `<div class="mgr-plan-foot">И ещё ${more} на доске проектов.</div>` : ''}
   </div>`;
 }
 /** Owner, 2026-12-18: «в кабинете монтажника — каждая строка проекта». The installer's own list of what
@@ -907,10 +1464,10 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     return typeof payrollAddExtras === 'function' ? payrollAddExtras(u, startDate, endDate, orders, { total, breakdown }) : { total, breakdown };
   }
   // Owner, 2026-12-18: a manager on a percent may also have a base salary, accrued day by day like any salary.
-  if (pc.type === 'commission' && managerBaseSalary(u) > 0 && orders === db.orders) {
+  if (pc.type === 'commission' && (managerBaseSalary(u, null) > 0 || managerBaseSalary(u, endDate) > 0) && orders === db.orders) {
     const base = Number(payrollSalaryAccruals(u, startDate, endDate).reduce((sum, x) => sum + x.amount, 0).toFixed(2));
     if (base > 0) {
-      breakdown.push({ kind: 'salary', label: `Оклад ${fmtMoney(managerBaseSalary(u))} / мес за выбранные дни`, amount: base });
+      breakdown.push({ kind: 'salary', label: `Оклад ${fmtMoney(managerBaseSalary(u, endDate))} / мес за выбранные дни`, amount: base });
       total += base;
     }
   }
@@ -935,7 +1492,13 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       return;
     }
     let trigger, dateField;
-    if (pc.type === 'commission') { trigger = (u.id === o.managerId); dateField = realDate(o.paidAt); }
+    if (pc.type === 'commission') {
+      trigger = (u.id === o.managerId);
+      // Owner, 2026-12-22: by the new terms a project counts when it is closed (done and paid), not on the payment alone.
+      const accrual = trigger && typeof managerOrderAccrual === 'function' ? managerOrderAccrual(o, u) : { date: realDate(o.paidAt), terms: null };
+      dateField = accrual.date;
+      if (accrual.terms && inPeriod(dateField) && managerOrderHold(o)) return;
+    }
     else if (pc.type === 'per_sqft') { trigger = (o.installerIds||[]).includes(u.id); dateField = doneDate(o.installationDoneAt, o.actSignedAt, o.installationAt); }
     else if (pc.type === 'fixed_per_job') {
       // Assignment is the source of truth: the owner may also perform a survey
@@ -948,7 +1511,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     if (!inPeriod(dateField)) return;
     let amount = 0, label = '';
     if (pc.type === 'commission') {
-      const gross = managerCommissionBase(u) === 'gross' ? orderGrossProfitForCommission(o) : null;
+      const gross = managerOrderRule(o, u).base === 'gross' ? orderGrossProfitForCommission(o) : null;
       amount = managerCommissionAmount(o, u, gross);
       label = managerCommissionLabel(o, u, gross);
     } else if (pc.type === 'per_sqft') {
@@ -980,7 +1543,7 @@ function markPayoutPaid(userId, startISO, endISO) {
   const paymentBatchId = 'pay_' + uid();
   const paidAt = new Date().toISOString();
   db.payrollPayments = db.payrollPayments || [];
-  const allocations = calc.breakdown.flatMap(b => {
+  let allocations = calc.breakdown.flatMap(b => {
     if (b.kind === 'salary' && !b.orderId) {
       return payrollSalaryAccruals(u, start, end).map(x => {
         const first = new Date(x.date), last = new Date(x.date); last.setHours(23, 59, 59, 999);
@@ -994,6 +1557,18 @@ function markPayoutPaid(userId, startISO, endISO) {
     const alreadyPaid = b.orderId ? (getOrder(b.orderId)?.payouts || []).filter(p => p.userId === userId && p.paid && (p.stageId || null) === (b.stageId || null) && (p.accrualId || null) === (b.accrualId || null)).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) : payrollPaidForPeriod(userId, start, end);
     return { stageId: b.stageId || null, accrualId: b.accrualId || null, orderId: b.orderId || null, kind: b.kind, amount: Math.max(0, b.amount - alreadyPaid), date: b.date || null, periodStart: startISO, periodEnd: endISO };
   }).filter(x => x.amount > 0);
+  // Under the profit plan a month's percent can go down after a payout (a cost came in later): what was
+  // overpaid there is taken from the other percents of the same period, so the payout equals the sum shown.
+  if (typeof managerProfitTermsList === 'function' && managerProfitTermsList(u).length) {
+    let over = Math.round((allocations.reduce((sum, x) => sum + x.amount, 0) - amountDue) * 100) / 100;
+    allocations = [...allocations.filter(x => x.kind !== 'commission'), ...allocations.filter(x => x.kind === 'commission')];
+    for (let i = allocations.length - 1; i >= 0 && over > 0; i -= 1) {
+      const cut = Math.min(over, allocations[i].amount);
+      allocations[i].amount = Math.round((allocations[i].amount - cut) * 100) / 100;
+      over = Math.round((over - cut) * 100) / 100;
+    }
+    allocations = allocations.filter(x => x.amount > 0);
+  }
   if (Math.abs(allocations.reduce((sum, x) => sum + x.amount, 0) - amountDue) > 0.01) {
     return alert('Выплата не записана: исторические суммы не совпадают с начислениями. Сверьте выплаты сотрудника.');
   }
@@ -1068,13 +1643,16 @@ function projectDirectionExcluded(o, directionKey) {
 function projectIncludedDirectionOrder(o) {
   if (!o || !o.excludedProjectDirections?.length) return o;
   const keep = (scope, offeringId = '') => !projectDirectionExcluded(o, projectDirectionKeyFromScope(scope || o.serviceType, offeringId));
-  return {
+  const included = {
     ...o,
     measurements: { ...o.measurements, rooms: (o.measurements?.rooms || []).map(room => ({ ...room, windows: (room.windows || []).filter(win => keep(win.measureScope, win.offeringId)) })) },
     extraServices: (o.extraServices || []).filter(line => keep(line.serviceType, line.offeringId)),
     offeringIds: (o.offeringIds || []).filter(id => keep(offeringServiceType(serviceOffering(id)), id)),
     serviceTypes: (o.serviceTypes || []).filter(scope => keep(scope)),
   };
+  // The smart-film purchase belongs to the smart direction: when it is excluded, its bill leaves the costs too.
+  if (included.smartFilmPurchase && typeof orderUsesSmartFilm === 'function' && !orderUsesSmartFilm(included)) delete included.smartFilmPurchase;
+  return included;
 }
 function projectToggleDirectionIncluded(oid, directionKey, included) {
   const o=getOrder(oid);if(!o||!orderUserCanManage(currentUser())||CLOSED_PROJECT_STATUSES.includes(o.status))return;
@@ -1984,6 +2562,14 @@ function projectFrozenApprovedAmount(o, serviceId) {
   const amount = Number(frozen.amount);
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : null;
 }
+/**
+ * A quick line the signed second КП left out (premiumApplyChosenVariant), while its signed $0 is the
+ * project's money: no film is bought for it. If its volume is agreed again, its price and film count again.
+ */
+function projectLineLeftOutBySignedKp(o, line) {
+  const key = `line:${line?.id}`;
+  return Array.isArray(o?.kpVariantLinesOff) && o.kpVariantLinesOff.includes(key) && projectSignedFrozenAmount(o, key) === 0;
+}
 /** The volume of the service's latest approval (sq ft of its windows, or its lines' quantity); null when it cannot be told. */
 function projectScopeApprovedQty(o, group) {
   const entry = projectLatestScopeApproval(o, group?.id);
@@ -2221,11 +2807,24 @@ function orderExtraServicesCost(o) {
 }
 function orderFilmCost(o) {
   o=projectIncludedDirectionOrder(o);
-  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
-  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) {
+    // The server's snapshot leaves smart film out (_historicalSmartFilmExcluded) once the owner's
+    // purchase is in; an older snapshot still holds the warehouse smart cost until then.
+    const base = Math.max(0, Number(o._historicalMaterialCost));
+    const purchase = typeof orderSmartFilmPurchase === 'function' ? orderSmartFilmPurchase(o) : null;
+    const smartNow = typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0;
+    if (o._historicalSmartFilmExcluded === true) return base + smartNow;
+    if (purchase && typeof orderSmartFilmHistoricalSnapshotPart === 'function') return Math.max(0, base - orderSmartFilmHistoricalSnapshotPart(o)) + smartNow;
+    return base;
+  }
+  // Smart film (Owner, 2026-12-22): the owner's purchase for the project, never the warehouse price.
+  const smart = (typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0);
+  const smartWriteOff = typeof orderSmartFilmWriteOffCost === 'function' ? orderSmartFilmWriteOffCost(o) : 0;
+  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return Math.max(0, o._inventoryMaterialCost - smartWriteOff) + smart;
+  // Owner, 2026-12-18: windows (cut plan) and active quick lines are separate lines, so both count.
   const cutCost = orderFilmCutMaterialCost(o);
-  if (cutCost != null) return cutCost;
-  return orderQuickLineMaterialCost(o) + (o.measurements?.rooms || []).reduce((sum, room) => sum + (room.windows || []).reduce((part,win)=>part+windowFilmCost(win),0),0);
+  const windowsCost = cutCost != null ? cutCost : (o.measurements?.rooms || []).reduce((sum, room) => sum + (room.windows || []).reduce((part,win)=>part+windowFilmCost(win),0),0);
+  return windowsCost + orderQuickLineMaterialCost(o) + smart;
 }
 function orderInstallerPayout(o) {
   return orderInstallerPayoutBreakdown(projectIncludedDirectionOrder(o)).total;
@@ -2302,12 +2901,15 @@ function orderInstallerPayoutBreakdown(o) {
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
     const windows = measureAllWindows(o);
-    const total = (windows.reduce((sum, { win }) => sum + windowInstallerPayout(win), 0)
+    const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+    const typedWindows = new Set(typed.flatMap(item => item.group.windows));
+    const total = (windows.reduce((sum, { win }) => sum + (typedWindows.has(win) ? 0 : windowInstallerPayout(win)), 0)
       + projectActiveQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0)) * installerComplexityFactor(o);
     const work = orderAdditionalWorkPayoutForUser(o, null, 1);
-    return { total: total + work + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
+    const typedTotal = typed.reduce((sum, item) => sum + item.amount, 0);
+    return { total: total + work + typedTotal + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
   }
   const byInstaller = installerIds.map(userId => {
     const user = getUser(userId);
@@ -2610,6 +3212,7 @@ function projectDirectExpensesHtml(o) {
       <label>Факт, $<input type="number" min="0" value="${actual}" onchange="projectEditDirectExpense('${o.id}','${e.id}','actualAmount',this.value)" ${e.stageDerived?'disabled':''}></label>
       <label>Отнести к<select onchange="projectEditDirectExpense('${o.id}','${e.id}','scope',this.value)" ${e.stageDerived?'disabled':''}>${projectExpenseScopeOptions(o,e)}</select></label>
       ${!e.stageDerived?`<button class="btn-ghost text-red-600" onclick="projectEditDirectExpense('${o.id}','${e.id}','delete','')">Удалить</button>`:'<span class="text-xs">Из этапа</span>'}
+      ${typeof expenseFaultSelectHtml==='function'?expenseFaultSelectHtml(o,e):''}
     </div>`;
   }).join('');
   const planned=(o.extraExpenses||[]).reduce((sum,e)=>sum+(Number(e.plannedAmount??e.amount)||0),0);
@@ -2763,12 +3366,12 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
   const catalog = line ? projectQuickLineFilms(line) : [];
   const selected = line?.catalogId ? getCatalogItem(line.catalogId) : getCatalogItem(projectOfferingCatalogId(o, offering.id));
   const quickEditor = mode === 'quick' && line ? `<div class="rp-service-quick-grid">
-      <label>Плёнка${typeof filmBrandPickerHtml === 'function' ? filmBrandPickerHtml(catalog, line.catalogId || '', projectFilmDraft(o.id, 'line:' + line.id, line.catalogId ? getCatalogItem(line.catalogId) : null), { category: `projectSetFilmDraft('${o.id}','line:${line.id}','category'`, brand: `projectSetFilmDraft('${o.id}','line:${line.id}','brand'`, query: `projectSetFilmDraft('${o.id}','line:${line.id}','query',this.value)`, pick: `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'` }) : `<select aria-label="Плёнка для быстрого расчёта" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">Выберите плёнку</option>${catalog.map(item => `<option value="${academyEsc(item.id)}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select>`}</label>
+      <div class="rp-service-quick-film">Плёнка${typeof filmFoldedPickerHtml === 'function' ? filmFoldedPickerHtml({ oid: o.id, key: 'line:' + line.id, film: line.catalogId ? getCatalogItem(line.catalogId) : null, picker: () => filmBrandPickerHtml(catalog, line.catalogId || '', projectFilmDraft(o.id, 'line:' + line.id, line.catalogId ? getCatalogItem(line.catalogId) : null), { category: `projectSetFilmDraft('${o.id}','line:${line.id}','category'`, brand: `projectSetFilmDraft('${o.id}','line:${line.id}','brand'`, query: `projectSetFilmDraft('${o.id}','line:${line.id}','query',this.value)`, pick: `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'` }) }) : `<select aria-label="Плёнка для быстрого расчёта" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">Выберите плёнку</option>${catalog.map(item => `<option value="${academyEsc(item.id)}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select>`}</div>
       <label>Общая площадь, sq ft<input aria-label="Общая площадь услуги" type="number" min="0" step="0.01" value="${Number(line.qty)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','qty',this.value)"></label>
       <label>Цена / sq ft<input aria-label="Цена за квадратный фут" type="number" min="0" step="0.01" value="${Number(line.unitPrice)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','unitPrice',this.value)"></label>
       <label>Итого клиенту<input aria-label="Итого по услуге" type="number" min="0" step="0.01" value="${Number(line.price)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','price',this.value)"></label>
     </div><div class="rp-service-mode-note">${selected ? `Материал: ${academyEsc(catalogLabel(selected))}. ` : ''}Быстрый расчёт хранится как строка этой услуги и остаётся в проекте, даже если другая услуга рассчитана подробно.</div>` : '';
-  const detailedEditor = mode === 'detailed' ? `<div class="rp-service-mode-note"><b>${windows.length} ${projectWindowsWord(windows.length)} · ${area.toFixed(2)} sq ft.</b> Плёнку можно задать для всей услуги, комнаты или отдельного окна.</div><button type="button" class="btn-ghost w-full" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть комнаты и окна' : '+ Добавить комнату и окна'}</button>` : '';
+  const detailedEditor = mode === 'detailed' ? `<div class="rp-service-mode-note"><b>${windows.length} ${projectWindowsWord(windows.length)} · ${area.toFixed(2)} sq ft.</b>${selected && !serviceOfferingNoFilm(offering) ? ` Плёнка: <b>${academyEsc(catalogShortLabel(selected))}</b>.` : ''} Плёнку можно задать для всей услуги, комнаты или отдельного окна.</div><button type="button" class="btn-ghost w-full" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть комнаты и окна' : '+ Добавить комнату и окна'}</button>` : '';
   return `<section class="rp-service-mode" data-offering-mode="${academyEsc(offering.id)}">
     <div class="rp-service-mode-head"><div><b>${academyEsc(offering.name)}</b><span>${mode === 'quick' ? 'Расчёт по общей площади (сохранён в проекте)' : 'Комнаты и окна'}</span></div>${edit ? `<button type="button" class="rp-dirwin-remove" onclick="projectDirectionRemovePending('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')" aria-label="Убрать ${academyEsc(offering.name)}">✕</button>` : ''}</div>
     ${quickEditor}${detailedEditor}
@@ -4067,6 +4670,8 @@ function projectInstallShortcutStatuses() { return [...projectPaidShortcutStatus
 function projectInstallShortcutVisible(o, primary) {
   if (!o || !projectInstallShortcutStatuses().includes(o.status)) return false;
   if (!orderUserCanSeeMoney(o, currentUser()) || !projectLines(o).length) return false;
+  // Owner, 2026-12-26: before the client accepted (or paid), a funnel project offers no «Назначить монтаж».
+  if (o.status !== 'proposal_accepted' && !projectPaidWithoutProposal(o) && !projectManualProposalAcceptAllowed(o)) return false;
   const next = String(primary?.onclick || '');
   return !/scheduleInstallationPrompt|projectAcceptPaidWithoutProposal|projectStartInstallation/.test(next);
 }
@@ -4079,6 +4684,9 @@ function projectStartInstallation(oid) {
   if (!o || !projectInstallShortcutStatuses().includes(o.status) || !orderUserCanSeeMoney(o, currentUser())) return;
   if (o.status !== 'proposal_accepted') {
     if (projectPaidWithoutProposal(o)) projectAcceptPaidWithoutProposal(oid);
+    // Owner, 2026-12-26: a KP is accepted by hand only on a project entered after the fact; a funnel project
+    // waits for the client's signature on his KP link (or his payment).
+    else if (!projectManualProposalAcceptAllowed(o)) { alert('Монтаж назначают после того, как клиент принял КП по своей ссылке или оплатил.'); return; }
     else if (premiumProposalFormed(getPremiumProposalByOrder(oid))) projectAcceptProposalOffline(oid, { openDeposit: false });
     // «Режим наладки» (owner, 2026-12-17): the crew is booked without a KP or a payment first.
     else if (typeof crmImportMode === 'function' && crmImportMode()) changeStatus(oid, 'proposal_accepted', state.currentUserId, { openWorkspace: false, openMeasurement: false, openPayment: false });
@@ -4185,6 +4793,236 @@ function projectPastProjectsHtml(o, money) {
   return `<details class="project-feed-section project-past" data-project-feed="past"><summary class="project-past-summary">Повторный клиент · ${count}</summary>
     ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</details>`;
 }
+// ---------- ВСЕ РАЗМЕРЫ ПРОЕКТА ОДНИМ СПИСКОМ (Owner, 2026-12-26) ----------
+// «В рамках проекта менеджер должен посмотреть все размеры целиком, удобно и понятно, и скачать». The full
+// list of windows used to live in «Лист раскроя» and left with it on 2026-12-17. It is one list now: the same
+// rows go to the window on the screen, to the file and to the print. Areas are the CRM's own
+// (windowActualAreaSqft, orderActualAreaSqft); prices, cost and installers' pay never get in here.
+// The same day: «в рамках проекта мог посмотреть на одном листе состав проекта, размеры, которая прилагается
+// клиенту по необходимости». So the sheet opens with what the project is made of, and «Лист клиенту» is the
+// same sheet for the client. It is never sent by itself: the manager saves the PDF and attaches it.
+function projectSizesRows(o) {
+  return measureAllWindows(o).map(({ room, win }, index) => {
+    const width = Number(win.actualWidth) > 0 ? Number(win.actualWidth) : Number(win.width) || 0;
+    const height = Number(win.actualHeight) > 0 ? Number(win.actualHeight) : Number(win.height) || 0;
+    const film = windowCatalog(win);
+    const notes = [];
+    const missing = !width || !height;
+    const typical = !missing && !windowSizeEntered(win);
+    if (missing) notes.push('размер не снят');
+    else if (typical) notes.push('размер не снят, стоит типовой');
+    const panes = projectSizesPanes(win);
+    if (panes) notes.push(panes);
+    const excluded = projectDirectionExcluded(o, projectDirectionKeyFromScope(win.measureScope || o.serviceType, win.offeringId));
+    if (excluded) notes.push('не в расчёте');
+    return {
+      n: index + 1,
+      roomId: room.id || room.name || '',
+      room: String(room.name || '').trim() || 'Помещение',
+      name: String(win.name || '').trim() || `Окно ${index + 1}`,
+      width: measureMmToInput(width),
+      height: measureMmToInput(height),
+      qty: Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1,
+      area: windowActualAreaSqft(win) || 0,
+      film: film ? `${film.brand || ''} ${film.model || ''}`.trim() : String(win.filmType || '').trim() || 'плёнка не выбрана',
+      filmEn: rpClientText(film ? premiumCatalogTitleEn(film) : win.filmType, 'to be selected'),
+      note: notes.join('; '),
+      missing, typical, excluded,
+    };
+  });
+}
+/** The glasses inside a window of several panes, by the cut plan's own rule (measurementCutPiecesForWindow): the factory
+ *  cuts smart film to them, so a measured pane is never lost behind the size of the whole window. Panes that only
+ *  follow from the type of the window are left out: nobody measured them. */
+function projectSizesPanes(win) {
+  if (!measurementPanelSourcesForWindow(win).manual) return '';
+  const pieces = measurementCutPiecesForWindow(win).filter(piece => piece.copy === 1);
+  if (pieces.length < 2) return '';
+  const sizes = new Map();
+  pieces.forEach(piece => { const key = `${measureMmToInput(piece.width)} × ${measureMmToInput(piece.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
+  const list = [...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ');
+  const several = (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1) > 1;
+  return `стёкла${several ? ' в каждом окне' : ''}: ${list}`;
+}
+/** What the project is made of, the way the client reads it in the КП: no internal lines and no prices. */
+function projectSizesComposition(o) {
+  const quick = new Set(projectEstimateQuickLinesForBasis(o));
+  const lines = projectLines(o).filter(line => !line.excluded && (line.kind !== 'quick' || (line.sources || []).some(source => quick.has(source))));
+  return smartKpFoldLines(lines).map(line => {
+    const count = line.kind === 'windows' ? (line.windows || []).length : 0;
+    const qty = Math.round((Number(line.qty) || 0) * 100) / 100;
+    const unit = String(line.unitShort || line.unit || '').trim();
+    const area = /sq\s*\.?\s*ft/i.test(unit);
+    const materials = projectLineMaterialNames(line, { en: true }).join(', ');
+    return {
+      name: [line.name || 'Услуга', materials].filter(Boolean).join(' · '),
+      nameEn: line.smartMerged ? 'Electrical Installation' : rpClientText(projectProposalLineTitle(line), 'Additional Project Service'),
+      count, qty: area ? qty.toFixed(2) : String(qty || 1), unit: area ? 'sq ft' : unit || 'услуга',
+      unitEn: area ? 'sq ft' : rpClientText(unit, ''),
+    };
+  });
+}
+/** A text for the client: the КП's own dictionary (client-english.ts), and never a Russian word. */
+function rpClientText(text, fallback) {
+  if (typeof window.rpClientEnglish === 'function') return window.rpClientEnglish(text, fallback) || fallback;
+  return text && !/[А-Яа-яЁё]/.test(text) ? String(text) : fallback;
+}
+function projectSizesData(o) {
+  const rows = projectSizesRows(o);
+  const rooms = [];
+  rows.forEach(row => {
+    let room = rooms[rooms.length - 1];
+    if (!room || room.id !== row.roomId) rooms.push(room = { id: row.roomId, name: row.room, rows: [], area: 0, qty: 0 });
+    room.rows.push(row);
+    if (!row.excluded) { room.area += row.area; room.qty += row.qty; }
+  });
+  const included = rows.filter(row => !row.excluded);
+  return {
+    rows, rooms, composition: projectSizesComposition(o),
+    unit: db.settings.inputUnits === 'inches' ? 'in' : 'мм',
+    qty: included.reduce((sum, row) => sum + row.qty, 0),
+    area: orderActualAreaSqft(o),
+    excludedArea: rows.filter(row => row.excluded).reduce((sum, row) => sum + row.area, 0),
+    place: [getClient(o.clientId)?.name, orderAddress(o)].map(value => String(value || '').trim()).filter(Boolean).join(' · '),
+  };
+}
+/** The two buttons in the heading of «Состав проекта», so the card stays one screen high. A project with no windows has nothing to list. */
+function projectSizesBarHtml(o, windows) {
+  if (!windows.length) return '';
+  return `<div class="project-feed-chips project-sizes-bar">
+      ${projectFeedBtn(`📐 Все размеры · ${windows.length} ${projectWindowsWord(windows.length)}`, `openProjectSizes('${o.id}')`)}
+      ${projectFeedBtn('⬇ Скачать размеры', `downloadProjectSizes('${o.id}')`)}
+    </div>`;
+}
+function projectSizesOrder(orderId) {
+  const o = getOrder(orderId);
+  if (!o) return null;
+  if (!orderUserCanAccess(o, currentUser())) { alert('Нет доступа к этому заказу'); return null; }
+  return o;
+}
+function openProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  const data = projectSizesData(o);
+  const row = item => `<div class="project-sizes-row${item.excluded ? ' off' : ''}" role="row">
+      <span role="cell" class="ps-n">${item.n}</span>
+      <span role="cell" class="ps-name"><b>${academyEsc(item.name)}</b><span class="ps-phone">${item.width} × ${item.height} ${data.unit} · ${item.qty} шт</span>${item.note ? `<small>${academyEsc(item.note)}</small>` : ''}</span>
+      <span role="cell" class="ps-num">${item.width}</span>
+      <span role="cell" class="ps-num">${item.height}</span>
+      <span role="cell" class="ps-num">${item.qty}</span>
+      <span role="cell" class="ps-num ps-area">${item.area.toFixed(2)}<i> sq ft</i></span>
+      <span role="cell" class="ps-film">${academyEsc(item.film)}</span>
+    </div>`;
+  state.modal = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+      <div class="modal-content workspace-modal p-0 project-sizes-modal" role="dialog" aria-label="Все размеры проекта" data-rp-keep-layout>
+        <div class="project-sizes-head">
+          <div class="project-sizes-title"><h3>Все размеры · ${academyEsc(o.number || '')}</h3><p>${academyEsc(data.place)}</p></div>
+          <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
+          <div class="project-sizes-actions">
+            <button type="button" class="btn-primary" onclick="downloadProjectSizes('${o.id}')">⬇ Скачать Excel</button>
+            <button type="button" class="btn-ghost" onclick="printProjectSizes('${o.id}')">📄 Лист клиенту</button>
+          </div>
+          <p class="project-sizes-hint">Сам клиенту лист не уходит.${o.kpHideSizes === true ? ' В КП размеры скрыты до согласования.' : ''} Нужно приложить: откройте «Лист клиенту» и сохраните PDF.</p>
+        </div>
+        <div class="project-sizes-list">
+          ${data.composition.length ? `<div class="project-sizes-room"><b>Состав проекта</b></div>${data.composition.map(item => `<div class="project-sizes-part"><b>${academyEsc(item.name)}</b><span>${item.count ? `${item.count} ${projectWindowsWord(item.count)} · ` : ''}${item.qty} ${academyEsc(item.unit)}</span></div>`).join('')}` : ''}
+          <div role="table" aria-label="Размеры окон">
+          <div class="project-sizes-row head" role="row"><span role="columnheader">№</span><span role="columnheader">Окно</span><span role="columnheader" class="ps-num">Ширина, ${data.unit}</span><span role="columnheader" class="ps-num">Высота, ${data.unit}</span><span role="columnheader" class="ps-num">Кол-во</span><span role="columnheader" class="ps-num">Площадь, sq ft</span><span role="columnheader">Плёнка</span></div>
+          ${data.rooms.map(room => `<div class="project-sizes-room" role="row"><b role="cell">${academyEsc(room.name)}</b><span role="cell">${room.rows.length} ${projectWindowsWord(room.rows.length)} · ${room.area.toFixed(2)} sq ft</span></div>${room.rows.map(row).join('')}`).join('')}
+          </div>
+        </div>
+        <div class="project-sizes-total"><span>Итого: ${data.rows.length} ${projectWindowsWord(data.rows.length)}, ${data.qty} шт${data.excludedArea ? `<small>не в расчёте ещё ${data.excludedArea.toFixed(2)} sq ft</small>` : ''}</span><b>${data.area.toFixed(2)} sq ft</b></div>
+      </div>
+    </div>`;
+  render();
+}
+/** The sheet of the file: one line per window, the total under them. */
+function projectSizesSheet(o) {
+  const data = projectSizesData(o);
+  const round = value => Math.round(value * 100) / 100;
+  return [
+    [`Размеры окон, проект ${o.number || ''}`.trim()],
+    [data.place],
+    [],
+    ['№', 'Комната', 'Окно', `Ширина, ${data.unit}`, `Высота, ${data.unit}`, 'Кол-во, шт', 'Площадь, sq ft', 'Плёнка', 'Примечание'],
+    ...data.rows.map(row => [row.n, row.room, row.name, row.width, row.height, row.qty, round(row.area), row.film, row.note]),
+    ['Итого', '', '', '', '', data.qty, round(data.area), '', data.excludedArea ? `не в расчёте ещё ${round(data.excludedArea)} sq ft` : ''],
+    ...(data.composition.length ? [[], ['Состав проекта'], ...data.composition.map(item => ['', item.name, '', '', '', '', Number(item.qty), item.unit])] : []),
+  ];
+}
+function projectSizesFile(o) {
+  const rows = projectSizesSheet(o);
+  const name = `Размеры ${String(o.number || o.id).replace(/[\\/:*?"<>|]+/g, '-')}`;
+  const XLSX = window.XLSX;
+  if (XLSX?.utils?.aoa_to_sheet && XLSX.write) {
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet['!cols'] = [8, 24, 24, 12, 12, 11, 15, 32, 36].map(wch => ({ wch }));
+    rows.slice(4).forEach((row, index) => [3, 4, 6].forEach(column => {
+      const cell = sheet[XLSX.utils.encode_cell({ r: index + 4, c: column })];
+      if (cell && cell.t === 'n') cell.z = column === 6 || db.settings.inputUnits === 'inches' ? '0.00' : '0';
+    }));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Размеры');
+    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    return new File([XLSX.write(book, { bookType: 'xlsx', type: 'array' })], `${name}.xlsx`, { type });
+  }
+  // The Excel module has not loaded (a weak connection): the same rows as CSV, which Excel and Numbers open too.
+  const cell = value => { const text = typeof value === 'string' && /^[=+\-@]/.test(value) ? `'${value}` : String(value ?? ''); return `"${text.replace(/"/g, '""')}"`; };
+  return new File(['\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n')], `${name}.csv`, { type: 'text/csv;charset=utf-8' });
+}
+async function downloadProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  const file = projectSizesFile(o);
+  // An iPhone with the CRM on its home screen has no downloads: its own sheet saves the file or sends it on.
+  if (window.matchMedia?.('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name }); return; } catch (error) { if (error?.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url; link.download = file.name;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+/** The sheet for the client: the real logo, the company's number, English like the КП; no prices and no notes of ours. */
+function projectSizesClientHtml(o) {
+  const data = projectSizesData(o);
+  const client = getClient(o.clientId) || {};
+  const esc = academyEsc;
+  const rooms = data.rooms.map((room, index) => ({ name: rpClientText(room.name, `Room ${index + 1}`), area: room.area, rows: room.rows.filter(row => !row.excluded) })).filter(room => room.rows.length);
+  // «Окно 2» counts inside its room, the sheet counts through the project: a window with no name of its own takes the sheet's number.
+  const windowName = row => { const name = rpClientText(row.name, ''); return !name || /^window\s*\d*$/i.test(name) ? `Window ${row.n}` : name; };
+  const size = (row, value) => row.missing ? 'to be measured' : `${value}${row.typical ? '*' : ''}`;
+  const unit = data.unit === 'in' ? 'in' : 'mm';
+  const typical = rooms.some(room => room.rows.some(row => row.typical));
+  const windows = rooms.reduce((sum, room) => sum + room.rows.length, 0);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Window sizes ${esc(o.number || '')}</title><style>
+    @page { size: Letter portrait; margin: .45in; }
+    * { box-sizing:border-box; } body { margin:0 auto; max-width:820px; padding:22px; background:#fff; color:#0f2a22; font:12.5px/1.35 Inter, Arial, Helvetica, sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:10px; border-bottom:2px solid #0b6b4d; } header img { width:170px; height:auto; display:block; }
+    .doc { text-align:right; } h1 { margin:0; font-size:20px; } h2 { margin:14px 0 4px; font-size:15px; } p { margin:2px 0; } .who { margin-top:9px; } .soft { color:#40584f; }
+    table { width:100%; border-collapse:collapse; } thead { display:table-header-group; } tr { break-inside:avoid; }
+    th, td { padding:4px 7px; border-bottom:1px solid #c9d8d1; text-align:left; vertical-align:top; } th { font-size:11px; color:#40584f; border-bottom-color:#7f9c90; }
+    .n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; } .room td { background:#e8f1ed; font-weight:700; break-after:avoid; } .total td { border-top:2px solid #0b6b4d; border-bottom:0; font-weight:700; font-size:14px; }
+    footer { margin-top:14px; padding-top:8px; border-top:1px solid #c9d8d1; }
+    @media (max-width:560px) { body { padding:14px 10px; font-size:12px; } header img { width:130px; } h1 { font-size:16px; } th, td { padding:5px 3px; } }
+    @media print { body { padding:0; max-width:none; } * { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+  </style></head><body>
+  <header><img src="/brand/rolan-pro-logo-dark.svg" alt="Rolan PRO"><div class="doc"><h1>Project size sheet</h1><p>Project ${esc(o.number || '')}</p><p class="soft">${esc(new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}</p></div></header>
+  <div class="who"><b>${esc(client.name || '')}</b><p class="soft">${esc(orderAddress(o) || '')}</p></div>
+  ${data.composition.length ? `<h2>Project scope</h2><table><tbody>${data.composition.map(item => `<tr><td>${esc(item.nameEn)}</td><td class="n">${item.count ? `${item.count} ${item.count === 1 ? 'window' : 'windows'}` : ''}</td><td class="n">${item.qty} ${esc(item.unitEn)}</td></tr>`).join('')}</tbody></table>` : ''}
+  <h2>Window sizes</h2><table><thead><tr><th class="n">#</th><th>Window</th><th class="n">Width, ${unit}</th><th class="n">Height, ${unit}</th><th class="n">Qty</th><th class="n">Sq ft</th><th>Film</th></tr></thead><tbody>
+  ${rooms.map(room => `<tr class="room"><td colspan="5">${esc(room.name)}</td><td class="n">${room.area.toFixed(2)}</td><td></td></tr>${room.rows.map(row => `<tr><td class="n">${row.n}</td><td>${esc(windowName(row)).replace(/ (\S{1,2})$/, '&nbsp;$1')}</td><td class="n">${size(row, row.width)}</td><td class="n">${size(row, row.height)}</td><td class="n">${row.qty}</td><td class="n">${row.area.toFixed(2)}</td><td>${esc(row.filmEn)}</td></tr>`).join('')}`).join('')}
+  <tr class="total"><td colspan="4">Total: ${windows} ${windows === 1 ? 'window' : 'windows'}</td><td class="n">${data.qty}</td><td class="n">${data.area.toFixed(2)}</td><td></td></tr></tbody></table>
+  ${typical ? '<p class="soft">* Approximate size, to be confirmed on site.</p>' : ''}
+  <footer>Rolan PRO · (424) 325-0512 · rolan-pro.com</footer></body></html>`;
+}
+function printProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (o) rpOpenPrintableDocument(`Лист клиенту ${o.number || ''}`.trim(), projectSizesClientHtml(o));
+}
+
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
   const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
@@ -4223,20 +5061,24 @@ function projectFeedHtml(o, c, u, ctx) {
   const proposalChip = !proposal ? projectFeedChip('не собрано') : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposalStatus) ? projectFeedChip('подписано', 'good') : ['Sent', 'Viewed'].includes(proposalStatus) ? projectFeedChip(proposalStatus === 'Viewed' ? 'клиент смотрел' : 'отправлено', 'info') : projectFeedChip('черновик');
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   const proposalBody = (proposal ? projectFeedRow(`КП ${academyEsc(proposal.number || '')}`, fmtMoney(premiumProposalCalc(proposal)?.total || orderRevenue(o))) : '<div class="project-feed-empty">КП ещё не собрано</div>') + (projectProposalOptionalOfferings(o).length ? projectFeedRow(`<span class="quiet">Опции для клиента: ${projectProposalOptionalOfferings(o).map(item => academyEsc(item.offering.name)).join(', ')}</span>`) : '') + ((o.kpClientOptions || []).length ? projectFeedRow(`Клиент выбрал: ${o.kpClientOptions.map(item => academyEsc(item.title)).join(', ')}`, '') : '');
-  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
+  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow(orderClientOwes(o) ? 'Остаток' : 'К оплате', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
   const installBody = groups.length
     ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${installRangeText(plan) || fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
+  // Owner, 2026-12-20: «текст на белом фоне — это не допустимо, что за дизайн, он отличается». The document
+  // buttons were a white style of their own with no text colour, so on the phone they took the field screen's
+  // light ink. They are now the project's one button (projectFeedBtn), like «Забрать выбор клиента».
   const docs = `<div class="project-feed-chips">
-      <button type="button" class="project-feed-doc" onclick="projectCardOpenWorkspace('documents')">${money ? 'КП и документы' : 'Документы'}</button>
-      ${money ? `<button type="button" class="project-feed-doc" onclick="openProjectInvoice('${o.id}')">Invoice</button>` : ''}
+      ${projectFeedBtn(money ? 'КП и документы' : 'Документы', `projectCardOpenWorkspace('documents')`)}
+      ${money ? projectFeedBtn('Invoice', `openProjectInvoice('${o.id}')`) : ''}
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
-      <button type="button" class="project-feed-doc" onclick="openWorkOrder('${o.id}')">Заказ-наряд</button>
-      <button type="button" class="project-feed-doc" onclick="printTechnicalSheet('${o.id}')">ТЗ-лист</button>
-      ${o.actSignature ? `<button type="button" class="project-feed-doc" onclick="openSignedActDocument('${o.id}')">Акт ✓</button>` : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
+      ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
+      ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
   const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 
+  const showServices = lines.length || projectPendingSizedServices(o).length || canManage;
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
@@ -4245,7 +5087,8 @@ function projectFeedHtml(o, c, u, ctx) {
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
-    ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
+    ${showServices ? '' : projectSizesBarHtml(o, windows)}
+    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
     ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}
@@ -5780,7 +6623,7 @@ function syncTeamSalaryPlans() {
 function ratesPayText(user) {
   const pc = user?.payConfig || {};
   if (pc.type === 'salary') return { text: `Оклад ${fmtMoney(ratesMonthlySalary(user))} / мес`, ok: ratesMonthlySalary(user) > 0 };
-  if (pc.type === 'commission') return { text: managerPayTermsText(user), ok: Number(pc.commissionPct) > 0 };
+  if (pc.type === 'commission') return { text: managerPayTermsText(user), ok: (typeof managerCommissionPct === 'function' ? managerCommissionPct(user) : Number(pc.commissionPct)) > 0 };
   if (pc.type === 'per_sqft') return { text: 'Сдельно — ставка из услуги', ok: true };
   if (pc.type === 'fixed_per_job') return { text: `${fmtMoney(Number(pc.fixedPerJob) || 0)} за заказ`, ok: Number(pc.fixedPerJob) > 0 };
   if (pc.type === 'hourly') return { text: `${fmtMoney(Number(pc.hourlyRate) || 0)} / час`, ok: Number(pc.hourlyRate) > 0 };
@@ -5896,7 +6739,7 @@ function renderRatesCosts() {
     const field = (label, key, step, hint = '') => `<label class="rates-field">${label}<input type="number" min="0" step="${step}" inputmode="decimal" value="${Number(pd[key]) || 0}" onchange="ratesSetDefault('${key}',this.value)">${hint ? `<small>${hint}</small>` : ''}</label>`;
     return `<div class="rates-page">${ratesHeadHtml('📦', 'Переменные расходы', 'Растут вместе с продажами: проценты, бензин, расходники, хелпер')}
       <div class="rates-group"><div class="rates-group-title">От выручки</div>
-        ${managers.map(user => `<label class="rates-field">Комиссия — ${academyEsc(user.name)}, %<input type="number" min="0" step="0.5" inputmode="decimal" value="${user.payConfig?.type === 'commission' ? Number(user.payConfig.commissionPct) || 0 : ''}" placeholder="не на проценте" onchange="ratesSetCommission('${user.id}',this.value)"></label>`).join('')}
+        ${managers.map(user => typeof managerProfitTerms === 'function' && managerProfitTerms(user) ? `<div class="rates-field" data-rates-profit-terms>Комиссия — ${academyEsc(user.name)}<small>${academyEsc(managerPayTermsText(user))}</small><button type="button" class="btn-ghost text-xs" onclick="openUserPayConfig('${user.id}')">Изменить условия</button></div>` : `<label class="rates-field">Комиссия — ${academyEsc(user.name)}, %<input type="number" min="0" step="0.5" inputmode="decimal" value="${user.payConfig?.type === 'commission' ? Number(user.payConfig.commissionPct) || 0 : ''}" placeholder="не на проценте" onchange="ratesSetCommission('${user.id}',this.value)"></label>`).join('')}
         ${field('Комиссия менеджера по умолчанию, %', 'managerPct', '0.5', 'Для проектов без назначенного менеджера.')}
         ${field('Реклама, % от выручки прошлого месяца', 'marketingPct', '0.5')}
         ${typeof companyAdBudgetHint === 'function' ? companyAdBudgetHint() : ''}
@@ -6167,8 +7010,10 @@ function projectTotalEditHtml(o) {
   // Codex merge review (MINOR 3): to the cent, like the header and the client KP ($749.67, not $750).
   if (currentUser()?.role !== 'owner') return `<strong>Клиенту ${fmtMoneyCents(total)}</strong>${pendingNote}`;
   const manual = projectTotalIsManual(o);
+  const discount = typeof projectDiscountMark === 'function' ? projectDiscountMark(o) : null;
   return `<span class="project-total-edit" data-project-total style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end">
     ${pendingNote}
+    ${discount ? `<span class="tag bg-amber-100 text-amber-800" data-project-discount title="Видно только владельцу. Продажу не останавливает.">Скидка ${discount.pct}%</span>` : ''}
     ${manual ? `<span class="rp-price-manual">итог вручную</span><button type="button" class="rp-price-reset" onclick="projectCardResetTotal('${o.id}')">↺ вернуть цены</button>` : ''}
     <label style="display:flex;align-items:center;gap:.4rem;font-weight:800;font-size:.85rem;color:#0f172a">Итог проекта, $<input type="number" min="0" step="1" inputmode="decimal" value="${total}" aria-label="Итог проекта" title="Поменяйте сумму — цены услуг подстроятся пропорционально" style="width:7.5rem;min-height:40px;font-weight:900;text-align:right" onchange="projectCardSetTotal('${o.id}',this.value)"></label>
   </span>`;
@@ -6349,6 +7194,8 @@ function proposalCostLineAuto(o, def) {
   const auto = Math.round(area * perSqft * 100) / 100;
   return auto > 0 ? auto : null;
 }
+// Owner, 2026-12-19 (call): «ограничение расходы пока убрать»; 2026-12-20: «не на всех проектах нужна
+// парковка». No cost line is required (all defs are required: false); the lines still count in the cost price.
 function proposalCostLinesMissing(o) {
   return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key) && proposalCostLineAuto(o, def) === null).map(def => def.label);
 }
@@ -6445,6 +7292,14 @@ function proposalKpMargin(o) {
   const marginPct = price > 0 ? Math.round((net / price) * 10000) / 100 : 0;
   return { price, film, consumables, silicone, labor, commission, extras, direct, preTax, tax, net, marginPct, redFlag: price > 0 && marginPct < 20 };
 }
+/** Smart film costs what the owner's purchase says (Owner, 2026-12-22); the others see only whether it is in, no sum. */
+function proposalKpFilmRowHtml(o, film) {
+  if (typeof orderUsesSmartFilm !== 'function' || !orderUsesSmartFilm(o)) return `<div><span>Плёнка <small>склад × sq ft</small></span><b>${fmtMoney(film)}</b></div>`;
+  const missing = typeof orderSmartFilmPurchaseMissing === 'function' && orderSmartFilmPurchaseMissing(o);
+  const mark = `смарт: закупка ${missing ? 'не внесена' : 'внесена'}`;
+  const sum = orderUserCanSeeInternalEconomics(o, currentUser()) ? `<b>${fmtMoney(film)}</b>` : '';
+  return `<div data-kp-film-smart="${missing ? 'missing' : 'entered'}"><span>Плёнка <small>${mark}</small></span>${sum}</div>`;
+}
 function proposalKpAutoCostsHtml(o) {
   const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
   const rate = smallConsumablesRateNow();
@@ -6468,8 +7323,8 @@ function proposalKpAutoCostsHtml(o) {
   return `<div class="rp-kpwin-costs" data-kp-costs data-kp-auto-costs>
       <div class="rp-kpwin-costs-head"><span>Себестоимость проекта</span><small>Видит только команда, клиенту не показываются.</small></div>
       <div class="rp-kpwin-auto">
-        <div><span>Плёнка <small>склад × sq ft</small></span><b>${fmtMoney(film)}</b></div>
-        <div><span>Зарплата монтажа <small>по ставкам проекта</small></span><b>${fmtMoney(labor)}</b></div>
+        ${proposalKpFilmRowHtml(o, film)}
+        ${orderUserCanSeeInternalEconomics(o, currentUser()) ? `<div><span>Зарплата монтажа <small>по ставкам проекта</small></span><b>${fmtMoney(labor)}</b></div>` : ''}
         <div><span>Мелкие расходники <small>${rate.source === 'rolling' ? `$${rate.rate.toFixed(2)}/sq ft за 3 месяца` : 'ставка из настроек, данных мало'} · ${area.toFixed(0)} sq ft</small></span><b>${fmtMoney(consumables)}</b></div>
         ${silicone > 0 ? `<div><span>Силикон <small>материал услуги, не из пула</small></span><b>${fmtMoney(silicone)}</b></div>` : ''}
       </div>
@@ -6943,6 +7798,8 @@ async function projectAcceptProposalOffline(oid, opts = {}) {
   const o = getOrder(oid);
   if (!o) { alert('Проект не найден. Обновите страницу CRM.'); return false; }
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Согласие клиента по КП отмечают владелец или ответственный менеджер.'); return false; }
+  // Owner, 2026-12-26: only the client accepts a funnel project's KP; by hand — only a project entered after the fact.
+  if (!projectManualProposalAcceptAllowed(o)) { alert(projectClientAcceptsText()); return false; }
   const prop = getPremiumProposalByOrder(oid);
   // Review r1 (b4): the one «КП сформировано» test — an old sent KP or a new version without
   // publishedAt is accepted too; a KP without a server version keeps the local path below.
@@ -7183,6 +8040,38 @@ function orderClosedWithoutMeasureHtml(o) {
   const by = o.clientSizesEnteredBy && typeof getUser === 'function' ? (getUser(o.clientSizesEnteredBy) || {}).name : '';
   return `<div class="order-clean-note" data-without-measure role="status" style="border-color:#c4b5fd;background:#f5f3ff;color:#5b21b6"><b>Закрыт без замера.</b> Размеры внесены со слов клиента${by ? ` (${academyEsc(by)})` : ''}, замерщик на объекте не был.</div>`;
 }
+// ---------- ПРОПУСКИ ВВОДА (Owner, 2026-12-22) ----------
+// «Это надо сделать, чтобы было максимально удобно. А то он отпускает такие моменты, как почта, услуга».
+// Blocks are not wanted («убери все блокировки»), so a skipped field is only a mark: on the project card
+// and on its row in the projects list, for the manager and the owner. The project keeps working.
+// A finished or imported project is history and carries no mark. A direction without its services yet is
+// fine («клиент выберет плёнку на замере»), so only a project with neither counts as «нет услуги».
+function orderIntakeGaps(o) {
+  if (!o || projectIsHistory(o)) return [];
+  const c = (typeof getClient === 'function' ? getClient(o.clientId) : null) || {};
+  const gaps = [];
+  let lines = [];
+  try { lines = (typeof projectLines === 'function' ? projectLines(o) : []) || []; } catch (_) { lines = []; }
+  const direction = String(o.serviceType || '').trim() || (Array.isArray(o.serviceTypes) && o.serviceTypes.some(Boolean));
+  if (!lines.length && !direction) gaps.push('услуга');
+  const email = String(c.email || '').trim();
+  // A placeholder typed only to get past the form (no@no.com, a test address) is the same as no email.
+  const placeholder = /^(no|none|na|n\/a|noemail|nomail|test|x+|-+|0+)@|@(no|none|example|test)\.(com|net|org)$/i;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || placeholder.test(email)) gaps.push('почта');
+  let address = '';
+  try { address = orderAddress(o, c) || ''; } catch (_) { address = o.address || ''; }
+  address = String(address).trim();
+  // «CA» alone or a street with nothing after it does not take a measurer to the job site.
+  if (address.length < 8 || /^[A-Za-z]{2}$/.test(address)) gaps.push('адрес');
+  const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+  if (phoneDigits.length < 10) gaps.push('телефон');
+  return gaps;
+}
+function orderIntakeGapsHtml(o) {
+  const gaps = orderIntakeGaps(o);
+  if (!gaps.length) return '';
+  return `<div class="order-clean-note" data-intake-gaps role="status" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не заполнено: ${academyEsc(gaps.join(', '))}.</b> Проект работает дальше. Дополните, как только узнаете у клиента.</div>`;
+}
 /** What the manager sees when the card is not full yet: the list, and the client's card opens to fill it. */
 function openClientCardGapsPrompt(o, gaps, purpose) {
   const goal = purpose === 'measure' ? 'Чтобы назначить замер' : 'Чтобы рассчитать КП по размерам клиента';
@@ -7229,6 +8118,36 @@ function measureFieldsBarHtml(oid) {
 function projectEnteredRetroactively(o) {
   return !!(o && (o.quickEntry === true || o.quickEntryDraft === true || o.quickProjectImportedCompleted === true || o.historyMode === true || o._imported === true));
 }
+// Owner, 2026-12-26: «когда КП на стадии у клиента, мы за него не можем принять — убери, только клиент; такая
+// логика касалась, когда мы переносили проект задним числом». A funnel project's KP is accepted by the client
+// alone: his online signature (or his payment, which is his agreement). Marking a KP accepted by hand stays for
+// a project entered after the fact. The same rule is checked by the server (client-accepts-proposal.ts).
+/** Marking a KP accepted by hand is allowed only on a project entered after the fact. */
+function projectManualProposalAcceptAllowed(o) {
+  return projectEnteredRetroactively(o);
+}
+/** The client has agreed himself: signed the KP online or paid. */
+function projectClientAgreed(o) {
+  if (!o) return false;
+  if (o.kpOnline && o.kpOnline.signedAt) return true;
+  const paid = (Array.isArray(o.payments) ? o.payments : []).reduce((sum, p) => sum + (Number(p && p.amount) || 0), 0);
+  return !!o.depositReceived || paid > 0 || Number(o.paid) > 0;
+}
+/**
+ * True when this status change would accept the KP for the client: a funnel project before acceptance
+ * moved to «КП принято» or a later stage, with neither the client's signature nor his payment.
+ */
+function projectClientAcceptanceRequired(o, newStatus, opts = {}) {
+  const before = ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'];
+  if (!o || !before.includes(o.status)) return false;
+  if (!newStatus || before.includes(newStatus) || ['cancelled', 'canceled', 'lost', 'archived'].includes(newStatus)) return false;
+  if (opts.proposalSignedOnline === true || projectManualProposalAcceptAllowed(o) || projectClientAgreed(o)) return false;
+  return true;
+}
+/** What the CRM says when a KP would be accepted for the client. */
+function projectClientAcceptsText() {
+  return 'КП, отправленное клиенту, принимает только сам клиент — по своей ссылке на КП (или оплатой). Отметить КП принятым вручную можно только в проекте, внесённом задним числом. КП можно изменить и отправить повторно.';
+}
 /**
  * What still has no size on a live project. Empty means it may start work.
  * A measurement visit is optional; the numbers themselves are not. A measurer's
@@ -7241,7 +8160,10 @@ function projectDimensionGaps(o) {
   pending.forEach(offering => names.push(offering.name || 'Услуга по площади'));
   const quick = typeof projectActiveQuickLines === 'function' ? projectActiveQuickLines(o) : [];
   quick.forEach(line => {
-    if (line.unit === 'sqft') {
+    if (line.unit === 'sqft' && (typeof projectLineUsesFilm !== 'function' || projectLineUsesFilm(line))) {
+      // Owner, 2026-12-18: film footage only from measured windows — a typed total is not a size.
+      names.push(`${line.label || line.offeringName || 'Плёнка'}: размеры окон`);
+    } else if (line.unit === 'sqft') {
       const width = Number(line.widthIn) || 0;
       const height = Number(line.heightIn) || 0;
       const count = Number(line.count) || 0;
@@ -7256,6 +8178,29 @@ function projectDimensionGaps(o) {
   const lines = typeof projectLines === 'function' ? projectLines(o) : [];
   if (!lines.length && !pending.length && !quick.length) names.push('В проекте нет услуг');
   return [...new Set(names)];
+}
+// ---------- МЕТРАЖ ТОЛЬКО ИЗ ЗАМЕРОВ (Owner, 2026-12-18) ----------
+// «Метраж без замеров нельзя отправить. То есть сначала он должен добавить размеры, за счёт чего
+// увеличивается, а потом уже увеличивать метраж. Это жёсткое табу». «Вручную менять метраж будет вообще
+// нельзя, он считается только из внесённых размеров». In a funnel project film footage comes only from
+// measured windows (rooms → windows with width and height); a typed total sq ft is not a basis for the КП.
+// A past job entered in the completed-projects card keeps its own rules (sizes there are optional).
+// This is a rule about the data, so neither «Режим наладки» nor «Режим внедрения» lifts it.
+function projectFootageNeedsMeasurements(o) {
+  return !!o && !projectEnteredRetroactively(o);
+}
+/** Film services of a funnel project whose sq ft was typed, not counted from measured windows. */
+function projectFootageWithoutMeasureIssues(o) {
+  if (!projectFootageNeedsMeasurements(o)) return [];
+  const quick = typeof projectActiveQuickLines === 'function' ? projectActiveQuickLines(o) : [];
+  const usesFilm = line => (typeof projectLineUsesFilm === 'function' ? projectLineUsesFilm(line) : line?.unit === 'sqft');
+  return [...new Set(quick
+    .filter(line => usesFilm(line) && Number(line.qty) > 0)
+    .map(line => line.label || line.offeringName || 'Плёнка'))];
+}
+function projectFootageWithoutMeasureText(o, issues = projectFootageWithoutMeasureIssues(o)) {
+  if (!issues.length) return '';
+  return `метраж без размеров окон (${issues.join(', ')}) — внесите окна с шириной и высотой в замер, метраж посчитается сам`;
 }
 function projectDimensionGapsHtml(o) {
   if (!o || o.status !== 'new') return '';
@@ -7334,7 +8279,7 @@ function historyFilmShortageList(o) {
   const need = {};
   rows.forEach(row => {
     const sqft = Number(use[row.key]?.sqft) || 0;
-    if (row.catalogId && sqft > 0) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
+    if (row.catalogId && sqft > 0 && !(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row))) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
   });
   return Object.entries(need).map(([catId, sqft]) => ({ catId, sqft: Number(Math.max(0, sqft - historyStockSqft(catId)).toFixed(1)) })).filter(item => item.sqft >= 0.5);
 }
@@ -7361,7 +8306,8 @@ function historyIssueFilm(o, endDate) {
   const need = {};
   rows.forEach(row => {
     const sqft = Number(use[row.key]?.sqft) || 0;
-    if (row.catalogId && sqft > 0) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
+    // Smart film is bought for the project, not taken off the warehouse (Owner, 2026-12-22).
+    if (row.catalogId && sqft > 0 && !(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row))) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
   });
   if (!Object.keys(need).length) return null;
   const log = [], shortages = [];
@@ -7479,12 +8425,14 @@ function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
   const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
   if (typeof filmBrandPickerHtml !== 'function') return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
   const key = line?.id || line?.key || serviceType || 'film';
-  return filmBrandPickerHtml(list, catalogId || '', projectFilmDraft(o.id, 'hist:' + key, catalogId ? getCatalogItem(catalogId) : null), {
+  const picker = () => filmBrandPickerHtml(list, catalogId || '', projectFilmDraft(o.id, 'hist:' + key, catalogId ? getCatalogItem(catalogId) : null), {
     category: `projectSetFilmDraft('${o.id}','hist:${key}','category'`,
     brand: `projectSetFilmDraft('${o.id}','hist:${key}','brand'`,
     query: `projectSetFilmDraft('${o.id}','hist:${key}','query',this.value)`,
     pick: line?.type === 'windows' || !line?.id ? `historySetWindowsFilm('${o.id}','${jsQuote(key)}'` : `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'`,
   });
+  if (typeof filmFoldedPickerHtml !== 'function') return picker();
+  return filmFoldedPickerHtml({ oid: o.id, key: 'hist:' + key, film: catalogId ? getCatalogItem(catalogId) : null, emptyText: line?.manualFilmName || 'не выбрана', editable: historyCardEditable(o), picker });
 }
 function historyGroupFor(o, predicate) {
   return projectServiceGroups(o).find(predicate) || null;
@@ -7559,6 +8507,31 @@ function historyInstallerPayFieldHtml(o, row, dis) {
   let byRate = 0;
   try { byRate = historyLineRatePay(o, line); } catch { byRate = 0; }
   return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+}
+/** The same field for a service measured by windows; the rate sum is the windows' pay × complexity. */
+function historyWindowsInstallerPayFieldHtml(o, row, dis) {
+  if (typeof projectWindowsManualInstallerPay !== 'function') return '';
+  let line = null;
+  try { line = projectLines(o).find(item => item.key === row.key && item.kind === 'windows'); } catch { line = null; }
+  if (!line) return '';
+  const manual = projectWindowsManualInstallerPay(o, row.key);
+  let byRate = 0;
+  try { byRate = (line.windows || []).reduce((sum, win) => sum + (Number(windowInstallerPayout(win)) || 0), 0) * installerComplexityFactor(o); } catch { byRate = 0; }
+  return `<div class="hist-g2" data-hist-installer-pay data-hist-windows-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetWindowsInstallerPay('${o.id}','${jsQuote(row.key)}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она, поровну.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, поровну, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+}
+function historySetWindowsInstallerPay(oid, groupKey, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || currentUser()?.role !== 'owner') return;
+  if (!projectServiceGroups(o).some(group => group.id === groupKey && group.windows.length)) return;
+  const text = String(value ?? '').trim();
+  const amount = Number(text);
+  const map = o.windowsInstallerPayManual && typeof o.windowsInstallerPayManual === 'object' && !Array.isArray(o.windowsInstallerPayManual) ? { ...o.windowsInstallerPayManual } : {};
+  if (!text) delete map[groupKey];
+  else if (Number.isFinite(amount) && amount >= 0) map[groupKey] = Math.round(amount * 100) / 100;
+  else return;
+  if (Object.keys(map).length) o.windowsInstallerPayManual = map; else delete o.windowsInstallerPayManual;
+  projectEstimateMarkChanged(o, text ? `Монтажникам за услугу: ${fmtMoney(map[groupKey])}` : 'Оплата монтажникам за услугу — снова по ставке');
+  save(); historyRefresh(oid);
 }
 function historySetLineInstallerPay(oid, lineId, value) {
   const o = getOrder(oid);
@@ -7673,6 +8646,7 @@ function historyStockSqft(catalogId) {
  *  receipt take over on «Добавить проект» (historyIssueFilm → historyIssueFilmShortage). */
 function historyStockLineHtml(row, use) {
   if (!row?.catalogId || !use || !(Number(use.sqft) > 0)) return '';
+  if (typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row)) return `<div class="hist-use hist-ok" data-hist-stock="smart">Смарт-плёнка — закупка под проект: со склада не списывается, себестоимость — сумма закупки владельца.</div>`;
   const stock = historyStockSqft(row.catalogId);
   const need = Number(use.sqft) || 0;
   if (stock + 0.5 >= need) return `<div class="hist-use hist-ok" data-hist-stock="ok">На складе: <b>${stock.toFixed(0)} sq ft</b> — плёнка спишется со склада при «Добавить проект».</div>`;
@@ -7864,9 +8838,25 @@ async function projectGeocode(address) {
   } catch (error) { console.warn('[distance] photon', error); }
   return null;
 }
+/** Owner, 2026-11-13: «Заполняю данные — происходит обновление, и данные удаляются.» True while the cursor stands in a
+ *  field whose text the CRM has not taken yet (the smart film bill, a price). The address field is not held: its own
+ *  suggestions fill it, and the distance is counted for that address. */
+function projectFieldBeingTyped() {
+  const el = typeof document === 'undefined' ? null : document.activeElement;
+  if (!el || !['INPUT', 'TEXTAREA'].includes(el.tagName) || ['hidden', 'checkbox', 'radio', 'button', 'file'].includes(el.type)) return false;
+  return !el.classList?.contains('addr-search-input') && el.value !== el.defaultValue;
+}
+/** A redraw the person did not start (the distance or the list of hired people has arrived) waits for that field. */
+function projectRefreshWhenTyped(refresh) {
+  if (projectFieldBeingTyped()) { setTimeout(() => projectRefreshWhenTyped(refresh), 1000); return; }
+  refresh();
+}
 /** A distance was counted for this project: only a screen that shows this project is redrawn. The background
  *  count of other projects (projectDistanceBackfill) leaves an open card, estimate or page as it is. */
 function projectDistanceRefresh(oid) {
+  projectRefreshWhenTyped(() => projectDistanceRefreshNow(oid));
+}
+function projectDistanceRefreshNow(oid) {
   const quick = projectOpenWorkspaceId('quick-project');
   if (quick !== null) { if (quick === oid) refreshQuickProjectEntry(oid); return; }
   if (document.querySelector('.manager-measure-modal')) return;
@@ -7912,6 +8902,7 @@ function historySetWindowsFilm(oid, key, catalogId) {
     win.filmType = film ? `${film.brand} · ${film.model}` : '';
     win.filmFrom = film ? 'manual' : '';
   });
+  if (typeof projectFilmPickerFold === 'function') projectFilmPickerFold(oid, `hist:${key}`);
   projectEstimateMarkChanged(o, `Плёнка «${line?.name || 'услуга'}»: ${film ? catalogLabel(film) : 'не указана'}`);
   save(); historyRefresh(oid);
 }
@@ -8479,7 +9470,7 @@ function renderQuickEntry() {
     const label = lines.length ? lines.map(l => l.label).filter(Boolean).join(', ') : (typeof orderServiceSummaryLabel === 'function' ? orderServiceSummaryLabel(o) : '');
     const range = projectQuickDateRange(o);
     const when = range.startDate ? fmtDate(range.startDate) + (range.endDate && range.endDate !== range.startDate ? ' → ' + fmtDate(range.endDate) : '') : fmtDate(o.installationDoneAt || o.installationAt || o.createdAt);
-    const debt = Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
+    const debt = orderDebt(o);
     const empty = draft && !lines.length && orderRevenue(o) <= 0;
     return `<div class="hist-list-row ${s.openId === o.id ? 'is-open' : ''}" onclick="historySectionOpen('${o.id}')">
       <span class="hist-list-when">${academyEsc(when)}</span>
@@ -8591,8 +9582,13 @@ function historyDeleteServiceCost(oid, expenseId) {
   save(); historyRefresh(oid);
 }
 /** What a service's film costs at the warehouse purchase price (≈: the write-off happens on «Добавить проект»). */
+function historyRowIsSmartFilm(row) {
+  return !!row?.catalogId && typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(row.catalogId);
+}
 function historyRowFilmCost(o, row, use) {
   const sqft = Number(use?.sqft) || 0;
+  // Smart film costs the owner's purchase for the project (orderSmartFilmCost), counted once in historyEconomics.
+  if (typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row)) return 0;
   if (!row?.catalogId || sqft <= 0 || typeof warehouseCatalogCostPerSqft !== 'function') return 0;
   return sqft * (Number(warehouseCatalogCostPerSqft(row.catalogId, o?.quickEntry === true)) || 0);
 }
@@ -8660,7 +9656,8 @@ function historyExpenseRowHtml(o, expense, services, editable) {
   const serviceSelect = services.length > 1 || (expense.serviceId && !services.some(item => item.id === expense.serviceId))
     ? `<label class="hist-f">К услуге<select ${dis} onchange="historySetExpenseService('${o.id}','${expense.id}',this.value)"><option value="">Весь проект</option>${services.map(item => `<option value="${academyEsc(item.id)}" ${expense.serviceId === item.id ? 'selected' : ''}>${academyEsc(item.name)}</option>`).join('')}</select></label>` : '';
   const remove = editable ? `<button type="button" class="hist-link hist-danger hist-x" aria-label="Удалить расход" onclick="historyDeleteServiceCost('${o.id}','${expense.id}')">✕</button>` : '<span></span>';
-  if (historyIsLabor(expense)) return `<div class="hist-exp-item" data-hist-expense="${academyEsc(expense.id)}"><div class="hist-exp hist-exp-labor">${typeSelect}${serviceSelect}</div>${historyLaborRowHtml(o, expense, editable)}</div>`;
+  const fault = typeof expenseFaultSelectHtml === 'function' ? expenseFaultSelectHtml(o, expense, 'hist-f') : '';
+  if (historyIsLabor(expense)) return `<div class="hist-exp-item" data-hist-expense="${academyEsc(expense.id)}"><div class="hist-exp hist-exp-labor">${typeSelect}${serviceSelect}</div>${historyLaborRowHtml(o, expense, editable)}${fault}</div>`;
   const comment = expense.label && expense.label !== historyServiceCostLabel(expense.type) ? expense.label : '';
   return `<div class="hist-exp-item" data-hist-expense="${academyEsc(expense.id)}"><div class="hist-exp ${serviceSelect ? 'with-service' : ''}">
       ${typeSelect}
@@ -8668,11 +9665,12 @@ function historyExpenseRowHtml(o, expense, services, editable) {
       ${serviceSelect}
       <label class="hist-f">Сумма, $<input ${dis} type="number" min="0" step="0.01" value="${Number(expense.amount || 0)}" onchange="historyUpdateServiceCost('${o.id}','${expense.id}','amount',this.value)"></label>
       ${remove}
-    </div></div>`;
+    </div>${fault}</div>`;
 }
 /** The film each service takes, at the warehouse price: counted by itself from the measures, never typed. */
 function historyFilmCostLinesHtml(o, rows, filmUse, owner) {
-  return rows.filter(row => row.catalogId && Number(filmUse[row.key]?.sqft) > 0).map(row => {
+  // Smart film is not a warehouse line: its cost is the owner's purchase row below (smartFilmPurchaseRowHtml).
+  return rows.filter(row => row.catalogId && Number(filmUse[row.key]?.sqft) > 0 && !historyRowIsSmartFilm(row)).map(row => {
     const use = filmUse[row.key];
     const cost = historyRowFilmCost(o, row, use);
     const film = historyFilmName(row.catalogId);
@@ -8694,12 +9692,15 @@ function historyExpensesSectionHtml(o, rows, filmUse, number) {
   const supplyTotal = rows.reduce((sum, row) => sum + historyRowSupplyCost(o, row), 0);
   const manual = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
   const manualTotal = manual.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
-  const total = filmTotal + supplyTotal + manualTotal;
+  const smartRow = typeof smartFilmPurchaseRowHtml === 'function' ? smartFilmPurchaseRowHtml(o, 'history') : '';
+  const smartTotal = owner && typeof orderSmartFilmPurchase === 'function' && orderSmartFilmPurchase(o) ? orderSmartFilmCost(o) : 0;
+  const total = filmTotal + supplyTotal + manualTotal + smartTotal;
   return `<section class="hist-sec hist-expenses" data-hist-expenses>
       <h4><span class="hist-num">${number}</span>Расходы${owner && total > 0 ? `<span class="hist-sec-sum">${fmtMoney(total)}</span>` : ''}</h4>
       ${film ? `<div class="hist-auto-list">${film}<small class="hist-muted">Плёнку не вписываем: расход считается сам по замерам, цена — со склада. Не хватает на складе — уведомление владельцу, проект это не держит.</small></div>` : ''}
+      ${smartRow}
       ${supplies}
-      ${manual.map(expense => historyExpenseRowHtml(o, expense, services, editable)).join('') || (film || supplies ? '' : '<div class="hist-empty">Расходов пока нет.</div>')}
+      ${manual.map(expense => historyExpenseRowHtml(o, expense, services, editable)).join('') || (film || supplies || smartRow ? '' : '<div class="hist-empty">Расходов пока нет.</div>')}
       ${editable ? '<button type="button" class="hist-add" data-hist-add-expense onclick="historyAddExpense(\'' + o.id + '\')">+ Добавить расход</button>' : ''}
       ${editable ? historyHiredNamesDatalist() : ''}
     </section>`;
@@ -8838,6 +9839,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
         ${dateField(row)}
       </div>
+      ${owner && typeof historyWindowsInstallerPayFieldHtml === 'function' ? historyWindowsInstallerPayFieldHtml(o, row, dis) : ''}
       ${crew(row)}
       ${historyContractorPayoutHtml(o, row, dis)}
       ${useLine(row)}
@@ -8897,7 +9899,7 @@ function renderHistoryEntryCard(o) {
       <div class="project-command-facts hist-facts">
         <label class="project-command-fact hist-fact hist-total">Итог проекта, $<input ${dis} title="Впишите сумму проекта — она разложится по ценам услуг" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
         <div class="project-command-fact hist-fact"><span>Оплачено</span><strong>${fmtMoney(paidShown)}</strong></div>
-        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
+        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${orderPaidBeforeCrm(o) && revenue - paidShown > 0.005 ? 'оплачен до CRM' : fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
       </div>
     </div>
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
@@ -8947,6 +9949,7 @@ function renderHistoryEntryCard(o) {
       <div class="hist-g2">${crewIds.map(id => `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, часов<input ${dis} type="number" min="0" step="0.5" value="${Number(o.laborHours?.[id]) || ''}" placeholder="например 6" onchange="historySetLaborHours('${o.id}','${id}',this.value)"></label>`).join('')}</div>
       <div class="hist-muted">Идёт в карточку сотрудника: sq ft в час и заработок в час.</div>
     </section>` : ''; })()}
+    ${typeof projectTravelCompensationHtml === 'function' ? projectTravelCompensationHtml(o, [...new Set(rows.flatMap(row => row.installerIds || []))]) : ''}
 
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
@@ -8958,7 +9961,7 @@ function renderHistoryEntryCard(o) {
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>
       </div>` : ''}
-      <div class="hist-left ${revenue - paidShown > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}</div>
+      <div class="hist-left ${revenue - paidShown > 0.005 && !orderPaidBeforeCrm(o) ? 'due' : ''}">${revenue - paidShown > 0.005 && orderPaidBeforeCrm(o) ? 'Старый заказ, оплачен до CRM' : `Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}`}</div>
     </section>
 
     ${owner || historyServiceCostEditable(o) ? historyExpensesSectionHtml(o, rows, filmUse, 5) : ''}
@@ -9378,7 +10381,12 @@ function historyLinkContractorPayout(o, groupId, amount) {
   const plan = historySchedule(o, groupId);
   const name = String((plan?.hiredNames || [])[0] || '').trim();
   o.extraExpenses = o.extraExpenses || [];
-  const linked = o.extraExpenses.find(expense => expense.contractorPayoutFor === groupId || expense.lineId === groupId || expense.serviceId === groupId);
+  // Only the hired person's own pay is this payout: a material or a rework tied to the same service keeps its sum.
+  const ownPay = expense => (expense.type === 'labor' || expense.type === 'subcontractor') && !expense.fault && (expense.lineId === groupId || expense.serviceId === groupId);
+  const sameName = expense => name && String(expense.performerName || '').trim().toLowerCase() === name.toLowerCase();
+  const linked = o.extraExpenses.find(expense => expense.contractorPayoutFor === groupId)
+    || o.extraExpenses.find(expense => ownPay(expense) && sameName(expense))
+    || o.extraExpenses.find(expense => ownPay(expense) && !String(expense.performerName || '').trim() && (!expense.performerKind || expense.performerKind === 'freelance'));
   const apply = expense => {
     expense.contractorPayoutFor = groupId;
     expense.lineId = groupId;
@@ -9389,7 +10397,7 @@ function historyLinkContractorPayout(o, groupId, amount) {
     if (name) { expense.performerKind = 'freelance'; expense.performerName = name; }
   };
   if (linked) { apply(linked); return; }
-  const loose = o.extraExpenses.find(expense => !expense.contractorPayoutFor && Math.abs((Number(expense.amount) || 0) - amount) < 0.009 && (expense.type === 'labor' || expense.type === 'subcontractor'));
+  const loose = o.extraExpenses.find(expense => !expense.contractorPayoutFor && !expense.fault && !expense.lineId && !expense.serviceId && Math.abs((Number(expense.amount) || 0) - amount) < 0.009 && (expense.type === 'labor' || expense.type === 'subcontractor'));
   if (loose && amount > 0) { apply(loose); return; }
   if (!(amount > 0) || !name) return;
   o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${name}`, amount, projectDirect: true, performerKind: 'freelance', performerName: name, laborUnit: 'fixed', laborRate: amount, laborQty: 1, lineId: groupId, serviceId: groupId, contractorPayoutFor: groupId });
@@ -9467,9 +10475,11 @@ function historyLoadContractors() {
       const list = document.getElementById('hist-hired-names');
       if (list) list.outerHTML = historyHiredNamesDatalist();
       if (typeof document !== 'undefined' && document.querySelector?.('[data-installer-adjust-dialog]') && typeof refreshInstallerAdjustmentPeople === 'function') refreshInstallerAdjustmentPeople();
-      else if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
-      else if (state._installWindow?.oid && typeof installRerender === 'function') installRerender();
-      else if (typeof document !== 'undefined' && document.querySelector?.('[data-project-card-services]') && typeof render === 'function') render();
+      else projectRefreshWhenTyped(() => {
+        if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
+        else if (state._installWindow?.oid && typeof installRerender === 'function') installRerender();
+        else if (typeof document !== 'undefined' && document.querySelector?.('[data-project-card-services]') && typeof render === 'function') render();
+      });
     })
     .catch(() => { globalThis.__histContractors = []; })
     .finally(() => { globalThis.__histContractorsLoading = false; });
@@ -9555,7 +10565,14 @@ function historyEconomics(o) {
   const rows = historyRows(o);
   const use = historyFilmUse(o, rows);
   const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
-  const film = rows.reduce((sum, row) => sum + historyRowFilmCost(o, row, use[row.key]), 0);
+  const smartFilm = (typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0);
+  const film = rows.reduce((sum, row) => sum + historyRowFilmCost(o, row, use[row.key]), 0) + smartFilm;
+  // Owner, 2026-12-18: a film with no purchase price yet is shown, not silently $0 — the receipt can
+  // be entered later (задним числом) and the card recalculates. Smart film has no warehouse price: its
+  // missing purchase is said in the purchase block.
+  const filmGaps = [...new Set(rows.filter(row => row?.catalogId && !(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row)) && (Number(use[row.key]?.sqft) || 0) > 0
+    && historyRowFilmCost(o, row, use[row.key]) <= 0).map(row => row.catalogId))]
+    .map(id => (typeof catalogLabel === 'function' && typeof getCatalogItem === 'function' ? catalogLabel(getCatalogItem(id)) : '') || 'Плёнка');
   const costs = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
   const sum = list => list.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
   const materials = sum(costs.filter(expense => !historyIsLabor(expense)));
@@ -9566,23 +10583,29 @@ function historyEconomics(o) {
   if ((o.installerIds || []).length && typeof orderInstallerPayoutBreakdown === 'function') {
     try { crew = orderInstallerPayoutBreakdown(o); } catch (error) { crew = { total: 0, byInstaller: [] }; }
   }
-  const staff = Math.max(0, Number(crew.total) || 0);
+  // The owner's extra payments are in the crew's total; a project without a crew carries them by themselves.
+  const adjustments = typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal(o) : 0;
+  const staff = Math.max(adjustments, Number(crew.total) || 0);
   const cost = film + supplies + materials + labor + staff;
   const gross = revenue - cost;
   const manager = getUser(o.managerId);
-  const managerPct = manager?.payConfig?.type === 'commission' ? Math.max(0, Number(manager.payConfig.commissionPct) || 0) : 0;
+  const managerRule = typeof managerOrderRule === 'function' && manager ? managerOrderRule(o, manager) : null;
+  const managerPct = managerRule ? managerRule.pct : manager?.payConfig?.type === 'commission' ? Math.max(0, Number(manager.payConfig.commissionPct) || 0) : 0;
   // Payroll pays the manager the same number the card shows (Зарплата): a percent of the project
   // price, or of this gross profit for a manager paid from it (Owner, 2026-12-18, Данил).
-  const managerBase = typeof managerCommissionBase === 'function' && manager ? managerCommissionBase(manager) : 'revenue';
+  const managerBase = managerRule ? managerRule.base : typeof managerCommissionBase === 'function' && manager ? managerCommissionBase(manager) : 'revenue';
   const managerPay = typeof managerCommissionAmount === 'function' && manager ? managerCommissionAmount(o, manager, gross) : revenue * managerPct / 100;
-  const beforeTax = gross - managerPay;
+  // The road compensation is paid by the company after the gross profit, so it does not move the manager's percent.
+  const road = typeof projectTravelCompensationMap === 'function'
+    ? Object.keys(projectTravelCompensationMap(o)).reduce((total, id) => total + projectTravelCompensation(o, id), 0) : 0;
+  const beforeTax = gross - managerPay - road;
   const taxPct = historyTaxReservePct();
   const tax = Math.max(0, beforeTax) * taxPct / 100;
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
-    revenue, film, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
-    managerName: manager?.name || '', managerPct, managerBase, managerPay, beforeTax, taxPct, tax, net,
+    revenue, film, smartFilm, filmGaps, supplies, materials, labor, laborRows, staff, adjustments, crew: crew.byInstaller || [], cost, gross,
+    managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, road, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
 }
@@ -9595,17 +10618,21 @@ function historyEconomicsHtml(o, editable) {
   return `<section class="hist-sec hist-econ" data-hist-economics>
       <h4><span class="hist-num">$</span>Прибыль проекта</h4>
       ${line('Сумма проекта', `${fmtMoney(e.revenue)}${e.sqft > 0 ? ` · ${e.sqft.toFixed(0)} sq ft · ${fmtMoneyCents(e.perSqft)} за sq ft` : ''}`)}
-      ${e.film > 0 ? line('Плёнка по цене склада', fmtMoney(e.film)) : ''}
+      ${e.film - (e.smartFilm || 0) > 0 ? line('Плёнка по цене склада', fmtMoney(e.film - (e.smartFilm || 0))) : ''}
+      ${e.smartFilm > 0 ? line('Смарт-плёнка — закупка под проект', fmtMoney(e.smartFilm)) : ''}
+      ${e.filmGaps.length ? `<div class="hist-econ-row" data-film-price-gap><span>Цена закупки не внесена: ${e.filmGaps.map(academyEsc).join(', ')} — внесите приход на складе (можно задним числом), прибыль пересчитается</span><b>—</b></div>` : ''}
       ${e.supplies > 0 ? line('Расходники со склада', fmtMoney(e.supplies)) : ''}
       ${line('Материалы и разовые расходы', fmtMoney(e.materials))}
       ${e.labor > 0 ? line(`Работа: ${laborNames || 'вы и внештатные'}`, fmtMoney(e.labor)) : ''}
-      ${e.staff > 0 ? line(`Монтажники по зарплате${crewNames ? `: ${crewNames}` : ''}`, fmtMoney(e.staff)) : ''}
+      ${e.staff - e.adjustments > 0.005 ? line(`Монтажники по зарплате${crewNames ? `: ${crewNames}` : ''}`, fmtMoney(e.staff - e.adjustments)) : ''}
+      ${e.adjustments > 0 ? line('Доплаты монтажникам', fmtMoney(e.adjustments)) : ''}
       ${line('Себестоимость', fmtMoney(e.cost), 'sub')}
       ${line('Валовая прибыль', fmtMoney(e.gross), 'sub')}
-      ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}`, fmtMoney(e.managerPay)) : ''}
+      ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}${e.managerOthersFault > 0 ? `, не считая чужих ошибок на ${fmtMoney(e.managerOthersFault)}` : ''}`, fmtMoney(e.managerPay)) : ''}
+      ${e.road > 0 ? line('Компенсация за дорогу', fmtMoney(e.road)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
-      <div class="hist-muted">Плёнка и расходники — по цене закупки склада; монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
+      <div class="hist-muted">Плёнка и расходники — по цене закупки склада (смарт — по закупке под проект); монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
     </section>`;
 }
 
@@ -9664,6 +10691,37 @@ function crmImportMode() {
 // блокер с запросом на редактирование». While the owner keeps it on, every
 // employee edits any project (closed, paid, imported) and the server accepts
 // the save without the business-rule checks; who may sign in and see money is unchanged.
+/** The owner's explicit «Режим внедрения» switch (old orders): closing them does not take film from today's stock. */
+// ═══════════════════ НОВЫЕ СВЕРХУ ═══════════════════
+// Owner, 2026-12-18: «очерёдность в списке… которых мы добавили недавно, они должны быть сверху» — the lists of
+// КП, clients and projects (a project made from a Google Ads, Facebook, call or Instagram lead too) put the one
+// added last on top. The moment a record was added: its createdAt, else the «создан» line of its history, else the
+// day in a project number (R-YYMMDD-NNN). A record with none of these goes to the bottom.
+function crmCreatedAtMs(record) {
+  if (!record) return 0;
+  const parse = value => {
+    if (!value) return NaN;
+    const at = value instanceof Date ? value.getTime() : Date.parse(String(value));
+    return Number.isFinite(at) ? at : NaN;
+  };
+  const direct = parse(record.createdAt || record.created_at);
+  if (Number.isFinite(direct)) return direct;
+  const created = (Array.isArray(record.timeline) ? record.timeline : []).find(item => item && item.key === 'orderCreated');
+  const fromTimeline = parse(created && created.at);
+  if (Number.isFinite(fromTimeline)) return fromTimeline;
+  const m = /^R-(\d{2})(\d{2})(\d{2})-(\d+)/.exec(String(record.number || ''));
+  if (m) return Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3])) + Number(m[4]);
+  return 0;
+}
+/** Sort helper: the one added last first; same moment → the higher project number first. */
+function crmNewestFirst(a, b) {
+  return (crmCreatedAtMs(b) - crmCreatedAtMs(a))
+    || String(b && b.number || '').localeCompare(String(a && a.number || ''), 'en', { numeric: true });
+}
+
+function crmImportSwitchOn() {
+  try { return db?.settings?.importMode?.on === true && ['owner', 'manager'].includes(currentUser()?.role); } catch (_) { return false; }
+}
 function crmTestingMode() {
   try { return db?.settings?.testingMode?.on === true; } catch (_) { return false; }
 }
@@ -9676,7 +10734,7 @@ function setCrmTestingMode(on) {
 }
 function setCrmImportMode(on) {
   if (currentUser()?.role !== 'owner') return;
-  if (on && !confirm('Включить режим внедрения?\n\nПока он включён: проекты можно переводить на любой этап без проверок, клиентам ничего не отправляется, склад при закрытии старых проектов не списывается.\n\nВыключите, когда перенесёте старые заказы.')) return;
+  if (on && !confirm('Включить режим внедрения?\n\nПока он включён: проекты можно переводить на любой этап без проверок, клиентам не пишут только по проектам, внесённым через «Выполненные проекты», склад при закрытии не списывается. Метраж плёнки — только из размеров окон.\n\nВыключите, когда перенесёте старые заказы.')) return;
   db.settings.importMode = { on: !!on, at: new Date().toISOString(), by: state.currentUserId };
   save();
   render();
@@ -9690,8 +10748,8 @@ function crmImportBannerHtml() {
 function crmImportModePanelHtml() {
   const on = db?.settings?.importMode?.on === true;
   const testing = crmTestingMode();
-  return `<div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
-  <div class="crm-import-panel"><div><b>🗂 Режим внедрения — перенос старых заказов</b><p>Для ввода заказов задним числом: любой этап без проверок КП, аванса, размеров и производства; клиентам не уходят SMS и письма; склад при закрытии не списывается. Включите на время переноса и выключите после.</p></div><button type="button" class="${on ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmImportMode(${!on})">${on ? 'Выключить' : 'Включить'}</button></div>`;
+  return `<div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Проекты воронки живут по воронке: клиент получает сообщения, склад списывается. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
+  <div class="crm-import-panel"><div><b>🗂 Режим внедрения — перенос старых заказов</b><p>Для переноса старых заказов: любой этап без проверок КП, аванса и производства; склад при закрытии не списывается. Сообщения клиентам молчат только у проектов, внесённых через «Выполненные проекты». Метраж плёнки и в этом режиме — только из размеров окон.</p></div><button type="button" class="${on ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmImportMode(${!on})">${on ? 'Выключить' : 'Включить'}</button></div>`;
 }
 
 /* ЗАРПЛАТА МОНТАЖНИКОВ (Owner, 2026-10-30): «смарт $5, защитка $3, солнцезащитная
@@ -9862,6 +10920,64 @@ function installerVisitExtras(o) {
   const floor = installerPayRules().minimumPerVisit * installTripCount(o);
   return { topUp: Math.max(0, floor - orderInstallerBrigadeBase(o)), travel };
 }
+// ---------- КОМПЕНСАЦИЯ ЗА ДОРОГУ (Owner, 2026-12-22) ----------
+// A sum the owner types for one installer on one project, for the road. It is its own line
+// «Компенсация за дорогу» in «Зарплата» and in the installer's own pay, tied to that project, not a bonus.
+function projectTravelCompensationMap(o) {
+  const map = o?.travelCompensation;
+  return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+}
+function projectTravelCompensation(o, userId) {
+  const amount = Number(projectTravelCompensationMap(o)[userId]);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0;
+}
+/** The day the road is paid for: the day the installation was done (or the act, for an older project). */
+function projectTravelCompensationDate(o) {
+  // The first real date: a broken legacy value such as «T12:00:00.000Z» must not hide the act date.
+  for (const at of [o?.installationDoneAt, o?.actSignedAt]) {
+    const time = at ? new Date(at).getTime() : NaN;
+    if (Number.isFinite(time)) return new Date(time);
+  }
+  return null;
+}
+function projectTravelCompensationCounts(o) {
+  if (!o || o.status === 'cancelled' || o.deletedAt) return false;
+  return !(o.quickEntryDraft && o.quickProjectImportedCompleted !== true);
+}
+function projectTravelCompensationItems(user, startDate, endDate) {
+  if (!user) return [];
+  return (db.orders || []).filter(projectTravelCompensationCounts).map(o => ({ o, amount: projectTravelCompensation(o, user.id), at: projectTravelCompensationDate(o) }))
+    .filter(({ amount, at }) => amount > 0 && at && at >= startDate && at <= endDate)
+    .map(({ o, amount, at }) => ({
+      kind: 'travel_comp', orderId: o.id, orderNumber: o.number, accrualId: `travelcomp:${o.id}:${user.id}`,
+      amount, label: 'Компенсация за дорогу', date: at.toISOString(),
+    }));
+}
+function projectSetTravelCompensation(oid, userId, value) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner' || !userId) return;
+  const map = { ...projectTravelCompensationMap(o) };
+  const amount = Math.round(Math.max(0, Math.min(100000, Number(value) || 0)) * 100) / 100;
+  if (amount > 0) map[userId] = amount; else delete map[userId];
+  if (Object.keys(map).length) o.travelCompensation = map; else delete o.travelCompensation;
+  save();
+  render();
+}
+/** The project's road compensation: the owner types a sum for each installer; an installer sees their own. */
+function projectTravelCompensationHtml(o, crewIds) {
+  const viewer = currentUser();
+  const owner = viewer?.role === 'owner';
+  const ids = [...new Set([...(crewIds || []), ...Object.keys(projectTravelCompensationMap(o))])].filter(id => getUser(id));
+  const shown = owner ? ids : ids.filter(id => id === viewer?.id && projectTravelCompensation(o, id) > 0);
+  if (!shown.length) return '';
+  return `<section class="hist-sec" data-travel-compensation>
+      <h4>Компенсация за дорогу</h4>
+      <div class="hist-g2">${shown.map(id => owner
+        ? `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, $<input type="number" min="0" step="1" value="${projectTravelCompensation(o, id) || ''}" placeholder="нет" onchange="projectSetTravelCompensation('${o.id}','${id}',this.value)"></label>`
+        : `<div class="hist-f">${academyEsc(getUser(id)?.name || '')}<b>${fmtMoney(projectTravelCompensation(o, id))}</b></div>`).join('')}</div>
+      <div class="hist-muted">Отдельной строкой «Компенсация за дорогу» в «Зарплате» и у монтажника, в неделю монтажа этого проекта.</div>
+    </section>`;
+}
 /** Road distance and drive time from the office, counted once per address. */
 async function projectTravelRefresh(oid, force = false) {
   const o = getOrder(oid);
@@ -9905,6 +11021,7 @@ function installTravelHtml(o) {
   return `<div class="install-travel">
     <div class="install-travel-top">🚗 ${academyEsc(where)}</div>
     <div class="install-travel-pay">${verdict}</div>
+    ${typeof projectTravelCompensationMap !== 'function' ? '' : (() => { const viewer = currentUser(); const ids = viewer?.role === 'owner' || viewer?.role === 'manager' ? Object.keys(projectTravelCompensationMap(o)) : [viewer?.id]; const parts = ids.filter(id => projectTravelCompensation(o, id) > 0).map(id => `${academyEsc(getUser(id)?.name || '')} ${money || id === viewer?.id ? fmtMoney(projectTravelCompensation(o, id)) : ''}`.trim()); return parts.length ? `<div class="install-travel-pay" data-travel-compensation-line>Компенсация за дорогу: <b>${parts.join(', ')}</b></div>` : ''; })()}
     <label class="install-travel-edit">Часы дороги туда-обратно<input type="number" min="0" step="0.5" inputmode="decimal" value="${t.manual ? t.hours : ''}" placeholder="${t.hours || 'авто'}" onchange="projectTravelSetHours('${o.id}', this.value)"></label>
   </div>`;
 }
@@ -10401,7 +11518,7 @@ function quickEntryEconomics(o) {
   if (installers.length && pss.installers <= 0) flags.push('монтажникам насчитано $0 — у услуги нет ставки или у человека не задана схема оплаты');
   installers.forEach(id => { const u = getUser(id); if (u && !u.payConfig?.type) flags.push(`${u.name}: схема оплаты не задана`); });
   const manager = getUser(o.managerId);
-  if (manager && manager.payConfig?.type === 'commission' && !(Number(manager.payConfig.commissionPct) > 0)) flags.push(`${manager.name}: процент 0`);
+  if (manager && manager.payConfig?.type === 'commission' && !((typeof managerCommissionPct === 'function' ? managerCommissionPct(manager) : Number(manager.payConfig.commissionPct)) > 0)) flags.push(`${manager.name}: процент 0`);
   projectQuickLines(o).forEach(line => {
     const offering = serviceOffering(line.offeringId);
     const range = offering ? projectServicePriceRange(offering) : null;
@@ -11639,7 +12756,7 @@ function orderFilmChoiceBadge(o) {
   if (!o || ['cancelled', 'completed', 'review_received'].includes(o.status)) return '';
   if (projectHasFilmOnSite(o)) return ` <span class="status-badge" data-film-choice-badge data-film-onsite-badge role="button" style="background:#f3e8ff;color:#6b21a8;cursor:pointer" onclick="event.stopPropagation();openFilmOnSiteChooser('${o.id}')">🎨 Плёнку выберут на месте${projectFilmVariants(o).length >= 2 ? ` · везём ${projectFilmVariants(o).length}` : ''}</span>`;
   if (projectFilmChoiceOpen(o)) return ' <span class="status-badge" data-film-choice-badge style="background:#fef3c7;color:#92400e">🎨 Клиент выбирает плёнку</span>';
-  if (o.filmChoicePending && !projectFilmVariants(o).length && !measureAllWindows(o).some(({ win }) => windowCatalog(win))) return ' <span class="status-badge" data-film-choice-badge style="background:#e0f2fe;color:#075985">📐 Плёнку выберет замерщик</span>';
+  if (o.filmChoicePending && !projectFilmVariants(o).length && !projectFilmId(o, orderMeasureScope(o)) && !measureAllWindows(o).some(({ win }) => windowCatalog(win))) return ' <span class="status-badge" data-film-choice-badge style="background:#e0f2fe;color:#075985">📐 Плёнку выберет замерщик</span>';
   return '';
 }
 
@@ -11722,7 +12839,8 @@ function measureVisitDepart(oid) {
   measureVisitRefresh(oid);
 }
 async function measureVisitNotifyClientEnRoute(o) {
-  if (typeof crmImportMode === 'function' && crmImportMode()) return;
+  // Owner, 2026-12-18: only a past job is silent, not every project while «Режим наладки» is on.
+  if (typeof projectClientAutoNotificationsAllowed === 'function' && !projectClientAutoNotificationsAllowed(o)) return;
   if (typeof sendClientOperationalMessage !== 'function' || typeof getClient !== 'function') return;
   const c = getClient(o.clientId);
   if (!c) return;
@@ -11917,7 +13035,6 @@ function measureArrivalAlertsFor(userId, orders, users, now = Date.now()) {
 /** Adds the current user's due reminders and flags to the bell; saves only when something is new. */
 function measureArrivalSweep(now = Date.now()) {
   if (typeof db === 'undefined' || !db || !Array.isArray(db.orders) || !state?.currentUserId) return 0;
-  if (typeof crmImportMode === 'function' && crmImportMode()) return 0;
   db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
   const have = new Set(db.notifications.map(n => n && n.id));
   const fresh = measureArrivalAlertsFor(state.currentUserId, db.orders, db.users, now).filter(n => !have.has(n.id));
@@ -12324,6 +13441,7 @@ function projectSetWindowFilmSpecial(o, room, win, value) {
   }
   win.catalogId = film.id;
   win.filmType = catalogLabel(film);
+  win.filmFrom = 'manual';
   return { moved: scope !== currentScope, scope };
 }
 function projectSetWindowFilm(oid, rid, wid, value, inMeasurement = false) {
@@ -12344,7 +13462,9 @@ function projectSetWindowFilm(oid, rid, wid, value, inMeasurement = false) {
     win.filmOnSite = false;
     win.catalogId = film.id;
     win.filmType = catalogLabel(film);
+    win.filmFrom = 'manual';
   }
+  if (typeof projectFilmPickerFold === 'function') projectFilmPickerFold(oid, `win:${wid}`);
   if (typeof syncProjectIncludedServices === 'function') syncProjectIncludedServices(o);
   invalidateProjectEstimate(o, 'Изменена плёнка окна');
   save();
@@ -12503,6 +13623,7 @@ function projectPickWindowFilmFromList(catalogId) {
     win.catalogId = film.id;
     win.filmType = catalogLabel(film);
     win.filmOnSite = false;
+    win.filmFrom = 'manual';
     win.filmFromGeneralList = true;
     invalidateProjectEstimate(o, 'Плёнка окна из общего списка');
     save();
@@ -12723,12 +13844,20 @@ function filmCardRemoveMedia(id, mediaId) {
 function employeeCardRange(mode, shift = 0, today = new Date()) {
   const start = new Date(today); start.setHours(0, 0, 0, 0);
   let end;
-  if (mode === 'week') {
+  if (mode === 'all') {
+    const first = typeof payrollCarryStart === 'function' ? payrollCarryStart() : new Date(start.getFullYear(), 0, 1);
+    end = new Date(start);
+    start.setFullYear(first.getFullYear(), first.getMonth(), first.getDate());
+  } else if (mode === 'day') {
+    start.setDate(start.getDate() + shift);
+    end = new Date(start);
+  } else if (mode === 'week') {
     start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + shift * 7);
     end = new Date(start); end.setDate(end.getDate() + 6);
   } else if (mode === 'year') {
+    // The year that is going on counts to today: the salary of the months ahead is not earned yet.
+    end = shift === 0 ? new Date(start) : new Date(start.getFullYear() + shift, 11, 31);
     start.setFullYear(start.getFullYear() + shift, 0, 1);
-    end = new Date(start.getFullYear(), 11, 31);
   } else {
     start.setDate(1); start.setMonth(start.getMonth() + shift);
     end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
@@ -12817,6 +13946,8 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
 }
 /** Week by week (Monday to Sunday) inside the card's period: feet, objects, work, miles, accrued, paid. */
 function employeeCardWeeks(user, start, end, objects, breakdown) {
+  // «Всё» can be years: week by week is a table for a year or less.
+  if (end - start > 370 * 86400000) return [];
   const weeks = [];
   const monday = payrollWeekMonday(start);
   for (let guard = 0; monday <= end && guard < 60; guard += 1, monday.setDate(monday.getDate() + 7)) {
@@ -12839,21 +13970,24 @@ function employeeCardWeeks(user, start, end, objects, breakdown) {
   }
   return weeks;
 }
+function openEmployeeCardPeriod(screen, unit, offset) {
+  if (state.employeeCard?.userId) openEmployeeCard(state.employeeCard.userId, unit, offset);
+}
 function openEmployeeCard(userId, mode, shift) {
   if (currentUser()?.role !== 'owner') return alert('Карточку сотрудника открывает только владелец.');
   const user = getUser(userId);
   if (!user) return;
-  const view = { userId, mode: mode || state.employeeCard?.mode || 'month', shift: Number.isFinite(shift) ? shift : 0 };
-  state.employeeCard = view;
-  const payrollRange = view.mode === 'payroll' && state.payrollRange ? state.payrollRange : null;
-  const { start, end } = payrollRange
-    ? { start: new Date(payrollRange.start), end: new Date(payrollRange.end) }
-    : employeeCardRange(view.mode, view.shift);
+  // From «Зарплата» the card opens on the period chosen there.
+  const from = mode === 'payroll' ? crmPeriodChoice('payroll', 'week')
+    : mode ? { unit: mode, offset: Number(shift) || 0 } : crmPeriodChoice('employee-card', 'month');
+  const period = crmPeriodKeep('employee-card', from.unit, from.offset);
+  state.employeeCard = { userId, mode: period.unit, shift: period.offset };
+  // The days of Los Angeles, the same bounds as in «Зарплата», wherever the browser is.
+  const { start, end } = payrollPeriodBounds(period.unit, period.offset);
   const s = employeeWorkStats(user, start, end);
   const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
   const tile = (label, value, hint = '') => `<div class="emp-tile"><small>${label}</small><b>${value}</b>${hint ? `<span>${hint}</span>` : ''}</div>`;
   const perHour = s.hours > 0 ? `${num(s.sqft / s.hours, 1)} sq ft/час · ${fmtMoney(s.accrued / s.hours)}/час` : '';
-  const tab = (key, label) => `<button type="button" class="${view.mode === key ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="openEmployeeCard('${user.id}','${key}',0)">${label}</button>`;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content emp-card p-6" style="max-width:980px" data-employee-card="${user.id}">
@@ -12865,12 +13999,7 @@ function openEmployeeCard(userId, mode, shift) {
           <button class="btn-ghost text-sm" onclick="closeModal()">Закрыть</button>
         </div>
       </div>
-      <div class="flex items-center gap-2 flex-wrap mb-3">
-        ${tab('week', 'Неделя')}${tab('month', 'Месяц')}${tab('year', 'Год')}
-        <button type="button" class="btn-ghost text-sm" aria-label="Предыдущий период" onclick="${view.mode === 'payroll' ? `payrollShiftPeriod(-1); openEmployeeCard('${user.id}','payroll',0)` : `openEmployeeCard('${user.id}','${view.mode}',${view.shift - 1})`}">◀</button>
-        <b class="text-sm">${payrollRange ? `${payrollRange.startYmd} — ${payrollRange.endYmd}` : `${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}`}</b>
-        <button type="button" class="btn-ghost text-sm" aria-label="Следующий период" onclick="${view.mode === 'payroll' ? `payrollShiftPeriod(1); openEmployeeCard('${user.id}','payroll',0)` : `openEmployeeCard('${user.id}','${view.mode}',${view.shift + 1})`}">▶</button>
-      </div>
+      <div class="mb-3">${crmPeriodBar('employee-card', { label: 'Работа сделана', call: 'openEmployeeCardPeriod', fallback: 'month', now: payrollLaToday() })}</div>
       <div class="emp-tiles">
         ${tile('Начислено', fmtMoney(s.accrued), `выплачено ${fmtMoney(s.paid)} · осталось ${fmtMoney(Math.max(0, s.accrued - s.paid))}${s.topUp > 0 ? ` · в т.ч. доплата до минимума ${fmtMoney(s.topUp)}` : ''}${s.bonus > 0 ? ` · бонус сверх сделки ${fmtMoney(s.bonus)}` : ''}`)}
         ${tile('Объектов', num(s.installs), `${s.workDays} раб. дн.${s.measurements ? ` · замеров ${s.measurements}` : ''}${s.sales ? ` · проектов как менеджер ${s.sales} на ${fmtMoney(s.salesRevenue)}` : ''}`)}
@@ -12890,7 +14019,7 @@ function openEmployeeCard(userId, mode, shift) {
           <td class="p-1.5 text-right">${item.sqft > 0 ? num(item.sqft) : '—'}</td><td class="p-1.5 text-right">${item.hours > 0 ? num(item.hours, 1) : '—'}</td><td class="p-1.5 text-right">${item.miles > 0 ? num(item.miles) : '—'}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="text-sm text-gray-500">За период объектов нет.</div>'}
       <h4 class="font-semibold mt-4 mb-1">За что начислено</h4>
-      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : b.preliminary ? 'предварительно' : 'к выплате'}${b.kind === 'bonus' && !b.paid ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}', true)">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
+      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : b.kind === 'team' ? '🤝 ' : ''}${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : b.preliminary ? 'предварительно' : 'к выплате'}${b.kind === 'bonus' && !b.paid ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}', true)">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
       ${s.weeks.length > 1 ? `<h4 class="font-semibold mt-4 mb-1">По неделям</h4>
       <div style="overflow-x:auto"><table class="w-full text-sm" data-employee-card-weeks><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Неделя</th><th class="text-right p-1">Объектов</th><th class="text-right p-1">sq ft</th><th class="text-left p-1">Работы</th><th class="text-right p-1">Мили</th><th class="text-right p-1">Начислено</th><th class="text-right p-1">Выплачено</th></tr></thead><tbody>
         ${s.weeks.map(w => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(w.from.toISOString())} – ${fmtDate(w.to.toISOString())}</td><td class="p-1.5 text-right">${w.objects || '—'}</td><td class="p-1.5 text-right">${w.sqft > 0 ? num(w.sqft) : '—'}</td><td class="p-1.5 text-xs">${academyEsc(w.works.join(', ') || '—')}</td><td class="p-1.5 text-right">${w.miles > 0 ? num(w.miles) : '—'}</td><td class="p-1.5 text-right">${fmtMoney(w.accrued)}</td><td class="p-1.5 text-right">${fmtMoney(w.paid)}</td></tr>`).join('')}
@@ -12908,7 +14037,7 @@ function employeeCardPdf(userId) {
   const user = getUser(userId);
   if (!user) return;
   const view = state.employeeCard?.userId === userId ? state.employeeCard : { mode: 'month', shift: 0 };
-  const { start, end } = employeeCardRange(view.mode, view.shift);
+  const { start, end } = payrollPeriodBounds(view.mode, view.shift);
   const s = employeeWorkStats(user, start, end);
   const esc = academyEsc;
   const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
@@ -13016,6 +14145,168 @@ function belowMinimumReportHtml(orders) {
   </div>`;
 }
 
+// ---------- ВЛАДЕЛЬЦУ: МАРЖА НИЖЕ ПОРОГА, ПРОЕКТЫ БЕЗ РАСХОДОВ, СКИДКИ ----------
+// Owner, 2026-12-22: «для меня проекты с маржинальностью меньше 20% должны отображаться», «не нужно
+// ставить блок на скидку». Only the owner sees these lists; nothing here stops or slows down a sale.
+/**
+ * How much below the list prices a project was sold: the prices of its services against «Услуги и цены»,
+ * then the discount of its КП. Null when there is nothing to compare with.
+ */
+function projectDiscountInfo(o) {
+  let list = 0, sold = 0;
+  try {
+    projectTotalAdjustableLines(o).forEach(line => {
+      const price = Number(projectLineListPrice(line)), qty = Number(line.qty) || 0;
+      if (!(price > 0) || !(qty > 0)) return;
+      list += price * qty;
+      sold += (Number(projectLineUnitPrice(o, line)) || 0) * qty;
+    });
+  } catch (error) { list = 0; }
+  let kept = 1;
+  try {
+    const proposal = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+    if (proposal && (Number(proposal.discount) > 0 || proposal.variantOf)) {
+      // Against the same КП without its price coefficient: the coefficient moves the film only, never the services.
+      const calc = premiumProposalCalc(proposal);
+      const full = proposal.variantOf ? Number(premiumProposalCalc({ ...proposal, priceCoef: 1 }).subtotal) || 0 : calc.subtotal;
+      kept = full > 0 ? (calc.subtotal - calc.discount) / full : 1;
+    }
+    // The promo price of the КП is a discount too, while it is the project's price (or still runs).
+    const promo = proposal && typeof projectPromoFilmAmounts === 'function' ? projectPromoFilmAmounts(o) : null;
+    if (promo && (Object.entries(promo).some(([key, amount]) => o.serviceApprovedAmounts?.[key]?.source === 'signed_proposal' && Math.abs(Number(o.serviceApprovedAmounts[key].amount) - amount) < 0.015)
+      || (!o.serviceApprovedAmounts && projectPromoRuns(proposal)))) {
+      const calc = premiumProposalCalc(proposal);
+      const before = calc.subtotal - calc.discount;
+      if (before > 0) kept *= Math.max(0, before - (Number(premiumOfferCalc(proposal, calc)?.discount) || 0)) / before;
+    }
+  } catch (error) { kept = 1; }
+  if (!(list > 0) && kept === 1) return null;
+  const share = (list > 0 ? sold / list : 1) * kept;
+  return { pct: Math.round((1 - share) * 1000) / 10, list: Math.round(list * 100) / 100, sold: Math.round(sold * kept * 100) / 100 };
+}
+/** The discount when it is above the owner's threshold, otherwise null. */
+function projectDiscountMark(o) {
+  const info = projectDiscountInfo(o);
+  return info && info.pct > managerPaySettings().discountPct ? info : null;
+}
+/** Sold projects only: a lead or an estimate has no margin yet. */
+function projectIsSoldForMargin(o) {
+  if (!o || ['cancelled', 'canceled', 'lost', 'archived'].includes(o.status)) return false;
+  if (typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(o)) return false;
+  const accepted = typeof PROJECT_PROPOSAL_ACCEPTED_STATUSES !== 'undefined' ? PROJECT_PROPOSAL_ACCEPTED_STATUSES
+    : ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
+  return Boolean(o.quickProjectImportedCompleted || managerRealDate(o.paidAt) || accepted.includes(o.status));
+}
+/**
+ * `low`: the real margin, with every rework in it, is under the threshold. `noCosts`: finished projects whose
+ * costs are not entered: their margin looks high only because of that, so they are listed apart, those whose
+ * percent waits for the owner first.
+ */
+function projectLowMarginRows(orders) {
+  const limit = managerPaySettings().marginPct;
+  const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
+  const low = [], noCosts = [];
+  for (const o of orders || []) {
+    if (!projectIsSoldForMargin(o)) continue;
+    const revenue = Number(orderRevenue(o)) || 0;
+    if (!(revenue > 0)) continue;
+    const profit = Number(orderGrossProfitForCommission(o)) || 0;
+    const marginPct = Math.round(profit / revenue * 1000) / 10;
+    const rework = (o.extraExpenses || []).filter(item => item?.fault).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const row = { o, revenue, profit, cost: Math.round((revenue - profit) * 100) / 100, marginPct, rework, at: managerRealDate(o.paidAt, o.installationDoneAt, o.createdAt) };
+    if (profit / revenue * 100 < limit) { low.push(row); continue; }
+    if (o.costsReviewed?.at || !(o.quickProjectImportedCompleted || closed.includes(o.status))) continue;
+    const missing = projectMissingCosts(o);
+    if (!missing.length) continue;
+    const manager = getUser(o.managerId);
+    noCosts.push({ ...row, missing, waits: Boolean(manager && managerOrderAccrual(o, manager).terms && managerOrderHold(o)) });
+  }
+  const newest = (a, b) => String(b.at).localeCompare(String(a.at));
+  return { limit, low: low.sort(newest), noCosts: noCosts.sort((a, b) => Number(b.waits) - Number(a.waits) || newest(a, b)) };
+}
+function projectOwnerListRow(o, text, action = '') {
+  return `<div class="border-t pt-2 text-sm" style="display:flex;gap:.75rem;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <span><button type="button" class="font-medium text-blue-700" onclick="openOrder('${o.id}')">${academyEsc(o.number || o.id)} · ${academyEsc(getClient(o.clientId)?.name || '')}</button>
+      <span class="text-gray-500"> · ${academyEsc(getUser(o.managerId)?.name || 'без менеджера')} · ${text}</span></span>${action}
+    </div>`;
+}
+function projectOwnerListMore(rows, shown) {
+  return rows.length > shown ? `<div class="text-xs text-gray-500 mt-2">Показаны последние ${shown} из ${rows.length}.</div>` : '';
+}
+function projectLowMarginReportHtml(orders) {
+  if (currentUser()?.role !== 'owner') return '';
+  const { limit, low, noCosts } = projectLowMarginRows(orders);
+  const lowHtml = low.length ? low.slice(0, 30).map(row => projectOwnerListRow(row.o,
+    `маржа <b class="text-red-700">${row.marginPct}%</b> · цена ${fmtMoney(row.revenue)} · расходы ${fmtMoney(row.cost)}${row.rework > 0 ? ` (переделки ${fmtMoney(row.rework)})` : ''} · прибыль ${fmtMoney(row.profit)}`)).join('') + projectOwnerListMore(low, 30)
+    : `<div class="text-sm text-gray-500">Проданных проектов с маржой ниже ${limit}% нет.</div>`;
+  const noCostsHtml = noCosts.length ? `<h4 class="font-semibold mt-4 mb-1 text-slate-800">Расходы не внесены: ${noCosts.length}</h4>
+    <p class="text-xs text-gray-500 mb-2">Работа сделана, а части расходов в проекте нет, поэтому маржу считать рано. Внесите расходы или нажмите «Проверено», если их и не было.</p>
+    <div class="space-y-2">${noCosts.slice(0, 15).map(row => projectOwnerListRow(row.o,
+      `нет: ${academyEsc(row.missing.join(', '))} · цена ${fmtMoney(row.revenue)}${row.waits ? ' · <b>процент менеджеру ждёт вас</b>' : ''}`,
+      `<button type="button" class="btn-ghost text-xs" onclick="projectCostsReviewed('${row.o.id}')">Проверено</button>`)).join('')}</div>${projectOwnerListMore(noCosts, 15)}` : '';
+  return `<div class="card mt-4" data-low-margin-report>
+    <h3 class="font-semibold mb-1 text-slate-800">Маржа ниже ${limit}%${low.length ? ` · ${low.length}` : ''}</h3>
+    <p class="text-xs text-gray-500 mb-3">Видите только вы. Маржа считается от настоящих расходов проекта, со всеми переделками, чья бы ошибка ни была.</p>
+    <div class="space-y-2">${lowHtml}</div>
+    ${noCostsHtml}
+    ${managerPaySettingsHtml()}
+  </div>`;
+}
+function projectDiscountReportHtml(orders) {
+  if (currentUser()?.role !== 'owner') return '';
+  const limit = managerPaySettings().discountPct;
+  const rows = (orders || []).filter(o => o && !['cancelled', 'canceled', 'lost', 'archived'].includes(o.status))
+    .map(o => ({ o, discount: projectDiscountMark(o) })).filter(row => row.discount)
+    .sort((a, b) => String(b.o.createdAt || '').localeCompare(String(a.o.createdAt || '')));
+  return `<div class="card mt-4" data-discount-report>
+    <h3 class="font-semibold mb-1 text-slate-800">Скидка больше ${limit}%${rows.length ? ` · ${rows.length}` : ''}</h3>
+    <p class="text-xs text-gray-500 mb-3">Видите только вы. Продажу это не останавливает. Цены услуг в проекте сравниваются с ценами в «Услуги и цены», скидка в КП прибавляется.</p>
+    <div class="space-y-2">${rows.length ? rows.slice(0, 15).map(({ o, discount }) => projectOwnerListRow(o,
+      `скидка <b class="text-amber-700">${discount.pct}%</b>${discount.list > 0 ? ` · ${fmtMoney(discount.sold)} вместо ${fmtMoney(discount.list)}` : ''}`)).join('')
+      : `<div class="text-sm text-gray-500">Скидок больше ${limit}% нет.</div>`}</div>${projectOwnerListMore(rows, 15)}
+  </div>`;
+}
+/** The owner looked at a finished project without costs: its margin and the manager's percent count as they are. */
+function projectCostsReviewed(oid) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner') return;
+  o.costsReviewed = { at: new Date().toISOString(), by: state.currentUserId };
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: o.costsReviewed.at, key: 'costs_reviewed', by: state.currentUserId, note: 'Владелец проверил: расходы проекта внесены верно' });
+  save();
+  if (typeof preservePositionForNextRender === 'function') preservePositionForNextRender();
+  render();
+}
+function managerPaySettingsHtml() {
+  const now = managerPaySettings();
+  const number = (key, label) => `<label class="text-xs text-gray-600">${label}<input type="number" min="0" max="100" step="1" inputmode="decimal" value="${now[key]}" onchange="managerPaySetSetting('${key}',this.value)"></label>`;
+  const check = (key, label) => `<label class="text-xs text-gray-600" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" style="width:auto" ${now[key] ? 'checked' : ''} onchange="managerPaySetSetting('${key}',this.checked)">${label}</label>`;
+  return `<details class="mt-4" data-manager-pay-settings><summary class="text-sm font-semibold text-slate-800" style="cursor:pointer">Настройки: маржа, скидка, зарплата менеджера</summary>
+    <div class="mt-2" style="display:grid;gap:.6rem;max-width:460px">
+      ${number('marginPct', 'Показывать проекты с маржой ниже, %')}
+      ${number('discountPct', 'Отмечать скидку больше, %')}
+      ${check('holdWithoutCosts', 'Закрытый проект без расходов сначала проверяю я, потом менеджеру начисляется процент')}
+      ${check('faultOwnerOnly', '«Чья ошибка» в расходах ставлю только я')}
+    </div></details>`;
+}
+function managerPaySetSetting(key, value) {
+  if (currentUser()?.role !== 'owner' || !(key in managerPaySettings())) return;
+  const flag = typeof value === 'boolean';
+  const number = parseFloat(String(value).replace(',', '.'));
+  if (!flag && !Number.isFinite(number)) return render();
+  const next = flag ? value : Math.min(100, Math.max(0, number));
+  if (key === 'marginPct' && typeof setBusinessRuleValue === 'function') {
+    // The same field as in the settings screen, with its change log; it saves by itself.
+    setBusinessRuleValue('marginThresholdPercent', next);
+  } else {
+    if (key === 'marginPct') db.settings.businessRules = { ...(db.settings.businessRules || {}), marginThresholdPercent: next };
+    else db.settings.managerPay = { ...(db.settings.managerPay || {}), [key]: next };
+    save();
+  }
+  if (typeof preservePositionForNextRender === 'function') preservePositionForNextRender();
+  render();
+}
+
 /**
  * Owner, 2026-12-18: «если менеджер продает меньше ... я потом это должен увидеть в его статистике
  * в результативности. Сделал он там 40 проектов в месяц, из этих 40 проектов он продал меньше прайса
@@ -13026,14 +14317,26 @@ function belowMinimumReportHtml(orders) {
  * paid, else the month it was created.
  */
 function managerResultsMonthKey(o) {
+  // By the dated terms a project belongs to the month it was closed in, the same month as in «Зарплата».
+  const manager = o?.managerId && typeof managerOrderAccrual === 'function' ? getUser(o.managerId) : null;
+  const accrual = manager ? managerOrderAccrual(o, manager) : null;
+  if (accrual?.terms) return managerMonthKey(accrual.date);
   const at = new Date(o?.paidAt || o?.createdAt || '');
   if (Number.isNaN(at.getTime())) return '';
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
 }
-function managerResultsRows(orders, monthKey) {
+/** The day a project counts by in «Результаты менеджеров»: its pay date by the dated terms, else paid or created. */
+function managerResultsDate(o) {
+  const manager = o?.managerId && typeof managerOrderAccrual === 'function' ? getUser(o.managerId) : null;
+  const accrual = manager ? managerOrderAccrual(o, manager) : null;
+  return accrual?.terms ? accrual.date : (o?.paidAt || o?.createdAt || '');
+}
+/** `period` is a month («2026-12») or a function that says whether a project is inside the chosen period. */
+function managerResultsRows(orders, period) {
+  const inside = typeof period === 'function' ? period : o => managerResultsMonthKey(o) === period;
   const rows = new Map();
   for (const o of orders || []) {
-    if (managerResultsMonthKey(o) !== monthKey) continue;
+    if (!inside(o)) continue;
     const revenue = Number(orderRevenue(o)) || 0;
     if (!(revenue > 0)) continue;
     const key = o.managerId || '';
@@ -13060,26 +14363,31 @@ function managerResultsRows(orders, monthKey) {
     marginPctAtMinimum: pct(row.profit + row.shortfall, row.revenue + row.shortfall),
   })).sort((a, b) => b.profit - a.profit);
 }
-function managerResultsShiftMonth(step) {
-  const [year, month] = String(state.managerResultsMonth || managerResultsMonthKey({ createdAt: new Date().toISOString() })).split('-').map(Number);
-  const at = new Date(year, month - 1 + step, 1);
-  state.managerResultsMonth = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
-  render();
-}
 /** Owner's report «Результаты менеджеров»: profit, margin and sales under the minimum for a month. */
 function managerResultsReportHtml(orders) {
   if (currentUser()?.role !== 'owner') return '';
-  const monthKey = state.managerResultsMonth || managerResultsMonthKey({ createdAt: new Date().toISOString() });
-  const [year, month] = monthKey.split('-').map(Number);
-  const label = new Date(year, month - 1, 1).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
-  const rows = managerResultsRows(orders, monthKey);
+  const { unit, offset } = crmPeriodChoice('manager-results', 'month');
+  const range = crmPeriodRange(unit, offset);
+  const at = range ? range[0] : new Date();
+  const monthKey = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
+  const rows = managerResultsRows(orders, unit === 'month' ? monthKey : o => crmPeriodHas(range, managerResultsDate(o)));
+  // The sales plan is a plan for a month, so its column is there only for a month.
+  const plans = new Map(unit === 'month' && typeof managerMonthResult === 'function' ? rows.map(row => {
+    const manager = getUser(row.managerId);
+    return [row.managerId, manager ? managerMonthResult(manager, new Date(at.getFullYear(), at.getMonth(), 15)) : null];
+  }).filter(([, plan]) => plan) : []);
+  const planCell = row => {
+    const plan = plans.get(row.managerId);
+    if (!plan) return '<td class="p-2 text-gray-500">—</td>';
+    return `<td class="p-2" data-manager-results-plan>${fmtMoney(plan.revenue)}${plan.plan > 0 ? ` из ${fmtMoney(plan.plan)} · ${plan.met ? 'выполнен' : `${Math.round(plan.revenue / plan.plan * 100)}%`}` : ''}<div class="text-xs text-gray-500">${plan.pct}% от прибыли ${fmtMoney(plan.profit)}${plan.held.length ? ` · ждут проверки: ${plan.held.length}` : ''}</div></td>`;
+  };
   const body = !rows.length
-    ? '<div class="text-sm text-gray-500">В этом месяце нет проектов с ценой.</div>'
+    ? '<div class="text-sm text-gray-500">За этот период проектов с ценой нет.</div>'
     : `<div class="overflow-x-auto"><table class="w-full text-sm">
         <thead><tr class="text-xs text-gray-500">
           <th class="text-left p-2">Менеджер</th><th class="text-left p-2">Проектов</th><th class="text-left p-2">Выручка</th>
           <th class="text-left p-2">Прибыль проектов</th><th class="text-left p-2">Маржа</th>
-          <th class="text-left p-2">Ниже минимума</th><th class="text-left p-2">Недобор</th><th class="text-left p-2">Прибыль и маржа по минимуму</th>
+          <th class="text-left p-2">Ниже минимума</th><th class="text-left p-2">Недобор</th><th class="text-left p-2">Прибыль и маржа по минимуму</th>${plans.size ? '<th class="text-left p-2">План продаж</th>' : ''}
         </tr></thead>
         <tbody>${rows.map(row => `<tr class="border-t" data-manager-results-row="${academyEsc(row.managerId)}">
           <td class="p-2 font-medium">${academyEsc(row.name)}</td>
@@ -13089,18 +14397,13 @@ function managerResultsReportHtml(orders) {
           <td class="p-2">${row.marginPct}%</td>
           <td class="p-2 ${row.below ? 'text-red-700 font-semibold' : 'text-gray-500'}">${row.below} из ${row.projects}</td>
           <td class="p-2 ${row.shortfall > 0 ? 'text-red-700 font-semibold' : 'text-gray-500'}">${fmtMoney(row.shortfall)}</td>
-          <td class="p-2 text-gray-600">${fmtMoney(row.profitAtMinimum)} · ${row.marginPctAtMinimum}%</td>
+          <td class="p-2 text-gray-600">${fmtMoney(row.profitAtMinimum)} · ${row.marginPctAtMinimum}%</td>${plans.size ? planCell(row) : ''}
         </tr>`).join('')}</tbody>
       </table></div>`;
   return `<div class="card mt-4" data-manager-results-report>
-    <div class="flex items-center justify-between gap-2 mb-1">
-      <h3 class="font-semibold text-slate-800">Результаты менеджеров · ${academyEsc(label)}</h3>
-      <div class="flex gap-1">
-        <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(-1)" aria-label="Прошлый месяц">‹</button>
-        <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(1)" aria-label="Следующий месяц">›</button>
-      </div>
-    </div>
-    <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и сколько денег проект недополучил (с коэффициентом сложности). Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.</p>
+    <h3 class="font-semibold text-slate-800 mb-3">Результаты менеджеров</h3>
+    <div class="mb-3">${crmPeriodBar('manager-results', { label: 'Проект оплачен или создан', fallback: 'month' })}</div>
+    <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и сколько денег проект недополучил (с коэффициентом сложности). Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.${plans.size ? ' По условиям с процентом от прибыли закрытый проект стоит в том месяце, когда и монтаж сделан, и всё оплачено. В «План продаж» входят только закрытые, как в зарплате; в прибыли под ним чужие ошибки не вычтены.' : ''}</p>
     ${body}
   </div>`;
 }
@@ -13629,18 +14932,23 @@ function projectWaitingOnFilm(o) {
 // ---------- PERIOD EARNINGS: company and each employee ----------
 // Owner, 2026-12-20: «Раздел зарплаты нет и в аналитики нет … месяц год день … понимаешь?» and earlier
 // «Я должен увидеть статистику в разрезе недели сколько компания заработала и сотрудники».
-// One period — day, week, month or year, moved by ◀ ▶ — and what the company and each employee earned in it.
+// One period (day, week, month, year or everything, moved by the arrows) and what the company and each employee earned in it.
 function earningsPeriodRange(mode = 'week', shift = 0, today = new Date()) {
   if (mode === 'day') {
     const start = new Date(today); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() + (Number(shift) || 0));
     const end = new Date(start); end.setHours(23, 59, 59, 999);
     return { start, end };
   }
-  return employeeCardRange(['week', 'month', 'year'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
+  return employeeCardRange(['week', 'month', 'year', 'all'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
 }
-/** The day a project's work counts as done: installed, act signed, or paid — the first real date. */
+/** A payment on an open quote is cash only. Closed legacy jobs may only have a payment date. */
 function earningsOrderDoneAt(o) {
-  return [o?.installationDoneAt, o?.actSignedAt, o?.paidAt].find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
+  if (!o || ['cancelled', 'canceled', 'lost', 'archived'].includes(o.status) ||
+      (o.quickEntryDraft === true && o.quickProjectImportedCompleted !== true)) return '';
+  const closed = ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status)
+    || o.quickProjectImportedCompleted === true;
+  return [o.installationDoneAt, o.actSignedAt, closed && o.paidAt]
+    .find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
 }
 function companyPeriodEarnings(start, end, { orders = db.orders || [], users = db.users || [], rows = null, onlyUserId = null } = {}) {
   const inRange = value => {
@@ -13649,7 +14957,7 @@ function companyPeriodEarnings(start, end, { orders = db.orders || [], users = d
     return !Number.isNaN(date.getTime()) && date >= start && date <= end;
   };
   const done = (typeof financialOrders === 'function' ? financialOrders(orders) : orders)
-    .filter(o => o && !['cancelled', 'lost'].includes(o.status) && inRange(earningsOrderDoneAt(o)));
+    .filter(o => inRange(earningsOrderDoneAt(o)));
   const money = rows || (typeof financeAllRows === 'function' ? financeAllRows() : []);
   const sum = (list, pick) => Number(list.reduce((total, item) => total + (Number(pick(item)) || 0), 0).toFixed(2));
   const people = users
@@ -13674,26 +14982,6 @@ function companyPeriodEarnings(start, end, { orders = db.orders || [], users = d
     people,
   };
 }
-function earningsPeriodControls(mode, shift, start, end, setter) {
-  const label = mode === 'day' ? fmtDate(start.toISOString())
-    : mode === 'year' ? String(start.getFullYear())
-    : mode === 'month' ? start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
-    : `${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}`;
-  return `<div class="flex items-center gap-2 flex-wrap" data-earnings-period>
-    <button type="button" class="btn-ghost text-sm" title="Предыдущий период" aria-label="Предыдущий период" onclick="${setter}(null,-1)">◀</button>
-    <select class="w-auto" onchange="${setter}(this.value,0)">${[['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год']].map(([value, text]) => `<option value="${value}" ${mode === value ? 'selected' : ''}>${text}</option>`).join('')}</select>
-    <button type="button" class="btn-ghost text-sm" title="Следующий период" aria-label="Следующий период" onclick="${setter}(null,1)">▶</button>
-    <span class="text-sm text-gray-600">${academyEsc(label)}</span>
-    ${shift ? `<button type="button" class="btn-ghost text-xs" onclick="${setter}(null,null)">↺ к текущему</button>` : ''}
-  </div>`;
-}
-/** mode: a new mode (resets the shift); step: ◀ -1 / ▶ +1, null = back to the current period. */
-function reportsSetEarningsPeriod(mode, step) {
-  if (mode) { state.reportsPeriod = mode; state.reportsShift = 0; }
-  else if (step === null) state.reportsShift = 0;
-  else state.reportsShift = (Number(state.reportsShift) || 0) + step;
-  render();
-}
 function earningsPeriodHtml(start, end, { showCompany = true, onlyUserId = null } = {}) {
   const s = companyPeriodEarnings(start, end, { onlyUserId });
   const owner = currentUser()?.role === 'owner';
@@ -13715,12 +15003,12 @@ function earningsPeriodHtml(start, end, { showCompany = true, onlyUserId = null 
 }
 function renderReportsEarningsPeriod() {
   const me = currentUser();
-  const mode = state.reportsPeriod || 'week';
-  const shift = Number(state.reportsShift) || 0;
-  const { start, end } = earningsPeriodRange(mode, shift);
+  const { unit, offset } = crmPeriodChoice('reports', 'week');
+  const { start, end } = earningsPeriodRange(unit, offset);
   const owner = me?.role === 'owner';
   return `<div class="card mb-4" data-reports-earnings>
-    <div class="flex items-center justify-between gap-3 flex-wrap mb-3"><h3 class="font-semibold">📅 ${owner ? 'Сколько заработали компания и сотрудники' : 'Сколько я заработал'}</h3>${earningsPeriodControls(mode, shift, start, end, 'reportsSetEarningsPeriod')}</div>
+    <h3 class="font-semibold mb-3">📅 ${owner ? 'Сколько заработали компания и сотрудники' : 'Сколько я заработал'}</h3>
+    <div class="mb-3">${crmPeriodBar('reports', { label: 'Работа выполнена', fallback: 'week' })}</div>
     ${earningsPeriodHtml(start, end, { showCompany: owner, onlyUserId: owner ? null : me?.id })}
   </div>`;
 }
@@ -13746,6 +15034,16 @@ function payrollLaWall(ymd, hour, minute, second, ms) {
   const shown = Date.UTC(Number(got.year), Number(got.month) - 1, Number(got.day), Number(got.hour), Number(got.minute), Number(got.second), ms);
   return new Date(guess - (shown - guess));
 }
+/** Today in Los Angeles as a plain local date, for the label of the period filter. */
+function payrollLaToday(now = new Date()) {
+  const [year, month, day] = payrollLaYmd(now).split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+/** Where one person's pay starts in a longer period: what was owed before his own start day is closed without a payment. */
+function payrollPersonStart(userId, start, end) {
+  const own = payrollUserStart(userId);
+  return own && own > start && own <= end ? own : start;
+}
 function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customEnd = '', now = new Date()) {
   const today = payrollLaYmd(now);
   const step = Number(shift) || 0;
@@ -13756,10 +15054,19 @@ function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customE
     const endYmd = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
     return { start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false };
   }
+  const span = (startYmd, endYmd) => ({ start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false });
   if (mode === 'custom') {
-    const startYmd = /^\d{4}-\d{2}-\d{2}$/.test(customStart) ? customStart : today.slice(0, 8) + '01';
-    const endYmd = /^\d{4}-\d{2}-\d{2}$/.test(customEnd) ? customEnd : today;
-    return { start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false };
+    return span(/^\d{4}-\d{2}-\d{2}$/.test(customStart) ? customStart : today.slice(0, 8) + '01', /^\d{4}-\d{2}-\d{2}$/.test(customEnd) ? customEnd : today);
+  }
+  if (mode === 'day') return span(payrollAddDays(today, step), payrollAddDays(today, step));
+  if (mode === 'year') {
+    // The year that is going on counts to today: the salary of the months ahead is not earned yet.
+    const year = Number(today.slice(0, 4)) + step;
+    return span(`${year}-01-01`, step === 0 ? today : `${year}-12-31`);
+  }
+  if (mode === 'all') {
+    const first = payrollLaYmd(payrollCarryStart());
+    return span(first < today ? first : today, today);
   }
   const weekday = payrollLaWeekday(today);
   const monday = payrollAddDays(today, -((weekday + 6) % 7) + step * 7);
@@ -13769,36 +15076,154 @@ function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customE
 function payrollActiveWeekMark(userId, weekStart) {
   return (db.payrollWeekMarks || []).find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
 }
+/** Active week marks of one person whose week starts between two days (YYYY-MM-DD, both included). */
+function payrollWeekMarksBetween(userId, fromYmd, toYmd) {
+  return (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt
+    && (!fromYmd || mark.weekStart >= fromYmd) && (!toYmd || mark.weekStart <= toYmd));
+}
+/** Paid in a period: payments plus the weeks marked paid. A week shows its own mark; a month or a custom
+ *  period counts every week marked inside it, by the week's Monday (Dec 2026: «Выплачено» in «Месяц» and
+ *  «Свой период» did not see the weeks marked paid). */
 function payrollWeekPaid(userId, start, end, weekStart) {
   const recorded = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, start, end)) || 0 : 0;
-  const mark = weekStart ? payrollActiveWeekMark(userId, weekStart) : null;
-  return Number((recorded + (mark ? Number(mark.amount) || 0 : 0)).toFixed(2));
+  const marks = weekStart
+    ? [payrollActiveWeekMark(userId, weekStart)].filter(Boolean)
+    : payrollWeekMarksBetween(userId, payrollLaYmd(start), payrollLaYmd(end));
+  return Number((recorded + marks.reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0)).toFixed(2));
+}
+/** Dec 2026: an empty date read as a date is 1 January 1970, and a salary then counted from 1970 came to
+ *  millions. Only a real date counts here: empty values and anything before 2000 are skipped. */
+function payrollCarryRealTime(value) {
+  if (value === null || value === undefined || value === '' || value === 0) return NaN;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) && time >= Date.UTC(2000, 0, 1) ? time : NaN;
 }
 function payrollCarryStart() {
   const times = (db.orders || []).flatMap(order => [order.createdAt, order.installationDoneAt, order.actSignedAt, order.paidAt])
-    .map(value => new Date(value).getTime()).filter(time => Number.isFinite(time));
+    .map(payrollCarryRealTime).filter(time => Number.isFinite(time));
   (db.users || []).forEach(user => {
-    const since = user?.payConfig?.guaranteedSince || user?.hiredAt || user?.createdAt;
-    const time = since ? new Date(since).getTime() : NaN;
+    const time = [user?.payConfig?.guaranteedSince, user?.hiredAt, user?.createdAt].map(payrollCarryRealTime).find(Number.isFinite);
     if (Number.isFinite(time)) times.push(time);
   });
   if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
   return new Date(Math.min(...times));
 }
-function payrollCarryBefore(userId, start) {
+/** Owner, 2026-12-25: «зарплату ребятам начисляй только с прошлой недели остальное им закрой, так как
+ *  они только в СРМ входят». A person's pay can start on a day of its own (payConfig.payrollStartsOn,
+ *  YYYY-MM-DD in Los Angeles): what was owed before it is closed without a payment. Nothing is deleted
+ *  and no payout is written, so «Деньги» and the reports see no expense; clearing the day brings the old
+ *  debt back exactly as it was. */
+function payrollUserStartYmd(userId) {
+  const ymd = String(getUser(userId)?.payConfig?.payrollStartsOn || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : '';
+}
+function payrollUserStart(userId) {
+  const ymd = payrollUserStartYmd(userId);
+  return ymd ? payrollLaWall(ymd, 0, 0, 0, 0) : null;
+}
+/** What was owed before the person's own start day: earned minus payments and week marks before it. */
+function payrollClosedBeforeStart(userId) {
+  const startAt = payrollUserStart(userId);
+  if (!startAt) return 0;
+  const parts = payrollCarryRaw(userId, payrollCarryStart(), startAt);
+  return Math.max(0, parts.carry);
+}
+function payrollCarryRaw(userId, from, start) {
   const before = new Date(start.getTime() - 1);
-  const from = payrollCarryStart();
-  if (before < from) return 0;
+  if (before < from) return { earned: 0, paid: 0, marked: 0, carry: 0 };
   const earned = Number(calcUserPayoutForPeriod(userId, from, before).total) || 0;
   const paid = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, from, before)) || 0 : 0;
-  const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < payrollLaYmd(start)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
-  return Number(Math.max(0, earned - paid - marked).toFixed(2));
+  const fromYmd = payrollLaYmd(from), startYmd = payrollLaYmd(start);
+  const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < startYmd && (!payrollUserStartYmd(userId) || mark.weekStart >= fromYmd)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
+  return { earned, paid, marked, carry: Number((earned - paid - marked).toFixed(2)) };
+}
+/** What «с прошлых недель» is made of: everything earned from the first day the CRM knows (or the
+ *  person's own start day), minus payments and week marks before the period. Nothing is cleared or
+ *  hidden; the parts are shown to the owner. */
+function payrollCarryParts(userId, start) {
+  const known = payrollCarryStart();
+  const own = payrollUserStart(userId);
+  const from = own && own > known ? own : known;
+  // A negative carry is an overpayment: work moved to a later week after its week was marked paid
+  // stays paid there and does not come back as owed (Dec 2026: risk of paying twice).
+  return { from, ...payrollCarryRaw(userId, from, start) };
+}
+function payrollCarryBefore(userId, start) {
+  return payrollCarryParts(userId, start).carry;
+}
+/** The first week after this one that is already marked paid for the person, if any. */
+function payrollLaterWeekMark(userId, weekStart) {
+  return (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart > weekStart)
+    .sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)))[0] || null;
+}
+/** The owner's line under a person's pay: where «с прошлых недель» comes from, and a warning on a week
+ *  whose later week is already marked paid. */
+function payrollCarryNoteHtml(userId, start, weekStart) {
+  if (currentUser()?.role !== 'owner') return '';
+  const parts = payrollCarryParts(userId, start);
+  const lines = [];
+  if (parts.earned || parts.paid || parts.marked) {
+    lines.push(`С прошлых недель считается с ${fmtDate(parts.from.toISOString())}: начислено ${fmtMoney(parts.earned)}, выплачено ${fmtMoney(parts.paid)}, отмечено по неделям ${fmtMoney(parts.marked)}${parts.carry < 0 ? `, переплата ${fmtMoney(-parts.carry)}` : ''}.`);
+  }
+  lines.push(payrollStartControlHtml(userId, start));
+  const later = weekStart ? payrollLaterWeekMark(userId, weekStart) : null;
+  if (later) lines.push(`Неделя с ${later.weekStart} уже отмечена выплаченной: то, что здесь к выплате, могло уйти в ту выплату. Смотрите сумму в самой поздней неделе.`);
+  return lines.filter(Boolean).length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.filter(Boolean).join('<br>')}</div>` : '';
+}
+/** The owner's control under a person's pay: the day pay is counted from, or a way to set it. */
+function payrollStartControlHtml(userId, start) {
+  const ymd = payrollUserStartYmd(userId);
+  if (ymd) {
+    const closed = payrollClosedBeforeStart(userId);
+    return `<span data-payroll-start>Зарплата считается с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё до этой даты закрыто без выплаты${closed > 0 ? `: ${fmtMoney(closed)}` : ''}. <button type="button" class="btn-ghost text-xs" onclick="payrollClearStartDate('${academyEsc(jsQuote(userId))}')">Вернуть старый долг</button></span>`;
+  }
+  if (!(payrollCarryParts(userId, start).carry > 0)) return '';
+  const monday = payrollLaYmd(start);
+  return `<span data-payroll-start>Закрыть всё до даты без выплаты: <input type="date" class="text-xs" style="width:auto" value="${academyEsc(monday)}" data-payroll-start-input="${academyEsc(userId)}"> <button type="button" class="btn-ghost text-xs" onclick="payrollSetStartDate('${academyEsc(jsQuote(userId))}', this.previousElementSibling.value)">Считать зарплату с этой даты</button></span>`;
+}
+function payrollSetStartDate(userId, ymd) {
+  if (currentUser()?.role !== 'owner') return alert('Дату начала зарплаты меняет только владелец.');
+  const user = getUser(userId);
+  if (!user) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ymd || ''))) return alert('Выберите дату.');
+  const startAt = payrollLaWall(ymd, 0, 0, 0, 0);
+  const closed = Math.max(0, payrollCarryRaw(userId, payrollCarryStart(), startAt).carry);
+  if (!confirm(`${user.name}: зарплата будет считаться с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё, что было к выплате до этой даты (${fmtMoney(closed)}), закроется без выплаты. Деньги не переводятся, расходом это не записывается. Вернуть можно кнопкой «Вернуть старый долг».`)) return;
+  user.payConfig = { ...(user.payConfig || {}), payrollStartsOn: ymd };
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at: new Date().toISOString(), by: state.currentUserId, action: 'pay_start_set', userId, startsOn: ymd, closedAmount: closed });
+  save(); render();
+}
+function payrollClearStartDate(userId) {
+  if (currentUser()?.role !== 'owner') return alert('Дату начала зарплаты меняет только владелец.');
+  const user = getUser(userId);
+  const ymd = payrollUserStartYmd(userId);
+  if (!user || !ymd) return;
+  if (!confirm(`${user.name}: вернуть старый долг до ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}? Он снова появится в «с прошлых недель».`)) return;
+  const { payrollStartsOn, ...rest } = user.payConfig || {};
+  user.payConfig = rest;
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at: new Date().toISOString(), by: state.currentUserId, action: 'pay_start_cleared', userId, startsOn: ymd });
+  save(); render();
+}
+/** What one person is due for a period, the same way the payroll page shows it to the owner. */
+function payrollPeriodDue(userId, start, end, total) {
+  const week = payrollPeriodBounds('week', 0, '', '', start);
+  const isWeek = week.start.getTime() === start.getTime() && week.end.getTime() === end.getTime();
+  const accrued = Math.max(0, Number(total) || 0);
+  const paid = payrollWeekPaid(userId, start, end, isWeek ? week.startYmd : '');
+  const carry = payrollCarryBefore(userId, start);
+  return { accrued, paid, carry, total: Math.max(0, Number((accrued + carry - paid).toFixed(2))) };
 }
 function payrollMarkWeekPaid(userId, weekStart) {
   if (currentUser()?.role !== 'owner') return alert('Отметить неделю может только владелец.');
   const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(weekStart, 12, 0, 0, 0));
   if (bounds.startYmd !== weekStart) return alert('Отметка ставится только на неделю с понедельника.');
   if (payrollActiveWeekMark(userId, weekStart)) return alert('Эта неделя уже отмечена.');
+  // A week before an already marked week: that later mark paid everything owed up to it, so marking
+  // this one would pay the same work twice.
+  const later = payrollLaterWeekMark(userId, weekStart);
+  if (later) return alert(`Неделя с ${later.weekStart} уже отмечена выплаченной, и в ту выплату вошло всё, что было к выплате до неё. Чтобы отметить эту неделю, сначала снимите отметку с более поздней.`);
   const accrued = Number(calcUserPayoutForPeriod(userId, bounds.start, bounds.end).total) || 0;
   const paid = payrollWeekPaid(userId, bounds.start, bounds.end, weekStart);
   const carry = payrollCarryBefore(userId, bounds.start);
@@ -13808,7 +15233,8 @@ function payrollMarkWeekPaid(userId, weekStart) {
   db.payrollWeekMarks = db.payrollWeekMarks || [];
   db.payrollAudit = db.payrollAudit || [];
   const at = new Date().toISOString();
-  db.payrollWeekMarks.push({ id: 'wk_' + uid(), userId, weekStart, amount, markedAt: at, markedBy: state.currentUserId });
+  const projects = typeof managerWeekMarkProjects === 'function' ? managerWeekMarkProjects(userId, bounds.end) : [];
+  db.payrollWeekMarks.push({ id: 'wk_' + uid(), userId, weekStart, amount, markedAt: at, markedBy: state.currentUserId, ...(projects.length ? { projects } : {}) });
   db.payrollAudit.push({ at, by: state.currentUserId, action: 'week_paid', userId, weekStart, amount });
   save(); render();
 }
@@ -13852,27 +15278,62 @@ function installerServiceShareLines(order, userId) {
   if (!order || !userId || typeof projectLines !== 'function') return [];
   const lines = projectLines(order);
   const windowOfferings = new Set(lines.filter(line => (line.windows || []).length && line.offeringId).map(line => line.offeringId));
+  // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
+  // pays that sum once, split equally between its crew, instead of quantity × rate × coefficient.
+  const typedGroups = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(order) : [];
+  const typedOf = line => ((line.windows || []).length ? typedGroups.find(item => item.group.windows.some(win => line.windows.includes(win))) : null);
+  const typedPaid = new Set();
   return lines.flatMap(line => {
     if (installerLineContractorOnly(line)) return [];
     if (!(line.windows || []).length && line.offeringId && windowOfferings.has(line.offeringId)) return [];
+    const typed = typedOf(line);
+    if (typed && typedPaid.has(typed)) return [];
+    if (typed) typedPaid.add(typed);
     const crewIds = installerStaffCrew((line.installerIds || []).length ? line.installerIds : order.installerIds);
     if (!crewIds.includes(userId)) return [];
     const crew = Math.max(1, crewIds.length);
-    const qty = Number(line.qty) || 0;
-    const rate = installerLineRate(line);
-    const coef = installerLineCoefficient(order, line);
-    const total = Math.round(qty * rate * coef * 100) / 100;
+    const qty = typed ? lines.filter(other => typedOf(other) === typed).reduce((sum, other) => sum + (Number(other.qty) || 0), 0) : Number(line.qty) || 0;
+    // Owner, 2026-12-21: the sum typed in «Монтажникам за услугу» is the whole crew's pay for this
+    // service, instead of quantity × rate × coefficient — in payroll, the cabinet and the project's profit.
+    const manual = typed ? typed.amount : (typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay((line.sources || [])[0] || line) : null);
+    const coef = manual != null ? 1 : installerLineCoefficient(order, line);
+    const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
+    const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
     const amount = Math.round((total / crew) * 100) / 100;
-    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total }];
+    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}) }];
   });
+}
+/** The part of the share the owner typed for a service measured by windows: it takes no senior bonus. */
+function installerTypedServiceShare(order, userId) {
+  return Math.round(installerServiceShareLines(order, userId).filter(line => line.typed).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
 }
 function installerServiceShare(order, userId) {
   return Math.round(installerServiceShareLines(order, userId).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
 }
+/** Dec 2026: «Работы» and «Сегодня» show a project's share from the same count as «Зарплата»: the project's own
+ *  lines of calcUserPayoutForPeriod (a history card's crew sum, stages, the visit minimum) and its road
+ *  compensation. Work that has no payroll line yet (not done) keeps the planned share. */
+function installerOrderPayrollItems(order, userId) {
+  if (!order || !userId || typeof calcUserPayoutForPeriod !== 'function') return [];
+  const user = typeof getUser === 'function' ? getUser(userId) : null;
+  if (user?.payConfig?.type !== 'per_sqft') return [];
+  const calc = calcUserPayoutForPeriod(userId, new Date(0), new Date(8640000000000000), [order]);
+  const items = (calc?.breakdown || []).filter(item => item.orderId === order.id && Number(item.amount));
+  if (!items.length) return [];
+  const road = typeof projectTravelCompensation === 'function' && (typeof projectTravelCompensationCounts !== 'function' || projectTravelCompensationCounts(order))
+    ? Number(projectTravelCompensation(order, userId)) || 0 : 0;
+  return road > 0 ? [...items, { kind: 'travel_comp', orderId: order.id, label: 'Дорога', amount: road }] : items;
+}
+function installerOrderPayrollShare(order, userId) {
+  const items = installerOrderPayrollItems(order, userId);
+  return items.length ? Math.round(items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) * 100) / 100 : null;
+}
 function installerPayStatus(order, userId) {
-  const work = typeof orderInstallerPayoutForUser === 'function' ? orderInstallerPayoutForUser(order, userId) : installerServiceShare(order, userId);
+  const counted = installerOrderPayrollShare(order, userId);
+  const work = counted != null ? counted : typeof orderInstallerPayoutForUser === 'function' ? orderInstallerPayoutForUser(order, userId) : installerServiceShare(order, userId);
   const amount = work + installerAdjustmentTotal(order, userId);
-  if (!order?.actSignedAt) return { amount, label: `${fmtMoney(amount)} — к выплате после закрытия` };
+  // Owner, 2026-12-24: an unclosed project shows no sum to the installer, the same as in his week.
+  if (!order?.actSignedAt) return { amount, pending: true, label: 'ожидает закрытия' };
   const paid = typeof payrollWeekPaid === 'function' && order.installationDoneAt
     ? payrollWeekPaid(userId, new Date(order.installationDoneAt), new Date(order.installationDoneAt), '') > 0
     : Boolean(order.installerPaidAt || order.paidAt);
@@ -13881,8 +15342,132 @@ function installerPayStatus(order, userId) {
 function payrollStatementServices(user, order) {
   return installerServiceShareLines(order, user?.id);
 }
-function payrollWeekStatementHtml(user, breakdown, start, end) {
+/** A salary counted for a longer period is one line without a date: here each week gets its own days of it. */
+/** Owner, 2026-12-24: «СРМ проверь чтобы все ... совпадали с их кабинетом». The installer's week in his
+ *  own cabinet is read from the very count «Зарплата» shows (calcUserPayoutForPeriod's breakdown): the
+ *  project card's crew sum, bonuses, road, the weekly minimum, adjustments and «с прошлых недель».
+ *  A project whose act is not signed yet stays apart from confirmed money, as in the payroll's
+ *  «ожидает закрытия»; its sum is not added to «Заработано». */
+/** The installer sees the line's name and sum only: the owner's own comment on a bonus stays in «Зарплата». */
+function installerCabinetExtraLabel(item) {
+  if (item.kind === 'bonus') return 'Доплата';
+  if (item.kind === 'travel_comp') return 'Дорога';
+  if (item.kind === 'weekly_minimum') return 'Доплата до недельного минимума';
+  if (item.kind === 'adjustment') return 'Корректировка';
+  return 'Начисление';
+}
+function installerCabinetPaySummary(user, calc, bounds) {
+  const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
+  const office = ['commission', 'salary', 'team'];
+  const objects = new Map();
+  const extras = [];
+  let confirmed = 0, pending = 0;
+  (calc?.breakdown || []).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    const amount = Number(item.amount) || 0;
+    // The same rule as the payroll line's status: a bonus is money; other work on an unsigned project waits.
+    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    if (order && !extraKinds.includes(item.kind)) {
+      const row = objects.get(order.id) || { order, closed: Boolean(order.actSignedAt), amount: 0 };
+      row.amount += amount;
+      objects.set(order.id, row);
+    } else {
+      extras.push({ kind: item.kind || '', label: installerCabinetExtraLabel(item), amount, waits, preliminary: Boolean(item.preliminary), pendingAmount: Number(item.pendingAmount) || 0, date: item.date || '', order });
+    }
+    if (waits) pending += amount; else confirmed += amount;
+  });
+  const round = value => Number((Number(value) || 0).toFixed(2));
+  objects.forEach(row => { row.amount = round(row.amount); });
+  // «С прошлых недель» is not shown to the installer until the owner has confirmed the old debt; the
+  // owner sees it in «Зарплата».
+  const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
+  return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), paid, objects: [...objects.values()], extras };
+}
+/** «К выплате» is confirmed money only. Amounts waiting for the object to close stay on their own line. */
+function installerSalaryDue(pay) {
+  const due = Number((Number(pay?.confirmed) || 0).toFixed(2));
+  const paid = Number((Number(pay?.paid) || 0).toFixed(2));
+  const pending = Number((Number(pay?.pending) || 0).toFixed(2));
+  return { due, paid, pending, balance: Number(Math.max(0, due - paid).toFixed(2)) };
+}
+/** Lines the installer salary screen shows. Closed service lines, доплаты and a prior-week carry add up to «К выплате». */
+function installerSalaryDisplay(user, calc, bounds) {
+  const pay = installerCabinetPaySummary(user, calc, bounds);
+  const due = installerSalaryDue(pay);
+  const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
+  const office = ['commission', 'salary', 'team'];
+  const services = [];
+  const extras = [];
+  const pendingObjects = [];
+  const closedOrders = new Map();
+  const pendingOrders = new Map();
+  let carry = 0;
+  const round = value => Number((Number(value) || 0).toFixed(2));
+  (calc?.breakdown || []).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    const amount = round(item.amount);
+    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    const object = order ? `${order.number || ''}`.trim() : '';
+    if (item.kind === 'carry' || /прошл/i.test(String(item.label || ''))) {
+      if (!waits) carry = round(carry + amount);
+      else pendingObjects.push({ object: object || 'Объект', label: 'Перенос с прошлых недель', amount });
+      return;
+    }
+    if (waits) {
+      if (order && !extraKinds.includes(item.kind)) {
+        const row = pendingOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+        row.amount = round(row.amount + amount);
+        pendingOrders.set(order.id, row);
+      } else pendingObjects.push({ object: object || 'Объект', label: item.label || installerCabinetExtraLabel(item), amount });
+      return;
+    }
+    if (!order || extraKinds.includes(item.kind)) {
+      extras.push({ label: installerCabinetExtraLabel(item), amount, preliminary: Boolean(item.preliminary) });
+      return;
+    }
+    const row = closedOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+    row.amount = round(row.amount + amount);
+    closedOrders.set(order.id, row);
+  });
+  const pushOrderLines = (bucket, row) => {
+    const object = `${row.order.number || ''}`.trim() || 'Объект';
+    const share = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(row.order, user?.id) : [];
+    if (share.length) {
+      share.forEach(line => bucket.push({ object, label: line.name || 'Услуга', qty: Number(line.qty) || 0, unit: line.unit || '', amount: round(line.amount) }));
+      const rest = round(row.amount - share.reduce((sum, line) => sum + round(line.amount), 0));
+      if (Math.abs(rest) >= 0.01) bucket.push({ object, label: rest > 0 ? 'Минимум за выезд' : 'Корректировка', amount: rest });
+      return;
+    }
+    bucket.push({ object, label: row.label || 'Услуга', amount: row.amount });
+  };
+  closedOrders.forEach(row => pushOrderLines(services, row));
+  pendingOrders.forEach(row => pushOrderLines(pendingObjects, row));
+  const listed = round(services.reduce((sum, line) => sum + line.amount, 0) + extras.reduce((sum, line) => sum + (line.preliminary ? 0 : line.amount), 0) + carry);
+  return { ...due, services, extras, pendingObjects, carry, listed };
+}
+function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];
+  if (typeof payrollSalaryAccruals !== 'function') return rows;
+  const from = new Date(start), until = new Date(end);
+  return rows.flatMap(item => {
+    if (item.kind !== 'salary' || item.date) return [item];
+    const parts = [];
+    let week = payrollPeriodBounds('week', 0, '', '', from);
+    while (week.start <= until) {
+      const first = week.start < from ? from : week.start, last = week.end > until ? until : week.end;
+      const amount = Number(payrollSalaryAccruals(user, first, last).reduce((sum, day) => sum + day.amount, 0).toFixed(2));
+      if (amount > 0) parts.push({ ...item, amount, date: first.toISOString() });
+      week = payrollPeriodBounds('week', 1, '', '', week.start);
+    }
+    if (parts.length < 2) return [item];
+    // Cents lost in rounding stay in the last week, so the weeks add up to the counted salary.
+    const rest = Number(((Number(item.amount) || 0) - parts.reduce((sum, part) => sum + part.amount, 0)).toFixed(2));
+    parts[parts.length - 1].amount = Number((parts[parts.length - 1].amount + rest).toFixed(2));
+    return parts;
+  });
+}
+function payrollWeekStatementHtml(user, breakdown, start, end) {
+  const rows = payrollStatementRows(user, breakdown, start, end);
   if (!rows.length) return '<div class="text-sm text-gray-500">За период начислений нет.</div>';
   const weeks = new Map();
   rows.forEach(item => {
@@ -13892,24 +15477,26 @@ function payrollWeekStatementHtml(user, breakdown, start, end) {
     if (!weeks.has(key)) weeks.set(key, { bounds, items: [] });
     weeks.get(key).items.push(item);
   });
-  return [...weeks.values()].map(week => {
+  return [...weeks.values()].sort((a, b) => a.bounds.startYmd.localeCompare(b.bounds.startYmd)).map(week => {
     const accrued = week.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
     const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(user.id, week.bounds.start, week.bounds.end, week.bounds.startYmd) : 0;
     const lines = week.items.map(item => {
       const order = item.orderId ? getOrder(item.orderId) : null;
       const client = order ? (getClient(order.clientId)?.name || '') : '';
       const closed = Boolean(order?.actSignedAt);
-      const services = order ? payrollStatementServices(user, order) : [];
+      // A manager's percent, his base salary and his percent from another manager are not crew work.
+      const office = ['commission', 'salary', 'team'].includes(item.kind);
+      const services = order && !office && item.kind !== 'travel_comp' ? payrollStatementServices(user, order) : [];
       const hours = order ? Math.max(0, Number(order.laborHours?.[user.id]) || 0) : 0;
       const miles = order ? (Number(order.travel?.miles) > 0 ? Number(order.travel.miles) : (Number(order.distanceKm) > 0 ? Number(order.distanceKm) / 1.609 : 0)) : 0;
       const silicone = services.filter(line => line.kind === 'silicone').reduce((sum, line) => sum + line.qty, 0);
       const removal = services.filter(line => line.kind === 'removal').reduce((sum, line) => sum + line.qty, 0);
       const detail = services.length ? services.map(line => `${academyEsc(line.name)}${line.direction ? ` · ${academyEsc(line.direction)}` : ''}: ${line.qty || '—'} ${academyEsc(line.unit)} × ${fmtMoney(line.rate)} × ${line.coef} ÷ ${line.crew} = ${fmtMoney(line.amount)}`).join('<br>') : academyEsc(item.label || '');
-      const status = item.kind === 'bonus' ? 'Бонус' : order && !closed ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
+      const status = item.kind === 'bonus' ? 'Бонус' : item.preliminary && !order ? 'предварительно' : order && !closed && !office ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
       return `<div class="payroll-statement-line" style="border-top:1px solid rgb(185 211 200 / .35);padding:.45rem 0">
         <div><b>${item.date ? academyEsc(fmtDate(item.date)) : '—'}</b> · ${order ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${order.id}')">${academyEsc(order.number || 'Проект')}</a>` : '—'}${client ? ` (${academyEsc(client)})` : ''}</div>
-        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : detail}</div>
-        <div class="text-xs text-gray-500">Силикон: ${silicone > 0 ? `${silicone} sq ft` : 'нет'} · Снятие плёнки: ${removal > 0 ? `${removal} sq ft` : 'нет'} · Часы: ${hours > 0 ? hours : '—'} · Мили: ${miles > 0 ? miles.toFixed(1) : '—'}</div>
+        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : item.kind === 'travel_comp' ? 'Компенсация за дорогу' : detail}</div>
+        ${office ? '' : `<div class="text-xs text-gray-500">Силикон: ${silicone > 0 ? `${silicone} sq ft` : 'нет'} · Снятие плёнки: ${removal > 0 ? `${removal} sq ft` : 'нет'} · Часы: ${hours > 0 ? hours : '—'} · Мили: ${miles > 0 ? miles.toFixed(1) : '—'}</div>`}
         <div><b>${item.preliminary ? fmtMoney(item.pendingAmount) : fmtMoney(item.amount)}</b> · ${status}${item.kind === 'bonus' && !item.paid && currentUser()?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" onclick="payrollRemoveBonus('${item.bonusId}')">✕</button>` : ''}</div>
       </div>`;
     }).join('');

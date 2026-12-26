@@ -1,5 +1,52 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-26 — Private rates and historical recipient transfer evidence
+
+The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
+
+## 2026-12-26 — Раскрой и смета по историческим монтажам
+
+В проверяемой истории за 2026 год площадь стекла определяет базовую оплату монтажа. Стоимость плёнки считается по расходу рулона с припуском по калькулятору CRM. Отсутствующую площадь рулона нельзя заменить площадью стекла. Владелец уточнил закупку 14 mil до $2,50 за ft². Бригадная сдельная сумма делится между двумя исполнителями. Для Smart сохраняется минимум $400 каждому. Расчёт, отметка в заметке, назначение бригады и фактическая выплата имеют разные значения. Снимок не меняет зарплату, суммы договора и склад.
+
+## 2026-12-25 — Выручка выполненных проектов и поступления
+
+Для главной владельца, покрытия постоянных расходов и отчёта за период работа учитывается по фактическому монтажу или подписанию акта. Для закрытых заказов без обеих дат сохраняется запасная дата оплаты. Назначенный выезд и аванс по открытой смете сами по себе не закрывают работу. Поступления за период в обоих разделах берутся из одного финансового журнала. Это правила отображения, без пересчёта зарплат, изменения смет или создания операций.
+
+## 2026-12-24 — Минимальная оплата Smart в исторической смете
+
+По уточнению владельца минимум монтажа Smart составляет $400 на каждого монтажника. При равном делении сдельной суммы доплата равна разнице между $400 × число монтажников и $5 × площадь Smart в sq ft, если разница положительная. Доплата показывается отдельно. Для обычного заказа до 100 sq ft остаётся общий минимум $200 на бригаду. Сценарные суммы хранятся отдельно от фактических выплат. Неизвестные ставка и площадь не подменяются нулём.
+
+## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
+
+- Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
+- The claim itself (statuses, act, SLA, roles, pay for the rework) is handled only in its card in the section. The claim data stays on the project as before.
+
+
+## 2026-12-26 — An old TintWiz order is paid before this CRM
+
+- Owner, 2026-12-26: the November orders are paid in full and the money of the older ones was received, except one client. A TintWiz import (`_importSource: 'wiz'`) finished before December 1, 2026 (Los Angeles) owes nothing, with or without an advance on record. One rule, `orderPaidBeforeCrm`; `orderDebt` and the server's receivables use it, a test keeps the two copies equal.
+- No payment, date or method is invented and the orders are not rewritten, so income, profit and payroll of past months stay as they were. Such an order is not closed as «Оплачен».
+- The owner returns a client who still owes with «Ещё должен» in «Ожидают оплаты» (`oldOrderStillOwed`). Client names never go into the code.
+
+## 2026-12-26 — One period filter in every section, except the funnel
+
+- Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все… через стрелки… на всех уровнях кроме воронки». Every section with a period uses День, Неделя, Месяц, Год, Всё with arrows to the previous and next one. A new section takes `PeriodBar` (shell) or `crmPeriodBar` (working CRM) and adds no list or date inputs of its own.
+- Borders are Los Angeles calendar days. The funnel gets its own filter later, on his word. The calendar keeps its own arrows. The installer's pay stays weekly.
+
+## 2026-12-26 — A price is not a debt until the client agrees
+
+- Owner, 2026-12-26. A client owes money only after they accepted the КП (status or online signature), paid an advance, or the installation is scheduled or done. A sent КП, a new project with a price and an estimate approved inside the company are not debts. Cancelled, lost, archived and unfinished historical projects owe nothing.
+- One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
+- The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
+
+## 2026-12-26 — Light theme: light cards on the sea-view photograph; dark theme unchanged
+
+- Owner: «убрал фон со светлой темы, а должен быть мой вид окна, который был». The light theme shows the same sea-view photograph as before 25 Dec behind the page: `bg-ocean` in /crm (no dark veil, phone included) and `crm-panoramic-reference` with a light veil inside the working CRM. Cards, menus, panels and the sidebar stay light with dark text; there are no dark blocks in the light theme.
+- Owner, same day: «в светлой теме обзор тёмный, что за бред». The project overview («Обзор проекта») is dark only in the dark theme; in the light theme it has white cards and the normal card's light stage buttons.
+- The dark theme keeps the ocean photograph, dark sidebar, and dark cards, pixel for pixel.
+- The measurer and installer phone chrome keeps its light bars with dark letters in the light theme.
+
+Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph», which took the photograph away from the light theme.
 
 ## 2026-12-24 — PWI Phone получает отдельный узкий ключ, «Не звонить» хранится по номеру
 
@@ -13,6 +60,23 @@
 - Фактический рабочий этап и подтверждение продажи остаются каноническими. Любое несовпадение контакта/объекта и непроверенный результат звонка остаются явной неопределённостью. Следующий шаг из истории — рекомендация, не новая задача или запланированная отправка.
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
+
+## 2026-12-26 — The phone week is the computer week of cards, seven columns at once
+
+- Owner, 2026-12-20: «неделя то 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26 he turned down a week like the day view, day columns that scroll sideways, and a grid by the hour («у нас дизайн карточный»). On a phone the week is the computer week brought over: seven day columns Mon–Sun on screen at once, each with its day, weekday and count on top, holding the same glowing CRM cards (kind dot and name, time, client, neon line). Only sizes and the layout change; people and address stay on the full card. Every role gets the same week. Owner, same day: «фон должен быть полностью цветным» — the phone week's cards are filled with their kind's colour, letters in the ink that reads at 5:1 or better, and (his «неоновые») glowing like the main screen's neon tiles: a fill brightening to the top edge, a pale glowing rim, a halo of its colour and a white glowing bar; the computer week, day and month keep their glass for now.
+
+## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
+
+- Owner, 2026-12-25. The installer calendar has no consultations, measures or claims. It shows only that installer's installs. The filters are «Все», «Силикон», «Электромонтаж» and «Плёнка», counted by job: a job with several work types counts in each. Owner and manager calendars keep the previous kind tiles and legend.
+
+## 2026-12-25 — Installer dock «Неделя» becomes «Зарплата»
+
+- Owner, 2026-12-25. The installer phone tab is «Зарплата», read-only and only his own pay. It uses the existing payroll count: services, доплаты, «Ожидает закрытия объекта» on its own line, «К выплате» without those waiting amounts, «Выплачено», «Остаток», and a weekly history. Client prices and margin stay hidden. Owner analytics are unchanged. The old «Неделя» address still opens this salary screen.
+
+## 2026-12-25 — The calendar and the projects board do not use the period and stage panel
+
+- Owner, 2026-12-25. `/crm/calendar` keeps only «День / Неделя / Месяц» and the tiles «Все / Консультации / Замеры / Монтажи / Рекламации». The projects period, stage and tag panel is not shown there, and leftover query values such as `?tags=` do not hide visits.
+- Owner, 2026-12-25. The projects board «Доска» is the standard funnel: toolbar «Доска / Список», «Ожидают материал», «Новый проект», and the existing columns stay. The same panel is not shown on the board, and leftover period, stage or tag values do not hide cards. The panel stays on «Список». This replaces the 2026-12-24 rule that the board shared that filter.
 
 ## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
 
@@ -59,6 +123,17 @@ Count a paid messaging lead once, only when the signed provider evidence belongs
 
 - Owner, 2026-12-23. The kanban shows projects only. A consultation or measurement that still belongs to a lead stays off the kanban, is marked as a lead on the calendar, and opens that lead. A real project with a scheduled visit stays on the kanban.
 - Visit times are the office clock in America/Los_Angeles. The calendar does not follow a phone set to UTC. Rewriting times already stored is a separate data repair and needs the owner's yes.
+
+## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met sales plan (Owner)
+
+- Owner, 2026-12-22. From January 1, 2027: a base salary independent of projects, a percent of gross profit, and a higher percent of the whole month's gross profit when the month's sales plan is met. Sales are counted over the same closed projects as the percent («Вот эту формулу и фиксируем»). This replaces the plan in gross profit named earlier the same day. The figures are in the terms form and the employee cards.
+- A project is closed when the installation is done and the client has paid everything. It counts in the month of the later of the two dates. Projects in progress are shown as expected, never as earned.
+- Terms carry a start month. Earlier months, and projects paid in them, keep the terms they had.
+- Rework that is not the manager's fault does not lower the profit his percent is counted from. The profit of the project and of the company always includes every cost.
+- Only the owner says whose mistake it was (default, a setting). A closed project whose film or labour cost is missing waits for the owner before a percent is accrued (default, a setting).
+- Sold projects with a margin under 20% and discounts over 5% are shown to the owner only. Nothing is blocked. Installer pay stays hidden from managers.
+- Terms are set for each manager separately (Owner, the same day): his own base, percents and sales plan, from a named month, and past months are not recalculated. A manager's terms can also carry a percent of the gross profit of another manager's closed projects. The company pays it on top: it is not taken from the other manager's percent and does not count toward the plan of the one who receives it. Names and amounts are kept in the CRM employee cards, not here: this repository is public.
+- A manager receives only his own pay terms and numbers. The server removes other people's rates, salaries, bonuses and payouts from what it sends him, and only the owner records payouts.
 
 ## 2026-12-22 — Voice and photo measurement stays a draft until confirmed
 
@@ -1171,3 +1246,6 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
 - In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 
+
+## 2026-12-26 — Owner analytics sources stay separate
+- A monthly dashboard must distinguish CRM ledger transactions, value of completed work, archived TintWiz project-date invoice/recorded payment, and actual posted bank movements. None are added to one another. An incomplete historical cost or payroll reconciliation must not be represented as net profit, and ambiguous duplicate accounts are excluded rather than totaled.

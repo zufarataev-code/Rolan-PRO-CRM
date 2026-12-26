@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 type Row = Record<string, unknown>;
 type Workspace = { orders?: Row[]; archivedOrders?: Row[]; clients?: Row[] };
 type Candidate = { row: Row; code: string; internal: string; address: string };
@@ -50,6 +52,23 @@ export function planWizHistoryCsv(rows: Row[], workspace: Workspace) {
     plan.ready.push({ row, code, internal, address });
   }
   return plan;
+}
+
+/**
+ * Bind the approved preview to the exact source rows and the deduplication
+ * result recomputed under the primary workspace read lock. Unrelated edits
+ * (for example background distance or notes) do not invalidate the preview,
+ * but any changed ready/existing/hold classification or archive revision does.
+ * Counts alone are insufficient: two different rows can trade classifications.
+ */
+export function wizHistoryPreviewToken(
+  rows: Row[], archiveRevision: number, plan: ReturnType<typeof planWizHistoryCsv>,
+) {
+  return createHash("sha256").update(JSON.stringify([
+    archiveRevision, rows,
+    plan.ready.map(({ code, internal, address }) => [code, internal, address]),
+    plan.existing, plan.hold, plan.notHistory,
+  ])).digest("hex");
 }
 
 export function buildWizHistoryEntries(ready: Candidate[], now: string, ownerId: string, nextId: () => string) {

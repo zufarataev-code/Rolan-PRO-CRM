@@ -112,6 +112,42 @@ export const CALENDAR_WORK_LEGEND = [
   { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
 ] as const;
 
+/** Installer calendar filters. A job with several work types counts in each chip. */
+export const INSTALLER_WORK_CHIPS = [
+  { id: "all", title: "Все", color: "#8FD0B4" },
+  { id: "silicone", title: "Силикон", color: CALENDAR_WORK_COLORS.silicone },
+  { id: "electric", title: "Электромонтаж", color: CALENDAR_WORK_COLORS.electric },
+  { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
+] as const;
+
+export function installerCalendarEvents<T extends { kind: string; mine?: boolean }>(events: T[]) {
+  return events.filter((event) => event.kind === "install" && event.mine !== false);
+}
+
+export const INSTALLER_WORK_LABELS: Record<string, string> = {
+  silicone: "Силикон",
+  electric: "Электромонтаж",
+  film: "Плёнка",
+};
+
+export function installerEventWorkKinds(event: { workKind?: string; workKinds?: string[] }) {
+  const kinds = [...(event.workKinds || []), event.workKind || ""].filter((kind) => kind === "film" || kind === "silicone" || kind === "electric");
+  return [...new Set(kinds)];
+}
+
+export function installerJobWorkCounts(events: Array<{ id: string; kind: string; projectId?: string; workKind?: string; workKinds?: string[] }>) {
+  const jobs = new Map<string, Set<string>>();
+  for (const event of events) {
+    if (event.kind !== "install") continue;
+    const key = event.projectId || event.id;
+    const kinds = jobs.get(key) ?? new Set<string>();
+    for (const kind of installerEventWorkKinds(event)) kinds.add(kind);
+    jobs.set(key, kinds);
+  }
+  const count = (id: string) => (id === "all" ? jobs.size : [...jobs.values()].filter((kinds) => kinds.has(id)).length);
+  return { all: count("all"), silicone: count("silicone"), electric: count("electric"), film: count("film") };
+}
+
 /** A service card uses its work colour. Other events keep the kind colour. */
 export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
   if (event.kind === "install" && event.color) return event.color;
@@ -143,4 +179,80 @@ export function groupCalendarDay<T extends { projectId: string }>(events: T[]): 
 export function serviceCountLabel(count: number) {
   const rule = new Intl.PluralRules("ru").select(count);
   return `${count} ${rule === "one" ? "услуга" : rule === "few" ? "услуги" : "услуг"}`;
+}
+
+const RU_VOWELS = "аеёиоуыэюяАЕЁИОУЫЭЮЯ";
+const RU_LETTER = /[а-яёА-ЯЁ]/;
+const RU_STICKY = "ьъйЬЪЙ";
+
+/**
+ * Soft hyphens at Russian syllable breaks (V-CV, VC-CV, after ь/ъ/й), so a long word such as «Консультация»
+ * wraps in a narrow phone week card as «Консуль-тация» instead of being cut. Each side keeps two letters and
+ * a vowel; other words (names in Latin letters) are left as they are.
+ */
+export function softHyphens(text: string) {
+  return text.replace(/[а-яёА-ЯЁ]{7,}/g, (word) => {
+    const isVowel = (ch: string | undefined) => !!ch && RU_VOWELS.includes(ch);
+    const isConsonant = (ch: string | undefined) => !!ch && RU_LETTER.test(ch) && !RU_VOWELS.includes(ch) && !RU_STICKY.includes(ch);
+    let out = "";
+    for (let i = 0; i < word.length; i += 1) {
+      const left = word.slice(0, i);
+      const right = word.slice(i);
+      const allowed =
+        i >= 2 && right.length >= 2 && [...left].some(isVowel) && [...right].some(isVowel) && isConsonant(word[i]) && (
+          (isVowel(word[i - 1]) && isVowel(word[i + 1])) ||
+          (isConsonant(word[i - 1]) && isVowel(word[i - 2]) && isVowel(word[i + 1])) ||
+          (RU_STICKY.includes(word[i - 1]) && isVowel(word[i + 1]))
+        );
+      out += (allowed ? "\u00ad" : "") + word[i];
+    }
+    return out;
+  });
+}
+
+const DARK_INK = "#0b1f1c";
+const LIGHT_INK = "#ffffff";
+const CARD_MIN_CONTRAST = 5;
+
+function hexRgb(color: string): [number, number, number] | null {
+  const hex = color.trim().replace(/^#/, "");
+  const full = /^[0-9a-f]{3}$/i.test(hex) ? hex.replace(/./g, "$&$&") : hex;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+  return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
+}
+
+function luminance([r, g, b]: [number, number, number]) {
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG contrast between two #rrggbb colours (1 to 21). */
+export function contrastRatio(a: string, b: string) {
+  const la = luminance(hexRgb(a) ?? [0, 0, 0]);
+  const lb = luminance(hexRgb(b) ?? [0, 0, 0]);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+
+/**
+ * A card filled with its kind's colour (Owner, 2026-12-26: «фон должен быть полностью цветным»). The letters
+ * take whichever ink reads better on that colour. The letters are small, so the bar is 5:1 (above the usual
+ * 4.5:1). When neither ink reaches it (a mid purple, say), the fill
+ * moves a little toward white under dark letters until it does, so no card is ever dark on dark.
+ */
+export function solidCardColors(color: string, fallback = "#64748b") {
+  const base = hexRgb(color) ?? hexRgb(fallback)!;
+  const bg = toHex(base);
+  const dark = contrastRatio(bg, DARK_INK);
+  const light = contrastRatio(bg, LIGHT_INK);
+  if (Math.max(dark, light) >= CARD_MIN_CONTRAST) return { bg, ink: dark >= light ? DARK_INK : LIGHT_INK };
+  for (let step = 1; step <= 20; step += 1) {
+    const mixed = toHex(base.map((v) => v + (255 - v) * step * 0.05));
+    if (contrastRatio(mixed, DARK_INK) >= CARD_MIN_CONTRAST) return { bg: mixed, ink: DARK_INK };
+  }
+  return { bg: "#ffffff", ink: DARK_INK };
 }

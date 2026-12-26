@@ -25,11 +25,14 @@ import {
 } from "@/features/sales/client-identity";
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
+import { protectSmartFilmPurchase } from "@/features/legacy-crm/smart-film-purchase";
 import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
+import { protectManagerPay, protectStaffRecords } from "@/features/legacy-crm/manager-pay-protection";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
 import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
 import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
+import { refuseManualProposalAcceptance } from "@/features/legacy-crm/client-accepts-proposal";
 import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
@@ -103,7 +106,7 @@ export async function GET(request: NextRequest) {
 
   const data = {
     payload: serviceSolutionsForViewer(responsePayload, auth.session.roles.includes(ROLE_CODES.OWNER),
-      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : []),
+      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : [], legacyUserIds),
     revision: workspace.revision,
     updated_at: workspace.updated_at,
   };
@@ -215,7 +218,7 @@ export async function PUT(request: NextRequest) {
       ?? auth.session.user.legacy_user_ids;
     const view = stubWorkspaceThumbs(serviceSolutionsForViewer(applyEmployeeDirectory(stored, members),
       auth.session.roles.includes(ROLE_CODES.OWNER),
-      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : []),
+      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : [], viewerLegacyIds),
     thumbIndex(currentWorkspace.payload, currentWorkspace.revision)) as Record<string, unknown>;
     const patched = applyWorkspacePatch(view, body.patch);
     if (!patched.ok) {
@@ -307,6 +310,14 @@ export async function PUT(request: NextRequest) {
     if (currentBonuses === undefined) delete (nextPayload as Record<string, any>).payrollBonuses;
     else (nextPayload as Record<string, any>).payrollBonuses = currentBonuses;
   }
+  // Owner, 2026-12-22: the manager keeps the CRM himself and is paid from it, so what decides his pay
+  // (the terms, «Чья ошибка», «Проверено») keeps the server's value in a save from anyone but the owner.
+  protectManagerPay(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner,
+    auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : []);
+  if (isPrivileged && !isOwner) protectStaffRecords(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, auth.session.user.legacy_user_ids);
+  // Owner, 2026-12-22: the smart film purchase under a project is entered by the owner only
+  // (smart-film-purchase.ts); a save from anyone else keeps the stored one.
+  protectSmartFilmPurchase(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
   const testingMode = (currentSettings.testingMode as { on?: unknown } | undefined)?.on === true;
   const rule = (error: string | null) => (testingMode ? null : error);
 
@@ -315,7 +326,8 @@ export async function PUT(request: NextRequest) {
   // The same checks, in the same order, as below; used only after a refusal to find
   // the one project it is about (see refused-project.ts).
   const validateProjects = (current: Record<string, unknown>, candidate: Record<string, unknown>): string | null =>
-    prepareServiceScopeApprovals(current, candidate, isOwner, managerLegacyIds, sessionUserId)
+    refuseManualProposalAcceptance(current, candidate)
+    ?? prepareServiceScopeApprovals(current, candidate, isOwner, managerLegacyIds, sessionUserId)
     ?? prepareProductionStages(current, candidate, isOwner, managerLegacyIds, !isPrivileged, sessionUserId)
     ?? prepareServiceSolutions(current, candidate, isOwner, managerLegacyIds, !isPrivileged)
     ?? validateProjectDirectExpenses(current, candidate, isOwner, managerLegacyIds);
@@ -327,6 +339,11 @@ export async function PUT(request: NextRequest) {
     return apiError(400, code, refusalNamingProject(message, project),
       project ? { refused_project_id: project.id, refused_project_number: project.number } : {});
   };
+
+  // Owner, 2026-12-26: only the client accepts a funnel project's KP (his signature or his payment). For every
+  // role, the owner included, and in «Режим наладки» too; a project entered after the fact keeps the manual step.
+  const acceptanceError = refuseManualProposalAcceptance(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
+  if (acceptanceError) return refuseSave("client_must_accept_proposal", acceptanceError);
 
   const service_approval_refusals: ScopeApprovalRefusal[] = [];
   const scopeError = prepareServiceScopeApprovals(currentWorkspace.payload as Record<string, unknown>,nextPayload as Record<string, unknown>,

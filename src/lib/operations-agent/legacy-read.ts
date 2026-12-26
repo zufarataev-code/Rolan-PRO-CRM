@@ -145,6 +145,48 @@ export async function findLegacyProjects(args: Row, scope: LegacyScope) {
   };
 }
 
+const CARD_TEXT_LIMIT = 2000;
+const CARD_LIST_LIMIT = 300;
+
+/** A copy of the stored card that fits in a connector answer: pictures and long blobs become a short note. */
+function compactCard(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") {
+    if (value.startsWith("data:")) return `[file omitted, ${value.length} chars]`;
+    return value.length > CARD_TEXT_LIMIT ? `${value.slice(0, CARD_TEXT_LIMIT)}… [${value.length - CARD_TEXT_LIMIT} more chars]` : value;
+  }
+  if (value === null || typeof value !== "object") return value;
+  if (depth > 12) return "[nested too deep]";
+  if (Array.isArray(value)) {
+    const items = value.slice(0, CARD_LIST_LIMIT).map((item) => compactCard(item, depth + 1));
+    if (value.length > CARD_LIST_LIMIT) items.push(`[${value.length - CARD_LIST_LIMIT} more items]`);
+    return items;
+  }
+  return Object.fromEntries(Object.entries(value as Row).map(([key, item]) => [key, compactCard(item, depth + 1)]));
+}
+
+/**
+ * One project as the CRM card stores it, found by its CRM id (e.g. o6q5q1u59) or its number (R-…).
+ * The ids find_crm_projects returns live here, not in the Prisma project table. Read-only.
+ */
+export async function getLegacyProject(args: Row, scope: LegacyScope) {
+  const key = str(args.project_id ?? args.id ?? args.number, 80);
+  if (!key) return { ok: false as const, code: "invalid_payload", message: "project_id is required." };
+  const payload = await workspacePayload();
+  if (!payload) return { ok: false as const, code: "not_found", message: "Project was not found." };
+  const archivedIds = new Set(records(payload.archivedOrders).map((order) => str(order.id, 80)));
+  const wanted = key.toLowerCase();
+  const order = legacyProjectsIncludingArchive(payload).find(
+    (row) => str(row.id, 80) === key || str(row.number, 40).toLowerCase() === wanted,
+  );
+  if (!order || !visibleProject(scope)(order)) return { ok: false as const, code: "not_found", message: "Project was not found." };
+  const client = records(payload.clients).find((row) => str(row.id, 80) === str(order.clientId, 80));
+  return {
+    ok: true as const,
+    project: legacyProjectSummary(order, client, archivedIds.has(str(order.id, 80))),
+    card: compactCard(order) as Row,
+  };
+}
+
 export function legacyClientSummary(client: Row, projectCount: number) {
   return {
     id: str(client.id, 80),

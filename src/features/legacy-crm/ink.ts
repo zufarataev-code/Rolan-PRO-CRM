@@ -36,11 +36,13 @@ export const DARK_BOXES = [
   ".erp-intake-card", ".erp-intake-footer", ".field-task-card", ".field-metric-strip", ".field-metric-strip > div", ".field-task-compose",
   ".rates-tile", ".service-direction-card", ".service-direction-intro", ".service-editor-panel", ".ops-tab",
   ".hist-stat", ".settings-hub-item", ".settings-hub-icon", ".empty-state", ".btn-ghost", ".btn-primary", ".tag",
-  ".project-film-pick", ".order-clean-topbar", ".project-feed-deposit",
+  ".project-film-bar", ".order-clean-topbar", ".project-feed-deposit",
 ] as const;
 
 /** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
 const MORE_LIGHT_BOXES = [
+  // The sheet of «Расчёт проекта» and of the other workspace windows is pale in both themes.
+  ".order-workspace-modal-body:not(.hist-page)",
   ".rp-dirwin-body", ".rp-cashier-crumb:not(.current)", ".rp-kpwin-costs", ".install-travel", ".manager-room-tab", ".catalog-roll-widths label", ".rpe-measure",
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
 ];
@@ -48,11 +50,12 @@ const MORE_LIGHT_BOXES = [
 /** Dark in both themes: their own rules paint them so. */
 const ALWAYS_DARK = [
   ".rates-hero", ".ops-hero", ".rp-cashier-crumb.current",
-  ".rpc", ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
+  ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
-  ".claim-card", ".claim-dialog",
+  // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
+  ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
 ];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
@@ -80,6 +83,12 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
+   (living-glass.ts), so its letters take the dark ink of that theme, and its heading needs no plate. */
+${EMERALD} :where(.rpc) { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} .rpc .rpc-top h1 { background: transparent !important; padding: 0 !important; }
+/* Claim cards stay dark only in the dark theme. In the light theme they are white, so their letters stay dark. */
+${EMERALD} :where(.claim-card, .claim-dialog) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${PLATES.join(", ")}) {
   ${DARK_INK} ${ALIASES}
   background: rgb(232 246 240 / .96) !important;
@@ -98,6 +107,11 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
+/* The window of an extra payment stays dark in both themes, and so do its fields.
+   The claim window is white in the light theme, so its fields keep the dark letters of that theme.
+   The document exception stays here too: it adds weight, without it the general rule above wins. */
+${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;
@@ -111,13 +125,15 @@ ${ANY} :where(h1, h2, h3, h4, td, .kpi-value, .rates-tile-title, .erp-intake-car
   .project-command-fact strong, .project-command-metric strong, .manager-measure-title, .rp-dirwin-sum, .rp-kpwin-options-head,
   .hist-stat b, .rates-tile b, .rpe b, .project-command-hero b, .modal-content [style*="color:#0F2440" i],
   ${HUES(NEUTRAL, "950 900 800")})${NOT_DOCUMENT} { color: var(--ink) !important; }
-${ANY} :where(label:not([class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
+${ANY} :where(label:not(.claim-file-btn, [class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
   .settings-hub-description, .rp-dirwin-hint, .rp-dirwin-sub, .rp-dirwin-step.locked, .project-feed-deposit-label, .project-service-meta,
   .project-feed-doc.muted, .project-feed-gate-cnt, .manager-room-tab-meta, .order-workspace-modal-kicker, .order-clean-progress-summary-step, .rpe small, .rpe h4,
   .rpe-field, .rpe-field > span, .project-command-meta, .project-command-fact span, .rp-kpwin-price small, .rp-kpwin-sizes small,
   .rp-dirwin-pick span, .rp-dirwin-who span, .hist-list-row small, small, .hist-stat span, .service-direction-card p, .settings-hub p, .project-command-hero span:not([class]),
   .rp-dirwin-toggle, .catalog-roll-widths label, .install-travel-edit,
   ${HUES(NEUTRAL, "700 600 500 400")})${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+/* On a phone each table cell writes its column name itself (td::before): one grey for both themes was dark on dark. */
+${ANY} :where(td:is([data-label], [data-mobile-label]))${NOT_DOCUMENT}::before { color: var(--ink-muted) !important; }
 ${ANY} :where(${HUES("blue sky cyan indigo", "500 600 700 800 900")}, .rp-cashier-kicker, .rpe-measure)${NOT_DOCUMENT} { color: var(--ink-info) !important; }
 ${ANY} :where(${HUES("emerald green teal", "500 600 700 800 900")}, .hist-ok, .hist-sec-sum, .hist-left, .hist-pill.ok, .rpe-link)${NOT_DOCUMENT} { color: var(--ink-ok) !important; }
 ${ANY} :where(${HUES("amber orange yellow", "500 600 700 800 900")}, .hist-warn, .hist-left.due, .hist-pill.man, .project-feed-next-kicker)${NOT_DOCUMENT} { color: var(--ink-warn) !important; }
@@ -134,12 +150,17 @@ ${ANY} :where(button:disabled, .opacity-50, .rp-dirwin-step.locked) { opacity: .
 ${LIGHT} :where(.bg-gray-100.rounded-full > .bg-purple-600) { background: #d9c2fb !important; }
 ${LIGHT} :where(.bg-gray-100.rounded-full > .bg-blue-500) { background: #a9cdf8 !important; }
 ${EMERALD} :where(.bg-gray-100.rounded-full > .bg-blue-500) { background: #1c4a80 !important; }
+/* The load bars stay pale indigo and purple. In the dark theme their labels are light, so the fill is darkened under them. */
+${EMERALD} :where(.bg-gray-100.rounded-full > .bg-indigo-300) { background: #3d4c8a !important; }
+${EMERALD} :where(.bg-gray-100.rounded-full > .bg-purple-300) { background: #5b3d86 !important; }
+${EMERALD} :where(.hist-list-tag) { background: #0f3d30 !important; color: #d7f3e8 !important; }
+${EMERALD} :where(.hist-list-tag.draft, .hist-list-tag.costs) { background: #3d2a12 !important; color: #ffdc9f !important; }
 
 ${ANY} :where(.rp-cashier-crumb, .rp-cashier-crumb-n) { color: var(--ink) !important; opacity: 1 !important; }
 ${ANY} :where(.rp-cashier-crumb-n) { background: transparent !important; }
 
 /* The film chips are wider than half a phone: the next field used to lie over the chosen film. */
-@media (max-width: 767px) { ${ANY} .hist-f:has(.film-brand-picker) { grid-column: 1 / -1; } }
+@media (max-width: 767px) { ${ANY} .hist-f:has(.film-brand-picker, .film-chosen) { grid-column: 1 / -1; } }
 
 /* 4. Filled controls: the letters belong to the fill. */
 ${LIGHT} :where(.btn-primary)${NOT_DOCUMENT} { background: #0b6b4e !important; color: #f7fffb !important; }

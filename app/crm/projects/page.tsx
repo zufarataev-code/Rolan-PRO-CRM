@@ -8,6 +8,9 @@ import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
+import { DEFAULT_KANBAN_PERIOD, KANBAN_PERIOD_STORAGE, KANBAN_PERIOD_UNITS, kanbanPeriodQuery, normalizeKanbanPeriod, storedKanbanPeriod, type KanbanPeriod } from "@/features/crm-shell/kanban-period";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { periodChoiceKey, type PeriodChoice } from "@/features/crm-shell/project-period";
 import { ProjectFilterBar } from "@/features/crm-shell/project-filter-bar";
 import { useProjectFilter } from "@/features/crm-shell/use-project-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
@@ -17,6 +20,7 @@ import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { stageNeon } from "@/features/crm-shell/stage-neon";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { cn } from "@/lib/utils";
@@ -42,7 +46,7 @@ function ColumnCards({ column }: { column: Column }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {column.cards.map((card) => (
-        <ProjectCard key={card.id} card={card} stageColor={column.color} />
+        <ProjectCard key={card.id} card={card} stageColor={stageNeon(column.id, column.color)} />
       ))}
       {column.hidden > 0 ? (
         <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
@@ -182,8 +186,19 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
  */
 const LIST_PAGE = 60;
 
+/** When a project was added (its card's createdAt); a card without one goes to the bottom. */
+function projectAddedMs(card: CrmProjectCard): number {
+  const at = card.createdAt ? Date.parse(card.createdAt) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
 function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void; tags: TagsApi }) {
-  const allRows = useMemo(() => columns.flatMap((column) => column.cards.map((card) => ({ card, column }))), [columns]);
+  // Owner, 2026-12-18: «которых мы добавили недавно, они должны быть сверху» — the list is one line of projects,
+  // the one added last on top, whatever its stage (a project made from a lead too).
+  const allRows = useMemo(
+    () => columns.flatMap((column) => column.cards.map((card) => ({ card, column }))).sort((a, b) => projectAddedMs(b.card) - projectAddedMs(a.card)),
+    [columns],
+  );
   const [limit, setLimit] = useState(LIST_PAGE);
   const [more, setMore] = useState<HTMLElement | null>(null);
   const rows = allRows.slice(0, limit);
@@ -267,6 +282,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
                 <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
                 {card.accent ? <div className="mt-0.5"><Pill tone="muted">{card.accent.label}</Pill></div> : null}
                 {card.withoutMeasure ? <div className="mt-0.5"><Pill tone="info">Без замера</Pill></div> : null}
+                {card.missing?.length ? <div className="mt-0.5" data-intake-gaps><Pill tone="warn">Не заполнено: {card.missing.join(", ")}</Pill></div> : null}
               </td>
               <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{card.sum > 0 ? moneyShort(card.sum) : ""}</td>
               <td className={cn("px-3 py-2 text-right tabular-nums whitespace-nowrap", card.debt > 0 && "text-destructive")}>{card.debt > 0 ? moneyShort(card.debt) : ""}</td>
@@ -296,11 +312,32 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
 
 export default function CrmProjectsPage() {
   const { filter, setFilter, query: filterQuery, ready } = useProjectFilter();
-  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`, { enabled: ready });
   const [query] = useCrmSearchQuery();
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
+  const [kanbanPeriod, setKanbanPeriod] = useState<KanbanPeriod>(DEFAULT_KANBAN_PERIOD);
+  const [viewReady, setViewReady] = useState(false);
+  const listFilter = view === "list";
+  const apiQuery = listFilter ? filterQuery : kanbanPeriodQuery(kanbanPeriod);
+  const { data: result, error, loading, reload } = useCrmData<CrmProjectsBoard & { kanbanPeriod?: true }>(
+    `/api/v1/crm-ui/projects${apiQuery ? `?${apiQuery}` : ""}`,
+    { enabled: viewReady && (!listFilter || ready) },
+  );
+  // Never put the old range's totals under a newly selected range or reuse the
+  // List's stage/tag-filtered response when switching back to the board.
+  const data = listFilter
+    ? result?.kanbanPeriod ? null : result
+    : result?.kanbanPeriod && result.filter?.unit === kanbanPeriod.unit && result.filter?.offset === kanbanPeriod.offset ? result : null;
+  const chooseKanbanPeriod = (next: PeriodChoice) => {
+    const choice = normalizeKanbanPeriod(next);
+    setKanbanPeriod(choice);
+    try {
+      window.localStorage.setItem(KANBAN_PERIOD_STORAGE, periodChoiceKey(choice));
+    } catch {
+      /* private mode */
+    }
+  };
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const router = useRouter();
   // Tags just set here, shown at once; the next answer of the server carries the same.
@@ -311,9 +348,11 @@ export default function CrmProjectsPage() {
     try {
       const saved = window.localStorage.getItem("crm.projects.view");
       if (saved === "list" || saved === "board") setView(saved);
+      setKanbanPeriod(storedKanbanPeriod(window.localStorage.getItem(KANBAN_PERIOD_STORAGE)));
     } catch {
       /* private mode */
     }
+    setViewReady(true);
   }, []);
   const chooseView = (next: "board" | "list") => {
     setView(next);
@@ -363,13 +402,23 @@ export default function CrmProjectsPage() {
 
   // The main screen links to a stage of the funnel: /crm/projects#install, or to #bez-zamera.
   useEffect(() => {
-    if (!ready) return;
     const fromHash = window.location.hash.replace("#", "");
-    if (fromHash === WITHOUT_MEASURE_HASH) setFilter({ withoutMeasure: true });
-    else if (fromHash === "measure" || fromHash === "proposal" || fromHash === "install") setFilter({ stages: [fromHash] });
-    else if (fromHash === "payment" || fromHash === "done") setFilter({ stages: ["complete"] });
-    else if (fromHash) setStage(fromHash);
-  }, [ready, setFilter]);
+    if (!fromHash) return;
+    if (fromHash === WITHOUT_MEASURE_HASH) {
+      setView("list");
+      if (ready) setFilter({ withoutMeasure: true });
+      return;
+    }
+    if (view === "list") {
+      if (!ready) return;
+      if (fromHash === "measure" || fromHash === "proposal" || fromHash === "install") setFilter({ stages: [fromHash] });
+      else if (fromHash === "payment" || fromHash === "done") setFilter({ stages: ["complete"] });
+      else setStage(fromHash);
+      return;
+    }
+    // On the board the hash only chooses the phone column. It does not hide the other stages.
+    setStage(fromHash === "complete" ? "done" : fromHash);
+  }, [ready, setFilter, view]);
 
   // Period, stage and tags are applied on the server. Search stays on this screen.
   const columns = useMemo(() => {
@@ -407,19 +456,31 @@ export default function CrmProjectsPage() {
         <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
+      <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
+        <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
+        <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
+      </div>
+      {view === "board" && viewReady ? (
+        <div className="mb-3">
+          <PeriodBar
+            value={kanbanPeriod}
+            onChange={chooseKanbanPeriod}
+            units={KANBAN_PERIOD_UNITS}
+            label="Создание, замер или монтаж • Лос-Анджелес"
+            range={data?.filter?.label ?? (kanbanPeriod.unit === "all" ? "Всё время" : "Загрузка…")}
+            count={data?.filter?.periodCounts[kanbanPeriod.unit]}
+          />
+        </div>
+      ) : null}
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <ProjectFilterBar filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} />
+          {view === "list" ? <ProjectFilterBar filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} /> : null}
           <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
-          <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
-            <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
-            <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
-          </div>
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
           <div className={cn("lg:hidden", view === "list" && "hidden")}>
             <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1" role="tablist" aria-label="Этапы воронки">
