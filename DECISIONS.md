@@ -1,6 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
 
+## 2026-12-26 — One period filter in every section, except the funnel
+
+- Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все… через стрелки… на всех уровнях кроме воронки». Every section with a period uses День, Неделя, Месяц, Год, Всё with arrows to the previous and next one. A new section takes `PeriodBar` (shell) or `crmPeriodBar` (working CRM) and adds no list or date inputs of its own.
+- Borders are Los Angeles calendar days. The funnel gets its own filter later, on his word. The calendar keeps its own arrows. The installer's pay stays weekly.
+
 ## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
 
 - Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.

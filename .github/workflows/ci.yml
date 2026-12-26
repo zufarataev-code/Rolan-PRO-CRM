@@ -290,6 +290,7 @@ jobs:
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           TZ: America/Los_Angeles
+          E2E_PRINT_SCREENSHOTS: "1"
         run: node --import tsx e2e/crm-period-filter.browser.ts
 
       - name: Period filter screenshots

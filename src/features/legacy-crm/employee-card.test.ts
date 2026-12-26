@@ -45,7 +45,12 @@ test("the period is a week, a month or a year, and moves by its own length", () 
   const month = api.employeeCardRange("month", -1, today);
   assert.equal(month.start.getMonth(), 10); assert.equal(month.start.getDate(), 1); assert.equal(month.end.getDate(), 30);
   const year = api.employeeCardRange("year", 0, today);
-  assert.equal(year.start.getMonth(), 0); assert.equal(year.end.getMonth(), 11); assert.equal(year.end.getDate(), 31);
+  assert.equal(year.start.getMonth(), 0); assert.equal(year.start.getDate(), 1);
+  assert.equal(year.end.getMonth(), 11); assert.equal(year.end.getDate(), 3, "this year counts to today: the days ahead are not earned yet");
+  const before = api.employeeCardRange("year", -1, today);
+  assert.equal(before.start.getFullYear(), 2025); assert.equal(before.start.getMonth(), 0); assert.equal(before.end.getMonth(), 11); assert.equal(before.end.getDate(), 31);
+  const day = api.employeeCardRange("day", -3, today);
+  assert.equal(day.start.getDate(), 30); assert.equal(day.end.getDate(), 30); assert.equal(day.end.getHours(), 23);
 });
 
 test("objects, film by kind, miles and hours are read from the projects the employee worked on", () => {
@@ -90,7 +95,8 @@ test("the owner opens the card from payroll for every employee, and hours are en
   assert.match(html, /data-employee-card-open onclick="openEmployeeCard\('\$\{p\.user\.id\}','payroll',0\)">📊 Карточка/);
   const card = fn("openEmployeeCard");
   assert.match(card, /currentUser\(\)\?\.role !== 'owner'\) return alert/);
-  for (const label of ["Неделя", "Месяц", "Год", "Начислено", "Объектов", "Поклеено", "Миль", "Часов на объектах", "Какая плёнка", "Где работал", "За что начислено", "По неделям", "Хронология выплат", "в одну сторону", "📄 PDF", "🎁 Бонус"]) assert.ok(card.includes(label), label);
+  assert.match(card, /crmPeriodBar\('employee-card', \{[^}]*call: 'openEmployeeCardPeriod'/);
+  for (const label of ["Начислено", "Объектов", "Поклеено", "Миль", "Часов на объектах", "Какая плёнка", "Где работал", "За что начислено", "По неделям", "Хронология выплат", "в одну сторону", "📄 PDF", "🎁 Бонус"]) assert.ok(card.includes(label), label);
   // Owner, 2026-12-03: «выгрузка PDF (владельцу и сотруднику)».
   const pdf = fn("employeeCardPdf");
   assert.match(pdf, /rpOpenPrintableDocument\(/);

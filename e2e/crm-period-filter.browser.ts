@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir, readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {PrismaClient} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
@@ -23,7 +23,7 @@ function proposal(n: number, name: string, status: string, offset: number, extra
   return {
     proposal_id: `qa-proposal-${n}`, proposal_code: `PRC-9${String(n).padStart(2, '0')}`, title: `Test proposal ${n}`, status,
     client: {name: `${name} (test)`, email: `qa-${n}@example.com`}, selected_total_amount: 1000 + n * 350,
-    created_at: day(offset - 1), sent_at: status === 'draft' ? null : day(offset), client_viewed_at: status === 'viewed' ? day(offset) : null, ...extra,
+    created_at: day(status === 'draft' ? offset : offset - 1), sent_at: status === 'draft' ? null : day(offset), client_viewed_at: status === 'viewed' ? day(offset) : null, ...extra,
   };
 }
 
@@ -33,6 +33,32 @@ const PROPOSALS = [
   proposal(6, 'Olga Stone', 'viewed', -9), proposal(7, 'Peter Hall', 'draft', -33), proposal(8, 'Nina Fox', 'approved', -40, {agreement_status: 'signed'}),
   proposal(9, 'Sam Reed', 'viewed', -400),
 ];
+
+async function save(page: any, name: string) {
+  const path = `${OUT}/${name}.jpg`;
+  await page.screenshot({path, type: 'jpeg', quality: 60});
+  if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
+    const data = (await readFile(path)).toString('base64');
+    console.log(`@@SHOT ${name} ${data.length}`);
+    for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+  }
+}
+
+// Every other section with a period, by its address. `bars` is how many filters the screen has.
+const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any) => Promise<unknown>}[] = [
+  {name: 'dashboard', path: '/crm', bars: 1},
+  {name: 'projects', path: '/crm/projects', bars: 1, prepare: (page) => page.getByRole('tab', {name: /Список/}).first().click()},
+  {name: 'leads', path: '/crm/leads', bars: 1},
+  {name: 'tasks', path: '/crm/tasks', bars: 1},
+  {name: 'clients', path: '/crm/clients', bars: 1},
+  {name: 'stock', path: '/crm/inventory', bars: 1, prepare: (page) => page.getByRole('button', {name: /Движения/}).or(page.getByRole('tab', {name: /Движения/})).first().click()},
+  {name: 'cold-calls', path: '/crm/section/coldcalls', bars: 1},
+  {name: 'payments-due', path: '/crm/section/paymentsdue', bars: 1},
+  {name: 'money', path: '/crm/section/accounting', bars: 1},
+  {name: 'payroll', path: '/crm/section/payroll', bars: 1},
+  {name: 'reports', path: '/crm/section/reports', bars: 2},
+];
+const UNITS: [string, string][] = [['День', 'day'], ['Неделя', 'week'], ['Месяц', 'month'], ['Год', 'year']];
 
 async function main() {
   const prisma = new PrismaClient();
@@ -47,8 +73,9 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
-    for (const theme of ['light', 'emerald']) {
-      for (const width of [390, 1280]) {
+    const looks: [string, number][] = [['light', 390], ['emerald', 390], ['light', 1280], ['emerald', 1280]];
+    await Promise.all(looks.map(async ([theme, width]) => {
+      {
         const phone = width < 500;
         const label = `${phone ? 'phone' : 'desktop'}-${theme === 'light' ? 'light' : 'dark'}`;
         const context = await browser.newContext({viewport: {width, height: phone ? 844 : 900}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
@@ -59,7 +86,7 @@ async function main() {
         await context.route('**/api/v1/proposals', (route: any) => route.request().method() === 'GET' ? route.fulfill({json: {data: {proposals: PROPOSALS}}}) : route.continue());
         const page = await context.newPage();
         page.on('dialog', (dialog: any) => dialog.dismiss().catch(() => {}));
-        const shot = (name: string) => page.screenshot({path: `${OUT}/${name}-${label}.png`});
+        const shot = (name: string) => save(page, `${name}-${label}`);
         const expect = async (what: string, run: () => Promise<void>) => {
           try { await run(); } catch (error) { failures.push(`${label} ${what}: ${String(error).split('\n').slice(0, 3).join(' ')}`); }
         };
@@ -99,9 +126,48 @@ async function main() {
           assert.ok(!phone || box!.height <= 130, `the bar is ${box!.height}px high on a phone`);
         });
         await expect('no old period buttons', async () => assert.equal(await frame.getByRole('button', {name: /Прошлая неделя|Прошлый месяц|Вчера/}).count(), 0));
+
+        // The other sections: every unit, one step back and «Сегодня» in the phone's dark and the desktop's light look.
+        if (phone === (theme === 'emerald')) for (const section of SECTIONS) {
+          const broken: string[] = [];
+          const note = (error: Error) => broken.push(error.message);
+          page.on('pageerror', note);
+          await expect(section.name, async () => {
+            await page.goto(base + section.path, {waitUntil: 'networkidle', timeout: 45_000});
+            const legacy = section.path.startsWith('/crm/section/');
+            const place = legacy ? page.frameLocator('iframe[src*="/legacy-crm"]').first() : page;
+            if (section.prepare) await section.prepare(page);
+            const all = place.locator('[data-rp-period]');
+            await all.first().waitFor({state: 'visible', timeout: 20_000});
+            await page.waitForTimeout(600);
+            assert.equal(await all.count(), section.bars, 'how many filters');
+            await all.first().scrollIntoViewIfNeeded();
+            await shot(section.name);
+            for (let index = 0; index < section.bars; index += 1) {
+              const one = all.nth(index);
+              const shows = (unit: string, offset: number) => one.locator('[data-period-label]', {hasText: projectPeriodLabel(unit, offset)}).waitFor({state: 'visible', timeout: 6_000})
+                .catch(async () => { throw new Error(`${unit} ${offset}: «${await one.locator('[data-period-label]').innerText()}», not «${projectPeriodLabel(unit, offset)}»`); });
+              for (const [title, unit] of UNITS) {
+                await one.getByRole('button', {name: title, exact: true}).click({timeout: 6_000});
+                await shows(unit, 0);
+                await one.getByRole('button', {name: 'Назад', exact: true}).click({timeout: 6_000});
+                await shows(unit, -1);
+                await one.getByRole('button', {name: 'Сегодня', exact: true}).click({timeout: 6_000});
+                await shows(unit, 0);
+              }
+              await one.getByRole('button', {name: 'Всё', exact: true}).click({timeout: 6_000});
+              await shows('all', 0);
+            }
+            const box = await all.first().boundingBox();
+            assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `the filter runs off the screen: ${JSON.stringify(box)}`);
+            assert.equal(await place.locator('select:has(option[value="this_month"]), select:has(option[value="custom"])').count(), 0, 'an old period list is still there');
+          });
+          page.off('pageerror', note);
+          if (broken.length) failures.push(`${label} ${section.name}: page error ${broken[0]}`);
+        }
         await context.close();
       }
-    }
+    }));
   } finally {
     await browser?.close();
     await prisma.$disconnect();

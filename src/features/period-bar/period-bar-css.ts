@@ -53,7 +53,10 @@ ${BAR} .rp-period-label {
   line-height: 1.3 !important;
   color: var(--rpb-soft) !important;
   -webkit-text-fill-color: var(--rpb-soft) !important;
-  background: none !important;
+  /* Its own ground: on the desktop the dark theme shows a photograph behind the page. */
+  padding: 5px 9px !important;
+  border-radius: 8px !important;
+  background: var(--rpb-face) !important;
 }
 ${BAR} .rp-period-step {
   display: flex !important;
@@ -133,6 +136,7 @@ ${BAR} .rp-period-today {
   padding: 0 10px !important;
   border-radius: 8px !important;
   font-size: 13px !important;
+  background: var(--rpb-face) !important;
   text-decoration: underline !important;
   text-underline-offset: 3px;
 }
