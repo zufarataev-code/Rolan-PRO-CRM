@@ -411,6 +411,13 @@ ${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
 }
 ${EMBEDDED} .ai-agent-panel { box-shadow: none; }
 ${OFFICE} .modal-backdrop { background: rgba(4, 16, 12, .66); }
+/* Owner, 2026-12-26: no dark boxes in the light theme, the dimming behind an open window included. In the light theme
+   the page behind a window is a pale green haze; the dark theme keeps its dark dimming. */
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} :is(.modal-backdrop, [data-modal-backdrop], .address-overlay, .crm-notice-layer, .mobile-sidebar-scrim) {
+  background: rgb(226 241 235 / .62) !important;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
 ${OFFICE} .modal-content .pdf-document {
   color-scheme: light;
   color: #16212f;
@@ -1125,6 +1132,14 @@ ${EMERALD} .rpc-card {
 ${EMERALD} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
+}
+/* Dark theme: the overview's main buttons were white letters on pale green (1.9:1). They take the CRM's dark-theme main button. */
+${EMERALD} .rpc .rpc-btn:not(.ghost) {
+  background: #0f3d30 !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
 }
 ${EMERALD} .rpc .order-clean-stage-btn:not(.current) {
   background: #0d2821 !important;

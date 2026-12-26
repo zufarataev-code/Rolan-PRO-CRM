@@ -39,7 +39,24 @@ export const DARK_BOXES = [
   ".project-film-bar", ".order-clean-topbar", ".project-feed-deposit",
 ] as const;
 
-/** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
+/** Owner, 2026-12-26: no white boxes in the dark theme. The project card, its windows and the academy lanes were
+ *  pale in both themes; in the dark theme they are emerald too (e2e/crm-contrast-crawl.browser.ts checks it).
+ *  Their own rules colour the letters inside (slate, navy, violet), so those letters take the ink of the box. */
+const NEWLY_DARK = [
+  ".project-feed-gate", ".project-past", ".project-feed-check", ".project-direction-tile", ".project-cashier-map",
+  ".project-service-list", ".project-service-row", ".project-service-footer", ".project-expenses", ".order-clean-note",
+  ".rp-dirwin-body", ".rp-dirwin-steps", ".rp-dirwin-step:not(.done, .current)", ".rp-dirwin-foot", ".rp-dirwin-warn",
+  ".install-row", ".install-hint", ".install-travel",
+  ".rp-kpwin-costs", ".rp-kpwin-dir", ".rp-kpwin-total > div", ".project-service-arrow", ".project-service-status", ".install-state",
+  ".service-directory-head", ".service-directory-body", ".service-directory-row", ".ops-lane",
+  '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
+  // «Как клиент заплатит» in the invoice window takes the direction's pale tint inline.
+  '.rounded-lg.mt-3.p-3[style*="background:"]',
+];
+const DARK_BOX_LIST = [...DARK_BOXES, ...NEWLY_DARK];
+
+/** Pale, but known here only: they are painted by a parent, an inline style or a script. In the dark theme some of
+ *  them are emerald (DARK_BOXES), the rule for those comes later and wins. */
 const MORE_LIGHT_BOXES = [
   // The sheet of «Расчёт проекта» and of the other workspace windows is pale in both themes.
   ".order-workspace-modal-body:not(.hist-page)",
@@ -49,14 +66,25 @@ const MORE_LIGHT_BOXES = [
 
 /** Dark in both themes: their own rules paint them so. */
 const ALWAYS_DARK = [
-  ".rates-hero", ".ops-hero", ".rp-cashier-crumb.current",
+  ".rp-cashier-crumb.current",
   ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+];
+
+/** Owner, 2026-12-26: no dark screens in the light theme. These were dark in both themes (the working CRM paints them
+ *  so); now they are dark in the dark theme only, and white with dark letters in the light one. */
+const DARK_IN_EMERALD = [
+  ".rates-hero", ".ops-hero",
   // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
   ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
 ];
+/** Tailwind's own colours, for a dark tint of a pale utility box in the dark theme. */
+const TINTS: Record<string, string> = {
+  amber: "#f59e0b", blue: "#3b82f6", cyan: "#06b6d4", emerald: "#10b981", green: "#22c55e", indigo: "#6366f1", orange: "#f97316",
+  purple: "#a855f7", red: "#ef4444", rose: "#f43f5e", teal: "#14b8a6", violet: "#8b5cf6", yellow: "#eab308", sky: "#0ea5e9",
+};
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
 const PLATES = [
@@ -76,13 +104,33 @@ ${EMERALD} { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(.modal-content, .modal-content .emp-tile, .hist-card, .hist-sec, .hist-svc, .hist-chip, .hist-pill) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${LIGHT_BOXES.map((name) => `.${name}`).join(", ")}, ${MORE_LIGHT_BOXES.join(", ")},
   ${["amber", "blue", "cyan", "emerald", "green", "indigo", "orange", "purple", "red", "rose", "teal", "violet", "yellow", "sky"].flatMap((hue) => [`.bg-${hue}-50`, `.bg-${hue}-100`]).join(", ")})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
-${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
+${EMERALD} :where(${DARK_BOX_LIST.join(", ")})${NOT_DOCUMENT} {
   ${LIGHT_INK} ${ALIASES}
   background: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(b, strong, span, div, p, summary, h3, h4, button:not(.btn-primary, .btn-ghost, .rp-dirwin-step.done, .rp-dirwin-step.current))${NOT_DOCUMENT} { color: var(--ink) !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(summary, small, [class*="-meta"], [class*="-kicker"], .rp-dirwin-empty, .install-travel-pay, .rp-kpwin-dir span)${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(.project-cashier-add-toggle, .install-row-go)${NOT_DOCUMENT} { color: var(--ink-info) !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(.rp-kpwin-edit, .text-amber-800, .text-amber-700)${NOT_DOCUMENT} { color: var(--ink-warn) !important; }
+/* A pale tinted box (bg-amber-50 and the like) keeps its hue in the dark theme, as a dark tint. */
+${Object.entries(TINTS).map(([hue, colour]) => `${EMERALD} :where(.bg-${hue}-50, .bg-${hue}-100)${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} background: color-mix(in srgb, ${colour} 24%, #0b2f27) !important; border-color: color-mix(in srgb, ${colour} 55%, #8fd0b4) !important; }`).join("\n")}
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+${EMERALD} :where(${DARK_IN_EMERALD.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* The light theme: the same boxes are white, and the letters the working CRM forces light take the dark ink. */
+${LIGHT} :where(${DARK_IN_EMERALD.join(", ")})${NOT_DOCUMENT} {
+  ${DARK_INK} ${ALIASES}
+  background: linear-gradient(135deg, #ffffff 0%, #eef7f3 100%) !important;
+  border: 1px solid rgb(38 98 104 / .28) !important;
+}
+${LIGHT} :where(${DARK_IN_EMERALD.join(", ")}) :where(b, strong, span, div, label, h2, h3, p, .btn-ghost)${NOT_DOCUMENT} { color: var(--ink) !important; }
+${LIGHT} :where(${DARK_IN_EMERALD.join(", ")}) :where(small, .installer-adjust-preview, .opacity-75, .opacity-80, .opacity-90, .rates-hero > span)${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+${LIGHT} :where(${DARK_IN_EMERALD.join(", ")}) :where(.opacity-75, .opacity-80, .opacity-90)${NOT_DOCUMENT} { opacity: 1 !important; }
+${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} {
+  background: #ffffff !important;
+  border-color: rgb(38 98 104 / .42) !important;
+}
 /* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
    (living-glass.ts), so its letters take the dark ink of that theme, and its heading needs no plate. */
 ${EMERALD} :where(.rpc) { ${LIGHT_INK} ${ALIASES} }
@@ -107,10 +155,8 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
-/* The window of an extra payment stays dark in both themes, and so do its fields.
-   The claim window is white in the light theme, so its fields keep the dark letters of that theme.
+/* The claim window is white in the light theme, so its fields keep the dark letters of that theme.
    The document exception stays here too: it adds weight, without it the general rule above wins. */
-${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
 ${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {

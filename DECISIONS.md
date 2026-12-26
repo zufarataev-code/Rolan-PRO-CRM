@@ -18,6 +18,13 @@
 - One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
 - The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
 
+## 2026-12-26 — No dark boxes in the light theme, no white boxes in the dark theme
+
+- Owner: «снова тёмное на тёмном, я просил это убрать во всей CRM». The contrast check now also reads every large box from the picture: in the light theme none may be dark, in the dark theme none may be white. Photographs, the dimming behind an open window and the brand-green main button do not count.
+- Light theme: «Доплаты монтажникам» (panel, window, its fields), the academy and money headers, the bank's header title, the note on «Подрядчики» and the new project sheet are white or light with dark letters. They stay as they were in the dark theme.
+- Dark theme: the project card's boxes (services, expenses, stages, notes), the film direction, install, proposal and service price windows, the academy lanes, the invoice's payment line, tinted report boxes and the account menu are emerald with light letters.
+- Not yet: the installer's and the measurer's cabinets keep their emerald cards in both themes (owner, 2026-12-23) until the owner decides otherwise; «Окна и размеры» gets its colours in its own pull request.
+
 ## 2026-12-26 — Light theme: light cards on the sea-view photograph; dark theme unchanged
 
 - Owner: «убрал фон со светлой темы, а должен быть мой вид окна, который был». The light theme shows the same sea-view photograph as before 25 Dec behind the page: `bg-ocean` in /crm (no dark veil, phone included) and `crm-panoramic-reference` with a light veil inside the working CRM. Cards, menus, panels and the sidebar stay light with dark text; there are no dark blocks in the light theme.
