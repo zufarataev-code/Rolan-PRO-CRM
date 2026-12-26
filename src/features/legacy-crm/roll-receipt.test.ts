@@ -59,13 +59,13 @@ function load(fields: Record<string, string>, { cloud = false, fetch }: { cloud?
     uid: (() => { let n = 0; return () => `u${++n}`; })(),
   });
   const addInventoryRoll = slice("function addInventoryRoll(data) {", "function inventoryByCatalogId(");
-  vm.runInContext(`${addInventoryRoll}\n${slice("// ---------- ПРИЁМ РУЛОНА НА СКЛАД", "function openFilmIssueModal(id){")}; Object.assign(this, { nextRollCode, rollCostPerSqft, confirmAddRoll, rollReceiptSuggestions });`, context);
+  vm.runInContext(`${slice("const CORE_FILM_BRANDS =", "function filmBrandLabel(")}\n${addInventoryRoll}\n${slice("// ---------- ПРИЁМ РУЛОНА НА СКЛАД", "function openFilmIssueModal(id){")}; Object.assign(this, { nextRollCode, rollCostPerSqft, confirmAddRoll, rollReceiptSuggestions });`, context);
   return {
     context: context as unknown as {
       nextRollCode: (d: string) => string;
       rollCostPerSqft: (c: number, l: number, w: number) => number;
       confirmAddRoll: () => Promise<void>;
-      rollReceiptSuggestions: (category: string) => { brands: string[]; models: string[] };
+      rollReceiptSuggestions: (category: string, brand?: string, vendorId?: string) => { brands: string[]; models: string[] };
     },
     db,
     movements,
@@ -177,4 +177,19 @@ test("a form closed or reopened while the code is reserved receives nothing", as
   assert.equal(db.inventory.length, 1, "no roll from the closed form");
   assert.equal(db.purchaseRequests[0].status, "ordered");
   assert.equal(html.match(/rollReceiptFormStillOpen\('(ar|qf|mrf)-form', formToken\)/g)?.length, 3, "all three receipt paths check their form");
+});
+
+test("receipt limits models by manufacturer, category and supplier fallback", () => {
+  const { db, context } = load({});
+  db.settings.catalog.push(
+    { brand: "Johnson Window Films", model: "J20", category: "solar", vendorId: "j" },
+    { brand: "Johnson", model: "old", archived: true, category: "solar" },
+    { brand: "Johnson", model: "safety", category: "safety" },
+    { brand: "Madico", fullName: "M20", category: "solar" },
+  );
+  const models = (brand: string, vendor = "") => [...context.rollReceiptSuggestions("solar", brand, vendor).models];
+  assert.deepEqual(models(" johnson "), ["J20"]);
+  assert.deepEqual(models("", "j"), ["J20"]);
+  assert.deepEqual(models("Madico"), ["M20"]);
+  assert.deepEqual(models("New brand"), []);
 });

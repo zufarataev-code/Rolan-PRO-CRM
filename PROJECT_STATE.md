@@ -4323,3 +4323,8 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Not in this PR: mascot tools with «Да» confirmation (next PR); Prisma-table Operations Agent actions are not exposed to the connector.
 - Deploy only after the Owner's «сливай»; then the Owner creates the connector address in the CRM and pastes it into Claude/ChatGPT.
 - Dec 18 2026: gateway writes `create_crm_project` and `add_stock_receipt` (Owner, 2026-12-17/18: «он создаёт проект в CRM», «включая склад»). Project: shell form's `buildQuickProject` + new shared `withQuickProject` (route `app/api/v1/crm-ui/projects` now saves through it too), same field rules, `createdVia: ai_gateway_*`, same client + address within 24 h = one project. Stock receipt: `src/lib/operations-agent/stock-receipts.ts` mirrors `confirmAddRoll` (catalog match/add, roll codes from `reserveRollCode`, `db.inventory` + `db.inventoryMovements` + `db.warehouseReceipts`), tax/fee/shipping spread over rolls by price, idempotent on supplier + invoice number, owner key only. Waits for «сливай».
+
+## 2026-12-20 — Подсказки моделей при приёмке рулона
+
+- Ветка codex/inventory-brand-models, PR #859. Подсказки учитывают категорию и бренд, при пустом бренде — поставщика. При смене производителя форма очищает несовместимую модель и код. Ручной ввод сохранён.
+- 21 тест по складу и каталогу прошёл. В изолированной форме Chromium 390 и 1440 проверены Johnson → Madico, код, партия и цена. До публикации нужны CI и проверка PR. Рабочие данные не изменялись.

@@ -51760,22 +51760,54 @@ function sameRollCategory(a, b) {
   return canonicalCatalogCategory(a) === canonicalCatalogCategory(b);
 }
 
-function rollReceiptSuggestions(category) {
-  // Owner, 2026-11-05: общий список — своя категория первой, затем остальные плёнки каталога.
+function rollReceiptSuggestions(category, brand = '', vendorId = '') {
   const live = (db.settings.catalog || []).filter(item => !item.archived);
-  const items = [...live.filter(item => catalogItemInCategory(item, category)), ...live.filter(item => !catalogItemInCategory(item, category))];
-  const brands = [...new Set(items.map(item => String(item.brand || '').trim()).filter(Boolean))];
-  const models = [...new Set(items.map(item => String(item.model || item.productName || '').trim()).filter(Boolean))];
-  return { brands, models };
+  const brands = [...new Set(live.map(item => String(item.brand || '').trim()).filter(Boolean))];
+  const key = brand.trim() ? filmBrandKey({ brand }) : '';
+  const vendor = vendorId && (db.vendors || []).find(v => v.id === vendorId);
+  const vendorKey = vendor?.name && filmBrandKey({ brand: vendor.name });
+  const items = live.filter(item => {
+    if (!catalogItemInCategory(item, category)) return false;
+    if (key) return filmBrandKey(item) === key;
+    return !vendorId || item.vendorId === vendorId || (!item.vendorId && filmBrandKey(item) === vendorKey);
+  });
+  const byModel = new Map();
+  for (const item of items) {
+    const name = String(item.model || item.fullName || item.productName || '').trim();
+    if (name && !byModel.has(name)) byModel.set(name, item);
+  }
+  return { brands, models: [...byModel.keys()], byModel };
 }
 
-function refreshRollReceiptForm() {
-  const category = document.getElementById('ar-category')?.value || 'solar';
-  const { brands, models } = rollReceiptSuggestions(category);
+function refreshRollReceiptForm(changed) {
+  const field = id => document.getElementById('ar-' + id);
+  if (!field('category')) return;
+  const category = field('category').value;
+  const brand = field('brand'), vendor = field('vendor'), model = field('model'), short = field('short-name');
+  if (changed === 'vendor') delete vendor.dataset.auto;
+  if (changed === 'brand' && (!vendor.value || vendor.dataset.auto === vendor.value)) {
+    const supplier = brand.value.trim() && (db.vendors || []).find(v => v.active !== false && filmBrandKey({ brand: v.name }) === filmBrandKey({ brand: brand.value }));
+    vendor.dataset.auto = vendor.value = supplier?.id || '';
+  }
+  const { brands, models, byModel } = rollReceiptSuggestions(category, brand.value, vendor.value);
+  const selected = byModel.get(model.value.trim());
+  if (changed === 'model') {
+    if (short.dataset.auto === short.value) short.value = '';
+    delete short.dataset.auto;
+    if (selected) {
+      if (!short.value) short.dataset.auto = short.value = catalogFilmModel(selected);
+      if (!vendor.value && selected.vendorId && [...vendor.options].some(o => o.value === selected.vendorId)) vendor.dataset.auto = vendor.value = selected.vendorId;
+      if (SOLAR_FILM_SUBTYPES.includes(selected.filmCategory)) field('type').value = selected.filmCategory;
+    }
+  } else if (!selected && model.dataset.known === 'yes') {
+    model.value = '';
+    short.value = '';
+  }
+  model.dataset.known = selected ? 'yes' : 'no';
   const brandList = document.getElementById('ar-brand-list');
   const modelList = document.getElementById('ar-model-list');
-  if (brandList) brandList.innerHTML = brands.map(value => `<option value="${academyEsc(value)}">`).join('');
-  if (modelList) modelList.innerHTML = models.map(value => `<option value="${academyEsc(value)}">`).join('');
+  if (brandList && !brandList.options.length) brandList.innerHTML = brands.map(value => `<option value="${academyEsc(value)}">`).join('');
+  if (modelList && changed !== 'model') modelList.innerHTML = models.map(value => `<option value="${academyEsc(value)}">`).join('');
   document.getElementById('ar-type-block')?.classList.toggle('hidden', category !== 'solar');
   const length = Number(document.getElementById('ar-len')?.value) || 0;
   const cost = Number(document.getElementById('ar-cost')?.value) || 0;
@@ -51802,12 +51834,12 @@ function openAddRollModal(presetCatId, purchaseRequestId='') {
       <h3 class="font-semibold text-lg mb-1">📦 Принять рулон на склад</h3>
       <p class="text-xs text-gray-500 mb-3">Плёнки нет в подсказках — впишите бренд и модель вручную: она добавится в список.</p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div><label for="ar-category">Категория *</label><select id="ar-category" onchange="refreshRollReceiptForm()">${rollReceiptCategories().map(key => `<option value="${academyEsc(key)}" ${category === key ? 'selected' : ''}>${academyEsc(catLabel(key))}</option>`).join('')}</select></div>
+        <div><label for="ar-category">Категория *</label><select id="ar-category" onchange="refreshRollReceiptForm('category')">${rollReceiptCategories().map(key => `<option value="${academyEsc(key)}" ${category === key ? 'selected' : ''}>${academyEsc(catLabel(key))}</option>`).join('')}</select></div>
         <div id="ar-type-block" class="${category === 'solar' ? '' : 'hidden'}"><label for="ar-type">Тип солнцезащитной</label><select id="ar-type"><option value="">Не указан</option>${SOLAR_FILM_SUBTYPES.map(type => `<option value="${academyEsc(type)}" ${preset?.filmCategory === type ? 'selected' : ''}>${academyEsc(type)}</option>`).join('')}</select></div>
-        <div><label for="ar-brand">Бренд *</label><input id="ar-brand" list="ar-brand-list" value="${academyEsc(preset?.brand || '')}" placeholder="Rolan PRO, 3M, LLumar…"><datalist id="ar-brand-list"></datalist></div>
-        <div><label for="ar-model">Полное название плёнки *</label><input id="ar-model" list="ar-model-list" value="${academyEsc(catalogFilmName(preset) || preset?.model || '')}" placeholder="Titan Prime Architectural Film"><datalist id="ar-model-list"></datalist></div>
-        <div><label for="ar-short-name">Короткое название</label><input id="ar-short-name" value="${academyEsc(catalogFilmModel(preset) || '')}" placeholder="TP-8"></div>
-        <div><label for="ar-vendor">Поставщик</label><select id="ar-vendor"><option value="">Не выбран</option>${(db.vendors || []).filter(v => v.active !== false || v.id === request?.vendorId).map(v => `<option value="${academyEsc(v.id)}" ${(request?.vendorId || preset?.vendorId) === v.id ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
+        <div><label for="ar-brand">Бренд *</label><input id="ar-brand" oninput="refreshRollReceiptForm('brand')" list="ar-brand-list" value="${academyEsc(preset?.brand || '')}" placeholder="Rolan PRO, 3M, LLumar…"><datalist id="ar-brand-list"></datalist></div>
+        <div><label for="ar-model">Полное название плёнки *</label><input id="ar-model" oninput="refreshRollReceiptForm('model')" list="ar-model-list" value="${academyEsc(catalogFilmName(preset) || preset?.model || '')}" placeholder="Выберите или введите модель"><datalist id="ar-model-list"></datalist></div>
+        <div><label for="ar-short-name">Короткое название</label><input id="ar-short-name" value="${academyEsc(catalogFilmModel(preset) || '')}" placeholder="Код модели"></div>
+        <div><label for="ar-vendor">Поставщик</label><select id="ar-vendor" onchange="refreshRollReceiptForm('vendor')"><option value="">Не выбран</option>${(db.vendors || []).filter(v => v.active !== false || v.id === request?.vendorId).map(v => `<option value="${academyEsc(v.id)}" ${(request?.vendorId || preset?.vendorId) === v.id ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
         <div><label for="ar-lot">Lot / партия</label><input id="ar-lot" placeholder="например 240315-A"></div>
         <div><label for="ar-width">Ширина</label><select id="ar-width" onchange="refreshRollReceiptForm()">${widths.map(w => `<option value="${Number(w)}" ${presetWidth === Number(w) ? 'selected' : ''}>${(Number(w) / 1000).toFixed(2)} м · ${(Number(w) / 25.4).toFixed(0)}"</option>`).join('')}</select></div>
         <div><label for="ar-len">Длина рулона (м) *</label><input id="ar-len" type="number" min="0.1" step="0.1" value="30" oninput="refreshRollReceiptForm()"></div>
@@ -51860,8 +51892,8 @@ function rollReceiptPresetCatalog(preset, { category, brand, model, shortName, f
 function rollReceiptCatalog(category, brand, model, shortName, filmType, vendorId) {
   const same = value => String(value || '').trim().toLowerCase();
   const existing = (db.settings.catalog || []).find(item => sameRollCategory(item.category, category)
-    && same(item.brand) === same(brand)
-    && [item.model, item.productName].some(value => same(value) === same(model)));
+    && !item.archived && filmBrandKey(item) === filmBrandKey({ brand })
+    && [item.model, item.productName, item.fullName].some(value => same(value) === same(model)));
   if (existing) {
     if (filmType && !existing.filmCategory) existing.filmCategory = filmType;
     return existing;
