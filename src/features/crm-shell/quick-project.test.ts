@@ -135,7 +135,7 @@ test("the short form names every missing required field instead of saving", () =
   assert.equal(missing.firstName, "Укажите имя");
   assert.equal(missing.lastName, undefined, "Owner, 2026-12-18: a first name alone is enough, the last name is optional");
   assert.equal(missing.phone, "Укажите телефон");
-  assert.equal(missing.email, "Укажите email");
+  assert.equal(missing.email, undefined);
   assert.equal(missing.address, "Укажите адрес проекта");
   assert.equal(missing.accountType, "Выберите тип клиента: B2B или B2C");
   assert.equal(missing.source, "Укажите источник");
@@ -144,6 +144,11 @@ test("the short form names every missing required field instead of saving", () =
     address: "1 Main St", accountType: "b2b", relationship: "", source: "website", serviceId: "solar_film",
   });
   assert.equal(b2b.relationship, "Укажите, постоянный это клиент или разовый");
+  assert.equal(b2b.companyName, "Укажите название компании", "a company card needs its name");
+  assert.equal(intakeFieldErrors({
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", email: "anna@example.com",
+    address: "1 Main St", accountType: "b2b", relationship: "regular", source: "website", companyName: "Rolan Design",
+  }).companyName, undefined);
   assert.deepEqual(intakeFieldErrors({
     clientId: "c1", email: "anna@example.com", address: "1 Main St", accountType: "b2c",
     source: "call", serviceId: "solar_film",
@@ -203,10 +208,31 @@ test("a new project for a found client at the same address carries nothing from 
   assert.notEqual(order.id, old.id);
 });
 
+test("a known client's B2B project keeps the company on the card", () => {
+  const clients = [{
+    id: "c1", name: "Anna Lee", firstName: "Anna", lastName: "Lee", phone: "3105550199", email: "anna@example.com",
+    accountType: "b2c", relationshipType: "one_time", addresses: [],
+  }];
+  const draft = buildQuickProject({ clients, orders: [] }, {
+    clientId: "c1", firstName: "Anna", lastName: "Lee", phone: "3105550199", email: "anna@example.com",
+    address: "1 Main St", accountType: "b2b", relationship: "one_time", source: "website",
+    companyName: "Lee Studio", legalAddress: "9 Oak Ave", companyType: "office",
+  }, { legacyUserId: "u_o1" }, new Date("2026-12-18T21:00:00Z"));
+  assert.equal(draft.updatedClient?.companyName, "Lee Studio");
+  assert.equal(draft.updatedClient?.legalAddress, "9 Oak Ave");
+  assert.equal(draft.updatedClient?.name, "Lee Studio");
+  const hit = searchClients([draft.updatedClient as Record<string, unknown>], "lee")[0];
+  assert.equal(hit?.companyName, "Lee Studio", "picking the client again fills the company");
+});
+
 // Owner, 2026-12-20: «мы не берём email» — TintWiz cards often have none, and the running project still has to come in.
-test("a project moved from TintWiz may have no email; a new lead still needs one", () => {
+test("contact email is optional by default and can be required by the owner", () => {
   const base = { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", accountType: "b2c", source: "direct" };
-  assert.equal(intakeFieldErrors({ ...base, email: "" }).email, "Укажите email");
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "" }), {});
+  const contactRules = { email: true, lastName: true };
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", contactRules }), { email: "Укажите email", lastName: "Укажите фамилию" });
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", clientId: "existing", contactRules }), {});
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", emailOptional: true, contactRules: { email: true } }), {});
   assert.deepEqual(intakeFieldErrors({ ...base, email: "", emailOptional: true }), {});
   assert.equal(intakeFieldErrors({ ...base, email: "frank@", emailOptional: true }).email, "Проверьте email");
   const draft = buildQuickProject({ clients: [], orders: [] }, { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", fromTintwiz: true }, { legacyUserId: "u1" });

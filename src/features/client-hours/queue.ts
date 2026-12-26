@@ -3,7 +3,7 @@
 import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
-import { sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { sendSms, sendWhatsApp, WHATSAPP_WINDOW_CLOSED, whatsappSessionOpen } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
 
 import {
@@ -15,11 +15,12 @@ import {
   normalizeClientHoursSettings,
   orderWeekendAgreed,
   phoneKey,
+  queuedChatMessage,
   staffContactsFromWorkspace,
   LIVE_CONVERSATION_MINUTES,
   type ClientHoursSettings,
 } from "./core";
-import { clientMessageDedupeKey, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
+import { CALLBACK_HELD_KINDS, QUEUE_UNRECORDED_ERROR, clientMessageDedupeKey, queueRowHeldByCallback, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
 
 const WORKSPACE_ID = "primary";
 type Row = Record<string, unknown>;
@@ -140,6 +141,23 @@ export async function holdForClientHours(
   return queueClientMessage({ ...draft, weekendAgreed }, decision.sendAt, now);
 }
 
+/** SMS and WhatsApp that wait for client hours, and those that did not go in the last 7 days. */
+export async function listScheduledChatMessages(now = new Date()) {
+  const rows = await prisma.clientMessageQueue.findMany({
+    where: {
+      channel: { in: ["sms", "whatsapp"] },
+      OR: [
+        { status: { in: ["queued", "sending"] } },
+        // «Went, but not marked as sent» is in the Twilio messages already, as a sent one.
+        { status: "failed", last_error: { not: QUEUE_UNRECORDED_ERROR }, send_after: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
+      ],
+    },
+    orderBy: { created_at: "desc" },
+    take: 200,
+  });
+  return rows.map((row) => queuedChatMessage(row, now));
+}
+
 /** For marketing broadcasts: when a broadcast started now may go out (null = now). */
 export async function clientBroadcastSendAt(now = new Date()) {
   const settings = await readClientHoursSettings();
@@ -207,7 +225,20 @@ const store: QueueStore = {
   async markFailed(id, result) {
     await prisma.clientMessageQueue.update({ where: { client_message_queue_id: id }, data: { status: "failed", last_error: result.error } });
   },
+  async markCancelled(id, result) {
+    await prisma.clientMessageQueue.updateMany({ where: { client_message_queue_id: id, status: "queued" }, data: { status: "cancelled", last_error: result.error } });
+  },
 };
+
+/** One read of the working CRM per pass, only if an automatic message is due. */
+function callbackHoldBack(now: Date) {
+  let payload: Promise<Row | null> | null = null;
+  return async (row: QueueRow) => {
+    if (!CALLBACK_HELD_KINDS.includes(row.kind) || !row.legacyOrderId) return null;
+    payload ??= workspacePayload();
+    return queueRowHeldByCallback(row, await payload, now);
+  };
+}
 
 function metaString(row: QueueRow, key: string) {
   const value = row.meta?.[key];
@@ -216,17 +247,27 @@ function metaString(row: QueueRow, key: string) {
 
 const senders = {
   async sms(row: QueueRow) {
+    const proposalId = metaString(row, "proposalId");
     const sent = await sendSms({
       to: row.to, body: row.body, orderId: row.legacyOrderId, clientId: row.legacyClientId, actorUserId: row.actorUserId,
-      rawPayload: { client_hours_queue_id: row.id },
+      rawPayload: { client_hours_queue_id: row.id, ...(proposalId ? { proposal_id: proposalId } : {}) },
     });
     return sent.sid;
   },
   async whatsapp(row: QueueRow) {
     const media = Array.isArray(row.meta?.media) ? (row.meta?.media as Array<{ key: string; contentType: string }>) : [];
+    // Twilio 63016: outside the client's 24-hour WhatsApp window the message would only come back undelivered,
+    // so a message with an SMS fallback goes as an SMS straight away (the worker catches this and sends it).
+    if (row.fallbackChannel === "sms" && !(await whatsappSessionOpen(row.to))) throw new Error(WHATSAPP_WINDOW_CLOSED);
+    const proposalId = metaString(row, "proposalId");
     const sent = await sendWhatsApp({
       to: row.to, body: row.body, orderId: row.legacyOrderId, clientId: row.legacyClientId, actorUserId: row.actorUserId,
-      rawPayload: { client_hours_queue_id: row.id }, media,
+      rawPayload: {
+        client_hours_queue_id: row.id,
+        ...(row.fallbackChannel === "sms" && !media.length ? { sms_fallback: true } : {}),
+        ...(proposalId ? { proposal_id: proposalId } : {}),
+      },
+      media,
     });
     return sent.sid;
   },
@@ -263,7 +304,7 @@ export async function runClientMessageQueueCycle(now = new Date()) {
   if (running) return null;
   running = true;
   try {
-    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders, clock: () => new Date() });
+    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders, clock: () => new Date(), holdBack: callbackHoldBack(now) });
   } finally {
     running = false;
   }

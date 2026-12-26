@@ -143,7 +143,7 @@ test('unfinished historical imports stay out of every financial rollup until own
     orderPaidTotal: (order: any) => Number(order.paid) || 0,
     orderRevenue: () => 100,
   });
-  vm.runInContext(`${fn(html, 'orderIsHistoricalDraft')}; ${fn(html, 'orderIncludedInFinancialReports')}; ${fn(html, 'financialOrders')}; ${fn(html, 'orderDebt')}; result = { ids: financialOrders().map(o => o.id), draftDebt: orderDebt(db.orders[0]), closedDebt: orderDebt(db.orders[1]) };`, context);
+  vm.runInContext(`${fn(html, 'orderIsHistoricalDraft')}; ${fn(html, 'orderIncludedInFinancialReports')}; ${fn(html, 'financialOrders')}; ${html.match(/^const PROJECT_PROPOSAL_ACCEPTED_STATUSES = \[[\s\S]*?\];/m)![0]} ${fn(html, 'orderAmountDue')}; ${html.match(/^const OLD_ORDERS_PAID_BEFORE = .*$/m)![0]} ${fn(html, 'orderPaidBeforeCrm')}; ${fn(html, 'orderClientOwes')}; ${fn(html, 'orderDebt')}; result = { ids: financialOrders().map(o => o.id), draftDebt: orderDebt(db.orders[0]), closedDebt: orderDebt(db.orders[1]) };`, context);
   assert.deepEqual(Array.from(context.result.ids), ['closed']);
   assert.equal(context.result.draftDebt, 0);
   assert.equal(context.result.closedDebt, 75);

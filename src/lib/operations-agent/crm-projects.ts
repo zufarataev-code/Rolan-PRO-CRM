@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 
 import { buildQuickProject, clientHitById, INTAKE_SERVICES, intakeFieldErrors, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
+import { contactFieldRules, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { prisma } from "@/lib/db";
 
@@ -114,9 +115,11 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
     relationship,
     source,
     serviceId: service.id,
+    companyName,
   };
   const fromTintwiz = args.from_tintwiz === true;
-  const errors = intakeFieldErrors({ ...fields, emailOptional: fromTintwiz });
+  const settings = payload.settings as Row | undefined;
+  const errors = intakeFieldErrors({ ...fields, clientId: known?.id ?? fields.clientId, emailOptional: fromTintwiz, contactRules: contactFieldRules(settings?.contactFieldRules), stageRules: requiredFieldRules(settings).projectCreate });
   if (Object.keys(errors).length) {
     return { ok: false, code: "invalid_payload", message: `Check the fields: ${Object.entries(errors).map(([key, value]) => `${key}: ${value}`).join("; ")}.`, fields: errors };
   }

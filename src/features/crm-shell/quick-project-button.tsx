@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
 import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
 import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
+import { contactFieldRules, requiredFieldRules, type StageFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
@@ -26,9 +27,12 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [contactRules, setContactRules] = useState(() => contactFieldRules(null));
+  const [stageRules, setStageRules] = useState<StageFieldRules>(() => requiredFieldRules(null).projectCreate);
   const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS_PARTS);
   const address = joinAddress(addressParts);
   const [legalAddress, setLegalAddress] = useState("");
+  const [companyName, setCompanyName] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [telegram, setTelegram] = useState("");
@@ -71,6 +75,22 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
     return () => window.clearTimeout(timer);
   }, [open, query]);
 
+  useEffect(() => {
+    if (!open) return;
+    setContactRules(contactFieldRules(null));
+    setStageRules(requiredFieldRules(null).projectCreate);
+    const controller = new AbortController();
+    void fetch("/api/v1/crm-ui/contact-field-rules", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => {
+        if (!body?.data || controller.signal.aborted) return;
+        setContactRules(contactFieldRules(body.data));
+        setStageRules(requiredFieldRules({ requiredFieldRules: body.data.stages, contactFieldRules: body.data }).projectCreate);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [open]);
+
   const pick = (hit: Hit) => {
     setPicked(hit);
     setQuery(hit.name);
@@ -85,6 +105,9 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
     setTelegram(hit.telegram);
     setInstagram(hit.instagram);
     setFacebook(hit.facebook);
+    // A second pick must not keep the first company's name or legal address.
+    setCompanyName(hit.companyName || "");
+    setLegalAddress(hit.legalAddress || "");
     if (hit.accountType) setAccountType(hit.accountType);
     if (hit.relationship) setRelationship(hit.relationship);
     if (hit.source) setSource(hit.source);
@@ -121,7 +144,10 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       accountType,
       relationship: accountType === "b2b" ? relationship : "one_time",
       source,
+      companyName,
       emailOptional: fromTintwiz || retroactive,
+      contactRules,
+      stageRules,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
@@ -145,7 +171,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
           source,
           accountType,
           relationship: accountType === "b2b" ? relationship : "one_time",
-          companyName: form.get("companyName"),
+          companyName: accountType === "b2b" ? companyName : "",
           companyType: form.get("companyType"),
           legalAddress,
           mailingAddress,
@@ -214,13 +240,31 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 </ul>
               ) : null}
               {picked ? <p className="rp-intake-picked">Карточка «{picked.name}» будет использована. Дубль не создаётся. Поля можно поправить.</p> : null}
+              {/* Owner, 2026-12-17: the first question is B2B or B2C; a company gives its name and legal address. */}
+              <label className={fieldErrors.accountType ? "is-bad" : ""}>Тип клиента
+                <select name="accountType" value={accountType} onChange={(event) => setAccountType(event.target.value === "b2b" ? "b2b" : event.target.value === "b2c" ? "b2c" : "")} aria-invalid={Boolean(fieldErrors.accountType)}>
+                  <option value="">Выберите тип</option>
+                  <option value="b2c">B2C — частный клиент</option>
+                  <option value="b2b">B2B — компания</option>
+                </select>
+                {fieldErrors.accountType ? <small className="rp-intake-error">{fieldErrors.accountType}</small> : null}
+              </label>
+              {accountType === "b2b" ? (
+                <>
+                  <label className={fieldErrors.companyName ? "is-bad" : ""}>Название компании
+                    <input name="companyName" value={companyName} onChange={(event) => setCompanyName(event.target.value)} autoComplete="organization" aria-invalid={Boolean(fieldErrors.companyName)} />
+                    {fieldErrors.companyName ? <small className="rp-intake-error">{fieldErrors.companyName}</small> : null}
+                  </label>
+                  <label>Юридический адрес компании<AddressInput name="legalAddress" value={legalAddress} onChange={setLegalAddress} placeholder="Если совпадает с объектом — можно пусто" /></label>
+                </>
+              ) : null}
               {(
                 <>
                   <label className={fieldErrors.firstName ? "is-bad" : ""}>Имя
                     <input name="firstName" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" aria-invalid={Boolean(fieldErrors.firstName)} />
                     {fieldErrors.firstName ? <small className="rp-intake-error">{fieldErrors.firstName}</small> : null}
                   </label>
-                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия
+                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия{!picked && contactRules.lastName ? " *" : ""}
                     <input name="lastName" value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" aria-invalid={Boolean(fieldErrors.lastName)} />
                     {fieldErrors.lastName ? <small className="rp-intake-error">{fieldErrors.lastName}</small> : null}
                   </label>
@@ -230,20 +274,12 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                   </label>
                 </>
               )}
-              <label className={fieldErrors.email ? "is-bad" : ""}>Email
+              <label className={fieldErrors.email ? "is-bad" : ""}>Email{!picked && contactRules.email && !fromTintwiz && !retroactive ? " *" : ""}
                 <input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" aria-invalid={Boolean(fieldErrors.email)} />
                 {fieldErrors.email ? <small className="rp-intake-error">{fieldErrors.email}</small> : null}
               </label>
               <AddressFields parts={addressParts} onChange={setAddressParts} invalid={Boolean(fieldErrors.address)} />
               {fieldErrors.address ? <small className="rp-intake-error">{fieldErrors.address}</small> : null}
-              <label className={fieldErrors.accountType ? "is-bad" : ""}>Тип клиента
-                <select name="accountType" value={accountType} onChange={(event) => setAccountType(event.target.value === "b2b" ? "b2b" : event.target.value === "b2c" ? "b2c" : "")} aria-invalid={Boolean(fieldErrors.accountType)}>
-                  <option value="">Выберите тип</option>
-                  <option value="b2c">B2C — частный клиент</option>
-                  <option value="b2b">B2B — компания</option>
-                </select>
-                {fieldErrors.accountType ? <small className="rp-intake-error">{fieldErrors.accountType}</small> : null}
-              </label>
               {accountType === "b2b" ? (
                 <label className={fieldErrors.relationship ? "is-bad" : ""}>Постоянный клиент?
                   <select name="relationship" value={relationship} onChange={(event) => setRelationship(event.target.value)} aria-invalid={Boolean(fieldErrors.relationship)}>
@@ -266,14 +302,12 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 <summary>Дополнительно</summary>
                 {accountType === "b2b" ? (
                   <div className="rp-intake-b2b">
-                    <label>Компания<input name="companyName" placeholder="Можно оставить клиенту по ссылке" /></label>
                     <label>Тип компании
                       <select name="companyType" defaultValue="">
                         <option value="">Не выбран</option>
                         {COMPANY_TYPES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
                       </select>
                     </label>
-                    <label>Юридический адрес<AddressInput name="legalAddress" value={legalAddress} onChange={setLegalAddress} /></label>
                     <div className="rp-intake-b2b">
                       <b>Адреса объектов</b>
                       {sites.map((site, index) => (
@@ -318,8 +352,10 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
-              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — email клиента можно не вписывать.</label>
+              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — проект уже идёт, в истории будет пометка «Перенесён из TintWiz».{stageRules.email ? " Email клиента можно не вписывать." : ""}</label>
               <label className="rp-intake-check"><input type="checkbox" checked={retroactive} onChange={(event) => setRetroactive(event.target.checked)} /> Проект задним числом — уже выполненная работа. Размеры можно не вносить.</label>
+              {/* Owner, 2026-12-22: a skipped email is a mark, not a block. The manager sees it before saving. */}
+              {!(email || picked?.email || "").trim() && !fieldErrors.email && (picked || fromTintwiz || retroactive || !stageRules.email) ? <p className="rp-intake-step" data-intake-soft-gaps>Почта не указана. Проект создастся, а в карточке будет отметка «Не заполнено: почта».</p> : null}
               {error ? <p role="alert">{error}</p> : null}
               {saved ? (
                 <div className="rp-intake-link" role="status">

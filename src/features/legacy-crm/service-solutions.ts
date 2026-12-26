@@ -1,3 +1,5 @@
+import { hideOtherPeoplesPay, managerPaySettingsForViewer } from "./manager-pay-protection";
+import { isSmartFilmCategory, redactSmartFilmPurchase, smartFilmPurchaseFact } from "./smart-film-purchase";
 type Row = Record<string, any>;
 const object = (x: unknown): Row => x && typeof x === 'object' && !Array.isArray(x) ? x as Row : {};
 /**
@@ -11,7 +13,7 @@ const stableJson = (value: unknown): string => JSON.stringify(value, (_key, item
     : item);
 const rows = (x: unknown): Row[] => Array.isArray(x) ? x.map(object) : [];
 const scope = (order: Row) => [...rows(order.extraServices), ...rows(object(order.measurements).rooms).flatMap(room => rows(room.windows))];
-const HISTORICAL_INVENTORY_FIELDS = ['_inventoryDeducted', '_inventoryMaterialCost', '_inventoryLog', '_historicalMaterialCost', '_historicalSupplyCost'] as const;
+const HISTORICAL_INVENTORY_FIELDS = ['_inventoryDeducted', '_inventoryMaterialCost', '_inventoryLog', '_historicalMaterialCost', '_historicalSupplyCost', '_historicalSmartFilmExcluded'] as const;
 
 /**
  * Historical projects do not consume today's stock, but their P&L still needs
@@ -55,6 +57,8 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
     .filter(line => line.quickProjectLine === true && line.unit === 'sqft' && typeof line.catalogId === 'string' && line.catalogId)
     .reduce((sum, line) => {
       const film = catalog.find(item => item.id === line.catalogId);
+      // Owner, 2026-12-22: smart film is bought for the project (order.smartFilmPurchase), not stock.
+      if (isSmartFilmCategory(film?.category)) return sum;
       const sqft = Math.max(0, Number(line.qty) || 0) * (1 + Math.max(0, Number(film?.wastePct) || 0) / 100);
       return sum + sqft * costPerSqft(line.catalogId);
     }, 0);
@@ -347,6 +351,23 @@ export function serviceGroupName(order: Row, id: string, payload: Row): string {
 /** Owner-only economics of a service: the installer rate and the material cost per unit. */
 const OWNER_OFFERING_FIELDS = ['installerRatePerSqft', 'installerDayMinimum', 'materialCostPerUnit'] as const;
 
+/**
+ * Owner, 2026-12-21: a slide window or door is priced by its number of panels (offering.panelTiers,
+ * edited in «Услуги и цены»). Mirrors smartSlideTier in the legacy page: an empty cell takes the
+ * service's own price and pay; the material has no fallback.
+ */
+export function slidePanelTier(offering: Row | undefined, panels: unknown): { price: number; pay: number; material: number | null } | null {
+  const count = Math.round(Number(panels) || 0);
+  if (!offering || count < 2 || count > 6) return null;
+  const row = object(object(offering.panelTiers)[String(count)]);
+  const num = (value: unknown) => (value === '' || value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value)));
+  return {
+    price: num(row.price) ?? Math.max(0, Number(offering.pricePerSqft) || 0),
+    pay: num(row.pay) ?? Math.max(0, Number(offering.installerRatePerSqft) || 0),
+    material: num(row.material),
+  };
+}
+
 /** The CRM's film category for a catalog value (mirrors canonicalCatalogCategory in the legacy page). */
 export function canonicalFilmCategory(value: unknown): string {
   const normalized = String(value ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -374,13 +395,65 @@ function filmBelongsToServiceDirection(film: Row, direction: unknown): boolean {
 const DIRECTION_BY_SERVICE_TYPE: Row = { solar_film: 'solar', smart_film: 'smart', protective_film: 'protective', decorative_film: 'decorative', privacy_film: 'privacy', general_works: 'general' };
 
 /** Managers receive customer prices; the owner alone maintains solution definitions. */
-export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = []): Row {
+/** The owner's typed crew pay per service measured by windows: { serviceId: dollars ≥ 0 }, anything else dropped. */
+export function cleanWindowsInstallerPay(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, amount] of Object.entries(object(value))) {
+    if (!/^(offering|direction):/.test(id)) continue;
+    const n = typeof amount === 'number' ? amount : Number.NaN;
+    if (Number.isFinite(n) && n >= 0 && n <= 1_000_000) out[id] = Math.round(n * 100) / 100;
+  }
+  return out;
+}
+
+/** The owner's road compensation per installer: whole cents from 0 to 100 000, nothing else. */
+export function cleanTravelCompensation(value: unknown): Record<string, number> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out: Record<string, number> = {};
+  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
+    const amount = Number(raw);
+    if (!id || id.length > 120 || !Number.isFinite(amount) || amount <= 0 || amount > 100000) continue;
+    out[id] = Math.round(amount * 100) / 100;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = [], ownIds: readonly string[] = ownInstallerIds): Row {
   if (owner) return payload;
   const copy = structuredClone(payload);
-  for (const offering of rows(object(copy.settings).serviceOfferings)) for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
+  hideOtherPeoplesPay(copy, ownIds);
+  for (const offering of rows(object(copy.settings).serviceOfferings)) {
+    for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
+    // The slide table's installer pay and material are the owner's economics too; the client price stays.
+    const tiers = object(offering.panelTiers);
+    for (const key of Object.keys(tiers)) {
+      const tier = object(tiers[key]);
+      delete tier.pay;
+      delete tier.material;
+    }
+  }
+  // Owner, 2026-12-22: his thresholds for discounts and margin are not shown to managers.
+  managerPaySettingsForViewer(object(copy.settings));
+  // Owner, 2026-12-22: the smart film purchase sum is the owner's (smart-film-purchase.ts).
+  redactSmartFilmPurchase(copy, false);
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
+    // The road compensation: an installer sees only their own sum.
+    const road = object(order.travelCompensation);
+    if (Object.keys(road).length) {
+      const own = Object.fromEntries(Object.entries(road).filter(([id]) => ownInstallerIds.includes(id)));
+      if (Object.keys(own).length) order.travelCompensation = own; else delete order.travelCompensation;
+    }
     const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
+    // A typed crew pay for a service measured by windows: an installer sees it for his own services only.
+    if (order.windowsInstallerPayManual !== undefined) {
+      const schedules = rows(order.serviceSchedules);
+      const visible = Object.fromEntries(Object.entries(cleanWindowsInstallerPay(order.windowsInstallerPayManual)).filter(([id]) => {
+        const crew = schedules.length ? schedules.find(plan => plan.id === id)?.installerIds : order.installerIds;
+        return Array.isArray(crew) && crew.some(person => ownInstallerIds.includes(person));
+      }));
+      if (Object.keys(visible).length) order.windowsInstallerPayManual = visible; else delete order.windowsInstallerPayManual;
+    }
     for (const item of scope(order)) {
       const id = windows.includes(item)
         ? item.offeringId ? `offering:${item.offeringId}` : `direction:${item.measureScope || order.serviceType || 'solar_film'}`
@@ -389,7 +462,7 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
       const crew = schedules.length ? rows(order.serviceSchedules).find(plan => plan.id === id)?.installerIds
         : item.installerIds?.length ? item.installerIds : order.installerIds;
       // An installer needs the saved rate for their own service earnings only.
-      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) delete item.offeringInstallerRate;
+      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) { delete item.offeringInstallerRate; delete item.installerPayManual; }
       // Material cost is the owner's economics.
       delete item.offeringMaterialCost;
     }
@@ -494,6 +567,16 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (minPrice < directCost) return 'Минимальная цена услуги не может быть ниже прямых затрат на материал и монтаж.';
       }
     }
+    if (offering.panelTiers !== undefined) {
+      const tiers = offering.panelTiers;
+      if (!tiers || typeof tiers !== 'object' || Array.isArray(tiers)) return 'Некорректная таблица цен по полотнам.';
+      for (const [key, tier] of Object.entries(tiers as Row)) {
+        if (!/^[2-6]$/.test(key) || !tier || typeof tier !== 'object' || Array.isArray(tier)) return 'Некорректная таблица цен по полотнам.';
+        for (const [field, value] of Object.entries(tier as Row)) {
+          if (!['price', 'pay', 'material'].includes(field) || typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 'Цены по полотнам должны быть неотрицательными числами.';
+        }
+      }
+    }
     if (offering.unit !== undefined && !(SERVICE_UNITS as readonly string[]).includes(offering.unit)) return 'Неизвестная единица услуги.';
     if (offering.direction === 'general' && (offering.unit === undefined || offering.unit === 'sqft' || offering.unit === 'lft')) return 'Услуга «Общее по объекту» не считается по размерам окон.';
     if (offering.unitLabel !== undefined && (typeof offering.unitLabel !== 'string' || offering.unitLabel.length > 30)) return 'Название единицы — до 30 символов.';
@@ -507,7 +590,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // Owner, 2026-11-06: силикон, мойка, удаление — работа по площади без плёнки.
     if (offering.noFilm !== undefined) {
       if (typeof offering.noFilm !== 'boolean') return 'Признак «без плёнки» должен быть да/нет.';
-      if (offering.noFilm && offering.unit !== undefined && offering.unit !== 'sqft') return 'Признак «без плёнки» только для услуги за кв. фут.';
+      if (offering.noFilm && offering.unit !== undefined && offering.unit !== 'sqft' && offering.unit !== 'lft') return 'Признак «без плёнки» только для услуги за кв. фут или погонный фут.';
       if (offering.noFilm && Array.isArray(offering.filmIds) && offering.filmIds.length) return 'У услуги без плёнки не может быть привязанных плёнок.';
     }
     // Owner, 2026-11-05: a linked material may come from any catalog category; it only has to exist.
@@ -547,6 +630,20 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // manager's save cannot write that grant itself.
     if (!owner) {
       if (savedOrder.editAccess === undefined) delete order.editAccess; else order.editAccess = savedOrder.editAccess;
+      // Owner, 2026-12-22: «Монтажникам за услугу» on a service measured by windows — only the owner sets it.
+      if (savedOrder.windowsInstallerPayManual === undefined) delete order.windowsInstallerPayManual;
+      else order.windowsInstallerPayManual = structuredClone(savedOrder.windowsInstallerPayManual);
+      // Only the owner sets the road compensation; others saved a filtered copy of it.
+      if (savedOrder.travelCompensation === undefined) delete order.travelCompensation; else order.travelCompensation = structuredClone(savedOrder.travelCompensation);
+    } else {
+      if (order.windowsInstallerPayManual !== undefined) {
+        const typed = cleanWindowsInstallerPay(order.windowsInstallerPayManual);
+        if (Object.keys(typed).length) order.windowsInstallerPayManual = typed; else delete order.windowsInstallerPayManual;
+      }
+      if (order.travelCompensation !== undefined) {
+        const road = cleanTravelCompensation(order.travelCompensation);
+        if (road) order.travelCompensation = road; else delete order.travelCompensation;
+      }
     }
     const moves = directionMoveAllowed(savedOrder, owner, managerIds)
       ? projectDirectionMoves(savedOrder, order) : new Map<string, string>();
@@ -606,13 +703,14 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     const historicalImportExisting = oldOrder.id !== undefined
       && (oldOrder.quickEntry === true || oldOrder.quickEntryDraft === true || oldOrder.quickProjectImportedCompleted === true);
     if (historicalImportExisting && HISTORICAL_INVENTORY_FIELDS.some(field =>
-      !(historicalImportClosing && ['_historicalMaterialCost', '_historicalSupplyCost'].includes(field))
+      !(historicalImportClosing && ['_historicalMaterialCost', '_historicalSupplyCost', '_historicalSmartFilmExcluded'].includes(field))
       && stableJson(order[field] ?? null) !== stableJson(oldOrder[field] ?? null))) {
       return 'Складскую себестоимость исторического проекта рассчитывает только система.';
     }
     const historicalCostCorrection = owner
       && oldOrder.quickProjectImportedCompleted === true && order.quickProjectImportedCompleted === true
-      && stableJson(historicalCostFacts(order)) !== stableJson(historicalCostFacts(oldOrder));
+      && (stableJson(historicalCostFacts(order)) !== stableJson(historicalCostFacts(oldOrder))
+        || smartFilmPurchaseFact(order) !== smartFilmPurchaseFact(oldOrder));
     const historicalMarkersChanged = oldOrder.id !== undefined && (
       order.quickEntry !== oldOrder.quickEntry
       || order.quickEntryDraft !== oldOrder.quickEntryDraft
@@ -662,12 +760,14 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       }
       order._historicalMaterialCost = historicalMaterialCostSnapshot(order, next);
       order._historicalSupplyCost = historicalSupplyCostSnapshot(order, next);
+      order._historicalSmartFilmExcluded = true;
     }
     if (historicalCostCorrection) {
       // The browser may only submit the previous snapshots. The server replaces
       // them after an owner changes a cost-bearing fact on a completed import.
       order._historicalMaterialCost = historicalMaterialCostSnapshot(order, next);
       order._historicalSupplyCost = historicalSupplyCostSnapshot(order, next);
+      order._historicalSmartFilmExcluded = true;
     }
     const selectedMaterials = object(order.offeringCatalogIds);
     const selectedOfferingIds = new Set([order.offeringId, ...(Array.isArray(order.offeringIds) ? order.offeringIds : [])].filter((id): id is string => typeof id === 'string' && !!id));
@@ -736,7 +836,25 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (!included) delete item.includedBy;
         smartSilicone = smartSilicone && included;
       }
-      if (!owner || item.offeringId !== old?.offeringId) {
+      // Owner, 2026-12-21: «Монтажникам за услугу» — the crew's pay the owner typed for one service; only the owner sets it.
+      if (!owner) {
+        if (old && 'installerPayManual' in old) item.installerPayManual = old.installerPayManual;
+        else delete item.installerPayManual;
+      }
+      // A slide line takes its pay and material from the directory's row for its number of panels.
+      const slideTier = item.smartAuto === true && item.smartRole === 'slide' && offering && extras.includes(item) ? slidePanelTier(offering, item.smartPanels) : null;
+      const slideRetiered = !!slideTier && (!old || old.offeringId !== item.offeringId || old.smartPanels !== item.smartPanels);
+      if (slideTier && (slideRetiered || !owner)) {
+        if (slideRetiered || !old) {
+          item.offeringInstallerRate = slideTier.pay;
+          if (slideTier.material !== null) item.offeringMaterialCost = slideTier.material;
+          else if (offering && typeof offering.materialCostPerUnit === 'number') item.offeringMaterialCost = offering.materialCostPerUnit;
+          else delete item.offeringMaterialCost;
+        } else {
+          if ('offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate; else item.offeringInstallerRate = slideTier.pay;
+          if ('offeringMaterialCost' in old) item.offeringMaterialCost = old.offeringMaterialCost; else delete item.offeringMaterialCost;
+        }
+      } else if (!owner || item.offeringId !== old?.offeringId) {
         if (item.offeringId && item.offeringId === old?.offeringId && old && 'offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate;
         else if (offering) item.offeringInstallerRate = offering.installerRatePerSqft;
         else delete item.offeringInstallerRate;
@@ -766,14 +884,22 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       // server keeps its unit and unit price and derives the line price. Only a
       // saved row that keeps its service is left as it was (older data).
       if (item.offeringId && extras.includes(item)) {
-        const quick = old ? old.quickProjectLine === true : item.quickProjectLine === true;
+        const sizeFreeOffering = !!offering && !!offering.unit && offering.unit !== 'sqft';
+        // Owner, 2026-12-21 («если я пишу услуги, за что платим, то они должны отображаться»): «+ Услуга» saves a
+        // blank per-sq-ft line first; picking a service with no sizes (электромонтаж, подключение зоны) then makes
+        // it a quantity line. A saved blank line — or one already stuck on such a service — may become one; a line
+        // with a film service or with sizes stays per sq ft.
+        const oldOffering = old?.offeringId ? offerings.find(value => value.id === old.offeringId) : null;
+        const oldWasBlankOrSizeFree = !old?.offeringId || (!!oldOffering && !!oldOffering.unit && oldOffering.unit !== 'sqft');
+        const becomesQuantityLine = !!old && old.quickProjectLine === true && item.quickProjectLine !== true && sizeFreeOffering
+          && oldWasBlankOrSizeFree && !(Array.isArray(old.measures) && old.measures.length);
+        const quick = old ? old.quickProjectLine === true && !becomesQuantityLine : item.quickProjectLine === true;
         // An honest edit of a saved quantity line keeps its type and flags; only then is its typed price accepted.
         const honestLine = item.type === 'offering' && item.quickProjectLine !== true;
         if (old) {
-          if (old.quickProjectLine === true) item.quickProjectLine = true;
+          if (quick) item.quickProjectLine = true;
           else delete item.quickProjectLine;
         }
-        const sizeFreeOffering = !!offering && !!offering.unit && offering.unit !== 'sqft';
         const packageDetached = !!old?.includedBy && !parentIds.has(old.includedBy);
         const wasQuantityLine = !!old && old.type === 'offering' && !!old.unit && old.unit !== 'sqft' && old.quickProjectLine !== true;
         const newService = !old || old.offeringId !== item.offeringId || packageDetached;
@@ -796,6 +922,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
             item.unitLabel = offering.unit === 'custom' && typeof offering.unitLabel === 'string' ? offering.unitLabel : '';
             item.unitPrice = corridorAllowsOverride && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
               ? submittedUnitPrice
+              : slideTier ? slideTier.price
               : typeof offering.pricePerSqft === 'number' ? offering.pricePerSqft : 0;
           } else {
             item.unit = old.unit;

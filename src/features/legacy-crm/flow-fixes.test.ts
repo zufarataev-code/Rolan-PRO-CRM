@@ -48,6 +48,7 @@ function paymentContext(order: Row, revenue = 800) {
     PAYMENT_METHODS: [{ id: 'zelle', label: 'Zelle' }],
   });
   vm.runInContext(slice('function orderPayments(o)', 'function renderPaymentsDue('), context);
+  vm.runInContext(slice('const OLD_ORDERS_PAID_BEFORE', '/** What the client owes now'), context);
   vm.runInContext(slice('function projectDepositExpected(o)', 'function orderPaymentReadyForProduction('), context);
   vm.runInContext(slice('function markDepositReceived(orderId, opts = {})', '// ---------- CLIENT-SIDE PROPOSAL CONFIRMATION'), context);
   vm.runInContext('this.PAID = PAID_PROJECT_STATUSES;', context);
@@ -242,5 +243,6 @@ test('a service without linked films takes any film of its direction; linked fil
   assert.deepEqual([...offering.filmIds], ['f1', 'f2'], 'the owner links one more film after a confirm');
 
   const picker = slice('function projectWindowSolutionHtml(o, room, win, inMeasurement = false)', 'function projectWindowLinkableFilms(');
-  assert.match(picker, /Другие плёнки направления — привяжутся к услуге/);
+  assert.match(picker, /projectWindowLinkableFilms\(o, win, films\)/);
+  assert.match(picker, /filmBrandPickerHtml\(filmChoices/);
 });

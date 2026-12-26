@@ -1,12 +1,13 @@
 /** Read models of the new interface. They are produced by the CRM's own code (private/legacy/crm-shell-models.js). */
 
-export type CrmShellUser = { id: string; name: string; role: "owner" | "manager"; roleLabel: string };
+export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer" | "measurer"; roleLabel: string };
 
 export type CrmProjectCard = {
   id: string;
   number: string;
   client: string;
   address: string;
+  miles?: number;
   status: string;
   sum: number;
   paid: number;
@@ -35,7 +36,25 @@ export type CrmProjectCard = {
   marginPct?: number | null;
   /** «Закрыт без замера»: counted from the sizes the manager typed, no measurer on site (Owner, 2026-12-17). */
   withoutMeasure?: boolean;
+  /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
+  missing?: string[];
+  /** Material tracker on the kanban card: stage, ETA and neon progress. */
+  material?: { stage: string; eta: string; progress: number; late: boolean } | null;
 };
+
+export type CrmMaterialWaitRow = {
+  id: string;
+  number: string;
+  client: string;
+  stage: string;
+  eta: string;
+  daysLate: number;
+  late: boolean;
+  progress: number;
+  installAt: string;
+};
+
+export type CrmMaterialsWait = { user: CrmShellUser; enabled: boolean; rows: CrmMaterialWaitRow[] };
 
 /** Orders closed without a measurement beside the measured ones; a percent is null when there is nothing to count. */
 export type CrmWithoutMeasureStats = {
@@ -76,12 +95,44 @@ export type CrmOverview = {
   withoutMeasure?: CrmWithoutMeasureStats | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
+  periodPulse?: {
+    period: "day" | "week" | "month" | "quarter" | "year" | "all";
+    shift: number;
+    start: string;
+    end: string;
+    weekStarts: "monday";
+    timeZone: string;
+    rows: { key: string; label: string; revenue: number; received: number; installs: number; payroll: number; costs: number; net: number; marginPct: number }[];
+    totals: { revenue: number; received: number; installs: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
+  } | null;
+  fixedPulse?: {
+    monthly: number;
+    contribution: number;
+    revenue: number;
+    covered: number;
+    pct: number;
+    reached: boolean;
+    above: number;
+    beforeTax: number;
+    tax: number;
+    net: number;
+  } | null;
 };
 
 export type CrmProjectsBoard = {
   user: CrmShellUser;
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
   tagList?: CrmProjectTag[];
+  /** Counts and the range label of the shared projects filter, when the request asked for one. */
+  filter?: {
+    unit: string;
+    offset: number;
+    label: string;
+    periodCounts: Record<string, number>;
+    stageCounts: Record<string, number>;
+    tagCounts: Record<string, number>;
+    withoutMeasureCount: number;
+  };
 };
 
 /** `open`: the working card has a window for this stage that this person may open (schedule, sizes, proposal…). */
@@ -95,6 +146,8 @@ export type CrmProjectDetails = {
   manager: string;
   measurer: string;
   withoutMeasure?: boolean;
+  /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
+  missing?: string[];
   canSeeMoney: boolean;
   revenue: number;
   paid: number;
@@ -138,6 +191,11 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 export type CrmCalendarEvent = {
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint";
+  /** Work type of one service card: film, electric, finish, silicone, other. */
+  workKind?: string;
+  /** Every work type on the job. A job with several types counts in each installer chip. */
+  workKinds?: string[];
+  service?: string;
   title: string;
   color: string;
   at: string;
@@ -153,6 +211,17 @@ export type CrmCalendarEvent = {
   note: string;
   number: string;
   projectId: string;
+  /** Funnel column of the project: measure, proposal, install… Empty for a lead visit. */
+  stage?: string;
+  tagIds?: string[];
+  withoutMeasure?: boolean;
+  /** Set when the event is a lead consultation that is not a project yet. */
+  leadId?: string;
+  /** The booked consultation behind a lead event, so a measurer can open it in his own screens. */
+  consultationId?: string;
+  lead?: boolean;
+  /** False when an installer is looking at a teammate's install. */
+  mine?: boolean;
 };
 
 export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };

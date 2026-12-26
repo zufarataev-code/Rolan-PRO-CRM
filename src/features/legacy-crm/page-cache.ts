@@ -6,6 +6,7 @@ import { ENTITY_TOKENS_HTML } from "@/features/legacy-crm/entity-tokens";
 import { replaceLegacyBootstrapLogin } from "@/features/legacy-crm/html-shell";
 import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 import { withOptionalDeviceWorkspace } from "@/features/legacy-crm/device-workspace";
+import { withContactFieldRules } from "@/features/legacy-crm/contact-field-rules-ui";
 import { workingLeadIntakeHtml } from "@/features/legacy-crm/working-lead-intake";
 import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
 import { directWorkspacePresentation } from "@/features/legacy-crm/direct-workspace-presentation";
@@ -26,6 +27,7 @@ export const LEGACY_PAGE_FILES = [
   "production-stages.js",
   "project-cabinet.js",
   "owner-board.js",
+  "project-claims.js",
 ] as const;
 
 export type LegacyPage = {
@@ -57,11 +59,15 @@ const store: PageStore = ((globalThis as Record<symbol, PageStore | undefined>)[
 export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number], string>): LegacyPage {
   const stitched = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(
     composeProductionHtml(
-      composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["production-stages.js"]), files["project-cabinet.js"]),
-      files["owner-board.js"],
+      composeProductionHtml(
+        composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["production-stages.js"]), files["project-cabinet.js"]),
+        files["owner-board.js"],
+      ),
+      files["project-claims.js"],
     ),
   )));
-  const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(stitched) : stitched;
+  const configured = withContactFieldRules(stitched);
+  const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(configured) : configured;
   // Entity colour tokens go first in <head>: the legacy palettes read
   // window.RP_ENTITY at parse time (src/features/legacy-crm/entity-tokens.ts).
   const headIndex = cloudHtml.toLowerCase().indexOf("<head>");

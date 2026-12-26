@@ -126,7 +126,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
   border-radius: 4px;
   border-color: #b8ffe6 !important;
-  background: linear-gradient(110deg, rgb(80 230 180 / .38), rgb(12 80 68 / .2)) !important;
+  background: #0f3d30 !important;
   box-shadow: 0 0 16px rgb(110 255 200 / .65), inset 0 0 0 1px rgb(180 255 220 / .7) !important;
   color: #f3fff9 !important;
 }
@@ -170,19 +170,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 }
 
 .rp-crm .rp-crm-topbar {
-  background: rgb(247 248 249 / .92) !important;
+  background: #f7f8f9 !important;
   border-color: rgb(0 46 50 / .08);
   box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar,
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-dock {
-  background: rgb(0 32 36 / .9);
+  background: #002024 !important;
   color: #f7f8f9;
 }
 
 .rp-crm .rp-crm-dock {
-  background: rgb(247 248 249 / .94) !important;
+  background: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .rp-crm :is([data-slot="card"], .bg-card, .rp-crm-surface, .crm-overview-panel, .crm-overview-stage, .crm-week-day, .crm-priority-card) {
@@ -589,11 +593,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   .rp-crm .rp-user-text { display: none; }
   .rp-crm .rp-crm-topbar {
     padding-top: env(safe-area-inset-top);
-    background: rgb(0 32 36 / .9) !important;
+    background: #002024 !important;
     color: #f4fff9 !important;
     -webkit-text-fill-color: #f4fff9;
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .rp-crm header.rp-crm-topbar > .rp-crm-topbar-inner {
     display: grid !important;
@@ -619,9 +623,17 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     grid-area: tools;
     position: static !important;
     display: flex !important;
+    flex-wrap: wrap;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow: visible;
     background: transparent;
+  }
+  .rp-crm header.rp-crm-topbar .rp-topbar-tools select {
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 8.5rem;
   }
   .rp-crm header.rp-crm-topbar .rp-create {
     position: fixed !important;
@@ -753,22 +765,13 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   .rp-crm [data-crm-ai-launcher] { display: none !important; }
   .rp-crm .rp-main-brand {
     max-height: none;
+    min-height: 0;
+    flex: 1 1 auto;
     overflow-x: hidden;
-    overflow-y: visible;
+    overflow-y: auto;
     padding-bottom: calc(var(--crm-dock-height, 4.5rem) + 5.25rem);
   }
-  .rp-crm::after {
-    content: "";
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--crm-dock-height, 4.5rem);
-    z-index: 19;
-    height: 56px;
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, rgb(0 10 12 / .72));
-  }
-  .rp-crm:has(.rp-intake)::after { display: none; }
+  .rp-crm::after { content: none; display: none; }
   .rp-crm .rp-crm-working-section.is-shown {
     bottom: var(--crm-dock-height, 4.5rem) !important;
   }
@@ -802,10 +805,152 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     overflow-x: hidden;
   }
   .rp-crm .rp-phone-view { display: flex; width: 100%; gap: 4px; background: rgb(214 236 226 / .92); }
+  /* The switch stays light in every theme, so it keeps the light theme's ink (owner, 2026-12-20:
+     «Список» light on light in the dark theme). */
+  .rp-crm .rp-phone-view {
+    --foreground: #153339;
+    --muted-foreground: #405f65;
+    --card: #ffffff;
+    color: #153339;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 .rp-search-toggle { display: none; }
 .rp-phone-view { display: none; }
+.rp-user-photo-add { display: none; }
+.rp-user-menu-phone { display: none; }
+.rp-user-photo-empty {
+  padding: 0;
+  border: 1px solid #8fd0b4;
+  background: #0d3a32;
+  color: #8fd0b4;
+  box-shadow: 0 0 12px rgb(143 208 180 / .55);
+}
+
+/* Owner, 2026-12-23: phone bar is one 56px row for every role. */
+@media (max-width: 767px) {
+  .rp-crm header.rp-crm-topbar {
+    background: #002024 !important;
+    border-bottom: 1px solid rgb(143 208 180 / .55) !important;
+  }
+  .rp-crm header.rp-crm-topbar > .rp-crm-topbar-inner {
+    grid-template-columns: minmax(7.6rem, 1fr) 40px auto !important;
+    grid-template-areas: "logo search end" !important;
+    align-items: center !important;
+    min-height: 56px !important;
+    height: 56px;
+    padding: 8px 10px !important;
+    column-gap: 10px !important;
+  }
+  /* Tailwind utilities are imported as !important inside a cascade layer, so this hide has to live in that layer. */
+  @layer utilities {
+    .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
+    .rp-crm header.rp-crm-topbar .rp-reload-desk { display: none !important; }
+  }
+  .rp-crm header.rp-crm-topbar .rp-office { display: none !important; }
+  .rp-crm header.rp-crm-topbar .rp-logo-link {
+    grid-area: logo;
+    align-self: center !important;
+    overflow: visible !important;
+    width: auto !important;
+    min-width: 7.6rem !important;
+    max-width: 10.2rem !important;
+    height: 32px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__decoration { display: block !important; }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__snow {
+    inset: 0 !important;
+    overflow: hidden !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
+    animation: none !important;
+    transform: translateY(6px) !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
+    width: 3px !important;
+    height: 3px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo,
+  .rp-crm header.rp-crm-topbar .rp-logo-link img {
+    height: 28px !important;
+    max-height: 28px !important;
+    width: auto !important;
+    max-width: none !important;
+    object-fit: contain !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-search {
+    grid-area: search;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    align-self: center !important;
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-bar-end {
+    grid-area: end;
+    gap: 10px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-search-toggle,
+  .rp-crm header.rp-crm-topbar .rp-topbar-icon,
+  .rp-crm header.rp-crm-topbar [data-crm-unread] a.rp-topbar-icon {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    max-width: 40px !important;
+    max-height: 40px !important;
+    border-radius: 12px !important;
+    border: 1px solid #8fd0b4 !important;
+    background: #0d3a32 !important;
+    box-shadow: 0 0 12px rgb(143 208 180 / .42) !important;
+    color: #8fd0b4 !important;
+    border-color: #8fd0b4 !important;
+  }
+  .rp-crm .rp-search-toggle svg {
+    width: 22px !important;
+    height: 22px !important;
+    stroke: #8fd0b4;
+  }
+  .rp-crm header.rp-crm-topbar .rp-bar-end,
+  .rp-crm header.rp-crm-topbar [data-crm-unread] {
+    align-items: center !important;
+    align-self: center !important;
+    height: 40px !important;
+    gap: 10px !important;
+  }
+  .rp-crm header.rp-crm-topbar [data-crm-unread] img {
+    width: 22px !important;
+    height: 22px !important;
+  }
+  .rp-crm .rp-user-text { display: none !important; }
+  .rp-crm .rp-user-summary {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .rp-crm .rp-user-photo,
+  .rp-crm button.rp-user-photo {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    border-radius: 50% !important;
+    border: 1px solid #8fd0b4 !important;
+    background: #0d3a32 !important;
+    color: #8fd0b4 !important;
+    box-shadow: 0 0 12px rgb(143 208 180 / .55) !important;
+    overflow: hidden !important;
+  }
+  .rp-crm .rp-user-menu-phone { display: block; }
+  .rp-crm .rp-search.is-open .rp-search-field {
+    top: calc(env(safe-area-inset-top) + 64px);
+  }
+}
 
 @media (min-width: 768px) {
   .rp-crm .rp-search-field { display: flex; }
@@ -841,6 +986,74 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
 .rp-crm .rp-kanban-col > div:first-child b {
   color: #0d3f36;
   text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 80%, white);
+}
+
+/*
+ * A project on the board (Owner, 2026-12-26: «карточкам сделай фон светлый, цветной», «неоновые полоски внутри
+ * карточек, а не вокруг», «полоски должны быть литыми»). The card is a light tint of its stage's colour with a thin
+ * border and no glow around it. The strip inside is one solid colour from end to end with a soft glow of its own.
+ * --stage comes from crm-shell/stage-neon.ts. The base layer: an important rule there outranks the important
+ * utilities and the theme plates, which paint every card of this screen white or dark green.
+ */
+@layer base {
+  .rp-crm .rp-kanban-card {
+    background-color: #ffffff !important;
+    background-image: linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--stage, #8fd0b4) 20%, #ffffff),
+      color-mix(in srgb, var(--stage, #8fd0b4) 9%, #ffffff)
+    ) !important;
+    border-color: color-mix(in srgb, var(--stage, #8fd0b4) 40%, #ffffff) !important;
+    box-shadow: none !important;
+  }
+  .rp-crm .crm-neon-solid {
+    display: block;
+    height: 8px;
+    border-radius: 99px;
+    background: var(--stage, #12c98a) !important;
+    box-shadow: 0 0 7px 1px color-mix(in srgb, var(--stage, #12c98a) 60%, transparent) !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card {
+    background-color: #08201f !important;
+    background-image: linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--stage, #8fd0b4) 34%, #08201f),
+      color-mix(in srgb, var(--stage, #8fd0b4) 18%, #08201f)
+    ) !important;
+    border-color: color-mix(in srgb, var(--stage, #8fd0b4) 62%, #08201f) !important;
+  }
+  /* The dark theme lays a green plate under grey text; on a coloured card it would be a patch. */
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-muted-foreground {
+    background: none !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-solid {
+    box-shadow: 0 0 9px 1px color-mix(in srgb, var(--stage, #12c98a) 80%, transparent) !important;
+  }
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col {
+  background-color: rgb(6 28 32 / .88) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--col, #8fd0b4) 18%, rgb(6 28 32)), rgb(4 22 26 / .92)) !important;
+  border-color: color-mix(in srgb, var(--col, #8fd0b4) 55%, transparent) !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col > div:first-child b {
+  color: #f4fff9;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 70%, transparent);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card :is(b, strong, .text-sm, .text-xs) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-muted-foreground {
+  color: #d5f3e6 !important;
+  -webkit-text-fill-color: #d5f3e6;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-primary {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4;
+}
+.rp-crm .crm-paybar-stage > span {
+  background: linear-gradient(90deg, var(--stage, #12c98a), color-mix(in srgb, var(--stage, #8fd0b4) 40%, white));
+  box-shadow: 0 0 10px var(--stage, #5dffc3);
 }
 
 .rp-crm .crm-week {
@@ -1136,4 +1349,68 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     z-index: 2;
   }
   .rp-intake-actions button { min-height: 48px; flex: 1; }
+}
+
+/* Owner, 2026-12-22 (review of PR 809 screenshots): the date filter sat straight on the dark photo,
+   dark text on dark. It gets the same light glass as «Доска / Список», so its words read on any backdrop. */
+.rp-crm .crm-lead-period,
+.rp-crm .crm-lead-days {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgb(214 236 226 / .92);
+}
+.rp-crm .crm-lead-period-label { color: #2f555c; }
+.rp-crm .crm-lead-period-seg button:not([aria-pressed="true"]) { color: #153339; }
+.rp-crm .crm-lead-period-seg i { opacity: .75; }
+
+/* Owner, 2026-12-23: the top bar stays solid, and page content scrolls only below it. */
+.rp-crm .rp-crm-topbar {
+  background: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
+  background: #002024 !important;
+  color: #f7f8f9 !important;
+}
+.rp-crm .rp-main-brand {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Phone and tablet keep the dark bar in both themes: its words and icons there are light,
+   so the light bar above would put white on white. */
+@media (max-width: 1023px) {
+  .rp-crm .rp-crm-topbar { background: #002024 !important; }
+  /* The real logo is never recoloured: on the dark bar it is the dark logo in its own off-white cell,
+     in both themes (the white recolour on that cell was white on white). */
+  .rp-crm header.rp-crm-topbar .rp-logo-link {
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: #f4f8f6;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo img {
+    content: url("/brand/rolan-pro-logo-dark.svg") !important;
+  }
+  /* The logo itself is never changed: no holiday snow falls over its letters on the cell. */
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__snow {
+    display: none !important;
+  }
+}
+
+/* The owner's period table is dark in both themes: day names on the phone and the row under the
+   cursor kept the light theme's dark ink and light fill, so the words disappeared. */
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-owner-period-cards b {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4;
+}
+.rp-crm .crm-owner-period-table tbody tr:is(:hover, :focus-within) { background-color: rgb(143 208 180 / .16); }
+
+@media (max-width: 767px) {
+  .rp-crm header.rp-crm-topbar a.rp-topbar-icon,
+  .rp-crm header.rp-crm-topbar button.rp-search-toggle {
+    border-radius: 12px !important;
+    width: 40px !important;
+    height: 40px !important;
+  }
 }

@@ -21,6 +21,7 @@ export type PushKind =
   | "purchase_decision"
   | "purchase_decided"
   | "film_pickup"
+  | "callback_due"
   | "test";
 
 export type PushEvent = {

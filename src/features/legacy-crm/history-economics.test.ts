@@ -4,7 +4,8 @@ import test from "node:test";
 import vm from "node:vm";
 
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
-const block = stages.slice(stages.indexOf("function projectIsHistory(o) {"), stages.indexOf("// ---------- ИМПОРТ TINTWIZ"));
+const adjustments = stages.slice(stages.indexOf("function installerAdjustmentRows("), stages.indexOf("function installerAdjustmentWhen("));
+const block = adjustments + stages.slice(stages.indexOf("function projectIsHistory(o) {"), stages.indexOf("// ---------- ИМПОРТ TINTWIZ"));
 const managerPay = stages.slice(stages.indexOf("// ---------- ЗАРПЛАТА МЕНЕДЖЕРА"), stages.indexOf("function calcUserPayoutForPeriod("));
 
 /** Owner, 2026-12-18: each service can have its own performer (staff, freelance or the owner, rate × unit),
@@ -200,6 +201,17 @@ test("with several services the hired performer is project-wide, and staff pay r
   assert.deepEqual(people, ["Электрик Олег", "Внештатный"], "the owner's own work is not a hired person");
 });
 
+test("a contractor from the service-providers list is picked onto the project as hired", () => {
+  const o = order({ extraServices: [line("protect", 40, 800)] });
+  const { ctx } = sandbox(o);
+  ctx.__histContractors = [{ id: "c1", name: "Oleg Electric" }];
+  ctx.historyPickContractor("o1", "Oleg Electric");
+  assert.equal(o.extraExpenses[0].performerName, "Oleg Electric");
+  assert.equal(o.extraExpenses[0].performerKind, "freelance");
+  assert.match(ctx.historyHiredChipsHtml(o), /Oleg Electric · наёмный/);
+  assert.equal(ctx.historyContractorPickHtml(o), "", "a hired contractor is not offered a second time");
+});
+
 test("the name field suggests «Подрядчики» and people hired before", () => {
   const o = order({ extraServices: [line("smart", 86, 5000)], extraExpenses: [
     { id: "f", type: "labor", performerKind: "freelance", performerName: "Сергей", laborUnit: "fixed", laborRate: 580, amount: 580, serviceId: "line:smart" },
@@ -212,4 +224,19 @@ test("the name field suggests «Подрядчики» and people hired before",
   const html = ctx.historyExpensesSectionHtml(o, ctx.historyRows(o), {}, 5);
   assert.match(html, /<datalist id="hist-hired-names">.*<option value="Oleg Electric">/);
   assert.match(html, /data-hist-hired-name list="hist-hired-names"/);
+});
+
+test("an extra payment to an installer is counted once, with a crew and without one, on its own line", () => {
+  const extra = { installerAdjustments: [{ id: "d1", userId: "i1", amount: 40 }, { id: "d2", userId: "i1", amount: 9, archived: true }] };
+  const alone = order({ extraServices: [line("smart", 86, 5000)], ...extra });
+  const bare = order({ extraServices: [line("smart", 86, 5000)] });
+  const a = sandbox(alone).ctx, b = sandbox(bare).ctx;
+  assert.equal(a.historyEconomics(alone, a.historyRows(alone), {}).staff, 40);
+  assert.match(a.historyEconomicsHtml(alone, a.historyRows(alone), {}), /Доплаты монтажникам/);
+  assert.doesNotMatch(b.historyEconomicsHtml(bare, b.historyRows(bare), {}), /Доплаты монтажникам/);
+  // The crew's sum already holds the extra payment.
+  alone.installerIds = ["i1"];
+  const crew = sandbox(alone, { staff: 300 }).ctx;
+  const result = crew.historyEconomics(alone, crew.historyRows(alone), {});
+  assert.deepEqual([result.staff, result.adjustments], [300, 40]);
 });

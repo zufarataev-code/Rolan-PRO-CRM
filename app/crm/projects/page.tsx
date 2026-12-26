@@ -8,7 +8,8 @@ import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
-import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { ProjectFilterBar } from "@/features/crm-shell/project-filter-bar";
+import { useProjectFilter } from "@/features/crm-shell/use-project-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
@@ -16,7 +17,9 @@ import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { stageNeon } from "@/features/crm-shell/stage-neon";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
+import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
@@ -40,7 +43,7 @@ function ColumnCards({ column }: { column: Column }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {column.cards.map((card) => (
-        <ProjectCard key={card.id} card={card} />
+        <ProjectCard key={card.id} card={card} stageColor={stageNeon(column.id, column.color)} />
       ))}
       {column.hidden > 0 ? (
         <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
@@ -180,8 +183,19 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
  */
 const LIST_PAGE = 60;
 
+/** When a project was added (its card's createdAt); a card without one goes to the bottom. */
+function projectAddedMs(card: CrmProjectCard): number {
+  const at = card.createdAt ? Date.parse(card.createdAt) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
 function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void; tags: TagsApi }) {
-  const allRows = useMemo(() => columns.flatMap((column) => column.cards.map((card) => ({ card, column }))), [columns]);
+  // Owner, 2026-12-18: «которых мы добавили недавно, они должны быть сверху» — the list is one line of projects,
+  // the one added last on top, whatever its stage (a project made from a lead too).
+  const allRows = useMemo(
+    () => columns.flatMap((column) => column.cards.map((card) => ({ card, column }))).sort((a, b) => projectAddedMs(b.card) - projectAddedMs(a.card)),
+    [columns],
+  );
   const [limit, setLimit] = useState(LIST_PAGE);
   const [more, setMore] = useState<HTMLElement | null>(null);
   const rows = allRows.slice(0, limit);
@@ -202,7 +216,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
       {rows.map(({ card, column }) => (
         <li key={card.id} className="bg-card flex items-start gap-2 rounded-xl border p-3">
           <div className="min-w-0 flex-1">
-          <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="block">
+          <Link href={crmProjectOpenHref(card.id, "/crm/projects")} className="block">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b>{card.number}</b>
               {card.sla ? <span className="text-muted-foreground text-xs font-semibold">{card.sla}</span> : null}
@@ -252,7 +266,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
           {rows.map(({ card, column }) => (
             <tr key={card.id} className="border-t align-middle">
               <td className="px-3 py-2 whitespace-nowrap">
-                <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="font-semibold">{card.number}</Link>
+                <Link href={crmProjectOpenHref(card.id, "/crm/projects")} className="font-semibold">{card.number}</Link>
               </td>
               <td className="px-3 py-2">
                 <div className="line-clamp-2 font-medium break-words">{card.client}</div>
@@ -265,6 +279,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
                 <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
                 {card.accent ? <div className="mt-0.5"><Pill tone="muted">{card.accent.label}</Pill></div> : null}
                 {card.withoutMeasure ? <div className="mt-0.5"><Pill tone="info">Без замера</Pill></div> : null}
+                {card.missing?.length ? <div className="mt-0.5" data-intake-gaps><Pill tone="warn">Не заполнено: {card.missing.join(", ")}</Pill></div> : null}
               </td>
               <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{card.sum > 0 ? moneyShort(card.sum) : ""}</td>
               <td className={cn("px-3 py-2 text-right tabular-nums whitespace-nowrap", card.debt > 0 && "text-destructive")}>{card.debt > 0 ? moneyShort(card.debt) : ""}</td>
@@ -293,11 +308,18 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
 }
 
 export default function CrmProjectsPage() {
-  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>("/api/v1/crm-ui/projects");
+  const { filter, setFilter, query: filterQuery, ready } = useProjectFilter();
   const [query] = useCrmSearchQuery();
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
+  // Owner, 2026-12-25: the board is the standard funnel. Period, stage and tag
+  // filters stay on «Список» only, and leftover board query values must not hide cards.
+  const listFilter = view === "list";
+  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(
+    `/api/v1/crm-ui/projects${listFilter && filterQuery ? `?${filterQuery}` : ""}`,
+    { enabled: listFilter ? ready : true },
+  );
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const router = useRouter();
   // Tags just set here, shown at once; the next answer of the server carries the same.
@@ -342,7 +364,7 @@ export default function CrmProjectsPage() {
   // 2026-12-08: one CRM — its window opens over the project's own card in the one working CRM of the visit,
   // not in a second copy of the CRM loaded into a side panel. Once archived, the card returns to this list.
   const archive = (card: CrmProjectCard) => {
-    router.push(`/crm/projects/${encodeURIComponent(card.id)}`);
+    router.push(crmProjectOpenHref(card.id, "/crm/projects"));
     void runInWorkingCrm<WorkingWindow, void>(
       (win) => {
         let shown = "";
@@ -358,23 +380,27 @@ export default function CrmProjectsPage() {
     });
   };
 
-  // Owner, 2026-12-17: «маркер по данному заказу, для статистики» — the list shows only such orders on a tap.
-  const [withoutMeasure, setWithoutMeasure] = useState(false);
-
   // The main screen links to a stage of the funnel: /crm/projects#install, or to #bez-zamera.
   useEffect(() => {
     const fromHash = window.location.hash.replace("#", "");
-    if (fromHash === WITHOUT_MEASURE_HASH) setWithoutMeasure(true);
-    else if (fromHash) setStage(fromHash);
-  }, []);
+    if (!fromHash) return;
+    if (fromHash === WITHOUT_MEASURE_HASH) {
+      setView("list");
+      if (ready) setFilter({ withoutMeasure: true });
+      return;
+    }
+    if (view === "list") {
+      if (!ready) return;
+      if (fromHash === "measure" || fromHash === "proposal" || fromHash === "install") setFilter({ stages: [fromHash] });
+      else if (fromHash === "payment" || fromHash === "done") setFilter({ stages: ["complete"] });
+      else setStage(fromHash);
+      return;
+    }
+    // On the board the hash only chooses the phone column. It does not hide the other stages.
+    setStage(fromHash === "complete" ? "done" : fromHash);
+  }, [ready, setFilter, view]);
 
-  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — projects by the day they were made.
-  // Owner, 2026-12-18: «зашёл в проекты, замеры, сегодня — не вижу сегодняшних замеров, а в календаре они есть»:
-  // a project also counts on the day of its measurement and of its installation.
-  const allCards = useMemo(() => (data ? data.columns.flatMap((column) => column.cards) : []), [data]);
-  const periodState = useCrmPeriod("projects", allCards, (card) => [card.createdAt, card.measurementAt, card.installationAt]);
-  const inPeriod = useMemo(() => (periodState.filtered ? new Set(periodState.rows.map((card) => card.id)) : null), [periodState.filtered, periodState.rows]);
-
+  // Period, stage and tags are applied on the server. Search stays on this screen.
   const columns = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!data) return [];
@@ -382,14 +408,12 @@ export default function CrmProjectsPage() {
       ...column,
       cards: column.cards.map((card) => (tagEdits[card.id] ? { ...card, tagIds: tagEdits[card.id].tagIds, tags: tagEdits[card.id].tags } : card)),
     }));
-    if (!needle && !inPeriod && !withoutMeasure) return all;
+    if (!needle) return all;
     return all.map((column) => {
-      const cards = column.cards.filter((card) => (!inPeriod || inPeriod.has(card.id)) && (!withoutMeasure || card.withoutMeasure === true)
-        && (!needle || `${card.client} ${card.number} ${card.address}`.toLowerCase().includes(needle)));
+      const cards = column.cards.filter((card) => `${card.client} ${card.number} ${card.address}`.toLowerCase().includes(needle));
       return { ...column, cards, count: cards.length, sum: cards.reduce((sum, card) => sum + card.sum, 0), hidden: 0 };
     });
-  }, [data, query, tagEdits, inPeriod, withoutMeasure]);
-  const withoutMeasureCount = useMemo(() => allCards.filter((card) => card.withoutMeasure === true).length, [allCards]);
+  }, [data, query, tagEdits]);
 
   const selected = columns.find((column) => column.id === stage) ?? columns.find((column) => column.count > 0) ?? columns[0];
   const activeCount = columns.filter((column) => column.id !== "done").reduce((sum, column) => sum + column.count, 0);
@@ -397,7 +421,7 @@ export default function CrmProjectsPage() {
   const canArchive = data?.user.role === "owner";
 
   return (
-    <div ref={(node) => setRoot(node?.closest<HTMLElement>(".rp-crm") ?? null)}>
+    <div className="crm-projects-skin" ref={(node) => setRoot(node?.closest<HTMLElement>(".rp-crm") ?? null)}>
       <PageHeader title="Проекты" sub={data ? `В работе: ${activeCount}` : "Воронка проектов"} loading={loading} onReload={() => void reload()}>
         <div className="rp-view-desk hidden bg-muted rounded-lg p-0.5 lg:inline-flex" role="tablist" aria-label="Вид">
           <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
@@ -408,27 +432,15 @@ export default function CrmProjectsPage() {
           </button>
         </div>
         {/* The short form opens at once. The old window lived in the heavy working CRM and hung the phone. */}
+        <Link href="/crm/materials" className="hidden text-sm font-semibold lg:inline">Ожидают материал</Link>
         <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <CrmPeriodFilter state={periodState} label="Создан, замер или монтаж" />
-          {withoutMeasureCount > 0 || withoutMeasure ? (
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={withoutMeasure}
-                onClick={() => setWithoutMeasure((current) => !current)}
-                className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold", withoutMeasure ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground")}
-              >
-                {withoutMeasure ? <CheckIcon className="size-4" /> : null}
-                Закрыт без замера
-                <span className={cn("tabular-nums", withoutMeasure ? "opacity-90" : "text-muted-foreground")}>{withoutMeasureCount}</span>
-              </button>
-            </div>
-          ) : null}
+          {view === "list" ? <ProjectFilterBar filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} /> : null}
+          <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}

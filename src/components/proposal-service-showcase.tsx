@@ -7,7 +7,6 @@ import {
   SMART_BENEFITS,
   SMART_HOW_IT_WORKS,
   SMART_SCHEMES,
-  confirmedSmartSpecs,
   localized,
   proposalDirections,
   smartDrawingSvg,
@@ -16,6 +15,8 @@ import {
   type ProposalDirection,
   type ProposalLanguage,
 } from "@/features/proposals/service-showcase";
+import { SmartGeneralScheme } from "@/components/smart-general-scheme";
+import { smartSpecsFor, type SmartOverview } from "@/features/proposals/smart-overview";
 import { HolidayGreetingChip, HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
@@ -24,6 +25,8 @@ type Props = {
   language: ProposalLanguage;
   projectName?: string | null;
   preparedOn?: string | null;
+  /** Размеры скрыты: вместо чертежа — общая схема на примере одного офиса (Owner, 2026-12-21). */
+  overview?: SmartOverview | null;
 };
 
 type ShowcaseProps = Props & {
@@ -90,7 +93,7 @@ export function ProposalCover({ items, language, active, onActive, meta, holiday
         </span>
         <div className="pss-cover-code">
           <strong>{meta.code}</strong>
-          <span>{ru ? "Действительно до" : "Valid through"} {meta.validThrough}</span>
+          {meta.validThrough ? <span>{ru ? "Действительно до" : "Valid through"} {meta.validThrough}</span> : null}
         </div>
       </div>
 
@@ -171,14 +174,14 @@ export function ProposalCover({ items, language, active, onActive, meta, holiday
  * техническая часть, чертёж и схема подключения. Обложка направления
  * теперь в шапке (`ProposalCover`), здесь она не повторяется.
  */
-export function ProposalServiceShowcase({ items, language, projectName, preparedOn, active }: ShowcaseProps) {
+export function ProposalServiceShowcase({ items, language, projectName, preparedOn, active, overview }: ShowcaseProps) {
   const current = currentProposalDirection(items, active);
   if (current !== "smart") return null;
   const ru = language === "ru";
 
   return (
     <section className="pss" id="proposal-services" data-direction={current} aria-label={ru ? "Решение по направлению" : "Recommended solution"}>
-      <SmartPresentation items={items} language={language} projectName={projectName} preparedOn={preparedOn} />
+      <SmartPresentation items={items} language={language} projectName={projectName} preparedOn={preparedOn} overview={overview} />
     </section>
   );
 }
@@ -200,7 +203,7 @@ function smartAwareFacts(direction: ProposalDirection, items: any[], language: P
   return facts;
 }
 
-function SmartPresentation({ items, language, projectName, preparedOn }: Props) {
+function SmartPresentation({ items, language, projectName, preparedOn, overview }: Props) {
   const ru = language === "ru";
   const t = (text: { en: string; ru: string }) => localized(text, language);
 
@@ -233,7 +236,7 @@ function SmartPresentation({ items, language, projectName, preparedOn }: Props) 
         </div>
       </div>
 
-      <SmartTechnicalPart items={items} language={language} projectName={projectName} preparedOn={preparedOn} />
+      <SmartTechnicalPart items={items} language={language} projectName={projectName} preparedOn={preparedOn} overview={overview} />
     </div>
   );
 }
@@ -243,10 +246,10 @@ function SmartPresentation({ items, language, projectName, preparedOn }: Props) 
  * схема подключения. В новом КП (Owner, 2026-12-16) открывается кнопкой
  * «Ознакомиться с технической частью».
  */
-export function SmartTechnicalPart({ items, language, projectName, preparedOn }: Props) {
+export function SmartTechnicalPart({ items, language, projectName, preparedOn, overview }: Props) {
   const ru = language === "ru";
   const t = (text: { en: string; ru: string }) => localized(text, language);
-  const specs = confirmedSmartSpecs();
+  const specs = smartSpecsFor(overview);
   const passports = smartPassportLinks(items);
   const plans = smartRoomPlans(items);
   const usedSchemes = new Set(plans.map((plan) => plan.code));
@@ -288,6 +291,12 @@ export function SmartTechnicalPart({ items, language, projectName, preparedOn }:
           </div>
         </aside>
       </div>
+
+      {overview ? (
+        <div className="pss-block">
+          <SmartGeneralScheme overview={overview} language={language} />
+        </div>
+      ) : null}
 
       {plans.length ? (
         <div className="pss-block">

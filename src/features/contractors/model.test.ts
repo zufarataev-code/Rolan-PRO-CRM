@@ -11,6 +11,9 @@ test("a contractor needs a name or a company; unknown trades fall back to «Др
   assert.equal(checked.value.name, "Иван");
   assert.deepEqual(checked.value.trades, ["painter"]);
   assert.equal(checked.value.verified, false);
+  assert.equal(checked.value.active, true);
+  const archived = normalizeContractorInput({ name: "Иван", active: false });
+  assert.ok(archived.ok && archived.value.active === false);
   const other = normalizeContractorInput({ company: "ABC LLC" });
   assert.ok(other.ok && other.value.trades[0] === "other");
   assert.equal(normalizeContractorInput({ name: "A", email: "bad" }).ok, false);
@@ -44,7 +47,7 @@ test("a pasted list becomes unchecked contractors with phone, trades and area", 
 });
 
 const row = (patch: Partial<ContractorRow>): ContractorRow => ({
-  id: "1", name: "", company: "", trades: ["other"], phone: "", email: "", area: "", source: "", notes: "", verified: false, createdAt: "", updatedAt: "", ...patch,
+  id: "1", name: "", company: "", trades: ["other"], phone: "", email: "", area: "", source: "", notes: "", verified: false, active: true, lastRate: null, createdAt: "", updatedAt: "", ...patch,
 });
 
 test("search finds by phone digits, name and trade; the trade filter narrows", () => {

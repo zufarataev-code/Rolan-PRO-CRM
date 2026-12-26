@@ -113,7 +113,7 @@ test("window and room removal checkboxes create an area-based calculated service
 
 test("each room exposes a service-scoped film selector and shows its selected film", () => {
   assert.match(source, /Одна плёнка на всю комнату · \$\{academyEsc\(scope\.short\)\}/);
-  assert.match(source, /managerApplyFilmToRoom\('\$\{oid\}','\$\{room\.id\}',this\.value\)/);
+  assert.match(source, /managerApplyFilmToRoom\('\$\{oid\}','\$\{room\.id\}','\$\{item\.id\}'\)/);
   // Owner, 2026-11-10: «логично бренд — модель: Rolan PRO Magnitronic SP-05» — короткая подпись плёнки
   assert.match(source, /const roomFilm = roomCatalog \? catalogShortLabel\(roomCatalog\) : 'плёнка не выбрана'/);
   assert.match(source, /managerRoomFilmPickerHtml\(oid, r, selectedRoomCatalog, preferredCategory\)/);
@@ -199,6 +199,8 @@ test("employee creation remains in Team and is not offered in quick commercial e
   assert.match(source, /function openTeamMemberForm\(quickOrderId = '', quickLineId = ''\)/);
   assert.match(submitter, /legacyUserId = 'u_' \+ uid\(\)/);
   assert.match(submitter, /JSON\.stringify\(\{ fullName, email, password, roles, legacyUserId \}\)/);
+  assert.match(source, /teamRoleCheckboxes\(\['INSTALLER'\]\)/);
+  assert.match(source, /Почта для входа <span class="text-xs text-gray-500">необязательно<\/span>/);
   assert.match(submitter, /db\.users\.push\(/);
   assert.match(submitter, /line\.installerIds = \[\.\.\.new Set/);
   assert.match(submitter, /state\.quickTeamReturn = \{ orderId: quickOrderId/);
@@ -340,7 +342,8 @@ test("quick project lines use warehouse film and never accept manual material or
   assert.match(source, /catalogCanBeSelected\(item, selectedCatalogId\)/);
   assert.match(source, /offering \? projectOfferingAllowsFilm\(offering, item, selectedCatalogId\) : serviceDirectionAllowsFilm\(category, item\)/);
   assert.match(source, /warehouseCatalogStockStats\(item\.id\)\.availableSqft > 0/);
-  assert.match(renderer, /Выберите плёнку со склада/);
+  assert.match(renderer, /filmBrandPickerHtml/);
+  assert.match(renderer, /Нет плёнки этой категории на складе/);
   assert.match(renderer, /Закупочная цена берётся из склада, оплата работ — из настроек зарплаты сотрудников/);
   assert.match(sync, /delete line\.unitCost/);
   assert.match(sync, /delete line\.cost/);

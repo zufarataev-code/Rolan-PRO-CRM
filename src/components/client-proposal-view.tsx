@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
+import { ProposalOfferBlock, offerPrintNote } from "./proposal-offer-block";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
 import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
 import type { FilmStory } from "@/features/proposals/film-story";
+import { warrantyLine, type ProposalWarranty } from "@/features/proposals/warranty";
 import { SAFETY_STORY } from "@/features/proposals/safety-story";
 import { SOLAR_STORY } from "@/features/proposals/solar-story";
+import { formatProposalDate } from "@/features/proposals/proposal-date";
 import {
   proposalDirections,
   proposalItemDirection,
@@ -41,6 +44,8 @@ type ClientProposalViewProps = {
    * «Approve» goes straight to the deposit. True brings the signature back.
    */
   signatureRequired?: boolean;
+  /** Staff preview: controls stay visible and do nothing. */
+  staffPreview?: boolean;
 };
 
 function formatCurrency(value: number) {
@@ -52,20 +57,13 @@ function formatCurrency(value: number) {
 }
 
 function formatDate(value: string | null | undefined, language: "en" | "ru" = "en") {
-  if (!value) {
-    return language === "ru" ? "не указано" : "Not specified";
-  }
+  return formatProposalDate(value, language);
+}
 
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return language === "ru" ? "не указано" : "Not specified";
-  }
-
-  return new Intl.DateTimeFormat(language === "ru" ? "ru-RU" : "en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
+/** Owner's rule «КП действует 5 дней»: the date the server worked out; "" when there is none (no line then). */
+function validThroughText(proposal: any, language: "en" | "ru" = "en") {
+  const value = proposal?.valid_through ?? null;
+  return value ? formatProposalDate(value, language) : "";
 }
 
 async function parseProposal(response: Response) {
@@ -354,11 +352,14 @@ function getProjectSummary(items: any[]) {
     if (measured.length) {
       // A film line carries its windows: count openings, not its sq ft quantity
       // (Owner, 2026-10-23: the cover said «42 windows» for two windows).
+      // With the sizes hidden the server sends one total for the line and, for smart film, no glass count.
+      const total = Number(item.measurement_snapshot.sqft);
+      if (total > 0) area += total;
       for (const win of measured) {
         if (win?.room_name) rooms.add(String(win.room_name));
-        windows += Number(win?.quantity) || 1;
+        if (!item.measurement_snapshot.glass_count_hidden) windows += Number(win?.quantity) || 1;
         const sqft = Number(win?.sqft);
-        if (Number.isFinite(sqft)) area += sqft;
+        if (!(total > 0) && Number.isFinite(sqft)) area += sqft;
       }
       continue;
     }
@@ -475,9 +476,9 @@ function getMeasurementSummary(item: any, language: "en" | "ru" = "en") {
   const measured = snapshotWindows(item);
   if (measured.length) {
     const openings = measured.reduce((sum, win) => sum + (Number(win?.quantity) || 1), 0);
-    const area = measured.reduce((sum, win) => sum + (Number(win?.sqft) || 0), 0);
+    const area = Number(snapshot.sqft) || measured.reduce((sum, win) => sum + (Number(win?.sqft) || 0), 0);
     return [
-      `${openings} ${language === "ru" ? "окон" : openings === 1 ? "window" : "windows"}`,
+      snapshot.glass_count_hidden ? null : `${openings} ${language === "ru" ? "окон" : openings === 1 ? "window" : "windows"}`,
       area > 0 ? `${area.toFixed(1)} sqft` : null,
     ].filter((fact): fact is string => Boolean(fact));
   }
@@ -562,6 +563,7 @@ export function ClientProposalView({
   holiday = null,
   depositRequired = true,
   signatureRequired = false,
+  staffPreview = false,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
   const [proposal, setProposal] = useState(initialProposal);
@@ -585,12 +587,22 @@ export function ClientProposalView({
     (sum: number, item: any) => sum + (item.client_selected ? item.line_price : 0),
     0,
   );
+  // Owner, 2026-12-24: the lines keep the regular price; while the promo runs the total drops by its discount.
+  const clientOffer = (proposal.offer ?? null) as ComponentProps<typeof ProposalOfferBlock>["offer"];
+  const clientOptions = (Array.isArray(proposal.options) ? proposal.options : []) as ComponentProps<typeof ProposalOfferBlock>["options"];
+  const promoDiscount = clientOffer?.active ? Math.min(localSelectedTotal, Math.max(0, clientOffer.discount)) : 0;
+  const effectiveTotal = Math.round((localSelectedTotal - promoDiscount) * 100) / 100;
+  const offerBlock = <ProposalOfferBlock offer={clientOffer} options={clientOptions} />;
   const printableItems = proposal.items.filter((item: any) => item.client_selected);
   const selectedCount = printableItems.length;
-  const projectSummary = getProjectSummary(proposal.items);
+  // Owner's rule: before approval the window sizes stay hidden, but the client sees the total sq ft;
+  // a line without a measured total falls back to the area the manager set with the promo.
+  const measuredSummary = getProjectSummary(proposal.items);
+  const projectSummary = { ...measuredSummary, area: measuredSummary.area || Math.max(0, Number(clientOffer?.area_sqft) || 0) };
   const roomGroups = groupItemsByRoom(proposal.items);
 
   async function saveSelection() {
+    if (staffPreview) return null;
     setSaving(true);
     setMessage(ru ? "Сохраняем выбранные услуги..." : "Saving your selection...");
 
@@ -623,6 +635,7 @@ export function ClientProposalView({
   }
 
   async function signAgreement() {
+    if (staffPreview) return;
     setSaving(true);
     setMessage(ru ? "Согласовываем..." : "Approving...");
 
@@ -659,7 +672,7 @@ export function ClientProposalView({
   const isExpired = proposal.status === "expired";
   // Owner, 2026-12-18: one of several options of the project; the client approved another one.
   const isSuperseded = proposal.status === "superseded";
-  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded;
+  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded || staffPreview;
 
   // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
   // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
@@ -687,7 +700,12 @@ export function ClientProposalView({
   const isSolarStory = proposalDirections(proposal.items)[0] === "solar";
   // Декоративная и защитная плёнка: та же схема, свои тексты и фото
   // (Owner, 2026-12-17: «по этой логике по всем услугам и внедри в срм»).
-  const filmStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
+  const directionStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
+  // Owner, 2026-12-21: a second КП of the project may carry its own warranty (e.g. 2 years).
+  const ownWarranty = warrantyLine((proposal.warranty ?? null) as ProposalWarranty | null);
+  const filmStory = directionStory && ownWarranty
+    ? { ...directionStory, closeText: { ...directionStory.closeText, warranty: ownWarranty } }
+    : directionStory;
   const isFilmStory = isSolarStory || Boolean(filmStory);
 
   function pickChoice(itemId: string) {
@@ -728,7 +746,8 @@ export function ClientProposalView({
     <section className="surface proposal-agreement-panel" id="proposal-approve">
       <div className="proposal-side-total">
         <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
-        <strong>{formatCurrency(localSelectedTotal)}</strong>
+        {promoDiscount > 0 ? <s className="proposal-side-total-was">{formatCurrency(localSelectedTotal)}</s> : null}
+        <strong>{formatCurrency(effectiveTotal)}</strong>
         <small>{ru ? `Включено ${selectedCount} из ${proposal.items.length} позиций` : `${selectedCount} of ${proposal.items.length} service lines included`}</small>
       </div>
       {variantSwitcher}
@@ -869,16 +888,20 @@ export function ClientProposalView({
       items: proposal.items,
       // Owner, 2026-12-18: the smart base shows film, electrical, power supply and
       // the wiring diagram as separate lines, so the client sees what they pay for.
-      lines: isSmartStory ? (smartBaseLines(storyLines, language) as SmartStoryLine[]) : storyLines,
+      lines: isSmartStory ? (smartBaseLines(storyLines, language, Boolean(proposal.smart_overview)) as SmartStoryLine[]) : storyLines,
       clientName: proposal.client?.name ?? proposal.title,
       address: proposal.client?.service_address || "",
       code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
       preparedOn: formatDate(proposal.created_at, language),
-      validThrough: formatDate(proposal.expires_at, language),
+      validThrough: validThroughText(proposal, language),
       facts: storyFacts,
-      total: formatCurrency(localSelectedTotal),
+      total: formatCurrency(effectiveTotal),
+      printPromo: offerPrintNote(clientOffer, localSelectedTotal),
       filmColor: smartPassportLinks(proposal.items).color,
+      overview: isSmartStory ? proposal.smart_overview ?? null : null,
       signatureRequired,
+      // Owner, 2026-12-21: a second КП of the project may carry its own warranty.
+      warranty: (proposal.warranty ?? null) as ProposalWarranty | null,
     };
 
     if (isFilmStory && filmStory) {
@@ -906,6 +929,7 @@ export function ClientProposalView({
             saving={saving}
             onToggle={toggleItem}
             onPick={pickChoice}
+            offer={offerBlock}
             approval={
               <>
                 {approvalPanel}
@@ -926,6 +950,7 @@ export function ClientProposalView({
           saving={saving}
           onToggle={toggleItem}
           onPick={pickChoice}
+          offer={offerBlock}
           approval={
             <>
               {approvalPanel}
@@ -950,7 +975,7 @@ export function ClientProposalView({
           <div className="proposal-print-meta">
             <strong>{proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Proposal")}</strong>
             <span>{ru ? "Подготовлено" : "Prepared"} {formatDate(proposal.created_at, language)}</span>
-            <span>{ru ? "Действительно до" : "Valid through"} {formatDate(proposal.expires_at, language)}</span>
+            {validThroughText(proposal, language) ? <span>{ru ? "Действительно до" : "Valid through"} {validThroughText(proposal, language)}</span> : null}
           </div>
         </header>
 
@@ -974,7 +999,7 @@ export function ClientProposalView({
           <div><span>{ru ? "Помещения / зоны" : "Project areas"}</span><strong>{projectSummary.rooms || "—"}</strong></div>
           <div><span>{ru ? "Стеклянные элементы" : "Glass sections"}</span><strong>{projectSummary.windows || "—"}</strong></div>
           <div><span>{ru ? "Измеренная площадь" : "Measured area"}</span><strong>{projectSummary.area ? `${projectSummary.area.toFixed(1)} sqft` : (ru ? "Объём проекта" : "Project scope")}</strong></div>
-          <div><span>{ru ? "Стоимость выбранных работ" : "Selected investment"}</span><strong>{formatCurrency(localSelectedTotal)}</strong></div>
+          <div><span>{ru ? "Стоимость выбранных работ" : "Selected investment"}</span><strong>{formatCurrency(effectiveTotal)}</strong></div>
         </section>
 
         {serviceIntro ? (
@@ -1048,7 +1073,7 @@ export function ClientProposalView({
           </div>
           <div className="proposal-print-total">
             <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
-            <strong>{formatCurrency(localSelectedTotal)}</strong>
+            <strong>{formatCurrency(effectiveTotal)}</strong>
             <small>{ru ? "Окончательный объём определяется выбранными выше услугами." : "Final scope is based on the selected services above."}</small>
           </div>
         </section>
@@ -1080,7 +1105,7 @@ export function ClientProposalView({
         holiday={holiday}
         meta={{
           code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
-          validThrough: formatDate(proposal.expires_at, language),
+          validThrough: validThroughText(proposal, language),
           clientName: proposal.client?.name ?? proposal.title,
           address: proposal.client?.service_address || (ru ? "Южная Калифорния" : "Southern California"),
           actions: (
@@ -1097,7 +1122,7 @@ export function ClientProposalView({
           summary: (
             <>
               <span>{ru ? "Стоимость выбранных работ" : "Your selected investment"}</span>
-              <strong>{formatCurrency(localSelectedTotal)}</strong>
+              <strong>{formatCurrency(effectiveTotal)}</strong>
               <small>{selectedCount} {ru ? "выбранных позиций" : `selected service ${selectedCount === 1 ? "line" : "lines"}`}</small>
             </>
           ),
@@ -1118,6 +1143,7 @@ export function ClientProposalView({
           projectName={proposal.client?.name ?? proposal.title}
           preparedOn={formatDate(proposal.created_at, language)}
           active={activeDirection}
+          overview={proposal.smart_overview}
         />
       ) : serviceIntro ? (
         <section className="proposal-solution-section">
@@ -1348,6 +1374,7 @@ export function ClientProposalView({
         </div>
 
         <aside className="client-proposal-side">
+          {offerBlock}
           {approvalPanel}
 
         </aside>

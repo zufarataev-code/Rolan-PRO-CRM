@@ -1,3 +1,4 @@
+import { persistMessagingReferral, type MessagingReferral } from "@/features/integrations/messaging-referral";
 import { onLeadCreated } from "@/features/core/events";
 import { stampLeadSource } from "@/features/leads/stamp-source";
 import { normalizeContactPhone } from "@/features/integrations/facebook-messenger-core";
@@ -30,11 +31,9 @@ type InboundWhatsApp = {
   messageSid: string;
   profileName?: string | null;
   numMedia?: number;
+  referral: MessagingReferral | null;
+  provider: "twilio_whatsapp" | "whatsapp_cloud";
 };
-
-function last10(value: string | null | undefined) {
-  return (value ?? "").replace(/\D/g, "").slice(-10);
-}
 
 async function notify(recipientUserId: string | null, leadId: string, typeKey: string, title: string, message: string) {
   if (!recipientUserId) return;
@@ -50,46 +49,66 @@ async function notify(recipientUserId: string | null, leadId: string, typeKey: s
   });
 }
 
-/** Find the customer's lead by phone or create a new WhatsApp lead. */
-async function ensureWhatsAppLead(phone: string, profileName: string | null | undefined) {
-  const digits = last10(phone);
+async function createWhatsAppLead(tx: FacebookMessengerDbClient, phone: string, input: InboundWhatsApp) {
+  const { actor, manager } = await resolveFacebookMessengerActorAndManager(tx);
+  const pipelineStatus =
+    (await tx.pipelineStatus.findUnique({ where: { status_code: "NEW_LEAD" } })) ??
+    (await tx.pipelineStatus.findUnique({ where: { status_code: "LEAD" } }));
+  if (!pipelineStatus) throw new Error("Pipeline status for new leads is not configured.");
+
+  const name = whatsappLeadName(input.profileName, phone);
+  const lead = await tx.lead.create({
+    data: {
+      name,
+      phone,
+      source: WHATSAPP_LEAD_SOURCE,
+      notes: "Написал в WhatsApp.",
+      assigned_manager_id: manager.user_id,
+      pipeline_status_id: pipelineStatus.pipeline_status_id,
+    },
+    select: { lead_id: true, name: true, phone: true, assigned_manager_id: true },
+  });
+  if (input.referral) await persistMessagingReferral(tx, lead.lead_id, input.referral);
+  await stampLeadSource(tx, lead.lead_id, { channel: "whatsapp", message: "Написал в WhatsApp" });
+  await onLeadCreated(tx, {
+    actorUserId: actor.user_id,
+    leadId: lead.lead_id,
+    managerUserId: manager.user_id,
+    leadNameOrTitle: name,
+  });
+  return lead;
+}
+
+// Keep the receipt, lead and first touch atomic. Cloud messages never enter the Twilio reply path.
+export async function receiveWhatsApp(input: InboundWhatsApp) {
+  const raw = input.from.replace(/^whatsapp:/i, "");
+  const phone = raw.startsWith("+") ? raw : normalizeContactPhone(raw);
+  if (!/^\+[1-9]\d{7,14}$/.test(phone) || !input.messageSid) return null;
+  const body = input.body.trim() || (input.numMedia ? "[фото/файл]" : "");
   return prisma.$transaction(async (tx: FacebookMessengerDbClient) => {
-    await acquireFacebookMessengerLock(tx, "rolanpro-whatsapp-contact", digits);
-    const candidates = await tx.lead.findMany({
-      where: { phone: { contains: digits.slice(-7) } },
-      select: { lead_id: true, name: true, phone: true, assigned_manager_id: true },
-      orderBy: { created_at: "desc" },
-      take: 20,
+    await acquireFacebookMessengerLock(tx, "rolanpro-whatsapp-message", input.messageSid);
+    const duplicate = await tx.activityLog.findFirst({
+      where: { action_key: INBOUND_ACTION, metadata: { path: ["message_sid"], equals: input.messageSid } },
+      select: { activity_id: true },
     });
-    const existing = candidates.find((lead: { phone: string | null }) => last10(lead.phone) === digits);
-    if (existing) return { lead: existing, created: false };
-
-    const { actor, manager } = await resolveFacebookMessengerActorAndManager(tx);
-    const pipelineStatus =
-      (await tx.pipelineStatus.findUnique({ where: { status_code: "NEW_LEAD" } })) ??
-      (await tx.pipelineStatus.findUnique({ where: { status_code: "LEAD" } }));
-    if (!pipelineStatus) throw new Error("Pipeline status for new leads is not configured.");
-
-    const name = whatsappLeadName(profileName, phone);
-    const lead = await tx.lead.create({
+    if (duplicate) return null;
+    await acquireFacebookMessengerLock(tx, "rolanpro-facebook-contact", "phone:" + phone);
+    const digits = phone.slice(1);
+    const variants = /^1\d{10}$/.test(digits) ? [digits, digits.slice(1)] : [digits];
+    const [existing] = await tx.$queryRaw<Array<{ lead_id: string; name: string; assigned_manager_id: string | null }>>`
+      SELECT lead_id, name, assigned_manager_id FROM leads
+      WHERE regexp_replace(phone, '[^0-9]', '', 'g') = ANY(${variants}::text[])
+      ORDER BY created_at DESC LIMIT 1`;
+    const lead = existing ?? await createWhatsAppLead(tx, phone, input);
+    await tx.activityLog.create({
       data: {
-        name,
-        phone: normalizeContactPhone(phone),
-        source: WHATSAPP_LEAD_SOURCE,
-        notes: "Написал в WhatsApp (+1 424 325-0512).",
-        assigned_manager_id: manager.user_id,
-        pipeline_status_id: pipelineStatus.pipeline_status_id,
+        entity_type: "lead", entity_id: lead.lead_id, action_key: INBOUND_ACTION,
+        message: `WhatsApp: ${body.slice(0, 500)}`,
+        metadata: { message_sid: input.messageSid, created_lead: !existing, provider: input.provider,
+          ...(input.referral && { referral: input.referral }) },
       },
-      select: { lead_id: true, name: true, phone: true, assigned_manager_id: true },
     });
-    await stampLeadSource(tx, lead.lead_id, { channel: "whatsapp", message: "Написал в WhatsApp" });
-    await onLeadCreated(tx, {
-      actorUserId: actor.user_id,
-      leadId: lead.lead_id,
-      managerUserId: manager.user_id,
-      leadNameOrTitle: name,
-    });
-    return { lead, created: true };
+    return { lead, phone, body };
   });
 }
 
@@ -133,34 +152,12 @@ async function generateReply(history: WhatsAppHistoryItem[]) {
   return parseWhatsAppBotOutput(raw);
 }
 
-/**
- * Every inbound WhatsApp message: make sure the customer is a lead in the CRM,
- * tell the manager, and — unless a person is already handling the chat — let
- * the sales bot answer. Never throws: Twilio already got its 200.
- */
-export async function handleInboundWhatsApp(input: InboundWhatsApp) {
+/** Twilio only, after the inbound transaction commits. */
+export async function handleInboundWhatsApp(
+  input: NonNullable<Awaited<ReturnType<typeof receiveWhatsApp>>>, messageSid: string,
+) {
   try {
-    const phone = normalizeContactPhone(input.from.replace(/^whatsapp:/i, ""));
-    if (last10(phone).length < 10 || !input.messageSid) return { status: "ignored" as const };
-
-    const duplicate = await prisma.activityLog.findFirst({
-      where: { action_key: INBOUND_ACTION, metadata: { path: ["message_sid"], equals: input.messageSid } },
-      select: { activity_id: true },
-    });
-    if (duplicate) return { status: "duplicate" as const };
-
-    const { lead, created } = await ensureWhatsAppLead(phone, input.profileName);
-    const body = input.body.trim() || (input.numMedia ? "[фото/файл]" : "");
-    await prisma.activityLog.create({
-      data: {
-        entity_type: "lead",
-        entity_id: lead.lead_id,
-        action_key: INBOUND_ACTION,
-        message: `WhatsApp: ${body.slice(0, 500)}`,
-        metadata: { message_sid: input.messageSid, created_lead: created },
-      },
-    });
-
+    const { lead, phone, body } = input;
     let managerUserId = lead.assigned_manager_id;
     if (!managerUserId) {
       try {
@@ -190,7 +187,7 @@ export async function handleInboundWhatsApp(input: InboundWhatsApp) {
       orderBy: { sent_at: "desc" },
       select: { message_sid: true },
     });
-    if (latest && latest.message_sid !== input.messageSid) return { status: "superseded" as const };
+    if (latest && latest.message_sid !== messageSid) return { status: "superseded" as const };
 
     const output = await generateReply(await loadHistory(phone));
     if (!output) return { status: "no_reply" as const };

@@ -5,6 +5,7 @@ import "./globals.css";
 import "./proposal-premium.css";
 import "./proposal-services.css";
 import "./proposal-smart-story.css";
+import "./proposal-smart-scheme.css";
 import "./proposal-solar-story.css";
 import { DatePickerOpener } from "@/components/date-picker-opener";
 import { PwaRegistration } from "@/components/pwa-registration";

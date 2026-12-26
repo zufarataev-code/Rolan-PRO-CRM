@@ -25,6 +25,26 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.equal(Math.round((overview.owed ?? []).reduce((sum, row) => sum + row.debt, 0) * 100), Math.round((overview.owedTotal ?? 0) * 100));
   for (const row of overview.owed ?? []) assert.ok(row.debt > 0 && row.debt <= row.sum, row.number);
   assert.equal(overview.owedCount, overview.owed?.length);
+  assert.equal(overview.periodPulse?.period, "week");
+  assert.equal(overview.periodPulse?.weekStarts, "monday");
+  assert.equal(overview.periodPulse?.timeZone, "America/Los_Angeles");
+  assert.equal(overview.periodPulse?.rows.length, 7);
+  const month = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "month" }, script);
+  assert.equal(month.periodPulse?.period, "month");
+  assert.ok((month.periodPulse?.rows.length ?? 0) >= 4);
+  const rowPay = (month.periodPulse?.rows ?? []).reduce((sum, row) => sum + row.payroll, 0);
+  assert.ok(Math.abs(rowPay - (month.periodPulse?.totals.payrollToPay ?? 0)) < 1);
+  // Owner, 2026-12-26: День, Неделя, Месяц, Год, Всё in every section. A day is one row, the whole time a row a year.
+  const day = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "day", shift: -1 }, script).periodPulse;
+  assert.equal(day?.period, "day");
+  assert.equal(day?.rows.length, 1);
+  assert.equal(day?.start, day?.end);
+  const whole = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "all" }, script).periodPulse;
+  const year = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "year" }, script).periodPulse;
+  assert.equal(whole?.period, "all");
+  assert.ok(whole?.rows.every((row) => /^\d{4}$/.test(row.key)));
+  assert.ok((whole?.totals.received ?? 0) >= (year?.totals.received ?? 0));
+  assert.ok((whole?.totals.installs ?? 0) >= (year?.totals.installs ?? 0));
 });
 
 test("the funnel has the CRM kanban's columns and each card carries its next step", () => {
@@ -99,7 +119,7 @@ test("the calendar is the working calendar's events, with consultations booked f
   // Demo names: in the cloud CRM the cards are named by the server directory, not by the page (Owner, 2026-12-11).
   assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Renat, Nurik"]);
   const booked = result.events.find((event) => event.client === "Lead Nine");
-  assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.address], ["consultation", "2026-04-26", "", "Glendale, CA, 5 Lead St"]);
+  assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.lead, booked?.leadId, booked?.address], ["consultation", "2026-04-26", "", true, "l-9", "Glendale, CA, 5 Lead St"]);
   const wide = runCrmEngine<CrmCalendar>(payload, owner, { model: "calendar", from: "2026-01-01", to: "2026-12-31" }, script);
   assert.deepEqual([wide.from, wide.to], ["2026-01-01", "2026-01-07"], "a range longer than two months is cut to a week");
 });
@@ -127,7 +147,7 @@ test("calendar events carry the coordinates the working map already found, and t
 test("clients are the working «Клиенты» list: own projects, money and addresses; a manager sees only clients of their projects", () => {
   const all = runCrmEngine<CrmClients>(payload, owner, { model: "clients" }, script);
   assert.deepEqual(all.counts, { all: 4, b2c: 2, b2b: 2, regular: 0 });
-  assert.deepEqual(all.clients.map((client) => client.id), ["c2", "c1", "c3", "c4"], "the latest project first, a client without projects last");
+  assert.deepEqual(all.clients.map((client) => client.id), ["c4", "c3", "c2", "c1"], "Owner, 2026-12-18: the client added last first");
   const acme = all.clients.find((client) => client.id === "c1");
   assert.deepEqual([acme?.b2b, acme?.projects, acme?.addresses, Math.round(acme?.debt ?? 0)], [true, 1, 1, 3236]);
   assert.deepEqual(acme?.recent, [{ id: "o1", number: "R-2604-001", status: "Монтаж назначен" }]);
@@ -315,4 +335,37 @@ test("stored pictures stay out of the calculations, except the photos of the pro
   assert.equal(page.project?.photos[0]?.url, picture, "the open project shows its own photo in full");
   const other = slimEnginePayload(withPhotos, { model: "project", projectId: withPhotos.orders[0].id }) as typeof withPhotos;
   assert.equal((other.orders[1].photos?.[0] as { dataUrl: string }).dataUrl, "data:image/jpeg;base64,", "other projects' photos are not carried along");
+});
+
+test("a manager gets his own pay counted from the real costs, and nobody else's", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, any>[]; users: Record<string, any>[] };
+  const manager = changed.users.find((user) => user.id === "u_m1")!;
+  manager.payConfig = { type: "commission", commissionPct: 5, commissionBase: "gross", profitTerms: [{ since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 }] };
+  const order = changed.orders.find((item) => item.id === "o1")!;
+  Object.assign(order, { managerId: "u_m1", status: "completed", paidAt: "2027-01-15T20:00:00Z", installationDoneAt: "2027-01-14T20:00:00Z" });
+  const viewer: EngineViewer = { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" };
+  const request = { model: "myPay" as const, from: "2027-01-01T08:00:00.000Z", to: "2027-02-01T07:59:59.999Z" };
+  // A closed project without all of its costs first waits for the owner.
+  const held = runCrmEngine<any>(changed, viewer, request, script);
+  assert.deepEqual([held.accrued, held.statement.held], [1500, [{ id: "o1", number: "R-2604-001" }]]);
+  order.costsReviewed = { at: "2027-01-16T20:00:00Z", by: "u_o1" };
+  const pay = runCrmEngine<any>(changed, viewer, request, script);
+  assert.equal(pay.statement.conditions.examples[2].total, 2900);
+  const { profit, gross } = pay.statement.plan;
+  assert.ok(profit > 0 && gross < 3236, "the profit is the price without the real costs");
+  assert.equal(Math.round((pay.accrued - 1500) * 100), Math.round(profit * 5));
+  // The same sum as on the owner's payroll page: accrued, plus what earlier weeks left, minus what is marked paid.
+  assert.ok(pay.carry > 0, "an earlier project is not paid yet");
+  assert.deepEqual([pay.paid, pay.total], [0, Math.round((pay.accrued + pay.carry) * 100) / 100]);
+  const week = { ...request, from: "2027-01-11T08:00:00.000Z", to: "2027-01-18T07:59:59.999Z" };
+  const due = runCrmEngine<any>(changed, viewer, week, script);
+  const marked = { ...changed, payrollWeekMarks: [{ id: "w1", userId: "u_m1", weekStart: "2027-01-11", amount: due.total }, { id: "w2", userId: "u_m2", weekStart: "2027-01-11", amount: 4321 }] };
+  const after = runCrmEngine<any>(marked, viewer, week, script);
+  assert.deepEqual([after.accrued, after.paid, after.total], [due.accrued, due.total, 0]);
+  assert.equal(runCrmEngine<any>(marked, viewer, { ...request, from: "2027-01-18T08:00:00.000Z", to: "2027-01-25T07:59:59.999Z" }, script).carry, 0);
+  const page = runCrmEngine<any>(changed, owner, request, script);
+  assert.equal(page.error, "no_pay_statement");
+  const text = JSON.stringify(pay);
+  for (const other of changed.users.filter((user) => user.id !== "u_m1")) assert.ok(!text.includes(`"${other.id}"`), other.id);
+  assert.ok(!/installerPay|laborRate|payConfig|payouts/i.test(text));
 });

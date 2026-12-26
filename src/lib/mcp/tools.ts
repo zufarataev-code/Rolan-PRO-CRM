@@ -65,6 +65,14 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "get_crm_project",
+    action: "get_crm_project",
+    write: false,
+    description:
+      "Load one CRM project by the id find_crm_projects returns (or its number, R-…): client, address, status, dates, and the stored card (windows, films, services, crew). Photos are left out.",
+    inputSchema: { type: "object", properties: { project_id: { type: "string" } }, required: ["project_id"] },
+  },
+  {
     name: "find_crm_clients",
     action: "find_crm_clients",
     write: false,
@@ -249,11 +257,39 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "create_crm_client",
+    action: "create_client",
+    write: true,
+    description: "Create a client card. A matching phone or email is not overwritten; the existing cards are returned.",
+    inputSchema: {
+      type: "object",
+      properties: { name: { type: "string" }, phone: { type: "string" }, email: { type: "string" } },
+      required: ["name"],
+    },
+  },
+  {
+    name: "add_crm_project_expense",
+    action: "record_project_expense",
+    write: true,
+    description: "Record a project expense note. This does not pay anyone and does not move money.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project_id: { type: "string" },
+        category: { type: "string" },
+        amount: { type: "number" },
+        paid_at: { type: "string" },
+        idempotency_key: { type: "string" },
+      },
+      required: ["project_id", "category", "amount"],
+    },
+  },
+  {
     name: "create_crm_project",
     action: "create_crm_project",
     write: true,
     description:
-      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone, email and address are required for a new client; the last name is optional. A running project moved over from TintWiz (from_tintwiz) may have no email. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
+      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone and address are required for a new client; email and last name are optional unless the owner sets them as required. A running project moved over from TintWiz (from_tintwiz) may have no email. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
     inputSchema: {
       type: "object",
       properties: {
@@ -261,7 +297,7 @@ export const MCP_TOOLS: McpTool[] = [
         last_name: { type: "string", description: "Client's last name." },
         name: { type: "string", description: "Full name, when first and last are not given separately." },
         phone: { type: "string", description: "Client's phone, 10 digits (US)." },
-        email: { type: "string", description: "Client's email (required by the form, except for a project moved from TintWiz)." },
+        email: { type: "string", description: "Client's email. Optional by default; the CRM owner can require it for new cards." },
         from_tintwiz: { type: "boolean", description: "A running project moved over from TintWiz: the email may be left empty, and the project's history says where it came from." },
         address: { type: "string", description: "Project (object) address: street, city, state, ZIP." },
         service: { type: "string", description: "Direction: smart_film, solar_film, protective_film, decorative_film, privacy_film, general_works (or a word like «смарт», «solar»)." },
@@ -312,6 +348,49 @@ export const MCP_TOOLS: McpTool[] = [
         idempotency_key: { type: "string", description: "Optional." },
       },
       required: ["project"],
+    },
+  },
+  {
+    name: "add_crm_measurements",
+    action: "record_measurements",
+    write: true,
+    description: "Add measurement rows to a consultation: room name, width and height. Existing rows are not overwritten.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        consultation_id: { type: "string" },
+        measurements: { type: "array", items: { type: "object" } },
+        idempotency_key: { type: "string" },
+      },
+      required: ["consultation_id", "measurements"],
+    },
+  },
+  {
+    name: "add_measurements_from_text",
+    action: "draft_crm_measurements",
+    write: true,
+    description: "Read dictated or typed window sizes and store them as a draft on the project. Confirmed measurements stay until a person confirms the draft in the CRM. The capture switch must be on.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project_id: { type: "string", description: "Project id or number." },
+        text: { type: "string", description: "Notes with rooms and sizes such as 36 x 60." },
+      },
+      required: ["project_id", "text"],
+    },
+  },
+  {
+    name: "add_measurements_from_photo",
+    action: "draft_crm_measurements",
+    write: true,
+    description: "Same draft as add_measurements_from_text, when the sizes were read from a photo or sketch. Pass the sizes as text. Confirmed measurements stay until a person confirms the draft. The capture switch must be on.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project_id: { type: "string" },
+        text: { type: "string", description: "Sizes read from the photo, such as 36 x 60." },
+      },
+      required: ["project_id", "text"],
     },
   },
   {
@@ -386,7 +465,8 @@ export const MCP_TOOLS: McpTool[] = [
     write: true,
     description:
       "Put a film from the CRM catalog on a project's windows: the whole project (it also becomes the project's film), one room, or listed windows. " +
-      "Only films in the catalog that are not archived; the price comes from the catalog as in the CRM. dry_run: true shows what would change. Refused once the proposal is accepted.",
+      "Only films in the catalog that are not archived. As in the CRM card, a film of another direction moves the windows to that direction, under its service that sells the film and at that service's price per sq ft; " +
+      "with no such service the call is refused and nothing changes. dry_run: true shows what would change. Refused once the proposal is accepted.",
     inputSchema: {
       type: "object",
       properties: {

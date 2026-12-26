@@ -17,7 +17,7 @@ test("/crm/projects/<id> shows the working card itself in the one frame of the v
   assert.equal(crmProjectFrame("/crm/clients"), null);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /const embedKey = sectionKey === "newProject" \? "" : sectionKey;/);
-  assert.match(shell, /const section = embedKey \? crmSectionSrc\(embedKey, role\) : \(crmProjectFrame\(pathname\) \?\? crmAgentFrame\(pathname\)\);/);
+  assert.match(shell, /const section = embedKey \? crmSectionSrc\(embedKey, role\) : \(crmProjectFrame\(pathname\) \?\? crmAgentFrame\(pathname\) \?\? crmTeamFrame\(pathname, role, teamOffstaff\)\);/);
 });
 
 test("the frame follows only an address inside /crm", () => {
@@ -28,7 +28,9 @@ test("the frame follows only an address inside /crm", () => {
   assert.equal(go("//example.com/crm"), null);
   assert.equal(go("/crm/../login"), null);
   assert.equal(go("/legacy-crm"), null);
-  assert.equal(go("/crm/projects?x=1"), null);
+  assert.equal(go("/crm/projects?x=1"), "/crm/projects?x=1");
+  assert.equal(go("/crm/calendar?mode=week&day=2026-12-23"), "/crm/calendar?mode=week&day=2026-12-23");
+  assert.equal(go("/crm/calendar?returnTo=https://evil.example"), null);
   assert.equal(crmNavigateTarget({ type: "other", href: "/crm" }), null);
   assert.equal(crmNavigateTarget("/crm"), null);
 });

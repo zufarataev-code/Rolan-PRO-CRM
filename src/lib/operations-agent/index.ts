@@ -19,7 +19,7 @@ import {
 } from "@/lib/operations-agent/policy";
 import { buildOperationsRequestFingerprint } from "@/lib/operations-agent/idempotency";
 import { listColdProspects, upsertColdProspects, type ColdScope } from "@/lib/operations-agent/cold-prospects";
-import { findLegacyClients, findLegacyProjects } from "@/lib/operations-agent/legacy-read";
+import { findLegacyClients, findLegacyProjects, getLegacyProject } from "@/lib/operations-agent/legacy-read";
 import { listProposalViews } from "@/lib/operations-agent/proposals-read";
 import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
 import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
@@ -30,6 +30,7 @@ import { replaceCrmProjectWindows } from "@/lib/operations-agent/crm-project-win
 import { createCrmProposal, editCrmProjectWindow, setCrmProjectFilm, updateCrmProposal } from "@/lib/operations-agent/crm-project-manager";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
+import { draftCrmMeasurements } from "@/lib/operations-agent/measurement-draft";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -50,6 +51,8 @@ export type OperationsAgentResult = {
   error?: { code: string; message: string };
   client_id?: string;
   project_id?: string;
+  /** get_crm_project: the stored CRM card, pictures left out. */
+  card?: Record<string, unknown>;
   expense_id?: string;
   task_id?: string;
   consultation_id?: string;
@@ -599,6 +602,8 @@ async function executeRead(
   if (action === "get_project") {
     const projectId = asText(args.project_id, 80);
     if (!projectId) return invalidResult(action, "project_id is required.");
+    // project_id is a uuid column; any other text made the database throw instead of answering.
+    if (!UUID_PATTERN.test(projectId)) return invalidResult(action, "Project was not found.", "not_found");
     const project = await getProjectCardByIdForSession(actorSession(actor), projectId);
     if (!project) return invalidResult(action, "Project was not found.", "not_found");
     return {
@@ -626,6 +631,20 @@ async function executeRead(
   if (action === "find_crm_projects") {
     const { total, items } = await findLegacyProjects(args, actor.cold_scope ?? null);
     return { ok: true, action, summary: "Found " + total + " CRM project(s); showing " + items.length + ".", total, items };
+  }
+
+  if (action === "get_crm_project") {
+    const found = await getLegacyProject(args, actor.cold_scope ?? null);
+    if (!found.ok) return invalidResult(action, found.message, found.code);
+    return {
+      ok: true,
+      action,
+      summary: "Loaded project " + (found.project.number || found.project.id) + ".",
+      entity_type: "crm_project",
+      entity_id: found.project.id,
+      project: found.project,
+      card: found.card,
+    };
   }
 
   if (action === "find_crm_clients") {
@@ -877,6 +896,20 @@ async function executeWrite(
 
   // A project's measured windows, replaced from a list (room, W×H inches × count). Refused once the proposal is
   // accepted; the windows that were there stay in the project. Never touches prices, money or the client.
+  if (action === "draft_crm_measurements") {
+    const outcome = await draftCrmMeasurements(args, actor.user_id);
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return {
+      ok: true,
+      action,
+      summary: "Draft measurement rows are on the project for review. Confirmed sizes were not changed.",
+      entity_type: "crm_project",
+      entity_id: outcome.projectId,
+      updated: 1,
+      items: outcome.draft.rows,
+    };
+  }
+
   if (action === "replace_crm_project_windows") {
     const outcome = await replaceCrmProjectWindows(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
     if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
