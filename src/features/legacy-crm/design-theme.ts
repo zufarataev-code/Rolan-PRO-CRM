@@ -117,9 +117,9 @@ html body .sidebar-avatar { border-radius: 6px; background: var(--rp-gradient); 
 html body .sidebar-toggle-btn { border-radius: 6px; }
 
 html body .app-topbar {
-  background: rgba(255,255,255,.78);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1px solid rgba(230,236,244,.9);
   box-shadow: none;
 }

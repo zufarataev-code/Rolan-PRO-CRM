@@ -105,9 +105,9 @@ ${SHELL} .app-sidebar select { background-color: #fff; border-color: var(--rp-li
 
 /* Top bar: glass, with the page title in the display face. */
 ${SHELL} .app-topbar {
-  background: var(--rpx-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1px solid var(--rp-line);
 }
 ${SHELL} .topbar-eyebrow { color: var(--text-muted); }
