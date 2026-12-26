@@ -1,6 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
 
+## 2026-12-26 — A price is not a debt until the client agrees
+
+- Owner, 2026-12-26. A client owes money only after they accepted the КП (status or online signature), paid an advance, or the installation is scheduled or done. A sent КП, a new project with a price and an estimate approved inside the company are not debts. Cancelled, lost, archived and unfinished historical projects owe nothing.
+- One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
+- The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
+
 ## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
 
 - Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.

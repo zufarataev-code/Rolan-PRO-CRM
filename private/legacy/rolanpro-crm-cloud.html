@@ -17498,7 +17498,7 @@ async function aiDraftSalesAgentMessage(orderId, openComposer = false) {
       `Услуга: ${orderServiceTypeLabel(o.serviceType)}`,
       `Адрес: ${orderAddress(o, c) || '—'}`,
       `Цель ассистента: ${cfg.objective || ''}`,
-      `Остаток к оплате: ${fmtMoney(orderDebt(o))}`,
+      orderClientOwes(o) ? `Остаток к оплате: ${fmtMoney(orderDebt(o))}` : `Цена проекта: ${fmtMoney(orderAmountDue(o))}, клиент её ещё не согласовал, долга нет`,
       `Последняя переписка:\n${conversation || 'переписки пока нет'}`,
     ].join('\n');
     draft = await callClaude([
@@ -17559,7 +17559,8 @@ function orderCommunicationVars(o) {
     address: orderAddress(o, c) || 'адрес уточняется',
     portalUrl: clientPortalUrl(o?.id) || '',
     sum: fmtMoney(orderRevenue(o || {})),
-    debt: fmtMoney(orderDebt(o || {})),
+    // Before the client's yes there is no debt: a message then names the price, never «$0».
+    debt: fmtMoney(orderClientOwes(o) ? orderDebt(o) : orderAmountDue(o)),
     company: db.settings.companyName || 'RolanPRO',
     reviewUrl: db.settings.googleReviewUrl || clientPortalUrl(o?.id) || '',
   };
@@ -20262,7 +20263,8 @@ function deleteOrderPayment(orderId, paymentId) {
  * Окно отметки поступления. Сумма подставляется остатком долга —
  * чаще всего приходит именно он.
  */
-/** What the client still owes: price minus every recorded payment (or the legacy `o.paid`). */
+/** The unpaid part of the price (every recorded payment, or the legacy `o.paid`, taken off). It is what a payment
+ * may still bring, not yet a debt: whether the client owes it is orderClientOwes / orderDebt. */
 function orderAmountDue(o) {
   if (!o || (o.quickEntryDraft && o.quickProjectImportedCompleted !== true)) return 0;
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
@@ -20664,11 +20666,11 @@ function renderBankIncomeCard() {
     const best = suggestions[0]?.score >= 70 ? suggestions[0].o.id : '';
     const optionFor = ({ o, due }, why) => {
       const client = getClient(o.clientId);
-      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · долг ${fmtMoney(due)}${why ? ' — ' + why : ''}`)}</option>`;
+      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · ${orderClientOwes(o) ? `долг ${fmtMoney(due)}` : `цена ${fmtMoney(due)}, клиент ещё не согласовал`}${why ? ' — ' + why : ''}`)}</option>`;
     };
     const options = `<option value="">— выберите проект —</option>`
       + (suggestions.length ? `<optgroup label="Подходят">${suggestions.map(x => optionFor(x, x.reasons.join(', '))).join('')}</optgroup>` : '')
-      + `<optgroup label="Все с долгом">${open.filter(x => !suggestedIds.has(x.o.id)).sort((a, b) => String(a.o.number || '').localeCompare(String(b.o.number || ''))).map(x => optionFor(x, '')).join('')}</optgroup>`;
+      + `<optgroup label="Все неоплаченные">${open.filter(x => !suggestedIds.has(x.o.id)).sort((a, b) => String(a.o.number || '').localeCompare(String(b.o.number || ''))).map(x => optionFor(x, '')).join('')}</optgroup>`;
     return `<div class="border-t pt-3 mt-3">
       <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="font-semibold">${academyEsc(tx.name)}</div><div class="text-xs text-gray-500">${academyEsc(tx.date)} · ${academyEsc(tx.institution)}${tx.mask ? ' ••' + academyEsc(tx.mask) : ''}${tx.pending ? ' · в обработке' : ''}${tx.category === 'CLIENT_PAYMENT' ? ' · в банке отмечена как оплата клиента' : ''}</div></div><div class="font-black text-emerald-700">+${fmtMoney(tx.amount)}</div></div>
       <div class="flex gap-2 flex-wrap items-center mt-2">
@@ -20747,20 +20749,20 @@ function crmListPeriodBar(screen, rows, dateOf, label = 'Период') {
 
 function renderPaymentsDue() {
   const canRecord = currentUser()?.role === 'owner';
+  // Only what the client owes (orderClientOwes); older orders keep their money in `o.paid` alone.
   let orders = financialOrders()
-    .filter(o => !['cancelled'].includes(o.status))
-    .map(o => ({ o, revenue: orderRevenue(o), paid: orderPaidTotal(o) }))
-    .filter(x => x.revenue > 0 && x.paid < x.revenue - 0.01)
-    .sort((a, b) => (b.revenue - b.paid) - (a.revenue - a.paid));
+    .map(o => ({ o, revenue: orderRevenue(o), paid: Math.max(orderPaidTotal(o), Number(o.paid) || 0), due: orderDebt(o) }))
+    .filter(x => x.due > 0.01)
+    .sort((a, b) => b.due - a.due);
   const allDue = orders;
   const dueDate = x => x.o.createdAt;
   const periodBar = crmListPeriodBar('payments-due', allDue, dueDate, 'Проект создан');
   orders = crmListPeriodRows('payments-due', allDue, dueDate);
 
-  const totalDue = orders.reduce((s, x) => s + (x.revenue - x.paid), 0);
+  const totalDue = orders.reduce((s, x) => s + x.due, 0);
 
   if (!allDue.length) {
-    return `<div class="card"><div class="empty-state"><div class="icon">✅</div><div>Все заказы оплачены.</div></div></div>`;
+    return `<div class="card"><div class="empty-state"><div class="icon">✅</div><div>По согласованным проектам долгов нет.</div></div></div>`;
   }
   if (!orders.length) {
     return `<div class="card">${periodBar}<div class="empty-state"><div class="icon">✅</div><div>За этот период неоплаченных заказов нет.</div></div></div>`;
@@ -20787,9 +20789,8 @@ function renderPaymentsDue() {
           ${canRecord ? '<th class="text-left p-2"></th>' : ''}
         </tr></thead>
         <tbody>
-          ${orders.map(({ o, revenue, paid }) => {
+          ${orders.map(({ o, revenue, paid, due }) => {
             const c = getClient(o.clientId);
-            const due = revenue - paid;
             const payments = orderPayments(o);
             return `
             <tr class="border-t">
@@ -20814,14 +20815,31 @@ function renderPaymentsDue() {
   </div>`;
 }
 
+/**
+ * Does the client owe money on this project at all? The one rule for every debt in the CRM.
+ *
+ * Owner, 2026-12-26: «нет опрува от клиента но СРМ система выдает что мы ожидаем платежи… Так не должно быть».
+ * A price alone is not a debt. The client owes once they said yes: the КП is accepted (by their signature or
+ * marked by the manager by hand), the installation is scheduled or done, or money has come in. The status decides,
+ * not a leftover `proposalAcceptedAt`: a project moved back before the КП waits for the client again. The approval
+ * of the estimate inside the company (`projectEstimateApprovedAt`) is not the client's. Cancelled and archived
+ * projects and unconfirmed historical entries owe nothing.
+ * The server's copies: src/features/owner/control-center-ops.ts, src/features/owner/receivable.ts.
+ */
+function orderClientOwes(o) {
+  if (!o || (o.quickEntryDraft && o.quickProjectImportedCompleted !== true)) return false;
+  if (['cancelled', 'canceled', 'lost', 'archived'].includes(o.status)) return false;
+  if (PROJECT_PROPOSAL_ACCEPTED_STATUSES.includes(o.status)) return true;
+  return !!(o.kpOnline?.signedAt || o.depositReceived) || orderPaidTotal(o) > 0 || Number(o.paid) > 0;
+}
+/** What the client owes now: the unpaid part of the price, and only after they agreed (orderClientOwes). */
 function orderDebt(o) {
-  if (o?.quickEntryDraft && o?.quickProjectImportedCompleted !== true) return 0;
-  const payments = Array.isArray(o?.payments) ? o.payments : [];
-  if (payments.length) {
-    return Math.max(0, orderRevenue(o) - orderPaidTotal(o));
-  }
-  if (o.paid == null) return 0;
-  return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
+  return orderClientOwes(o) ? orderAmountDue(o) : 0;
+}
+/** Words for a project with no debt: `settled` when it is paid; before the client's yes it is not paid, only not agreed. */
+function orderNoDebtText(o, settled) {
+  if (['cancelled', 'canceled', 'lost', 'archived'].includes(o?.status)) return 'проект отменён';
+  return !orderClientOwes(o) && orderAmountDue(o) > 0 ? 'клиент ещё не согласовал' : settled;
 }
 let wizCleanupRunning = false;
 // On the hosted CRM this is only the startup cache, not the server save.
@@ -22216,7 +22234,7 @@ function renderOrderCommandCenter(o, c) {
       ${renderOrderCommandSection('Календарь и команда', events.length ? `${events.length} события` : '', eventBody)}
       ${renderOrderCommandSection('Клиент и уведомления', (c.phone || c.email) ? 'контакты есть' : 'нет контактов', clientBody)}
       ${renderOrderCommandSection('КП и документы', hasDrawings ? 'чертежи есть' : 'нужен замер', docsBody)}
-      ${renderOrderCommandSection('Оплата и закрытие', orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : 'без долга', moneyBody)}
+      ${renderOrderCommandSection('Оплата и закрытие', orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'без долга'), moneyBody)}
     </div>
   </div>`;
 }
@@ -25031,7 +25049,8 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && state.ordersKanbanFullscreen && !state.modal) closeOrdersKanbanFullscreen();
 });
 function orderKanbanDebt(o) {
-  return Math.max(0, orderKanbanRevenue(o) - (Number(o.paid) || 0));
+  if (!orderClientOwes(o)) return 0;
+  return Math.max(0, orderKanbanRevenue(o) - Math.max(orderPaidTotal(o), Number(o.paid) || 0));
 }
 function orderKanbanAccent(o) {
   const c = getClient(o.clientId) || {};
@@ -35068,7 +35087,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
     <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
-    <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
+    <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
 }
@@ -36657,7 +36676,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '📄', title: 'Единое КП', sub: estimateApproved ? 'позиции проекта и оплата' : 'сначала подтвердите расчёт по замеру', onclick: `openProfessionalKP('${o.id}')`, disabled: !canManage || !estimateApproved, variant: estimateApproved ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🔗', title: 'Ссылка клиенту', sub: clientPortalUrl(o.id) ? 'скопировать портал' : 'public URL не настроен', onclick: `copyPortalLink('${o.id}')`, disabled: !clientPortalUrl(o.id) })}
       ${renderOrderActionCard({ icon: '✅', title: 'КП принято', sub: 'перевести этап', onclick: `projectAcceptProposalOffline('${o.id}')`, disabled: !canManage || !['proposal_sent','proposal_accepted'].includes(o.status) || o.status === 'proposal_accepted' })}
-      ${renderOrderActionCard({ icon: '💳', title: 'Аванс / оплата', sub: orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : 'без долга', onclick: o.depositReceived ? `openProfessionalKP('${o.id}')` : `markDepositReceived('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status) })}
+      ${renderOrderActionCard({ icon: '💳', title: 'Аванс / оплата', sub: orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'без долга'), onclick: o.depositReceived ? `openProfessionalKP('${o.id}')` : `markDepositReceived('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status) })}
     </div>`;
 
   const scheduleBody = `
@@ -36743,7 +36762,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
         ${canSeeMoney ? renderOrderWorkspaceTile({ orderId: o.id, key: 'estimate', icon: '🧮', title: estimateReady && !hasMeasurements ? 'Расчёт проекта' : 'Расчёт по замеру', summary: hasMeasurements ? `${windows.length} окон · ${orderActualAreaSqft(o).toFixed(0)} sqft · ${fmtMoney(orderRevenue(o))}` : estimateReady ? sizeFreeSummary : 'Сначала внесите помещения, окна и размеры', badge: estimateApproved ? 'подтверждён' : estimateReady ? 'рассчитать' : 'нужен замер', onclick: estimateReady ? `openProjectEstimateWorkspace('${o.id}')` : `openManagerMeasureModal('${o.id}')`, color: '#0f766e', soft: '#f0fdfa' }) : ''}
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'documents', icon: workDocsOnly ? '🧰' : '📄', title: workDocsOnly ? 'Рабочие документы' : 'КП и документы', summary: workDocsOnly ? 'Без коммерческих сумм' : (proposal ? 'КП создано' : estimateApproved ? 'Расчёт готов — можно формировать КП' : 'Откройте расчёт и проверьте итог'), badge: workDocsOnly ? 'документы' : estimateApproved ? 'КП' : 'проверить', body: docsBody, color: '#d97706', soft: '#fff7ed' })}
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'schedule', icon: '📅', title: isInstaller ? 'Задача и выезд' : 'Календарь и команда', summary: events.length ? `${events.length} события` : 'События не назначены', badge: isInstaller ? T(o.status) : (installers.length ? `${installers.length}` : 'команда'), body: scheduleBody, color: '#0891b2', soft: '#ecfeff' })}
-        ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'payment', icon: '💵', title: 'Оплата', summary: canSeeMoney ? (orderDebt(o) > 0 ? `Долг ${fmtMoney(orderDebt(o))}` : 'Оплачено полностью') : 'Скрыто по роли', badge: canSeeMoney ? (canSeeInternalEconomics ? `${(orderMarginPct(o)*100).toFixed(0)}%` : (orderDebt(o) > 0 ? 'долг' : 'оплачено')) : 'скрыто', body: financeBody, color: '#059669', soft: '#ecfdf5' })}
+        ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'payment', icon: '💵', title: 'Оплата', summary: canSeeMoney ? (orderDebt(o) > 0 ? `Долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'Оплачено полностью')) : 'Скрыто по роли', badge: canSeeMoney ? (canSeeInternalEconomics ? `${(orderMarginPct(o)*100).toFixed(0)}%` : (orderDebt(o) > 0 ? 'долг' : orderClientOwes(o) ? 'оплачено' : 'нет долга')) : 'скрыто', body: financeBody, color: '#059669', soft: '#ecfdf5' })}
         ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'route', icon: '🧭', title: 'Маршрут заказа', summary: `Лид: ${orderLeadIntentLabel(o)} · проект: ${orderServiceSummaryLabel(o)}`, badge: `${orderMeasureScopes(o).length} услуг`, body: routeBody, color: '#4f46e5', soft: '#eef2ff' })}
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'history', icon: '🗂', title: 'Файлы и история', summary: `${(o.photos||[]).length} фото · ${(visibleTimeline||[]).length} событий`, badge: 'журнал', body: photosBody, color: '#475569', soft: '#f8fafc' })}
       </div>
@@ -40067,7 +40086,7 @@ function renderClientAccountPortal() {
               </div>
               <div class="grid grid-cols-2 gap-2 mt-3 text-sm">
                 <div><div class="text-xs text-gray-500">Сумма</div><div class="font-semibold">${fmtMoney(orderRevenue(o))}</div></div>
-                <div><div class="text-xs text-gray-500">Остаток</div><div class="font-semibold ${orderDebt(o)>0?'text-red-600':'text-gray-400'}">${fmtMoney(orderDebt(o))}</div></div>
+                <div><div class="text-xs text-gray-500">${orderClientOwes(o) ? 'Остаток' : 'К оплате'}</div><div class="font-semibold ${orderDebt(o)>0?'text-red-600':'text-gray-400'}">${fmtMoney(orderDebt(o))}</div></div>
                 <div><div class="text-xs text-gray-500">Монтаж</div><div>${fmtInstallSpan(o)}</div></div>
                 <div><div class="text-xs text-gray-500">Площадь</div><div>${orderActualAreaSqft(o).toFixed(1)} sqft</div></div>
               </div>
