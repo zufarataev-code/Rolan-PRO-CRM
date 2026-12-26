@@ -6722,7 +6722,7 @@
   .kpi-value { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
   /* === Operations academy === */
   .ops-hero {
-    background: linear-gradient(135deg, #0f172a 0%, #164e63 44%, #155e75 100%);
+    background: #164e63 linear-gradient(135deg, #0f172a 0%, #164e63 44%, #155e75 100%);
     color: white;
     border-radius: 6px;
     padding: 1.25rem;
@@ -6790,7 +6790,7 @@
     aspect-ratio: 16 / 9;
     border-radius: 4px;
     border: 1px solid #cbd5e1;
-    background: linear-gradient(135deg, #0f172a, #1e293b);
+    background: #1e293b linear-gradient(135deg, #0f172a, #1e293b);
     color: white;
     display: flex;
     align-items: center;
@@ -23384,6 +23384,7 @@ function renderAppShell() {
     ['analytics', 'Статистика', '📈'],
     ['payroll', 'Зарплата', '💰'],
     ['tasks', 'Мои задачи', '✅'],
+    ['academy', 'Академия', '🎓'],
   ] : (role === 'installer') ? [
     ['dashboard', 'Сегодня', '🏠'],
     ['installations', 'Работы', '🔧'],
@@ -23548,7 +23549,7 @@ function headerTitle() {
     case 'paymentsdue': return '💵 Ожидают оплаты';
     case 'inventory': return '🎞 Склад плёнок';
     case 'tasks': return u?.role === 'measurer' || u?.role === 'installer' ? 'Мои задачи' : '✅ Задачи';
-    case 'academy': return '🧭 Академия и процессы';
+    case 'academy': return academyAccess(u)?.pageTitle || '🧭 Академия и процессы';
     case 'leads': return '📥 Новые лиды';
     case 'coldcalls': return '📞 Холодные звонки';
     case 'quickEntry': return '⚡ Выполненные проекты';
@@ -23588,7 +23589,7 @@ function headerSubtitle() {
     case 'paymentsdue': return 'Zelle, переводы, чеки и наличные — отметить поступление';
     case 'measurements': return 'Задачи замерщика без финансовых данных';
     case 'installations': return 'Наряды специалиста по установке, маршрут, приёмка и сдача работы';
-    case 'academy': return 'Процессы компании, обучение, чек-листы и стандарты';
+    case 'academy': return academyAccess(u)?.pageSubtitle || 'Процессы компании, обучение, чек-листы и стандарты';
     default: return `${T(u.role)} · быстрый доступ к рабочим модулям`;
   }
 }
@@ -23635,6 +23636,7 @@ function renderView() {
       case 'analytics': return renderMeasurerStats();
       case 'payroll': return renderMeasurerPay();
       case 'tasks': return renderTasksView();
+      case 'academy': return renderAcademy();
     }
   } else if (u.role === 'installer') {
     switch (state.view) {
@@ -43721,7 +43723,94 @@ function academyEsc(value) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
 }
+// Owner, 2026-12-25: «Академия у монтажников только про монтаж», каждой роли свой раздел. This table is the only
+// place that says what a role sees; a role with no line here is the owner, who sees everything. The first tab is
+// where the Academy opens. `exam` lists the role's questions of ACADEMY_EXAMS as [stage, number].
+const ACADEMY_ROLE_ACCESS = {
+  manager: {
+    lessonRole: 'manager', tabs: ['funnel', 'directions', 'training', 'knowledge'],
+    pageTitle: '🎓 Академия менеджера', pageSubtitle: 'Воронка, направления, уроки и экзамен менеджера',
+    title: 'Работа с клиентом', intro: 'Путь клиента по воронке, направления компании, уроки и экзамен менеджера.',
+    searchHint: 'Лид, возражения, Low-E, рекламация...',
+    exam: [['stage1', 0], ['stage1', 1], ['stage1', 2], ['stage1', 3], ['stage1', 4], ['stage2', 1], ['stage2', 3], ['stage2', 5]],
+  },
+  measurer: {
+    lessonRole: 'measurer', tabs: ['measure', 'training', 'knowledge'],
+    pageTitle: '🎓 Академия замерщика', pageSubtitle: 'Замер, стекло, уроки и экзамен замерщика',
+    title: 'Замер', intro: 'Чек-лист замера, какое стекло с какой плёнкой совместимо, уроки и экзамен замерщика.',
+    searchHint: 'Low-E, стеклопакет, smart...',
+    stage: { id: 'stage2', name: 'Экзамен', title: 'Уроки и экзамен замерщика', focus: 'Размеры, стекло, фото и риски объекта.', outcome: 'Замерщик сдаёт замер, по которому можно работать без догадок.' },
+    exam: [['stage2', 0], ['stage2', 1], ['stage2', 3]],
+  },
+  installer: {
+    lessonRole: 'installer', tabs: ['install', 'training'],
+    pageTitle: '🎓 Академия монтажа', pageSubtitle: 'Монтаж плёнки: порядок работы, уроки и экзамен',
+    title: 'Монтаж плёнки', intro: 'Порядок работы на объекте, на что смотреть у каждой плёнки и стекла, уроки и экзамен монтажника.',
+    searchHint: 'Low-E, smart, края, акт...',
+    stage: { id: 'stage2', name: 'Экзамен', title: 'Уроки и экзамен монтажника', focus: 'Приём объекта, монтаж по стандарту, проверка и сдача работы.', outcome: 'Монтажник работает по стандарту RolanPRO без постоянного контроля.' },
+    exam: [['stage2', 1], ['stage2', 3], ['stage2', 4]],
+  },
+};
+/** What this person may see in the Academy; null = everything (the owner). An unknown role gets the installer's part. */
+function academyAccess(user = currentUser()) {
+  if (user?.role === 'owner') return null;
+  return ACADEMY_ROLE_ACCESS[user?.role] || ACADEMY_ROLE_ACCESS.installer;
+}
+function academyTabs() {
+  const access = academyAccess();
+  return access ? access.tabs.map(id => ACADEMY_TABS.find(tab => tab[0] === id)) : ACADEMY_TABS;
+}
+/** The tab really shown: a tab of another role, however it was asked for, falls back to the role's own first one. */
+function academyTab() {
+  const allowed = academyTabs().map(tab => tab[0]);
+  return allowed.includes(state.academyTab) ? state.academyTab : allowed[0];
+}
+function academyLessons() {
+  const access = academyAccess();
+  if (!access) return ACADEMY_LESSONS;
+  const lessons = ACADEMY_LESSONS.filter(l => l.role === access.lessonRole);
+  if (access.lessonRole !== 'installer') return lessons;
+  // The installer reads only about the installation: what the lesson says of pay stays with the owner.
+  return lessons.map(l => ({ ...l, outcome: l.id === 'installer-quality-act' ? 'Сдавать объект с актом, фото и проверенным качеством.' : l.outcome, checklist: l.checklist.filter(x => !/зарплат|бонус/i.test(x)) }));
+}
+function academyKnowledge() {
+  const access = academyAccess();
+  return access ? ACADEMY_KB.filter(x => x.role === access.lessonRole) : ACADEMY_KB;
+}
+/** A role whose training is one stage has its own words for it: the common first stage is about sales. */
+function academyStages() {
+  const access = academyAccess();
+  if (!access?.stage) return ACADEMY_STAGE_META;
+  return [{ ...ACADEMY_STAGE_META.find(s => s.id === access.stage.id), method: ['уроки', 'практика', 'экзамен'], ...access.stage }];
+}
+function academyExam(stageId) {
+  const access = academyAccess(), exam = ACADEMY_EXAMS[stageId];
+  if (!exam || !academyStages().some(s => s.id === stageId)) return null;
+  if (!access) return exam;
+  const questions = access.exam.filter(([stage]) => stage === stageId).map(([, index]) => exam.questions[index]);
+  return { title: access.stage ? access.stage.title : exam.title, questions };
+}
+/**
+ * Lessons passed and exams of one person live on his own card: the shared settings are the owner's, and the server
+ * does not take settings from an installer or a measurer, so their marks used to disappear after a reload.
+ */
+function academyRecord() {
+  const user = currentUser();
+  if (!user || user.role === 'owner') return null;
+  const record = user.academyRecord && typeof user.academyRecord === 'object' ? user.academyRecord : {};
+  return { lessons: { ...(record.lessons || {}) }, exams: { ...(record.exams || {}) } };
+}
+/** Puts a changed mark back on the person's card (the owner's marks are already in the settings). */
+function academyKeep(part, value) {
+  const record = academyRecord();
+  if (record) currentUser().academyRecord = { ...record, [part]: value };
+  save();
+}
+/** Lesson videos are the office's to add. */
+function academyCanEditVideo() { return ['owner', 'manager'].includes(currentUser()?.role); }
 function academyProgress() {
+  const record = academyRecord();
+  if (record) return record.lessons;
   if (!db.settings.academyProgress) db.settings.academyProgress = {};
   return db.settings.academyProgress;
 }
@@ -43730,13 +43819,16 @@ function academyVideoLinks() {
   return db.settings.academyVideoLinks;
 }
 function academyExamResults() {
+  const record = academyRecord();
+  if (record) return record.exams;
   if (!db.settings.academyExamResults) db.settings.academyExamResults = {};
   return db.settings.academyExamResults;
 }
-function academySetTab(tab) { state.academyTab = tab; render(); }
+function academySetTab(tab) { state.academyTab = tab; state.academyTab = academyTab(); render(); }
 function academySetDirection(id) { state.academyDirection = id; render(); }
-function academySetRole(id) { state.academyRole = id; render(); }
+function academySetRole(id) { state.academyRole = academyAccess() ? 'all' : id; render(); }
 function academySetStage(id) { state.academyStage = id; render(); }
+function academyStageFilter() { return academyStages().length > 1 ? state.academyStage || 'all' : 'all'; }
 function academyApplySearch() {
   state.academySearch = (document.getElementById('academy-search')?.value || '').trim();
   render();
@@ -43749,9 +43841,10 @@ function academyClearFilters() {
   render();
 }
 function academyToggleLesson(id) {
+  if (!academyLessons().some(l => l.id === id)) return;
   const p = academyProgress();
   p[id] = !p[id];
-  save();
+  academyKeep('lessons', p);
   render();
 }
 function academySearchMatch(item, q) {
@@ -43765,11 +43858,13 @@ function academyBulletList(items, cls = 'space-y-1') {
   return `<ul class="${cls}">${(items || []).map(x => `<li class="text-sm text-slate-600">• ${academyEsc(x)}</li>`).join('')}</ul>`;
 }
 function academyLessonStageId(lesson) {
+  const own = academyAccess()?.stage;
+  if (own) return own.id;
   const stage2 = ['manager-objections', 'measurer-glass-compatibility', 'measurer-smart-precheck', 'installer-quality-act', 'protective-attachment', 'smart-final-test'];
   return stage2.includes(lesson.id) ? 'stage2' : 'stage1';
 }
 function academyStageLessons(stageId) {
-  return ACADEMY_LESSONS.filter(l => academyLessonStageId(l) === stageId);
+  return academyLessons().filter(l => academyLessonStageId(l) === stageId);
 }
 function academyStageStats(stageId) {
   const lessons = academyStageLessons(stageId);
@@ -43808,6 +43903,7 @@ function academyNormalizeVideoUrl(raw) {
   }
 }
 function academySaveVideoLink(lessonId) {
+  if (!academyCanEditVideo() || !academyLessons().some(l => l.id === lessonId)) return;
   const value = (document.getElementById('academy-video-url')?.value || '').trim();
   if (value && !academyNormalizeVideoUrl(value)) {
     alert('Вставьте корректную ссылку на видео: YouTube, Vimeo, Google Drive или https-ссылку.');
@@ -43818,14 +43914,15 @@ function academySaveVideoLink(lessonId) {
   academyOpenVideoLesson(lessonId);
 }
 function academyOpenVideoLesson(lessonId) {
-  const lesson = ACADEMY_LESSONS.find(l => l.id === lessonId);
+  const lesson = academyLessons().find(l => l.id === lessonId);
   if (!lesson) return;
-  const stage = ACADEMY_STAGE_META.find(s => s.id === academyLessonStageId(lesson));
+  const canEdit = academyCanEditVideo();
+  const stage = academyStages().find(s => s.id === academyLessonStageId(lesson));
   const url = academyVideoLinks()[lessonId] || '';
   const embed = academyNormalizeVideoUrl(url);
   state.modal = `
   <div class="modal-backdrop">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal academy-ui p-6">
       <div class="flex items-start justify-between gap-3 mb-4">
         <div>
           <div class="text-xs text-blue-700 font-semibold">${academyEsc(stage?.name || '')} • видео-урок</div>
@@ -43835,12 +43932,12 @@ function academyOpenVideoLesson(lessonId) {
         <button class="btn-ghost" onclick="closeModal()">✕</button>
       </div>
       <div class="ops-video-box mb-4">
-        ${embed ? `<iframe src="${academyEsc(embed)}" allowfullscreen loading="lazy"></iframe>` : `<div class="text-center p-6"><div class="text-4xl mb-2">▶</div><div class="font-bold">Видео еще не добавлено</div><div class="text-sm opacity-75">Вставьте ссылку ниже: YouTube, Vimeo или Google Drive</div></div>`}
+        ${embed ? `<iframe src="${academyEsc(embed)}" allowfullscreen loading="lazy"></iframe>` : `<div class="text-center p-6"><div class="text-4xl mb-2">▶</div><div class="font-bold">Видео еще не добавлено</div>${canEdit ? '<div class="text-sm opacity-75">Вставьте ссылку ниже: YouTube, Vimeo или Google Drive</div>' : ''}</div>`}
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
+      ${canEdit ? `<div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
         <input id="academy-video-url" value="${academyEsc(url)}" placeholder="https://youtube.com/watch?v=...">
         <button class="btn-primary" onclick="academySaveVideoLink('${lesson.id}')">Сохранить видео</button>
-      </div>
+      </div>` : ''}
       <div class="mt-4 p-3 bg-slate-50 rounded-lg">
         <div class="text-xs font-semibold text-slate-500 mb-1">Что сотрудник должен усвоить</div>
         ${academyBulletList(lesson.checklist)}
@@ -43854,12 +43951,12 @@ function academyOpenVideoLesson(lessonId) {
   render();
 }
 function academyOpenStageExam(stageId) {
-  const stage = ACADEMY_STAGE_META.find(s => s.id === stageId);
-  const exam = ACADEMY_EXAMS[stageId];
+  const stage = academyStages().find(s => s.id === stageId);
+  const exam = academyExam(stageId);
   if (!stage || !exam) return;
   state.modal = `
   <div class="modal-backdrop">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal academy-ui p-6">
       <div class="flex items-start justify-between gap-3 mb-4">
         <div>
           <div class="text-xs text-blue-700 font-semibold">${academyEsc(stage.name)} • проходной балл ${stage.passScore}%</div>
@@ -43892,8 +43989,8 @@ function academyOpenStageExam(stageId) {
   render();
 }
 function academySubmitStageExam(stageId) {
-  const stage = ACADEMY_STAGE_META.find(s => s.id === stageId);
-  const exam = ACADEMY_EXAMS[stageId];
+  const stage = academyStages().find(s => s.id === stageId);
+  const exam = academyExam(stageId);
   if (!stage || !exam) return;
   let correct = 0;
   const details = exam.questions.map((question, qi) => {
@@ -43905,11 +44002,13 @@ function academySubmitStageExam(stageId) {
   });
   const score = Math.round(correct / exam.questions.length * 100);
   const passed = score >= stage.passScore;
-  academyExamResults()[stageId] = { score, correct, total: exam.questions.length, passed, at: new Date().toISOString(), details };
-  save();
+  const results = academyExamResults();
+  results[stageId] = { score, correct, total: exam.questions.length, passed, at: new Date().toISOString() };
+  if (!academyRecord()) results[stageId].details = details;
+  academyKeep('exams', results);
   state.modal = `
   <div class="modal-backdrop">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal academy-ui p-6">
       <div class="text-center mb-4">
         <div class="text-4xl mb-2">${passed ? '✅' : '⚠️'}</div>
         <h2 class="text-xl font-black text-slate-900">${passed ? 'Экзамен сдан' : 'Нужно повторить этап'}</h2>
@@ -43934,27 +44033,29 @@ function academySubmitStageExam(stageId) {
 }
 
 function renderAcademy() {
-  const tab = state.academyTab || 'map';
+  const access = academyAccess();
+  const tab = academyTab();
   const dir = state.academyDirection || 'all';
-  const role = state.academyRole || 'all';
-  const stage = state.academyStage || 'all';
+  const role = access ? 'all' : state.academyRole || 'all';
+  const stage = academyStageFilter();
   const q = state.academySearch || '';
-  const done = ACADEMY_LESSONS.filter(l => academyProgress()[l.id]).length;
-  const total = ACADEMY_LESSONS.length;
+  const lessons = academyLessons(), stages = academyStages();
+  const done = lessons.filter(l => academyProgress()[l.id]).length;
+  const total = lessons.length;
   const pct = total ? Math.round(done / total * 100) : 0;
 
   return `
-  <div class="space-y-4">
+  <div class="space-y-4 academy-ui" data-academy="${access ? access.lessonRole : 'owner'}">
     <section class="ops-hero">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div class="text-xs uppercase tracking-wide opacity-75 font-semibold">RolanPRO Operating System</div>
-          <h2 class="text-2xl font-black mt-1">Академия, процессы и база знаний</h2>
-          <p class="text-sm opacity-90 mt-2 max-w-3xl">Единый центр управления компанией: три направления, роли, правила продаж, замера, монтажа, склада, качества и обучения сотрудников.</p>
+          <div class="text-xs uppercase tracking-wide opacity-75 font-semibold">${access ? 'Академия RolanPRO' : 'RolanPRO Operating System'}</div>
+          <h2 class="text-2xl font-black mt-1">${access ? academyEsc(access.title) : 'Академия, процессы и база знаний'}</h2>
+          <p class="text-sm opacity-90 mt-2 max-w-3xl">${access ? academyEsc(access.intro) : 'Единый центр управления компанией: три направления, роли, правила продаж, замера, монтажа, склада, качества и обучения сотрудников.'}</p>
         </div>
-        <div class="grid grid-cols-3 gap-2 text-center" style="min-width:300px">
-          <div class="bg-white/10 rounded-lg p-3"><div class="text-2xl font-bold">3</div><div class="text-xs opacity-80">направления</div></div>
-          <div class="bg-white/10 rounded-lg p-3"><div class="text-2xl font-bold">${ACADEMY_PROCESSES.length}</div><div class="text-xs opacity-80">процесса</div></div>
+        <div class="grid grid-cols-3 gap-2 text-center" style="min-width:min(300px,100%)">
+          <div class="bg-white/10 rounded-lg p-3"><div class="text-2xl font-bold">${access ? total : 3}</div><div class="text-xs opacity-80">${access ? 'всего уроков' : 'направления'}</div></div>
+          <div class="bg-white/10 rounded-lg p-3"><div class="text-2xl font-bold">${access ? done : ACADEMY_PROCESSES.length}</div><div class="text-xs opacity-80">${access ? 'пройдено' : 'процесса'}</div></div>
           <div class="bg-white/10 rounded-lg p-3"><div class="text-2xl font-bold">${pct}%</div><div class="text-xs opacity-80">обучение</div></div>
         </div>
       </div>
@@ -43963,13 +44064,13 @@ function renderAcademy() {
 
     <section class="ops-card">
       <div class="flex flex-wrap gap-2 mb-3">
-        ${ACADEMY_TABS.map(([id, label]) => `<button class="ops-tab ${tab===id?'active':''}" onclick="academySetTab('${id}')">${academyEsc(label)}</button>`).join('')}
+        ${academyTabs().map(([id, label]) => `<button class="ops-tab ${tab===id?'active':''}" onclick="academySetTab('${id}')">${academyEsc(label)}</button>`).join('')}
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 ${access ? (stages.length > 1 ? 'lg:grid-cols-3' : 'lg:grid-cols-2') : 'lg:grid-cols-4'} gap-3">
         <div>
-          <label>Поиск по процессам и базе знаний</label>
+          <label>${access ? 'Поиск' : 'Поиск по процессам и базе знаний'}</label>
           <div class="flex gap-2">
-            <input id="academy-search" value="${academyEsc(q)}" placeholder="Low-E, smart, рекламация, склад..." onkeydown="if(event.key==='Enter') academyApplySearch();">
+            <input id="academy-search" value="${academyEsc(q)}" placeholder="${access ? academyEsc(access.searchHint) : 'Low-E, smart, рекламация, склад...'}" onkeydown="if(event.key==='Enter') academyApplySearch();">
             <button class="btn-primary" onclick="academyApplySearch()">Найти</button>
           </div>
         </div>
@@ -43980,20 +44081,20 @@ function renderAcademy() {
             ${ACADEMY_DIRECTIONS.map(d => `<button class="ops-chip ${dir===d.id?'active':''}" onclick="academySetDirection('${d.id}')">${rpDirPhoto(d.id, 20, 'inline', `<span style="color:${d.color}">${d.icon}</span>`)}${academyEsc(d.short)}</button>`).join('')}
           </div>
         </div>
-        <div>
+        ${access ? '' : `<div>
           <label>Роль</label>
           <div class="flex flex-wrap gap-2">
             <button class="ops-chip ${role==='all'?'active':''}" onclick="academySetRole('all')">Все</button>
             ${ACADEMY_ROLES.map(r => `<button class="ops-chip ${role===r.id?'active':''}" onclick="academySetRole('${r.id}')">${r.icon} ${academyEsc(r.name)}</button>`).join('')}
           </div>
-        </div>
-        <div>
+        </div>`}
+        ${stages.length > 1 ? `<div>
           <label>Этап обучения</label>
           <div class="flex flex-wrap gap-2">
             <button class="ops-chip ${stage==='all'?'active':''}" onclick="academySetStage('all')">Все</button>
-            ${ACADEMY_STAGE_META.map(s => `<button class="ops-chip ${stage===s.id?'active':''}" onclick="academySetStage('${s.id}')">${academyEsc(s.name)}</button>`).join('')}
+            ${stages.map(s => `<button class="ops-chip ${stage===s.id?'active':''}" onclick="academySetStage('${s.id}')">${academyEsc(s.name)}</button>`).join('')}
           </div>
-        </div>
+        </div>` : ''}
       </div>
       ${(dir !== 'all' || role !== 'all' || stage !== 'all' || q) ? `<button class="btn-ghost mt-3 text-sm" onclick="academyClearFilters()">Сбросить фильтры</button>` : ''}
     </section>
@@ -44003,6 +44104,7 @@ function renderAcademy() {
 }
 
 function academyRenderContent(tab, dir, role, q) {
+  if (!academyTabs().some(item => item[0] === tab)) tab = academyTab();
   switch (tab) {
     case 'directions': return academyRenderDirections(dir, q);
     case 'funnel': return academyRenderFunnel(dir, q);
@@ -44071,7 +44173,7 @@ function academyRenderDirections(dir, q) {
           <div><div class="text-xs font-semibold text-slate-500 mb-1">Логика продажи</div>${academyBulletList(d.logic)}</div>
           <div><div class="text-xs font-semibold text-slate-500 mb-1">Продукты</div>${academyTags(d.products)}</div>
           <div><div class="text-xs font-semibold text-slate-500 mb-1">Риски</div>${academyBulletList(d.risks)}</div>
-          <div><div class="text-xs font-semibold text-slate-500 mb-1">KPI руководителя</div>${academyTags(d.kpi)}</div>
+          ${academyAccess() ? '' : `<div><div class="text-xs font-semibold text-slate-500 mb-1">KPI руководителя</div>${academyTags(d.kpi)}</div>`}
         </div>
       </div>
     `).join('') || `<div class="card">${T('empty')}</div>`}
@@ -44139,7 +44241,51 @@ function academyRenderMeasurement(dir, q) {
   </div>`;
 }
 
+// The installer's own page: the work on the site first, then what to watch for by film and by glass. Every line is
+// the company's text from the lists above; pay, sales and the office have no place here.
+const ACADEMY_INSTALL_FILM_POINTS = {
+  protective: ['проверить доступ, высоту, требования к актам и страховке', 'нужно фиксировать тип стекла и рамы', 'для витрин важны фото до/после и акт сдачи'],
+  solar: ['термошок на неподходящем стекле', 'проверить стеклопакет и Low-E'],
+  smart: ['проверить питание и место контроллера', 'нужен чистый край и защита от влаги', 'после монтажа обязателен тест включения', 'делать фото схемы подключения'],
+};
+function academyRenderInstallWork(dir, q) {
+  const match = item => academySearchMatch(item, q);
+  const steps = (list, from) => list.map((text, i) => [from + i, text]).filter(([, text]) => match(text)).map(([n, text]) => `
+        <div class="ops-step pb-3">
+          <div class="text-xs text-slate-500">Шаг ${n}</div>
+          <div class="text-sm font-medium text-slate-800">${academyEsc(text)}</div>
+        </div>`).join('');
+  const card = (title, body) => body ? `<div class="ops-card"><h3 class="font-black text-slate-900 mb-3">${title}</h3>${body}</div>` : '';
+  const bullets = list => list.length ? academyBulletList(list, 'space-y-2') : '';
+  const onSite = card('На объекте', steps(ACADEMY_INSTALL_CHECKLIST.slice(3, 7), 1));
+  const handover = card('Сдача работы', steps(ACADEMY_INSTALL_CHECKLIST.slice(7, 8), 5)
+    + bullets(['фото до работ', 'фото после работ', 'подпись клиента или подтверждение', 'видео работы smart пленки', 'комментарий по уходу и гарантии'].filter(match)));
+  const before = card('Перед выездом', bullets(ACADEMY_INSTALL_CHECKLIST.slice(0, 3).filter(match)));
+  const films = ACADEMY_DIRECTIONS.filter(d => dir === 'all' || d.id === dir).map(d => {
+    const points = ACADEMY_INSTALL_FILM_POINTS[d.id].filter(point => match([d.name, d.short, point]));
+    return points.length ? `
+      <div class="ops-card" style="border-top:4px solid ${d.color}">
+        <div class="flex items-center gap-3 mb-3"><div class="text-2xl">${rpDirPhoto(d.id, 48, '', d.icon)}</div><h3 class="font-black text-slate-900">${academyEsc(d.name)}</h3></div>
+        ${academyBulletList(points, 'space-y-2')}
+      </div>` : '';
+  }).join('');
+  const glass = ACADEMY_GLASS_MATRIX.filter(x => (dir === 'all' || dir === 'smart' || x.glass !== 'Smart film зона') && match([x.glass, x.risk]));
+  const glassCard = card('Стекло: на что смотреть до монтажа', glass.length ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${glass.map(x => `
+        <div class="bg-slate-50 border rounded-lg p-3">
+          <div class="font-semibold text-slate-900">${academyEsc(x.glass)}</div>
+          <div class="text-sm text-slate-600 mt-1">${academyEsc(x.risk)}</div>
+        </div>`).join('')}</div>` : '');
+  if (!onSite && !handover && !before && !films && !glassCard) return `<div class="ops-card">${T('empty')}</div>`;
+  return `
+  <div class="space-y-4" data-academy-install>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${onSite}${handover}${before}</div>
+    ${films ? `<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${films}</div>` : ''}
+    ${glassCard}
+  </div>`;
+}
+
 function academyRenderInstall(dir, q) {
+  if (academyAccess()) return academyRenderInstallWork(dir, q);
   return `
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
     <div class="ops-card">
@@ -44203,25 +44349,29 @@ function academyRenderWarehouse(q) {
 }
 
 function academyRenderTraining(dir, role, q) {
-  const stageFilter = state.academyStage || 'all';
-  const lessons = ACADEMY_LESSONS.filter(l =>
+  const access = academyAccess(), stages = academyStages();
+  const stageFilter = academyStageFilter();
+  const own = academyLessons(), canEdit = academyCanEditVideo();
+  const lessons = own.filter(l =>
     (dir === 'all' || l.direction === 'all' || l.direction === dir) &&
     (role === 'all' || l.role === role) &&
     (stageFilter === 'all' || academyLessonStageId(l) === stageFilter) &&
     academySearchMatch(l, q)
   );
-  const done = ACADEMY_LESSONS.filter(l => academyProgress()[l.id]).length;
-  const pct = ACADEMY_LESSONS.length ? Math.round(done / ACADEMY_LESSONS.length * 100) : 0;
+  const done = own.filter(l => academyProgress()[l.id]).length;
+  const pct = own.length ? Math.round(done / own.length * 100) : 0;
+  // The method text speaks of sales and the funnel, so only those who sell read it.
+  const method = !access || access.tabs.includes('funnel');
   return `
-  <div class="grid grid-cols-1 xl:grid-cols-4 gap-4 mb-4">
+  <div class="grid grid-cols-1 ${method ? 'xl:grid-cols-4' : 'lg:grid-cols-2'} gap-4 mb-4">
     <div class="ops-card">
       <h3 class="font-black text-slate-900 mb-2">Прогресс обучения</h3>
-      <div class="text-3xl font-black text-emerald-700">${done}/${ACADEMY_LESSONS.length}</div>
+      <div class="text-3xl font-black text-emerald-700">${done}/${own.length}</div>
       <div class="ops-progress mt-2 mb-3"><div style="width:${pct}%"></div></div>
-      <p class="text-sm text-slate-600">Видео, практика и экзамен на каждом этапе. Результаты сохраняются в CRM.</p>
+      <p class="text-sm text-slate-600">${stages.length > 1 ? 'Видео, практика и экзамен на каждом этапе.' : 'Видео, практика и экзамен.'} Результаты сохраняются в CRM.</p>
       <div class="mt-3">${academyTags(['видео', 'этапы', 'экзамен', 'допуск'])}</div>
     </div>
-    <div class="ops-card xl:col-span-3">
+    ${method ? `<div class="ops-card xl:col-span-3">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 class="font-black text-slate-900">Методика обучения по этапам</h3>
@@ -44235,8 +44385,8 @@ function academyRenderTraining(dir, role, q) {
     </div>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-    ${ACADEMY_STAGE_META.map(stage => {
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">` : ''}
+    ${stages.map(stage => {
       const stats = academyStageStats(stage.id);
       const ready = stats.done === stats.total && stats.result?.passed;
       return `
@@ -44256,8 +44406,8 @@ function academyRenderTraining(dir, role, q) {
         </div>
         <div class="text-sm text-slate-700 mt-3">${academyEsc(stage.outcome)}</div>
         <div class="flex justify-end gap-2 mt-4">
-          <button class="btn-ghost text-sm" onclick="academySetStage('${stage.id}')">Показать уроки</button>
-          <button class="btn-primary text-sm" onclick="academyOpenStageExam('${stage.id}')">Экзамен этапа</button>
+          ${stages.length > 1 ? `<button class="btn-ghost text-sm" onclick="academySetStage('${stage.id}')">Показать уроки</button>` : ''}
+          <button class="btn-primary text-sm" onclick="academyOpenStageExam('${stage.id}')">${stages.length > 1 ? 'Экзамен этапа' : 'Сдать экзамен'}</button>
         </div>
       </div>`;
     }).join('')}
@@ -44266,26 +44416,26 @@ function academyRenderTraining(dir, role, q) {
   <div class="grid grid-cols-1 xl:grid-cols-4 gap-4">
     <div class="ops-card">
       <h3 class="font-black text-slate-900 mb-2">Как проходить</h3>
-      ${academyBulletList(['смотреть видео урока', 'прочитать чеклист', 'отметить урок пройденным', 'сдать экзамен этапа', 'если ошибка — повторить и пересдать'])}
-      <div class="mt-3 text-xs text-slate-500">Видео можно добавить ссылкой YouTube, Vimeo, Google Drive или обычной https-ссылкой.</div>
+      ${academyBulletList(['смотреть видео урока', 'прочитать чеклист', 'отметить урок пройденным', stages.length > 1 ? 'сдать экзамен этапа' : 'сдать экзамен', 'если ошибка — повторить и пересдать'])}
+      ${!canEdit ? '' : '<div class="mt-3 text-xs text-slate-500">Видео можно добавить ссылкой YouTube, Vimeo, Google Drive или обычной https-ссылкой.</div>'}
     </div>
     <div class="xl:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
       ${lessons.map(l => {
         const isDone = !!academyProgress()[l.id];
         const roleMeta = ACADEMY_ROLES.find(r => r.id === l.role);
         const dirMeta = ACADEMY_DIRECTIONS.find(d => d.id === l.direction);
-        const stage = ACADEMY_STAGE_META.find(s => s.id === academyLessonStageId(l));
+        const stage = stages.length > 1 ? stages.find(s => s.id === academyLessonStageId(l)) : null;
         const videoUrl = academyVideoLinks()[l.id] || '';
         return `
         <div class="ops-card ${isDone?'bg-emerald-50':''}">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <div class="text-xs text-slate-500">${academyEsc(stage?.name || '')} • ${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')} • ${dirMeta ? rpDirPhoto(dirMeta.id, 16, 'inline', dirMeta.icon) + ' ' + academyEsc(dirMeta.short) : 'Все направления'} • ${l.minutes} мин</div>
+              <div class="text-xs text-slate-500">${stage ? academyEsc(stage.name) + ' • ' : ''}${access ? '' : `${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')} • `}${dirMeta ? rpDirPhoto(dirMeta.id, 16, 'inline', dirMeta.icon) + ' ' + academyEsc(dirMeta.short) : 'Все направления'} • ${l.minutes} мин</div>
               <h3 class="font-bold text-slate-900 mt-1">${academyEsc(l.title)}</h3>
               <p class="text-sm text-slate-600 mt-1">${academyEsc(l.outcome)}</p>
             </div>
             <div class="flex flex-col gap-2">
-              <button class="btn-ghost text-sm" onclick="academyOpenVideoLesson('${l.id}')">${videoUrl ? 'Видео' : '+ Видео'}</button>
+              <button class="btn-ghost text-sm" onclick="academyOpenVideoLesson('${l.id}')">${videoUrl ? 'Видео' : canEdit ? '+ Видео' : 'Открыть'}</button>
               <button class="${isDone?'btn-ghost':'btn-primary'} text-sm" onclick="academyToggleLesson('${l.id}')">${isDone?'Готово':'Пройти'}</button>
             </div>
           </div>
@@ -44295,13 +44445,13 @@ function academyRenderTraining(dir, role, q) {
             <span class="tag ${isDone ? 'bg-emerald-50 text-emerald-700' : ''}">${isDone ? 'Урок пройден' : 'Ждет прохождения'}</span>
           </div>
         </div>`;
-      }).join('') || `<div class="card">${T('empty')}</div>`}
+      }).join('') || `<div class="ops-card">${T('empty')}</div>`}
     </div>
   </div>`;
 }
 
 function academyRenderKnowledge(dir, role, q) {
-  const list = ACADEMY_KB.filter(x =>
+  const list = academyKnowledge().filter(x =>
     (dir === 'all' || x.direction === 'all' || x.direction === dir) &&
     (role === 'all' || x.role === role) &&
     academySearchMatch(x, q)
@@ -44315,7 +44465,7 @@ function academyRenderKnowledge(dir, role, q) {
       <div class="ops-card">
         <div class="flex items-center gap-2 mb-2">
           <span class="tag bg-blue-50 text-blue-700">${academyEsc(x.cat)}</span>
-          <span class="tag">${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')}</span>
+          ${academyAccess() ? '' : `<span class="tag">${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')}</span>`}
           ${dirMeta ? `<span class="tag">${rpDirPhoto(dirMeta.id, 18, 'inline', dirMeta.icon)} ${academyEsc(dirMeta.short)}</span>` : ''}
         </div>
         <h3 class="font-bold text-slate-900">${academyEsc(x.title)}</h3>
@@ -44326,11 +44476,11 @@ function academyRenderKnowledge(dir, role, q) {
 }
 
 function academyOpenProcess(id) {
-  const p = ACADEMY_PROCESSES.find(x => x.id === id);
+  const p = academyTabs().some(tab => tab[0] === 'funnel') && ACADEMY_PROCESSES.find(x => x.id === id);
   if (!p) return;
   state.modal = `
   <div class="modal-backdrop">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal academy-ui p-6">
       <div class="flex items-start justify-between gap-3 mb-4">
         <div>
           <div class="text-xs text-blue-700 font-semibold">${academyEsc(p.badge)} • ${academyEsc(p.owner)}</div>
