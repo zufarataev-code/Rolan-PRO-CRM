@@ -424,9 +424,21 @@ html:has(.rp-crm-working-section.is-shown) body {
  * the same tiles, low: the name, the count and the share on one line, the glowing bar under them.
  */
 .rp-crm .crm-lead-sources {
-  grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 0.75rem;
+}
+
+/* As wide as its own words need, so a long name or a big count never makes the row taller. */
+.rp-crm .crm-lead-sources > li {
+  flex: 1 0 auto;
+  min-width: 8rem;
+  max-width: 14rem;
+}
+
+.rp-crm .crm-lead-sources .crm-overview-stage-name {
+  white-space: nowrap;
 }
 
 .rp-crm .crm-lead-sources .crm-source-stage {
@@ -453,7 +465,17 @@ html:has(.rp-crm-working-section.is-shown) body {
 
 @media (max-width: 639px) {
   .rp-crm .crm-lead-sources {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rp-crm .crm-lead-sources > li {
+    min-width: 0;
+    max-width: none;
+  }
+
+  .rp-crm .crm-lead-sources .crm-overview-stage-name {
+    white-space: normal;
   }
 
   .rp-crm .crm-lead-sources .crm-source-stage {
