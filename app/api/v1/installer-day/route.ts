@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { cabinetPart, dayPart, ownWorkspace, placesOf, readTeamWorkspace } from "@/features/installer-day/cabinet";
 import type { DayRange } from "@/features/installer-day/ledger";
 import { pressDay, reviewDay } from "@/features/installer-day/press";
+import { pressSiteStep } from "@/features/installer-day/site-store";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -52,7 +53,8 @@ export async function POST(request: NextRequest) {
   } else {
     const team = await readTeamWorkspace();
     if (!team) return apiError(404, "workspace_not_initialized", "CRM ещё не готова.");
-    result = await pressDay(userId, body, placesOf(ownWorkspace(team.payload, team.members, userId)));
+    const own = ownWorkspace(team.payload, team.members, userId);
+    result = body.action === "site" ? await pressSiteStep(userId, body, placesOf(own), own.siteLead) : await pressDay(userId, body, placesOf(own));
   }
   if (!result.ok) return apiError(result.status, result.code, result.message);
   return privateAnswer({ day: await dayPart(userId) });

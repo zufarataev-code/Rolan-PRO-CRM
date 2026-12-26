@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { countMoney, dayRow, marksOf, ownWorkspace, readTeamWorkspace } from "./cabinet";
 import { addDays, dateInZone, weekStartOf } from "./ledger";
 import { reviewDay, type PressResult } from "./press";
+import { loadSiteSteps } from "./site-store";
 import { DAY_ZONE, PAPERS, dateColumn, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate } from "./store";
 
 type Row = Record<string, unknown>;
@@ -22,7 +23,9 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
   const members = team.members.filter((member) => member.isActive && member.roles.includes(ROLE_CODES.INSTALLER));
   const ids = members.map((member) => member.userId);
   const from = [week, addDays(today, -35)].sort()[0];
-  const [days, terms, papers] = await Promise.all([loadDays(ids, from, today, now), loadTerms(ids), loadPapers(ids, now)]);
+  const [days, terms, papers, sites] = await Promise.all([
+    loadDays(ids, from, today, now), loadTerms(ids), loadPapers(ids, now), loadSiteSteps({ since: week, until: addDays(week, 7) }),
+  ]);
   const installers = members.map((member) => {
     const own = days.get(member.userId)!;
     const current = own.get(workDate(own, now))?.summary;
@@ -48,7 +51,8 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
       share: Math.round(share * 100) / 100, rating: workspace.ratings, papers: papers.get(member.userId)!, terms: terms.get(member.userId)!,
     };
   });
-  return { week, today, owner: options.owner, installers };
+  const names = new Map(team.members.map((member) => [member.userId, member.fullName]));
+  return { week, today, owner: options.owner, installers, sites: sites.map(({ userId, ...site }) => ({ ...site, by: names.get(userId) ?? "" })) };
 }
 
 async function isInstaller(userId: unknown) {

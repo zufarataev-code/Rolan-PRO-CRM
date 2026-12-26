@@ -86,6 +86,8 @@ async function main() {
     const cards = PEOPLE.map((person) => payload.users.find((card: any) => String(card.email || '').toLowerCase() === person.email && card.role === 'installer'));
     assert.ok(cards.every(Boolean), 'no installer cards');
     cards.forEach((card: any) => { card.payConfig = {type: 'per_sqft', ratePerSqft: 3.25}; });
+    // Timur leads the crew, as the owner sets it in the team card.
+    cards[0].installerLevel = 'senior'; delete cards[1].installerLevel;
     const crew = cards.map((card: any) => card.id);
     const keep = (list: any[] | undefined) => (list || []).filter((item) => !String(item.id).startsWith('e2e-iday-'));
     payload.settings ||= {};
@@ -118,6 +120,7 @@ async function main() {
     const press = (user_id: string, date: string, clock: string, kind: string, extra: object = {}) => ({user_id, work_date: new Date(`${date}T00:00:00.000Z`), kind, occurred_at: new Date(at(date, clock)), latitude: 34.1701, longitude: -118.8376, away_miles: 0.1, ...extra});
     await prisma.installerDayEvent.deleteMany({where: {user_id: {in: ids}}});
     await prisma.installerDayReview.deleteMany({where: {user_id: {in: ids}}});
+    await prisma.installerSiteStep.deleteMany({where: {user_id: {in: ids}}});
     await prisma.installerDayEvent.createMany({data: ids.flatMap((id, person) => past.flatMap((date, index) => [
       press(id, date, person ? '08:02' : '07:58', 'start', {activity: 'other', ...(person === 0 && index === 2 ? {away_miles: 6.4} : {})}),
       press(id, date, '08:40', 'switch', {activity: 'drive', order_label: 'Роман, R-TEST-97'}), press(id, date, '09:25', 'switch', {activity: 'film', order_label: 'Роман, R-TEST-97'}),
@@ -161,6 +164,40 @@ async function main() {
     await seen(page, /Приехал, начинаю работу/, 'road');
     await shot(page, '03-doroga');
     await page.getByRole('button', {name: /Приехал, начинаю работу/}).click();
+
+    // The senior goes by the order: the call, shoe covers, the walk, the glass, the floor. Then the windows.
+    const next = page.locator('#iday [data-iday-next]');
+    await seen(page, 'Порядок на объекте', 'site order');
+    await shot(page, '14-poryadok-na-dne');
+    await next.click();
+    await seen(page, 'Скажи, что едешь и во сколько будешь.', 'site call');
+    await shot(page, '15-poryadok-zvonok');
+    await next.click();
+    await seen(page, 'До того, как зашёл в дом.', 'site shoes');
+    await next.click();
+    await page.getByRole('button', {name: 'С хозяином', exact: true}).click();
+    await next.click();
+    await seen(page, /Осмотри каждое стекло/, 'site glass');
+    await page.getByRole('button', {name: 'Есть дефекты', exact: true}).click();
+    await page.locator('#iday textarea').fill('Гостиная, окно 2: царапина снизу');
+    await shot(page, '16-poryadok-steklo');
+    await next.click();
+    await seen(page, /Спроси, куда поставить инструменты/, 'site floor');
+    await seen(page, /Гостиная, окно 2: царапина снизу/, 'site glass note');
+    await next.click();
+    const steps = await prisma.installerSiteStep.findMany({where: {user_id: ids[0], voided_at: null}, orderBy: {occurred_at: 'asc'}});
+    need(JSON.stringify(steps.map((step) => [step.step, step.answer, step.legacy_order_id])) === JSON.stringify([['call', null], ['shoes', null], ['walk', 'owner'], ['glass', 'marked'], ['floor', null]].map((item) => [...item, 'e2e-iday-101'])), `site steps: ${JSON.stringify(steps)}`);
+    const site = (body: object) => context.request.post(api, {data: {action: 'site', order_id: 'e2e-iday-101', ...body}});
+    assert.equal((await site({step: 'glass', answer: 'marked'})).status(), 400, 'marks on the glass are saved without the place');
+    assert.equal((await site({step: 'shoes', order_id: 'not-his'})).status(), 404, 'a step is saved on somebody else\'s project');
+    const helper = await signIn(PEOPLE[1].email, true);
+    assert.equal((await helper.context.request.post(api, {data: {action: 'site', order_id: 'e2e-iday-101', step: 'shoes'}})).status(), 403, 'the order is written by one who does not lead');
+    await helper.page.goto(`${base}/legacy-crm`, {waitUntil: 'networkidle'});
+    await helper.page.evaluate("selectAppView('dashboard')");
+    await helper.page.locator('#iday').first().waitFor();
+    need(await helper.page.locator('[data-iday-site]').count() === 0, 'the order is shown to one who does not lead');
+    await helper.context.close();
+
     await seen(page, /Окно готово, снять фото/, 'film');
     await shot(page, '04-kleyu-plenku');
     await page.evaluate("installerDaySwitch('meal')");
@@ -239,6 +276,10 @@ async function main() {
     await seen(page, /День начат в/, 'light day');
     need(await page.evaluate("getComputedStyle(document.querySelector('.installer-today-hello h1')).backgroundColor") === 'rgb(255, 255, 255)', 'the greeting stays dark on the light theme');
     await shot(page, 'svetlaya-segodnya');
+    await page.evaluate("installerDayGo('site');installerDaySiteOpen('glass')");
+    await seen(page, /Осмотри каждое стекло/, 'light site');
+    await shot(page, 'svetlaya-poryadok');
+    await page.evaluate("installerDayGo('')");
     await page.evaluate("selectAppView('payroll')");
     await seen(page, /К выплате/, 'light pay');
     await shot(page, 'svetlaya-zarplata');
@@ -263,6 +304,7 @@ async function main() {
       await view.page.goto(`${base}/legacy-crm?workspace=project&check=1#/installer-operations`, {waitUntil: 'networkidle'});
       await view.page.evaluate("selectAppView('installerOps')");
       await seen(view.page, /Спорные дни/, `owner ${label}`);
+      await seen(view.page, /царапина снизу/, `owner site ${label}`);
       await shot(view.page, `20-zufar-dni-${label}`);
       await view.page.locator('[data-iday-disputed] button').first().click();
       await seen(view.page, 'Маршрут дня', `route ${label}`);
@@ -296,6 +338,7 @@ async function main() {
     if (ids.length) {
       await prisma.installerDayEvent.deleteMany({where: {user_id: {in: ids}}});
       await prisma.installerDayReview.deleteMany({where: {user_id: {in: ids}}});
+      await prisma.installerSiteStep.deleteMany({where: {user_id: {in: ids}}});
       await prisma.installerPayTerm.deleteMany({where: {user_id: {in: ids}}});
       await prisma.installerPaperMark.deleteMany({where: {user_id: {in: ids}}});
       await prisma.user.updateMany({where: {user_id: {in: ids}}, data: {is_active: false}});

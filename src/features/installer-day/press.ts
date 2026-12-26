@@ -13,15 +13,15 @@ export type PressPlaces = { orders: Row[]; clients: Row[]; warehouse: string };
 
 export type PressResult = { ok: true } | { ok: false; status: number; code: string; message: string };
 
-const text = (value: unknown, limit: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, limit) : null);
-const number = (value: unknown, min: number, max: number) => {
+export const text = (value: unknown, limit: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, limit) : null);
+export const number = (value: unknown, min: number, max: number) => {
   if (value === null || value === undefined || value === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : null;
 };
-const refuse = (status: number, code: string, message: string): PressResult => ({ ok: false, status, code, message });
+export const refuse = (status: number, code: string, message: string): PressResult => ({ ok: false, status, code, message });
 
-function orderLabel(order: Row | undefined, clients: Row[]) {
+export function orderLabel(order: Row | undefined, clients: Row[]) {
   if (!order) return null;
   const client = clients.find((item) => String(item.id ?? "") === String(order.clientId ?? ""));
   const name = String(client?.name || "").trim().split(/\s+/)[0] || "Объект";
@@ -41,7 +41,7 @@ async function milesFrom(here: SitePoint, order: Row | undefined, places: PressP
   return Math.min(...known.map((item) => milesBetween(here, item)));
 }
 
-const lock = (tx: Prisma.TransactionClient, userId: string) =>
+export const lock = (tx: Prisma.TransactionClient, userId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`installer-day:${userId}`}, 0))`;
 
 export async function pressDay(userId: string, body: Row, places: PressPlaces, now = new Date()): Promise<PressResult> {

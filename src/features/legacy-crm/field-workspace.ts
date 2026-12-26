@@ -306,6 +306,8 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
   // An installer may see their own configured work rates, never another
   // employee's compensation settings.
   if (own && effectiveRole === "installer") {
+    // He leads the crew on site (the owner's switch in the team card). It has no part in the pay.
+    if (user.installerLevel === "senior") result.siteLead = true;
     result.payConfig = clone(user.payConfig || {});
     const payout = isObject(user.payoutDetails) ? user.payoutDetails : {};
     result.payoutPublic = {
