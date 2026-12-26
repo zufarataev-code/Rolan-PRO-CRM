@@ -104,10 +104,12 @@ async function main() {
         const cell = document.querySelector('td[data-label="Сумма"]');
         const rgb = (value) => (value.match(/[\\d.]+/g) || []).map(Number);
         const light = (value) => { const [r, g, b] = rgb(value).map((part) => { const x = part / 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+        // The nearest painted box: its plain colour, or every colour of its gradient.
+        const paint = (box) => { const style = getComputedStyle(box); return [style.backgroundColor, ...(style.backgroundImage.match(/rgba?\\([^)]+\\)/g) || [])].filter((value) => (rgb(value)[3] ?? 1) > .5); };
         let box = cell;
-        while (box && rgb(getComputedStyle(box).backgroundColor)[3] === 0) box = box.parentElement;
-        const [high, low] = [light(getComputedStyle(cell, '::before').color), light(getComputedStyle(box).backgroundColor)].sort((a, b) => b - a);
-        return (high + .05) / (low + .05);
+        while (box && !paint(box).length) box = box.parentElement;
+        const ink = light(getComputedStyle(cell, '::before').color);
+        return Math.min(...(box ? paint(box) : ['rgb(255, 255, 255)']).map((value) => { const [high, low] = [ink, light(value)].sort((a, b) => b - a); return (high + .05) / (low + .05); }));
       })()`);
       report[`label contrast ${name}`] = label;
       if (!(Number(label) >= 4.5)) failures.push(`«Ожидают оплаты» ${name}: the names of the rows are hard to read, contrast ${label}`);
