@@ -69,9 +69,10 @@ async function main() {
         const dialogs: string[] = [];
         page.on('dialog', (dialog: any) => { dialogs.push(dialog.message().replace(/\s+/g, ' ').slice(0, 200)); dialog.dismiss().catch(() => {}); });
         const open = async (id: string) => {
-          await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'networkidle'});
-          await page.reload({waitUntil: 'networkidle'});
-          await page.waitForFunction(() => typeof (window as any).getOrder === 'function' && (window as any).db?.orders?.length > 0, null, {timeout: 45_000});
+          // The CRM keeps polling, so the page never goes quiet: wait for the project itself.
+          await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'domcontentloaded', timeout: 60_000});
+          await page.reload({waitUntil: 'domcontentloaded', timeout: 60_000});
+          await page.waitForFunction((orderId: string) => { const w = window as any; return typeof w.getOrder === 'function' && !!w.getOrder(orderId) && document.readyState === 'complete' && !document.documentElement.hasAttribute('data-rp-boot'); }, id, {timeout: 60_000});
           await page.waitForTimeout(1_500);
         };
 
