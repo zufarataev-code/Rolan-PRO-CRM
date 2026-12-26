@@ -411,6 +411,13 @@ ${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
 }
 ${EMBEDDED} .ai-agent-panel { box-shadow: none; }
 ${OFFICE} .modal-backdrop { background: rgba(4, 16, 12, .66); }
+/* Owner, 2026-12-26: no dark boxes in the light theme, the dimming behind an open window included. In the light theme
+   the page behind a window is a pale green haze; the dark theme keeps its dark dimming. */
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} :is(.modal-backdrop, [data-modal-backdrop], .address-overlay, .crm-notice-layer, .mobile-sidebar-scrim) {
+  background: rgb(226 241 235 / .62) !important;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
 ${OFFICE} .modal-content .pdf-document {
   color-scheme: light;
   color: #16212f;

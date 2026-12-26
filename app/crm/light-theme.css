@@ -376,7 +376,13 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm :is(.crm-contractors-lead, .crm-
 
 /* Owner, 2026-12-26: the new project sheet is light in the light theme (release-ocean.css draws it dark for the
    dark theme). The brand-green «Создать» stays green. */
-html:not([data-rp-crm-theme="emerald"]) .rp-intake { background: rgb(2 12 14 / .45); }
+/* The dimming behind every window the shell opens is a pale green haze in the light theme (owner, Dec 26: no dark
+   boxes in the light theme). The dark theme keeps its dark dimming. */
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake, .rp-new-lead-overlay, .crm-contractor-dialog, [data-slot="sheet-overlay"]) {
+  background: rgb(226 241 235 / .62) !important;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
 html:not([data-rp-crm-theme="emerald"]) .rp-intake-sheet {
   background: #f7fbf9 !important;
   color: #153339 !important;

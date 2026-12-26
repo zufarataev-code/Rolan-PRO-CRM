@@ -237,8 +237,9 @@ const SURFACES = `(() => {
     if (/url\\(/.test(style.backgroundImage)) continue;
     if (!(alpha(style.backgroundColor) >= 0.6 || /gradient/.test(style.backgroundImage))) continue;
     if (opacity(el) < 0.6) continue;
-    // The dimming behind an open window is meant to be dark in both themes.
-    if (el.matches('.modal-backdrop, [class*="backdrop"]')) continue;
+    // The dimming behind an open window is dark in the dark theme; in the light theme it is a pale haze and is read
+    // like any other box (owner, Dec 26: no dark boxes in the light theme).
+    if (el.matches('.modal-backdrop, [class*="backdrop"]') && document.documentElement.getAttribute('data-rp-crm-theme') === 'emerald') continue;
     // The brand-green main button is the same in both themes (owner, Dec 26: «зелёные кнопки нормально»).
     if (el.matches('.btn-primary, .order-action-card.primary, button[type="submit"]')) continue;
     const points = [];

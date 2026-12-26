@@ -4243,7 +4243,7 @@ function openProjectInvoice(oid) {
         ${noBank ? `<div class="text-amber-800 mt-1">Банковские реквизиты не заполнены — впишите их сами в «Настройки → Как клиент платит → Банковский перевод». В чат и сообщения их не отправляйте.</div>` : ''}
       </div>
       <div class="flex gap-2 flex-wrap mt-4">
-        <button class="btn-primary flex-1" style="background:${d.color}!important;border-color:${d.color}!important" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
+        <button class="btn-primary flex-1" style="background:#004d4f!important;border-color:#004d4f!important;color:#fff!important" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
         <button class="btn-ghost" onclick="copyProjectInvoiceText('${o.id}')">Текст для письма</button>
         ${inv.balance > 0.01 ? `<button class="btn-ghost" onclick="closeModal(); openPaymentModal('${o.id}',{kind:'final'})">Отметить оплату</button>` : ''}
       </div>
@@ -6324,7 +6324,7 @@ function installWindowHtml(o) {
   const openRows = rows.filter(item => !item.done);
   const whole = w.key === installWholeProjectKey();
   const row = whole
-    ? (openRows.length ? { index: -1, group: { id: installWholeProjectKey(), name: 'Весь проект', windows: [] }, meta: { color: '#0F2440', label: 'Все услуги' }, done: false, planned: false } : null)
+    ? (openRows.length ? { index: -1, group: { id: installWholeProjectKey(), name: 'Весь проект', windows: [] }, meta: { color: '#004d4f', label: 'Все услуги' }, done: false, planned: false } : null)
     : rows.find(item => item.group.id === w.key);
   if (row && w.draft) {
     const d = w.draft;
@@ -6372,15 +6372,15 @@ function installWindowHtml(o) {
   }).join('');
   const draft = o.status === 'proposal_accepted';
   const footer = draft
-    ? (plannedCount ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:#0F2440 !important;border-color:#0F2440 !important;color:#fff !important" onclick="installConfirm('${o.id}')">${readinessIssues.length ? 'Проверить готовность и опубликовать' : 'Опубликовать монтаж'}: ${plannedCount} ${projectPlural(plannedCount, 'услуга', 'услуги', 'услуг')}</button>` : '<div class="text-sm text-gray-500 text-center">Назначьте хотя бы одну услугу — остальные можно позже.</div>')
-    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:#0F2440 !important;border-color:#0F2440 !important;color:#fff !important" onclick="closeInstallWindow()">Готово</button>`;
+    ? (plannedCount ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:#004d4f !important;border-color:#004d4f !important;color:#fff !important" onclick="installConfirm('${o.id}')">${readinessIssues.length ? 'Проверить готовность и опубликовать' : 'Опубликовать монтаж'}: ${plannedCount} ${projectPlural(plannedCount, 'услуга', 'услуги', 'услуг')}</button>` : '<div class="text-sm text-gray-500 text-center">Назначьте хотя бы одну услугу — остальные можно позже.</div>')
+    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:#004d4f !important;border-color:#004d4f !important;color:#fff !important" onclick="closeInstallWindow()">Готово</button>`;
   return shell('#DC2626', `${head(`НАЗНАЧИТЬ МОНТАЖ · ${academyEsc(o.number)}`, academyEsc(getClient(o.clientId)?.name || 'Проект'), `Назначено ${plannedCount} из ${rows.length} · остальные можно назначить позже`, 'closeInstallWindow()')}
     <div class="install-progress"><span style="width:${rows.length ? Math.round(plannedCount / rows.length * 100) : 0}%"></span></div>
     <div class="order-workspace-modal-body rp-dirwin-body">
       ${readinessBox}
       ${typeof materialReadinessGuardHtml === 'function' ? materialReadinessGuardHtml(o) : ''}
       ${warningBox}
-      ${openRows.length > 1 && projectCardCanPlan(o) ? `<button type="button" class="install-row open" data-install-whole style="--work-color:#0F2440" onclick="openInstallWindow('${o.id}','${installWholeProjectKey()}')"><span class="install-row-top"><b>👷 Исполнители на весь проект</b></span><span class="install-row-meta">Одна бригада и одна дата сразу на ${openRows.length} ${projectPlural(openRows.length, 'услугу', 'услуги', 'услуг')}</span><span class="install-row-go">Назначить всё сразу →</span></button>` : ''}
+      ${openRows.length > 1 && projectCardCanPlan(o) ? `<button type="button" class="install-row open" data-install-whole style="--work-color:#004d4f" onclick="openInstallWindow('${o.id}','${installWholeProjectKey()}')"><span class="install-row-top"><b>👷 Исполнители на весь проект</b></span><span class="install-row-meta">Одна бригада и одна дата сразу на ${openRows.length} ${projectPlural(openRows.length, 'услугу', 'услуги', 'услуг')}</span><span class="install-row-go">Назначить всё сразу →</span></button>` : ''}
       <div class="rp-dirwin-sub">Услуги проекта по порядку</div>
       ${list || '<div class="rp-dirwin-empty">В проекте нет услуг.</div>'}
       ${installTravelHtml(o)}
