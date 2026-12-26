@@ -1,10 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 
 import { money, moneyShort } from "./format";
-import { leadAnalytics, pct, type LeadAnalyticsRow } from "./lead-analytics";
+import { LEAD_CHART_COLORS, leadAnalytics, pct, type LeadAnalyticsRow } from "./lead-analytics";
 import type { CrmLeadLink } from "./types";
+
+/** The colour of a neon bar, its track or its caption (crm-neon-* in crm.css). */
+const neon = (color: string) => ({ "--crm-neon": color }) as CSSProperties;
 
 /**
  * «Аналитика лидов» on the leads screen (Owner, 2026-12-19): how many leads came in the chosen period, from where,
@@ -37,8 +40,8 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
           return (
             <li key={step.key} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 text-xs">
               <span className="font-medium">{step.title}</span>
-              <span className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(step.count ? 2 : 0, step.pctOfLeads)}%` }} />
+              <span className="crm-neon-track h-3 rounded-full" style={neon(step.color)} aria-hidden="true">
+                {step.count ? <span className="crm-neon-bar block h-full rounded-full" style={{ width: `${Math.max(2, step.pctOfLeads)}%` }} /> : null}
               </span>
               <span className="tabular-nums">
                 <b>{step.count}</b>
@@ -103,19 +106,19 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
       {dynamics.buckets.length > 1 ? (
         <>
           <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {dynamics.unit === "day" ? "По дням" : "По неделям"} · лиды и <span className="text-primary">подтверждённые продажи</span>
+            {dynamics.unit === "day" ? "По дням" : "По неделям"} · <span className="crm-neon-ink" style={neon(LEAD_CHART_COLORS.leads)}>лиды</span> и <span className="crm-neon-ink" style={neon(LEAD_CHART_COLORS.verifiedWon)}>подтверждённые продажи</span>
           </h3>
           <div className="no-scrollbar mt-1 overflow-x-auto pb-1">
             <ol className="flex min-w-max items-end gap-1" aria-label={dynamics.unit === "day" ? "Лиды по дням" : "Лиды по неделям"}>
               {dynamics.buckets.map((bucket) => (
                 <li key={bucket.key} className="flex w-11 flex-col items-center gap-0.5 text-[10px]" title={`${bucket.title}: ${bucket.leads} лид., ${bucket.verifiedWon} подтвержд. продаж`}>
                   <b className="tabular-nums">{bucket.leads || ""}</b>
-                  <span className="relative flex h-20 w-6 items-end overflow-hidden rounded-md bg-muted" aria-hidden="true">
-                    <span className="absolute inset-x-0 bottom-0 rounded-md bg-primary/35" style={{ height: `${(bucket.leads / peak) * 100}%` }} />
-                    <span className="absolute inset-x-0 bottom-0 rounded-md bg-primary" style={{ height: `${(bucket.verifiedWon / peak) * 100}%` }} />
+                  <span className="crm-neon-track relative flex h-20 w-6 items-end rounded-md" style={neon(LEAD_CHART_COLORS.leads)} aria-hidden="true">
+                    {bucket.leads ? <span className="crm-neon-bar crm-neon-bar-up absolute inset-x-0 bottom-0 rounded-md" style={{ height: `${(bucket.leads / peak) * 100}%` }} /> : null}
+                    {bucket.verifiedWon ? <span className="crm-neon-bar crm-neon-bar-up absolute inset-x-0 bottom-0 rounded-md" style={{ ...neon(LEAD_CHART_COLORS.verifiedWon), height: `${(bucket.verifiedWon / peak) * 100}%` }} /> : null}
                   </span>
                   <span className="text-muted-foreground whitespace-nowrap">{bucket.title}</span>
-                  <span className="tabular-nums text-primary">{bucket.verifiedWon || ""}</span>
+                  <span className="crm-neon-ink tabular-nums" style={neon(LEAD_CHART_COLORS.verifiedWon)}>{bucket.verifiedWon || ""}</span>
                 </li>
               ))}
             </ol>

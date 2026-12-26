@@ -39,17 +39,24 @@ export function leadOutcome(row: LeadAnalyticsRow, given?: CrmLeadLink) {
   };
 }
 
+/**
+ * One colour per step (Owner, 2026-12-26: the bars must be coloured and neon). The colours are those of the
+ * projects board, so a stage looks the same on both screens; «Проект» is no column there and has its own.
+ */
 export const LEAD_FUNNEL_STEPS = [
-  { key: "leads", title: "Лиды" },
-  { key: "reached", title: "Контакт / проект" },
-  { key: "project", title: "Проект" },
-  { key: "measure", title: "Замер" },
-  { key: "proposal", title: "КП" },
-  { key: "ordered", title: "Заказы по этапу" },
-  { key: "paid", title: "Оплатили" },
+  { key: "leads", title: "Лиды", color: "#2563eb" },
+  { key: "reached", title: "Контакт / проект", color: "#0891b2" },
+  { key: "project", title: "Проект", color: "#db2777" },
+  { key: "measure", title: "Замер", color: "#7c3aed" },
+  { key: "proposal", title: "КП", color: "#d97706" },
+  { key: "ordered", title: "Заказы по этапу", color: "#059669" },
+  { key: "paid", title: "Оплатили", color: "#dc2626" },
 ] as const;
 
-export type LeadFunnelStep = { key: (typeof LEAD_FUNNEL_STEPS)[number]["key"]; title: string; count: number; pctOfLeads: number };
+/** The chart by day or week: the leads in the colour of «Лиды», the confirmed sales in the green of the orders. */
+export const LEAD_CHART_COLORS = { leads: "#2563eb", verifiedWon: "#059669" } as const;
+
+export type LeadFunnelStep = { key: (typeof LEAD_FUNNEL_STEPS)[number]["key"]; title: string; color: string; count: number; pctOfLeads: number };
 
 type Totals = { leads: number; reached: number; reachedTagged: number; verifiedWon: number; project: number; measure: number; proposal: number; ordered: number; paid: number; sum: number; paidSum: number };
 
@@ -118,7 +125,7 @@ export function leadAnalytics(rows: LeadAnalyticsRow[], links: Record<string, Cr
     if (day) dated.push({ key: day, outcome });
   }
 
-  const funnel = LEAD_FUNNEL_STEPS.map((step) => ({ key: step.key, title: step.title, count: totals[step.key], pctOfLeads: pct(totals[step.key], totals.leads) }));
+  const funnel = LEAD_FUNNEL_STEPS.map((step) => ({ key: step.key, title: step.title, color: step.color, count: totals[step.key], pctOfLeads: pct(totals[step.key], totals.leads) }));
 
   const sources = [...bySource.entries()]
     .map(([key, value]) => ({ key, ...value, conversion: pct(value.ordered, value.leads), verifiedConversion: pct(value.verifiedWon, value.leads) }))
