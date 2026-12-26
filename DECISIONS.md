@@ -13,6 +13,14 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
+
+- Owner, 2026-12-25. The installer calendar has no consultations, measures or claims. It shows only that installer's installs. The filters are «Все», «Силикон», «Электромонтаж» and «Плёнка», counted by job: a job with several work types counts in each. Owner and manager calendars keep the previous kind tiles and legend.
+
+## 2026-12-25 — Installer dock «Неделя» becomes «Зарплата»
+
+- Owner, 2026-12-25. The installer phone tab is «Зарплата», read-only and only his own pay. It uses the existing payroll count: services, доплаты, «Ожидает закрытия объекта» on its own line, «К выплате» without those waiting amounts, «Выплачено», «Остаток», and a weekly history. Client prices and margin stay hidden. Owner analytics are unchanged. The old «Неделя» address still opens this salary screen.
+
 ## 2026-12-25 — The calendar and the projects board do not use the period and stage panel
 
 - Owner, 2026-12-25. `/crm/calendar` keeps only «День / Неделя / Месяц» and the tiles «Все / Консультации / Замеры / Монтажи / Рекламации». The projects period, stage and tag panel is not shown there, and leftover query values such as `?tags=` do not hide visits.
