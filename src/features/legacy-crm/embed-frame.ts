@@ -162,6 +162,17 @@ html[data-rp-embed="1"] .claim-card :is(b, label, p, .claim-muted, .claim-check)
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-dialog {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b, label, p, .claim-muted, .claim-check, .claim-sla) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
 @media (max-width: 767px) {
   html[data-rp-embed="1"] body,
   html[data-rp-embed="1"] .app-main,
@@ -189,10 +200,16 @@ html[data-rp-embed="1"] .claim-card :is(b, label, p, .claim-muted, .claim-check)
     color: #071f1b !important;
     overflow-wrap: break-word;
   }
+  /* Dark figures for the light boxes of the light theme; the dark theme paints these boxes dark, where the
+     figures keep the theme's own ink (owner, 2026-12-20: «$0» dark on dark in the project card). */
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .kpi-value,
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .project-command-metric strong,
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .project-command-fact strong {
+    color: #071f1b !important;
+  }
   html[data-rp-embed="1"] .kpi-value,
   html[data-rp-embed="1"] .project-command-metric strong,
   html[data-rp-embed="1"] .project-command-fact strong {
-    color: #071f1b !important;
     white-space: nowrap !important;
     overflow-wrap: normal !important;
   }

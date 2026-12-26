@@ -5,10 +5,9 @@
  * screen, the way the working screen does (canonicalMessengerLeadRows).
  */
 
-import { CRM_PERIODS, crmPeriodRange, periodDayKey, periodDays, rowsInPeriod, type CrmPeriod } from "./period";
 import { LEAD_CONTACT_TAGS, type LeadContactTagCode } from "@/features/sales/lead-stages";
 import { sourceView } from "@/features/leads/source-tag";
-import { HISTORY_DECISIONS, type LeadHistorySnapshot, type HistoryDecision } from "@/features/sales/lead-reconciliation-core";
+import { TINTWIZ_EVIDENCE_STAGES, TINTWIZ_STAGE_LABEL, HISTORY_DECISIONS, type LeadHistorySnapshot, type HistoryDecision } from "@/features/sales/lead-reconciliation-core";
 
 export type LeadStage = { code: string; name: string; closed: boolean; manual: boolean };
 export { LEAD_CONTACT_TAGS };
@@ -170,6 +169,7 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
 
 const TAG_FILTER_PREFIX = "tag:";
 const HISTORY_FILTER_PREFIX = "history:";
+const TINTWIZ_FILTER_PREFIX = "tintwiz:";
 const HISTORY_FILTER_NAMES: Record<HistoryDecision, string> = {
   review: "Сверка: проверка",
   attempt_observed: "Сверка: попытка",
@@ -191,7 +191,9 @@ export function filterLeads(rows: LeadRow[], filter: string, query: string, sour
           ? (filter === `${TAG_FILTER_PREFIX}none` ? !row.contactTag && !row.stageClosed : row.contactTag === filter.slice(TAG_FILTER_PREFIX.length))
           : filter.startsWith(HISTORY_FILTER_PREFIX)
             ? (filter === `${HISTORY_FILTER_PREFIX}none` ? !row.reconciliation : row.reconciliation?.decision === filter.slice(HISTORY_FILTER_PREFIX.length))
-            : row.stageCode === filter;
+            : filter.startsWith(TINTWIZ_FILTER_PREFIX)
+              ? row.reconciliation?.tintwiz_stage?.stage === filter.slice(TINTWIZ_FILTER_PREFIX.length)
+              : row.stageCode === filter;
     if (!inStage) return false;
     return !needle || `${row.name} ${row.person} ${row.company} ${row.phone} ${row.email} ${row.message}`.toLowerCase().includes(needle);
   });
@@ -210,11 +212,13 @@ export function leadFilters(rows: LeadRow[], stages: LeadStage[]) {
     ...HISTORY_DECISIONS.map(decision => ({ id: `${HISTORY_FILTER_PREFIX}${decision}`, title: HISTORY_FILTER_NAMES[decision], count: rows.filter(row => row.reconciliation?.decision === decision).length })),
     { id: `${HISTORY_FILTER_PREFIX}none`, title: "Не сверены", count: rows.filter(row => !row.reconciliation).length },
   ].filter(chip => chip.count > 0) : [];
+  const tintwiz = TINTWIZ_EVIDENCE_STAGES.map(stage => ({ id: `${TINTWIZ_FILTER_PREFIX}${stage}`, title: `TintWiz: ${TINTWIZ_STAGE_LABEL[stage]}`, count: rows.filter(row => row.reconciliation?.tintwiz_stage?.stage === stage).length })).filter(chip => chip.count > 0);
   return [
     { id: "active", title: "Активные", count: rows.filter((row) => !row.stageClosed).length },
     { id: `${TAG_FILTER_PREFIX}none`, title: "Без отметки дозвона", count: rows.filter((row) => !row.stageClosed && !row.contactTag).length },
     ...tags,
     ...historical,
+    ...tintwiz,
     ...open,
     { id: "closed", title: "Закрытые", count: rows.filter((row) => row.stageClosed).length },
   ];
@@ -271,27 +275,4 @@ export function leadScaleStep(row: Pick<LeadRow, "stageCode" | "stageClosed" | "
   if (row.stageCode === "LEAD") return 0;
   const index = LEAD_SCALE.findIndex((step) => step.code === row.stageCode);
   return index < 0 ? 0 : index;
-}
-
-/**
- * Period filter on top of the leads screen, by the day the lead came in. Since 2026-12-17 the periods are the
- * CRM-wide ones (period.ts): every list has the same Сегодня · Неделя · Месяц.
- */
-export const LEAD_PERIODS = CRM_PERIODS;
-export type LeadPeriod = CrmPeriod;
-
-/** YYYY-MM-DD of a moment in local time: the key of one day in the day strip. */
-export const dayKey = (at: string | Date) => periodDayKey(at);
-
-/** [from, to) of a period in local time; null for «Всё время». */
-export const periodRange = (period: string, now = new Date()) => crmPeriodRange(period, now);
-
-/** Leads that came in during the period; a picked day of the strip narrows it to that one day. */
-export function leadsInPeriod<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, day = "", now = new Date()) {
-  return rowsInPeriod(rows, (row) => row.receivedAt, period, day, now);
-}
-
-/** The days of the chosen week or month with their lead counts; empty for other periods. */
-export function weekDays<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, now = new Date()) {
-  return periodDays(rows, (row) => row.receivedAt, period, now);
 }

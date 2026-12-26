@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { MessageCircleIcon, PencilIcon, PhoneIcon, Trash2Icon } from "lucide-react";
 
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -204,9 +206,11 @@ function money(value: number) {
   return `$${value.toFixed(2)}`;
 }
 
+const NO_ROWS: never[] = [];
+
 function ContractorWorks({ row, onClose }: { row: ContractorRow; onClose: () => void }) {
-  const [period, setPeriod] = useState<"week" | "month">("week");
-  const [shift, setShift] = useState(0);
+  // The server counts the works, so the hook only keeps the choice; the window opens on this week.
+  const { choice, setChoice } = useCrmPeriod<never>("contractor-works", NO_ROWS, () => null, { unit: "week", offset: 0 });
   const [report, setReport] = useState<ContractorReport | null>(null);
   const [error, setError] = useState("");
 
@@ -214,7 +218,7 @@ function ContractorWorks({ row, onClose }: { row: ContractorRow; onClose: () => 
     let stop = false;
     setReport(null);
     setError("");
-    fetch(`/api/v1/contractors/${row.id}/analytics?period=${period}&shift=${shift}`, { credentials: "same-origin", cache: "no-store" })
+    fetch(`/api/v1/contractors/${row.id}/analytics?period=${choice.unit}&shift=${choice.offset}`, { credentials: "same-origin", cache: "no-store" })
       .then(async (response) => {
         const body = (await response.json().catch(() => null)) as { data?: ContractorReport; errors?: { message?: string }[] } | null;
         if (stop) return;
@@ -227,25 +231,11 @@ function ContractorWorks({ row, onClose }: { row: ContractorRow; onClose: () => 
     return () => {
       stop = true;
     };
-  }, [row.id, period, shift]);
+  }, [row.id, choice.unit, choice.offset]);
 
   return (
     <Dialog title={`Работы · ${row.name || row.company}`} onClose={onClose}>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="min-h-10 rounded-lg border px-3 text-sm" onClick={() => setShift((value) => value - 1)}>
-          ←
-        </button>
-        <button type="button" className={`min-h-10 rounded-lg border px-3 text-sm ${period === "week" ? "border-primary bg-primary/10" : ""}`} onClick={() => { setPeriod("week"); setShift(0); }}>
-          Неделя
-        </button>
-        <button type="button" className={`min-h-10 rounded-lg border px-3 text-sm ${period === "month" ? "border-primary bg-primary/10" : ""}`} onClick={() => { setPeriod("month"); setShift(0); }}>
-          Месяц
-        </button>
-        <button type="button" className="min-h-10 rounded-lg border px-3 text-sm" onClick={() => setShift((value) => value + 1)}>
-          →
-        </button>
-      </div>
-      {report ? <p className="text-sm">{report.start} — {report.end}</p> : null}
+      <PeriodBar value={choice} onChange={setChoice} label="Работа" count={report?.works.length ?? null} />
       {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
       {report ? (
         <>

@@ -15,7 +15,8 @@ function crmShellViewer(viewer) {
   if (!card) return null;
   // One card whose role lags behind the server role: the server role wins, in memory only.
   if (card.role !== viewer.role) card.role = viewer.role;
-  return ['owner', 'manager', 'installer'].includes(card.role) ? card : null;
+  // Owner, 2026-12-24: one calendar for every role. The measurer reads the calendar model only (the server allows no other).
+  return ['owner', 'manager', 'installer', 'measurer'].includes(card.role) ? card : null;
 }
 
 function crmShellPct(part, whole) {
@@ -92,7 +93,8 @@ function crmShellCard(o) {
     status: statusLabel(o.status),
     sum: revenue,
     paid,
-    debt: Math.max(0, revenue - paid),
+    // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes).
+    debt: orderClientOwes(o) ? Math.max(0, revenue - paid) : 0,
     urgency: crmShellUrgency(o),
     sla: crmShellSla(o),
     sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
@@ -127,7 +129,7 @@ function crmShellWithoutMeasure(o) {
 }
 
 function crmShellUser(user) {
-  return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : user.role === 'installer' ? 'Специалист по установке' : 'Менеджер' };
+  return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : user.role === 'installer' ? 'Специалист по установке' : user.role === 'measurer' ? 'Замерщик' : 'Менеджер' };
 }
 
 function crmShellDayKey(value) {
@@ -143,6 +145,10 @@ function crmShellMonday(value) {
 }
 function crmShellPeriodRange(period, shift, now = new Date()) {
   const offset = Number.isFinite(Number(shift)) ? Math.trunc(Number(shift)) : 0;
+  if (period === 'day') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) };
+  }
   if (period === 'month') {
     const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
     return { start, end: new Date(start.getFullYear(), start.getMonth() + 1, 1) };
@@ -161,11 +167,34 @@ function crmShellPeriodRange(period, shift, now = new Date()) {
   end.setDate(end.getDate() + 7);
   return { start, end };
 }
+/** «Всё»: from the first payment, installation or payroll day the CRM knows to the last one, today included. */
+function crmShellWholeRange(orders, now = new Date()) {
+  let first = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let last = first;
+  // A salary runs before the first project is paid: the pay starts where «Зарплата» starts it.
+  const paySince = typeof payrollCarryStart === 'function' ? payrollCarryStart() : null;
+  if (paySince && paySince < first) first = paySince;
+  orders.forEach(order => {
+    [order.paidAt, order.installationDoneAt || order.installationAt].forEach(value => {
+      const at = value ? new Date(value) : null;
+      if (!at || Number.isNaN(at.getTime()) || at.getFullYear() < 2000) return;
+      if (at < first) first = at;
+      if (at > last) last = at;
+    });
+  });
+  return {
+    start: new Date(first.getFullYear(), first.getMonth(), first.getDate()),
+    end: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1),
+  };
+}
 /** One pass over orders and one payroll calculation per person. Uses the CRM's current economics. */
 function crmShellPeriodPulse(user, period, shift) {
-  const kind = ['month', 'quarter', 'year'].includes(period) ? period : 'week';
-  const { start, end } = crmShellPeriodRange(kind, shift);
+  const kind = ['day', 'month', 'quarter', 'year', 'all'].includes(period) ? period : 'week';
   const orders = crmShellOrders(user);
+  const { start, end } = kind === 'all' ? crmShellWholeRange(orders) : crmShellPeriodRange(kind, shift);
+  // A salary is not owed for days that have not come: «Всё» counts pay up to today, whatever is planned after it.
+  const today = new Date();
+  const payEnd = kind === 'all' ? new Date(Math.min(end.getTime(), new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime())) : end;
   const economics = new Map();
   const econ = order => {
     if (economics.has(order.id)) return economics.get(order.id);
@@ -188,7 +217,8 @@ function crmShellPeriodPulse(user, period, shift) {
   };
   const buckets = new Map();
   const bucketKey = date => {
-    if (kind === 'week') return crmShellDayKey(date);
+    if (kind === 'day' || kind === 'week') return crmShellDayKey(date);
+    if (kind === 'all') return String(date.getFullYear());
     if (kind === 'month') return crmShellDayKey(crmShellMonday(date));
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
   };
@@ -196,7 +226,11 @@ function crmShellPeriodPulse(user, period, shift) {
     if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, payroll: 0, costs: 0, net: 0 });
     return buckets.get(key);
   };
-  if (kind === 'week') {
+  if (kind === 'day') {
+    ensure(crmShellDayKey(start));
+  } else if (kind === 'all') {
+    for (let year = start.getFullYear(); year <= end.getFullYear() && new Date(year, 0, 1) < end; year += 1) ensure(String(year));
+  } else if (kind === 'week') {
     for (let i = 0; i < 7; i += 1) {
       const day = new Date(start); day.setDate(start.getDate() + i);
       ensure(crmShellDayKey(day));
@@ -233,7 +267,7 @@ function crmShellPeriodPulse(user, period, shift) {
   let payrollTotal = 0;
   (db.users || []).filter(person => person && person.active !== false && person.role !== 'owner').forEach(person => {
     try {
-      const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(person.id, start, new Date(end.getTime() - 1)) : { total: 0, breakdown: [] };
+      const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(person.id, start, new Date(payEnd.getTime() - 1)) : { total: 0, breakdown: [] };
       (calc.breakdown || []).forEach(item => {
         const amount = Number(item.amount) || 0;
         if (!amount) return;
@@ -259,7 +293,7 @@ function crmShellPeriodPulse(user, period, shift) {
     costs: Math.round(row.costs * 100) / 100,
     net: Math.round(row.net * 100) / 100,
     marginPct: row.revenue > 0 ? Math.round((row.net / row.revenue) * 1000) / 10 : 0,
-    label: kind === 'week'
+    label: kind === 'all' ? row.key : kind === 'day' || kind === 'week'
       ? new Date(`${row.key}T12:00:00`).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric' })
       : kind === 'month'
         ? `нед. ${row.key.slice(8)}`
@@ -358,10 +392,9 @@ function crmShellOverview(user, request) {
     });
   // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
   // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
-  // owes money on a project the client has agreed to: finished installs first, then the largest debt.
-  const agreed = ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed'];
+  // owes money (orderClientOwes: they agreed or already paid a part): finished installs first, then the largest debt.
   const finished = ['installation_done', 'act_signed'];
-  const debtors = active.filter(order => agreed.includes(order.status)).map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
+  const debtors = active.map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
   const owed = debtors
     .sort((a, b) => Number(finished.includes(b.order.status)) - Number(finished.includes(a.order.status)) || b.card.debt - a.card.debt)
     .slice(0, 6)
@@ -525,11 +558,36 @@ function crmShellCalendar(user, from, to) {
     return `${get('year')}-${get('month')}-${get('day')}`;
   };
   const visible = new Set(visibleOrdersForUser(user).map(order => order.id));
-  const events = calItemsInRange(start, end).map(ev => {
+  const field = user.role === 'installer' || user.role === 'measurer';
+  const items = user.role === 'measurer' ? crmShellMeasurerItems(user, start, end) : calItemsInRange(start, end);
+  const events = items.map(ev => {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
     const palette = calendarEventPalette(ev.kind);
-    const workKind = ev.service?.kind || '';
+    const orderKinds = (() => {
+      if (ev.kind !== 'install') return [];
+      const kinds = new Set();
+      const add = kind => { if (kind === 'film' || kind === 'silicone' || kind === 'electric') kinds.add(kind); };
+      const mapText = value => {
+        const text = String(value || '').toLowerCase();
+        if (/силикон|silicon|герметик|sealant/.test(text)) add('silicone');
+        if (/блок|питан|электр|провод|power|wiring|electric|transform|трансформ/.test(text)) add('electric');
+        if (/smart|solar|protective|tint|плёнк|пленк|film|тонир|защитн|privacy|decorative/.test(text)) add('film');
+      };
+      if (ev.service?.kind) add(ev.service.kind);
+      if (ev.service?.name) mapText(ev.service.name);
+      if (typeof projectServiceGroups === 'function') {
+        projectServiceGroups(o).forEach(group => {
+          if (typeof installWorkKind === 'function') add(installWorkKind(group));
+          mapText(group.name);
+          if (group.windows?.length) add('film');
+        });
+      }
+      (o.extraServices || []).forEach(line => mapText(`${line.offeringName || ''} ${line.label || ''} ${line.name || ''}`));
+      if ((o.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
+      return [...kinds];
+    })();
+    const workKind = orderKinds[0] || '';
     const savedColors = (db.settings && db.settings.calendarColors) || {};
     const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
     const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
@@ -538,8 +596,10 @@ function crmShellCalendar(user, from, to) {
       id: String(ev.id),
       kind: ev.kind,
       workKind,
-      service: ev.service?.name || '',
-      title: (ev.info && ev.info.title) || '',
+      workKinds: orderKinds,
+      // Field roles never see prices (Owner: монтажники не видят цен в названиях услуг).
+      service: field ? crmShellNoPrice(ev.service?.name || '') : (ev.service?.name || ''),
+      title: field ? crmShellNoPrice((ev.info && ev.info.title) || '') : ((ev.info && ev.info.title) || ''),
       color: workColor || kindColor,
       at: ev.dt.toISOString(),
       day: key(ev.dt),
@@ -548,7 +608,7 @@ function crmShellCalendar(user, from, to) {
       people: calendarEventPeople(ev),
       address: crmShellAddress(o, client),
       ...crmShellGeo(crmShellAddress(o, client)),
-      note: ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || ''),
+      note: (field ? crmShellNoPrice : String)(ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || '')),
       number: o.number || '',
       // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
       projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
@@ -565,11 +625,45 @@ function crmShellCalendar(user, from, to) {
         };
       })(),
       leadId: o._canonicalLeadId || '',
+      consultationId: o._canonicalConsultationId || '',
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
-      mine: user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
+      mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
-  }).filter(event => user.role !== 'installer' || event.kind === 'install' || event.kind === 'complaint');
+  }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
   return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+}
+
+/**
+ * The measurer's own visits (Owner: замерщик видит только свои консультации и замеры): the consultations and
+ * measures of the projects he is the measurer of, and the consultations booked from leads with him as the consultant.
+ */
+function crmShellMeasurerItems(user, start, end) {
+  const out = [];
+  const take = (o, type) => calendarEventsForOrder(o, type).forEach(ev => { if (ev.dt >= start && ev.dt <= end) out.push(ev); });
+  visibleOrdersForUser(user).forEach(o => {
+    if (!o || o.measurerId !== user.id) return;
+    take(o, 'consultation');
+    take(o, 'measure');
+  });
+  (Array.isArray(canonicalConsultations) ? canonicalConsultations : []).forEach(item => {
+    const o = canonicalConsultationOrder(item);
+    if (o.measurerId === user.id) take(o, 'consultation');
+  });
+  const order = { measure: 0, consultation: 1 };
+  return out.sort((a, b) => (a.dt - b.dt) || ((order[a.kind] ?? 9) - (order[b.kind] ?? 9)));
+}
+
+/** A service name without its price: «Смарт-плёнка · $5/кв. фут» → «Смарт-плёнка». */
+function crmShellNoPrice(value) {
+  return String(value || '')
+    .replace(/\s*[(\[][^)\]]*\$\s?\d[^)\]]*[)\]]/g, ' ')
+    .replace(/\s*[-–—·,:]?\s*\$\s?\d[\d,.\s]*(?:(?:\/|за(?=\s)|per(?=\s))\s*[^·,;()]*)?/gi, ' ')
+    .replace(/\s+([,;])/g, '$1')
+    .replace(/\s+·/g, ' ·')
+    .replace(/\s*[-–—·,:;]\s*$/, '')
+    .replace(/^\s*[-–—·,:;]\s*/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 /** Coordinates the working calendar's map already found for this address (db.geocache), if any. */

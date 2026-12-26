@@ -244,7 +244,9 @@ function projectCardPendingTotalHtml(totals) {
   if (!(Number(totals?.pending) > 0)) return '';
   return `<span class="text-xs" data-project-pending-total style="display:block;color:#92400e;font-weight:600">Ждёт согласования ${fmtMoneyCents(totals.pending)}</span>`;
 }
-function projectCardDebtLabel(totals) {
+function projectCardDebtLabel(totals, o = null) {
+  // Before the client's yes nothing is owed (orderClientOwes): «Остаток $0» beside an unpaid price would read as paid.
+  if (o && typeof orderClientOwes === 'function' && !orderClientOwes(o)) return 'К оплате';
   return totals?.differs ? 'Остаток по согласованному объёму' : 'Остаток';
 }
 /**
@@ -653,13 +655,18 @@ function payrollAddExtras(user, startDate, endDate, orders, result) {
   const total = Number(((Number(result.total) || 0) + extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)).toFixed(2));
   return { total, breakdown: [...(result.breakdown || []), ...extras] };
 }
+/** The week a bonus is written into: the week on the screen, or the current one when a longer period is open. */
+function payrollBonusWeek() {
+  const range = state.payrollRange;
+  if (range?.startYmd && range?.endYmd && (range.week || range.unit === 'month')) return range;
+  if (typeof payrollPeriodBounds !== 'function') return { startYmd: '', endYmd: payrollDayKey(new Date()) };
+  return payrollPeriodBounds('week', 0, '', '', range?.unit === 'day' && range.start ? new Date(range.start) : new Date());
+}
 function openPayrollBonus(userId, fromCard = false) {
   if (currentUser()?.role !== 'owner') return alert('Бонус назначает только владелец.');
   const user = getUser(userId);
   if (!user) return;
-  const week = state.payrollRange?.startYmd && state.payrollRange?.endYmd
-    ? state.payrollRange
-    : (typeof payrollPeriodBounds === 'function' ? payrollPeriodBounds('week', 0) : { startYmd: '', endYmd: payrollDayKey(new Date()) });
+  const week = payrollBonusWeek();
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content p-6" style="max-width:26rem" data-payroll-bonus="${user.id}">
@@ -684,7 +691,7 @@ function savePayrollBonus(userId, fromCard = false) {
   if (!(amount > 0)) return alert('Укажите сумму бонуса.');
   if (!note) return alert('Напишите комментарий к бонусу.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите неделю бонуса.');
-  const weekStart = state.payrollRange?.startYmd || date;
+  const weekStart = payrollBonusWeek().startYmd || date;
   db.payrollBonuses = db.payrollBonuses || [];
   db.payrollBonuses.push({ id: 'bonus_' + uid(), userId, amount, date, weekStart, note, createdBy: state.currentUserId, createdAt: new Date().toISOString() });
   save(); closeModal();
@@ -4819,17 +4826,20 @@ function projectFeedHtml(o, c, u, ctx) {
   const proposalChip = !proposal ? projectFeedChip('не собрано') : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposalStatus) ? projectFeedChip('подписано', 'good') : ['Sent', 'Viewed'].includes(proposalStatus) ? projectFeedChip(proposalStatus === 'Viewed' ? 'клиент смотрел' : 'отправлено', 'info') : projectFeedChip('черновик');
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   const proposalBody = (proposal ? projectFeedRow(`КП ${academyEsc(proposal.number || '')}`, fmtMoney(premiumProposalCalc(proposal)?.total || orderRevenue(o))) : '<div class="project-feed-empty">КП ещё не собрано</div>') + (projectProposalOptionalOfferings(o).length ? projectFeedRow(`<span class="quiet">Опции для клиента: ${projectProposalOptionalOfferings(o).map(item => academyEsc(item.offering.name)).join(', ')}</span>`) : '') + ((o.kpClientOptions || []).length ? projectFeedRow(`Клиент выбрал: ${o.kpClientOptions.map(item => academyEsc(item.title)).join(', ')}`, '') : '');
-  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
+  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow(orderClientOwes(o) ? 'Остаток' : 'К оплате', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
   const installBody = groups.length
     ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${installRangeText(plan) || fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
+  // Owner, 2026-12-20: «текст на белом фоне — это не допустимо, что за дизайн, он отличается». The document
+  // buttons were a white style of their own with no text colour, so on the phone they took the field screen's
+  // light ink. They are now the project's one button (projectFeedBtn), like «Забрать выбор клиента».
   const docs = `<div class="project-feed-chips">
-      <button type="button" class="project-feed-doc" onclick="projectCardOpenWorkspace('documents')">${money ? 'КП и документы' : 'Документы'}</button>
-      ${money ? `<button type="button" class="project-feed-doc" onclick="openProjectInvoice('${o.id}')">Invoice</button>` : ''}
+      ${projectFeedBtn(money ? 'КП и документы' : 'Документы', `projectCardOpenWorkspace('documents')`)}
+      ${money ? projectFeedBtn('Invoice', `openProjectInvoice('${o.id}')`) : ''}
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
-      <button type="button" class="project-feed-doc" onclick="openWorkOrder('${o.id}')">Заказ-наряд</button>
-      <button type="button" class="project-feed-doc" onclick="printTechnicalSheet('${o.id}')">ТЗ-лист</button>
-      ${o.actSignature ? `<button type="button" class="project-feed-doc" onclick="openSignedActDocument('${o.id}')">Акт ✓</button>` : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
+      ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
+      ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
   const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 
@@ -9103,7 +9113,7 @@ function renderQuickEntry() {
     const label = lines.length ? lines.map(l => l.label).filter(Boolean).join(', ') : (typeof orderServiceSummaryLabel === 'function' ? orderServiceSummaryLabel(o) : '');
     const range = projectQuickDateRange(o);
     const when = range.startDate ? fmtDate(range.startDate) + (range.endDate && range.endDate !== range.startDate ? ' → ' + fmtDate(range.endDate) : '') : fmtDate(o.installationDoneAt || o.installationAt || o.createdAt);
-    const debt = Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
+    const debt = orderDebt(o);
     const empty = draft && !lines.length && orderRevenue(o) <= 0;
     return `<div class="hist-list-row ${s.openId === o.id ? 'is-open' : ''}" onclick="historySectionOpen('${o.id}')">
       <span class="hist-list-when">${academyEsc(when)}</span>
@@ -13442,12 +13452,20 @@ function filmCardRemoveMedia(id, mediaId) {
 function employeeCardRange(mode, shift = 0, today = new Date()) {
   const start = new Date(today); start.setHours(0, 0, 0, 0);
   let end;
-  if (mode === 'week') {
+  if (mode === 'all') {
+    const first = typeof payrollCarryStart === 'function' ? payrollCarryStart() : new Date(start.getFullYear(), 0, 1);
+    end = new Date(start);
+    start.setFullYear(first.getFullYear(), first.getMonth(), first.getDate());
+  } else if (mode === 'day') {
+    start.setDate(start.getDate() + shift);
+    end = new Date(start);
+  } else if (mode === 'week') {
     start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + shift * 7);
     end = new Date(start); end.setDate(end.getDate() + 6);
   } else if (mode === 'year') {
+    // The year that is going on counts to today: the salary of the months ahead is not earned yet.
+    end = shift === 0 ? new Date(start) : new Date(start.getFullYear() + shift, 11, 31);
     start.setFullYear(start.getFullYear() + shift, 0, 1);
-    end = new Date(start.getFullYear(), 11, 31);
   } else {
     start.setDate(1); start.setMonth(start.getMonth() + shift);
     end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
@@ -13536,6 +13554,8 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
 }
 /** Week by week (Monday to Sunday) inside the card's period: feet, objects, work, miles, accrued, paid. */
 function employeeCardWeeks(user, start, end, objects, breakdown) {
+  // «Всё» can be years: week by week is a table for a year or less.
+  if (end - start > 370 * 86400000) return [];
   const weeks = [];
   const monday = payrollWeekMonday(start);
   for (let guard = 0; monday <= end && guard < 60; guard += 1, monday.setDate(monday.getDate() + 7)) {
@@ -13558,21 +13578,24 @@ function employeeCardWeeks(user, start, end, objects, breakdown) {
   }
   return weeks;
 }
+function openEmployeeCardPeriod(screen, unit, offset) {
+  if (state.employeeCard?.userId) openEmployeeCard(state.employeeCard.userId, unit, offset);
+}
 function openEmployeeCard(userId, mode, shift) {
   if (currentUser()?.role !== 'owner') return alert('Карточку сотрудника открывает только владелец.');
   const user = getUser(userId);
   if (!user) return;
-  const view = { userId, mode: mode || state.employeeCard?.mode || 'month', shift: Number.isFinite(shift) ? shift : 0 };
-  state.employeeCard = view;
-  const payrollRange = view.mode === 'payroll' && state.payrollRange ? state.payrollRange : null;
-  const { start, end } = payrollRange
-    ? { start: new Date(payrollRange.start), end: new Date(payrollRange.end) }
-    : employeeCardRange(view.mode, view.shift);
+  // From «Зарплата» the card opens on the period chosen there.
+  const from = mode === 'payroll' ? crmPeriodChoice('payroll', 'week')
+    : mode ? { unit: mode, offset: Number(shift) || 0 } : crmPeriodChoice('employee-card', 'month');
+  const period = crmPeriodKeep('employee-card', from.unit, from.offset);
+  state.employeeCard = { userId, mode: period.unit, shift: period.offset };
+  // The days of Los Angeles, the same bounds as in «Зарплата», wherever the browser is.
+  const { start, end } = payrollPeriodBounds(period.unit, period.offset);
   const s = employeeWorkStats(user, start, end);
   const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
   const tile = (label, value, hint = '') => `<div class="emp-tile"><small>${label}</small><b>${value}</b>${hint ? `<span>${hint}</span>` : ''}</div>`;
   const perHour = s.hours > 0 ? `${num(s.sqft / s.hours, 1)} sq ft/час · ${fmtMoney(s.accrued / s.hours)}/час` : '';
-  const tab = (key, label) => `<button type="button" class="${view.mode === key ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="openEmployeeCard('${user.id}','${key}',0)">${label}</button>`;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content emp-card p-6" style="max-width:980px" data-employee-card="${user.id}">
@@ -13584,12 +13607,7 @@ function openEmployeeCard(userId, mode, shift) {
           <button class="btn-ghost text-sm" onclick="closeModal()">Закрыть</button>
         </div>
       </div>
-      <div class="flex items-center gap-2 flex-wrap mb-3">
-        ${tab('week', 'Неделя')}${tab('month', 'Месяц')}${tab('year', 'Год')}
-        <button type="button" class="btn-ghost text-sm" aria-label="Предыдущий период" onclick="${view.mode === 'payroll' ? `payrollShiftPeriod(-1); openEmployeeCard('${user.id}','payroll',0)` : `openEmployeeCard('${user.id}','${view.mode}',${view.shift - 1})`}">◀</button>
-        <b class="text-sm">${payrollRange ? `${payrollRange.startYmd} — ${payrollRange.endYmd}` : `${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}`}</b>
-        <button type="button" class="btn-ghost text-sm" aria-label="Следующий период" onclick="${view.mode === 'payroll' ? `payrollShiftPeriod(1); openEmployeeCard('${user.id}','payroll',0)` : `openEmployeeCard('${user.id}','${view.mode}',${view.shift + 1})`}">▶</button>
-      </div>
+      <div class="mb-3">${crmPeriodBar('employee-card', { label: 'Работа сделана', call: 'openEmployeeCardPeriod', fallback: 'month', now: payrollLaToday() })}</div>
       <div class="emp-tiles">
         ${tile('Начислено', fmtMoney(s.accrued), `выплачено ${fmtMoney(s.paid)} · осталось ${fmtMoney(Math.max(0, s.accrued - s.paid))}${s.topUp > 0 ? ` · в т.ч. доплата до минимума ${fmtMoney(s.topUp)}` : ''}${s.bonus > 0 ? ` · бонус сверх сделки ${fmtMoney(s.bonus)}` : ''}`)}
         ${tile('Объектов', num(s.installs), `${s.workDays} раб. дн.${s.measurements ? ` · замеров ${s.measurements}` : ''}${s.sales ? ` · проектов как менеджер ${s.sales} на ${fmtMoney(s.salesRevenue)}` : ''}`)}
@@ -13627,7 +13645,7 @@ function employeeCardPdf(userId) {
   const user = getUser(userId);
   if (!user) return;
   const view = state.employeeCard?.userId === userId ? state.employeeCard : { mode: 'month', shift: 0 };
-  const { start, end } = employeeCardRange(view.mode, view.shift);
+  const { start, end } = payrollPeriodBounds(view.mode, view.shift);
   const s = employeeWorkStats(user, start, end);
   const esc = academyEsc;
   const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
@@ -13915,10 +13933,18 @@ function managerResultsMonthKey(o) {
   if (Number.isNaN(at.getTime())) return '';
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
 }
-function managerResultsRows(orders, monthKey) {
+/** The day a project counts by in «Результаты менеджеров»: its pay date by the dated terms, else paid or created. */
+function managerResultsDate(o) {
+  const manager = o?.managerId && typeof managerOrderAccrual === 'function' ? getUser(o.managerId) : null;
+  const accrual = manager ? managerOrderAccrual(o, manager) : null;
+  return accrual?.terms ? accrual.date : (o?.paidAt || o?.createdAt || '');
+}
+/** `period` is a month («2026-12») or a function that says whether a project is inside the chosen period. */
+function managerResultsRows(orders, period) {
+  const inside = typeof period === 'function' ? period : o => managerResultsMonthKey(o) === period;
   const rows = new Map();
   for (const o of orders || []) {
-    if (managerResultsMonthKey(o) !== monthKey) continue;
+    if (!inside(o)) continue;
     const revenue = Number(orderRevenue(o)) || 0;
     if (!(revenue > 0)) continue;
     const key = o.managerId || '';
@@ -13945,22 +13971,18 @@ function managerResultsRows(orders, monthKey) {
     marginPctAtMinimum: pct(row.profit + row.shortfall, row.revenue + row.shortfall),
   })).sort((a, b) => b.profit - a.profit);
 }
-function managerResultsShiftMonth(step) {
-  const [year, month] = String(state.managerResultsMonth || managerResultsMonthKey({ createdAt: new Date().toISOString() })).split('-').map(Number);
-  const at = new Date(year, month - 1 + step, 1);
-  state.managerResultsMonth = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
-  render();
-}
 /** Owner's report «Результаты менеджеров»: profit, margin and sales under the minimum for a month. */
 function managerResultsReportHtml(orders) {
   if (currentUser()?.role !== 'owner') return '';
-  const monthKey = state.managerResultsMonth || managerResultsMonthKey({ createdAt: new Date().toISOString() });
-  const [year, month] = monthKey.split('-').map(Number);
-  const label = new Date(year, month - 1, 1).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
-  const rows = managerResultsRows(orders, monthKey);
-  const plans = new Map(typeof managerMonthResult === 'function' ? rows.map(row => {
+  const { unit, offset } = crmPeriodChoice('manager-results', 'month');
+  const range = crmPeriodRange(unit, offset);
+  const at = range ? range[0] : new Date();
+  const monthKey = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
+  const rows = managerResultsRows(orders, unit === 'month' ? monthKey : o => crmPeriodHas(range, managerResultsDate(o)));
+  // The sales plan is a plan for a month, so its column is there only for a month.
+  const plans = new Map(unit === 'month' && typeof managerMonthResult === 'function' ? rows.map(row => {
     const manager = getUser(row.managerId);
-    return [row.managerId, manager ? managerMonthResult(manager, new Date(year, month - 1, 15)) : null];
+    return [row.managerId, manager ? managerMonthResult(manager, new Date(at.getFullYear(), at.getMonth(), 15)) : null];
   }).filter(([, plan]) => plan) : []);
   const planCell = row => {
     const plan = plans.get(row.managerId);
@@ -13968,7 +13990,7 @@ function managerResultsReportHtml(orders) {
     return `<td class="p-2" data-manager-results-plan>${fmtMoney(plan.revenue)}${plan.plan > 0 ? ` из ${fmtMoney(plan.plan)} · ${plan.met ? 'выполнен' : `${Math.round(plan.revenue / plan.plan * 100)}%`}` : ''}<div class="text-xs text-gray-500">${plan.pct}% от прибыли ${fmtMoney(plan.profit)}${plan.held.length ? ` · ждут проверки: ${plan.held.length}` : ''}</div></td>`;
   };
   const body = !rows.length
-    ? '<div class="text-sm text-gray-500">В этом месяце нет проектов с ценой.</div>'
+    ? '<div class="text-sm text-gray-500">За этот период проектов с ценой нет.</div>'
     : `<div class="overflow-x-auto"><table class="w-full text-sm">
         <thead><tr class="text-xs text-gray-500">
           <th class="text-left p-2">Менеджер</th><th class="text-left p-2">Проектов</th><th class="text-left p-2">Выручка</th>
@@ -13987,13 +14009,8 @@ function managerResultsReportHtml(orders) {
         </tr>`).join('')}</tbody>
       </table></div>`;
   return `<div class="card mt-4" data-manager-results-report>
-    <div class="flex items-center justify-between gap-2 mb-1">
-      <h3 class="font-semibold text-slate-800">Результаты менеджеров · ${academyEsc(label)}</h3>
-      <div class="flex gap-1">
-        <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(-1)" aria-label="Прошлый месяц">‹</button>
-        <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(1)" aria-label="Следующий месяц">›</button>
-      </div>
-    </div>
+    <h3 class="font-semibold text-slate-800 mb-3">Результаты менеджеров</h3>
+    <div class="mb-3">${crmPeriodBar('manager-results', { label: 'Проект оплачен или создан', fallback: 'month' })}</div>
     <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и сколько денег проект недополучил (с коэффициентом сложности). Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.${plans.size ? ' По условиям с процентом от прибыли закрытый проект стоит в том месяце, когда и монтаж сделан, и всё оплачено. В «План продаж» входят только закрытые, как в зарплате; в прибыли под ним чужие ошибки не вычтены.' : ''}</p>
     ${body}
   </div>`;
@@ -14523,14 +14540,14 @@ function projectWaitingOnFilm(o) {
 // ---------- PERIOD EARNINGS: company and each employee ----------
 // Owner, 2026-12-20: «Раздел зарплаты нет и в аналитики нет … месяц год день … понимаешь?» and earlier
 // «Я должен увидеть статистику в разрезе недели сколько компания заработала и сотрудники».
-// One period — day, week, month or year, moved by ◀ ▶ — and what the company and each employee earned in it.
+// One period (day, week, month, year or everything, moved by the arrows) and what the company and each employee earned in it.
 function earningsPeriodRange(mode = 'week', shift = 0, today = new Date()) {
   if (mode === 'day') {
     const start = new Date(today); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() + (Number(shift) || 0));
     const end = new Date(start); end.setHours(23, 59, 59, 999);
     return { start, end };
   }
-  return employeeCardRange(['week', 'month', 'year'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
+  return employeeCardRange(['week', 'month', 'year', 'all'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
 }
 /** The day a project's work counts as done: installed, act signed, or paid — the first real date. */
 function earningsOrderDoneAt(o) {
@@ -14568,26 +14585,6 @@ function companyPeriodEarnings(start, end, { orders = db.orders || [], users = d
     people,
   };
 }
-function earningsPeriodControls(mode, shift, start, end, setter) {
-  const label = mode === 'day' ? fmtDate(start.toISOString())
-    : mode === 'year' ? String(start.getFullYear())
-    : mode === 'month' ? start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
-    : `${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}`;
-  return `<div class="flex items-center gap-2 flex-wrap" data-earnings-period>
-    <button type="button" class="btn-ghost text-sm" title="Предыдущий период" aria-label="Предыдущий период" onclick="${setter}(null,-1)">◀</button>
-    <select class="w-auto" onchange="${setter}(this.value,0)">${[['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год']].map(([value, text]) => `<option value="${value}" ${mode === value ? 'selected' : ''}>${text}</option>`).join('')}</select>
-    <button type="button" class="btn-ghost text-sm" title="Следующий период" aria-label="Следующий период" onclick="${setter}(null,1)">▶</button>
-    <span class="text-sm text-gray-600">${academyEsc(label)}</span>
-    ${shift ? `<button type="button" class="btn-ghost text-xs" onclick="${setter}(null,null)">↺ к текущему</button>` : ''}
-  </div>`;
-}
-/** mode: a new mode (resets the shift); step: ◀ -1 / ▶ +1, null = back to the current period. */
-function reportsSetEarningsPeriod(mode, step) {
-  if (mode) { state.reportsPeriod = mode; state.reportsShift = 0; }
-  else if (step === null) state.reportsShift = 0;
-  else state.reportsShift = (Number(state.reportsShift) || 0) + step;
-  render();
-}
 function earningsPeriodHtml(start, end, { showCompany = true, onlyUserId = null } = {}) {
   const s = companyPeriodEarnings(start, end, { onlyUserId });
   const owner = currentUser()?.role === 'owner';
@@ -14609,12 +14606,12 @@ function earningsPeriodHtml(start, end, { showCompany = true, onlyUserId = null 
 }
 function renderReportsEarningsPeriod() {
   const me = currentUser();
-  const mode = state.reportsPeriod || 'week';
-  const shift = Number(state.reportsShift) || 0;
-  const { start, end } = earningsPeriodRange(mode, shift);
+  const { unit, offset } = crmPeriodChoice('reports', 'week');
+  const { start, end } = earningsPeriodRange(unit, offset);
   const owner = me?.role === 'owner';
   return `<div class="card mb-4" data-reports-earnings>
-    <div class="flex items-center justify-between gap-3 flex-wrap mb-3"><h3 class="font-semibold">📅 ${owner ? 'Сколько заработали компания и сотрудники' : 'Сколько я заработал'}</h3>${earningsPeriodControls(mode, shift, start, end, 'reportsSetEarningsPeriod')}</div>
+    <h3 class="font-semibold mb-3">📅 ${owner ? 'Сколько заработали компания и сотрудники' : 'Сколько я заработал'}</h3>
+    <div class="mb-3">${crmPeriodBar('reports', { label: 'Работа выполнена', fallback: 'week' })}</div>
     ${earningsPeriodHtml(start, end, { showCompany: owner, onlyUserId: owner ? null : me?.id })}
   </div>`;
 }
@@ -14640,6 +14637,16 @@ function payrollLaWall(ymd, hour, minute, second, ms) {
   const shown = Date.UTC(Number(got.year), Number(got.month) - 1, Number(got.day), Number(got.hour), Number(got.minute), Number(got.second), ms);
   return new Date(guess - (shown - guess));
 }
+/** Today in Los Angeles as a plain local date, for the label of the period filter. */
+function payrollLaToday(now = new Date()) {
+  const [year, month, day] = payrollLaYmd(now).split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+/** Where one person's pay starts in a longer period: what was owed before his own start day is closed without a payment. */
+function payrollPersonStart(userId, start, end) {
+  const own = payrollUserStart(userId);
+  return own && own > start && own <= end ? own : start;
+}
 function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customEnd = '', now = new Date()) {
   const today = payrollLaYmd(now);
   const step = Number(shift) || 0;
@@ -14650,10 +14657,19 @@ function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customE
     const endYmd = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
     return { start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false };
   }
+  const span = (startYmd, endYmd) => ({ start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false });
   if (mode === 'custom') {
-    const startYmd = /^\d{4}-\d{2}-\d{2}$/.test(customStart) ? customStart : today.slice(0, 8) + '01';
-    const endYmd = /^\d{4}-\d{2}-\d{2}$/.test(customEnd) ? customEnd : today;
-    return { start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false };
+    return span(/^\d{4}-\d{2}-\d{2}$/.test(customStart) ? customStart : today.slice(0, 8) + '01', /^\d{4}-\d{2}-\d{2}$/.test(customEnd) ? customEnd : today);
+  }
+  if (mode === 'day') return span(payrollAddDays(today, step), payrollAddDays(today, step));
+  if (mode === 'year') {
+    // The year that is going on counts to today: the salary of the months ahead is not earned yet.
+    const year = Number(today.slice(0, 4)) + step;
+    return span(`${year}-01-01`, step === 0 ? today : `${year}-12-31`);
+  }
+  if (mode === 'all') {
+    const first = payrollLaYmd(payrollCarryStart());
+    return span(first < today ? first : today, today);
   }
   const weekday = payrollLaWeekday(today);
   const monday = payrollAddDays(today, -((weekday + 6) % 7) + step * 7);
@@ -14695,18 +14711,45 @@ function payrollCarryStart() {
   if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
   return new Date(Math.min(...times));
 }
-/** What «с прошлых недель» is made of: everything earned from the first day the CRM knows, minus payments
- *  and week marks before the period. Nothing is cleared or hidden; the parts are shown to the owner. */
-function payrollCarryParts(userId, start) {
+/** Owner, 2026-12-25: «зарплату ребятам начисляй только с прошлой недели остальное им закрой, так как
+ *  они только в СРМ входят». A person's pay can start on a day of its own (payConfig.payrollStartsOn,
+ *  YYYY-MM-DD in Los Angeles): what was owed before it is closed without a payment. Nothing is deleted
+ *  and no payout is written, so «Деньги» and the reports see no expense; clearing the day brings the old
+ *  debt back exactly as it was. */
+function payrollUserStartYmd(userId) {
+  const ymd = String(getUser(userId)?.payConfig?.payrollStartsOn || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : '';
+}
+function payrollUserStart(userId) {
+  const ymd = payrollUserStartYmd(userId);
+  return ymd ? payrollLaWall(ymd, 0, 0, 0, 0) : null;
+}
+/** What was owed before the person's own start day: earned minus payments and week marks before it. */
+function payrollClosedBeforeStart(userId) {
+  const startAt = payrollUserStart(userId);
+  if (!startAt) return 0;
+  const parts = payrollCarryRaw(userId, payrollCarryStart(), startAt);
+  return Math.max(0, parts.carry);
+}
+function payrollCarryRaw(userId, from, start) {
   const before = new Date(start.getTime() - 1);
-  const from = payrollCarryStart();
-  if (before < from) return { from, earned: 0, paid: 0, marked: 0, carry: 0 };
+  if (before < from) return { earned: 0, paid: 0, marked: 0, carry: 0 };
   const earned = Number(calcUserPayoutForPeriod(userId, from, before).total) || 0;
   const paid = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, from, before)) || 0 : 0;
-  const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < payrollLaYmd(start)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
+  const fromYmd = payrollLaYmd(from), startYmd = payrollLaYmd(start);
+  const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < startYmd && (!payrollUserStartYmd(userId) || mark.weekStart >= fromYmd)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
+  return { earned, paid, marked, carry: Number((earned - paid - marked).toFixed(2)) };
+}
+/** What «с прошлых недель» is made of: everything earned from the first day the CRM knows (or the
+ *  person's own start day), minus payments and week marks before the period. Nothing is cleared or
+ *  hidden; the parts are shown to the owner. */
+function payrollCarryParts(userId, start) {
+  const known = payrollCarryStart();
+  const own = payrollUserStart(userId);
+  const from = own && own > known ? own : known;
   // A negative carry is an overpayment: work moved to a later week after its week was marked paid
   // stays paid there and does not come back as owed (Dec 2026: risk of paying twice).
-  return { from, earned, paid, marked, carry: Number((earned - paid - marked).toFixed(2)) };
+  return { from, ...payrollCarryRaw(userId, from, start) };
 }
 function payrollCarryBefore(userId, start) {
   return payrollCarryParts(userId, start).carry;
@@ -14725,9 +14768,46 @@ function payrollCarryNoteHtml(userId, start, weekStart) {
   if (parts.earned || parts.paid || parts.marked) {
     lines.push(`С прошлых недель считается с ${fmtDate(parts.from.toISOString())}: начислено ${fmtMoney(parts.earned)}, выплачено ${fmtMoney(parts.paid)}, отмечено по неделям ${fmtMoney(parts.marked)}${parts.carry < 0 ? `, переплата ${fmtMoney(-parts.carry)}` : ''}.`);
   }
+  lines.push(payrollStartControlHtml(userId, start));
   const later = weekStart ? payrollLaterWeekMark(userId, weekStart) : null;
   if (later) lines.push(`Неделя с ${later.weekStart} уже отмечена выплаченной: то, что здесь к выплате, могло уйти в ту выплату. Смотрите сумму в самой поздней неделе.`);
-  return lines.length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.join('<br>')}</div>` : '';
+  return lines.filter(Boolean).length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.filter(Boolean).join('<br>')}</div>` : '';
+}
+/** The owner's control under a person's pay: the day pay is counted from, or a way to set it. */
+function payrollStartControlHtml(userId, start) {
+  const ymd = payrollUserStartYmd(userId);
+  if (ymd) {
+    const closed = payrollClosedBeforeStart(userId);
+    return `<span data-payroll-start>Зарплата считается с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё до этой даты закрыто без выплаты${closed > 0 ? `: ${fmtMoney(closed)}` : ''}. <button type="button" class="btn-ghost text-xs" onclick="payrollClearStartDate('${academyEsc(jsQuote(userId))}')">Вернуть старый долг</button></span>`;
+  }
+  if (!(payrollCarryParts(userId, start).carry > 0)) return '';
+  const monday = payrollLaYmd(start);
+  return `<span data-payroll-start>Закрыть всё до даты без выплаты: <input type="date" class="text-xs" style="width:auto" value="${academyEsc(monday)}" data-payroll-start-input="${academyEsc(userId)}"> <button type="button" class="btn-ghost text-xs" onclick="payrollSetStartDate('${academyEsc(jsQuote(userId))}', this.previousElementSibling.value)">Считать зарплату с этой даты</button></span>`;
+}
+function payrollSetStartDate(userId, ymd) {
+  if (currentUser()?.role !== 'owner') return alert('Дату начала зарплаты меняет только владелец.');
+  const user = getUser(userId);
+  if (!user) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ymd || ''))) return alert('Выберите дату.');
+  const startAt = payrollLaWall(ymd, 0, 0, 0, 0);
+  const closed = Math.max(0, payrollCarryRaw(userId, payrollCarryStart(), startAt).carry);
+  if (!confirm(`${user.name}: зарплата будет считаться с ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}. Всё, что было к выплате до этой даты (${fmtMoney(closed)}), закроется без выплаты. Деньги не переводятся, расходом это не записывается. Вернуть можно кнопкой «Вернуть старый долг».`)) return;
+  user.payConfig = { ...(user.payConfig || {}), payrollStartsOn: ymd };
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at: new Date().toISOString(), by: state.currentUserId, action: 'pay_start_set', userId, startsOn: ymd, closedAmount: closed });
+  save(); render();
+}
+function payrollClearStartDate(userId) {
+  if (currentUser()?.role !== 'owner') return alert('Дату начала зарплаты меняет только владелец.');
+  const user = getUser(userId);
+  const ymd = payrollUserStartYmd(userId);
+  if (!user || !ymd) return;
+  if (!confirm(`${user.name}: вернуть старый долг до ${fmtDate(payrollLaWall(ymd, 12, 0, 0, 0).toISOString())}? Он снова появится в «с прошлых недель».`)) return;
+  const { payrollStartsOn, ...rest } = user.payConfig || {};
+  user.payConfig = rest;
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at: new Date().toISOString(), by: state.currentUserId, action: 'pay_start_cleared', userId, startsOn: ymd });
+  save(); render();
 }
 /** What one person is due for a period, the same way the payroll page shows it to the owner. */
 function payrollPeriodDue(userId, start, end, total) {
@@ -14905,6 +14985,68 @@ function installerCabinetPaySummary(user, calc, bounds) {
   // owner sees it in «Зарплата».
   const paid = user && bounds?.start && typeof payrollWeekPaid === 'function' ? round(payrollWeekPaid(user.id, bounds.start, bounds.end, bounds.startYmd)) : 0;
   return { total: round(confirmed + pending), confirmed: round(confirmed), pending: round(pending), paid, objects: [...objects.values()], extras };
+}
+/** «К выплате» is confirmed money only. Amounts waiting for the object to close stay on their own line. */
+function installerSalaryDue(pay) {
+  const due = Number((Number(pay?.confirmed) || 0).toFixed(2));
+  const paid = Number((Number(pay?.paid) || 0).toFixed(2));
+  const pending = Number((Number(pay?.pending) || 0).toFixed(2));
+  return { due, paid, pending, balance: Number(Math.max(0, due - paid).toFixed(2)) };
+}
+/** Lines the installer salary screen shows. Closed service lines, доплаты and a prior-week carry add up to «К выплате». */
+function installerSalaryDisplay(user, calc, bounds) {
+  const pay = installerCabinetPaySummary(user, calc, bounds);
+  const due = installerSalaryDue(pay);
+  const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
+  const office = ['commission', 'salary', 'team'];
+  const services = [];
+  const extras = [];
+  const pendingObjects = [];
+  const closedOrders = new Map();
+  const pendingOrders = new Map();
+  let carry = 0;
+  const round = value => Number((Number(value) || 0).toFixed(2));
+  (calc?.breakdown || []).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    const amount = round(item.amount);
+    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    const object = order ? `${order.number || ''}`.trim() : '';
+    if (item.kind === 'carry' || /прошл/i.test(String(item.label || ''))) {
+      if (!waits) carry = round(carry + amount);
+      else pendingObjects.push({ object: object || 'Объект', label: 'Перенос с прошлых недель', amount });
+      return;
+    }
+    if (waits) {
+      if (order && !extraKinds.includes(item.kind)) {
+        const row = pendingOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+        row.amount = round(row.amount + amount);
+        pendingOrders.set(order.id, row);
+      } else pendingObjects.push({ object: object || 'Объект', label: item.label || installerCabinetExtraLabel(item), amount });
+      return;
+    }
+    if (!order || extraKinds.includes(item.kind)) {
+      extras.push({ label: installerCabinetExtraLabel(item), amount, preliminary: Boolean(item.preliminary) });
+      return;
+    }
+    const row = closedOrders.get(order.id) || { order, amount: 0, label: item.label || 'Услуга' };
+    row.amount = round(row.amount + amount);
+    closedOrders.set(order.id, row);
+  });
+  const pushOrderLines = (bucket, row) => {
+    const object = `${row.order.number || ''}`.trim() || 'Объект';
+    const share = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(row.order, user?.id) : [];
+    if (share.length) {
+      share.forEach(line => bucket.push({ object, label: line.name || 'Услуга', qty: Number(line.qty) || 0, unit: line.unit || '', amount: round(line.amount) }));
+      const rest = round(row.amount - share.reduce((sum, line) => sum + round(line.amount), 0));
+      if (Math.abs(rest) >= 0.01) bucket.push({ object, label: rest > 0 ? 'Минимум за выезд' : 'Корректировка', amount: rest });
+      return;
+    }
+    bucket.push({ object, label: row.label || 'Услуга', amount: row.amount });
+  };
+  closedOrders.forEach(row => pushOrderLines(services, row));
+  pendingOrders.forEach(row => pushOrderLines(pendingObjects, row));
+  const listed = round(services.reduce((sum, line) => sum + line.amount, 0) + extras.reduce((sum, line) => sum + (line.preliminary ? 0 : line.amount), 0) + carry);
+  return { ...due, services, extras, pendingObjects, carry, listed };
 }
 function payrollStatementRows(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];

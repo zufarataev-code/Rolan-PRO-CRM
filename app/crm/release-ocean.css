@@ -173,6 +173,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   background: #f7f8f9 !important;
   border-color: rgb(0 46 50 / .08);
   box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar,
@@ -182,7 +184,9 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-dock {
 }
 
 .rp-crm .rp-crm-dock {
-  background: rgb(247 248 249 / .94) !important;
+  background: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .rp-crm :is([data-slot="card"], .bg-card, .rp-crm-surface, .crm-overview-panel, .crm-overview-stage, .crm-week-day, .crm-priority-card) {
@@ -619,9 +623,17 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     grid-area: tools;
     position: static !important;
     display: flex !important;
+    flex-wrap: wrap;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow: visible;
     background: transparent;
+  }
+  .rp-crm header.rp-crm-topbar .rp-topbar-tools select {
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 8.5rem;
   }
   .rp-crm header.rp-crm-topbar .rp-create {
     position: fixed !important;
@@ -759,18 +771,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     overflow-y: auto;
     padding-bottom: calc(var(--crm-dock-height, 4.5rem) + 5.25rem);
   }
-  .rp-crm::after {
-    content: "";
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--crm-dock-height, 4.5rem);
-    z-index: 19;
-    height: 56px;
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, rgb(0 10 12 / .72));
-  }
-  .rp-crm:has(.rp-intake)::after { display: none; }
+  .rp-crm::after { content: none; display: none; }
   .rp-crm .rp-crm-working-section.is-shown {
     bottom: var(--crm-dock-height, 4.5rem) !important;
   }
@@ -804,6 +805,15 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     overflow-x: hidden;
   }
   .rp-crm .rp-phone-view { display: flex; width: 100%; gap: 4px; background: rgb(214 236 226 / .92); }
+  /* The switch stays light in every theme, so it keeps the light theme's ink (owner, 2026-12-20:
+     «Список» light on light in the dark theme). */
+  .rp-crm .rp-phone-view {
+    --foreground: #153339;
+    --muted-foreground: #405f65;
+    --card: #ffffff;
+    color: #153339;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 .rp-search-toggle { display: none; }
@@ -1353,17 +1363,25 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
    so the light bar above would put white on white. */
 @media (max-width: 1023px) {
   .rp-crm .rp-crm-topbar { background: #002024 !important; }
-  /* The dark logo is never recoloured: on the dark bar it gets its own off-white cell. */
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
+  /* The real logo is never recoloured: on the dark bar it is the dark logo in its own off-white cell,
+     in both themes (the white recolour on that cell was white on white). */
+  .rp-crm header.rp-crm-topbar .rp-logo-link {
     padding: 4px 8px;
     border-radius: 8px;
     background: #f4f8f6;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo img {
+    content: url("/brand/rolan-pro-logo-dark.svg") !important;
+  }
+  /* The logo itself is never changed: no holiday snow falls over its letters on the cell. */
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__snow {
+    display: none !important;
   }
 }
 
 /* The owner's period table is dark in both themes: day names on the phone and the row under the
    cursor kept the light theme's dark ink and light fill, so the words disappeared. */
-.rp-crm .rp-main-brand .crm-owner-period-cards b {
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-owner-period-cards b {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4;
 }
