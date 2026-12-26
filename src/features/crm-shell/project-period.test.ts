@@ -52,7 +52,7 @@ test("weeks start on Monday and the year turns over", () => {
   assert.equal(from.getDay(), 1);
   assert.equal(to.getDate(), 28);
   const january = new Date(2027, 0, 2, 9);
-  assert.equal(projectPeriodLabel("week", -1, january), "21–27 дек");
+  assert.equal(projectPeriodLabel("week", -1, january), "21–27 дек 2026");
   assert.equal(projectPeriodRange("all", 0, now), null);
 });
 

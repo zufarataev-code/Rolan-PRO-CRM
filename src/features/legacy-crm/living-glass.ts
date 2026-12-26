@@ -62,6 +62,37 @@ const LIGHT_UTILITIES = ["amber", "blue", "cyan", "emerald", "green", "indigo", 
   .flatMap((hue) => [`.bg-${hue}-50`, `.bg-${hue}-100`]);
 const LIGHT_BOX_SELECTOR = [...LIGHT_BOXES.map((name) => `.${name}`), ...LIGHT_UTILITIES, ".topbar-user-pill"].join(", ");
 /**
+ * Owner, 2026-12-20, measurer's phone, light theme: «Документы», «Заказ-наряд», «ТЗ-лист» white on white.
+ * The phone screens of the measurer and the installer give the whole work area light ink (#EAF7F1) in every
+ * theme, and the light-box rule below held for the dark theme only, so the light theme missed them. The same screens paint their task
+ * cards light with !important in every theme too. Every theme now keeps dark ink inside a light box, at the
+ * weight the dark-theme rule had.
+ */
+const ANY_THEME = `${THEME}:is([data-rp-crm-theme], :not([data-rp-crm-theme]))`;
+const FIELD_LIGHT_BOX_SELECTOR = ".card, .field-task-card, .field-metric-strip, .field-task-compose";
+
+/** The light theme's ink, for the inside of a box that stays light. */
+const LIGHT_INK = `
+  --lg-text: #153339;
+  --lg-muted: #405f65;
+  --lg-accent: #14675d;
+  --lg-info-text: #205c8d;
+  --lg-success-text: #20664c;
+  --lg-warning-text: #805012;
+  --lg-danger-text: #9a282d;
+  --text: #153339;
+  --text-muted: #405f65;
+  /* Owner, 2026-12-18: «темный зелёный графа и темные цифры, не видно» — a field inside a light box is
+     light too, so its dark digits read on site (#153339 on #fff, 12:1). */
+  --lg-input: #ffffff;
+  --lg-line: rgb(38 98 104 / .42);
+  --lg-divider: rgb(38 98 104 / .2);
+  --coast-blue: #245dce;
+  --coast-amber: #a05213;
+  color: #153339;
+  -webkit-text-fill-color: currentColor;
+`;
+/**
  * Light surfaces that open inside a window of the dark theme: the body of «Расчёт проекта» and of the other workspace
  * windows, the light boxes above, the cards the embed look keeps light, and a printed document on its white sheet.
  * Their headings and tables keep their own dark ink; everything else in the window is light on dark.
@@ -145,27 +176,15 @@ ${EMERALD} ${WORKSPACE} {
   color-scheme: dark;
 }
 
-/* Dark theme: a box that stays light keeps dark ink (see LIGHT_BOXES).
+/* Every theme: a box that stays light keeps dark ink (see LIGHT_BOXES and ANY_THEME).
    Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
    look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
-${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
+${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
-${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {
-  --lg-text: #153339;
-  --lg-muted: #405f65;
-  --lg-accent: #14675d;
-  --lg-info-text: #205c8d;
-  --lg-success-text: #20664c;
-  --lg-warning-text: #805012;
-  --lg-danger-text: #9a282d;
-  --text: #153339;
-  --text-muted: #405f65;
-  /* Owner, 2026-12-18: «темный зелёный графа и темные цифры, не видно» — a field inside a light box is
-     light too, so its dark digits read on site (#153339 on #fff, 12:1). */
-  --lg-input: #ffffff;
-  --lg-line: rgb(38 98 104 / .42);
-  --lg-divider: rgb(38 98 104 / .2);
-  color: #153339;
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {${LIGHT_INK}}
+/* The phone's field cards are light only below 768px, where the working CRM paints them light. */
+@media (max-width: 767px) {
+  ${ANY_THEME} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) :is(${FIELD_LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {${LIGHT_INK}}
 }
 
 ${EMBEDDED},
@@ -185,6 +204,9 @@ ${SHELL} {
   --radius-sm: 10px;
   --radius-lg: 18px;
   --rp-gradient: var(--lg-action);
+  /* Ink that reads on --rp-gradient: white on the light theme's dark green, dark on the dark theme's mint
+     (owner, 2026-12-20: white «Расписание» on mint in the dark theme). */
+  --rp-gradient-text: var(--lg-action-text);
   --rp-line: var(--lg-line);
   --rp-input: var(--lg-input);
 }
@@ -475,6 +497,27 @@ ${OFFICE} .modal-content .rp-kpwin-costs .rp-kpwin-add :is(input, select) {
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost:hover {
   background: rgba(32, 133, 117, .16);
   border-color: rgba(32, 133, 117, .42);
+}
+
+/* The project's document buttons («КП и документы», «Invoice», «Заказ-наряд», «ТЗ-лист») sit straight on the
+   project photo, where the see-through ghost surface left the light theme's dark ink on a grey photo (3.3–4.4:1
+   in the contrast crawl). They stand on the theme's solid field surface instead. */
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-ghost.project-feed-btn, .btn-ghost.project-feed-btn:hover) {
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  color: var(--text);
+}
+
+/* Owner, 2026-12-20: «текст на белом фоне — это не допустимо». On the phone the measurer's and the installer's
+   screens lie on a dark photo in every theme, so a see-through ghost button («← Замеры», «Документы») showed the
+   light theme's dark ink on dark. There a ghost button stands on the theme's own solid field surface, the same
+   as the chips «Звонок», «Почта», «Карточка» beside it. */
+@media (max-width: 767px) {
+  ${FIELD_SHELL} .app-content :is(.btn-ghost, .btn-ghost:hover)${NON_DOCUMENT} {
+    background: var(--lg-input);
+    border-color: var(--lg-line);
+    color: var(--text);
+  }
 }
 
 ${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button:not(.active) {
@@ -1318,6 +1361,28 @@ ${EMERALD} .btn-primary {
     color: #eaf7f1 !important;
     -webkit-text-fill-color: #eaf7f1 !important;
   }
+}
+/* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen
+   (his dock «Зарплата»). Its cards are light mint in both themes, so every word on them is dark ink; the heading
+   under them sits on the page ground, which is light in the light theme. */
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) {
+  --ink: #10312b; --ink-muted: #35544e; --ink-ok: #17583f;
+  --lg-text: #10312b; --lg-muted: #35544e; --lg-success-text: #17583f; --text: #10312b; --text-muted: #35544e;
+  background: #e8f6f0 !important;
+  background-image: none !important;
+  border-color: #8fd0b4 !important;
+}
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) :is(div, span, b, strong) {
+  color: #0c2e28 !important;
+  -webkit-text-fill-color: #0c2e28 !important;
+}
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay], [data-measurer-pay-list]) .card .text-emerald-700 {
+  color: #0a5242 !important;
+  -webkit-text-fill-color: #0a5242 !important;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer:not(#_#_) [data-measurer-pay-head] {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
 }
 `;
 

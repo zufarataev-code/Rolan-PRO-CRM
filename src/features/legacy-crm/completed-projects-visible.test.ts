@@ -55,6 +55,7 @@ function sandbox(orders: any[], now = new Date(2026, 11, 24, 20, 0, 0)) {
     },
     fmtMoney: (n: number) => `$${n}`,
     orderRevenue: (o: any) => Number(o.total) || 0,
+    orderDebt: (o: any) => Math.max(0, (Number(o.total) || 0) - (Number(o.paid) || 0)),
     academyEsc: (value: unknown) => String(value ?? ""),
     projectPlural: (n: number, one: string, few: string, many: string) => (n === 1 ? one : n > 1 && n < 5 ? few : many),
     historySearchPanelHtml: () => "",

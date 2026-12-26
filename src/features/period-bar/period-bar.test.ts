@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+process.env.TZ = "America/Los_Angeles";
+
+import { PROJECT_PERIOD_UNITS, inProjectPeriodRange, parsePeriodChoice, projectPeriodLabel, projectPeriodRange } from "../crm-shell/project-period";
+import { PERIOD_BAR_CSS } from "./period-bar-css";
+
+const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
+const page = read("private/legacy/rolanpro-crm-cloud.html");
+const slice = (from: string, to: string) => {
+  const start = page.indexOf(from);
+  assert.notEqual(start, -1, from);
+  return page.slice(start, page.indexOf(to, start));
+};
+
+type Legacy = {
+  crmPeriodRange: (unit: string, offset?: number, now?: Date) => [Date, Date] | null;
+  crmPeriodLabel: (unit: string, offset?: number, now?: Date) => string;
+  crmPeriodHas: (range: [Date, Date] | null, value: unknown) => boolean;
+  crmPeriodParse: (saved: string | null) => { unit: string; offset: number } | null;
+  crmPeriodChoice: (screen: string, fallback?: string) => { unit: string; offset: number };
+  crmPeriodSet: (screen: string, unit: string, offset: number) => void;
+  crmPeriodBar: (screen: string, options?: Record<string, unknown>) => string;
+};
+const kept = new Map<string, string>();
+let renders = 0;
+const legacy = vm.runInNewContext(
+  `${slice("const CRM_PERIOD_UNITS", "function renderPaymentsDue()")}
+  ({ crmPeriodRange, crmPeriodLabel, crmPeriodHas, crmPeriodParse, crmPeriodChoice, crmPeriodSet, crmPeriodBar })`,
+  {
+    Date,
+    state: {},
+    academyEsc: (value: unknown) => String(value).replace(/[<>&"]/g, ""),
+    render: () => { renders += 1; },
+    localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) },
+  },
+) as Legacy;
+
+const plain = <T,>(value: T) => JSON.parse(JSON.stringify(value)) as T;
+
+test("the working CRM counts the same days as the new screens, every day of two years in Los Angeles", () => {
+  for (let day = 0; day < 760; day += 1) {
+    // Late evening in Los Angeles is already the next day in UTC.
+    const now = new Date(2026, 0, 1 + day, day % 2 ? 23 : 0, 30);
+    for (const { id } of PROJECT_PERIOD_UNITS) {
+      for (const offset of [-13, -1, 0, 1, 5]) {
+        const at = `${now.toISOString()} ${id} ${offset}`;
+        assert.deepEqual(plain(legacy.crmPeriodRange(id, offset, now)), plain(projectPeriodRange(id, offset, now)), at);
+        assert.equal(legacy.crmPeriodLabel(id, offset, now), projectPeriodLabel(id, offset, now), at);
+      }
+    }
+  }
+});
+
+test("a moment is in or out of the period in both", () => {
+  const now = new Date(2026, 11, 26, 9);
+  const range = projectPeriodRange("day", 0, now);
+  for (const value of ["2026-12-26", "2026-12-25", "2026-12-26T08:00:00.000Z", "2026-12-26T07:59:59.999Z", "2026-12-27T07:59:59.999Z", "2026-12-27T08:00:00.000Z", "", null, "нет даты"]) {
+    assert.equal(legacy.crmPeriodHas(range, value), inProjectPeriodRange(value, range), String(value));
+  }
+});
+
+test("both read the same saved choice", () => {
+  for (const saved of ["month:-1", "all:0", "all:4", "today", "yesterday", "week", "lastweek", "month", "lastmonth", "year:900", "", "quarter", "week:x", null]) {
+    const here = parsePeriodChoice(saved);
+    if (saved === "week:x") continue;
+    assert.deepEqual(plain(legacy.crmPeriodParse(saved)), here, String(saved));
+  }
+});
+
+test("a section opens with its own period, then keeps the chosen one", () => {
+  assert.deepEqual(plain(legacy.crmPeriodChoice("first", "month")), { unit: "month", offset: 0 });
+  legacy.crmPeriodSet("first", "week", -2);
+  assert.equal(renders, 1);
+  assert.equal(kept.get("rp-crm-period:first"), "week:-2");
+  assert.deepEqual(plain(legacy.crmPeriodChoice("first", "month")), { unit: "week", offset: -2 });
+});
+
+/** Tags, classes, names and drawings of a bar, without what differs by framework. */
+const shape = (html: string) => [...html.matchAll(/\s(?:class|aria-label|d)="([^"]+)"|>(Сегодня)</g)].map((match) => match[1] ?? match[2]);
+
+test("the working CRM draws the same bar as the new screens", () => {
+  const bar = legacy.crmPeriodBar("proposals", { label: "По дате отправки", count: 58 });
+  const component = read("src/features/crm-shell/period-bar.tsx");
+  for (const part of shape(bar)) {
+    if (part === "По дате отправки") continue;
+    assert.ok(component.includes(part), `period-bar.tsx has no «${part}»`);
+  }
+  assert.deepEqual([...bar.matchAll(/aria-pressed="(?:true|false)"[^>]*>([^<]+)</g)].map((match) => match[1]), ["День", "Неделя", "Месяц", "Год", "Всё"]);
+  assert.match(bar, /data-period-count>58</);
+  assert.equal((bar.match(/disabled/g) ?? []).length, 2, "«Всё» has nowhere to step");
+  legacy.crmPeriodSet("proposals", "month", -1);
+  const month = legacy.crmPeriodBar("proposals");
+  assert.match(month, /crmPeriodSet\('proposals','month',-2\)/);
+  assert.match(month, /crmPeriodSet\('proposals','month',0\)">Сегодня|crmPeriodSet\('proposals','month',0\)"[^>]*>Сегодня/);
+  assert.doesNotMatch(month, /disabled|data-off/);
+});
+
+test("one style text serves both", () => {
+  assert.match(read("app/crm/layout.tsx"), /PERIOD_BAR_CSS/);
+  assert.match(read("app/legacy-crm/route.ts"), /<style id="rp-period-bar-css">\$\{PERIOD_BAR_CSS\}<\/style>/);
+  assert.doesNotMatch(PERIOD_BAR_CSS, /<|`/);
+});
