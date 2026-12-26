@@ -11,7 +11,7 @@
  * логике, и придуманная цифра хуже честного «нет суммы».
  */
 
-import { orderClientOwes } from "./receivable";
+import { orderClientOwes, orderPaidBeforeCrm } from "./receivable";
 
 type Row = Record<string, any>;
 
@@ -231,7 +231,7 @@ export function summarizeLegacyOrders(payload: unknown, now = new Date(), cardsP
     if (LOST_STATUSES.has(status)) continue;
 
     const card = toCard(order, clients);
-    if (orderClientOwes(order, card.paid)) {
+    if (orderClientOwes(order, card.paid) && !orderPaidBeforeCrm(order)) {
       if (card.balance === null) withoutEstimate += 1;
       else if (card.balance > 0.5) {
         receivable += card.balance;
