@@ -427,3 +427,14 @@ test("owner dynamics menu does not advertise financial data to a manager",()=>{
   assert.ok(crmNavFor("owner").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/dynamics"));
   assert.ok(!crmNavFor("manager").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/dynamics"));
 });
+
+test("owner company model exposes canonical debt and rejects managers",()=>{
+  const result=runCrmEngine<{active:number;owedTotal:number;serviceLines:unknown[];costEstimate:unknown}>(payload,owner,{model:"ownerCompany",from:"2026-01-01",to:"2026-12-31"},script);
+  const overview=runCrmEngine<CrmOverview>(payload,owner,{model:"overview"},script);
+  assert.equal(result.active,overview.activeCount);
+  assert.equal(result.owedTotal,overview.owedTotal);
+  assert.ok(Array.isArray(result.serviceLines));
+  assert.equal(runCrmEngine<{error:string}>(payload,{legacyUserIds:["u_m1"],role:"manager"},{model:"ownerCompany",from:"2026-01-01",to:"2026-12-31"},script).error,"forbidden");
+  assert.ok(crmNavFor("owner").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/company"));
+  assert.ok(!crmNavFor("manager").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/company"));
+});
