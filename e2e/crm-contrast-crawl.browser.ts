@@ -488,7 +488,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const routes = role === 'measurer' ? MEASURER_ROUTES : role === 'manager' ? MANAGER_ROUTES : INSTALLER_ROUTES;
     for (const path of routes) await step(path, async () => {
       await open(path);
-      if (role === 'installer' && path === '/legacy-crm') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && (path === '/legacy-crm' || path === '/crm')) await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path === '/legacy-crm#/more') await page.locator('.installer-more-row', {hasText: 'Профиль'}).waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path.includes('#/order/')) await page.locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path === '/legacy-crm#/payroll') await page.getByText('К выплате').first().waitFor({state: 'visible', timeout: 45_000});
