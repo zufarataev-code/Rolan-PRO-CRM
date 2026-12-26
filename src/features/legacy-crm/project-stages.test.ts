@@ -28,7 +28,7 @@ function load(project: Row, role = 'manager') {
     orderUserCanSeeMoney: () => role !== 'measurer',
     currentUser: () => ({ role }),
     Date,
-    orderMeasurementCompletionIssues: (o: Row) => o.issues || [],
+    orderMeasurementMissing: (o: Row) => o.issues || [],
     orderNeedsMeasurements: (o: Row) => !!o.needsSizes,
     projectEstimateIsApproved: (o: Row) => !!o.approved,
     getOrderStatus: (o: Row) => ({ step: ({ new: 0, consultation_scheduled: 1, measurement_scheduled: 2, measurement_done: 2, proposal_sent: 3 } as Row)[o.status] ?? 0 }),
