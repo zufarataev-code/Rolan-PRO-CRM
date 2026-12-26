@@ -47,7 +47,7 @@ const NEWLY_DARK = [
   ".project-service-list", ".project-service-row", ".project-service-footer", ".project-expenses", ".order-clean-note",
   ".rp-dirwin-body", ".rp-dirwin-steps", ".rp-dirwin-step:not(.done, .current)", ".rp-dirwin-foot", ".rp-dirwin-warn",
   ".install-row", ".install-hint", ".install-travel",
-  ".rp-kpwin-costs", ".rp-kpwin-dir", ".rp-kpwin-total", ".project-service-arrow", ".project-service-status", ".install-state",
+  ".rp-kpwin-costs", ".rp-kpwin-dir", ".rp-kpwin-total > div", ".project-service-arrow", ".project-service-status", ".install-state",
   ".service-directory-head", ".service-directory-body", ".service-directory-row", ".ops-lane",
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
   // «Как клиент заплатит» in the invoice window takes the direction's pale tint inline.
