@@ -7,7 +7,7 @@ import { CheckIcon, LayoutGridIcon, ListIcon, TagIcon, Trash2Icon } from "lucide
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
-import { moneyShort } from "@/features/crm-shell/format";
+import { money, moneyShort } from "@/features/crm-shell/format";
 import { ProjectFilterBar } from "@/features/crm-shell/project-filter-bar";
 import { useProjectFilter } from "@/features/crm-shell/use-project-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
@@ -48,6 +48,23 @@ function ColumnCards({ column }: { column: Column }) {
       {column.hidden > 0 ? (
         <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
       ) : null}
+    </div>
+  );
+}
+
+/** Owner, 2026-12-17: how many orders were closed without a measurement, for how much, and how often the client agrees. */
+function WithoutMeasure({ stats, open, onOpen }: { stats: NonNullable<CrmProjectsBoard["withoutMeasure"]>; open: boolean; onOpen: () => void }) {
+  return (
+    <div className="rp-crm-surface mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border px-3 py-2 text-sm">
+      <div className="min-w-0">
+        <span className="font-semibold">Закрыто без замера: {stats.count} на {money(stats.sum)}</span>
+        <span className="text-muted-foreground block text-xs">
+          Согласовали {stats.agreed} на {money(stats.agreedSum)}
+          {stats.conversionPct == null ? "" : `, это ${stats.conversionPct}%`}
+          {stats.measuredConversionPct == null ? "" : `. С замером согласуют ${stats.measuredConversionPct}%`}
+        </span>
+      </div>
+      {open ? null : <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={onOpen}>Открыть список</button>}
     </div>
   );
 }
@@ -380,7 +397,7 @@ export default function CrmProjectsPage() {
     });
   };
 
-  // The main screen links to a stage of the funnel: /crm/projects#install, or to #bez-zamera.
+  // A link may open one stage of the funnel: /crm/projects#install, or #bez-zamera.
   useEffect(() => {
     const fromHash = window.location.hash.replace("#", "");
     if (!fromHash) return;
@@ -439,6 +456,13 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
+          {data.withoutMeasure?.count ? (
+            <WithoutMeasure
+              stats={data.withoutMeasure}
+              open={view === "list" && filter.withoutMeasure}
+              onOpen={() => { chooseView("list"); setFilter({ withoutMeasure: true }); }}
+            />
+          ) : null}
           {view === "list" ? <ProjectFilterBar filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} /> : null}
           <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {view === "list" ? (

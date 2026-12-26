@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { GlobalSearch } from "@/features/crm-shell/global-search";
 import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
-import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, crmTeamFrame, type CrmNavItem } from "@/features/crm-shell/nav";
+import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmMoneyFrame, crmMoneyTab, crmNavigateTarget, crmProjectFrame, crmSectionSrc, crmTeamFrame, type CrmMoneyTab, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
 import { guardFieldContrast } from "@/features/crm-shell/field-contrast";
@@ -354,6 +354,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const [menuOpen, setMenuOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [teamOffstaff, setTeamOffstaff] = useState(false);
+  const [moneyTab, setMoneyTab] = useState<CrmMoneyTab>("overview");
 
   // The phone bar wraps the search onto a second row. The embedded workspace is
   // fixed, so it follows the bar's real height rather than the one-row fallback.
@@ -382,6 +383,13 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     sync();
     window.addEventListener("rp-crm-team-tab", sync);
     return () => window.removeEventListener("rp-crm-team-tab", sync);
+  }, [pathname]);
+
+  useEffect(() => {
+    const sync = () => setMoneyTab(crmMoneyTab(document.documentElement.dataset.rpMoneyTab));
+    sync();
+    window.addEventListener("rp-crm-money-tab", sync);
+    return () => window.removeEventListener("rp-crm-money-tab", sync);
   }, [pathname]);
 
   useEffect(() => {
@@ -419,7 +427,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   // The short form lives on this address. The old intake window is not opened here.
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
-  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff));
+  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff) ?? crmMoneyFrame(pathname, role, moneyTab));
 
   const dock = dockFor(role);
 

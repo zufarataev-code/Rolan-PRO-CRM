@@ -145,8 +145,10 @@ async function main() {
       if (before !== await due.frame.evaluate(moneyOf)) failures.push(`«Ещё должен» ${name} changed the money of the project`);
       await due.page.close();
 
-      const money = await section('/crm/section/accounting');
-      const tile = money.frame.locator('.finance-primary-kpi').filter({hasText: 'Должны клиенты'});
+      const money = {page: await context.newPage()};
+      await money.page.goto(BASE + '/crm/money', {waitUntil: 'domcontentloaded'});
+      const tile = money.page.getByRole('region', {name: 'Нам должны', exact: true});
+      await tile.first().waitFor({state: 'visible', timeout: 45_000});
       const shown = (await tile.first().innerText()).replace(/\s+/g, ' ');
       report[`accounting ${name}`] = shown;
       if (!sums(`${shown} `).includes(`$${total} `)) failures.push(`«Деньги» ${name}: ${shown}, not $${total}`);
@@ -157,12 +159,13 @@ async function main() {
 
       const home = await context.newPage();
       await home.goto(BASE + '/crm', {waitUntil: 'domcontentloaded'});
-      const debtors = home.getByText('С кого получить деньги').first();
-      await debtors.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`home ${name}: no list of debtors`));
-      await home.waitForTimeout(1_500);
-      const homeText = (await home.locator('body').innerText()).replace(/\s+/g, ' ');
-      report[`home ${name}`] = homeText.slice(Math.max(0, homeText.indexOf('С кого получить деньги')), homeText.indexOf('С кого получить деньги') + 400);
-      if (homeText.slice(homeText.indexOf('С кого получить деньги'), homeText.indexOf('С кого получить деньги') + 400).includes(CLIENTS[0])) failures.push(`home ${name}: a client who has not agreed is asked for money`);
+      const debtors = home.getByRole('region', {name: 'Главные цифры', exact: true});
+      await debtors.waitFor({state: 'visible', timeout: 45_000}).catch(() => failures.push(`home ${name}: no figures`));
+      const homeText = (await debtors.innerText().catch(() => '')).replace(/\s+/g, ' ');
+      report[`home ${name}`] = homeText;
+      if (!sums(`${homeText} `).includes(`$${total} `)) failures.push(`home ${name}: «Клиенты должны» is not $${total}: ${homeText}`);
+      const urgent = await home.getByRole('region', {name: 'Срочно сегодня', exact: true}).innerText().catch(() => '');
+      if (urgent.includes(CLIENTS[0])) failures.push(`home ${name}: a client who has not agreed is in «Срочно сегодня»`);
       await debtors.scrollIntoViewIfNeeded().catch(() => {});
       await home.waitForTimeout(400);
       await shot(home, `home-${name}`);

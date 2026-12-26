@@ -21236,7 +21236,7 @@ function renderPaymentsDue() {
  * not a leftover `proposalAcceptedAt`: a project moved back before the КП waits for the client again. The approval
  * of the estimate inside the company (`projectEstimateApprovedAt`) is not the client's. Cancelled and archived
  * projects and unconfirmed historical entries owe nothing.
- * The server's copies: src/features/owner/control-center-ops.ts, src/features/owner/receivable.ts.
+ * The server's copy: src/features/owner/receivable.ts.
  * It says «the client agreed»; an old order paid before the CRM is agreed too, its debt is zero in orderDebt.
  */
 function orderClientOwes(o) {
@@ -23616,9 +23616,9 @@ function renderAppShell() {
           </div>
         `).join('')}
         ${role === 'owner' ? `
-          <a class="nav-item" href="/crm/control-center" target="_top" title="Центр управления" style="text-decoration:none;color:inherit;">
+          <a class="nav-item" href="/crm/system" target="_top" title="Сервисы и агенты" style="text-decoration:none;color:inherit;">
             <span class="nav-icon">🛰</span>
-            <span class="nav-label">Центр управления</span>
+            <span class="nav-label">Сервисы и агенты</span>
           </a>` : ''}`}
       </nav>
       <div class="p-3 border-t border-slate-700">
@@ -29082,6 +29082,11 @@ function renderSettingsHub() {
             <span class="settings-hub-arrow" aria-hidden="true">›</span>
           </button>
         `).join('')}
+        ${currentUser()?.role === 'owner' ? `<button type="button" class="settings-hub-item" onclick="crmStay('/crm/system')">
+            <span class="settings-hub-icon" aria-hidden="true">🛰</span>
+            <span><span class="settings-hub-title">Сервисы и агенты</span><span class="settings-hub-description">Что работает, что сломалось и чем заняты агенты.</span></span>
+            <span class="settings-hub-arrow" aria-hidden="true">›</span>
+          </button>` : ''}
       </div>
       ${typeof claimSettingsHtml === 'function' ? claimSettingsHtml() : ''}
     </div>`;
@@ -47163,15 +47168,11 @@ function financeCategoryLabel(category) {
   return FINANCE_CATEGORY_OPTIONS.find(([key]) => key === category)?.[1] || category || 'Прочее';
 }
 
-function financePayrollOwed(range = financePeriodRange()) {
-  // «Всё»: pay counts from the first day the CRM knows to today; from the year 2000 a salary would add up to millions.
-  if (range.mode === 'all' && typeof payrollCarryStart === 'function') range = { ...range, start: payrollCarryStart(), end: new Date() };
-  // This year counts to today: the salary of the months ahead is not owed yet.
-  if (range.mode === 'year' && range.end > new Date()) range = { ...range, end: new Date() };
+// The same number as «Зарплата» and «Деньги»: this week with what is left from the weeks before.
+function financePayrollOwed() {
+  const week = payrollPeriodBounds('week', 0);
   const users = (db.users || []).filter(u => u.role !== 'owner' && u.active !== false);
-  const accrued = users.reduce((sum, user) => sum + calcUserPayoutForPeriod(user.id, range.start, range.end).total, 0);
-  const paid = users.reduce((sum, user) => sum + payrollPaidForPeriod(user.id, range.start, range.end), 0);
-  return Math.max(0, accrued - paid);
+  return users.reduce((sum, user) => sum + payrollPeriodDue(user.id, week.start, week.end, calcUserPayoutForPeriod(user.id, week.start, week.end).total).total, 0);
 }
 
 function financeStockValue() {
@@ -47515,7 +47516,7 @@ function financeOpenSection(section) {
 }
 
 function renderFinanceWorkspaceHeader(icon, title, subtitle, action = '') {
-  return `<div class="card"><div class="flex items-center justify-between gap-4 flex-wrap"><div class="flex items-center gap-3"><button class="btn-ghost" onclick="financeOpenSection('overview')">← Деньги</button><div><h2 class="text-xl font-black text-slate-900">${icon} ${academyEsc(title)}</h2><p class="text-sm text-gray-500 mt-1">${academyEsc(subtitle)}</p></div></div>${action}</div></div>`;
+  return `<div class="card"><div class="flex items-center justify-between gap-4 flex-wrap"><div class="flex items-center gap-3"><button class="btn-ghost" onclick="financeOpenSection('overview')">← Операции</button><div><h2 class="text-xl font-black text-slate-900">${icon} ${academyEsc(title)}</h2><p class="text-sm text-gray-500 mt-1">${academyEsc(subtitle)}</p></div></div>${action}</div></div>`;
 }
 
 function renderFinanceHubCard(section, icon, title, value, caption, tone = 'blue') {
@@ -47536,12 +47537,8 @@ function renderAccounting() {
     const completedAt = order.installationDoneAt || order.actSignedAt || order.paidAt;
     return completedAt && (range.mode === 'all' || financeRowInPeriod({ date: completedAt }, range));
   }).reduce((sum, order) => sum + orderMargin(order), 0);
-  const operatingExpense = periodRows.filter(row => row.type === 'expense' && (row.scope || 'business') === 'business' && !['inventory_purchase','project_expense','payroll','owner_draw'].includes(row.category)).reduce((sum,row) => sum + row.amount, 0);
-  const operatingProfit = completedProjectProfit - operatingExpense;
-  const debt = financialOrders().reduce((sum,order) => sum + orderDebt(order), 0);
   const payrollOwed = financePayrollOwed();
   const accounts = financeData().accounts.filter(account => account.active !== false && account.id !== 'fin_unallocated');
-  const accountTotal = accounts.reduce((sum,account) => sum + financeAccountBalance(account.id), 0);
   const unallocatedRows = periodRows.filter(row => row.accountId === 'fin_unallocated');
   const unallocatedTotal = unallocatedRows.reduce((sum,row) => sum + row.amount, 0);
   const categoryFilterOptions = FINANCE_CATEGORY_OPTIONS.map(([key,label]) => `<option value="${key}" ${state.financeFilterCategory===key?'selected':''}>${academyEsc(label)}</option>`).join('');
@@ -47562,18 +47559,12 @@ function renderAccounting() {
 
   const attentionCount = unallocatedRows.length + (payrollOwed > 0 ? 1 : 0);
   return `<div class="space-y-4">
-    <div class="card"><div class="flex items-center justify-between gap-4 flex-wrap"><div><div class="text-xs text-blue-700 font-semibold">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2 class="text-2xl font-black text-slate-900 mt-1">Деньги</h2><p class="text-sm text-gray-500 mt-1">Главное о финансах Rolan PRO на одном спокойном экране.</p></div><button class="btn-primary" onclick="financeOpenTransactionModal()">+ Операция</button></div><div class="mt-3">${financePeriodBarHtml(periodRows.length)}</div></div>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-      <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">На счетах</div><div class="kpi-value text-blue-700">${fmtMoney(accountTotal)}</div></div>
-      <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">Денежный поток</div><div class="kpi-value ${income-expense>=0?'text-emerald-700':'text-red-600'}">${fmtMoney(income-expense)}</div></div>
-      <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">Должны клиенты</div><div class="kpi-value text-amber-600">${fmtMoney(debt)}</div></div>
-      <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">Прибыль бизнеса</div><div class="kpi-value ${operatingProfit>=0?'text-emerald-700':'text-red-600'}">${fmtMoney(operatingProfit)}</div></div>
-    </div>
+    <div class="card"><div class="flex items-center justify-between gap-4 flex-wrap"><div><div class="text-xs text-blue-700 font-semibold">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2 class="text-2xl font-black text-slate-900 mt-1">Операции</h2><p class="text-sm text-gray-500 mt-1">Записи, которые внесены в CRM руками. Остаток в банке, долги и приход смотри во вкладке «Обзор».</p></div><button class="btn-primary" onclick="financeOpenTransactionModal()">+ Операция</button></div><div class="mt-3">${financePeriodBarHtml(periodRows.length)}</div></div>
     ${attentionCount ? `<button class="card w-full text-left border-amber-200 bg-amber-50" onclick="financeOpenSection('operations')"><div class="flex items-center justify-between gap-3"><div><div class="font-bold text-amber-900">Нужно проверить: ${attentionCount}</div><div class="text-sm text-amber-800 mt-1">${unallocatedRows.length ? `${unallocatedRows.length} операций без счёта на ${fmtMoney(unallocatedTotal)}` : ''}${unallocatedRows.length && payrollOwed > 0 ? ' · ' : ''}${payrollOwed > 0 ? `зарплата к выплате ${fmtMoney(payrollOwed)}` : ''}</div></div><span class="text-amber-800 font-semibold">Проверить →</span></div></button>` : ''}
     ${renderBankIncomeCard()}
     <div><h3 class="font-bold text-slate-900 mb-3">Что вы хотите сделать?</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       ${renderFinanceHubCard('operations','↕','Операции',`${periodRows.length}`,`Пришло ${fmtMoney(income)} · ушло ${fmtMoney(expense)}`,'blue')}
-      ${renderFinanceHubCard('accounts','💳','Счета и карты',fmtMoney(accountTotal),`${accounts.length} подключено вручную`,'emerald')}
+      ${renderFinanceHubCard('accounts','💳','Счета, которые ведём руками',`${accounts.length}`,'Банк с настоящим остатком во вкладке «Счета и карты»','emerald')}
       ${renderFinanceHubCard('plans','📅','Регулярные платежи',fmtMoney(totalMonthlyBurn()),'Плановая нагрузка в месяц','amber')}
       ${renderFinanceHubCard('projects','📦','Прибыль по объектам',fmtMoney(completedProjectProfit),'Выполненные объекты за период','purple')}
     </div></div>
@@ -48817,7 +48808,7 @@ let agentBankReviewCount = null;
 let agentBankReviewLoading = false;
 function agentOpenBankReview() {
   if (typeof openRolanProBank === 'function') return openRolanProBank();
-  if (typeof crmStay === 'function') crmStay('/crm/bank'); else window.location.href = '/crm/bank';
+  if (typeof crmStay === 'function') crmStay('/crm/money?tab=accounts'); else window.location.href = '/crm/money?tab=accounts';
 }
 async function refreshAgentBankPulse() {
   if (currentUser()?.role !== 'owner' || agentBankReviewLoading) return;

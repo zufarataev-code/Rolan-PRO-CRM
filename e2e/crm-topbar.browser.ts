@@ -37,7 +37,7 @@ async function shot(page: any, name: string) {
 async function check(page: any, label: string) {
   await page.goto(BASE + '/crm', {waitUntil: 'domcontentloaded'});
   await page.locator('header.rp-crm-topbar').waitFor({timeout: 30_000});
-  await page.locator('.crm-owner-period-table, .crm-owner-period-cards').first().waitFor({timeout: 30_000});
+  await page.locator('.crm-m-tile').first().waitFor({timeout: 30_000});
   await page.evaluate(() => {
     const main = document.querySelector('.rp-main-brand');
     if (main) main.scrollTop = Math.min(640, Math.max(0, main.scrollHeight - main.clientHeight));
@@ -53,7 +53,7 @@ async function check(page: any, label: string) {
     const parts = (bg.match(/rgba?\(([^)]+)\)/)?.[1] || '').split(',').map((part) => part.trim());
     const alpha = parts.length === 4 ? Number(parts[3]) : 1;
     const port = main.getBoundingClientRect();
-    const nodes = Array.from(main.querySelectorAll('h1, h2, h3, table, tr, li, a, button, p, .crm-owner-tile'));
+    const nodes = Array.from(main.querySelectorAll('h1, h2, h3, table, tr, li, a, button, p, .crm-m-tile'));
     const visible = nodes
       .map((node) => {
         const box = node.getBoundingClientRect();
@@ -112,23 +112,25 @@ async function check(page: any, label: string) {
     const ratio = contrast(word.ink, word.back);
     assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);
   }
-  // The owner's period table is dark glass in both themes: its words must stay light on it, also under the cursor.
-  const row = page.locator('.crm-owner-period-table tbody tr').first();
-  if (await row.isVisible()) await row.hover();
+  // The figures of «Главная» stay readable on their tiles in both themes, also under the cursor.
+  const tile = page.locator('.crm-m-tile').first();
+  await tile.scrollIntoViewIfNeeded();
+  await tile.hover();
   const desk = await page.evaluate(() => {
-    const table = document.querySelector('.crm-owner-period-table');
-    if (!table) return [];
-    const plain = getComputedStyle(table).backgroundColor;
-    return Array.from(table.querySelectorAll('tbody tr:first-child td:first-child, tfoot td:first-child, .crm-owner-period-cards b'))
+    // No named helper here: tsx wraps one in a call that the page does not have.
+    return Array.from(document.querySelectorAll('.crm-m-tile-title, .crm-m-tile-value'))
       .filter((node) => node.getBoundingClientRect().width > 0)
       .map((node) => {
-        const fill = getComputedStyle(node.closest('tr, li') || node).backgroundColor;
-        const alpha = Number((fill.match(/[\d.]+/g) || [])[3] ?? 1);
-        return {name: (node.textContent || '').trim(), ink: getComputedStyle(node).webkitTextFillColor, back: alpha < 0.5 ? plain : fill};
+        let back = getComputedStyle(document.body).backgroundColor;
+        for (let up: Element | null = node; up; up = up.parentElement) {
+          const color = getComputedStyle(up).backgroundColor;
+          if (Number((color.match(/[\d.]+/g) || [])[3] ?? 1) > 0.5) { back = color; break; }
+        }
+        return {name: (node.textContent || '').trim(), ink: getComputedStyle(node).webkitTextFillColor, back};
       });
   });
   if (label.startsWith('light')) await shot(page, `desk-${label.replace(' ', '-')}`);
-  assert.ok(desk.length > 0, `${label}: the owner's period table has no words`);
+  assert.ok(desk.length > 0, `${label}: the figures of «Главная» have no words`);
   for (const word of desk) {
     const ratio = contrast(word.ink, word.back);
     assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);

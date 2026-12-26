@@ -79,7 +79,8 @@ test("system money is allocated to an account instead of duplicated", () => {
 });
 
 test("finance overview stays lightweight and opens focused workspaces", () => {
-  assert.equal((html.match(/class="card finance-primary-kpi"/g) || []).length, 4);
+  // The totals are counted in one place: the tab «Обзор» of «Деньги» (owner, 2026-12-25).
+  assert.doesNotMatch(html, /class="card finance-primary-kpi"/);
   assert.match(html, /function renderFinanceHubCard\(section, icon, title/);
   assert.match(html, /function renderFinanceWorkspaceHeader\(icon, title/);
   assert.match(html, /<details class="card"><summary class="cursor-pointer font-semibold text-slate-800">Фильтры/);

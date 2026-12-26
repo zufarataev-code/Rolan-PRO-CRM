@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
 import { composeEngineSource, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
-import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
+import { CRM_LEGACY_SECTIONS, crmMoneyFrame, crmMoneyTab, crmNavFor, crmSectionMoved, crmSectionSrc } from "./nav";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
 const source = composeEngineSource();
@@ -264,7 +265,7 @@ test("every old section in the new menu is one the working CRM agrees to open by
   const ownerOnly = allowed.match(/if \(\[(.*?)\]\.includes\(key\)\) return role === 'owner'/)?.[1] ?? "";
   for (const item of CRM_LEGACY_SECTIONS.filter((entry) => entry.ownerOnly)) assert.ok(ownerOnly.includes(`'${item.key}'`), item.key);
   const managerTitles = crmNavFor("manager").flatMap((group) => group.items).map((item) => item.title);
-  assert.ok(!managerTitles.includes("Деньги") && !managerTitles.includes("Настройки"));
+  assert.ok(!managerTitles.includes("Деньги") && !managerTitles.includes("Аналитика") && !managerTitles.includes("Настройки"));
   assert.ok(CRM_LEGACY_SECTIONS.some((item) => item.key === "orders"));
   assert.equal(crmSectionSrc("leads", "manager")?.src, "/legacy-crm#/section/leads");
   assert.equal(crmSectionSrc("calendar", "manager")?.src, "/legacy-crm#/section/calendar");
@@ -274,24 +275,37 @@ test("every old section in the new menu is one the working CRM agrees to open by
   assert.equal(crmSectionSrc("anything", "owner"), null);
 });
 
-test("the owner reaches the control center from the new menu; a manager does not see it", () => {
+// Owner, 2026-12-25: five sections about the same money became three.
+test("the owner's menu has one «Главная», one «Деньги» and one «Аналитика»; a manager sees no company money", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
-  const owner = items("owner").find((item) => item.title === "Центр управления");
-  assert.equal(owner?.href, "/crm/control-center");
-  assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"));
-  assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
+  const href = (title: string) => items("owner").filter((item) => item.title === title).map((item) => item.href);
+  assert.deepEqual(href("Главная"), ["/crm"]);
+  assert.deepEqual(href("Деньги"), ["/crm/money"]);
+  assert.deepEqual(href("Аналитика"), ["/crm/analytics"]);
+  for (const gone of ["Центр управления", "Счета и карты", "Отчёты"]) assert.deepEqual(href(gone), [], gone);
+  assert.ok(!items("manager").some((item) => ["/crm/money", "/crm/analytics"].includes(item.href)));
+  assert.ok(items("manager").some((item) => item.title === "Отчёты"), "a manager keeps the reports");
+});
+
+test("the old addresses open the new screens", () => {
+  assert.equal(crmSectionMoved("accounting", "owner")?.href, "/crm/money?tab=operations");
+  assert.equal(crmSectionMoved("reports", "owner")?.href, "/crm/analytics");
+  assert.equal(crmSectionMoved("reports", "manager"), null);
+  // The owner's lists of low margin and discounts stay one tap away from «Аналитика».
+  assert.equal(crmSectionSrc("reportsFull", "owner")?.src, "/legacy-crm#/section/reports");
+  assert.equal(crmSectionSrc("reportsFull", "manager"), null);
+  assert.match(readFileSync("app/crm/bank/page.tsx", "utf8"), /redirect\("\/crm\/money\?tab=accounts"\)/);
+  assert.match(readFileSync("app/crm/control-center/page.tsx", "utf8"), /redirect\("\/crm\/projects"\)/);
+  assert.equal(crmMoneyTab("нет такой"), "overview");
+  assert.equal(crmMoneyFrame("/crm/money", "owner", "operations")?.src, "/legacy-crm#/section/accounting");
+  assert.equal(crmMoneyFrame("/crm/money", "owner", "overview"), null);
+  assert.equal(crmMoneyFrame("/crm/money", "manager", "operations"), null);
 });
 
 test("the owner opens «Звонки команды» from the new menu; a manager does not see it", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
   assert.equal(items("owner").find((item) => item.title === "Звонки команды")?.href, "/crm/calls");
   assert.ok(!items("manager").some((item) => item.href === "/crm/calls"));
-});
-
-test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
-  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
-  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/crm/bank");
-  assert.ok(!items("manager").some((item) => item.href === "/crm/bank"));
 });
 
 // Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a few seconds.

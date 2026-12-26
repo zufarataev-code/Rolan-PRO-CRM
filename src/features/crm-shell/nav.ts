@@ -14,12 +14,10 @@ import {
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
-  LandmarkIcon,
   LayoutDashboardIcon,
   MailIcon,
   MapPinIcon,
   PhoneCallIcon,
-  RadarIcon,
   ReceiptTextIcon,
   SettingsIcon,
   StarIcon,
@@ -41,6 +39,8 @@ export type CrmNavItem = {
   /** A section of the working CRM shown inside the new frame until it is redrawn. */
   section?: string;
   ownerOnly?: boolean;
+  /** The owner has a fuller screen for it, so this item is only the manager's. */
+  managerOnly?: boolean;
 };
 
 export type CrmNavGroup = { title: string; items: CrmNavItem[] };
@@ -51,10 +51,10 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 /** Menu title → colour icon file in /brand/menu. */
 const NAV_IMAGES: Record<string, string> = {
   "Рекламации": "claims",
-  "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
+  "Главная": "home", "Проекты": "projects", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
   "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
-  "Ожидают оплаты": "due", "Деньги": "money", "Счета и карты": "bank", "Зарплата": "payroll", "Отчёты": "reports", "Команда": "team",
+  "Ожидают оплаты": "due", "Деньги": "money", "Зарплата": "payroll", "Отчёты": "reports", "Аналитика": "reports", "Команда": "team",
   "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
 };
 
@@ -69,7 +69,7 @@ export function crmNavImage(item: Pick<CrmNavItem, "title" | "image">) {
 }
 
 /** Sections the working CRM opens by an address of their own rather than #/section/<key>. */
-const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project", notifications: "#/notifications", inbox: "#/inbox" };
+const OWN_ADDRESS: Record<string, string> = { reportsFull: "#/section/reports", servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project", notifications: "#/notifications", inbox: "#/inbox" };
 
 /** One menu for every screen — the same sections the working CRM has, in the same order. */
 export const CRM_NAV: CrmNavGroup[] = [
@@ -81,10 +81,6 @@ export const CRM_NAV: CrmNavGroup[] = [
       // sat under «Продажи», so it was off the first screen. It stays in the first group for owner and manager.
       { title: "Новые лиды", href: "/crm/leads", icon: InboxIcon },
       { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
-      // Owner, 2026-12-03 (call): «ты убрал панель контроля, она исчезла». The control center
-      // (/legacy-crm/control-center: all projects by stage, week installs, who owes, services, agents)
-      // was linked only from the old sidebar, which the single entrance (#663) no longer shows.
-      { title: "Центр управления", href: "/crm/control-center", icon: RadarIcon, ownerOnly: true },
       // Owner, 2026-12-19: «мне нужно контролировать сотрудников, о чём они говорят» — every call on 424, its
       // recording, transcript and review. Owner only.
       { title: "Звонки команды", href: "/crm/calls", icon: HeadphonesIcon, ownerOnly: true },
@@ -115,14 +111,15 @@ export const CRM_NAV: CrmNavGroup[] = [
   {
     title: "Деньги",
     items: [
+      // Owner, 2026-12-25: five sections about the same money became three. «Счета и карты» and the working CRM's
+      // operations are tabs of «Деньги»; the profit, the managers and the lead sources are «Аналитика».
+      { title: "Деньги", href: "/crm/money", icon: CircleDollarSignIcon, ownerOnly: true },
+      { title: "Аналитика", href: "/crm/analytics", icon: BarChart3Icon, ownerOnly: true },
+      { ...section("Отчёты", "reports", BarChart3Icon), managerOnly: true },
+      section("Зарплата", "payroll", BanknoteIcon),
+      section("Ожидают оплаты", "paymentsdue", HandCoinsIcon, true),
       section("Услуги и цены", "servicePricing", TagsIcon),
       section("Ставки и расходы", "ratesCosts", ReceiptTextIcon, true),
-      section("Ожидают оплаты", "paymentsdue", HandCoinsIcon, true),
-      section("Деньги", "accounting", CircleDollarSignIcon, true),
-      // Owner, 2026-12-04: «хронологию платежей по этим двум счетам» (BMO, Chase) — the Plaid page, owner only.
-      { title: "Счета и карты", href: "/crm/bank", icon: LandmarkIcon, ownerOnly: true },
-      section("Зарплата", "payroll", BanknoteIcon),
-      section("Отчёты", "reports", BarChart3Icon),
     ],
   },
   {
@@ -142,22 +139,26 @@ const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 /** Working screens that stay reachable by address after their section was redrawn. */
 const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", notifications: "Уведомления", inbox: "Сообщения клиентов" };
 
+/** The same, for the owner only. `reportsFull`: low margin, discounts, costs not entered and the manager's pay rules, opened from «Аналитика». */
+const KEPT_OWNER: Record<string, string> = { accounting: "Деньги", reportsFull: "Маржа и скидки" };
+
 /** Sections the new interface asks the working CRM to open by #/section/<key>, and who may open them. */
-export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section), ...Object.keys(KEPT).map((key) => ({ section: key, ownerOnly: false }))]
+export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section), ...Object.keys(KEPT).map((key) => ({ section: key, ownerOnly: false })), ...Object.keys(KEPT_OWNER).map((key) => ({ section: key, ownerOnly: true }))]
   .filter((item) => !OWN_ADDRESS[item.section ?? ""])
   .map((item) => ({ key: item.section ?? "", ownerOnly: Boolean(item.ownerOnly) }));
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
 export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer" | "measurer") {
   if (role === "installer" || role === "measurer") return null;
-  const item = KEPT[key] ? { title: KEPT[key], ownerOnly: false } : ALL_ITEMS.find((entry) => entry.section === key);
+  const kept = KEPT[key] ?? KEPT_OWNER[key];
+  const item = kept ? { title: kept, ownerOnly: Boolean(KEPT_OWNER[key]) } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
   return { title: item.title, src: `/legacy-crm${OWN_ADDRESS[key] ?? `#/section/${key}`}` };
 }
 
 export function crmNavFor(role: "owner" | "manager" | "installer" | "measurer" | undefined): CrmNavGroup[] {
   if (role === "installer" || role === "measurer") return [];
-  return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => !item.ownerOnly || role === "owner") })).filter(
+  return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => (role === "owner" ? !item.managerOnly : !item.ownerOnly)) })).filter(
     (group) => group.items.length,
   );
 }
@@ -217,4 +218,26 @@ export function crmTeamFrame(pathname: string, role: "owner" | "manager" | "inst
   if (role !== "owner" || offstaff) return null;
   if (!/^\/crm\/team\/?$/.test(pathname)) return null;
   return { title: "Команда", src: "/legacy-crm#/section/team" };
+}
+
+/** Tabs of «Деньги». «Операции» is the working CRM's own screen, shown in the one frame of the visit. */
+export type CrmMoneyTab = "overview" | "accounts" | "operations";
+const MONEY_TABS: readonly CrmMoneyTab[] = ["overview", "accounts", "operations"];
+
+export function crmMoneyTab(value: string | null | undefined): CrmMoneyTab {
+  return MONEY_TABS.find((tab) => tab === value) ?? "overview";
+}
+
+export function crmMoneyFrame(pathname: string, role: "owner" | "manager" | "installer" | "measurer", tab: CrmMoneyTab) {
+  if (role !== "owner" || tab !== "operations" || !/^\/crm\/money\/?$/.test(pathname)) return null;
+  return { title: "Деньги", src: "/legacy-crm#/section/accounting" };
+}
+
+/** Sections with a screen of their own in /crm: an old address or bookmark opens the new one. */
+export function crmSectionMoved(key: string, role: "owner" | "manager" | "installer" | "measurer"): { title: string; href: string } | null {
+  if (key === "team") return { title: "Команда", href: "/crm/team" };
+  if (role !== "owner") return null;
+  if (key === "accounting") return { title: "Деньги", href: "/crm/money?tab=operations" };
+  if (key === "reports") return { title: "Аналитика", href: "/crm/analytics" };
+  return null;
 }

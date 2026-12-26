@@ -6,6 +6,9 @@
   font-family: var(--lg-font);
 }
 
+/* The tab «Счета и карты» of «Деньги»: the page around it already has the margins and the heading. */
+.embedded { width: 100%; padding: 0; }
+
 .header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

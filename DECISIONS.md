@@ -34,6 +34,12 @@ Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-25 — Money is shown in three sections and counted in one place
+
+- Owner, 2026-12-25 («Собирай» on the pictures). «Главная» answers what to do today, «Деньги» what we have and who owes, «Аналитика» how the business does. «Центр управления», «Счета и карты» and the owner's «Отчёты» are no longer separate menu items; their old addresses redirect.
+- One rule for each figure, wherever it is shown. Came in: every client payment by its own day. Owed: `orderClientOwes`, the CRM's one debt rule, the same projects as «Ожидают оплаты». Bank: each real account once, also when the bank is connected twice. Payroll: the sum of «Зарплата» for this week with the carry-over. Spent: bank operations without transfers between own accounts. Profit: installs of the period minus their costs, salaries, advertising and office from the bank; unsorted operations are named, not guessed.
+- A new screen takes a money figure from the `money`, `analytics` or `overview` model of `crm-shell-models.js`; it does not count it again.
+
 ## 2026-12-26 — The phone week is the computer week of cards, seven columns at once
 
 - Owner, 2026-12-20: «неделя то 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26 he turned down a week like the day view, day columns that scroll sideways, and a grid by the hour («у нас дизайн карточный»). On a phone the week is the computer week brought over: seven day columns Mon–Sun on screen at once, each with its day, weekday and count on top, holding the same glowing CRM cards (kind dot and name, time, client, neon line). Only sizes and the layout change; people and address stay on the full card. Every role gets the same week. Owner, same day: «фон должен быть полностью цветным» — the phone week's cards are filled with their kind's colour, letters in the ink that reads at 5:1 or better, and (his «неоновые») glowing like the main screen's neon tiles: a fill brightening to the top edge, a pale glowing rim, a halo of its colour and a white glowing bar; the computer week, day and month keep their glass for now.

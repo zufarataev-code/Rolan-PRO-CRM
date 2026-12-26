@@ -1,10 +1,9 @@
-/** The control center, inside the one shell. The page itself stays where it is and is shown here. */
+import { redirect } from "next/navigation";
+
+/**
+ * «Центр управления» left the menu (owner, 2026-12-25): its board of stages repeated the one of «Проекты», its money is
+ * in «Деньги», and its services and agents are in «Настройки» → «Сервисы и агенты» (/crm/system).
+ */
 export default function CrmControlCenterPage() {
-  return (
-    <iframe
-      title="Центр управления"
-      src="/legacy-crm/control-center?embed=1"
-      className="block h-[calc(100dvh-var(--crm-header-offset,3.75rem)-var(--crm-dock-height,0px))] w-full border-0 bg-transparent"
-    />
-  );
+  redirect("/crm/projects");
 }

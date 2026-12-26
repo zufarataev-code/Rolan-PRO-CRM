@@ -1,0 +1,174 @@
+/*
+ * «Главная», «Деньги», «Аналитика» (owner, 2026-12-25: five sections about the same money became three).
+ * The card itself is the shared card of /crm; here are only the parts inside it, in both themes.
+ * A coloured figure is a <span>: the shell paints <b> and <strong> with the ink of the card.
+ */
+.rp-crm {
+  --m-ink: #10302e;
+  --m-muted: #2f4d49;
+  --m-line: #8fb8aa;
+  --m-good: #14563c;
+  --m-bad: #96231a;
+  --m-tile: #e9f6f0;
+  --m-tile-line: #a9cdc0;
+  --m-seg: #cbe7de;
+  --m-seg-line: #86b3a8;
+  --m-on: #125a4d;
+  --m-on-ink: #ffffff;
+  --m-track: #b4d2c7;
+  --m-fill: #1b7a68;
+  --m-fill-bad: #b8473b;
+  --m-cell: #f4fbf8;
+  --m-total: #cfe7db;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm {
+  --m-ink: #f4fff9;
+  --m-muted: #c3ead9;
+  --m-line: rgb(143 208 180 / .32);
+  --m-good: #9ff0c6;
+  --m-bad: #ffb9b0;
+  --m-tile: #0d3a36;
+  --m-tile-line: rgb(143 208 180 / .42);
+  --m-seg: #06282a;
+  --m-seg-line: rgb(143 208 180 / .5);
+  --m-on: #1c6b52;
+  --m-on-ink: #f4fff9;
+  --m-track: #0a4038;
+  --m-fill: #5cc79c;
+  --m-fill-bad: #f08d80;
+  --m-cell: #0b3330;
+  --m-total: #14504a;
+}
+
+.crm-m-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  container: crm-m-page / inline-size;
+}
+
+.crm-m-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; align-items: start; }
+.crm-m-grid:is(.is-home, .is-three) { align-items: stretch; }
+
+.rp-crm .crm-m-card {
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.rp-crm .crm-m-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; margin-bottom: 0.5rem; }
+.rp-crm .crm-m-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
+.rp-crm .crm-m-head h2 { font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
+.rp-crm .crm-m-note, .rp-crm .crm-m-card small { color: var(--m-muted); font-size: 0.8125rem; line-height: 1.4; }
+.rp-crm .crm-m-note { margin-top: 0.5rem; }
+.rp-crm .crm-m-stack { display: grid; align-content: start; gap: inherit; min-width: 0; }
+.rp-crm .crm-m-sub { margin-top: 1rem; font-size: 0.9375rem; font-weight: 700; }
+.rp-crm .crm-m-client { flex: none; max-width: 45%; text-align: right; }
+.rp-crm .crm-m-more { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--m-good); font-size: 0.875rem; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
+
+.rp-crm .crm-m-sum { display: block; color: var(--m-good); font-size: 2rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.rp-crm .crm-m-sum.is-bad { color: var(--m-bad); }
+.rp-crm .crm-m-num { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.rp-crm .crm-m-chip { display: inline-block; padding: 0.0625rem 0.5rem; border: 1px solid; border-radius: 999px; font-size: 0.75rem; font-weight: 600; line-height: 1.4; vertical-align: middle; white-space: nowrap; }
+.rp-crm .crm-m-chip.is-good { background: #d5f0df; border-color: #2f8f5b; color: #0f5a34; }
+.rp-crm .crm-m-chip.is-warn { background: #fff1cc; border-color: #d29a1f; color: #6b4300; }
+.rp-crm .crm-m-chip.is-bad { background: #fbdcd8; border-color: #cc4a3d; color: #8a1f15; }
+.rp-crm .crm-m-chip.is-info { background: #dbe8fb; border-color: #3f78c9; color: #17427f; }
+
+/* Rows: a client, a chip, a sum. */
+.rp-crm .crm-m-rows { margin: 0.375rem 0 0; }
+.rp-crm .crm-m-rows > li { border-top: 1px solid var(--m-line); }
+.rp-crm .crm-m-rows > li:first-child { border-top: 0; }
+.rp-crm .crm-m-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 3rem; padding: 0.5rem 0; color: inherit; }
+.rp-crm .crm-m-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.rp-crm a.crm-m-row:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.rp-crm .crm-m-row small { display: block; }
+
+/* «Срочно сегодня». */
+.rp-crm .crm-m-urgent { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.625rem 0; }
+.rp-crm .crm-m-urgent img { width: 2.5rem; height: 2.5rem; border-radius: 0.625rem; object-fit: cover; }
+.rp-crm .crm-m-urgent-title { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.rp-crm .crm-m-act {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 6.75rem; min-height: 2.75rem; padding: 0 0.875rem;
+  border: 1px solid #0d4a3f; border-radius: 0.625rem;
+  background: linear-gradient(165deg, #1b7a68, #125a4d); color: #ffffff;
+  font-size: 0.875rem; font-weight: 700; white-space: nowrap;
+}
+.rp-crm .crm-m-act:hover { background: #125a4d; }
+
+/* The four figures. */
+.rp-crm .crm-m-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+.rp-crm .crm-m-tile { display: flex; flex-direction: column; gap: 0.1875rem; min-width: 0; padding: 0.625rem 0.75rem; border: 1px solid var(--m-tile-line); border-radius: 0.625rem; background: var(--m-tile); color: var(--m-ink); }
+.rp-crm a.crm-m-tile:hover { border-color: var(--m-fill); }
+.rp-crm .crm-m-tile-title { font-size: 0.8125rem; font-weight: 600; }
+.rp-crm .crm-m-tile-value { color: var(--m-good); font-size: clamp(1.25rem, 6cqi, 1.625rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.rp-crm .crm-m-tile-value.is-bad { color: var(--m-bad); }
+
+/* Tabs and the period. */
+.rp-crm .crm-m-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.1875rem; padding: 0.1875rem; border: 1px solid var(--m-seg-line); border-radius: 0.75rem; background: var(--m-seg); }
+.rp-crm .crm-m-seg button { min-height: 2.5rem; padding: 0.25rem 0.5rem; border-radius: 0.5625rem; color: var(--m-ink); font-size: 0.875rem; font-weight: 600; line-height: 1.15; }
+.rp-crm .crm-m-seg button.is-on { background: var(--m-on); color: var(--m-on-ink); }
+
+/* Bars. */
+.rp-crm .crm-m-bars { display: grid; gap: 0.625rem; margin-top: 0.625rem; }
+.rp-crm .crm-m-line { display: flex; justify-content: space-between; gap: 0.75rem; }
+.rp-crm .crm-m-line > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.rp-crm .crm-m-bar { display: block; height: 0.5625rem; margin-top: 0.25rem; border-radius: 999px; background: var(--m-track); overflow: hidden; }
+.rp-crm .crm-m-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--m-fill); }
+.rp-crm .crm-m-bar.is-bad > span { background: var(--m-fill-bad); }
+
+/* Tables. */
+.rp-crm .crm-m-scroll { overflow-x: auto; }
+.rp-crm .crm-m-table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; color: var(--m-ink); }
+.rp-crm .crm-m-table :is(th, td) { padding: 0.5rem 0.625rem; border: 1px solid var(--m-tile-line); text-align: left; background: var(--m-cell); }
+.rp-crm .crm-m-table thead th { background: #125a4d; color: #ffffff; font-size: 0.8125rem; font-weight: 600; }
+.rp-crm .crm-m-table :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-crm .crm-m-table tbody th { font-weight: 500; }
+.rp-crm .crm-m-table .is-total :is(th, td) { background: var(--m-total); font-weight: 700; }
+.rp-crm .crm-m-table .is-minus td { color: var(--m-bad); }
+
+.rp-crm .crm-m-accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
+.rp-crm .crm-m-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; align-items: center; }
+.rp-crm .crm-m-top-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.625rem; }
+
+/* «Операции» is the working screen under the tabs, in the one frame of the visit. */
+.rp-crm .crm-m-money[data-frame="1"] { position: relative; z-index: 12; pointer-events: none; }
+.rp-crm .crm-m-money[data-frame="1"] .crm-m-tabs { pointer-events: auto; }
+.rp-crm:has(.crm-m-money[data-frame="1"]) .rp-crm-working-section.is-shown {
+  inset: calc(var(--crm-header-offset, var(--crm-header-height)) + 5.75rem) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+}
+
+@container crm-m-page (min-width: 38rem) {
+  .rp-crm .crm-m-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rp-crm .crm-m-tiles.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-crm .crm-m-accounts { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+}
+@container crm-m-page (min-width: 52rem) {
+  .crm-m-grid.is-home { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .crm-m-grid.is-home > .is-wide { grid-column: 1 / -1; }
+  .crm-m-grid.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .crm-m-grid.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-crm .crm-m-top { grid-template-columns: minmax(0, 1fr) auto; }
+  .rp-crm .crm-m-tabs .crm-m-seg { max-width: 30rem; }
+}
+/* The common period bar keeps its one row; the sum beside it goes under it until there is room for both. */
+.rp-crm .crm-m-card .rp-period { margin-block-end: 0 !important; }
+.rp-crm .crm-m-top.is-period { grid-template-columns: minmax(0, 1fr); }
+@container crm-m-page (min-width: 68rem) {
+  .rp-crm .crm-m-top.is-period { grid-template-columns: minmax(0, 1fr) auto; }
+}
+/* On a phone the figures come right after what is urgent. */
+@container crm-m-page (max-width: 51.99rem) {
+  .crm-m-grid.is-home > .is-wide { order: 1; }
+  .crm-m-grid.is-home > .is-installs { order: 2; }
+}
+/* Five columns and four periods still fit a 375 px phone. */
+@container crm-m-page (max-width: 30rem) {
+  .rp-crm .crm-m-seg button { padding-inline: 0.125rem; font-size: 0.8125rem; letter-spacing: 0; }
+  .rp-crm .crm-m-table.is-days { font-size: 0.75rem; letter-spacing: 0; }
+  .rp-crm .crm-m-table.is-days :is(th, td) { padding: 0.5rem 0.25rem; white-space: nowrap; }
+  .rp-crm .crm-m-table.is-days thead th { font-size: 0.625rem; }
+}

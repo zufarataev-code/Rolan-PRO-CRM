@@ -3,7 +3,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 import { composeEngineSource, runCrmEngine } from "./engine";
-import type { CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
+import type { CrmProjectPage, CrmProjectsBoard } from "./types";
 
 // Owner, 2026-12-17: «Не, пометку не надо, просто нужно какой-то маркер по данному заказу, для статистики,
 // и чтобы я понимал, что данный заказ закрыт без замера».
@@ -47,16 +47,15 @@ test("a measured order has no mark", () => {
   assert.equal(after.columns.flatMap((column) => column.cards).find((card) => card.id === "o1")?.withoutMeasure, false);
 });
 
-test("the main screen counts orders closed without a measurement: how many, for how much, conversion", () => {
-  const overview = runCrmEngine<CrmOverview>(withClientSizes(), owner, { model: "overview" }, script);
-  const stats = overview.withoutMeasure;
+test("«Проекты» counts orders closed without a measurement: how many, for how much, conversion", () => {
+  const stats = runCrmEngine<CrmProjectsBoard>(withClientSizes(), owner, { model: "projects" }, script).withoutMeasure;
   assert.ok(stats);
   assert.equal(stats.count, 1);
   assert.ok(stats.sum > 0);
   // o1 stands at «Монтаж назначен»: the client agreed.
   assert.equal(stats.agreed, 1);
   assert.equal(stats.conversionPct, 100);
-  const none = runCrmEngine<CrmOverview>(payload, owner, { model: "overview" }, script).withoutMeasure;
+  const none = runCrmEngine<CrmProjectsBoard>(payload, owner, { model: "projects" }, script).withoutMeasure;
   assert.equal(none?.count, 0);
   assert.equal(none?.conversionPct, null);
 });

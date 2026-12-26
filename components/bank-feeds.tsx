@@ -15,7 +15,10 @@ type Account = {
   type: string; subtype: string | null; current: number | null; available: number | null; limit: number | null;
   currency: string; updatedAt: string | null;
 };
-type Connection = { connectionId: string; institution: string; status: string; errorCode: string | null; lastSyncedAt: string | null };
+type Connection = { connectionId: string; institution: string; status: string; errorCode: string | null; lastSyncedAt: string | null;
+  /** The same bank account came through another connection too: its money is counted there, once. */
+  repeated?: boolean;
+};
 type Transaction = {
   transactionId: string; accountId: string; date: string; name: string; merchant: string | null; amount: number;
   pending: boolean; category: string | null; reviewStatus: string; note: string | null;
@@ -182,7 +185,8 @@ function SettingsForm({ current, onSaved, onCancel }: {
   );
 }
 
-export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {}) {
+/** `embedded`: the tab «Счета и карты» of «Деньги», where the page already has its own heading. */
+export function BankFeeds({ oauthReturn = false, embedded = false }: { oauthReturn?: boolean; embedded?: boolean } = {}) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -338,12 +342,16 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
     return kinds.map(([kind, label]) => ({ label, items: (overview?.categories ?? []).filter((category) => category.kind === kind) }));
   }, [overview]);
 
-  return (
-    <div className="rp-glass-route"><main className={styles.page}>
+  const body = (
+    <>
       <header className={`${styles.header} rp-coastal-page-header`}>
         <div className="rp-coastal-page-header-copy">
-          <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>
-          <h1>Счета и карты</h1>
+          {embedded ? null : (
+            <>
+              <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>
+              <h1>Счета и карты</h1>
+            </>
+          )}
           <p className={styles.muted}>Балансы и операции из банков — сами, каждый день. Вход в банк происходит на странице банка, пароли в CRM не попадают.</p>
         </div>
         {overview?.settings.configured ? (
@@ -385,6 +393,7 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
               <div key={connection.connectionId} className={styles.bank}>
                 <div className={styles.bankHead}>
                   <strong>{connection.institution}</strong>
+                  {connection.repeated ? <span className={styles.muted}>подключён второй раз, эти деньги уже посчитаны выше</span> : null}
                   <span className={styles.muted}>{connection.lastSyncedAt ? `обновлено ${new Date(connection.lastSyncedAt).toLocaleString("ru-RU")}` : "ещё не загружено"}</span>
                   {connection.status !== "active" ? (
                     <button className={styles.secondary} onClick={() => void openLink(connection.connectionId)} disabled={Boolean(busy)}>
@@ -483,6 +492,8 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
           </section>
         </>
       ) : null}
-    </main></div>
+    </>
   );
+  if (embedded) return <div className={`${styles.page} ${styles.embedded}`}>{body}</div>;
+  return <div className="rp-glass-route"><main className={styles.page}>{body}</main></div>;
 }
