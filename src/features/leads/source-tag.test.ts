@@ -46,17 +46,15 @@ test("a manager can only pick a known source", () => {
   assert.equal(sourceTagByCode("nope"), null);
 });
 
-test("the report counts leads and conversions inside 7, 30 and 90 days", () => {
-  const now = Date.parse("2026-12-15T00:00:00Z");
+test("the report counts leads and projects of the chosen period by source, most leads first", () => {
   const report = sourceReport([
-    { code: "website", createdAt: "2026-12-14T00:00:00Z", converted: true },
-    { code: "call", createdAt: "2026-12-01T00:00:00Z", converted: false },
-    { code: "yelp", createdAt: "2026-08-01T00:00:00Z", converted: true },
-  ], now);
-  assert.equal(report[7].find((row) => row.code === "website")?.conversions, 1);
-  assert.equal(report[30].find((row) => row.code === "call")?.leads, 1);
-  assert.equal(report[7].some((row) => row.code === "call"), false);
-  assert.equal(report[90].some((row) => row.code === "yelp"), false);
+    { code: "website", converted: true },
+    { code: "call", converted: false },
+    { code: "call", converted: true },
+    { code: "no such source", converted: false },
+  ]);
+  assert.deepEqual(report.map((row) => [row.code, row.leads, row.conversions]), [["call", 2, 1], ["website", 1, 1], ["unknown", 1, 0]]);
+  assert.deepEqual(sourceReport([]), []);
 });
 
 test("the names older leads were stored under are read like the intakes", () => {

@@ -348,7 +348,8 @@ function withFixtures(payload: any) {
     order(P, 'QA-CONTRAST-1', 'measurement_done'),
     order(VISIT, 'QA-CONTRAST-2', 'installation_scheduled', {installationAt: day(1), installerIds: crew}),
     order('contrast-visit-2', 'QA-CONTRAST-3', 'installation_scheduled', {installationAt: day(2), installerIds: crew, serviceTypes: ['smart_film']}),
-    order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
+    // A consultation and a measurement on the same day: the calendar shows them as rows inside one project card.
+    order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {consultationAt: day(1, 19), measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
     order('contrast-new', 'QA-CONTRAST-5', 'new', {measurements: {rooms: []}}),
     order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), installerIds: crew,
       installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []}),
@@ -439,15 +440,19 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
           if (box.width < 2 || box.height < 2) continue;
           if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
         }
-        // A week row that scrolls sideways hides the next day past 390px, even when the row itself fits the screen.
+        // The week on a phone shows all seven day columns of cards at once (Owner, 2026-12-20 and 26): the week
+        // fits the screen, nothing in it scrolls sideways, and each of the seven day columns is at least 30px wide.
         if (location.pathname.startsWith('/crm/calendar')) {
-          for (const el of document.querySelectorAll('.crm-cal-board, .crm-cal-day')) {
-            if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true})) continue;
-            const overflow = getComputedStyle(el).overflowX;
-            if (el.scrollWidth > innerWidth + 2 || ((overflow === 'auto' || overflow === 'scroll') && el.scrollWidth > el.clientWidth + 2)) {
-              return (el.className && String(el.className).slice(0, 40)) + ' scrolls ' + el.scrollWidth;
-            }
-            if (el.getBoundingClientRect().right > limit) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(el.getBoundingClientRect().right);
+          const week = document.querySelector('.crm-wk');
+          if (week instanceof HTMLElement && week.checkVisibility({checkVisibilityCSS: true})) {
+            if (week.getBoundingClientRect().right > limit || week.scrollWidth > week.clientWidth + 2) return 'crm-wk ' + Math.round(week.getBoundingClientRect().right);
+            const columns = [...week.querySelectorAll('.crm-wk-col')];
+            if (columns.length !== 7) return 'crm-wk columns ' + columns.length;
+            const narrow = columns.find((el) => el.getBoundingClientRect().width < 30);
+            if (narrow) return 'crm-wk column ' + Math.round(narrow.getBoundingClientRect().width);
+            // The owner asked for the kind tiles' words whole on a phone's week (Dec 26): «Консультации», «Рекламации».
+            const cut = [...document.querySelectorAll('.crm-cal-week .crm-cal-kinds .crm-overview-stage-name')].find((name) => name.scrollWidth > name.clientWidth + 0.5);
+            if (cut) return 'crm-cal-kinds cut ' + cut.textContent;
           }
         }
         const kinds = document.querySelector('.crm-cal-kinds');
@@ -488,6 +493,11 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const routes = role === 'measurer' ? MEASURER_ROUTES : role === 'manager' ? MANAGER_ROUTES : INSTALLER_ROUTES;
     for (const path of routes) await step(path, async () => {
       await open(path);
+      // The shell sends an installer from /crm to /legacy-crm with location.replace: measure only after that page has drawn.
+      if (role === 'installer' && path === '/crm') {
+        await page.waitForURL(/\/legacy-crm/, {timeout: 45_000});
+        await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
+      }
       if (role === 'installer' && path === '/legacy-crm') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path === '/legacy-crm#/more') await page.locator('.installer-more-row', {hasText: 'Профиль'}).waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path.includes('#/order/')) await page.locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});

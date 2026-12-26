@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { LEAD_CHART_COLORS, LEAD_FUNNEL_STEPS, leadAnalytics, leadOutcome, type LeadAnalyticsRow } from "./lead-analytics";
+import { LEAD_CHART_COLORS, LEAD_CHART_NEON, LEAD_FUNNEL_STEPS, leadAnalytics, leadOutcome, type LeadAnalyticsRow } from "./lead-analytics";
 import type { CrmLeadLink } from "./types";
 
 const lead = (id: string, receivedAt: string, extra: Partial<LeadAnalyticsRow> = {}): LeadAnalyticsRow => ({
@@ -102,8 +102,10 @@ test("a funnel step has the colour of its column on the projects board, and no t
     assert.ok(column(id), id);
     assert.equal(step(key), column(id), key);
   }
-  assert.equal(new Set(LEAD_FUNNEL_STEPS.map((item) => item.color)).size, LEAD_FUNNEL_STEPS.length);
+  for (const tone of ["color", "neon"] as const) assert.equal(new Set(LEAD_FUNNEL_STEPS.map((item) => item[tone])).size, LEAD_FUNNEL_STEPS.length);
   // The chart speaks the funnel's language: the same blue for leads, the same green for orders.
   assert.deepEqual(LEAD_CHART_COLORS, { leads: step("leads"), verifiedWon: step("ordered") });
-  assert.deepEqual(leadAnalytics([lead("a", "2026-12-01")]).funnel.map((item) => item.color), LEAD_FUNNEL_STEPS.map((item) => item.color));
+  const neon = (key: string) => LEAD_FUNNEL_STEPS.find((item) => item.key === key)?.neon;
+  assert.deepEqual(LEAD_CHART_NEON, { leads: neon("leads"), verifiedWon: neon("ordered") });
+  assert.deepEqual(leadAnalytics([lead("a", "2026-12-01")]).funnel.map((item) => item.neon), LEAD_FUNNEL_STEPS.map((item) => item.neon));
 });

@@ -3,7 +3,7 @@
 import { useMemo, type CSSProperties } from "react";
 
 import { money, moneyShort } from "./format";
-import { LEAD_CHART_COLORS, leadAnalytics, pct, type LeadAnalyticsRow } from "./lead-analytics";
+import { LEAD_CHART_COLORS, LEAD_CHART_NEON, leadAnalytics, pct, type LeadAnalyticsRow } from "./lead-analytics";
 import type { CrmLeadLink } from "./types";
 
 /** The colour of a neon bar, its track or its caption (crm-neon-* in crm.css). */
@@ -40,7 +40,7 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
           return (
             <li key={step.key} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 text-xs">
               <span className="font-medium">{step.title}</span>
-              <span className="crm-neon-track h-3 rounded-full" style={neon(step.color)} aria-hidden="true">
+              <span className="crm-neon-track h-3 rounded-full" style={neon(step.neon)} aria-hidden="true">
                 {step.count ? <span className="crm-neon-bar block h-full rounded-full" style={{ width: `${Math.max(2, step.pctOfLeads)}%` }} /> : null}
               </span>
               <span className="tabular-nums">
@@ -113,9 +113,9 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
               {dynamics.buckets.map((bucket) => (
                 <li key={bucket.key} className="flex w-11 flex-col items-center gap-0.5 text-[10px]" title={`${bucket.title}: ${bucket.leads} лид., ${bucket.verifiedWon} подтвержд. продаж`}>
                   <b className="tabular-nums">{bucket.leads || ""}</b>
-                  <span className="crm-neon-track relative flex h-20 w-6 items-end rounded-md" style={neon(LEAD_CHART_COLORS.leads)} aria-hidden="true">
+                  <span className="crm-neon-track relative flex h-20 w-6 items-end rounded-md" style={neon(LEAD_CHART_NEON.leads)} aria-hidden="true">
                     {bucket.leads ? <span className="crm-neon-bar crm-neon-bar-up absolute inset-x-0 bottom-0 rounded-md" style={{ height: `${(bucket.leads / peak) * 100}%` }} /> : null}
-                    {bucket.verifiedWon ? <span className="crm-neon-bar crm-neon-bar-up crm-neon-bar-over absolute inset-x-0 bottom-0 rounded-md" style={{ ...neon(LEAD_CHART_COLORS.verifiedWon), height: `${(bucket.verifiedWon / peak) * 100}%` }} /> : null}
+                    {bucket.verifiedWon ? <span className="crm-neon-bar crm-neon-bar-up absolute inset-x-0 bottom-0 rounded-md" style={{ ...neon(LEAD_CHART_NEON.verifiedWon), height: `${(bucket.verifiedWon / peak) * 100}%` }} /> : null}
                   </span>
                   <span className="text-muted-foreground whitespace-nowrap">{bucket.title}</span>
                   <span className="crm-neon-ink tabular-nums" style={neon(LEAD_CHART_COLORS.verifiedWon)}>{bucket.verifiedWon || ""}</span>

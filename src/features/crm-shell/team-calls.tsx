@@ -7,11 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { dateTime } from "@/features/crm-shell/format";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { projectPeriodRange } from "@/features/crm-shell/project-period";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import type { CallAnalysis } from "@/features/zadarma/call-analysis-core";
 import { durationLabel } from "@/features/zadarma/lead-calls-core";
-import { TEAM_CALL_DAYS, type TeamCallRow } from "@/features/zadarma/team-calls-core";
+import { teamCallQuery, type TeamCallRow } from "@/features/zadarma/team-calls-core";
 
 type TeamCallsData = {
   zadarma: boolean;
@@ -140,24 +143,25 @@ function TeamCall({ row }: { row: TeamCallRow }) {
   );
 }
 
+const NO_ROWS: never[] = [];
+
 /**
  * «Звонки команды» (Owner, 2026-12-19): «мне нужно контролировать сотрудников, о чём они говорят». Every call
  * that went through Zadarma on 424: who talked, with which client, how long; the recording, its transcript and a
  * Russian review of how the employee talked. Owner only.
  */
 export function TeamCalls() {
-  const [days, setDays] = useState(14);
+  // The calls are counted by the server, so the hook only keeps the choice; the page opens on this week.
+  const { choice, setChoice } = useCrmPeriod<never>("team-calls", NO_ROWS, () => null, { unit: "week", offset: 0 });
   const [extension, setExtension] = useState("");
-  const query = `/api/v1/integrations/zadarma/team-calls?days=${days}${extension ? `&extension=${extension}` : ""}`;
+  const query = `/api/v1/integrations/zadarma/team-calls${teamCallQuery(projectPeriodRange(choice.unit, choice.offset), extension)}`;
   const { data, error, loading, reload } = useCrmData<TeamCallsData>(query);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-4">
       <PageHeader title="Звонки команды" sub="Кто с кем говорил, записи и разбор разговоров" loading={loading} onReload={reload} />
+      <PeriodBar value={choice} onChange={setChoice} label="Звонок" count={data?.total ?? null} />
       <div className="mb-3 flex flex-wrap gap-2">
-        <select className="bg-card h-9 min-w-0 flex-1 rounded-lg border px-2 text-sm" aria-label="Период" value={days} onChange={(event) => setDays(Number(event.target.value))}>
-          {TEAM_CALL_DAYS.map((value) => <option key={value} value={value}>{`За ${value} дней`}</option>)}
-        </select>
         <select className="bg-card h-9 min-w-0 flex-1 rounded-lg border px-2 text-sm" aria-label="Сотрудник" value={extension} onChange={(event) => setExtension(event.target.value)}>
           <option value="">Все сотрудники</option>
           {data?.people.map((person) => <option key={person.extension} value={person.extension}>{`${person.who} (вн. ${person.extension})`}</option>)}
