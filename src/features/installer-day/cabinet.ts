@@ -51,6 +51,7 @@ export type CabinetObject = {
 export type CabinetMoney = {
   pay: { due: number; paid: number; pending: number; balance: number; carry: number; extras: { label: string; amount: number }[]; waiting: unknown };
   objects: CabinetObject[]; history: CabinetObject[]; historyTotal: number; upcoming: CabinetObject[];
+  lessons: { title: string; outcome: string; checklist: string[] }[];
 };
 
 export type CabinetRange = "week" | "month" | "year";
@@ -138,6 +139,6 @@ export async function cabinetPart(own: OwnWorkspace, userId: string, options: { 
       objects: money.history.length, sqft: Math.round(money.history.reduce((sum, item) => sum + (item.sqft || 0), 0)),
       perHour: paidMinutes >= 60 && money.historyTotal > 0 ? Math.round((money.historyTotal / (paidMinutes / 60)) * 100) / 100 : null,
     },
-    history: money.history, upcoming: money.upcoming, rating: own.ratings, papers: papersByUser.get(userId)!,
+    history: money.history, upcoming: money.upcoming, lessons: money.lessons, rating: own.ratings, papers: papersByUser.get(userId)!,
   };
 }

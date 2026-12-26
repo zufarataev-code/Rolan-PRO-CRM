@@ -58,6 +58,9 @@ function themeCss(theme: keyof typeof THEMES) {
   ].join("\n");
 }
 
+/** The older installer layer (installer-cabinet.ts) paints every b and span light through two ids, so these rules weigh more. */
+const HEAVY = "#iday:not(#_#_#_)";
+
 export const INSTALLER_DAY_CSS = `
 #iday{display:block!important;max-width:560px!important;margin:0 auto!important;padding:0 0 24px!important;font-family:"Wix Madefor Display",system-ui,sans-serif!important;font-size:16px!important;line-height:1.35!important;font-variant-numeric:tabular-nums!important}
 #iday *{box-sizing:border-box!important;letter-spacing:0!important;text-transform:none!important}
@@ -131,12 +134,16 @@ export const INSTALLER_DAY_CSS = `
 #iday .iday-mine{align-self:flex-end!important}
 #iday .iday-start .iday-gh{margin:0 0 10px!important}
 #iday .iday-ask{display:flex!important;flex-direction:column!important;gap:10px!important}
+#iday.iday-wide{max-width:1120px!important}
+#iday .iday-title{margin:6px 0 12px!important}
+#iday .iday-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))!important;gap:0 14px!important;align-items:start!important}
+#iday .iday-line>.iday-at,#iday b.iday-at{font-weight:700!important}
 @media (min-width:901px){#iday .iday-foot{bottom:16px!important}}
 ${(Object.entries(DAY_COLOURS)).map(([tone, colour]) => `#iday :is(.iday-dot,.iday-bar i,.iday-bars i).iday-${tone},#iday .iday-tile.iday-${tone}::after{background:${colour}!important}
 #iday .iday-tile.iday-${tone}.iday-unlit::after{background:transparent!important}
 #iday .iday-ring.iday-${tone} .iday-ring-fill{stroke:${colour}!important}`).join("\n")}
 ${themeCss("light")}
 ${themeCss("dark")}
-`;
+`.replaceAll("#iday", HEAVY);
 
 export const INSTALLER_DAY_HTML = `<style id="rolanpro-installer-day">${INSTALLER_DAY_CSS}</style>`;

@@ -910,6 +910,7 @@ function crmShellInstallerCabinet(user, request) {
   return {
     pay: { due: pay.due, paid: pay.paid, pending: pay.pending, balance: pay.balance, carry: pay.carry, extras: pay.extras.map(item => ({ label: item.label, amount: item.amount })), waiting: pay.pendingObjects },
     objects, history, historyTotal: Number(((past && past.total) || 0).toFixed(2)), upcoming,
+    lessons: ACADEMY_LESSONS.filter(item => item.role === 'installer').map(item => ({ title: item.title, outcome: item.outcome, checklist: item.checklist })),
   };
 }
 function crmShellRun(input) {

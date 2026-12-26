@@ -599,7 +599,7 @@ function renderInstallerDayStats() {
 function renderInstallerDayMore() {
   const box = installerDayBox(), user = currentUser();
   if (box.sub === 'docs') return installerDayPage(installerDayDocsHtml());
-  if (box.sub === 'academy' || state.view === 'academy') return installerDayPage(installerDayAcademyHtml(user));
+  if (box.sub === 'academy') return installerDayPage(installerDayAcademyHtml(user));
   if (box.sub === 'gena') return installerDayPage(installerDayGenaHtml());
   const row = (label, click, extra = '') => `<button type="button" class="card installer-more-row" ${extra}onclick="${click}">${label}</button>`;
   return `<section class="installer-more">
@@ -655,6 +655,7 @@ function installerDayAcademyHtml(user) {
     ${today ? installerDayTile('hours', `<div class="iday-k"><i class="iday-dot iday-hours"></i>${next ? 'К ближайшему объекту' : 'Начни с этого'}</div><h2>${academyEsc(today.title)}</h2><div>${academyEsc(today.outcome)}</div>`) : ''}
     ${lessons.map(item => `<details class="iday-card iday-lesson"${item === today ? ' open' : ''}><summary><span><b>${academyEsc(item.title)}</b><small>${item.minutes} минут</small></span></summary>${body(item)}</details>`).join('')}
     ${installerDayGenaCard()}
+    <button type="button" class="iday-gh" onclick="selectAppView('academy')">Все материалы академии</button>
     <div class="iday-card iday-muted">Учёба по заданию компании идёт в рабочие часы и оплачивается.</div>`;
 }
 function installerDayGenaHtml() {
@@ -678,4 +679,183 @@ async function installerDayAsk(question) {
   } catch (error) { box.chat.push({ role: 'assistant', text: error?.message || 'Нет связи. Спроси ещё раз.' }); }
   box.asking = false; render();
   try { document.querySelector('.iday-chat')?.lastElementChild?.scrollIntoView({ block: 'nearest' }); } catch (error) { /* the place on the page only */ }
+}
+
+/* ---------- the owner's side: who works now, the days that need his word, hours and money of the week ---------- */
+function installerDayTeamBox() {
+  if (!state.installerDayTeam) state.installerDayTeam = { data: null, week: '', loading: false, error: '', busy: false, sub: '', form: {} };
+  return state.installerDayTeam;
+}
+async function installerDayTeamLoad() {
+  const box = installerDayTeamBox(), week = box.week;
+  if (box.loading) return;
+  box.loading = true;
+  try {
+    const data = await installerDayFetch(`/api/v1/installer-day/team${week ? `?week=${encodeURIComponent(week)}` : ''}`);
+    if (box.week === week) { box.data = data; box.week = data.week; }
+    box.error = '';
+  } catch (error) { box.error = error?.message || 'Нет связи. Нажми ещё раз.'; }
+  box.loading = false;
+  render();
+}
+function installerDayTeamGo(sub) {
+  const box = installerDayTeamBox();
+  box.sub = sub; box.form = {};
+  render();
+  try { document.querySelector('#iday')?.scrollIntoView({ block: 'start' }); } catch (error) { /* the place on the page only */ }
+}
+function installerDayTeamSet(key, value, redraw) {
+  installerDayTeamBox().form[key] = value;
+  if (redraw) render();
+}
+function installerDayTeamWeek(days) {
+  const box = installerDayTeamBox();
+  box.week = installerDayMoveDate(box.data.week, days); box.error = '';
+  installerDayTeamLoad();
+  render();
+}
+async function installerDayTeamSend(body, back) {
+  const box = installerDayTeamBox();
+  if (box.busy) return;
+  box.busy = true; render();
+  try {
+    await installerDayFetch('/api/v1/installer-day/team', body);
+    if (back) { box.sub = ''; box.form = {}; }
+    box.busy = false;
+    await installerDayTeamLoad();
+  } catch (error) { box.busy = false; render(); alert(error?.message || 'Нет связи. Нажми ещё раз.'); }
+}
+function installerDayTeamMan(userId) {
+  return installerDayTeamBox().data?.installers.find(item => item.userId === userId);
+}
+function installerDayTeamAsk(review) {
+  const what = { start: 'начал', end: 'закончил', meal: 'обед' }[review.kind];
+  if (review.kind === 'pay_question') return `Вопрос по сумме: ${academyEsc(review.reason || '')}`;
+  return `Просит исправить: ${what} ${review.oldAt ? `не в ${installerDayClock(review.oldAt)}, а ` : ''}в ${installerDayClock(review.at)}${review.until ? ` до ${installerDayClock(review.until)}` : ''}. ${academyEsc(review.reason || '')}`;
+}
+function installerDayTeamButtons(man, day) {
+  const busy = installerDayTeamBox().busy ? ' disabled' : '';
+  const act = (label, body, on) => `<button type="button" class="iday-gh${on ? ' iday-on' : ''}"${busy} onclick="installerDayTeamSend(${academyEsc(JSON.stringify(body))}, true)">${label}</button>`;
+  const review = day.reviews[0];
+  if (review) return `<div class="iday-row">${act(review.kind === 'pay_question' ? 'Разобрался' : 'Согласен', { action: 'decide', review_id: review.id, decision: 'approved' }, true)}${review.kind === 'pay_question' ? '' : act('Не согласен', { action: 'decide', review_id: review.id, decision: 'declined' })}</div>`;
+  const fix = `<button type="button" class="iday-gh" onclick="installerDayTeamGo('fix|${man.userId}|${day.date}')">Исправить</button>`;
+  return `<div class="iday-row">${day.forgotten ? '' : act('Подтвердить', { action: 'review', user_id: man.userId, date: day.date, kind: 'confirm' }, true)}${fix}</div>`;
+}
+function installerDayTeamReasons(day) {
+  const lines = [...day.reviews.map(installerDayTeamAsk), ...day.warnings.filter(item => item.code !== 'correction_waiting').map(item => academyEsc(item.text))];
+  return lines.length ? lines : [day.forgotten ? 'Не нажал «Закончить день»' : ''];
+}
+function installerDayMarkName(mark) {
+  if (mark.kind === 'start') return 'Начал день';
+  if (mark.kind === 'end') return 'Закончил день';
+  if (mark.kind === 'switch') return installerDayActivity(mark.activity).now;
+  return 'Отметка на объекте';
+}
+function installerDayTeamRouteHtml(man, day) {
+  const back = `<div class="iday-head"><button type="button" class="iday-gh iday-back" onclick="installerDayTeamGo('')" aria-label="Назад">‹</button><h2>Маршрут дня</h2></div>`;
+  const reasons = installerDayTeamReasons(day);
+  const marks = day.marks.map((mark) => {
+    const where = [mark.order, mark.purpose, mark.note].filter(Boolean).map(academyEsc).join(', ');
+    const place = mark.placed ? (mark.awayMiles > 1 ? `В ${Math.round(mark.awayMiles * 10) / 10} милях от места` : 'На месте') : 'Место телефон не передал';
+    const click = mark.placed ? `window.open('https://www.google.com/maps?q=${Number(mark.latitude)},${Number(mark.longitude)}','_blank','noopener')` : '';
+    return installerDayLine(`<b class="iday-at">${installerDayClock(mark.at)}</b> ${installerDayMarkName(mark)}`, click ? 'карта ›' : '', [where, place].filter(Boolean).join('. '), mark.activity ? installerDayActivity(mark.activity).tone : 'other', click);
+  }).join('');
+  return `${back}
+    ${installerDayTile('warn', `<div class="iday-k"><i class="iday-dot iday-warn"></i>${installerDayDate(day.date, 'long')}, ${academyEsc(installerFirstName({ name: man.name }))}</div>${reasons.map((text, index) => index ? `<div>${text}</div>` : `<h2>${text}</h2>`).join('')}<div>Часы идут как обычно, CRM сама их не убирает.</div>`)}
+    <div class="iday-card"><h3>Отметки</h3>${marks || '<div class="iday-muted">Отметок в этот день нет.</div>'}</div>
+    <div class="iday-card"><h3>Часы: ${installerDayShort(day.row.paidMinutes)}</h3>${installerDayBar(day.row.minutes)}${installerDayLines(day.row.minutes)}</div>
+    <div class="iday-card iday-muted">Место сохраняется только при нажатии кнопки. После «Закончить день» ничего не сохраняется.</div>
+    ${installerDayTeamButtons(man, day)}`;
+}
+function installerDayTeamFixHtml(man, date) {
+  const box = installerDayTeamBox(), form = box.form, kind = form.kind || 'end';
+  const pick = (key, options, current) => `<div class="iday-row">${options.map(([value, label]) => `<button type="button" class="iday-gh${current === value ? ' iday-on' : ''}" aria-pressed="${current === value}" onclick="installerDayTeamSet('${key}','${value}',true)">${label}</button>`).join('')}</div>`;
+  return `<div class="iday-head"><button type="button" class="iday-gh iday-back" onclick="installerDayTeamGo('day|${man.userId}|${date}')" aria-label="Назад">‹</button><h2>Исправить день</h2></div>
+    <div class="iday-card"><h3>${academyEsc(man.name)}, ${installerDayDate(date)}</h3>${pick('kind', [['start', 'Начало'], ['end', 'Конец'], ['meal', 'Обед']], kind)}
+      <label class="iday-field">${kind === 'start' ? 'Начал в' : kind === 'end' ? 'Закончил в' : 'Обед начал в'}<input type="time" value="${academyEsc(form.at || '')}" onchange="installerDayTeamSet('at', this.value)"></label>
+      ${kind === 'meal' ? `<label class="iday-field">Обед закончил в<input type="time" value="${academyEsc(form.until || '')}" onchange="installerDayTeamSet('until', this.value)"></label>` : ''}
+      <label class="iday-field">Почему<input type="text" maxlength="280" value="${academyEsc(form.reason || '')}" oninput="installerDayTeamSet('reason', this.value)"></label></div>
+    <div class="iday-card iday-muted">Старое время останется в записи, монтажник увидит обе цифры и причину.</div>
+    <button type="button" class="iday-btn"${box.busy ? ' disabled' : ''} onclick="installerDayTeamFix('${man.userId}','${date}','${kind}')">Сохранить</button>`;
+}
+function installerDayTeamFix(userId, date, kind) {
+  const form = installerDayTeamBox().form;
+  if (!form.at) return alert('Укажи время.');
+  if (!String(form.reason || '').trim()) return alert('Напиши причину: монтажник её увидит.');
+  installerDayTeamSend({ action: 'review', user_id: userId, date, kind, at: form.at, until: form.until, reason: form.reason }, true);
+}
+function installerDayTeamTermsHtml(man) {
+  const box = installerDayTeamBox(), form = box.form, last = man.terms.at(-1);
+  const weeks = [0, 7].map(days => installerDayMoveDate(box.data.today, days)).map((date) => { const day = new Date(`${date}T12:00:00Z`).getUTCDay(); return installerDayMoveDate(date, -((day + 6) % 7)); });
+  const start = form.startsOn || weeks[1];
+  return `<div class="iday-head"><button type="button" class="iday-gh iday-back" onclick="installerDayTeamGo('')" aria-label="Назад">‹</button><h2>Условия: ${academyEsc(installerFirstName({ name: man.name }))}</h2></div>
+    <div class="iday-card"><label class="iday-field">Ставка за час, $<input type="number" inputmode="decimal" min="1" step="0.5" value="${academyEsc(form.rate ?? (last ? last.hourlyRate : ''))}" oninput="installerDayTeamSet('rate', this.value)"></label>
+      <label class="iday-field">Гарантия, часов в неделю<input type="number" inputmode="decimal" min="0" max="40" step="1" value="${academyEsc(form.hours ?? (last ? last.weeklyHours : 40))}" oninput="installerDayTeamSet('hours', this.value)"></label>
+      <div class="iday-field">С какой недели</div><div class="iday-row">${weeks.map(date => `<button type="button" class="iday-gh${start === date ? ' iday-on' : ''}" aria-pressed="${start === date}" onclick="installerDayTeamSet('startsOn','${date}',true)">${installerDayDate(date)}</button>`).join('')}</div></div>
+    ${man.terms.length ? `<div class="iday-card"><h3>Было</h3>${man.terms.map(item => installerDayLine(`С ${installerDayDate(item.startsOn)}`, `${installerDayMoney(item.hourlyRate)} в час`, `${item.weeklyHours} ч в неделю`)).join('')}</div>` : '<div class="iday-card iday-muted">Пока ставки нет, монтажник получает сделку, как сейчас.</div>'}
+    <button type="button" class="iday-btn"${box.busy ? ' disabled' : ''} onclick="installerDayTeamTerms('${man.userId}','${start}')">Сохранить</button>`;
+}
+function installerDayTeamTerms(userId, startsOn) {
+  const form = installerDayTeamBox().form, last = installerDayTeamMan(userId).terms.at(-1);
+  installerDayTeamSend({ action: 'terms', user_id: userId, hourly_rate: form.rate ?? last?.hourlyRate, weekly_hours: form.hours ?? last?.weeklyHours ?? 40, starts_on: startsOn }, true);
+}
+function installerDayTeamPapersHtml(man) {
+  const busy = installerDayTeamBox().busy ? ' disabled' : '';
+  return `<div class="iday-head"><button type="button" class="iday-gh iday-back" onclick="installerDayTeamGo('')" aria-label="Назад">‹</button><h2>Документы: ${academyEsc(installerFirstName({ name: man.name }))}</h2></div>
+    <div class="iday-card">${man.papers.map(paper => `<label class="iday-line"><span class="iday-line-main"><span>${installerDayPaper(paper.code)[0]}${paper.year ? ` за ${paper.year} год` : ''}</span><small>${paper.markedOn ? `Отмечено ${installerDayDate(paper.markedOn)}` : 'Ещё нет'}</small></span><input type="checkbox"${paper.status === 'done' ? ' checked' : ''}${busy} onchange="installerDayTeamSend({ action: 'paper', user_id: '${man.userId}', paper: '${paper.code}', done: this.checked })"></label>`).join('')}</div>
+    <div class="iday-card iday-muted">Здесь только отметка. Номер SSN, удостоверение и сам I-9 держи у себя или у бухгалтера, в CRM их не загружай.</div>`;
+}
+function installerDayTeamCsv() {
+  const data = installerDayTeamBox().data;
+  const cell = value => { const text = String(value ?? ''); return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`; };
+  const hours = minutes => (Number(minutes || 0) / 60).toFixed(2);
+  const lines = [['Имя', 'Дата', 'Начал', 'Закончил', 'К оплате, ч', 'Плёнка, ч', 'Другая работа, ч', 'Дорога, ч', 'Отдых, ч', 'Обед, ч', 'Мили для компании', 'Проверено']];
+  data.installers.forEach((man) => {
+    man.weekDays.forEach(day => lines.push([man.name, day.date, installerDayClock(day.startedAt), installerDayClock(day.endedAt), hours(day.paidMinutes), hours(day.minutes.film), hours(day.minutes.other), hours(day.minutes.drive + day.minutes.trip), hours(day.minutes.rest), hours(day.minutes.meal), day.tripMiles, day.confirmed ? 'да' : '']));
+    lines.push([man.name, `Неделя с ${data.week}`, '', '', man.money.hours.paid, `обычных ${man.money.hours.regular}`, `по 1.5: ${man.money.hours.overtime}`, `по 2: ${man.money.hours.double}`]);
+  });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([`\uFEFF${lines.map(line => line.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
+  link.download = `chasy-${data.week}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+function installerDayTeamStatus(man) {
+  const now = man.status, activity = now.activity ? installerDayActivity(now.activity) : null;
+  const text = now.open ? [activity?.now, now.order].filter(Boolean).map(academyEsc).join(', ') : now.endedAt ? `Закончил в ${installerDayClock(now.endedAt)}` : 'День ещё не начат';
+  return installerDayTile(now.open ? activity?.tone || 'other' : 'rest', `<div class="iday-k">${academyEsc(man.name)}</div><div class="iday-mid">${now.startedAt ? installerDayHours(now.minutes) : 'Не на смене'}</div><div>${text}</div>${now.startedAt ? `<small>С ${installerDayClock(now.startedAt)}${now.windows ? `, готово: ${installerDayCount(now.windows, 'окно', 'окна', 'окон')}` : ''}</small>` : ''}`, { lit: now.open });
+}
+function installerDayTeamManHtml(man) {
+  const money = man.money, hourly = money.pay.hourly, second = (money.pay.piece?.topUp || 0) + (money.pay.trips?.total || 0);
+  const minutes = man.weekDays.reduce((sum, day) => { Object.keys(day.minutes).forEach((key) => { sum[key] = (sum[key] || 0) + day.minutes[key]; }); return sum; }, { film: 0, other: 0, drive: 0, trip: 0, rest: 0, meal: 0 });
+  const missing = man.papers.filter(paper => paper.status === 'missing' && paper.code !== 'w2').length;
+  return `<div class="iday-card"><h3>${academyEsc(man.name)}</h3>
+    <div class="iday-side">${installerDayRing('hours', hourly?.guaranteeHours ? money.hours.paid / hourly.guaranteeHours : money.hours.paid / 40, `${money.hours.paid} ч`)}<span><b>Неделя: ${money.hours.paid} ч</b><small>${money.hours.overtime || money.hours.double ? `Сверхурочных ${money.hours.overtime + money.hours.double} ч` : 'Без сверхурочных'}. ${man.rating.count ? `Оценка клиентов ${man.rating.average} из 5, отзывов: ${man.rating.count}` : 'Оценок пока нет'}</small></span></div>
+    ${installerDayBar(minutes)}
+    ${hourly ? installerDayLine('За часы', installerDayMoney(hourly.total), `К выплате ${installerDayDate(money.hourlyPaidOn, 'short')}`, 'hours') + installerDayLine('Сделка сверху и поездки', installerDayMoney(second), `К выплате ${installerDayDate(money.piecePaidOn, 'short')}`, 'money') : installerDayLine('Сделка за неделю', installerDayMoney(man.share), 'Ставка за час ещё не задана', 'money')}
+    ${installerDayLine('Условия', hourly ? `${installerDayMoney(hourly.rate)} в час` : 'задать ›', '', '', `installerDayTeamGo('terms|${man.userId}')`)}
+    ${installerDayLine('Документы', missing ? `не хватает: ${missing}` : 'всё есть', '', missing ? 'warn' : 'film', `installerDayTeamGo('papers|${man.userId}')`)}</div>`;
+}
+function renderInstallerDayTeam() {
+  const box = installerDayTeamBox(), data = box.data;
+  const wide = body => `<section id="iday" class="iday iday-wide">${body}</section>`;
+  if (box.error) return wide(`<div class="iday-card"><h3>${academyEsc(box.error)}</h3><button type="button" class="iday-gh" onclick="installerDayTeamBox().error='';installerDayTeamLoad()">Попробовать ещё раз</button></div>`);
+  if (!data) { if (!box.loading) setTimeout(() => installerDayTeamLoad(), 0); return wide('<div class="iday-card iday-muted" role="status">Загружаю дни монтажников…</div>'); }
+  const now = `<div class="iday-grid">${data.installers.map(installerDayTeamStatus).join('') || '<div class="iday-card iday-muted">Монтажников пока нет.</div>'}</div>`;
+  if (!data.owner) return wide(now);
+  const [sub, userId, date] = box.sub.split('|'), man = userId && installerDayTeamMan(userId);
+  const day = man && man.disputed.find(item => item.date === date);
+  if (sub === 'day' && day) return installerDayPage(installerDayTeamRouteHtml(man, day));
+  if (sub === 'fix' && man) return installerDayPage(installerDayTeamFixHtml(man, date));
+  if (sub === 'terms' && man) return installerDayPage(installerDayTeamTermsHtml(man));
+  if (sub === 'papers' && man) return installerDayPage(installerDayTeamPapersHtml(man));
+  const disputed = data.installers.flatMap(item => item.disputed.map(one => ({ man: item, day: one }))).sort((a, b) => b.day.date.localeCompare(a.day.date));
+  const last = data.week >= installerDayMoveDate(data.today, -6);
+  return wide(`${now}
+    ${disputed.length ? `<h2 class="iday-title">Спорные дни: ${disputed.length}</h2><div class="iday-grid">${disputed.map(item => `<div class="iday-card" data-iday-disputed><button type="button" class="iday-line" onclick="installerDayTeamGo('day|${item.man.userId}|${item.day.date}')"><i class="iday-dot iday-warn"></i><span class="iday-line-main"><span><b>${academyEsc(installerFirstName({ name: item.man.name }))}, ${installerDayDate(item.day.date, 'short')}</b></span><small>${installerDayTeamReasons(item.day).join('. ')}</small></span><b>маршрут ›</b></button>${installerDayTeamButtons(item.man, item.day)}</div>`).join('')}</div><div class="iday-card iday-muted">Остальные дни в порядке. CRM сама часы не убирает.</div>`
+      : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Дни монтажников</div><h2>Всё в порядке</h2><div>Спорных дней нет.</div>')}
+    <div class="iday-card iday-week"><button type="button" onclick="installerDayTeamWeek(-7)" aria-label="Неделя раньше">‹</button><h3>${installerDayDate(data.week)} – ${installerDayDate(installerDayMoveDate(data.week, 6))}</h3><button type="button" onclick="installerDayTeamWeek(7)" aria-label="Неделя позже"${last ? ' disabled' : ''}>›</button></div>
+    <div class="iday-grid">${data.installers.map(installerDayTeamManHtml).join('')}</div>
+    <button type="button" class="iday-gh" onclick="installerDayTeamCsv()">Часы для бухгалтера, файл</button>
+    <div class="iday-card iday-muted">Суммы до налогов. Перед первой выплатой расчёт сверяет бухгалтер.</div>`);
 }

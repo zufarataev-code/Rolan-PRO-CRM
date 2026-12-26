@@ -24086,6 +24086,10 @@ async function loadCanonicalInstallerOperations(force = false) {
 }
 
 function renderCanonicalInstallerOperations() {
+  // The days, hours and pay of the crew stand first; the list of shifts with the map stays under them.
+  return `${renderInstallerDayTeam()}${state.installerDayTeam?.sub ? '' : renderCanonicalInstallerShifts()}`;
+}
+function renderCanonicalInstallerShifts() {
   const installers = state.installerOperationsData;
   if (!installers && !state.installerOperationsLoading && !state.installerOperationsError) setTimeout(() => loadCanonicalInstallerOperations(), 0);
   if (state.installerOperationsLoading || !installers && !state.installerOperationsError) return `<div class="card text-center py-12">⏳ Загружаем статус бригады…</div>`;
@@ -30627,7 +30631,7 @@ function renderInstallerProfile() {
     </div>
     <div class="card">
       <h3>Документы</h3>
-      <label>Тип<select id="staff-doc-type"><option>ID</option><option>W-9</option><option>Страховка</option><option>Сертификат</option><option>Справка</option></select></label>
+      <label>Тип<select id="staff-doc-type"><option>Страховка</option><option>Сертификат</option><option>Справка</option></select></label>
       <label>Срок действия<input id="staff-doc-expiry" type="date"></label>
       <input id="staff-doc-file" type="file" accept="image/*,application/pdf">
       <button type="button" class="btn-primary" onclick="installerUploadDocument()">Загрузить документ</button>
