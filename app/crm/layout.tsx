@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { getRequestSession } from "@/lib/auth/server";
 import { CrmShell } from "@/features/crm-shell/shell";
+import { PERIOD_BAR_CSS } from "@/features/period-bar/period-bar-css";
 
 import "./crm.css";
 
@@ -36,6 +37,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
     <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : office ? "manager" : installer ? "installer" : "measurer"} userName={session.user.full_name}>
       <link rel="preload" as="image" href="/brand/bg-ocean-1280.webp" media="(max-width: 1023px)" />
       <link rel="preload" as="image" href="/brand/bg-ocean-2560.webp" media="(min-width: 1024px)" />
+      <style dangerouslySetInnerHTML={{ __html: PERIOD_BAR_CSS }} />
       {children}
     </CrmShell>
   );

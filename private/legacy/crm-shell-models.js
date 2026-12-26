@@ -93,7 +93,8 @@ function crmShellCard(o) {
     status: statusLabel(o.status),
     sum: revenue,
     paid,
-    debt: Math.max(0, revenue - paid),
+    // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes).
+    debt: orderClientOwes(o) ? Math.max(0, revenue - paid) : 0,
     urgency: crmShellUrgency(o),
     sla: crmShellSla(o),
     sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
@@ -144,6 +145,10 @@ function crmShellMonday(value) {
 }
 function crmShellPeriodRange(period, shift, now = new Date()) {
   const offset = Number.isFinite(Number(shift)) ? Math.trunc(Number(shift)) : 0;
+  if (period === 'day') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) };
+  }
   if (period === 'month') {
     const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
     return { start, end: new Date(start.getFullYear(), start.getMonth() + 1, 1) };
@@ -162,11 +167,34 @@ function crmShellPeriodRange(period, shift, now = new Date()) {
   end.setDate(end.getDate() + 7);
   return { start, end };
 }
+/** «Всё»: from the first payment, installation or payroll day the CRM knows to the last one, today included. */
+function crmShellWholeRange(orders, now = new Date()) {
+  let first = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let last = first;
+  // A salary runs before the first project is paid: the pay starts where «Зарплата» starts it.
+  const paySince = typeof payrollCarryStart === 'function' ? payrollCarryStart() : null;
+  if (paySince && paySince < first) first = paySince;
+  orders.forEach(order => {
+    [order.paidAt, order.installationDoneAt || order.installationAt].forEach(value => {
+      const at = value ? new Date(value) : null;
+      if (!at || Number.isNaN(at.getTime()) || at.getFullYear() < 2000) return;
+      if (at < first) first = at;
+      if (at > last) last = at;
+    });
+  });
+  return {
+    start: new Date(first.getFullYear(), first.getMonth(), first.getDate()),
+    end: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1),
+  };
+}
 /** One pass over orders and one payroll calculation per person. Uses the CRM's current economics. */
 function crmShellPeriodPulse(user, period, shift) {
-  const kind = ['month', 'quarter', 'year'].includes(period) ? period : 'week';
-  const { start, end } = crmShellPeriodRange(kind, shift);
+  const kind = ['day', 'month', 'quarter', 'year', 'all'].includes(period) ? period : 'week';
   const orders = crmShellOrders(user);
+  const { start, end } = kind === 'all' ? crmShellWholeRange(orders) : crmShellPeriodRange(kind, shift);
+  // A salary is not owed for days that have not come: «Всё» counts pay up to today, whatever is planned after it.
+  const today = new Date();
+  const payEnd = kind === 'all' ? new Date(Math.min(end.getTime(), new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime())) : end;
   const economics = new Map();
   const econ = order => {
     if (economics.has(order.id)) return economics.get(order.id);
@@ -189,7 +217,8 @@ function crmShellPeriodPulse(user, period, shift) {
   };
   const buckets = new Map();
   const bucketKey = date => {
-    if (kind === 'week') return crmShellDayKey(date);
+    if (kind === 'day' || kind === 'week') return crmShellDayKey(date);
+    if (kind === 'all') return String(date.getFullYear());
     if (kind === 'month') return crmShellDayKey(crmShellMonday(date));
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
   };
@@ -197,7 +226,11 @@ function crmShellPeriodPulse(user, period, shift) {
     if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, payroll: 0, costs: 0, net: 0 });
     return buckets.get(key);
   };
-  if (kind === 'week') {
+  if (kind === 'day') {
+    ensure(crmShellDayKey(start));
+  } else if (kind === 'all') {
+    for (let year = start.getFullYear(); year <= end.getFullYear() && new Date(year, 0, 1) < end; year += 1) ensure(String(year));
+  } else if (kind === 'week') {
     for (let i = 0; i < 7; i += 1) {
       const day = new Date(start); day.setDate(start.getDate() + i);
       ensure(crmShellDayKey(day));
@@ -234,7 +267,7 @@ function crmShellPeriodPulse(user, period, shift) {
   let payrollTotal = 0;
   (db.users || []).filter(person => person && person.active !== false && person.role !== 'owner').forEach(person => {
     try {
-      const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(person.id, start, new Date(end.getTime() - 1)) : { total: 0, breakdown: [] };
+      const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(person.id, start, new Date(payEnd.getTime() - 1)) : { total: 0, breakdown: [] };
       (calc.breakdown || []).forEach(item => {
         const amount = Number(item.amount) || 0;
         if (!amount) return;
@@ -260,7 +293,7 @@ function crmShellPeriodPulse(user, period, shift) {
     costs: Math.round(row.costs * 100) / 100,
     net: Math.round(row.net * 100) / 100,
     marginPct: row.revenue > 0 ? Math.round((row.net / row.revenue) * 1000) / 10 : 0,
-    label: kind === 'week'
+    label: kind === 'all' ? row.key : kind === 'day' || kind === 'week'
       ? new Date(`${row.key}T12:00:00`).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric' })
       : kind === 'month'
         ? `нед. ${row.key.slice(8)}`
@@ -359,10 +392,9 @@ function crmShellOverview(user, request) {
     });
   // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
   // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
-  // owes money on a project the client has agreed to: finished installs first, then the largest debt.
-  const agreed = ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed'];
+  // owes money (orderClientOwes: they agreed or already paid a part): finished installs first, then the largest debt.
   const finished = ['installation_done', 'act_signed'];
-  const debtors = active.filter(order => agreed.includes(order.status)).map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
+  const debtors = active.map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
   const owed = debtors
     .sort((a, b) => Number(finished.includes(b.order.status)) - Number(finished.includes(a.order.status)) || b.card.debt - a.card.debt)
     .slice(0, 6)
