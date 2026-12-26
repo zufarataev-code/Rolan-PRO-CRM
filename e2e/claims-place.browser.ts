@@ -29,7 +29,7 @@ function withFixtures(payload: any) {
     orders: [...(payload.orders || []),
       order(CLEAN, 'R-TEST-101', 'claims-c1', '100 Test Street, Los Angeles, CA 90017'),
       order(CLAIMED, 'R-TEST-202', 'claims-c2', '200 Sample Avenue, Burbank, CA 91502', {complaints: [{id: 'claim-test-1', orderId: CLAIMED, clientId: 'claims-c2', description: 'Пузыри на двух окнах в гостиной', type: 'warranty', source: 'client_call', cause: 'bubbles', status: 'new', photos: [], videos: [], createdAt: day(-0.2), responsibleInstallerIds: [], audit: []}]}),
-      order(DONE, 'R-TEST-303', 'claims-c3', '300 Demo Road, Pasadena, CA 91101', {status: 'completed', installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), complaints: [{id: 'claim-test-2', orderId: DONE, clientId: 'claims-c3', description: 'Отходит край плёнки у двери', type: 'warranty', source: 'inspection', cause: 'peeling', status: 'new', photos: [], videos: [], createdAt: day(-9), responsibleInstallerIds: [], audit: []}]})],
+      order(DONE, 'R-TEST-303', 'claims-c3', '300 Demo Road, Pasadena, CA 91101', {status: 'completed', installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), complaints: [{id: 'claim-test-2', orderId: DONE, clientId: 'claims-c3', description: 'Отходит край плёнки у двери', type: 'warranty', source: 'inspection', cause: 'peeling', status: 'new', photos: [], videos: [], createdAt: day(-9), responsibleInstallerIds: [], audit: []}, {id: 'claim-test-3', orderId: DONE, clientId: 'claims-c3', description: 'Скол стекла в углу', type: 'paid', source: 'client_call', cause: 'chip', status: 'new', photos: [], videos: [], createdAt: day(-1), responsibleInstallerIds: [], audit: []}]})],
   };
 }
 
@@ -104,6 +104,8 @@ async function main() {
 
       const card = await project(DONE, '[data-history-card]');
       await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
+      const spill = await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth);
+      assert.ok(spill <= 1, `${look}: two claims do not fit one line, ${spill}px over`);
       await shot('3-entry-card-with-open-claim');
 
       // The line leads to its claim in the section, in the same shell.
@@ -130,6 +132,8 @@ async function main() {
       await section.locator(`[data-claim-create="${CLEAN}"]`).waitFor({state: 'visible', timeout: 10_000});
       await section.getByText('R-TEST-101 · Анна Тестова').first().waitFor({state: 'visible', timeout: 5_000});
       await section.locator('#claim-description').fill('Царапина на стекле');
+      const photoButton = await section.locator('.claim-file-btn').evaluate((el: HTMLElement) => [getComputedStyle(el).webkitTextFillColor, getComputedStyle(el).backgroundColor]);
+      assert.match(photoButton[0], /rgb\(247, 2\d\d, 2\d\d\)/, `${look}: dark letters on the dark photo button ${photoButton}`);
       await shot('6-new-claim');
       await section.locator('[data-claim-create]').getByRole('button', {name: 'Сохранить'}).click();
       await section.locator('[data-claims-list]').getByText('Царапина на стекле').waitFor({state: 'visible', timeout: 10_000});
