@@ -32,7 +32,7 @@ export async function GET(request:NextRequest){
     timeline(pair.current),timeline(pair.previous),
     data<{items:ApiLead[];stages:LeadStage[]}>(leadList(new NextRequest(leadsUrl,{headers:request.headers}))),
     data<CrmLeadLinks>(crmShellResponse(request,{model:"leadLinks"})),
-    data<OpsSummary>(crmShellResponse(request,{model:"ownerCompany",...pair.current})),
+    data<OpsSummary>(crmShellResponse(request,{model:"ownerCompany",unit:pair.unit,...pair.current})),
     bankOverview({limit:1}).catch(()=>null),
   ]);
   const cash=banks?cashSnapshot(banks.accounts,asOf,banks.settings.environment==="production"):null;

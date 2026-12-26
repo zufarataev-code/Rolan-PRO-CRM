@@ -77,6 +77,6 @@ export function cashSnapshot(accounts:AccountInput[],now:string,production:boole
   const available=production&&included.length&&!safe.excludedAccounts&&!stale?included.reduce((s,a)=>s+(a.available??0),0):null;
   return {available,included:included.length,excluded:safe.excludedAccounts,stale,accounts:production?included:[]};
 }
-export type OpsSummary={active:number;owedTotal:number|null;owedCount:number|null;installs:number;serviceLines:{title:string;lines:number;value:number}[];costEstimate:{projects:number;material:number;labor:number;manager:number;other:number}|null;excludedHistorical:number;payrollJournal:number|null};
+export type OpsSummary={active:number;owedTotal:number|null;owedCount:number|null;installs:number;serviceLines:{title:string;lines:number;value:number}[];costEstimate:{projects:number;material:number;labor:number;manager:number;other:number}|null;excludedHistorical:number;payrollJournal:number|null;journalTrend:{key:string;received:number;spent:number;records:number}[];trendUnit:"day"|"week"|"month"};
 export type CompanyDashboard={pair:PeriodPair;current:Timeline|null;previous:Timeline|null;sales:SalesSummary|null;ops:OpsSummary|null;cash:CashSnapshot|null;asOf:string};
 export function ledgerTotals(t:Timeline|null){if(!t)return null;const sum=sumTimeline(t.rows);return {receipts:sum.journalIn,expenses:sum.journalOut,known:!!(sum.journalIn||sum.journalOut),postedCount:sum.bankCount,postedIn:sum.bankIn,postedOut:sum.bankOut,created:sum.created,proposed:sum.proposed,accepted:sum.accepted,installed:sum.installed};}

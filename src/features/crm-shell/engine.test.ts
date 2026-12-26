@@ -447,3 +447,12 @@ test("owner company does not reprice imported completed work",()=>{
   assert.equal(result.excludedHistorical,1);
   assert.equal(result.costEstimate,null);
 });
+
+test("owner dashboard granularity uses the same journal totals and fills missing days",()=>{
+ const input={model:"ownerCompany" as const,unit:"week",from:"2026-04-06",to:"2026-04-12"};
+ const result=runCrmEngine<{journalTrend:{received:number;spent:number;records:number}[];trendUnit:string}>(payload,owner,input,script);
+ const timeline=runCrmEngine<{rows:{journalIn:number;journalOut:number}[]}>(payload,owner,{model:"ownerDynamics",from:input.from,to:input.to},script);
+ assert.equal(result.trendUnit,"day");assert.equal(result.journalTrend.length,7);
+ assert.equal(result.journalTrend.reduce((s,r)=>s+r.received,0),timeline.rows.reduce((s,r)=>s+r.journalIn,0));
+ assert.equal(result.journalTrend.reduce((s,r)=>s+r.spent,0),timeline.rows.reduce((s,r)=>s+r.journalOut,0));
+});

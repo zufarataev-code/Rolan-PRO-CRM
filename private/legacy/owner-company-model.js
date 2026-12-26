@@ -26,10 +26,24 @@ function ownerCompanyModel(user, request) {
     }catch(error){/* unknown */}
   }
   let payrollJournal=null;
+  // Same business journal as ownerDynamics, just smaller date buckets.
+  const duration=Math.round((new Date(to+'T00:00:00Z')-new Date(from+'T00:00:00Z'))/86400000)+1;
+  const trendUnit=request.unit==='year'||duration>62?'month':request.unit==='month'||duration>14?'week':'day';
+  const key=d=>{
+    if(trendUnit==='month')return d.slice(0,7);
+    if(trendUnit==='day')return d;
+    const dt=new Date(d+'T00:00:00Z');dt.setUTCDate(dt.getUTCDate()-((dt.getUTCDay()+6)%7));return dt.toISOString().slice(0,10);
+  };
+  const journal=new Map();
+  for(let cursor=new Date(from+'T00:00:00Z');cursor.toISOString().slice(0,10)<=to;cursor.setUTCDate(cursor.getUTCDate()+1)){
+    const k=key(cursor.toISOString().slice(0,10));if(!journal.has(k))journal.set(k,{key:k,received:0,spent:0,records:0});
+  }
   for(const t of financeAllRows()){
-    const d=day(t.date);if(d<from||d>to||t.type!=='expense'||t.category!=='payroll'||t.scope!=='business')continue;
-    payrollJournal=(payrollJournal||0)+(Number(t.amount)||0);
+    const d=day(t.date);if(d<from||d>to||t.scope!=='business'||!['income','expense'].includes(t.type))continue;
+    const amount=Number(t.amount)||0,row=journal.get(key(d));if(!row)continue;
+    row[t.type==='income'?'received':'spent']+=amount;row.records++;
+    if(t.type==='expense'&&t.category==='payroll')payrollJournal=(payrollJournal||0)+amount;
   }
   const overview=crmShellOverview(user,{period:'day',shift:0});
-  return {active:overview.activeCount,owedTotal:overview.owedTotal??null,owedCount:overview.owedCount??null,installs:installed.length,serviceLines:[...serviceLines.values()].sort((a,b)=>b.lines-a.lines),costEstimate:estimate.projects?estimate:null,excludedHistorical,payrollJournal};
+  return {active:overview.activeCount,owedTotal:overview.owedTotal??null,owedCount:overview.owedCount??null,installs:installed.length,serviceLines:[...serviceLines.values()].sort((a,b)=>b.lines-a.lines),costEstimate:estimate.projects?estimate:null,excludedHistorical,payrollJournal,journalTrend:[...journal.values()],trendUnit};
 }
