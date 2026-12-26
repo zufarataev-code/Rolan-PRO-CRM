@@ -9,12 +9,25 @@
 По уточнению владельца минимум монтажа Smart составляет $400 на каждого монтажника. При равном делении сдельной суммы доплата равна разнице между $400 × число монтажников и $5 × площадь Smart в sq ft, если разница положительная. Доплата показывается отдельно. Для обычного заказа до 100 sq ft остаётся общий минимум $200 на бригаду. Сценарные суммы хранятся отдельно от фактических выплат. Неизвестные ставка и площадь не подменяются нулём.
 
 
+## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
+
+- Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.
+- The measurer and installer phone chrome follows the same rule: light theme is a light ground with dark letters; dark theme keeps the ocean photograph.
+
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 
 - Историческая сверка из старой CRM и телефонии является доказательной записью, а не ручным изменением этапа. Импорт только владельцем после точного сопоставления и предпросмотра; сохранение отдельным историческим ActivityLog. Не вызываются функции отправок, начисления платежей и рекламной конверсии.
 - Фактический рабочий этап и подтверждение продажи остаются каноническими. Любое несовпадение контакта/объекта и непроверенный результат звонка остаются явной неопределённостью. Следующий шаг из истории — рекомендация, не новая задача или запланированная отправка.
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
+
+## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
+
+- Owner, 2026-12-25. The installer calendar has no consultations, measures or claims. It shows only that installer's installs. The filters are «Все», «Силикон», «Электромонтаж» and «Плёнка», counted by job: a job with several work types counts in each. Owner and manager calendars keep the previous kind tiles and legend.
+
+## 2026-12-25 — Installer dock «Неделя» becomes «Зарплата»
+
+- Owner, 2026-12-25. The installer phone tab is «Зарплата», read-only and only his own pay. It uses the existing payroll count: services, доплаты, «Ожидает закрытия объекта» on its own line, «К выплате» without those waiting amounts, «Выплачено», «Остаток», and a weekly history. Client prices and margin stay hidden. Owner analytics are unchanged. The old «Неделя» address still opens this salary screen.
 
 ## 2026-12-25 — The calendar and the projects board do not use the period and stage panel
 

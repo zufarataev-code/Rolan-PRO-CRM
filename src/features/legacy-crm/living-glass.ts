@@ -98,8 +98,7 @@ ${OFFICE} {
   --lg-action-text: #fff;
   --lg-logo: url("/brand/rolan-pro-logo-dark.svg");
   --lg-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .45)),
-    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  --lg-canvas: #f7f8f9;
   --text: var(--lg-text);
   --text-muted: var(--lg-muted);
   --bg: var(--lg-ground);
@@ -209,7 +208,8 @@ ${EMBEDDED} .project-command-mobile-action { bottom: 0; }
 ${SHELL} :is(.app-topbar, .app-sidebar, .pulse-mobile-header, .mobile-primary-nav) {
   background: var(--lg-chrome);
   border-color: var(--lg-line);
-  backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: var(--lg-shadow);
   color: var(--text);
 }
@@ -919,9 +919,11 @@ ${UI} .orders-command-head {
 }
 /* Named role dashboards use the same continuous panorama as the office home. */
 ${FIELD_SHELL} .field-day-hero {
-  background: linear-gradient(110deg, rgb(5 40 36 / .88), rgb(5 40 36 / .64));
+  background-color: #014248 !important;
+  background-image: linear-gradient(160deg, #014248, #012428) !important;
   border-block-start-color: #68d9b9;
   border-radius: 2px;
+  color: #eaf7f1 !important;
 }
 ${FIELD_SHELL} .field-section-head > :is(h3,button) {
   background: var(--lg-input);
@@ -930,7 +932,8 @@ ${FIELD_SHELL} .field-section-head > :is(h3,button) {
 }
 ${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
 ${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
-  color: #effcf9;
+  color: #eaf7f1 !important;
+  -webkit-text-fill-color: #eaf7f1 !important;
 }
 ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
   background: var(--coast-panel);
@@ -1210,6 +1213,121 @@ ${EMERALD} .btn-primary {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
   border: 1px solid #8fd0b4 !important;
+}
+/* Owner, 2026-12-25: he opens the measurer's and the installer's cabinets from «Команда». In the dark theme the
+   employee's name was dark ink on the dark top bar; on a phone the task card keeps its light ground, so its number and
+   address need dark ink, and the bottom bar keeps its dark ground, so its captions need light ink. */
+@media (min-width: 768px) {
+  ${EMERALD} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) .topbar-user-pill :is(.rolanpro-top-user-name, .rolanpro-top-user-role) {
+    color: #E8F5EF !important;
+    -webkit-text-fill-color: #E8F5EF !important;
+  }
+}
+@media (max-width: 767px) {
+  ${SHELL}.role-measurer .app-content .field-task-card :is(.field-task-kicker, .field-task-meta, .field-task-meta a) {
+    color: #14506b !important;
+    -webkit-text-fill-color: #14506b !important;
+  }
+  ${SHELL}.role-measurer .app-content .field-task-card .field-task-meta { border-inline-start-color: #14506b; }
+  ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button { color: #d7f3e8 !important; }
+  ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button.active { color: #8fd0b4 !important; }
+}
+
+/* Light theme: the measurer and installer phone chrome stays light, with dark letters.
+   The dark theme keeps the ocean photograph and the light letters from the working CRM. */
+@media (max-width: 767px) {
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) {
+    background: #f7f8f9 !important;
+    color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .app-topbar {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    border-bottom-color: #d2e3da !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .topbar-title {
+    background-image: url("/brand/rolan-pro-logo-dark.svg") !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.topbar-user-pill, .topbar-user-lines b) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .topbar-user-lines small {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .mobile-primary-nav {
+    background: #ffffff !important;
+    border-top-color: #d2e3da !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .mobile-primary-nav button {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-day-next,
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-day-next :is(strong, span, small) {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.field-primary-action, .field-day-next button) {
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-kicker,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-meta,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card .field-task-meta a {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+}
+
+/* Phone measurer cards stay light mint in the dark theme. Their labels stay dark.
+   The next-visit plate stays dark, so its letters stay light. */
+@media (max-width: 767px) {
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
+  }
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next,
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next :is(strong, span, small) {
+    color: #eaf7f1 !important;
+    -webkit-text-fill-color: #eaf7f1 !important;
+  }
+}
+/* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen
+   (his dock «Зарплата»). Its cards are light mint in both themes, so every word on them is dark ink; the heading
+   under them sits on the page ground, which is light in the light theme. */
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) {
+  --ink: #10312b; --ink-muted: #35544e; --ink-ok: #17583f;
+  --lg-text: #10312b; --lg-muted: #35544e; --lg-success-text: #17583f; --text: #10312b; --text-muted: #35544e;
+  background: #e8f6f0 !important;
+  background-image: none !important;
+  border-color: #8fd0b4 !important;
+}
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) :is(div, span, b, strong) {
+  color: #0c2e28 !important;
+  -webkit-text-fill-color: #0c2e28 !important;
+}
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay], [data-measurer-pay-list]) .card .text-emerald-700 {
+  color: #0a5242 !important;
+  -webkit-text-fill-color: #0a5242 !important;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer:not(#_#_) [data-measurer-pay-head] {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
 }
 `;
 

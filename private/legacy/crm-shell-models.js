@@ -15,7 +15,8 @@ function crmShellViewer(viewer) {
   if (!card) return null;
   // One card whose role lags behind the server role: the server role wins, in memory only.
   if (card.role !== viewer.role) card.role = viewer.role;
-  return ['owner', 'manager', 'installer'].includes(card.role) ? card : null;
+  // Owner, 2026-12-24: one calendar for every role. The measurer reads the calendar model only (the server allows no other).
+  return ['owner', 'manager', 'installer', 'measurer'].includes(card.role) ? card : null;
 }
 
 function crmShellPct(part, whole) {
@@ -127,7 +128,7 @@ function crmShellWithoutMeasure(o) {
 }
 
 function crmShellUser(user) {
-  return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : user.role === 'installer' ? 'Специалист по установке' : 'Менеджер' };
+  return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : user.role === 'installer' ? 'Специалист по установке' : user.role === 'measurer' ? 'Замерщик' : 'Менеджер' };
 }
 
 function crmShellDayKey(value) {
@@ -515,11 +516,36 @@ function crmShellCalendar(user, from, to) {
     return `${get('year')}-${get('month')}-${get('day')}`;
   };
   const visible = new Set(visibleOrdersForUser(user).map(order => order.id));
-  const events = calItemsInRange(start, end).map(ev => {
+  const field = user.role === 'installer' || user.role === 'measurer';
+  const items = user.role === 'measurer' ? crmShellMeasurerItems(user, start, end) : calItemsInRange(start, end);
+  const events = items.map(ev => {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
     const palette = calendarEventPalette(ev.kind);
-    const workKind = ev.service?.kind || '';
+    const orderKinds = (() => {
+      if (ev.kind !== 'install') return [];
+      const kinds = new Set();
+      const add = kind => { if (kind === 'film' || kind === 'silicone' || kind === 'electric') kinds.add(kind); };
+      const mapText = value => {
+        const text = String(value || '').toLowerCase();
+        if (/силикон|silicon|герметик|sealant/.test(text)) add('silicone');
+        if (/блок|питан|электр|провод|power|wiring|electric|transform|трансформ/.test(text)) add('electric');
+        if (/smart|solar|protective|tint|плёнк|пленк|film|тонир|защитн|privacy|decorative/.test(text)) add('film');
+      };
+      if (ev.service?.kind) add(ev.service.kind);
+      if (ev.service?.name) mapText(ev.service.name);
+      if (typeof projectServiceGroups === 'function') {
+        projectServiceGroups(o).forEach(group => {
+          if (typeof installWorkKind === 'function') add(installWorkKind(group));
+          mapText(group.name);
+          if (group.windows?.length) add('film');
+        });
+      }
+      (o.extraServices || []).forEach(line => mapText(`${line.offeringName || ''} ${line.label || ''} ${line.name || ''}`));
+      if ((o.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
+      return [...kinds];
+    })();
+    const workKind = orderKinds[0] || '';
     const savedColors = (db.settings && db.settings.calendarColors) || {};
     const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
     const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
@@ -528,8 +554,10 @@ function crmShellCalendar(user, from, to) {
       id: String(ev.id),
       kind: ev.kind,
       workKind,
-      service: ev.service?.name || '',
-      title: (ev.info && ev.info.title) || '',
+      workKinds: orderKinds,
+      // Field roles never see prices (Owner: монтажники не видят цен в названиях услуг).
+      service: field ? crmShellNoPrice(ev.service?.name || '') : (ev.service?.name || ''),
+      title: field ? crmShellNoPrice((ev.info && ev.info.title) || '') : ((ev.info && ev.info.title) || ''),
       color: workColor || kindColor,
       at: ev.dt.toISOString(),
       day: key(ev.dt),
@@ -538,7 +566,7 @@ function crmShellCalendar(user, from, to) {
       people: calendarEventPeople(ev),
       address: crmShellAddress(o, client),
       ...crmShellGeo(crmShellAddress(o, client)),
-      note: ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || ''),
+      note: (field ? crmShellNoPrice : String)(ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || '')),
       number: o.number || '',
       // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
       projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
@@ -555,11 +583,45 @@ function crmShellCalendar(user, from, to) {
         };
       })(),
       leadId: o._canonicalLeadId || '',
+      consultationId: o._canonicalConsultationId || '',
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
-      mine: user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
+      mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
-  }).filter(event => user.role !== 'installer' || event.kind === 'install' || event.kind === 'complaint');
+  }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
   return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+}
+
+/**
+ * The measurer's own visits (Owner: замерщик видит только свои консультации и замеры): the consultations and
+ * measures of the projects he is the measurer of, and the consultations booked from leads with him as the consultant.
+ */
+function crmShellMeasurerItems(user, start, end) {
+  const out = [];
+  const take = (o, type) => calendarEventsForOrder(o, type).forEach(ev => { if (ev.dt >= start && ev.dt <= end) out.push(ev); });
+  visibleOrdersForUser(user).forEach(o => {
+    if (!o || o.measurerId !== user.id) return;
+    take(o, 'consultation');
+    take(o, 'measure');
+  });
+  (Array.isArray(canonicalConsultations) ? canonicalConsultations : []).forEach(item => {
+    const o = canonicalConsultationOrder(item);
+    if (o.measurerId === user.id) take(o, 'consultation');
+  });
+  const order = { measure: 0, consultation: 1 };
+  return out.sort((a, b) => (a.dt - b.dt) || ((order[a.kind] ?? 9) - (order[b.kind] ?? 9)));
+}
+
+/** A service name without its price: «Смарт-плёнка · $5/кв. фут» → «Смарт-плёнка». */
+function crmShellNoPrice(value) {
+  return String(value || '')
+    .replace(/\s*[(\[][^)\]]*\$\s?\d[^)\]]*[)\]]/g, ' ')
+    .replace(/\s*[-–—·,:]?\s*\$\s?\d[\d,.\s]*(?:(?:\/|за(?=\s)|per(?=\s))\s*[^·,;()]*)?/gi, ' ')
+    .replace(/\s+([,;])/g, '$1')
+    .replace(/\s+·/g, ' ·')
+    .replace(/\s*[-–—·,:;]\s*$/, '')
+    .replace(/^\s*[-–—·,:;]\s*/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 /** Coordinates the working calendar's map already found for this address (db.geocache), if any. */
