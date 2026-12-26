@@ -1216,6 +1216,15 @@ ${LIGHT_THEME} .rpc .rpc-btn.ghost {
   -webkit-text-fill-color: #153339 !important;
 }
 ${LIGHT_THEME} .rpc .rpc-photo { background: #eef4f2 !important; }
+/* The closing line of the overview sits on the sea-view photograph, not on a card, so it gets a light plate of its own. */
+${LIGHT_THEME} .rpc > .rpc-note {
+  justify-self: center;
+  background: rgb(255 255 255 / .92) !important;
+  border-radius: 10px;
+  padding: 6px 12px !important;
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
 /* The stage line: the normal project card's light tints (rolanpro-crm-cloud.html .order-clean-stage-btn). */
 ${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current) {
   background: color-mix(in srgb, var(--stage, #64748b) 10%, #fff) !important;
