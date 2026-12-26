@@ -163,6 +163,15 @@
   }
 }
 
+/* A window of the working CRM that asks for the whole screen (the client's sizes, embed-frame.ts) covers the menu, the
+   top bar and the dock. It lives in the utilities layer because z-10 on this box is important there. */
+@layer utilities {
+  .rp-crm .rp-crm-working-section.is-shown[data-rp-full] {
+    inset: 0 !important;
+    z-index: 45 !important;
+  }
+}
+
 /* Owner, 2026-12-17: on iPhone the working CRM «ran around» like a screen inside the screen — a swipe
    that reached the end of the frame scrolled the page under it and dragged the frame along.
    While a working section is on screen the page behind it stays still. */

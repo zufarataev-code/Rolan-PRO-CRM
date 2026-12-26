@@ -60,7 +60,7 @@ test('the window draws the right face: title, steps, on-site blocks, confirming 
   assert.match(modal, /\$\{clientSizes \? '' : typeof plaudMeasureBlockHtml === 'function'/);
   assert.match(modal, /\$\{clientSizes \? '' : typeof projectFilmOnSiteVariantsHtml === 'function'/);
   // Exact sizes are confirmed by the measurer: the manager sees whose size it is, with no button.
-  assert.match(modal, /\$\{clientSizes \? `<span class="mm-size-source[\s\S]{0,400}'✓ Замерил замерщик' : 'От клиента'\}<\/span>` : `<button/);
+  assert.match(fn(html, 'managerWindowCardHtml'), /\$\{clientSizes \? `<span class="mm-size-source[\s\S]{0,400}'✓ Замерил замерщик' : 'От клиента'\}<\/span>` : `<button/);
   assert.match(modal, /\$\{!clientSizes && managerConfirmableWindows\(o\)\.length \?/);
   const footer = fn(html, 'managerMeasureFooterActionHtml');
   assert.match(footer, /const visit = !clientSizes && typeof measureVisitBarHtml === 'function' \? measureVisitBarHtml\(o\) : '';/);
