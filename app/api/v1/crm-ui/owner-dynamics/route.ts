@@ -6,7 +6,7 @@ import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { crmShellResponse } from "@/features/crm-shell/server";
 import { isHistory } from "@/features/client-history/validate";
 import { getPlaidSettingsSummary } from "@/features/bank/service";
-import { addHistory, monthRows, safeBankAccounts, validDay, type Timeline, type TimelineRow } from "@/features/owner-analytics/model";
+import { addHistory, bankSourceCoverage, monthRows, safeBankAccounts, validDay, type Timeline, type TimelineRow } from "@/features/owner-analytics/model";
 
 export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
@@ -28,16 +28,21 @@ export async function GET(request: NextRequest) {
     const row=index.get(item.month||""); if(row) Object.assign(row,item);
   }
   addHistory(rows,history,from,to);
-  const bank:Timeline["bank"]={available:false,excludedAccounts:0,latestSync:null};
+  const bank:Timeline["bank"]={available:false,excludedAccounts:0,latestSync:null,sources:[]};
   try {
     const settings=await getPlaidSettingsSummary();
     const connections=await prisma.bankConnection.findMany({where:{environment:settings.environment},select:{institution_id:true,institution_name:true,last_synced_at:true,accounts:{select:{account_id:true,type:true,subtype:true,mask:true,iso_currency:true}}}});
-    const accounts=connections.flatMap(c=>c.accounts.filter(a=>a.iso_currency===null||a.iso_currency==="USD").map(a=>({id:a.account_id,institution:c.institution_name||c.institution_id,type:a.type,subtype:a.subtype,mask:a.mask})));
+    const accounts=connections.flatMap(c=>c.accounts.filter(a=>a.iso_currency===null||a.iso_currency==="USD").map(a=>({id:a.account_id,institution:c.institution_name,institutionId:c.institution_id,lastSync:c.last_synced_at?.toISOString()||null,type:a.type,subtype:a.subtype,mask:a.mask})));
     const safe=safeBankAccounts(accounts);
     bank.excludedAccounts=safe.excludedAccounts;
     bank.latestSync=connections.map(c=>c.last_synced_at?.toISOString()||"").sort().pop()||null;
+    const where={removed_at:null,pending:false,date:{gte:new Date(from),lte:new Date(to)},OR:[{iso_currency:"USD"},{iso_currency:null}]};
+    if(settings.environment==="production"){
+      const evidence=await prisma.bankTransaction.groupBy({by:["account_id"],where:{...where,account_id:{in:accounts.map(a=>a.id)}},_min:{date:true},_max:{date:true},_count:{_all:true}});
+      bank.sources=bankSourceCoverage(accounts,safe.ids,evidence.map(e=>({accountId:e.account_id,firstPosted:e._min.date?.toISOString().slice(0,10)||null,lastPosted:e._max.date?.toISOString().slice(0,10)||null,count:e._count._all})));
+    }
     if(settings.environment==="production"&&safe.ids.length){
-      const operations=await prisma.bankTransaction.findMany({where:{account_id:{in:safe.ids},removed_at:null,pending:false,date:{gte:new Date(from),lte:new Date(to)},OR:[{iso_currency:"USD"},{iso_currency:null}]},select:{date:true,amount:true}});
+      const operations=await prisma.bankTransaction.findMany({where:{...where,account_id:{in:safe.ids}},select:{date:true,amount:true}});
       for(const tx of operations){
         const row=index.get(tx.date.toISOString().slice(0,7));if(!row)continue;
         const amt=Number(tx.amount);if(amt<0)row.bankIn-=amt;else row.bankOut+=amt;
