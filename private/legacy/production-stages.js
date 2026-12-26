@@ -4788,6 +4788,236 @@ function projectPastProjectsHtml(o, money) {
   return `<details class="project-feed-section project-past" data-project-feed="past"><summary class="project-past-summary">Повторный клиент · ${count}</summary>
     ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</details>`;
 }
+// ---------- ВСЕ РАЗМЕРЫ ПРОЕКТА ОДНИМ СПИСКОМ (Owner, 2026-12-26) ----------
+// «В рамках проекта менеджер должен посмотреть все размеры целиком, удобно и понятно, и скачать». The full
+// list of windows used to live in «Лист раскроя» and left with it on 2026-12-17. It is one list now: the same
+// rows go to the window on the screen, to the file and to the print. Areas are the CRM's own
+// (windowActualAreaSqft, orderActualAreaSqft); prices, cost and installers' pay never get in here.
+// The same day: «в рамках проекта мог посмотреть на одном листе состав проекта, размеры, которая прилагается
+// клиенту по необходимости». So the sheet opens with what the project is made of, and «Лист клиенту» is the
+// same sheet for the client. It is never sent by itself: the manager saves the PDF and attaches it.
+function projectSizesRows(o) {
+  return measureAllWindows(o).map(({ room, win }, index) => {
+    const width = Number(win.actualWidth) > 0 ? Number(win.actualWidth) : Number(win.width) || 0;
+    const height = Number(win.actualHeight) > 0 ? Number(win.actualHeight) : Number(win.height) || 0;
+    const film = windowCatalog(win);
+    const notes = [];
+    const missing = !width || !height;
+    const typical = !missing && !windowSizeEntered(win);
+    if (missing) notes.push('размер не снят');
+    else if (typical) notes.push('размер не снят, стоит типовой');
+    const panes = projectSizesPanes(win);
+    if (panes) notes.push(panes);
+    const excluded = projectDirectionExcluded(o, projectDirectionKeyFromScope(win.measureScope || o.serviceType, win.offeringId));
+    if (excluded) notes.push('не в расчёте');
+    return {
+      n: index + 1,
+      roomId: room.id || room.name || '',
+      room: String(room.name || '').trim() || 'Помещение',
+      name: String(win.name || '').trim() || `Окно ${index + 1}`,
+      width: measureMmToInput(width),
+      height: measureMmToInput(height),
+      qty: Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1,
+      area: windowActualAreaSqft(win) || 0,
+      film: film ? `${film.brand || ''} ${film.model || ''}`.trim() : String(win.filmType || '').trim() || 'плёнка не выбрана',
+      filmEn: rpClientText(film ? premiumCatalogTitleEn(film) : win.filmType, 'to be selected'),
+      note: notes.join('; '),
+      missing, typical, excluded,
+    };
+  });
+}
+/** The glasses inside a window of several panes, by the cut plan's own rule (measurementCutPiecesForWindow): the factory
+ *  cuts smart film to them, so a measured pane is never lost behind the size of the whole window. Panes that only
+ *  follow from the type of the window are left out: nobody measured them. */
+function projectSizesPanes(win) {
+  if (!measurementPanelSourcesForWindow(win).manual) return '';
+  const pieces = measurementCutPiecesForWindow(win).filter(piece => piece.copy === 1);
+  if (pieces.length < 2) return '';
+  const sizes = new Map();
+  pieces.forEach(piece => { const key = `${measureMmToInput(piece.width)} × ${measureMmToInput(piece.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
+  const list = [...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ');
+  const several = (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1) > 1;
+  return `стёкла${several ? ' в каждом окне' : ''}: ${list}`;
+}
+/** What the project is made of, the way the client reads it in the КП: no internal lines and no prices. */
+function projectSizesComposition(o) {
+  const quick = new Set(projectEstimateQuickLinesForBasis(o));
+  const lines = projectLines(o).filter(line => !line.excluded && (line.kind !== 'quick' || (line.sources || []).some(source => quick.has(source))));
+  return smartKpFoldLines(lines).map(line => {
+    const count = line.kind === 'windows' ? (line.windows || []).length : 0;
+    const qty = Math.round((Number(line.qty) || 0) * 100) / 100;
+    const unit = String(line.unitShort || line.unit || '').trim();
+    const area = /sq\s*\.?\s*ft/i.test(unit);
+    const materials = projectLineMaterialNames(line, { en: true }).join(', ');
+    return {
+      name: [line.name || 'Услуга', materials].filter(Boolean).join(' · '),
+      nameEn: line.smartMerged ? 'Electrical Installation' : rpClientText(projectProposalLineTitle(line), 'Additional Project Service'),
+      count, qty: area ? qty.toFixed(2) : String(qty || 1), unit: area ? 'sq ft' : unit || 'услуга',
+      unitEn: area ? 'sq ft' : rpClientText(unit, ''),
+    };
+  });
+}
+/** A text for the client: the КП's own dictionary (client-english.ts), and never a Russian word. */
+function rpClientText(text, fallback) {
+  if (typeof window.rpClientEnglish === 'function') return window.rpClientEnglish(text, fallback) || fallback;
+  return text && !/[А-Яа-яЁё]/.test(text) ? String(text) : fallback;
+}
+function projectSizesData(o) {
+  const rows = projectSizesRows(o);
+  const rooms = [];
+  rows.forEach(row => {
+    let room = rooms[rooms.length - 1];
+    if (!room || room.id !== row.roomId) rooms.push(room = { id: row.roomId, name: row.room, rows: [], area: 0, qty: 0 });
+    room.rows.push(row);
+    if (!row.excluded) { room.area += row.area; room.qty += row.qty; }
+  });
+  const included = rows.filter(row => !row.excluded);
+  return {
+    rows, rooms, composition: projectSizesComposition(o),
+    unit: db.settings.inputUnits === 'inches' ? 'in' : 'мм',
+    qty: included.reduce((sum, row) => sum + row.qty, 0),
+    area: orderActualAreaSqft(o),
+    excludedArea: rows.filter(row => row.excluded).reduce((sum, row) => sum + row.area, 0),
+    place: [getClient(o.clientId)?.name, orderAddress(o)].map(value => String(value || '').trim()).filter(Boolean).join(' · '),
+  };
+}
+/** The two buttons in the heading of «Состав проекта», so the card stays one screen high. A project with no windows has nothing to list. */
+function projectSizesBarHtml(o, windows) {
+  if (!windows.length) return '';
+  return `<div class="project-feed-chips project-sizes-bar">
+      ${projectFeedBtn(`📐 Все размеры · ${windows.length} ${projectWindowsWord(windows.length)}`, `openProjectSizes('${o.id}')`)}
+      ${projectFeedBtn('⬇ Скачать размеры', `downloadProjectSizes('${o.id}')`)}
+    </div>`;
+}
+function projectSizesOrder(orderId) {
+  const o = getOrder(orderId);
+  if (!o) return null;
+  if (!orderUserCanAccess(o, currentUser())) { alert('Нет доступа к этому заказу'); return null; }
+  return o;
+}
+function openProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  const data = projectSizesData(o);
+  const row = item => `<div class="project-sizes-row${item.excluded ? ' off' : ''}" role="row">
+      <span role="cell" class="ps-n">${item.n}</span>
+      <span role="cell" class="ps-name"><b>${academyEsc(item.name)}</b><span class="ps-phone">${item.width} × ${item.height} ${data.unit} · ${item.qty} шт</span>${item.note ? `<small>${academyEsc(item.note)}</small>` : ''}</span>
+      <span role="cell" class="ps-num">${item.width}</span>
+      <span role="cell" class="ps-num">${item.height}</span>
+      <span role="cell" class="ps-num">${item.qty}</span>
+      <span role="cell" class="ps-num ps-area">${item.area.toFixed(2)}<i> sq ft</i></span>
+      <span role="cell" class="ps-film">${academyEsc(item.film)}</span>
+    </div>`;
+  state.modal = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+      <div class="modal-content workspace-modal p-0 project-sizes-modal" role="dialog" aria-label="Все размеры проекта" data-rp-keep-layout>
+        <div class="project-sizes-head">
+          <div class="project-sizes-title"><h3>Все размеры · ${academyEsc(o.number || '')}</h3><p>${academyEsc(data.place)}</p></div>
+          <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
+          <div class="project-sizes-actions">
+            <button type="button" class="btn-primary" onclick="downloadProjectSizes('${o.id}')">⬇ Скачать Excel</button>
+            <button type="button" class="btn-ghost" onclick="printProjectSizes('${o.id}')">📄 Лист клиенту</button>
+          </div>
+          <p class="project-sizes-hint">Сам клиенту лист не уходит.${o.kpHideSizes === true ? ' В КП размеры скрыты до согласования.' : ''} Нужно приложить: откройте «Лист клиенту» и сохраните PDF.</p>
+        </div>
+        <div class="project-sizes-list">
+          ${data.composition.length ? `<div class="project-sizes-room"><b>Состав проекта</b></div>${data.composition.map(item => `<div class="project-sizes-part"><b>${academyEsc(item.name)}</b><span>${item.count ? `${item.count} ${projectWindowsWord(item.count)} · ` : ''}${item.qty} ${academyEsc(item.unit)}</span></div>`).join('')}` : ''}
+          <div role="table" aria-label="Размеры окон">
+          <div class="project-sizes-row head" role="row"><span role="columnheader">№</span><span role="columnheader">Окно</span><span role="columnheader" class="ps-num">Ширина, ${data.unit}</span><span role="columnheader" class="ps-num">Высота, ${data.unit}</span><span role="columnheader" class="ps-num">Кол-во</span><span role="columnheader" class="ps-num">Площадь, sq ft</span><span role="columnheader">Плёнка</span></div>
+          ${data.rooms.map(room => `<div class="project-sizes-room" role="row"><b role="cell">${academyEsc(room.name)}</b><span role="cell">${room.rows.length} ${projectWindowsWord(room.rows.length)} · ${room.area.toFixed(2)} sq ft</span></div>${room.rows.map(row).join('')}`).join('')}
+          </div>
+        </div>
+        <div class="project-sizes-total"><span>Итого: ${data.rows.length} ${projectWindowsWord(data.rows.length)}, ${data.qty} шт${data.excludedArea ? `<small>не в расчёте ещё ${data.excludedArea.toFixed(2)} sq ft</small>` : ''}</span><b>${data.area.toFixed(2)} sq ft</b></div>
+      </div>
+    </div>`;
+  render();
+}
+/** The sheet of the file: one line per window, the total under them. */
+function projectSizesSheet(o) {
+  const data = projectSizesData(o);
+  const round = value => Math.round(value * 100) / 100;
+  return [
+    [`Размеры окон, проект ${o.number || ''}`.trim()],
+    [data.place],
+    [],
+    ['№', 'Комната', 'Окно', `Ширина, ${data.unit}`, `Высота, ${data.unit}`, 'Кол-во, шт', 'Площадь, sq ft', 'Плёнка', 'Примечание'],
+    ...data.rows.map(row => [row.n, row.room, row.name, row.width, row.height, row.qty, round(row.area), row.film, row.note]),
+    ['Итого', '', '', '', '', data.qty, round(data.area), '', data.excludedArea ? `не в расчёте ещё ${round(data.excludedArea)} sq ft` : ''],
+    ...(data.composition.length ? [[], ['Состав проекта'], ...data.composition.map(item => ['', item.name, '', '', '', '', Number(item.qty), item.unit])] : []),
+  ];
+}
+function projectSizesFile(o) {
+  const rows = projectSizesSheet(o);
+  const name = `Размеры ${String(o.number || o.id).replace(/[\\/:*?"<>|]+/g, '-')}`;
+  const XLSX = window.XLSX;
+  if (XLSX?.utils?.aoa_to_sheet && XLSX.write) {
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet['!cols'] = [8, 24, 24, 12, 12, 11, 15, 32, 36].map(wch => ({ wch }));
+    rows.slice(4).forEach((row, index) => [3, 4, 6].forEach(column => {
+      const cell = sheet[XLSX.utils.encode_cell({ r: index + 4, c: column })];
+      if (cell && cell.t === 'n') cell.z = column === 6 || db.settings.inputUnits === 'inches' ? '0.00' : '0';
+    }));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Размеры');
+    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    return new File([XLSX.write(book, { bookType: 'xlsx', type: 'array' })], `${name}.xlsx`, { type });
+  }
+  // The Excel module has not loaded (a weak connection): the same rows as CSV, which Excel and Numbers open too.
+  const cell = value => { const text = typeof value === 'string' && /^[=+\-@]/.test(value) ? `'${value}` : String(value ?? ''); return `"${text.replace(/"/g, '""')}"`; };
+  return new File(['\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n')], `${name}.csv`, { type: 'text/csv;charset=utf-8' });
+}
+async function downloadProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  const file = projectSizesFile(o);
+  // An iPhone with the CRM on its home screen has no downloads: its own sheet saves the file or sends it on.
+  if (window.matchMedia?.('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name }); return; } catch (error) { if (error?.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url; link.download = file.name;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+/** The sheet for the client: the real logo, the company's number, English like the КП; no prices and no notes of ours. */
+function projectSizesClientHtml(o) {
+  const data = projectSizesData(o);
+  const client = getClient(o.clientId) || {};
+  const esc = academyEsc;
+  const rooms = data.rooms.map((room, index) => ({ name: rpClientText(room.name, `Room ${index + 1}`), area: room.area, rows: room.rows.filter(row => !row.excluded) })).filter(room => room.rows.length);
+  // «Окно 2» counts inside its room, the sheet counts through the project: a window with no name of its own takes the sheet's number.
+  const windowName = row => { const name = rpClientText(row.name, ''); return !name || /^window\s*\d*$/i.test(name) ? `Window ${row.n}` : name; };
+  const size = (row, value) => row.missing ? 'to be measured' : `${value}${row.typical ? '*' : ''}`;
+  const unit = data.unit === 'in' ? 'in' : 'mm';
+  const typical = rooms.some(room => room.rows.some(row => row.typical));
+  const windows = rooms.reduce((sum, room) => sum + room.rows.length, 0);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Window sizes ${esc(o.number || '')}</title><style>
+    @page { size: Letter portrait; margin: .45in; }
+    * { box-sizing:border-box; } body { margin:0 auto; max-width:820px; padding:22px; background:#fff; color:#0f2a22; font:12.5px/1.35 Inter, Arial, Helvetica, sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:10px; border-bottom:2px solid #0b6b4d; } header img { width:170px; height:auto; display:block; }
+    .doc { text-align:right; } h1 { margin:0; font-size:20px; } h2 { margin:14px 0 4px; font-size:15px; } p { margin:2px 0; } .who { margin-top:9px; } .soft { color:#40584f; }
+    table { width:100%; border-collapse:collapse; } thead { display:table-header-group; } tr { break-inside:avoid; }
+    th, td { padding:4px 7px; border-bottom:1px solid #c9d8d1; text-align:left; vertical-align:top; } th { font-size:11px; color:#40584f; border-bottom-color:#7f9c90; }
+    .n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; } .room td { background:#e8f1ed; font-weight:700; break-after:avoid; } .total td { border-top:2px solid #0b6b4d; border-bottom:0; font-weight:700; font-size:14px; }
+    footer { margin-top:14px; padding-top:8px; border-top:1px solid #c9d8d1; }
+    @media (max-width:560px) { body { padding:14px 10px; font-size:12px; } header img { width:130px; } h1 { font-size:16px; } th, td { padding:5px 3px; } }
+    @media print { body { padding:0; max-width:none; } * { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+  </style></head><body>
+  <header><img src="/brand/rolan-pro-logo-dark.svg" alt="Rolan PRO"><div class="doc"><h1>Project size sheet</h1><p>Project ${esc(o.number || '')}</p><p class="soft">${esc(new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}</p></div></header>
+  <div class="who"><b>${esc(client.name || '')}</b><p class="soft">${esc(orderAddress(o) || '')}</p></div>
+  ${data.composition.length ? `<h2>Project scope</h2><table><tbody>${data.composition.map(item => `<tr><td>${esc(item.nameEn)}</td><td class="n">${item.count ? `${item.count} ${item.count === 1 ? 'window' : 'windows'}` : ''}</td><td class="n">${item.qty} ${esc(item.unitEn)}</td></tr>`).join('')}</tbody></table>` : ''}
+  <h2>Window sizes</h2><table><thead><tr><th class="n">#</th><th>Window</th><th class="n">Width, ${unit}</th><th class="n">Height, ${unit}</th><th class="n">Qty</th><th class="n">Sq ft</th><th>Film</th></tr></thead><tbody>
+  ${rooms.map(room => `<tr class="room"><td colspan="5">${esc(room.name)}</td><td class="n">${room.area.toFixed(2)}</td><td></td></tr>${room.rows.map(row => `<tr><td class="n">${row.n}</td><td>${esc(windowName(row)).replace(/ (\S{1,2})$/, '&nbsp;$1')}</td><td class="n">${size(row, row.width)}</td><td class="n">${size(row, row.height)}</td><td class="n">${row.qty}</td><td class="n">${row.area.toFixed(2)}</td><td>${esc(row.filmEn)}</td></tr>`).join('')}`).join('')}
+  <tr class="total"><td colspan="4">Total: ${windows} ${windows === 1 ? 'window' : 'windows'}</td><td class="n">${data.qty}</td><td class="n">${data.area.toFixed(2)}</td><td></td></tr></tbody></table>
+  ${typical ? '<p class="soft">* Approximate size, to be confirmed on site.</p>' : ''}
+  <footer>Rolan PRO · (424) 325-0512 · rolan-pro.com</footer></body></html>`;
+}
+function printProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (o) rpOpenPrintableDocument(`Лист клиенту ${o.number || ''}`.trim(), projectSizesClientHtml(o));
+}
+
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
   const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
@@ -4843,6 +5073,7 @@ function projectFeedHtml(o, c, u, ctx) {
     </div>`;
   const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 
+  const showServices = lines.length || projectPendingSizedServices(o).length || canManage;
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
@@ -4851,7 +5082,8 @@ function projectFeedHtml(o, c, u, ctx) {
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
-    ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
+    ${showServices ? '' : projectSizesBarHtml(o, windows)}
+    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
     ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}
@@ -9545,7 +9777,7 @@ function renderHistoryEntryCard(o) {
       <div class="project-command-facts hist-facts">
         <label class="project-command-fact hist-fact hist-total">Итог проекта, $<input ${dis} title="Впишите сумму проекта — она разложится по ценам услуг" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
         <div class="project-command-fact hist-fact"><span>Оплачено</span><strong>${fmtMoney(paidShown)}</strong></div>
-        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
+        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${orderPaidBeforeCrm(o) && revenue - paidShown > 0.005 ? 'оплачен до CRM' : fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
       </div>
     </div>
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
@@ -9607,7 +9839,7 @@ function renderHistoryEntryCard(o) {
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>
       </div>` : ''}
-      <div class="hist-left ${revenue - paidShown > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}</div>
+      <div class="hist-left ${revenue - paidShown > 0.005 && !orderPaidBeforeCrm(o) ? 'due' : ''}">${revenue - paidShown > 0.005 && orderPaidBeforeCrm(o) ? 'Старый заказ, оплачен до CRM' : `Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}`}</div>
     </section>
 
     ${owner || historyServiceCostEditable(o) ? historyExpensesSectionHtml(o, rows, filmUse, 5) : ''}
