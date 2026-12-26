@@ -442,7 +442,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                     );
                   })}
                 </ol>
-              ) : districts.data ? <p className="text-sm">За этот период районов нет.</p> : null}
+              ) : districts.data ? <p className="crm-cal-district-empty text-sm">За этот период районов нет.</p> : null}
             </section>
           ) : null}
         </div>
