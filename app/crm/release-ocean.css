@@ -173,6 +173,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   background: #f7f8f9 !important;
   border-color: rgb(0 46 50 / .08);
   box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar,
@@ -182,7 +184,9 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-dock {
 }
 
 .rp-crm .rp-crm-dock {
-  background: rgb(247 248 249 / .94) !important;
+  background: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .rp-crm :is([data-slot="card"], .bg-card, .rp-crm-surface, .crm-overview-panel, .crm-overview-stage, .crm-week-day, .crm-priority-card) {
@@ -619,9 +623,17 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     grid-area: tools;
     position: static !important;
     display: flex !important;
+    flex-wrap: wrap;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow: visible;
     background: transparent;
+  }
+  .rp-crm header.rp-crm-topbar .rp-topbar-tools select {
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 8.5rem;
   }
   .rp-crm header.rp-crm-topbar .rp-create {
     position: fixed !important;
@@ -759,18 +771,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     overflow-y: auto;
     padding-bottom: calc(var(--crm-dock-height, 4.5rem) + 5.25rem);
   }
-  .rp-crm::after {
-    content: "";
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--crm-dock-height, 4.5rem);
-    z-index: 19;
-    height: 56px;
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, rgb(0 10 12 / .72));
-  }
-  .rp-crm:has(.rp-intake)::after { display: none; }
+  .rp-crm::after { content: none; display: none; }
   .rp-crm .rp-crm-working-section.is-shown {
     bottom: var(--crm-dock-height, 4.5rem) !important;
   }
@@ -804,6 +805,15 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     overflow-x: hidden;
   }
   .rp-crm .rp-phone-view { display: flex; width: 100%; gap: 4px; background: rgb(214 236 226 / .92); }
+  /* The switch stays light in every theme, so it keeps the light theme's ink (owner, 2026-12-20:
+     «Список» light on light in the dark theme). */
+  .rp-crm .rp-phone-view {
+    --foreground: #153339;
+    --muted-foreground: #405f65;
+    --card: #ffffff;
+    color: #153339;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 .rp-search-toggle { display: none; }
@@ -978,18 +988,47 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 80%, white);
 }
 
-/* Stage colour on every kanban card: neon outline and a tinted inside. */
-.rp-crm .rp-kanban-card {
-  border-color: color-mix(in srgb, var(--stage, #8fd0b4) 70%, transparent) !important;
-  background-image: linear-gradient(165deg, color-mix(in srgb, var(--stage, #8fd0b4) 16%, #ffffff), #f7fffb) !important;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--stage, #8fd0b4) 55%, transparent),
-    0 0 14px color-mix(in srgb, var(--stage, #8fd0b4) 35%, transparent) !important;
-  color: #10261f !important;
-}
-.rp-crm .rp-kanban-card .text-muted-foreground,
-.rp-crm .rp-kanban-card .text-primary {
-  color: #1a4038 !important;
+/*
+ * A project on the board (Owner, 2026-12-26: «карточкам сделай фон светлый, цветной», «неоновые полоски внутри
+ * карточек, а не вокруг», «полоски должны быть литыми»). The card is a light tint of its stage's colour with a thin
+ * border and no glow around it. The strip inside is one solid colour from end to end with a soft glow of its own.
+ * --stage comes from crm-shell/stage-neon.ts. The base layer: an important rule there outranks the important
+ * utilities and the theme plates, which paint every card of this screen white or dark green.
+ */
+@layer base {
+  .rp-crm .rp-kanban-card {
+    background-color: #ffffff !important;
+    background-image: linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--stage, #8fd0b4) 20%, #ffffff),
+      color-mix(in srgb, var(--stage, #8fd0b4) 9%, #ffffff)
+    ) !important;
+    border-color: color-mix(in srgb, var(--stage, #8fd0b4) 40%, #ffffff) !important;
+    box-shadow: none !important;
+  }
+  .rp-crm .crm-neon-solid {
+    display: block;
+    height: 8px;
+    border-radius: 99px;
+    background: var(--stage, #12c98a) !important;
+    box-shadow: 0 0 7px 1px color-mix(in srgb, var(--stage, #12c98a) 60%, transparent) !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card {
+    background-color: #08201f !important;
+    background-image: linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--stage, #8fd0b4) 34%, #08201f),
+      color-mix(in srgb, var(--stage, #8fd0b4) 18%, #08201f)
+    ) !important;
+    border-color: color-mix(in srgb, var(--stage, #8fd0b4) 62%, #08201f) !important;
+  }
+  /* The dark theme lays a green plate under grey text; on a coloured card it would be a patch. */
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-muted-foreground {
+    background: none !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-solid {
+    box-shadow: 0 0 9px 1px color-mix(in srgb, var(--stage, #12c98a) 80%, transparent) !important;
+  }
 }
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col {
   background-color: rgb(6 28 32 / .88) !important;
@@ -999,16 +1038,6 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col {
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col > div:first-child b {
   color: #f4fff9;
   text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 70%, transparent);
-}
-html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card {
-  background-color: rgb(8 32 36 / .96) !important;
-  background-image: linear-gradient(165deg, color-mix(in srgb, var(--stage, #8fd0b4) 28%, rgb(8 32 36)), rgb(4 22 26 / .94)) !important;
-  color: #f4fff9 !important;
-  border-color: var(--stage, #8fd0b4) !important;
-  box-shadow:
-    0 0 0 1px var(--stage, #8fd0b4),
-    0 0 16px color-mix(in srgb, var(--stage, #8fd0b4) 70%, transparent),
-    inset 0 0 18px color-mix(in srgb, var(--stage, #8fd0b4) 18%, transparent) !important;
 }
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card :is(b, strong, .text-sm, .text-xs) {
   color: #f4fff9 !important;
@@ -1353,17 +1382,25 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
    so the light bar above would put white on white. */
 @media (max-width: 1023px) {
   .rp-crm .rp-crm-topbar { background: #002024 !important; }
-  /* The dark logo is never recoloured: on the dark bar it gets its own off-white cell. */
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
+  /* The real logo is never recoloured: on the dark bar it is the dark logo in its own off-white cell,
+     in both themes (the white recolour on that cell was white on white). */
+  .rp-crm header.rp-crm-topbar .rp-logo-link {
     padding: 4px 8px;
     border-radius: 8px;
     background: #f4f8f6;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo img {
+    content: url("/brand/rolan-pro-logo-dark.svg") !important;
+  }
+  /* The logo itself is never changed: no holiday snow falls over its letters on the cell. */
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__snow {
+    display: none !important;
   }
 }
 
 /* The owner's period table is dark in both themes: day names on the phone and the row under the
    cursor kept the light theme's dark ink and light fill, so the words disappeared. */
-.rp-crm .rp-main-brand .crm-owner-period-cards b {
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-owner-period-cards b {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4;
 }

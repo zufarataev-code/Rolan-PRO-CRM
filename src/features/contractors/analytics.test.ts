@@ -8,6 +8,18 @@ test("a Los Angeles week starts on Monday", () => {
   assert.deepEqual(week, { start: "2026-12-21", end: "2026-12-27" });
 });
 
+test("the contractor's day, month, year and whole time are Los Angeles days", () => {
+  const night = new Date("2027-01-01T06:30:00.000Z"); // Dec 31, 22:30 in Los Angeles
+  assert.deepEqual(contractorPeriod("day", 0, night), { start: "2026-12-31", end: "2026-12-31" });
+  assert.deepEqual(contractorPeriod("day", 1, night), { start: "2027-01-01", end: "2027-01-01" });
+  assert.deepEqual(contractorPeriod("week", 0, night), { start: "2026-12-28", end: "2027-01-03" });
+  assert.deepEqual(contractorPeriod("month", -10, night), { start: "2026-02-01", end: "2026-02-28" });
+  assert.deepEqual(contractorPeriod("year", 0, night), { start: "2026-01-01", end: "2026-12-31" });
+  assert.deepEqual(contractorPeriod("year", -1, night), { start: "2025-01-01", end: "2025-12-31" });
+  const orders = [{ id: "o1", number: "R-1", status: "completed", extraExpenses: [{ type: "labor", performerName: "Test Painter", amount: 50, date: "2019-05-05" }] }];
+  assert.equal(contractorAnalytics(orders, { name: "Test Painter", company: "" }, contractorPeriod("all")).total, 50);
+});
+
 test("hired works stay a project cost and split paid from owed", () => {
   const orders = [
     {

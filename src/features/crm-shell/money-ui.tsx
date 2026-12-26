@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -72,18 +71,11 @@ export function projectLink(id: string, from: string) {
   return `/crm/projects/${encodeURIComponent(id)}?returnTo=${encodeURIComponent(from)}`;
 }
 
-const PERIODS: readonly { id: CrmPeriodId; title: string }[] = [
-  { id: "week", title: "Неделя" },
-  { id: "month", title: "Месяц" },
-  { id: "quarter", title: "Квартал" },
-  { id: "year", title: "Год" },
-];
-
-const ACCUSATIVE: Record<CrmPeriodId, string> = { week: "неделю", month: "месяц", quarter: "квартал", year: "год" };
+const ACCUSATIVE: Record<CrmPeriodId, string> = { day: "день", week: "неделю", month: "месяц", quarter: "квартал", year: "год", all: "всё время" };
+/** «Пришло за неделю», «Пришло за всё время». */
 export const periodWord = (period: CrmPeriodId) => ACCUSATIVE[period];
 
 const MONTHS_OF = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const parts = (day: string) => day.slice(0, 10).split("-").map(Number) as [number, number, number];
 
 /** «2026-12-28» → «28 декабря». Day keys are plain dates, so no time zone takes part. */
@@ -92,26 +84,9 @@ export function dayText(day: string) {
   return month && date ? `${date} ${MONTHS_OF[month - 1]}` : "";
 }
 
-/** «14–20 декабря», «Декабрь 2026», «4 квартал 2026», «2026 год». */
-export function periodText(view: Pick<CrmPeriodView, "period" | "start" | "last">) {
-  const [year, month, date] = parts(view.start);
-  if (view.period === "year") return `${year} год`;
-  if (view.period === "quarter") return `${Math.floor((month - 1) / 3) + 1} квартал ${year}`;
-  if (view.period === "month") return `${MONTHS[month - 1]} ${year}`;
+/** The words of a week: «14–20 декабря». */
+export function weekText(view: Pick<CrmPeriodView, "start" | "last">) {
+  const [, month, date] = parts(view.start);
   const [, lastMonth, lastDate] = parts(view.last);
   return month === lastMonth ? `${date}–${lastDate} ${MONTHS_OF[month - 1]}` : `${date} ${MONTHS_OF[month - 1]} – ${lastDate} ${MONTHS_OF[lastMonth - 1]}`;
-}
-
-/** The one period control of «Деньги» and «Аналитика». A new kind of period starts from the current one. */
-export function PeriodPicker({ view, period, shift, onChange }: { view?: CrmPeriodView; period: CrmPeriodId; shift: number; onChange: (next: { period: CrmPeriodId; shift: number }) => void }) {
-  return (
-    <div className="crm-m-period">
-      <div className="crm-m-range">
-        <button type="button" aria-label="Раньше" onClick={() => onChange({ period, shift: shift - 1 })}><ChevronLeftIcon aria-hidden="true" /></button>
-        <span aria-live="polite">{view ? periodText(view) : "…"}</span>
-        <button type="button" aria-label="Позже" disabled={shift >= 0} onClick={() => onChange({ period, shift: shift + 1 })}><ChevronRightIcon aria-hidden="true" /></button>
-      </div>
-      <Segments label="Период" items={PERIODS} value={period} onChange={(next) => onChange({ period: next, shift: 0 })} />
-    </div>
-  );
 }

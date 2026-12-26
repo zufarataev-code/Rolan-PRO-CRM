@@ -1,7 +1,9 @@
 /**
- * Period of the projects board, list and calendar (Owner, 2026-12-24):
- * День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit.
- * A project still counts on the day it was made, measured or installed.
+ * The one period model of the CRM. It began on the projects list (Owner, 2026-12-24); since 2026-12-26 it is the
+ * standard of every section but the funnel: «день неделя месяц год все … через стрелки … на всех уровнях кроме
+ * воронки». День / Неделя / Месяц / Год / Всё, with arrows that step by the chosen unit.
+ * Each screen names the date that counts for it. The working CRM has the same rules in crmPeriod* functions of
+ * private/legacy/rolanpro-crm-cloud.html; period-bar.test.ts holds the two together.
  * Weeks start on Monday. Borders are in the viewer's own time, like the rest of the CRM.
  */
 
@@ -12,10 +14,11 @@ export const PROJECT_PERIOD_UNITS = [
   { id: "week", title: "Неделя" },
   { id: "month", title: "Месяц" },
   { id: "year", title: "Год" },
-  { id: "all", title: "Всё время" },
+  { id: "all", title: "Всё" },
 ] as const;
 
 export type ProjectPeriodUnit = (typeof PROJECT_PERIOD_UNITS)[number]["id"];
+export type PeriodChoice = { unit: ProjectPeriodUnit; offset: number };
 
 const MONTHS_SHORT = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 const MONTHS_LONG = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
@@ -94,17 +97,18 @@ function shortDay(date: Date) {
   return `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`;
 }
 
-/** The words of the current range: «23 дек 2026», «21–27 дек», «Декабрь 2026». */
+/** The words of the current range: «23 дек 2026», «21–27 дек», «Декабрь 2026». A week of another year names its year. */
 export function projectPeriodLabel(unit: string, offset = 0, now = new Date()) {
   if (!isProjectPeriodUnit(unit) || unit === "all") return "Всё время";
   const start = projectPeriodAnchor(unit, offset, now);
   if (unit === "day") return `${start.getDate()} ${MONTHS_SHORT[start.getMonth()]} ${start.getFullYear()}`;
   if (unit === "week") {
     const end = addDays(start, 6);
+    const year = end.getFullYear() === now.getFullYear() ? "" : ` ${end.getFullYear()}`;
     if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
-      return `${start.getDate()}–${end.getDate()} ${MONTHS_SHORT[start.getMonth()]}`;
+      return `${start.getDate()}–${end.getDate()} ${MONTHS_SHORT[start.getMonth()]}${year}`;
     }
-    return `${shortDay(start)} – ${shortDay(end)}`;
+    return `${shortDay(start)} – ${shortDay(end)}${year}`;
   }
   if (unit === "month") return `${MONTHS_LONG[start.getMonth()]} ${start.getFullYear()}`;
   return String(start.getFullYear());
@@ -139,3 +143,12 @@ export function migrateLegacyPeriod(saved: string | null): { unit: ProjectPeriod
   if (saved === "lastmonth") return { unit: "month", offset: -1 };
   return null;
 }
+
+/** What a browser keeps for one screen: «month:-1». The chips saved before 2026-12-26 («lastmonth») still open. */
+export function parsePeriodChoice(saved: string | null): PeriodChoice | null {
+  const match = /^([a-z]+):(-?\d+)$/.exec(saved || "");
+  if (match && isProjectPeriodUnit(match[1])) return { unit: match[1], offset: match[1] === "all" ? 0 : clampPeriodOffset(Number(match[2])) };
+  return migrateLegacyPeriod(saved);
+}
+
+export const periodChoiceKey = (choice: PeriodChoice) => `${choice.unit}:${choice.unit === "all" ? 0 : clampPeriodOffset(choice.offset)}`;

@@ -111,11 +111,6 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .crm-m-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.1875rem; padding: 0.1875rem; border: 1px solid var(--m-seg-line); border-radius: 0.75rem; background: var(--m-seg); }
 .rp-crm .crm-m-seg button { min-height: 2.5rem; padding: 0.25rem 0.5rem; border-radius: 0.5625rem; color: var(--m-ink); font-size: 0.875rem; font-weight: 600; line-height: 1.15; }
 .rp-crm .crm-m-seg button.is-on { background: var(--m-on); color: var(--m-on-ink); }
-.rp-crm .crm-m-period { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; min-width: 0; }
-.rp-crm .crm-m-range { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-weight: 700; }
-.rp-crm .crm-m-range button { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--m-seg-line); border-radius: 0.625rem; background: var(--m-seg); color: var(--m-ink); }
-.rp-crm .crm-m-range button:disabled { opacity: 0.45; }
-.rp-crm .crm-m-range svg { width: 1.125rem; height: 1.125rem; }
 
 /* Bars. */
 .rp-crm .crm-m-bars { display: grid; gap: 0.625rem; margin-top: 0.625rem; }
@@ -150,7 +145,6 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   .rp-crm .crm-m-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .rp-crm .crm-m-tiles.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rp-crm .crm-m-accounts { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
-  .rp-crm .crm-m-period { grid-template-columns: auto minmax(0, 24rem); align-items: center; }
 }
 @container crm-m-page (min-width: 52rem) {
   .crm-m-grid.is-home { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }

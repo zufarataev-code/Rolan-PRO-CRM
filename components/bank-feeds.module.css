@@ -97,7 +97,7 @@
 
 .field { display: grid; gap: 6px; margin-bottom: 12px; font-size: 0.875rem; font-weight: 600; }
 
-.field input, .field select, .txControls select, .filters input[type="month"] {
+.field input, .field select, .txControls select {
   min-height: 44px;
   min-width: 0;
   max-width: 100%;

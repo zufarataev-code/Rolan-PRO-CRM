@@ -1,6 +1,22 @@
 # ROLANPRO CRM — Decision Log
 
 
+## 2026-12-26 — One period filter in every section, except the funnel
+
+- Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все… через стрелки… на всех уровнях кроме воронки». Every section with a period uses День, Неделя, Месяц, Год, Всё with arrows to the previous and next one. A new section takes `PeriodBar` (shell) or `crmPeriodBar` (working CRM) and adds no list or date inputs of its own.
+- Borders are Los Angeles calendar days. The funnel gets its own filter later, on his word. The calendar keeps its own arrows. The installer's pay stays weekly.
+
+## 2026-12-26 — A price is not a debt until the client agrees
+
+- Owner, 2026-12-26. A client owes money only after they accepted the КП (status or online signature), paid an advance, or the installation is scheduled or done. A sent КП, a new project with a price and an estimate approved inside the company are not debts. Cancelled, lost, archived and unfinished historical projects owe nothing.
+- One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
+- The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
+
+## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
+
+- Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.
+- The measurer and installer phone chrome follows the same rule: light theme is a light ground with dark letters; dark theme keeps the ocean photograph.
+
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 
 - Историческая сверка из старой CRM и телефонии является доказательной записью, а не ручным изменением этапа. Импорт только владельцем после точного сопоставления и предпросмотра; сохранение отдельным историческим ActivityLog. Не вызываются функции отправок, начисления платежей и рекламной конверсии.
@@ -11,8 +27,20 @@ This file records durable decisions. Current activity, blockers, and next steps 
 ## 2026-12-25 — Money is shown in three sections and counted in one place
 
 - Owner, 2026-12-25 («Собирай» on the pictures). «Главная» answers what to do today, «Деньги» what we have and who owes, «Аналитика» how the business does. «Центр управления», «Счета и карты» and the owner's «Отчёты» are no longer separate menu items; their old addresses redirect.
-- One rule for each figure, wherever it is shown. Came in: every client payment by its own day. Owed: the remainder of active projects the client has agreed to; closed projects with a remainder, and installs brought over from TintWiz with no payment mark, stand apart and are not in the sum. Bank: each real account once, also when the bank is connected twice. Payroll: the sum of «Зарплата» for this week with the carry-over. Spent: bank operations without transfers between own accounts. Profit: installs of the period minus their costs, salaries, advertising and office from the bank; unsorted operations are named, not guessed.
+- One rule for each figure, wherever it is shown. Came in: every client payment by its own day. Owed: `orderClientOwes`, the CRM's one debt rule, the same projects as «Ожидают оплаты». Bank: each real account once, also when the bank is connected twice. Payroll: the sum of «Зарплата» for this week with the carry-over. Spent: bank operations without transfers between own accounts. Profit: installs of the period minus their costs, salaries, advertising and office from the bank; unsorted operations are named, not guessed.
 - A new screen takes a money figure from the `money`, `analytics` or `overview` model of `crm-shell-models.js`; it does not count it again.
+
+## 2026-12-26 — The phone week is the computer week of cards, seven columns at once
+
+- Owner, 2026-12-20: «неделя то 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26 he turned down a week like the day view, day columns that scroll sideways, and a grid by the hour («у нас дизайн карточный»). On a phone the week is the computer week brought over: seven day columns Mon–Sun on screen at once, each with its day, weekday and count on top, holding the same glowing CRM cards (kind dot and name, time, client, neon line). Only sizes and the layout change; people and address stay on the full card. Every role gets the same week. Owner, same day: «фон должен быть полностью цветным» — the phone week's cards are filled with their kind's colour, letters in the ink that reads at 5:1 or better, and (his «неоновые») glowing like the main screen's neon tiles: a fill brightening to the top edge, a pale glowing rim, a halo of its colour and a white glowing bar; the computer week, day and month keep their glass for now.
+
+## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
+
+- Owner, 2026-12-25. The installer calendar has no consultations, measures or claims. It shows only that installer's installs. The filters are «Все», «Силикон», «Электромонтаж» and «Плёнка», counted by job: a job with several work types counts in each. Owner and manager calendars keep the previous kind tiles and legend.
+
+## 2026-12-25 — Installer dock «Неделя» becomes «Зарплата»
+
+- Owner, 2026-12-25. The installer phone tab is «Зарплата», read-only and only his own pay. It uses the existing payroll count: services, доплаты, «Ожидает закрытия объекта» on its own line, «К выплате» without those waiting amounts, «Выплачено», «Остаток», and a weekly history. Client prices and margin stay hidden. Owner analytics are unchanged. The old «Неделя» address still opens this salary screen.
 
 ## 2026-12-25 — The calendar and the projects board do not use the period and stage panel
 

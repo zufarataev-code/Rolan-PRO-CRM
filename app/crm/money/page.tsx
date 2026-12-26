@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 
 import { BankFeeds } from "../../../components/bank-feeds";
 import { money, moneyExact, plural, wholeRows } from "@/features/crm-shell/format";
-import { Bars, MoneyCard, MoneyChip, MoneyTile, PeriodPicker, Segments, dayText, periodWord, projectLink } from "@/features/crm-shell/money-ui";
+import { Bars, MoneyCard, MoneyChip, MoneyTile, Segments, dayText, periodWord, projectLink } from "@/features/crm-shell/money-ui";
 import { crmMoneyTab, type CrmMoneyTab } from "@/features/crm-shell/nav";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { useCrmRole } from "@/features/crm-shell/shell";
 import type { CrmDebtRow, CrmMoney, CrmPeriodId } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -23,6 +25,7 @@ const TABS: readonly { id: CrmMoneyTab; title: string }[] = [
 ];
 const HERE = "/crm/money";
 const DEBTS_SHOWN = 8;
+const NO_ROWS: never[] = [];
 
 /** The finished work without money comes first in red, a planned install says its day. */
 function DebtChip({ row, today }: { row: CrmDebtRow; today: string }) {
@@ -42,7 +45,7 @@ function Debts({ debt, today }: { debt: CrmMoney["debt"]; today: string }) {
   return (
     <MoneyCard title="Нам должны" label="Нам должны">
       <span className="crm-m-sum">{money(debt.total)}</span>
-      <small>{debt.count} {plural(debt.count, "проект", "проекта", "проектов")} в работе</small>
+      <small>{debt.count} {plural(debt.count, "проект", "проекта", "проектов")}, как в «Ожидают оплаты»</small>
       {rows.length ? (
         <ul className="crm-m-rows">
           {rows.map((row) => (
@@ -57,9 +60,6 @@ function Debts({ debt, today }: { debt: CrmMoney["debt"]; today: string }) {
       ) : <p className="crm-m-note">Сейчас никто не должен.</p>}
       {debt.rows.length > DEBTS_SHOWN ? (
         <button type="button" className="crm-m-more" onClick={() => setAll(!all)}>{all ? "Свернуть" : `Показать все ${debt.rows.length}`}</button>
-      ) : null}
-      {debt.old.count ? (
-        <p className="crm-m-note">Отдельно, не в сумме: {debt.old.count} {plural(debt.old.count, "старый проект", "старых проекта", "старых проектов")} на {money(debt.old.total)}: закрытые с остатком и перенесённые из TintWiz без отметки об оплате. Их надо сверить.</p>
       ) : null}
     </MoneyCard>
   );
@@ -152,8 +152,8 @@ export default function CrmMoneyPage() {
   const owner = useCrmRole() === "owner";
   const router = useRouter();
   const tab = crmMoneyTab(useSearchParams().get("tab"));
-  const [choice, setChoice] = useState<{ period: CrmPeriodId; shift: number }>({ period: "week", shift: 0 });
-  const { data, error, loading, reload } = useCrmData<CrmMoney>(`/api/v1/crm-ui/money?period=${choice.period}&shift=${choice.shift}`, { enabled: owner });
+  const { choice, setChoice } = useCrmPeriod("money", NO_ROWS, () => null, { unit: "week", offset: 0 });
+  const { data, error, loading, reload } = useCrmData<CrmMoney>(`/api/v1/crm-ui/money?period=${choice.unit}&shift=${choice.offset}`, { enabled: owner });
   const today = useViewerToday();
 
   // The frame (shell.tsx) shows the working CRM's operations under the tabs.
@@ -186,7 +186,7 @@ export default function CrmMoneyPage() {
       </MoneyCard>
       {tab === "overview" ? (
         <>
-          <MoneyCard><PeriodPicker view={data?.period} period={choice.period} shift={choice.shift} onChange={setChoice} /></MoneyCard>
+          <MoneyCard><PeriodBar value={choice} onChange={setChoice} /></MoneyCard>
           <LoadError message={error} />
           {!data && loading ? <LoadingBlock /> : null}
           {data ? <Overview data={data} today={today} /> : null}

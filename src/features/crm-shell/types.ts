@@ -1,6 +1,6 @@
 /** Read models of the new interface. They are produced by the CRM's own code (private/legacy/crm-shell-models.js). */
 
-export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer"; roleLabel: string };
+export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer" | "measurer"; roleLabel: string };
 
 export type CrmProjectCard = {
   id: string;
@@ -86,12 +86,10 @@ export type CrmOverview = {
   directions: { title: string; sum: number; color: string }[];
   funnel: { id: string; title: string; color: string; count: number; sum: number }[];
   month: { revenue: number; paid: number; created: number; clients: number; bars: { label: string; value: number }[] };
-  /** Agreed projects that are not fully paid: finished installs first, then the largest debt. */
+  /** Who owes by the one rule (orderClientOwes): finished installs first, then the largest debt. */
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
-  /** Closed projects that still show a remainder: apart from the debts of today. Owner only. */
-  owedOld?: { count: number; total: number } | null;
   urgent?: { rows: CrmUrgentRow[]; proposalsWaiting: number };
   newLeads?: CrmNewLeads | null;
   /** Owner only: to pay this week, the same figure as «Зарплата». */
@@ -103,7 +101,7 @@ export type CrmOverview = {
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
   periodPulse?: {
-    period: "week" | "month" | "quarter" | "year";
+    period: "day" | "week" | "month" | "quarter" | "year" | "all";
     shift: number;
     start: string;
     end: string;
@@ -148,7 +146,7 @@ export type CrmBankMoney = {
   spentTotal: number;
 };
 export type CrmMoneyGroup = { code: string; label: string; total: number; count: number };
-export type CrmPeriodId = "week" | "month" | "quarter" | "year";
+export type CrmPeriodId = "day" | "week" | "month" | "quarter" | "year" | "all";
 /** `last` is the last day of the period, `end` the first day after it. */
 export type CrmPeriodView = { period: CrmPeriodId; shift: number; start: string; last: string; end: string };
 export type CrmDebtRow = { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean; doneAt: string; installationAt: string };
@@ -157,7 +155,7 @@ export type CrmDebtRow = { id: string; number: string; client: string; status: s
 export type CrmMoney = {
   user: CrmShellUser;
   period: CrmPeriodView;
-  debt: { rows: CrmDebtRow[]; total: number; count: number; old: { count: number; total: number } };
+  debt: { rows: CrmDebtRow[]; total: number; count: number };
   income: { total: number; count: number; methods: { label: string; total: number; count: number }[]; undated: { count: number; total: number } };
   payroll: { people: { id: string; name: string; role: string; accrued: number; carry: number; paid: number; due: number }[]; total: number; start: string; end: string };
   spentInCrm: CrmMoneyGroup[];
@@ -274,6 +272,8 @@ export type CrmCalendarEvent = {
   kind: "consultation" | "measure" | "install" | "complaint";
   /** Work type of one service card: film, electric, finish, silicone, other. */
   workKind?: string;
+  /** Every work type on the job. A job with several types counts in each installer chip. */
+  workKinds?: string[];
   service?: string;
   title: string;
   color: string;
@@ -296,6 +296,8 @@ export type CrmCalendarEvent = {
   withoutMeasure?: boolean;
   /** Set when the event is a lead consultation that is not a project yet. */
   leadId?: string;
+  /** The booked consultation behind a lead event, so a measurer can open it in his own screens. */
+  consultationId?: string;
   lead?: boolean;
   /** False when an installer is looking at a teammate's install. */
   mine?: boolean;

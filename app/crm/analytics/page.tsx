@@ -1,16 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
 
 import { money, plural, wholeRows } from "@/features/crm-shell/format";
-import { Bars, MoneyCard, PeriodPicker, dayText, periodWord } from "@/features/crm-shell/money-ui";
+import { Bars, MoneyCard, dayText, periodWord } from "@/features/crm-shell/money-ui";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { useCrmRole } from "@/features/crm-shell/shell";
-import type { CrmAnalytics, CrmPeriodId } from "@/features/crm-shell/types";
+import type { CrmAnalytics } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 
 import "../three-sections.css";
 
+const NO_ROWS: never[] = [];
 const area = (value: number) => `${new Intl.NumberFormat("ru-RU").format(Math.round(value))} кв. фт`;
 
 function Profit({ data }: { data: CrmAnalytics }) {
@@ -108,7 +111,7 @@ function ByDay({ data }: { data: CrmAnalytics }) {
   const received = wholeRows(rows.map((row) => row.received), data.totals.received);
   const payroll = wholeRows(rows.map((row) => row.payroll), data.totals.payroll);
   return (
-    <MoneyCard title={data.period.period === "week" ? "По дням" : "По частям периода"} label="По дням">
+    <MoneyCard title={["day", "week"].includes(data.period.period) ? "По дням" : "По частям периода"} label="По дням">
       {rows.length ? (
         <div className="crm-m-scroll">
           <table className="crm-m-table is-days">
@@ -141,15 +144,15 @@ function BreakEven({ pulse }: { pulse: NonNullable<CrmAnalytics["fixedPulse"]> }
 /** «Аналитика»: what the company earned, who sold it, where the clients came from. Owner only. */
 export default function CrmAnalyticsPage() {
   const owner = useCrmRole() === "owner";
-  const [choice, setChoice] = useState<{ period: CrmPeriodId; shift: number }>({ period: "week", shift: 0 });
-  const { data, error, loading, reload } = useCrmData<CrmAnalytics>(`/api/v1/crm-ui/analytics?period=${choice.period}&shift=${choice.shift}`, { enabled: owner });
+  const { choice, setChoice } = useCrmPeriod("analytics", NO_ROWS, () => null, { unit: "week", offset: 0 });
+  const { data, error, loading, reload } = useCrmData<CrmAnalytics>(`/api/v1/crm-ui/analytics?period=${choice.unit}&shift=${choice.offset}`, { enabled: owner });
   if (!owner) return <PageHeader title="Раздел недоступен" sub="Аналитику компании видит только владелец." />;
   return (
     <div className="crm-m-page">
       <PageHeader title="Аналитика" loading={loading} onReload={() => void reload()} />
       <MoneyCard>
         <div className="crm-m-top">
-          <PeriodPicker view={data?.period} period={choice.period} shift={choice.shift} onChange={setChoice} />
+          <PeriodBar value={choice} onChange={setChoice} />
           {data ? (
             <div className="crm-m-top-sum">
               <span>Осталось компании за {periodWord(data.period.period)}</span>
@@ -174,6 +177,7 @@ export default function CrmAnalyticsPage() {
             </div>
           </div>
           <ByDay data={data} />
+          <Link className="crm-m-more" href="/crm/section/reportsFull">Маржа ниже нормы, скидки и расходы, которые не внесли</Link>
         </>
       ) : null}
     </div>

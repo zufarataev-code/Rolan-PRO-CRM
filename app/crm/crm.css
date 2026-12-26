@@ -9,6 +9,7 @@
 @import "../../styles/living-glass.css";
 @import "./living-logo.css";
 @import "./release-ocean.css";
+@import "./light-theme.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -99,8 +100,8 @@
 .rp-crm .rp-crm-topbar,
 .rp-crm .rp-crm-dock {
   background: var(--sidebar);
-  backdrop-filter: blur(20px) saturate(125%);
-  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: inset 0 1px 0 rgb(233 255 245 / .07);
 }
 
@@ -478,6 +479,49 @@ html:has(.rp-crm-working-section.is-shown) body {
 }
 
 /*
+ * Neon bars of the leads analytics (Owner, 2026-12-26: «цветные, неоновые»), in the look he approved the same day
+ * for the bars of the projects board: one solid bright colour from edge to edge («литые») and a glow of that colour.
+ * The track does not cut the glow off. The base layer: an important rule there outranks the important utilities and
+ * theme rules.
+ */
+@layer base {
+  .rp-crm .crm-neon-track {
+    background: color-mix(in srgb, var(--crm-neon) 9%, var(--muted)) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-neon) 26%, transparent) !important;
+  }
+
+  .rp-crm .crm-neon-bar {
+    --neon-lift: 0px;
+    min-width: 0.5rem;
+    min-height: 0.1875rem;
+    background: var(--crm-neon) !important;
+    box-shadow:
+      0 calc(var(--neon-lift) / 4) 4px var(--crm-neon),
+      0 var(--neon-lift) 11px color-mix(in srgb, var(--crm-neon) 85%, transparent) !important;
+  }
+
+  /* An upright bar glows upwards: the date under it stays readable. */
+  .rp-crm .crm-neon-bar-up {
+    --neon-lift: -4px;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-bar {
+    background: color-mix(in srgb, var(--crm-neon) 82%, #fff) !important;
+  }
+
+  /* The caption of a neon colour: deepened on the light panel, lightened on the dark one, 4.5:1 or more. */
+  .rp-crm .crm-neon-ink {
+    color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
+    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-ink {
+    color: color-mix(in srgb, var(--crm-neon) 42%, #fff) !important;
+    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 42%, #fff) !important;
+  }
+}
+
+/*
  * The lead's stage scale beside its name: five square steps in the funnel's colours, the done ones with a
  * glowing bar, the current one filled. --crm-step comes from LEAD_SCALE in crm-shell/leads.ts.
  */
@@ -727,24 +771,62 @@ html:has(.rp-crm-working-section.is-shown) body {
   margin-bottom: 0.4rem;
 }
 
+.rp-crm .crm-cal-work-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  grid-template-columns: none;
+}
+
+.rp-crm .crm-cal-work-chip,
+.rp-crm .crm-cal-map-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--crm-source, #8fd0b4) 70%, transparent);
+  border-radius: 999px;
+  background: #0d3a32;
+  color: #f7fffb;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rp-crm .crm-cal-work-chip[aria-pressed="true"] {
+  background: #8fd0b4;
+  color: #04241c;
+}
+
+.rp-crm .crm-cal-map-icon {
+  margin-left: auto;
+  width: 2rem;
+  justify-content: center;
+  padding: 0;
+}
+
+.rp-crm .crm-cal-installer-bar {
+  min-width: 0;
+}
+
 /*
  * On a phone the five kind tiles took half the screen (Owner, 2026-12-21: «всё большое, с телефона ничего
  * не видно»). There they are the same tiles in small, in one row that scrolls sideways.
  */
 @media (max-width: 639px) {
-  .rp-crm .crm-cal-kinds {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: max-content;
+  .rp-crm .crm-cal-kinds:not(.crm-cal-work-chips) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
     gap: 0.4rem;
     margin-bottom: 0.75rem;
     padding-bottom: 0.25rem;
-    overflow-x: auto;
-    scrollbar-width: none;
+    overflow: visible;
   }
 
   .rp-crm .crm-cal-kinds .crm-source-stage {
-    width: auto;
+    width: 100%;
+    min-width: 0;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: baseline;
@@ -1002,44 +1084,44 @@ html:has(.rp-crm-working-section.is-shown) body {
    imported as !important inside @layer utilities, so these contrast rules
    live in that layer and win on specificity. */
 @layer utilities {
-  .rp-crm[data-rp-crm-role="installer"],
-  html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-role="installer"] {
+  .rp-crm[data-rp-crm-look="installer"],
+  html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-look="installer"] {
     --lg-canvas: linear-gradient(180deg, rgb(214 236 226 / .28), rgb(186 220 208 / .16)), url("/brand/bg-ocean-1280.webp") center / cover no-repeat !important;
     background:
       linear-gradient(180deg, rgb(214 236 226 / .28), rgb(186 220 208 / .16)),
       url("/brand/bg-ocean-1280.webp") center / cover fixed no-repeat !important;
     color: #f7fffb !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .rp-crm-content,
-  .rp-crm[data-rp-crm-role="installer"] .rp-main-brand,
-  .rp-crm[data-rp-crm-role="installer"] h2,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-legend,
-  .rp-crm[data-rp-crm-role="installer"] .text-muted-foreground,
-  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage-name,
-  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage-count {
+  .rp-crm[data-rp-crm-look="installer"] .rp-crm-content,
+  .rp-crm[data-rp-crm-look="installer"] .rp-main-brand,
+  .rp-crm[data-rp-crm-look="installer"] h2,
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-legend,
+  .rp-crm[data-rp-crm-look="installer"] .text-muted-foreground,
+  .rp-crm[data-rp-crm-look="installer"] .crm-overview-stage-name,
+  .rp-crm[data-rp-crm-look="installer"] .crm-overview-stage-count {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .rp-user-photo {
+  .rp-crm[data-rp-crm-look="installer"] .rp-user-photo {
     background: #0d3a32 !important;
     color: #8fd0b4 !important;
     -webkit-text-fill-color: #8fd0b4 !important;
     border: 1px solid #8fd0b4 !important;
     border-radius: 50% !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .bg-card,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event,
-  .rp-crm[data-rp-crm-role="installer"] .bg-muted {
+  .rp-crm[data-rp-crm-look="installer"] .bg-card,
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-day,
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-event,
+  .rp-crm[data-rp-crm-look="installer"] .bg-muted {
     background: #145a4c !important;
     background-color: #145a4c !important;
     background-image: none !important;
     color: #f7fffb !important;
     border-color: #8fd0b4 !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] button,
-  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage,
-  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage {
+  .rp-crm[data-rp-crm-look="installer"] button,
+  .rp-crm[data-rp-crm-look="installer"] .crm-source-stage,
+  .rp-crm[data-rp-crm-look="installer"] .crm-overview-stage {
     background: #0d3a32 !important;
     background-color: #0d3a32 !important;
     background-image: none !important;
@@ -1047,43 +1129,48 @@ html:has(.rp-crm-working-section.is-shown) body {
     -webkit-text-fill-color: #f7fffb !important;
     border-color: #8fd0b4 !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] button[aria-pressed="true"],
-  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage[aria-pressed="true"] {
+  .rp-crm[data-rp-crm-look="installer"] button[aria-pressed="true"],
+  .rp-crm[data-rp-crm-look="installer"] .crm-source-stage[aria-pressed="true"] {
     background: #8fd0b4 !important;
     background-color: #8fd0b4 !important;
     color: #04241c !important;
     -webkit-text-fill-color: #04241c !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event * {
+  .rp-crm[data-rp-crm-look="installer"] button[aria-pressed="true"] :is(span, b),
+  .rp-crm[data-rp-crm-look="installer"] .crm-source-stage[aria-pressed="true"] :is(span, b) {
+    color: #04241c !important;
+    -webkit-text-fill-color: #04241c !important;
+  }
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-event,
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-event * {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock img {
+  .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-crm-dock img {
     display: block !important;
     width: 26px !important;
     height: 26px !important;
     opacity: 1 !important;
   }
   @media (max-width: 767px) {
-    .rp-crm[data-rp-crm-role="installer"] .rp-office {
+    .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-office {
       display: none !important;
     }
-    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+    .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-user-text {
       display: none !important;
     }
   }
   @media (max-width: 1023px) and (min-width: 768px) {
-    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+    .rp-crm[data-rp-crm-look="installer"] .rp-user-text {
       display: flex !important;
       flex-direction: column !important;
     }
-    .rp-crm[data-rp-crm-role="installer"] .rp-user-text b {
+    .rp-crm[data-rp-crm-look="installer"] .rp-user-text b {
       color: #f4fff9 !important;
       -webkit-text-fill-color: #f4fff9 !important;
       max-width: 7.2rem;
     }
-    .rp-crm[data-rp-crm-role="installer"] .rp-user-text small {
+    .rp-crm[data-rp-crm-look="installer"] .rp-user-text small {
       color: #8fd0b4 !important;
       -webkit-text-fill-color: #8fd0b4 !important;
       max-width: 7.2rem;
@@ -1125,8 +1212,8 @@ html:has(.rp-crm-working-section.is-shown) body {
     background: transparent !important;
     background-color: transparent !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-day button,
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-day button[aria-pressed="true"],
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
     background: #0f3d30 !important;
     background-color: #0f3d30 !important;
@@ -1134,14 +1221,20 @@ html:has(.rp-crm-working-section.is-shown) body {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button span,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"] span {
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-day button span,
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-day button span {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
     background: transparent !important;
     background-color: transparent !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] span {
+    background-color: #0f3d30 !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-look="installer"] .crm-cal-day button[aria-pressed="true"],
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
     outline: 2px solid #8fd0b4 !important;
     outline-offset: 1px !important;
@@ -1494,7 +1587,7 @@ html:has(.rp-crm-working-section.is-shown) body {
   }
 }
 /* Light-theme contrast plates are more specific than the skin. Projects and calendar stay dark, with light letters. */
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
   [data-project-list], .bg-card, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day, .crm-overview-stage,
   a.mb-3.inline-flex, button.inline-flex, button.min-h-7, .crm-cal-legend, h2, p.text-muted-foreground
 ):not([aria-pressed="true"]) {
@@ -1503,16 +1596,16 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
   .crm-overview-stage-name, .crm-overview-stage-count, .text-muted-foreground, .crm-cal-legend li, b, strong, a, td, th
 ) {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin [data-project-list] tbody tr {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin [data-project-list] tbody tr {
   background: rgb(4 28 32 / .96) !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin :is(
   button[aria-pressed="true"], [role="tab"][aria-selected="true"]
 ) {
   background-color: #8fd0b4 !important;
@@ -1528,16 +1621,16 @@ html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-control-attribution
   -webkit-text-fill-color: #0c2e28 !important;
   background: #f4fbf7 !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] :is(span, b, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count):not(.bg-primary) {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] :is(span, b, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count):not(.bg-primary) {
   color: #0c362f !important;
   -webkit-text-fill-color: #0c362f !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .bg-primary,
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] span.bg-card.text-muted-foreground {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .bg-primary,
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin button[aria-pressed="true"] span.bg-card.text-muted-foreground {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .crm-cal-weekdays span:not([aria-pressed="true"]) {
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .crm-cal-weekdays span:not([aria-pressed="true"]) {
   background-color: rgb(4 28 32 / .96) !important;
   background-image: none !important;
   color: #e7f6ef !important;
@@ -1548,7 +1641,48 @@ html body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-marker-icon * {
   color: #04241c !important;
   -webkit-text-fill-color: #04241c !important;
 }
-html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
+/* Installer calendar keeps the cabinet ocean in the dark theme. Light theme stays light. */
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-look="installer"] {
+  background:
+    linear-gradient(180deg, rgb(214 236 226 / .28), rgb(186 220 208 / .16)),
+    url("/brand/bg-ocean-1280.webp") center / cover no-repeat !important;
+  color: #f7fffb !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-look="installer"] header.rp-crm-topbar,
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-look="installer"] .rp-crm-dock {
+  background: #002024 !important;
+  color: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-look="installer"] .rp-main-brand .crm-projects-skin :is(.crm-source-stage, .crm-overview-stage, .crm-cal-day, .crm-cal-event, .bg-card, button) {
+  background: #0d3a32 !important;
+  background-color: #0d3a32 !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-look="installer"] .rp-main-brand .crm-projects-skin :is(.crm-overview-stage-name, .crm-overview-stage-count, h2, .text-muted-foreground) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-look="installer"] .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], .crm-source-stage[aria-pressed="true"]),
+html[data-rp-crm-theme="emerald"] body .rp-crm[data-rp-crm-look="installer"] .rp-main-brand .crm-projects-skin :is(button[aria-pressed="true"], .crm-source-stage[aria-pressed="true"]) :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
+  background: #8fd0b4 !important;
+  background-color: #8fd0b4 !important;
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+}
+/* Emerald selected kind chips stay dark, with light letters. The name and count keep that dark fill. */
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .crm-source-stage[aria-pressed="true"],
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .crm-source-stage[aria-pressed="true"] :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
+  background: #145a4c !important;
+  background-color: #145a4c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="installer"]):not(#rp-contrast-keep) .rp-main-brand .crm-projects-skin .leaflet-control-attribution a {
   color: #0c2e28 !important;
   -webkit-text-fill-color: #0c2e28 !important;
 }
@@ -1576,4 +1710,372 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
     background: #f4fbf7 !important;
   }
 }
+  /* Same nested utilities layer as the dark projects plates, so light mode can win. */
+  @layer utilities {
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter-range,
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter-label {
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+      [data-project-list], .bg-card, .bg-muted, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day,
+      .crm-overview-stage, .crm-source-stage, .crm-cal-legend, h2, p, a.mb-3, li, tr, td, th
+    ) {
+      background-color: #ffffff !important;
+      background-image: none !important;
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+      border-color: #d2e3da !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .rp-kanban-col {
+      background-color: #f7f8f9 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+      b, strong, a, span, td, th, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count
+    ):not(.bg-primary) {
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin span.bg-primary {
+      background-color: #004d4f !important;
+      color: #f7f8f9 !important;
+      -webkit-text-fill-color: #f7f8f9 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button:not(.bg-primary) {
+      background-color: #ffffff !important;
+      background-image: none !important;
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+      border-color: #d2e3da !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .leaflet-container {
+      background: #f7f8f9 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button[aria-pressed="true"],
+    html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin [aria-selected="true"] {
+      background-color: #d2e3da !important;
+      color: #002e32 !important;
+      -webkit-text-fill-color: #002e32 !important;
+    }
+  }
+}
+
+/* Light theme, last word. Earlier light plates lose to the projects skin, which
+   is declared later in this file and paints those screens dark in both themes. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-owner-period-table :is(th, td, b, strong),
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-nav-group {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter-step {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter :is(button, .crm-project-filter-label, span, i) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter button:not([aria-pressed="true"]) {
+    background: #f7f8f9 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .crm-project-filter button[aria-pressed="true"] {
+    background: #d2e3da !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    [data-project-list], .bg-card, .bg-muted, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day,
+    .crm-overview-stage, .crm-source-stage, .crm-cal-legend, h2, .rp-phone-view, .rp-view-desk, li, tr, td, th
+  ):not([aria-pressed="true"]) {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .rp-kanban-col {
+    background-color: #f7f8f9 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    b, strong, a, td, th, .text-sm, .text-xs, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count, .crm-source-stage, .crm-cal-legend li
+  ):not(.bg-primary) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .crm-cal-event,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .crm-cal-event * {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    button, [role="tab"], .crm-cal-weekdays span
+  ):not([aria-pressed="true"]):not([aria-selected="true"]):not(.bg-primary) {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    button[aria-pressed="true"], [role="tab"][aria-selected="true"]
+  ) {
+    background-color: #d2e3da !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin :is(
+    button[aria-pressed="true"], [role="tab"][aria-selected="true"]
+  ) :is(span, b, .text-sm, .text-muted-foreground, .crm-overview-stage-name, .crm-overview-stage-count):not(.bg-primary) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .bg-primary,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin button.bg-primary,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b) body .rp-crm .rp-main-brand .crm-projects-skin .bg-primary * {
+    background-color: #004d4f !important;
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+
+  /* Today's date sits on the dark green pill. Later dark-letter rules must not repaint it. */
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin .crm-cal-day span.bg-primary,
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin span.bg-primary.text-sm {
+    background-color: #004d4f !important;
+    color: #f7f8f9 !important;
+    -webkit-text-fill-color: #f7f8f9 !important;
+  }
+
+  /* The selected stage chip is mint in the light theme. Its count stays on that mint, with dark letters. */
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin [aria-label="Этапы воронки"] [role="tab"][aria-selected="true"],
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-a):not(#rp-light-b):not(#rp-light-c) body .rp-crm .rp-main-brand .crm-projects-skin [aria-label="Этапы воронки"] [role="tab"][aria-selected="true"] :is(span, b, .tabular-nums) {
+    background-color: #d2e3da !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-source-stage[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-source-stage[aria-pressed="true"] :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
+    background-color: #145a4c !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+}
+
+
+/*
+ * The week on a phone: the computer week of cards, seven day columns at once (Owner, 2026-12-20: «неделя то
+ * 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26: «у нас дизайн карточный»). The columns
+ * and cards keep the computer's glass and neon; only the sizes shrink. Light and dark each set the head's ink.
+ */
+.rp-crm .crm-wk {
+  --crm-wk-ink: #002e32;
+  --crm-wk-soft: #45615f;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: start;
+  gap: 2px;
+  margin-bottom: 0.5rem;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
+  --crm-wk-ink: #f7fffb;
+  --crm-wk-soft: #b9d8cc;
+}
+.rp-crm .crm-wk .crm-wk-col {
+  min-width: 0;
+  padding: 1px;
+  border-radius: 6px;
+}
+.rp-crm .crm-wk .crm-wk-col[data-today] {
+  box-shadow: inset 0 0 0 2px var(--primary, #0b6b4e);
+}
+.rp-crm .crm-wk .crm-wk-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 0.2rem 0 0.3rem;
+  border-radius: 4px;
+  background: transparent !important;
+  color: var(--crm-wk-ink) !important;
+  -webkit-text-fill-color: var(--crm-wk-ink) !important;
+  letter-spacing: 0;
+}
+.rp-crm .crm-wk .crm-wk-wd {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--crm-wk-soft) !important;
+  -webkit-text-fill-color: var(--crm-wk-soft) !important;
+}
+.rp-crm .crm-wk .crm-wk-num {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--crm-wk-ink) !important;
+  -webkit-text-fill-color: var(--crm-wk-ink) !important;
+}
+.rp-crm .crm-wk .crm-wk-count {
+  margin-top: 1px;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--crm-wk-ink) 10%, transparent);
+  color: var(--crm-wk-ink) !important;
+  -webkit-text-fill-color: var(--crm-wk-ink) !important;
+}
+.rp-crm .crm-wk-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+:root .rp-crm .crm-wk .crm-wk-card {
+  padding: 4px 2px 9px;
+  letter-spacing: 0;
+  line-height: 1.15;
+  text-decoration: none;
+}
+/* The page spaces its letters wide; at a seventh of a phone that splits short words, so the card sets them tight. */
+.rp-crm .crm-wk .crm-wk-card,
+.rp-crm .crm-wk .crm-wk-card * {
+  letter-spacing: -0.03em !important;
+}
+/* On a filled card the dot would vanish in the same colour, so it goes: the whole card already says its kind.
+   The bar glows white (below, in @layer base). */
+.rp-crm .crm-wk .crm-wk-card::after {
+  inset: auto 3px 3px;
+  height: 2px;
+}
+.rp-crm .crm-wk .crm-wk-kind {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  -webkit-hyphens: manual;
+  hyphens: manual;
+}
+.rp-crm .crm-wk .crm-wk-kind::before {
+  display: none;
+}
+.rp-crm .crm-wk .crm-wk-time {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rp-crm .crm-wk .crm-wk-client {
+  display: block;
+  margin-top: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+/* Each word of a name on its own line, whole; one wider than the column ends in «…» rather than breaking. */
+.rp-crm .crm-wk .crm-wk-word {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+/*
+ * Owner, 2026-12-26: the phone week's cards are filled with their kind's colour («фон должен быть полностью
+ * цветным»), and then «неоновые»: the whole card glows in that colour, like the square neon tiles of the main
+ * screen. The fill brightens toward its top edge (never darker than the colour itself, so the letters keep their
+ * 5:1), the rim is a pale glowing line, and a tight halo of the same colour stays within the 4px gap so
+ * neighbours do not blur together. The bar at the bottom glows white.
+ *
+ * The page holds many important colour rules for cards in @layer utilities (some nested inside it), and an
+ * important rule in an earlier layer wins over them, so these live in @layer base. The colours come from the
+ * card's own style (--crm-wk-bg, --crm-wk-card-ink).
+ */
+@layer base {
+  html body .rp-crm .crm-wk .crm-wk-card {
+    --crm-wk-halo: 0.7;
+    background: linear-gradient(170deg, color-mix(in srgb, var(--crm-wk-bg) 62%, #fff) 0%, color-mix(in srgb, var(--crm-wk-bg) 86%, #fff) 30%, var(--crm-wk-bg) 62%) !important;
+    background-color: var(--crm-wk-bg) !important;
+    border: 1px solid color-mix(in srgb, var(--crm-wk-bg) 45%, #fff) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--crm-wk-bg) 70%, #fff),
+      inset 0 0 7px color-mix(in srgb, #fff 45%, transparent),
+      0 0 3px var(--crm-wk-bg),
+      0 0 7px color-mix(in srgb, var(--crm-wk-bg) calc(var(--crm-wk-halo) * 100%), transparent) !important;
+    color: var(--crm-wk-card-ink) !important;
+    -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
+  }
+  /* On a pale page a halo shows less, so the light theme lights it a little more. */
+  html:not([data-rp-crm-theme="emerald"]) body .rp-crm .crm-wk .crm-wk-card {
+    --crm-wk-halo: 0.95;
+  }
+  html body .rp-crm .crm-wk .crm-wk-card * {
+    background: transparent !important;
+    color: var(--crm-wk-card-ink) !important;
+    -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
+  }
+  html body .rp-crm .crm-wk .crm-wk-card::after {
+    background: #fff !important;
+    box-shadow: 0 0 3px #fff, 0 0 6px var(--crm-wk-bg) !important;
+  }
+}
+/*
+ * On a phone's week the kind tiles stand in one small row, so the seven-day grid shows at once under them
+ * (the day and the month keep their tiles as they are).
+ */
+@media (max-width: 1023px) {
+  .rp-crm .crm-cal-week .crm-cal-kinds:not(.crm-cal-work-chips) {
+    /* «Все» holds a short word and «Консультации» the longest, so the columns follow the words. */
+    grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.22fr) repeat(3, minmax(0, 1fr));
+    gap: 0.2rem;
+    margin-bottom: 0.45rem;
+    padding-bottom: 0;
+  }
+  .rp-crm .crm-cal-week .crm-cal-kinds .crm-source-stage {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
+    row-gap: 0;
+    padding: 0.25rem 0.1rem 0.2rem;
+  }
+  .rp-crm .crm-cal-week .crm-cal-kinds .crm-source-stage .crm-overview-stage-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.6rem;
+    letter-spacing: -0.03em;
+  }
+  /* The coloured bar under each tile already marks its kind; the dot would cost the word its last letters. */
+  .rp-crm .crm-cal-week .crm-cal-kinds .crm-source-stage .crm-overview-stage-name::before {
+    display: none;
+  }
+  .rp-crm .crm-cal-week .crm-cal-kinds .crm-source-stage .crm-overview-stage-count {
+    font-size: 0.85rem;
+  }
+  .rp-crm .crm-cal-week .crm-cal-kinds .crm-source-stage::after {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 2px;
+    margin-top: 0.15rem;
+  }
+  .rp-crm .crm-cal-week .crm-cal-legend {
+    margin-bottom: 0.4rem;
+  }
 }

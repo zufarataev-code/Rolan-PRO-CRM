@@ -32,6 +32,8 @@ test("the phone top bar is one 56px row for every role, with a photo slot", () =
 test("inside /crm the working CRM never shows its own phone bar under the shell's one", () => {
   // Same two classes and the same tags as the phone rule, plus the embed attribute: it wins in any order.
   assert.match(PHONE_TOPBAR_CSS, /html body \.app-shell \.app-topbar \{/);
+  assert.match(PHONE_TOPBAR_CSS, /html:not\(\[data-rp-crm-theme="emerald"\]\) body \.app-shell \.mobile-primary-nav/);
+  assert.doesNotMatch(PHONE_TOPBAR_CSS, /html body \.app-shell \.mobile-primary-nav \{\s*background: #002024/);
   assert.match(EMBED_FRAME_CSS, /html\[data-rp-embed="1"\] body \.app-shell \.app-topbar \{ display: none !important; \}/);
 });
 

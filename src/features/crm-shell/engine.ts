@@ -147,8 +147,8 @@ export function resolveTimeZone(value: string | null | undefined) {
 export type EngineViewer = {
   /** CRM cards this employee may act as (from the employee directory). */
   legacyUserIds: string[];
-  /** The CRM role the session is signed in with: "owner" or "manager". */
-  role: "owner" | "manager" | "installer";
+  /** The CRM role the session is signed in with. Field roles only read the calendar. */
+  role: "owner" | "manager" | "installer" | "measurer";
   timeZone?: string;
 };
 

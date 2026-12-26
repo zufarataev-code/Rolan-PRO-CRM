@@ -158,7 +158,7 @@ async function main() {
       if (!(home.owed > 0) || home.owed !== money.owed) failures.push(`${label}: clients owe ${home.owed} on «Главная» and ${money.owed} in «Деньги»`);
       if (home.income !== 6300 || home.income !== money.income) failures.push(`${label}: came in ${home.income} on «Главная» and ${money.income} in «Деньги», expected 6300`);
       if (home.payroll !== money.payroll) failures.push(`${label}: payroll ${home.payroll} on «Главная» and ${money.payroll} in «Деньги»`);
-      if (await page.getByRole('region', {name: 'Нам должны'}).getByText('QA Old Client').count()) failures.push(`${label}: an old closed project is in the debt list`);
+      if (await page.getByRole('region', {name: 'Срочно сегодня'}).getByText('QA Old Client').count()) failures.push(`${label}: the main screen asks to remind the client of an old closed project`);
 
       await open('/crm/money?tab=accounts', '.crm-m-seg');
       await page.getByText('подключён второй раз').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${label}: the second BMO is not explained`));
@@ -193,6 +193,12 @@ async function main() {
       await shot('projects');
 
       if (label === 'emerald-1280') {
+        await open('/crm/analytics', '.crm-m-tile, .crm-m-sum');
+        await page.getByRole('link', {name: /Маржа ниже нормы/}).click();
+        const lists = await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).some((node) => {
+          try { const list = node.contentDocument?.querySelector('[data-low-margin-report]'); return Boolean(list && list.getBoundingClientRect().height > 0); } catch { return false; }
+        }), undefined, {timeout: 60_000}).then(() => true, () => false);
+        if (!lists) failures.push(`${label}: «Аналитика» does not open the lists of low margin and discounts`);
         for (const [from, to] of [
           ['/crm/bank', '/crm/money?tab=accounts'], ['/crm/control-center', '/crm/projects'],
           ['/crm/section/accounting', '/crm/money?tab=operations'], ['/crm/section/reports', '/crm/analytics'],

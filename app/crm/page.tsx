@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
-import { MoneyCard, MoneyChip, MoneyTile, periodText, projectLink } from "@/features/crm-shell/money-ui";
+import { MoneyCard, MoneyChip, MoneyTile, projectLink, weekText } from "@/features/crm-shell/money-ui";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import type { CrmOverview, CrmUrgentRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -144,7 +144,7 @@ function Figures({ data }: { data: CrmOverview }) {
           href={bank && !bank.needsLogin ? "/crm/money" : "/crm/money?tab=accounts"}
         />
         {owed}
-        <MoneyTile title="Пришло за неделю" value={money(pulse?.totals.received ?? 0)} note={pulse ? periodText({ period: "week", start: pulse.start, last: pulse.end }) : undefined} href="/crm/money" />
+        <MoneyTile title="Пришло за неделю" value={money(pulse?.totals.received ?? 0)} note={pulse ? weekText({ period: "week", start: pulse.start, last: pulse.end }) : undefined} href="/crm/money" />
         <MoneyTile title="Зарплата к выплате" value={data.payrollDue == null ? "нет данных" : money(data.payrollDue)} note="с остатком прошлых недель" href="/crm/section/payroll" />
       </div>
     </FigureCard>
