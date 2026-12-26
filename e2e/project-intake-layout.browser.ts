@@ -68,6 +68,7 @@ async function main() {
   const owner = await prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.OWNER}}}}});
   const failures: string[] = [];
   const report: string[] = [];
+  const waiting = new Map<unknown, string>();
   let browser: any;
   try {
     const testPassword = randomUUID();
@@ -126,6 +127,9 @@ async function main() {
       for (const end of ['requestfinished', 'requestfailed']) page.on(end, (request: any) => pending.delete(request));
       const errors: string[] = [];
       page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
+      // «networkidle» never says who kept the network busy: on a failure the unanswered requests are printed.
+      page.on('request', (r: any) => { waiting.set(r, `${r.method()} ${r.url().slice(0, 200)} from ${Date.now()}`); });
+      for (const end of ['requestfinished', 'requestfailed']) page.on(end, (r: any) => { waiting.delete(r); });
       const label = `${viewport.width}`;
       const check = async (name: string, scope?: string) => {
         const result = await overflowOf(page, scope);
@@ -238,6 +242,7 @@ async function main() {
       await page.screenshot({path: `${OUT}/failure.png`}).catch(() => {});
     }
     console.log(report.join('\n'));
+    console.log(`unanswered at ${Date.now()}: ${JSON.stringify([...waiting.values()])}`);
     throw error;
   } finally {
     await browser?.close();
