@@ -11733,7 +11733,7 @@ function addInventoryRoll(data) {
   return roll;
 }
 function inventoryByCatalogId(catalogId) {
-  return db.inventory.filter(r => r.catalogId === catalogId).sort((a,b) => b.remainingLengthM - a.remainingLengthM);
+  return (db.inventory || []).filter(r => r.catalogId === catalogId).sort((a,b) => b.remainingLengthM - a.remainingLengthM);
 }
 function inventorySummary() {
   // Per catalog item: total length, value, # rolls

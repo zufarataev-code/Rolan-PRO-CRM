@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir, readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {PrismaClient} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
@@ -38,7 +38,7 @@ async function main() {
     assert.equal(login.status(), 200, `login ${email}: ${await login.text()}`);
     await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
     const page = await context.newPage();
-    page.on('pageerror', (error: Error) => failures.push(`pageerror ${email}: ${error.message}`));
+    page.on('pageerror', (error: Error) => failures.push(`pageerror ${email}: ${String(error.stack || error.message).slice(0, 700)}`));
     page.on('dialog', (dialog: any) => { report.push(`dialog ${email}: ${dialog.message()}`); dialog.accept(); });
     return {context, page};
   };
@@ -50,6 +50,10 @@ async function main() {
     const width = await page.evaluate('({scroll: document.documentElement.scrollWidth, inner: window.innerWidth})');
     need(width.scroll <= width.inner + 1, `${name}: wider than the screen ${JSON.stringify(width)}`);
     await page.screenshot({path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 75, fullPage: full});
+    if (process.env.E2E_PRINT_SCREENSHOTS !== '1') return;
+    const data = (await readFile(`${OUT}/${name}.jpg`)).toString('base64');
+    console.log(`@@SHOT ${name} ${data.length}`);
+    for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
   };
   const seen = async (page: any, text: string | RegExp, step: string) =>
     page.locator('#iday').getByText(text).first().waitFor({state: 'visible', timeout: 15_000}).catch(async () => failures.push(`${step}: «${text}» is not on the screen: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500)}`));
@@ -213,7 +217,7 @@ async function main() {
     // ---- the owner's screen ----
     for (const phone of [false, true]) {
       const view = phone ? await signIn(owner.email, true) : boss, label = phone ? 'telefon' : 'komp';
-      await view.page.goto(`${base}/legacy-crm#/installer-operations`, {waitUntil: 'networkidle'});
+      await view.page.goto(`${base}/legacy-crm?workspace=project&check=1#/installer-operations`, {waitUntil: 'networkidle'});
       await view.page.evaluate("selectAppView('installerOps')");
       await seen(view.page, /Спорные дни/, `owner ${label}`);
       await shot(view.page, `20-zufar-dni-${label}`);

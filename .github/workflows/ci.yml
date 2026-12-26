@@ -320,6 +320,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/installer-day.browser.ts
 
       - name: Installer's cabinet screenshots

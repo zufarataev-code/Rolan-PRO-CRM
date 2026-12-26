@@ -136,7 +136,7 @@ export function plainInstallerAnswer(question: string, context: InstallerHelperC
   }
   if (/взять|склад|материал/.test(text)) {
     if (!next) return "Ближайших объектов у тебя пока нет.";
-    const list = next.take.map((row) => `${row.name}${row.rollInches ? `, рулон ${row.rollInches}″` : ""}${row.feet ? `, ${row.feet} фут.` : ""}`);
+    const list = next.take.map((row) => `${row.name}${row.rollInches ? `, рулон ${row.rollInches}″` : ""}${row.feet ? `, ${row.feet} фут` : ""}`);
     return list.length ? `На объект ${next.client}, ${next.number}: ${list.join("; ")}.` : "Размеры этого объекта ещё не внесены, поэтому списка нет. Спроси Зуфара.";
   }
   if (/час|сколько (?:я )?(?:от)?работал/.test(text)) return `На этой неделе у тебя ${context.week.workedHours} ч, из них на плёнке ${context.week.filmHours} ч. Сегодня ${context.day.paidHours} ч.`;
