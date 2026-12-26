@@ -15,17 +15,36 @@ const fn = (name: string) => {
   return html.slice(start, html.indexOf("\n}", start) + 2);
 };
 
-test("the manager's form is its own screen; the measurer keeps the measurement module", () => {
+test("one screen on a computer for the manager, the owner and the measurer; the phone keeps its window", () => {
   const modal = fn("renderManagerMeasureModal");
-  assert.match(modal, /\$\{wide && clientSizes \? managerClientSizesHtml\(oid, o\) : `<div class="manager-measure-header">/);
+  assert.match(modal, /\$\{wide \? managerClientSizesHtml\(oid, o, clientSizes\) : `<div class="manager-measure-header">/);
   const screen = fn("managerClientSizesHtml");
   for (const part of ["managerMeasureDirectionsHtml(oid, o,", "projectFilmBarHtml(o, scopeKey", "returnToProjectDirectionWindow()", "closeModal()",
-    "managerNewWindowHtml(oid, o, managerActiveRoom(o), scopeKey)", "managerWindowRowHtml(oid, o, r, w, ++number)", "managerWindowServicesBarHtml(oid, o)", "managerMeasureFooterActionHtml(o)", "Всё сохраняется само"]) {
+    "managerNewWindowHtml(oid, o, managerActiveRoom(o), scopeKey)", "managerWindowRowHtml(oid, o, r, w, ++number, clientSizes)", "managerWindowServicesBarHtml(oid, o)", "managerMeasureFooterActionHtml(o)", "Всё сохраняется само"]) {
     assert.ok(screen.includes(part), `the screen keeps ${part}`);
   }
   // One window opens with the same card the measurer has, so nothing a window can do was lost.
-  assert.match(fn("managerClientPanelHtml"), /managerWindowCardHtml\(oid, o, r, list\[index\], index, managerRoomScopeKey\(o, r\.id\), true\)/);
+  assert.match(fn("managerClientPanelHtml"), /managerWindowCardHtml\(oid, o, r, list\[index\], index, managerRoomScopeKey\(o, r\.id\), clientSizes\)/);
   assert.match(fn("managerClientPanelHtml"), /managerRoomHeadHtml\(oid, o, r, scopeKey\)/);
+});
+
+test("the measurer's screen differs by the title, the exact sizes, the on-site fields on «Ещё» and the last button", () => {
+  const screen = fn("managerClientSizesHtml");
+  assert.match(screen, /\$\{clientSizes \? 'Размеры от клиента' : 'Замер объекта'\}/);
+  assert.match(screen, /\$\{clientSizes \? '' : plaudMeasureBlockHtml\(o\) \+ measureCaptureHtml\(o\) \+ projectFilmOnSiteVariantsHtml\(o\)\}/);
+  assert.match(screen, /!clientSizes && managerConfirmableWindows\(o\)\.length \?[^\n]*openManagerConfirmAllWindowMeasurements[^\n]*Подтвердить точные размеры/);
+  // Nothing on site is hidden by the phone's «Поля»: on a computer every field stands on «Ещё».
+  assert.match(fn("renderManagerMeasureModal"), /measureHiddenClasses === 'function' && \(!wide \|\| clientSizes\) \?/);
+  assert.match(fn("managerWindowCardHtml"), /manager-window-technical" \$\{inPanel && !clientSizes \? 'open' : ''\}/);
+  assert.match(fn("managerClientPanelHtml"), /if \(scopeKey === 'smart_film'\) body \+= managerSmartRoomFieldsHtml\(oid, r\);/);
+
+  const ctx = vm.createContext({ orderMeasureScope: () => "solar_film", managerSolarAccessOption: (key: string) => key === "ladder" ? {} : null });
+  vm.runInContext(fn("managerSolarWindowGaps"), ctx);
+  const gaps = (win: object) => { ctx.win = win; return [...vm.runInContext("managerSolarWindowGaps({}, win)", ctx) as string[]]; };
+  assert.equal(gaps({}).length, 4, "«Ещё · 4» on a window nobody has looked at");
+  assert.deepEqual(gaps({ glassType: "Single", orientation: "S", side: "in" }), ["выберите доступ и высоту"]);
+  assert.deepEqual(gaps({ glassType: "Single", orientation: "S", side: "in", access: "ladder" }), []);
+  assert.deepEqual(gaps({ measureScope: "smart_film" }), [], "another film does not ask for them");
 });
 
 // Owner, 2026-12-26: «когда я открываю внести замер, оно должно открываться на весь экран… это касается компьютерной
@@ -34,7 +53,7 @@ test("every way into the measurement draws one window: the whole screen on a com
   const modal = fn("renderManagerMeasureModal");
   assert.match(modal, /const wide = typeof managerSizesDesktop === 'function' && managerSizesDesktop\(\);/);
   assert.match(modal, /manager-measure-backdrop \$\{wide \? 'mm-full-backdrop' : ''\}/, "the role does not decide it");
-  assert.match(modal, /manager-measure-modal \$\{wide \? 'mm-full' : ''\} \$\{wide && clientSizes \? 'mm-client-sizes' : ''\}/);
+  assert.match(modal, /manager-measure-modal \$\{wide \? 'mm-full' : ''\} \$\{wide \? 'mm-client-sizes' : ''\}/);
   assert.match(fn("openMeasurerV25ForOrder"), /openManagerMeasureModal\(oid\);/, "the measurer's button opens the same window");
   const pages = [html, ...["production-stages.js", "project-cabinet.js"].map((name) => readFileSync(`private/legacy/${name}`, "utf8"))].join("\n");
   assert.equal(pages.match(/class="[^"]*manager-measure-backdrop/g)?.length, 1, "one renderer draws the window for every button and every redraw");

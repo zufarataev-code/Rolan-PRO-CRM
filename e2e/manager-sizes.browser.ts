@@ -148,6 +148,7 @@ async function main() {
 
       const check = (ok: boolean, text: string, seen: unknown) => { if (!ok) failures.push(`${label}: ${text} ${JSON.stringify(seen)}`); };
 
+      const measurer = "currentUser = ((user) => () => ({...user, role: 'measurer'}))(currentUser()); getOrder('sizes-ten').measurerId = currentUser().id;";
       const ten = await open('sizes-ten');
       if (device === 'phone') {
         await shot(page, `ten-${label}`);
@@ -158,6 +159,11 @@ async function main() {
         check(old.full === 0 && old.header === 1 && old.rooms === 3 && !bars?.full, 'the phone keeps the window it had', {old, bars});
         await open('sizes-many');
         await shot(page, `many-${label}`);
+        // The measurer's phone keeps its own module with the steps and «Поля».
+        const module = await open('sizes-ten', measurer);
+        await shot(page, `survey-${label}`);
+        const kept = await module.evaluate(`({full: document.querySelectorAll('.mm-full,.mm-client-sizes').length, header: document.querySelectorAll('.manager-measure-header').length, steps: document.querySelectorAll('.manager-measure-progress').length, fields: document.querySelectorAll('.mm-fields-bar').length})`) as any;
+        check(kept.full === 0 && kept.header === 1 && kept.steps === 1 && kept.fields === 1, "the measurer's phone keeps the window it had", kept);
         if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
         await context.close();
         continue;
@@ -337,13 +343,45 @@ async function main() {
       await page.waitForTimeout(500);
       check(await visit.locator('.mm-client-sizes').count() === 1, '«Плёнка уже известна» opens the sizes', '');
 
-      // The measurer's own module takes the whole screen of the computer too.
-      const survey = await open('sizes-ten', "currentUser = ((user) => () => ({...user, role: 'measurer'}))(currentUser());");
+      // The measurer gets the same screen: the title, the exact sizes, the on-site fields on «Ещё» and the last button differ.
+      const survey = await open('sizes-ten', measurer);
       await shot(page, `survey-${label}`);
-      const module = await survey.evaluate(`(() => { const box = document.querySelector('.manager-measure-modal').getBoundingClientRect(); return {face: document.querySelector('.manager-measure-modal').dataset.measureFace, box: [box.width / innerWidth, box.height / innerHeight]}; })()`) as any;
+      const FACE = `(() => { const root = document.querySelector('.manager-measure-modal'); return {
+        face: root.dataset.measureFace, title: root.querySelector('.mm-cs-kicker')?.textContent, old: root.querySelectorAll('.manager-measure-header,.manager-room-tab,.manager-measure-progress,.mm-fields-bar').length,
+        buttons: [...root.querySelectorAll('.mm-cs-foot > button')].map((node) => node.innerText.trim()), more: root.querySelector('.mm-cs-row [aria-expanded][title*="Осталось"]')?.innerText || '',
+        foot: root.querySelector('.mm-cs-foot').getBoundingClientRect().height,
+      }; })()`;
+      const face = await survey.evaluate(FACE) as any;
+      const same = await survey.evaluate(LAYOUT) as any;
       const moduleCover = await page.evaluate(COVER) as any;
-      report[`survey ${label}`] = {module, moduleCover};
-      check(module.face === 'survey' && module.box[0] > 0.99 && module.box[1] > 0.99 && moduleCover?.covered, "the measurer's window takes the whole screen", {module, moduleCover});
+      check(face.face === 'survey' && face.title === 'Замер объекта' && face.old === 0 && face.more === 'Ещё · 4' && face.foot <= 130
+        && ['Подтвердить точные размеры (10)', 'начал замер', 'сдать замер'].every((text) => face.buttons.some((name: string) => name.includes(text))), "the measurer's screen: its title and its buttons", face);
+      check(same.cards === 10 && same.seen === 10 && same.drawings === 0 && !same.wide.length && same.box[0] > 0.99 && same.box[1] > 0.99 && moduleCover?.covered, 'the measurer sees all ten windows on the whole screen', {same, moduleCover});
+      await survey.locator('.mm-cs-row').nth(1).getByText('Ещё', {exact: false}).click();
+      await page.waitForTimeout(500);
+      await shot(page, `survey-more-${label}`);
+      const FIELDS = `(() => { const panel = document.querySelector('.mm-cs-panel'); const shown = (node) => !!node && node.getBoundingClientRect().height > 0; return {
+        title: panel?.querySelector('b')?.textContent, glass: shown(panel?.querySelector('.manager-glass-chip')), selects: [...(panel?.querySelectorAll('.manager-window-technical select') || [])].filter(shown).length,
+        removal: shown(panel?.querySelector('.manager-window-removal-check')), notes: shown(panel?.querySelector('.manager-window-notes textarea')), photo: [...(panel?.querySelectorAll('.manager-window-notes button') || [])].filter(shown).length,
+        exact: /подтвердить точные/.test(panel?.innerText || ''), wide: !!panel && panel.scrollWidth > panel.clientWidth + 1,
+      }; })()`;
+      const fields = await survey.evaluate(FIELDS) as any;
+      check(fields.glass && fields.selects === 3 && fields.removal && fields.notes && fields.photo === 2 && fields.exact && !fields.wide, 'the on-site fields of a window are on «Ещё»', fields);
+      await survey.locator('.mm-cs-panel .manager-window-technical select').nth(0).selectOption('S');
+      await page.waitForTimeout(600);
+      const left = await survey.locator('.mm-cs-row').nth(1).locator('[title*="Осталось"]').innerText();
+      check(left === 'Ещё · 3', 'a filled field is counted at once', left);
+      await survey.locator('.mm-cs-panel-head button', {hasText: 'Следующее'}).click();
+      await page.waitForTimeout(400);
+      const following = await survey.evaluate(FIELDS) as any;
+      check(following.title !== fields.title && following.glass, '«Следующее» opens the next window', following);
+      await survey.locator('.mm-cs-panel-head button', {hasText: 'Готово'}).click();
+      await page.waitForTimeout(400);
+      await survey.locator('.manager-measure-finish').click();
+      await page.waitForTimeout(400);
+      const refused = await survey.evaluate(`({text: document.getElementById('mm-finish-issues').innerText, open: !!document.querySelector('.mm-client-sizes')})`) as any;
+      check(refused.open && /Чтобы сдать замер/.test(refused.text) && /тип стекла/.test(refused.text), 'an unfinished measurement says what is missing', refused);
+      report[`survey ${label}`] = {face, same, moduleCover, fields, left, following: following.title, refused: refused.text.slice(0, 300)};
       if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
       await context.close();
       // The one real save is undone for the next screen.

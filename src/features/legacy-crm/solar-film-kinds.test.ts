@@ -77,7 +77,8 @@ test("the other directions keep the categories of the catalog, and a single cate
 test("the steps are the computer's: the phone and the other windows keep their picker", () => {
   assert.match(fn("filmBrandPickerHtml"), /if \(actions\.steps\) return filmStepsHtml/);
   assert.match(fn("projectWindowSolutionHtml"), /const steps = !!inMeasurement && managerSizesDesktop\(\);/);
-  assert.match(fn("renderManagerMeasureModal"), /orderUserCanManage\(currentUser\(\)\), wide\)/);
+  assert.match(fn("managerClientSizesHtml"), /orderUserCanManage\(currentUser\(\)\), true\)/);
+  assert.match(fn("renderManagerMeasureModal"), /projectFilmBarHtml\(o, activeScopeKey, orderUserCanManage\(currentUser\(\)\)\)/);
   assert.match(fn("managerRoomHeadHtml"), /managerSizesDesktop\(\) \? managerRoomFilmStepsHtml/);
   assert.match(fn("saveCatalogSpec"), /cs-solar-kind/, "the owner corrects the kind on the film's card");
 });
