@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { softHyphens } from "./calendar";
+import { CALENDAR_KIND_COLORS, CALENDAR_WORK_COLORS, contrastRatio, softHyphens, solidCardColors } from "./calendar";
 
 const page = readFileSync(new URL("../../../app/crm/calendar/page.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../../../app/crm/crm.css", import.meta.url), "utf8");
@@ -26,4 +26,24 @@ test("the phone week is seven day columns of the same glowing cards as the compu
   assert.doesNotMatch(page, /weekGridLanes|HOUR_PX|snap-x|overflow-x-auto/);
   assert.match(css, /\.rp-crm \.crm-wk \{[^}]*grid-template-columns: repeat\(7, minmax\(0, 1fr\)\)/);
   assert.match(css, /:root \.rp-crm \.crm-wk \.crm-wk-card \{/);
+});
+
+test("a phone week card is filled with its kind's colour and its letters read at 5:1 or better", () => {
+  for (const color of [...Object.values(CALENDAR_KIND_COLORS), ...Object.values(CALENDAR_WORK_COLORS), "#7c3aed", "not a colour"]) {
+    const { bg, ink } = solidCardColors(color);
+    assert.ok(contrastRatio(bg, ink) >= 5, `${color} -> ${bg} on ${ink}`);
+  }
+  // A kind keeps its own colour when dark letters already read on it.
+  assert.equal(solidCardColors(CALENDAR_KIND_COLORS.measure).bg, CALENDAR_KIND_COLORS.measure);
+  assert.equal(solidCardColors(CALENDAR_KIND_COLORS.install).bg, CALENDAR_KIND_COLORS.install);
+});
+
+test("the filled card's colours win over the page's card rules, and names keep whole words", () => {
+  const page = readFileSync(new URL("../../../app/crm/calendar/page.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../../../app/crm/crm.css", import.meta.url), "utf8");
+  assert.match(page, /solidCardColors\(calendarEventColor\(event\)\)/);
+  assert.match(page, /"--crm-wk-bg": bg, "--crm-wk-card-ink": ink/);
+  assert.match(page, /className="crm-wk-word"/);
+  assert.match(css, /@layer base \{\n  html body \.rp-crm \.crm-wk \.crm-wk-card \{\n    background: var\(--crm-wk-bg\) !important;/);
+  assert.match(css, /\.crm-wk-word \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/);
 });

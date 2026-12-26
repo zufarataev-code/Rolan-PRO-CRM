@@ -6,7 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, INSTALLER_WORK_LABELS, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, INSTALLER_WORK_LABELS, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -151,21 +151,20 @@ function DayCards({ events, className, installer = false }: { events: CrmCalenda
 function WeekCard({ event }: { event: CrmCalendarEvent }) {
   const kind = `${event.lead ? "Лид · " : ""}${event.title || event.service}`;
   const tip = [event.time, kind, event.client, event.address].filter(Boolean).join(" · ");
-  const body = (
-    <>
-      <b className="crm-cal-event-kind crm-wk-kind">{softHyphens(kind)}</b>
-      {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
-      <span className="crm-wk-client">{event.client}</span>
-    </>
-  );
+  // Owner, 2026-12-26: «фон должен быть полностью цветным». The whole card takes its kind's colour, with
+  // letters in the ink that reads on it. Each word of the client stays whole on its own line; a word wider
+  // than the column ends in «…» (the full name is in the tip and on the card a tap opens).
+  const { bg, ink } = solidCardColors(calendarEventColor(event));
+  const words = (event.client || "").split(/\s+/).filter(Boolean);
+  const body = (<>
+    <b className="crm-cal-event-kind crm-wk-kind">{softHyphens(kind)}</b>
+    {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
+    {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
+  </>);
   const className = "bg-card crm-cal-event crm-wk-card";
-  const style = kindStyle(calendarEventColor(event));
+  const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
   const href = eventHref(event);
-  return href ? (
-    <Link href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</Link>
-  ) : (
-    <div className={className} style={style} title={tip}>{body}</div>
-  );
+  return href ? <Link href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</Link> : <div className={className} style={style} title={tip}>{body}</div>;
 }
 
 /**

@@ -1918,30 +1918,27 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-wk .crm-wk-card * {
   letter-spacing: -0.03em !important;
 }
+/* On a filled card the bar and the dot would vanish in the same colour, so the bar takes the card's ink and the
+   dot goes: the whole card already says its kind. */
 .rp-crm .crm-wk .crm-wk-card::after {
   inset: auto 3px 3px;
   height: 2px;
 }
-/* The dot stands at the start of the kind's first line, so a wrapped word keeps the card's whole width. */
 .rp-crm .crm-wk .crm-wk-kind {
   display: block;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 800;
   -webkit-hyphens: manual;
   hyphens: manual;
 }
 .rp-crm .crm-wk .crm-wk-kind::before {
-  display: inline-block;
-  width: 0.32rem;
-  height: 0.32rem;
-  margin-right: 1px;
-  vertical-align: 1px;
+  display: none;
 }
 .rp-crm .crm-wk .crm-wk-time {
   display: block;
   margin-top: 1px;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .rp-crm .crm-wk .crm-wk-client {
@@ -1949,7 +1946,40 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
   margin-top: 2px;
   font-size: 9.5px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+}
+/* Each word of a name on its own line, whole; one wider than the column ends in «…» rather than breaking. */
+.rp-crm .crm-wk .crm-wk-word {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+/*
+ * Owner, 2026-12-26: the phone week's cards are filled with their kind's colour. The page holds many important
+ * colour rules for cards in @layer utilities (and some nested inside it), and an important rule in an earlier
+ * layer wins over them, so the fill and its ink live in @layer base. The colours come from the card's own
+ * style (--crm-wk-bg, --crm-wk-card-ink), picked so the letters read at 5:1 or better in both themes.
+ */
+@layer base {
+  html body .rp-crm .crm-wk .crm-wk-card {
+    background: var(--crm-wk-bg) !important;
+    background-color: var(--crm-wk-bg) !important;
+    background-image: none !important;
+    border: 1px solid color-mix(in srgb, var(--crm-wk-bg) 70%, #000) !important;
+    box-shadow: 0 0 8px color-mix(in srgb, var(--crm-wk-bg) 55%, transparent) !important;
+    color: var(--crm-wk-card-ink) !important;
+    -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
+  }
+  html body .rp-crm .crm-wk .crm-wk-card * {
+    background: transparent !important;
+    color: var(--crm-wk-card-ink) !important;
+    -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
+  }
+  html body .rp-crm .crm-wk .crm-wk-card::after {
+    background: color-mix(in srgb, var(--crm-wk-card-ink) 55%, transparent) !important;
+    box-shadow: none !important;
+  }
 }
 /*
  * On a phone's week the kind tiles stand in one small row, so the seven-day grid shows at once under them

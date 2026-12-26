@@ -209,3 +209,50 @@ export function softHyphens(text: string) {
     return out;
   });
 }
+
+const DARK_INK = "#0b1f1c";
+const LIGHT_INK = "#ffffff";
+const CARD_MIN_CONTRAST = 5;
+
+function hexRgb(color: string): [number, number, number] | null {
+  const hex = color.trim().replace(/^#/, "");
+  const full = /^[0-9a-f]{3}$/i.test(hex) ? hex.replace(/./g, "$&$&") : hex;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+  return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
+}
+
+function luminance([r, g, b]: [number, number, number]) {
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG contrast between two #rrggbb colours (1 to 21). */
+export function contrastRatio(a: string, b: string) {
+  const la = luminance(hexRgb(a) ?? [0, 0, 0]);
+  const lb = luminance(hexRgb(b) ?? [0, 0, 0]);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+
+/**
+ * A card filled with its kind's colour (Owner, 2026-12-26: «фон должен быть полностью цветным»). The letters
+ * take whichever ink reads better on that colour. The letters are small, so the bar is 5:1 (above the usual
+ * 4.5:1). When neither ink reaches it (a mid purple, say), the fill
+ * moves a little toward white under dark letters until it does, so no card is ever dark on dark.
+ */
+export function solidCardColors(color: string, fallback = "#64748b") {
+  const base = hexRgb(color) ?? hexRgb(fallback)!;
+  const bg = toHex(base);
+  const dark = contrastRatio(bg, DARK_INK);
+  const light = contrastRatio(bg, LIGHT_INK);
+  if (Math.max(dark, light) >= CARD_MIN_CONTRAST) return { bg, ink: dark >= light ? DARK_INK : LIGHT_INK };
+  for (let step = 1; step <= 20; step += 1) {
+    const mixed = toHex(base.map((v) => v + (255 - v) * step * 0.05));
+    if (contrastRatio(mixed, DARK_INK) >= CARD_MIN_CONTRAST) return { bg: mixed, ink: DARK_INK };
+  }
+  return { bg: "#ffffff", ink: DARK_INK };
+}
