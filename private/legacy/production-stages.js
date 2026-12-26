@@ -14522,6 +14522,7 @@ function projectFilmOrderSync(o, { createMissing = false } = {}) {
     // A date someone typed by hand stays; the date the CRM set follows the installation.
     if (neededBy && (!p.neededBy || p.neededByAuto) && p.neededBy !== neededBy) { p.neededBy = neededBy; p.neededByAuto = true; p.updatedAt = now; changed = true; }
     if (installAt && p.installAt !== installAt) { p.installAt = installAt; changed = true; }
+    if (typeof filmDeliverySync === 'function' && filmDeliverySync(p)) changed = true;
     if (!p.responsibleId) return;
     const dueAt = p.neededBy ? `${p.neededBy}T09:00:00` : null;
     const when = filmOrderInstallText(installAt);
@@ -14589,7 +14590,8 @@ function openPurchaseInvoiceModal(id) {
       <div class="md:col-span-2"><label>Поставщик</label><select id="pi-vendor"><option value="">Выберите из базы поставщиков</option>${vendors.map(v => `<option value="${v.id}" ${v.id === vendorId ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
       <div><label>Метров</label><input id="pi-qty" type="number" min="0.5" step="0.5" value="${Number(offer.qty || p.qty) || ''}"></div>
       <div><label>Сумма, $</label><input id="pi-amount" type="number" min="0" step="0.01" value="${Number(offer.amount || inv.amount) || ''}"></div>
-      <div class="md:col-span-2"><label>Когда привезут</label><input id="pi-eta" type="date" value="${academyEsc(offer.eta || '')}"></div>
+      <div class="md:col-span-2"><label>Когда привезут (или когда плёнка готова к выдаче)</label><input id="pi-eta" type="date" value="${academyEsc(offer.eta || '')}"></div>
+      ${filmDeliveryFieldsHtml(p, vendorId)}
       <div class="md:col-span-2"><label>Ссылка на счёт (если уже есть)</label><input id="pi-url" type="url" placeholder="https://…" value="${academyEsc(inv.url && !inv.fileKey ? inv.url : '')}"></div>
       <div class="md:col-span-2"><label>Или файл счёта (PDF или фото)</label><input id="pi-file" type="file" accept="application/pdf,image/*"></div>
       ${inv.fileName ? `<div class="md:col-span-2 text-xs text-gray-500">Сейчас приложен: ${academyEsc(inv.fileName)}</div>` : ''}
@@ -14615,6 +14617,8 @@ async function savePurchaseInvoice(id) {
   if (!(amount > 0)) return alert('Впишите сумму.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eta)) return alert('Укажите, когда поставщик привезёт плёнку.');
   if (link && !/^https?:\/\//i.test(link)) return alert('Ссылка должна начинаться с https://');
+  const delivery = filmDeliveryReadForm();
+  if (!delivery) return;
   const button = document.getElementById('pi-save');
   if (button) button.disabled = true;
   let uploaded = null;
@@ -14642,13 +14646,14 @@ async function savePurchaseInvoice(id) {
   p.vendorId = vendorId;
   p.qty = qty;
   p.offer = { vendorId, qty, amount, eta, note, at: now, by: state.currentUserId || null };
+  filmDeliveryApply(p, delivery);
   p.decision = null;
   p.status = 'owner_decision';
   p.decisionAskedAt = now;
   p.updatedAt = now;
   const o = p.orderId ? getOrder(p.orderId) : null;
   const vendorName = filmOrderVendorName(vendorId);
-  const line = `${p.itemNameSnapshot || 'Плёнка'} · ${qty} ${p.unit || 'м'} · ${fmtMoney(amount)} · ${vendorName} · привезут ${filmOrderDateText(eta)}`;
+  const line = `${p.itemNameSnapshot || 'Плёнка'} · ${qty} ${p.unit || 'м'} · ${fmtMoney(amount)} · ${vendorName} · привезут ${filmOrderDateText(eta)} · ${filmDeliveryText(p)}`;
   if (o) {
     o.timeline = o.timeline || [];
     o.timeline.push({ at: now, key: 'purchase_offer', by: state.currentUserId, note: `Заявка ${p.number} отправлена владельцу: ${line}` });
@@ -14682,6 +14687,8 @@ function markPurchaseInvoicePaid(id) {
     o.timeline = o.timeline || [];
     o.timeline.push({ at: now, key: 'purchase_paid', by: state.currentUserId, note: `Счёт по ${p.number} оплачен` });
   }
+  // Paid: the person who brings the film in gets the dated pick-up / take-in task.
+  filmDeliverySync(p);
   if (p.responsibleId && p.responsibleId !== state.currentUserId) {
     db.notifications.push({ id: uid(), userId: p.responsibleId, kind: 'purchase_paid', orderId: p.orderId || null, purchaseRequestId: p.id,
       title: `Оплачено: ${p.number}`,
@@ -14693,12 +14700,19 @@ function markPurchaseInvoicePaid(id) {
 }
 /** «Заказано» / «Получено» close the responsible person's task; a cancelled request closes it too. */
 function filmOrderCloseTask(p, reason = '') {
-  const task = p ? filmOrderTask(p.id) : null;
-  if (!task || task.status === 'done') return false;
-  task.status = 'done';
-  task.doneAt = new Date().toISOString();
-  if (reason) task.closedReason = reason;
-  return true;
+  if (!p) return false;
+  const close = task => {
+    if (!task || task.status === 'done') return false;
+    task.status = 'done';
+    task.doneAt = new Date().toISOString();
+    if (reason) task.closedReason = reason;
+    return true;
+  };
+  const closed = close(filmOrderTask(p.id));
+  // The pick-up / take-in task ends when the film is in or the request is cancelled, not at «Заказано».
+  const deliveryEnds = reason === 'purchase_cancelled' || ['received', 'cancelled'].includes(p.status);
+  const deliveryClosed = deliveryEnds && typeof filmDeliveryTask === 'function' ? close(filmDeliveryTask(p.id)) : false;
+  return closed || deliveryClosed;
 }
 function filmOrderInvoiceLinkHtml(p) {
   if (!p?.invoice?.url) return '';
@@ -14715,11 +14729,16 @@ function filmOrderDeadlineHtml(p) {
 }
 /** The film order line on the responsible person's task: timer, status, invoice. */
 function filmOrderTaskHtml(t) {
-  const p = (db.purchaseRequests || []).find(x => x.id === t?.purchaseRequestId);
+  const requestId = t?.purchaseRequestId || t?.filmDeliveryRequestId;
+  const p = (db.purchaseRequests || []).find(x => x.id === requestId);
   if (!p) return '';
   const st = PURCHASE_STATUS[p.status] || PURCHASE_STATUS.requested;
-  const action = filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
-    ? `<button class="btn-primary text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${filmOrderOfferButtonLabel(p)}</button>` : '';
+  const me = typeof currentUser === 'function' ? currentUser() : null;
+  const action = t?.filmDeliveryRequestId
+    ? (['paid', 'ordered'].includes(p.status) && me && ['owner', 'manager'].includes(me.role) && typeof receivePurchaseRequest === 'function'
+      ? `<button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">Плёнка пришла</button>` : '')
+    : filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
+      ? `<button class="btn-primary text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${filmOrderOfferButtonLabel(p)}</button>` : '';
   return `<div class="mt-2 flex flex-wrap items-center gap-2" data-film-order-task><span class="tag ${st[1]}">${st[0]}</span>${filmOrderDeadlineHtml(p)}${filmOrderEtaHtml(p)}${filmOrderInvoiceLinkHtml(p)}${action}</div>`;
 }
 /** The procurement person who is a manager sees the requests on him, beside the film in stock. */
@@ -14794,6 +14813,7 @@ function filmOrderSetEta(id) {
     o.timeline = o.timeline || [];
     o.timeline.push({ at: p.updatedAt, key: 'purchase_eta', by: state.currentUserId, note: `${p.number}: привезут ${filmOrderDateText(eta)}` });
   }
+  filmDeliverySync(p);
   save();
   render();
 }
@@ -14825,13 +14845,13 @@ function earliestMinusDay(dateKey) {
 }
 function filmOrderEtaHtml(p) {
   if (!p?.offer?.eta || ['received', 'cancelled'].includes(p.status)) return '';
-  return `<div class="text-xs text-gray-600" data-film-order-eta>🚚 привезут ${filmOrderDateText(p.offer.eta)} · монтаж не раньше ${filmOrderDateText(filmOrderNextDayKey(p.offer.eta))}</div>`;
+  return `<div class="text-xs text-gray-600" data-film-order-eta>🚚 привезут ${filmOrderDateText(p.offer.eta)} · монтаж не раньше ${filmOrderDateText(filmOrderNextDayKey(p.offer.eta))}</div>${typeof filmDeliveryHtml === 'function' ? filmDeliveryHtml(p) : ''}`;
 }
 /** «Купить» / «Нет» for the owner, with what he is deciding on. */
 function filmOrderDecisionHtml(p) {
   if (!p || p.status !== 'owner_decision' || !p.offer) return '';
   const vendor = filmOrderVendorName(p.offer.vendorId || p.vendorId);
-  const facts = `${academyEsc(p.itemNameSnapshot || 'Плёнка')} · ${Number(p.offer.qty || p.qty)} ${academyEsc(p.unit || 'м')} · <b>${fmtMoney(Number(p.offer.amount) || 0)}</b>${vendor ? ` · ${academyEsc(vendor)}` : ''} · привезут ${filmOrderDateText(p.offer.eta)}`;
+  const facts = `${academyEsc(p.itemNameSnapshot || 'Плёнка')} · ${Number(p.offer.qty || p.qty)} ${academyEsc(p.unit || 'м')} · <b>${fmtMoney(Number(p.offer.amount) || 0)}</b>${vendor ? ` · ${academyEsc(vendor)}` : ''} · привезут ${filmOrderDateText(p.offer.eta)} · ${academyEsc(filmDeliveryText(p))}`;
   const buttons = currentUser()?.role === 'owner'
     ? `<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`
     : '<span class="text-xs text-gray-500">Ждёт решения владельца</span>';
@@ -14870,6 +14890,193 @@ function projectFilmMaterialBadgeHtml(o) {
 function projectWaitingOnFilm(o) {
   const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled'];
   return !!o && !closed.includes(o.status) && projectOpenFilmRequests(o).length > 0;
+}
+
+/* ---------- Доставка плёнки: кто и как её привозит ----------
+ * Owner, 2026-12-20 (voice): «задача ставится снабжению, за снабжение отвечает Миша… я не должен ездить за
+ * плёнкой в Стоктон и так далее, должно планироваться». The request says how the film reaches the shop:
+ * the supplier brings it to the office, or someone of the team (never the owner) picks it up at the
+ * supplier's address on the delivery date. Once the film is paid or ordered that person gets a dated task;
+ * «Плёнка пришла» (the warehouse receipt) closes it. Soft rules only: nothing is blocked.
+ */
+/** The two ways film reaches the shop (a function: this module holds functions only). */
+function filmDeliveryModes() {
+  return { office: 'Поставщик привозит в офис', pickup: 'Забираем у поставщика' };
+}
+/** Who may drive for film: the active team without the owner. */
+function filmDeliveryDrivers() {
+  const users = typeof activeUsers === 'function' ? activeUsers() : (db.users || []).filter(u => u && u.active !== false);
+  return users.filter(u => u && u.role !== 'owner');
+}
+function filmDeliveryVendor(p) {
+  const id = p?.offer?.vendorId || p?.vendorId;
+  return id ? (db.vendors || []).find(v => v.id === id) || null : null;
+}
+/** Plain one-line text, safe to put into a task note (no markup). */
+function filmDeliveryPlain(value) {
+  return String(value ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+/** The delivery of a request: what was saved, else what this supplier had last time, else the office. */
+function filmDeliveryOf(p, vendorId = '') {
+  if (p?.delivery?.mode && filmDeliveryModes()[p.delivery.mode]) return p.delivery;
+  const vendor = vendorId ? (db.vendors || []).find(v => v.id === vendorId) : filmDeliveryVendor(p);
+  const remembered = vendor?.filmDelivery;
+  if (remembered?.mode === 'pickup') return { mode: 'pickup', address: remembered.address || vendor.address || '', byUserId: remembered.byUserId || '' };
+  return { mode: 'office', address: '', byUserId: '' };
+}
+/** The person who drives (pickup) or takes the film in at the office (procurement person). */
+function filmDeliveryPersonId(p) {
+  const d = filmDeliveryOf(p);
+  if (d.mode === 'pickup') {
+    const driver = d.byUserId && filmDeliveryDrivers().find(u => u.id === d.byUserId);
+    if (driver) return driver.id;
+  }
+  return p?.responsibleId || procurementResponsibleId() || null;
+}
+function filmDeliveryText(p) {
+  const d = filmDeliveryOf(p);
+  if (d.mode !== 'pickup') return `🏢 ${filmDeliveryModes().office}`;
+  const who = d.byUserId ? getUser(d.byUserId)?.name : '';
+  return `🚗 Забирает ${who || 'кто-то из команды (не назначен)'}${d.address ? ` · ${filmDeliveryPlain(d.address)}` : ''}`;
+}
+function filmDeliveryHtml(p) {
+  if (!p?.offer || ['received', 'cancelled'].includes(p.status)) return '';
+  const d = filmDeliveryOf(p);
+  const missing = d.mode === 'pickup' && !(d.byUserId && filmDeliveryDrivers().some(u => u.id === d.byUserId));
+  return `<div class="text-xs ${missing ? 'text-amber-700 font-semibold' : 'text-gray-600'}" data-film-delivery="${d.mode}">${academyEsc(filmDeliveryText(p))}</div>`;
+}
+/** Fields for the request form: how the film comes, from where and who goes. */
+function filmDeliveryFieldsHtml(p, vendorId = '') {
+  const d = filmDeliveryOf(p, vendorId);
+  const vendor = vendorId ? (db.vendors || []).find(v => v.id === vendorId) : filmDeliveryVendor(p);
+  const byUserId = d.byUserId || (filmDeliveryDrivers().some(u => u.id === p?.responsibleId) ? p.responsibleId : '');
+  const drivers = filmDeliveryDrivers().map(u => `<option value="${u.id}" ${u.id === byUserId ? 'selected' : ''}>${academyEsc(u.name)}</option>`).join('');
+  const modes = Object.entries(filmDeliveryModes()).map(([key, label]) => `<option value="${key}" ${key === d.mode ? 'selected' : ''}>${label}</option>`).join('');
+  const pickup = d.mode === 'pickup';
+  return `<div class="md:col-span-2"><label>Как плёнка попадёт к нам</label><select id="fd-mode" onchange="document.querySelectorAll('[data-fd-pickup]').forEach(el=>el.style.display=this.value==='pickup'?'':'none')">${modes}</select></div>
+      <div data-fd-pickup style="${pickup ? '' : 'display:none'}"><label>Кто забирает</label><select id="fd-by"><option value="">Выберите</option>${drivers}</select></div>
+      <div data-fd-pickup style="${pickup ? '' : 'display:none'}"><label>Адрес склада поставщика</label><input id="fd-address" placeholder="Город, улица" value="${academyEsc(d.address || vendor?.address || '')}"></div>
+      <div data-fd-pickup class="md:col-span-2 text-xs text-gray-500" style="${pickup ? '' : 'display:none'}">Владелец за плёнкой не ездит — забирает сотрудник в день, когда плёнка готова.</div>`;
+}
+/** Reads the delivery fields; null with an alert when something needed is missing. */
+function filmDeliveryReadForm() {
+  const mode = String(document.getElementById('fd-mode')?.value || 'office');
+  if (mode !== 'pickup') return { mode: 'office', address: '', byUserId: '' };
+  const byUserId = String(document.getElementById('fd-by')?.value || '');
+  const address = filmDeliveryPlain(document.getElementById('fd-address')?.value || '');
+  if (!byUserId || !filmDeliveryDrivers().some(u => u.id === byUserId)) { alert('Выберите, кто из команды забирает плёнку.'); return null; }
+  if (!address) { alert('Впишите адрес склада поставщика.'); return null; }
+  return { mode: 'pickup', address, byUserId };
+}
+/** Saves the delivery on the request and remembers it for the supplier's next order. */
+function filmDeliveryApply(p, delivery) {
+  if (!p || !delivery) return;
+  const now = new Date().toISOString();
+  p.delivery = { ...delivery, setAt: now, setBy: state.currentUserId || null };
+  const vendor = filmDeliveryVendor(p);
+  if (vendor) vendor.filmDelivery = { mode: delivery.mode, address: delivery.address || '', byUserId: delivery.byUserId || '' };
+}
+function filmDeliveryTask(requestId) {
+  return (db.tasks || []).find(t => t && t.filmDeliveryRequestId === requestId) || null;
+}
+/**
+ * Once the film is paid or ordered, the person who brings it in has a task on the delivery date:
+ * pick it up at the supplier, or take it in at the office. Follows the date, the way and the person;
+ * returns true when something changed (the caller saves).
+ */
+function filmDeliverySync(p) {
+  if (!p || p.kind !== 'film') return false;
+  const task = filmDeliveryTask(p.id);
+  const eta = p.offer?.eta || '';
+  if (!['paid', 'ordered'].includes(p.status) || !/^\d{4}-\d{2}-\d{2}$/.test(eta)) {
+    if (task && task.status !== 'done' && ['received', 'cancelled'].includes(p.status)) {
+      task.status = 'done'; task.doneAt = new Date().toISOString();
+      if (p.status === 'cancelled') task.closedReason = 'purchase_cancelled';
+      return true;
+    }
+    return false;
+  }
+  const d = filmDeliveryOf(p);
+  const personId = filmDeliveryPersonId(p);
+  if (!personId) return false;
+  const o = p.orderId ? getOrder(p.orderId) : null;
+  const vendor = filmDeliveryVendor(p);
+  const vendorName = filmDeliveryPlain(vendor?.name || '');
+  const what = `${filmDeliveryPlain(p.itemNameSnapshot || 'плёнка')} · ${Number(p.offer?.qty || p.qty) || ''} ${p.unit || 'м'}`.replace(/ {2,}/g, ' ');
+  const pickup = d.mode === 'pickup';
+  const title = pickup
+    ? `Забрать плёнку${vendorName ? ` у ${vendorName}` : ''}: ${what} — ${o?.number || 'склад'}`
+    : `Принять плёнку в офисе: ${what} — ${o?.number || 'склад'}`;
+  const install = p.installAt ? ` Монтаж ${filmOrderInstallText(p.installAt)}.` : '';
+  const notes = pickup
+    ? `Заявка ${p.number}. Забрать у поставщика${d.address ? `: ${filmDeliveryPlain(d.address)}` : ''}. Привезти в офис и отметить «Плёнка пришла» — она встанет на склад.${install}`
+    : `Заявка ${p.number}. ${vendorName || 'Поставщик'} привозит в офис${db.settings?.officeAddress ? ` (${filmDeliveryPlain(db.settings.officeAddress)})` : ''}. Проверить метры и отметить «Плёнка пришла» — она встанет на склад.${install}`;
+  const dueAt = `${eta}T${pickup ? '09' : '10'}:00:00`;
+  const now = new Date().toISOString();
+  db.tasks = db.tasks || [];
+  const notify = () => {
+    if (personId === state.currentUserId) return;
+    db.notifications = db.notifications || [];
+    db.notifications.push({ id: uid(), userId: personId, kind: pickup ? 'film_pickup' : 'film_delivery', orderId: p.orderId || null, purchaseRequestId: p.id,
+      title: pickup ? `Забрать плёнку ${filmOrderDateText(eta)}` : `Принять плёнку ${filmOrderDateText(eta)}`,
+      body: `${what}${pickup && d.address ? ` · ${filmDeliveryPlain(d.address)}` : ''}${o?.number ? ` · ${o.number}` : ''}`,
+      link: o ? `#/order/${o.id}` : null, readAt: null, createdAt: now });
+  };
+  if (!task) {
+    db.tasks.push({
+      id: 't_' + uid(), title, dueAt, teamIds: [personId], responsibleId: personId, clientId: o?.clientId || null, notes,
+      status: 'open', createdAt: now, createdBy: state.currentUserId || null, doneAt: null,
+      source: 'film_delivery', filmDeliveryRequestId: p.id, orderId: o?.id || null,
+    });
+    notify();
+    return true;
+  }
+  if (task.status === 'done' && task.closedReason !== 'purchase_cancelled') return false;
+  let changed = false;
+  if (task.status === 'done') { task.status = 'open'; task.doneAt = null; delete task.closedReason; changed = true; }
+  if (task.responsibleId !== personId) { task.responsibleId = personId; task.teamIds = [personId]; notify(); changed = true; }
+  if (task.dueAt !== dueAt) { task.dueAt = dueAt; changed = true; }
+  if (task.title !== title) { task.title = title; changed = true; }
+  if (task.notes !== notes) { task.notes = notes; changed = true; }
+  return changed;
+}
+/** «Срок и доставка» after «Купить»: the date it comes and who brings it. */
+function openFilmDeliveryModal(id) {
+  const p = (db.purchaseRequests || []).find(x => x.id === id);
+  if (!p || !purchaseUserCanWork(p) || !['approved', 'paid', 'ordered'].includes(p.status) || !p.offer) return;
+  const o = p.orderId ? getOrder(p.orderId) : null;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:34rem">
+    <h3 class="font-semibold text-lg">Срок и доставка · ${academyEsc(p.number)}</h3>
+    <p class="text-sm text-gray-500 mb-3">${academyEsc(p.itemNameSnapshot || 'Плёнка')}${o ? ` · ${academyEsc(warehouseOrderLabel(o))}` : ''}${p.neededBy ? ` · нужно к ${filmOrderDateText(p.neededBy)}` : ''}</p>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="md:col-span-2"><label>Когда плёнка будет готова у поставщика / привезут</label><input id="fd-eta" type="date" value="${academyEsc(p.offer.eta || '')}"></div>
+      ${filmDeliveryFieldsHtml(p)}
+    </div>
+    <div class="flex justify-end gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="saveFilmDelivery('${p.id}')">Сохранить</button></div>
+  </div></div>`;
+  render();
+}
+function saveFilmDelivery(id) {
+  const p = (db.purchaseRequests || []).find(x => x.id === id);
+  if (!p || !purchaseUserCanWork(p) || !['approved', 'paid', 'ordered'].includes(p.status) || !p.offer) return;
+  const eta = String(document.getElementById('fd-eta')?.value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(eta)) return alert('Укажите дату.');
+  const delivery = filmDeliveryReadForm();
+  if (!delivery) return;
+  const now = new Date().toISOString();
+  const etaChanged = eta !== p.offer.eta;
+  p.offer = { ...p.offer, eta, ...(etaChanged ? { etaChangedAt: now, etaChangedBy: state.currentUserId || null } : {}) };
+  filmDeliveryApply(p, delivery);
+  p.updatedAt = now;
+  const o = p.orderId ? getOrder(p.orderId) : null;
+  if (o) {
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at: now, key: 'purchase_delivery', by: state.currentUserId, note: `${p.number}: ${filmDeliveryText(p)} · ${filmOrderDateText(eta)}` });
+  }
+  filmDeliverySync(p);
+  save();
+  closeModal();
+  render();
 }
 
 // ---------- PERIOD EARNINGS: company and each employee ----------

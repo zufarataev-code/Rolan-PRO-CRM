@@ -210,6 +210,33 @@ test("the owner's paid mark tells the procurement person to place the order", ()
   assert.equal(events[0].title, "Счёт оплачен — можно заказывать");
 });
 
+// Owner, 2026-12-20: the owner does not drive for film; the person who picks it up gets the date and address.
+test("the person picking paid film up at the supplier gets one push with the date and the address", () => {
+  const delivery = { mode: "pickup", byUserId: "inst1", address: "Stockton warehouse" };
+  const offer = { at: "2026-11-25T09:00:00.000Z", qty: 30, amount: 900, eta: "2026-11-28" };
+  const before = withPurchases(purchase({ responsibleId: "mgr", status: "approved", offer, delivery }));
+  const after = withPurchases(purchase({ responsibleId: "mgr", status: "paid", offer, delivery }));
+  const events = legacyPushEvents(before, after, people, NOW).filter((event) => event.kind === "film_pickup");
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].recipients, ["U-INST1"]);
+  assert.equal(events[0].title, "Забрать плёнку у поставщика");
+  assert.equal(events[0].body, "PUR-0001 · SP-35 · 30 м · готова 2026-11-28 · Stockton warehouse");
+  assert.doesNotMatch(events[0].body, /\$|900/);
+  // Ordering it changes nothing; a new date or another person is a new push.
+  const ordered = withPurchases(purchase({ responsibleId: "mgr", status: "ordered", offer, delivery }));
+  assert.deepEqual(legacyPushEvents(after, ordered, people, NOW).filter((event) => event.kind === "film_pickup"), []);
+  const moved = withPurchases(purchase({ responsibleId: "mgr", status: "ordered", offer: { ...offer, eta: "2026-11-30" }, delivery }));
+  assert.equal(legacyPushEvents(ordered, moved, people, NOW).filter((event) => event.kind === "film_pickup").length, 1);
+  // A corrected address is a new push with its own key (the dispatcher drops a repeated key).
+  const corrected = withPurchases(purchase({ responsibleId: "mgr", status: "ordered", offer: { ...offer, eta: "2026-11-30" }, delivery: { ...delivery, address: "Stockton, 2nd gate" } }));
+  const fix = legacyPushEvents(moved, corrected, people, NOW).filter((event) => event.kind === "film_pickup");
+  assert.equal(fix.length, 1);
+  assert.notEqual(fix[0].key, legacyPushEvents(ordered, moved, people, NOW).find((event) => event.kind === "film_pickup")?.key);
+  // The supplier bringing it to the office needs no pickup push.
+  const office = withPurchases(purchase({ responsibleId: "mgr", status: "paid", offer, delivery: { mode: "office" } }));
+  assert.deepEqual(legacyPushEvents(before, office, people, NOW).filter((event) => event.kind === "film_pickup"), []);
+});
+
 // Owner, 2026-12-18: the request goes to the owner with «Купить» / «Нет»; a reminder after two hours.
 test("a filled film request asks the owners «Купить или нет» with the model, metres, amount and delivery date", () => {
   const before = withPurchases(purchase({ responsibleId: "mgr", status: "draft" }));
