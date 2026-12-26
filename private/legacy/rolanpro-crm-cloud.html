@@ -33785,7 +33785,7 @@ function projectFilmBarHtml(o, scopes, editable = true) {
       }, editable) })}
       ${notes.length ? `<div class="project-film-services" data-film-services>${notes.map(note => `<div>${academyEsc(note)}</div>`).join('')}</div>` : ''}
     </div>`;
-  }).join('')}<small class="project-film-help">Стоит во всех окнах и услугах проекта. На отдельном окне плёнку можно поменять, ручной выбор не перезапишется.</small></div>`;
+  }).join('')}<small class="project-film-help">По умолчанию во всех окнах и услугах проекта. На отдельном окне плёнку можно поменять, ручной выбор не перезапишется.</small></div>`;
 }
 function projectFilmRefresh(oid) {
   if (document.querySelector('.manager-measure-modal')) return refreshManagerMeasureModal(oid);
@@ -33801,24 +33801,37 @@ function projectSetProjectFilm(oid, scope, catalogId) {
   if (!o || !scope || !orderUserCanSeeMoney(o, currentUser())) return;
   const film = catalogId ? getCatalogItem(catalogId) : null;
   if (catalogId && (!film || !serviceDirectionAllowsFilm(primaryServiceInfo(scope)?.catalogCategory, film))) return;
+  const previousId = projectFilmId(o, scope);
+  const offerings = projectFilmOfferings(o, scope);
+  const serviceFilms = Object.fromEntries(offerings.map(offering => [offering.id, projectOfferingCatalogId(o, offering.id)]));
+  const moved = new Set([previousId, ...offerings.filter(offering => film && serviceFilms[offering.id] && projectFilmFits(scope, offering.id, film)).map(offering => serviceFilms[offering.id])]);
+  const windows = film ? measureAllWindows(o).filter(({ room, win }) => {
+    if ((win.measureScope || orderMeasureScope(o)) !== scope || !projectFilmFits(scope, win.offeringId, film)) return false;
+    if (!win.catalogId || win.filmFrom === 'project') return true;
+    // Chosen for the room, by the client or «на месте»: not the project's film.
+    const remembered = room?.defaultCatalogByScope?.[scope];
+    return !(win.filmOnSite || win.filmChosenOnSite || (o.filmVariantChosenId && win.catalogId === o.filmVariantChosenId) || (remembered && remembered !== film.id && !moved.has(remembered)));
+  }) : [];
+  const lines = film ? projectHistoricalEntryLines(o).filter(line => line.quickProjectLine && !line.noFilm && line.serviceType === scope && !line.manualFilmName && projectFilmFits(scope, line.offeringId, film)) : [];
+  // Entries saved before the marks existed: the project's film and a hand pick of the same film look alike.
+  // They are never changed silently: the person says whether they follow the project.
+  const unmarked = item => !!item.catalogId && !item.filmFrom && item.catalogId !== film.id && (item.catalogId === previousId || item.catalogId === serviceFilms[item.offeringId]);
+  const unmarkedWindows = windows.filter(({ win }) => unmarked(win)).length;
+  const unmarkedLines = lines.filter(unmarked).length;
+  const askAbout = [unmarkedWindows ? `окон: ${unmarkedWindows}` : '', unmarkedLines ? `строк: ${unmarkedLines}` : ''].filter(Boolean).join(', ');
+  const moveUnmarked = !!askAbout && confirm(`Плёнка на весь проект: ${catalogLabel(film)}.\n\nПрежняя плёнка уже стоит (${askAbout}), и не отмечено, выбрана она вручную или для всего проекта. Поменять и там?\n\n«Отмена»: там останется прежняя плёнка.`);
+  const follows = item => !item.catalogId || item.filmFrom === 'project' || (moveUnmarked && unmarked(item));
   if (film && typeof db !== 'undefined' && db.settings) {
     db.settings.lastFilmByCategory = db.settings.lastFilmByCategory || {};
     db.settings.lastFilmByCategory[catalogFilmCategory(film)] = film.id;
   }
-  const previousId = projectFilmId(o, scope);
-  const offerings = projectFilmOfferings(o, scope);
-  const serviceFilms = Object.fromEntries(offerings.map(offering => [offering.id, projectOfferingCatalogId(o, offering.id)]));
-  // A window or line filled with the project's or its service's film carries no hand-pick mark: it follows the change.
-  const follows = item => item.filmFrom === 'project' || (!item.filmFrom && (item.catalogId === previousId || item.catalogId === serviceFilms[item.offeringId]));
   o.projectFilmByScope = { ...(o.projectFilmByScope || {}), [scope]: film ? film.id : '' };
   projectFilmPickerFold(oid, scope);
   // Clearing the project film leaves the windows as they are; picking one fills what is not chosen by hand.
   if (film) {
     // The services' own film moves too, otherwise the next new window would still take the old one.
-    const moved = new Set([previousId]);
     offerings.forEach(offering => {
       if (!serviceFilms[offering.id] || !projectFilmFits(scope, offering.id, film)) return;
-      moved.add(serviceFilms[offering.id]);
       o.offeringCatalogIds = { ...(o.offeringCatalogIds || {}), [offering.id]: film.id };
     });
     // A room remembers the film it was opened with: the project's film there moves too, the room's own one stays.
@@ -33826,19 +33839,13 @@ function projectSetProjectFilm(oid, scope, catalogId) {
       const remembered = room.defaultCatalogByScope?.[scope];
       if (remembered && moved.has(remembered)) room.defaultCatalogByScope[scope] = film.id;
     });
-    measureAllWindows(o).forEach(({ room, win }) => {
-      if ((win.measureScope || orderMeasureScope(o)) !== scope) return;
-      // Chosen for the room, by the client or «на месте»: not the project's film.
-      const own = win.filmFrom !== 'project' && (win.filmOnSite || win.filmChosenOnSite || (o.filmVariantChosenId && win.catalogId === o.filmVariantChosenId) || ![undefined, null, '', film.id].includes(room?.defaultCatalogByScope?.[scope]));
-      if (win.catalogId && (own || !follows(win))) return;
-      if (!projectFilmFits(scope, win.offeringId, film)) return;
+    windows.forEach(({ win }) => {
+      if (!follows(win)) return;
       win.catalogId = film.id; win.filmType = catalogLabel(film); win.filmFrom = 'project'; win.filmOnSite = false;
     });
     const changed = new Set();
-    projectHistoricalEntryLines(o).forEach(line => {
-      if (!line.quickProjectLine || line.noFilm || line.serviceType !== scope || line.manualFilmName) return;
-      if (line.catalogId && !follows(line)) return;
-      if (!projectFilmFits(scope, line.offeringId, film) || line.catalogId === film.id) return;
+    lines.forEach(line => {
+      if (line.catalogId === film.id || !follows(line)) return;
       if (line.catalogId) changed.add(line.catalogId);
       line.catalogId = film.id; line.filmFrom = 'project';
       line.label = projectQuickLineLabel(line, film);
@@ -33881,7 +33888,7 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
     applyWindowOffering(win, offering);
     const catalogId = projectOfferingCatalogId(o, offering?.id);
     const projectFilm = !catalogId && (!win.catalogId || win.filmFrom === 'project') ? projectFilmFor(o, win.measureScope || o.serviceType, offering?.id) : '';
-    if (catalogId) { win.catalogId = catalogId; win.filmType = catalogLabel(getCatalogItem(catalogId)); }
+    if (catalogId) { win.catalogId = catalogId; win.filmType = catalogLabel(getCatalogItem(catalogId)); win.filmFrom = catalogId === projectFilmId(o, win.measureScope || o.serviceType) ? 'project' : ''; }
     else if (projectFilm) { win.catalogId = projectFilm; win.filmType = catalogLabel(getCatalogItem(projectFilm)); win.filmFrom = 'project'; }
     if (offering) {
       o.offeringIds = [...new Set([...(o.offeringIds || []), offering.id])];
@@ -38222,7 +38229,8 @@ function managerWindowDefaults(o, room, opts = {}) {
     const fill = projectFilmFor(o, scopeKey, win.offeringId);
     if (fill) { win.catalogId = fill; win.filmType = catalogLabel(getCatalogItem(fill)); }
   }
-  if (win.catalogId && win.catalogId === projectFilmId(o, scopeKey) && !roomOwn) win.filmFrom = 'project';
+  // A room remembers the film it was opened with; when that is the project's film, the window follows the project.
+  if (win.catalogId && win.catalogId === projectFilmId(o, scopeKey) && (!roomOwn || roomOwn === win.catalogId)) win.filmFrom = 'project';
   syncWindowPanelsForType(win, scopeKey);
   return syncSmartWindowPlan(win, room?.name || '');
 }

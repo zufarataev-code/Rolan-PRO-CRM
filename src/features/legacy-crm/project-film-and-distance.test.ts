@@ -103,7 +103,7 @@ function serviceFilmSandbox(patch: any = {}) {
     measurements: { rooms: [{ id: "r1", windows: [] }] }, ...patch,
   };
   const context: any = vm.createContext({
-    order, films, state: {},
+    order, films, state: {}, asked: [], answer: true,
     getOrder: () => order,
     currentUser: () => ({ role: "manager" }),
     orderUserCanSeeMoney: () => true,
@@ -128,6 +128,7 @@ function serviceFilmSandbox(patch: any = {}) {
     projectEstimateSyncQuickLine: () => {}, syncProjectIncludedServices: () => {}, projectEstimateSyncQuickServices: () => {},
     reconcileManualFilmPurchase: () => {}, invalidateProjectEstimate: () => {}, save: () => {}, projectFilmRefresh: () => {},
   });
+  context.confirm = (text: string) => { context.asked.push(text); return context.answer; };
   vm.runInContext(["projectFilmId", "projectFilmOfferings", "projectServicesFilmId", "projectFilmFits", "projectFilmFor", "projectSetProjectFilm",
     "projectFilmPickerIsOpen", "projectFilmPickerFold", "projectFilmPickerToggle", "filmFoldedPickerHtml", "projectFilmServiceNotes",
     "projectFilmBarHtml", "projectFilmWindowNote"].map((name) => fn(html, name)).join("\n"), context);
@@ -185,6 +186,22 @@ test("changing the project film moves the service, its windows and the next ones
   assert.equal(r2.defaultCatalogByScope.solar_film, "sp15");
   assert.equal(ctx.projectFilmWindowNote(ctx.order, r1.windows[0]), "как во всём проекте");
   assert.equal(ctx.projectFilmWindowNote(ctx.order, r1.windows[2]), "только это окно");
+});
+
+test("windows saved before the marks existed are changed only after a yes", () => {
+  const rooms = () => ({ measurements: { rooms: [{ id: "r1", windows: [win("w1", "sp70"), win("w2", "sp70", { filmFrom: "project" }), win("w3", "sp15"), win("w4", "")] }] } });
+  const no = serviceFilmSandbox(rooms());
+  no.answer = false;
+  no.projectSetProjectFilm("o1", "solar_film", "sp35");
+  assert.equal(no.asked.length, 1);
+  assert.match(no.asked[0], /окон: 1\)/, "only the window with no mark is asked about");
+  assert.deepEqual(no.order.measurements.rooms[0].windows.map((item: any) => item.catalogId), ["sp70", "sp35", "sp15", "sp35"]);
+  assert.equal(no.order.measurements.rooms[0].windows[0].filmFrom, undefined, "it stays unmarked, so the next change asks again");
+  const yes = serviceFilmSandbox(rooms());
+  yes.projectSetProjectFilm("o1", "solar_film", "sp35");
+  assert.deepEqual(yes.order.measurements.rooms[0].windows.map((item: any) => item.catalogId), ["sp35", "sp35", "sp15", "sp35"]);
+  yes.projectSetProjectFilm("o1", "solar_film", "sp70");
+  assert.equal(yes.asked.length, 1, "marked windows follow without a question");
 });
 
 test("a service that is not sold with the new film keeps its own, and the bar says so", () => {
