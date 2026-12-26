@@ -30,7 +30,7 @@ function Dashboard({d}:{d:CompanyDashboard}){
   <Metric title="Учтено поступлений CRM" value={money(receipts)} note="Не банковская выручка" href="/crm/section/accounting" tone="good"/>
   <Metric title="Учтено расходов CRM" value={money(expenses)} note="Денежный журнал" href="/crm/section/accounting"/>
   <Metric title="Ожидаемые оплаты" value={money(ops?.owedTotal)} note={ops?count(ops.owedCount)+" согласованных проектов, сейчас":"Не удалось проверить"} href="/crm/section/paymentsdue" tone={ops?.owedTotal?"warn":"neutral"}/>
-  <Metric title="Доступно на счетах" value={money(cash?.available)} note="Только свежие и однозначные остатки" href="/crm/bank" tone={cash?.available==null?"warn":"info"}/>
+  <Metric title="Доступно · подключённые счета" value={money(cash?.available)} note="Только свежие и однозначные; не весь капитал" href="/crm/bank" tone={cash?.available==null?"warn":"info"}/>
   <Metric title="Чистая прибыль / маржа" value="Не сверена" note="Нужен закрытый P&L" href="/crm/analytics/dynamics" tone="warn"/>
  </div>
  <section className="rp-company-zone">

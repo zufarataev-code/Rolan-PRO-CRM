@@ -438,3 +438,12 @@ test("owner company model exposes canonical debt and rejects managers",()=>{
   assert.ok(crmNavFor("owner").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/company"));
   assert.ok(!crmNavFor("manager").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/company"));
 });
+
+test("owner company does not reprice imported completed work",()=>{
+  const imported=JSON.parse(JSON.stringify(payload)) as {orders:Record<string,unknown>[]};
+  const first=imported.orders[0];first.installationDoneAt="2026-12-10";first.status="completed";first.historyMode=true;first._imported=true;first._importSource="wiz";
+  const result=runCrmEngine<{installs:number;excludedHistorical:number;costEstimate:{projects:number}|null}>(imported,owner,{model:"ownerCompany",from:"2026-12-10",to:"2026-12-10"},script);
+  assert.equal(result.installs,1);
+  assert.equal(result.excludedHistorical,1);
+  assert.equal(result.costEstimate,null);
+});

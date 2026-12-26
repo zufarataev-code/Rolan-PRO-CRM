@@ -18,10 +18,10 @@ function ownerCompanyModel(user, request) {
       }
     }catch(error){/* no guessed direction */}
     // Never reprice old or imported work using today's wage rules.
-    if(o.quickProjectImportedCompleted||o.quickEntryDraft||o.historicalSource||o.tintwizProjectId||day(o.installationDoneAt)<'2026-12-01'){excludedHistorical++;continue;}
+    if(o.quickProjectImportedCompleted||o.quickEntryDraft||o.historyMode||o._imported||o._importSource||o.historicalSource||o.tintwizProjectId||day(o.installationDoneAt)<'2026-12-01'){excludedHistorical++;continue;}
     try{
       const p=orderPSS(o);
-      if(![p.film,p.installers,p.manager,p.total].every(Number.isFinite))continue;
+      if(![p.film,p.installers,p.manager,p.total].every(Number.isFinite)||p.total<=0||Number(orderRevenue(o))<=0)continue;
       estimate.projects++;estimate.material+=p.film;estimate.labor+=p.installers;estimate.manager+=p.manager;estimate.other+=p.total-p.film-p.installers-p.manager;
     }catch(error){/* unknown */}
   }
