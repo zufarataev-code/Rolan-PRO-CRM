@@ -4685,6 +4685,8 @@ function projectInstallShortcutStatuses() { return [...projectPaidShortcutStatus
 function projectInstallShortcutVisible(o, primary) {
   if (!o || !projectInstallShortcutStatuses().includes(o.status)) return false;
   if (!orderUserCanSeeMoney(o, currentUser()) || !projectLines(o).length) return false;
+  // Owner, 2026-12-26: before the client accepted (or paid), a funnel project offers no «Назначить монтаж».
+  if (o.status !== 'proposal_accepted' && !projectPaidWithoutProposal(o) && !projectManualProposalAcceptAllowed(o)) return false;
   const next = String(primary?.onclick || '');
   return !/scheduleInstallationPrompt|projectAcceptPaidWithoutProposal|projectStartInstallation/.test(next);
 }
@@ -4697,6 +4699,9 @@ function projectStartInstallation(oid) {
   if (!o || !projectInstallShortcutStatuses().includes(o.status) || !orderUserCanSeeMoney(o, currentUser())) return;
   if (o.status !== 'proposal_accepted') {
     if (projectPaidWithoutProposal(o)) projectAcceptPaidWithoutProposal(oid);
+    // Owner, 2026-12-26: a KP is accepted by hand only on a project entered after the fact; a funnel project
+    // waits for the client's signature on his KP link (or his payment).
+    else if (!projectManualProposalAcceptAllowed(o)) { alert('Монтаж назначают после того, как клиент принял КП по своей ссылке или оплатил.'); return; }
     else if (premiumProposalFormed(getPremiumProposalByOrder(oid))) projectAcceptProposalOffline(oid, { openDeposit: false });
     // «Режим наладки» (owner, 2026-12-17): the crew is booked without a KP or a payment first.
     else if (typeof crmImportMode === 'function' && crmImportMode()) changeStatus(oid, 'proposal_accepted', state.currentUserId, { openWorkspace: false, openMeasurement: false, openPayment: false });
@@ -7152,6 +7157,8 @@ function proposalCostLineAuto(o, def) {
   const auto = Math.round(area * perSqft * 100) / 100;
   return auto > 0 ? auto : null;
 }
+// Owner, 2026-12-19 (call): «ограничение расходы пока убрать»; 2026-12-20: «не на всех проектах нужна
+// парковка». No cost line is required (all defs are required: false); the lines still count in the cost price.
 function proposalCostLinesMissing(o) {
   return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key) && proposalCostLineAuto(o, def) === null).map(def => def.label);
 }
@@ -7754,6 +7761,8 @@ async function projectAcceptProposalOffline(oid, opts = {}) {
   const o = getOrder(oid);
   if (!o) { alert('Проект не найден. Обновите страницу CRM.'); return false; }
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Согласие клиента по КП отмечают владелец или ответственный менеджер.'); return false; }
+  // Owner, 2026-12-26: only the client accepts a funnel project's KP; by hand — only a project entered after the fact.
+  if (!projectManualProposalAcceptAllowed(o)) { alert(projectClientAcceptsText()); return false; }
   const prop = getPremiumProposalByOrder(oid);
   // Review r1 (b4): the one «КП сформировано» test — an old sent KP or a new version without
   // publishedAt is accepted too; a KP without a server version keeps the local path below.
@@ -8072,6 +8081,36 @@ function measureFieldsBarHtml(oid) {
 function projectEnteredRetroactively(o) {
   return !!(o && (o.quickEntry === true || o.quickEntryDraft === true || o.quickProjectImportedCompleted === true || o.historyMode === true || o._imported === true));
 }
+// Owner, 2026-12-26: «когда КП на стадии у клиента, мы за него не можем принять — убери, только клиент; такая
+// логика касалась, когда мы переносили проект задним числом». A funnel project's KP is accepted by the client
+// alone: his online signature (or his payment, which is his agreement). Marking a KP accepted by hand stays for
+// a project entered after the fact. The same rule is checked by the server (client-accepts-proposal.ts).
+/** Marking a KP accepted by hand is allowed only on a project entered after the fact. */
+function projectManualProposalAcceptAllowed(o) {
+  return projectEnteredRetroactively(o);
+}
+/** The client has agreed himself: signed the KP online or paid. */
+function projectClientAgreed(o) {
+  if (!o) return false;
+  if (o.kpOnline && o.kpOnline.signedAt) return true;
+  const paid = (Array.isArray(o.payments) ? o.payments : []).reduce((sum, p) => sum + (Number(p && p.amount) || 0), 0);
+  return !!o.depositReceived || paid > 0 || Number(o.paid) > 0;
+}
+/**
+ * True when this status change would accept the KP for the client: a funnel project before acceptance
+ * moved to «КП принято» or a later stage, with neither the client's signature nor his payment.
+ */
+function projectClientAcceptanceRequired(o, newStatus, opts = {}) {
+  const before = ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'];
+  if (!o || !before.includes(o.status)) return false;
+  if (!newStatus || before.includes(newStatus) || ['cancelled', 'canceled', 'lost', 'archived'].includes(newStatus)) return false;
+  if (opts.proposalSignedOnline === true || projectManualProposalAcceptAllowed(o) || projectClientAgreed(o)) return false;
+  return true;
+}
+/** What the CRM says when a KP would be accepted for the client. */
+function projectClientAcceptsText() {
+  return 'КП, отправленное клиенту, принимает только сам клиент — по своей ссылке на КП (или оплатой). Отметить КП принятым вручную можно только в проекте, внесённом задним числом. КП можно изменить и отправить повторно.';
+}
 /**
  * What still has no size on a live project. Empty means it may start work.
  * A measurement visit is optional; the numbers themselves are not. A measurer's
@@ -8084,7 +8123,10 @@ function projectDimensionGaps(o) {
   pending.forEach(offering => names.push(offering.name || 'Услуга по площади'));
   const quick = typeof projectActiveQuickLines === 'function' ? projectActiveQuickLines(o) : [];
   quick.forEach(line => {
-    if (line.unit === 'sqft') {
+    if (line.unit === 'sqft' && (typeof projectLineUsesFilm !== 'function' || projectLineUsesFilm(line))) {
+      // Owner, 2026-12-18: film footage only from measured windows — a typed total is not a size.
+      names.push(`${line.label || line.offeringName || 'Плёнка'}: размеры окон`);
+    } else if (line.unit === 'sqft') {
       const width = Number(line.widthIn) || 0;
       const height = Number(line.heightIn) || 0;
       const count = Number(line.count) || 0;
@@ -8099,6 +8141,29 @@ function projectDimensionGaps(o) {
   const lines = typeof projectLines === 'function' ? projectLines(o) : [];
   if (!lines.length && !pending.length && !quick.length) names.push('В проекте нет услуг');
   return [...new Set(names)];
+}
+// ---------- МЕТРАЖ ТОЛЬКО ИЗ ЗАМЕРОВ (Owner, 2026-12-18) ----------
+// «Метраж без замеров нельзя отправить. То есть сначала он должен добавить размеры, за счёт чего
+// увеличивается, а потом уже увеличивать метраж. Это жёсткое табу». «Вручную менять метраж будет вообще
+// нельзя, он считается только из внесённых размеров». In a funnel project film footage comes only from
+// measured windows (rooms → windows with width and height); a typed total sq ft is not a basis for the КП.
+// A past job entered in the completed-projects card keeps its own rules (sizes there are optional).
+// This is a rule about the data, so neither «Режим наладки» nor «Режим внедрения» lifts it.
+function projectFootageNeedsMeasurements(o) {
+  return !!o && !projectEnteredRetroactively(o);
+}
+/** Film services of a funnel project whose sq ft was typed, not counted from measured windows. */
+function projectFootageWithoutMeasureIssues(o) {
+  if (!projectFootageNeedsMeasurements(o)) return [];
+  const quick = typeof projectActiveQuickLines === 'function' ? projectActiveQuickLines(o) : [];
+  const usesFilm = line => (typeof projectLineUsesFilm === 'function' ? projectLineUsesFilm(line) : line?.unit === 'sqft');
+  return [...new Set(quick
+    .filter(line => usesFilm(line) && Number(line.qty) > 0)
+    .map(line => line.label || line.offeringName || 'Плёнка'))];
+}
+function projectFootageWithoutMeasureText(o, issues = projectFootageWithoutMeasureIssues(o)) {
+  if (!issues.length) return '';
+  return `метраж без размеров окон (${issues.join(', ')}) — внесите окна с шириной и высотой в замер, метраж посчитается сам`;
 }
 function projectDimensionGapsHtml(o) {
   if (!o || o.status !== 'new') return '';
@@ -10589,6 +10654,37 @@ function crmImportMode() {
 // блокер с запросом на редактирование». While the owner keeps it on, every
 // employee edits any project (closed, paid, imported) and the server accepts
 // the save without the business-rule checks; who may sign in and see money is unchanged.
+/** The owner's explicit «Режим внедрения» switch (old orders): closing them does not take film from today's stock. */
+// ═══════════════════ НОВЫЕ СВЕРХУ ═══════════════════
+// Owner, 2026-12-18: «очерёдность в списке… которых мы добавили недавно, они должны быть сверху» — the lists of
+// КП, clients and projects (a project made from a Google Ads, Facebook, call or Instagram lead too) put the one
+// added last on top. The moment a record was added: its createdAt, else the «создан» line of its history, else the
+// day in a project number (R-YYMMDD-NNN). A record with none of these goes to the bottom.
+function crmCreatedAtMs(record) {
+  if (!record) return 0;
+  const parse = value => {
+    if (!value) return NaN;
+    const at = value instanceof Date ? value.getTime() : Date.parse(String(value));
+    return Number.isFinite(at) ? at : NaN;
+  };
+  const direct = parse(record.createdAt || record.created_at);
+  if (Number.isFinite(direct)) return direct;
+  const created = (Array.isArray(record.timeline) ? record.timeline : []).find(item => item && item.key === 'orderCreated');
+  const fromTimeline = parse(created && created.at);
+  if (Number.isFinite(fromTimeline)) return fromTimeline;
+  const m = /^R-(\d{2})(\d{2})(\d{2})-(\d+)/.exec(String(record.number || ''));
+  if (m) return Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3])) + Number(m[4]);
+  return 0;
+}
+/** Sort helper: the one added last first; same moment → the higher project number first. */
+function crmNewestFirst(a, b) {
+  return (crmCreatedAtMs(b) - crmCreatedAtMs(a))
+    || String(b && b.number || '').localeCompare(String(a && a.number || ''), 'en', { numeric: true });
+}
+
+function crmImportSwitchOn() {
+  try { return db?.settings?.importMode?.on === true && ['owner', 'manager'].includes(currentUser()?.role); } catch (_) { return false; }
+}
 function crmTestingMode() {
   try { return db?.settings?.testingMode?.on === true; } catch (_) { return false; }
 }
@@ -10601,7 +10697,7 @@ function setCrmTestingMode(on) {
 }
 function setCrmImportMode(on) {
   if (currentUser()?.role !== 'owner') return;
-  if (on && !confirm('Включить режим внедрения?\n\nПока он включён: проекты можно переводить на любой этап без проверок, клиентам ничего не отправляется, склад при закрытии старых проектов не списывается.\n\nВыключите, когда перенесёте старые заказы.')) return;
+  if (on && !confirm('Включить режим внедрения?\n\nПока он включён: проекты можно переводить на любой этап без проверок, клиентам не пишут только по проектам, внесённым через «Выполненные проекты», склад при закрытии не списывается. Метраж плёнки — только из размеров окон.\n\nВыключите, когда перенесёте старые заказы.')) return;
   db.settings.importMode = { on: !!on, at: new Date().toISOString(), by: state.currentUserId };
   save();
   render();
@@ -10615,8 +10711,8 @@ function crmImportBannerHtml() {
 function crmImportModePanelHtml() {
   const on = db?.settings?.importMode?.on === true;
   const testing = crmTestingMode();
-  return `<div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
-  <div class="crm-import-panel"><div><b>🗂 Режим внедрения — перенос старых заказов</b><p>Для ввода заказов задним числом: любой этап без проверок КП, аванса, размеров и производства; клиентам не уходят SMS и письма; склад при закрытии не списывается. Включите на время переноса и выключите после.</p></div><button type="button" class="${on ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmImportMode(${!on})">${on ? 'Выключить' : 'Включить'}</button></div>`;
+  return `<div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Проекты воронки живут по воронке: клиент получает сообщения, склад списывается. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
+  <div class="crm-import-panel"><div><b>🗂 Режим внедрения — перенос старых заказов</b><p>Для переноса старых заказов: любой этап без проверок КП, аванса и производства; склад при закрытии не списывается. Сообщения клиентам молчат только у проектов, внесённых через «Выполненные проекты». Метраж плёнки и в этом режиме — только из размеров окон.</p></div><button type="button" class="${on ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmImportMode(${!on})">${on ? 'Выключить' : 'Включить'}</button></div>`;
 }
 
 /* ЗАРПЛАТА МОНТАЖНИКОВ (Owner, 2026-10-30): «смарт $5, защитка $3, солнцезащитная
@@ -12706,7 +12802,8 @@ function measureVisitDepart(oid) {
   measureVisitRefresh(oid);
 }
 async function measureVisitNotifyClientEnRoute(o) {
-  if (typeof crmImportMode === 'function' && crmImportMode()) return;
+  // Owner, 2026-12-18: only a past job is silent, not every project while «Режим наладки» is on.
+  if (typeof projectClientAutoNotificationsAllowed === 'function' && !projectClientAutoNotificationsAllowed(o)) return;
   if (typeof sendClientOperationalMessage !== 'function' || typeof getClient !== 'function') return;
   const c = getClient(o.clientId);
   if (!c) return;
@@ -12901,7 +12998,6 @@ function measureArrivalAlertsFor(userId, orders, users, now = Date.now()) {
 /** Adds the current user's due reminders and flags to the bell; saves only when something is new. */
 function measureArrivalSweep(now = Date.now()) {
   if (typeof db === 'undefined' || !db || !Array.isArray(db.orders) || !state?.currentUserId) return 0;
-  if (typeof crmImportMode === 'function' && crmImportMode()) return 0;
   db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
   const have = new Set(db.notifications.map(n => n && n.id));
   const fresh = measureArrivalAlertsFor(state.currentUserId, db.orders, db.users, now).filter(n => !have.has(n.id));

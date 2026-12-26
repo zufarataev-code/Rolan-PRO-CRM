@@ -86,15 +86,19 @@ test('one measurement window: no separate quick window; the measurer picks the e
   assert.match(html, /manager-measure-modal \$\{wide \? 'mm-full' : ''\} \$\{wide && clientSizes \? 'mm-client-sizes' : ''\} \$\{typeof measureHiddenClasses === 'function' \? measureHiddenClasses\(\) : ''\}/);
 });
 
-test('import mode: old projects go to any stage without checks or client messages', () => {
+test('import mode: old projects go to any stage without checks; only a project entered after the fact stays silent', () => {
   const cs = fn(html, 'changeStatus');
-  assert.match(cs, /if \(importing\) opts = \{ \.\.\.opts, skipWorkflowGuard: true, skipPaymentGuard: true, skipScheduleGuard: true, skipClientAuto: true, importing: true \};/);
+  assert.match(cs, /if \(importing\) opts = \{ \.\.\.opts, skipWorkflowGuard: true, skipPaymentGuard: true, skipScheduleGuard: true, importing: true \};/);
+  // Owner, 2026-12-18: «задним числом» belongs to the completed-projects card, not to every project in the mode.
+  assert.match(cs, /const backfill = typeof projectEnteredRetroactively === 'function' && projectEnteredRetroactively\(o\);/);
+  assert.match(cs, /if \(importing && backfill\) opts = \{ \.\.\.opts, skipClientAuto: true \};/);
   assert.match(cs, /if \(!opts\.importing && \(entersInstallation \|\| closesInstallation\) && !ensureProjectServicesPlanned/);
   assert.match(cs, /if \(!opts\.importing && !ensureVerifiedMeasurementsForStatus/);
-  assert.match(cs, /if \(!opts\.importing && \(closesInstallation \|\| newStatus === 'installation_done'\)/, 'no stock deduction for old projects');
-  assert.match(fn(html, 'notifyClientEventScheduled'), /crmImportMode\(\)\) return;/);
-  assert.match(fn(html, 'autoNotifyClient'), /crmImportMode\(\)\) return;/);
-  assert.match(fn(html, 'projectEstimateReadiness'), /crmImportMode\(\)\) return \[\];/);
+  assert.match(cs, /if \(!\(opts\.importing && skipStock\) && \(closesInstallation \|\| newStatus === 'installation_done'\)/, 'no stock deduction only for old projects or the explicit switch');
+  assert.match(cs, /if \(!\(opts\.importing && backfill\) && /, 'a funnel project still notifies in the mode');
+  assert.doesNotMatch(fn(html, 'notifyClientEventScheduled'), /crmImportMode\(\)\) return;/);
+  assert.doesNotMatch(fn(html, 'autoNotifyClient'), /crmImportMode\(\)\) return;/);
+  assert.match(fn(html, 'projectEstimateReadiness'), /crmImportMode\(\)\) return footage \? \[footage\] : \[\];/, 'the footage taboo holds in every mode');
   assert.match(fn(stages, 'setCrmImportMode'), /if \(currentUser\(\)\?\.role !== 'owner'\) return;/);
   assert.match(html, /key: 'import-mode', icon: '🗂', title: 'Режим внедрения'/);
 });
