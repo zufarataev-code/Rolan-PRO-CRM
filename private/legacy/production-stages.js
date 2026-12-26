@@ -4364,7 +4364,7 @@ function saveWindowManualFilm(oid, rid, wid, inMeasurement = false) {
   if (!catalog) {
     catalog = { id: 'film_' + uid(), brand: '', filmCategory: filmType, productName: name, modelCode: '', model: name, category, retailPerSqft: 0, vendorId: vendorId || null, pendingPurchase: true, addedManuallyBy: currentUser()?.id || null, addedManuallyAt: new Date().toISOString() };
     db.settings.catalog.push(catalog);
-  } else if (warehouseCatalogStockStats(catalog.id).availableSqft <= 0) {
+  } else if (warehouseCatalogStockStats(catalog.id).availableSqft <= 0 || manualFilmIsSmart(catalog)) {
     catalog.pendingPurchase = true;
     if (vendorId && !catalog.vendorId) catalog.vendorId = vendorId;
   }
@@ -4375,18 +4375,20 @@ function saveWindowManualFilm(oid, rid, wid, inMeasurement = false) {
   targets.forEach(item => { item.catalogId = catalog.id; item.filmType = catalogLabel(catalog); });
   const sqft = Math.round(measureAllWindows(o).filter(({ win: item }) => item.catalogId === catalog.id).reduce((sum, { win: item }) => sum + (windowActualAreaSqft(item) || 0), 0) * 100) / 100;
   let request = manualFilmPurchaseRequest(o.id, catalog.id) || activeProjectFilmPurchaseRequest(o.id, catalog.id);
-  if (!request && warehouseCatalogStockStats(catalog.id).availableSqft < sqft) {
+  const smart = manualFilmIsSmart(catalog);
+  if (!request && (smart || warehouseCatalogStockStats(catalog.id).availableSqft < sqft)) {
     request = createManualFilmDraft(o, catalog, sqft || 1, { widthMm, vendorId, note });
   } else if (request && request.status === 'draft' && request.source === 'manual_project_film') {
     const metres = manualFilmMetres(sqft, widthMm);
-    request.qty = metres; request.sqftSnapshot = sqft; request.widthMm = widthMm;
-    request.requirements = [{ widthMm, requiredM: metres, availableM: 0, shortageM: metres }];
+    request.qty = smart ? sqft : metres; request.sqftSnapshot = sqft; request.widthMm = smart ? null : widthMm;
+    if (smart) request.unit = 'sq ft';
+    request.requirements = smart ? [] : [{ widthMm, requiredM: metres, availableM: 0, shortageM: metres }];
     request.note = manualFilmRequestNote(o, sqft, note || request.manualNote);
     request.updatedAt = new Date().toISOString();
   }
   if (typeof invalidateProjectEstimate === 'function') invalidateProjectEstimate(o, `Плёнка «${name}» добавлена вручную`);
   o.timeline = o.timeline || [];
-  o.timeline.push({ at: new Date().toISOString(), key: 'manual_film_added', by: state.currentUserId, note: `Плёнка «${name}» — нет на складе${request ? `, заявка ${request.number}` : ''}` });
+  o.timeline.push({ at: new Date().toISOString(), key: 'manual_film_added', by: state.currentUserId, note: `Плёнка «${name}» — ${smart ? 'заказ на завод по размерам' : 'нет на складе'}${request ? `, заявка ${request.number}` : ''}` });
   save();
   windowManualFilmReturn(oid, inMeasurement);
   if (request && typeof crmNotice === 'function') crmNotice(`Плёнка «${name}» добавлена. Заявка на закупку ${request.number} создана — её видно в «Закупки».`);
@@ -4482,7 +4484,9 @@ function projectFeedFilmRows(o) {
     const film = getCatalogItem(id);
     const stock = warehouseCatalogStockStats(id).availableSqft || 0;
     const request = typeof activeProjectFilmPurchaseRequest === 'function' ? activeProjectFilmPurchaseRequest(o.id, id) : null;
-    const status = stock >= sqft ? '<span class="good">✓ на складе</span>' : request ? `<span class="warn">заявка ${academyEsc(request.number || '')}</span>` : '<span class="bad">нужна закупка</span>';
+    // Smart film never comes from the warehouse, it is ordered from the factory by size (Owner, 2026-12-26).
+    const factory = typeof smartFactoryFilmState === 'function' && catalogIsSmartFilm(film) ? smartFactoryFilmState(o, id) : null;
+    const status = factory ? `<span class="${factory.tone}">${factory.tone === 'good' ? '✓ ' : ''}${academyEsc(factory.missing ? 'заказать на завод по размерам' : factory.label)}</span>` : stock >= sqft ? '<span class="good">✓ на складе</span>' : request ? `<span class="warn">заявка ${academyEsc(request.number || '')}</span>` : '<span class="bad">нужна закупка</span>';
     return projectFeedRow(`${academyEsc(film ? catalogLabel(film) : 'Плёнка')} · нужно ${Math.round(sqft)} sq ft`, status);
   });
 }
@@ -14453,12 +14457,39 @@ function filmOrderTimerText(dateKey) {
   if (days === 0) return 'нужно сегодня';
   return `осталось ${days} дн.`;
 }
-/** Film the project lacks on the shelf: catalog ids whose stock does not cover the cut plan. */
+/** The cut plan of the roll films: smart film is ordered from the factory by size (Owner, 2026-12-26). */
+function projectRollFilmPlan(o) {
+  return typeof rollFilmCutPlan === 'function' ? rollFilmCutPlan(o) : calcFilmPlan(o);
+}
+/** The project's smart films by size: panes and sq ft, no roll, no warehouse. */
+function projectSmartFactoryFilms(o) {
+  return typeof orderSmartFactoryFilms === 'function' ? orderSmartFactoryFilms(o).films : [];
+}
+function projectSmartFactoryNote(film) {
+  return `На завод по размерам: ${smartFactorySizeText(film)}. Не рулон, на склад не ставится.`;
+}
+/** Sizes changed before anyone priced the factory order: its area and panes follow the project. */
+function projectSmartFactoryRefresh(o, p) {
+  if (!p.bySize || p.status !== 'draft' || p.offer) return false;
+  const film = projectSmartFactoryFilms(o).find(item => item.catalogId === p.itemId);
+  if (!film || (film.sqft === p.qty && film.panes === p.panes && JSON.stringify(film.sheets) === JSON.stringify(p.sheets))) return false;
+  const task = filmOrderTask(p.id);
+  if (task) task.title = String(task.title || '').replace(`${p.qty} ${p.unit}`, `${film.sqft} ${p.unit}`);
+  p.qty = film.sqft; p.panes = film.panes; p.sheets = film.sheets; p.note = projectSmartFactoryNote(film);
+  p.updatedAt = new Date().toISOString();
+  return true;
+}
+/**
+ * Film to order for the project: roll films whose stock does not cover the cut plan, and every smart film
+ * that is neither ordered nor bought yet — whatever lies in the warehouse.
+ */
 function projectShortFilmCatalogIds(o) {
-  const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o));
-  return Object.entries(usage)
+  const usage = filmPlanUsageByCatalog(o, projectRollFilmPlan(o));
+  const roll = Object.entries(usage)
     .filter(([catalogId, material]) => catalogId !== '__no_catalog' && getCatalogItem(catalogId) && !filmPlanInventoryStatus(catalogId, material).enough)
     .map(([catalogId]) => catalogId);
+  const smart = projectSmartFactoryFilms(o).map(film => film.catalogId).filter(catalogId => smartFactoryFilmState(o, catalogId).missing);
+  return [...roll, ...smart];
 }
 /** A draft request for the film the project is short of (no save, no navigation). */
 function projectShortFilmRequest(o, catalogId) {
@@ -14466,16 +14497,18 @@ function projectShortFilmRequest(o, catalogId) {
   if (!o || !catalog) return null;
   const existing = activeProjectFilmPurchaseRequest(o.id, catalogId);
   if (existing) return existing;
-  const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o))[catalogId];
+  const factory = projectSmartFactoryFilms(o).find(film => film.catalogId === catalogId) || null;
+  const usage = factory ? null : filmPlanUsageByCatalog(o, projectRollFilmPlan(o))[catalogId];
   const stock = usage ? filmPlanInventoryStatus(catalogId, usage) : null;
   const shortages = stock?.shortages || [];
   const metres = Math.max(0.5, Math.ceil(shortages.reduce((sum, row) => sum + row.shortage, 0) * 1.1 * 2) / 2);
   const now = new Date().toISOString();
   const request = {
     id: 'pr_' + uid(), number: purchaseRequestNumber(), kind: 'film', itemId: catalog.id,
-    itemNameSnapshot: catalogLabel(catalog), qty: metres, unit: 'м', orderId: o.id,
+    itemNameSnapshot: catalogLabel(catalog), qty: factory ? factory.sqft : metres, unit: factory ? 'sq ft' : 'м', orderId: o.id,
     vendorId: catalog.vendorId || null, responsibleId: null, neededBy: null,
-    note: `Не хватает на проект ${o.number || ''}: ${usage ? usage.consumedSqft.toFixed(1) : '?'} sq ft по раскрою.`,
+    ...(factory ? { bySize: true, panes: factory.panes, sheets: factory.sheets } : {}),
+    note: factory ? projectSmartFactoryNote(factory) : `Не хватает на проект ${o.number || ''}: ${usage ? usage.consumedSqft.toFixed(1) : '?'} sq ft по раскрою.`,
     requirements: shortages.map(row => ({ widthMm: row.width, requiredM: row.need, availableM: row.available, shortageM: row.shortage })),
     status: 'draft', source: 'project_production_shortage', requestedBy: state.currentUserId || null, createdAt: now, updatedAt: now,
   };
@@ -14483,7 +14516,7 @@ function projectShortFilmRequest(o, catalogId) {
   db.purchaseRequests.push(request);
   o.purchaseRequestIds = Array.from(new Set([...(o.purchaseRequestIds || []), request.id]));
   o.timeline = o.timeline || [];
-  o.timeline.push({ at: now, key: 'purchase_requested', by: state.currentUserId, note: `Заявка на закупку ${request.number}: ${request.itemNameSnapshot}, ${metres} м` });
+  o.timeline.push({ at: now, key: 'purchase_requested', by: state.currentUserId, note: `Заявка на закупку ${request.number}: ${request.itemNameSnapshot}, ${request.qty} ${request.unit}` });
   return request;
 }
 function filmOrderTask(requestId) {
@@ -14518,6 +14551,7 @@ function projectFilmOrderSync(o, { createMissing = false } = {}) {
   const open = (db.purchaseRequests || []).filter(p => p && p.kind === 'film' && p.orderId === o.id && !['received', 'cancelled'].includes(p.status));
   db.tasks = db.tasks || [];
   open.forEach(p => {
+    if (projectSmartFactoryRefresh(o, p)) changed = true;
     if (!p.responsibleId && responsible) { p.responsibleId = responsible; p.updatedAt = now; changed = true; }
     // A date someone typed by hand stays; the date the CRM set follows the installation.
     if (neededBy && (!p.neededBy || p.neededByAuto) && p.neededBy !== neededBy) { p.neededBy = neededBy; p.neededByAuto = true; p.updatedAt = now; changed = true; }
@@ -14525,12 +14559,12 @@ function projectFilmOrderSync(o, { createMissing = false } = {}) {
     if (!p.responsibleId) return;
     const dueAt = p.neededBy ? `${p.neededBy}T09:00:00` : null;
     const when = filmOrderInstallText(installAt);
-    const notes = `Заявка ${p.number}: проверьте у поставщика наличие и срок доставки, затем заполните заявку — поставщик, метры, сумма, когда привезут. Владелец ответит «Купить» или «Нет».${when ? ` Монтаж ${when}.` : ''}`;
+    const notes = `Заявка ${p.number}: проверьте у поставщика наличие и срок доставки, затем заполните заявку — поставщик, ${p.bySize ? 'площадь' : 'метры'}, сумма, когда привезут.${p.bySize ? ' Заводу нужен список стёкол: кнопка «Все размеры» в проекте.' : ''} Владелец ответит «Купить» или «Нет».${when ? ` Монтаж ${when}.` : ''}`;
     const task = filmOrderTask(p.id);
     if (!task) {
       db.tasks.push({
         id: 't_' + uid(),
-        title: `Заказать плёнку: ${p.itemNameSnapshot || 'плёнка'} · ${p.qty} ${p.unit || 'м'} — ${o.number || 'проект'}`,
+        title: `${p.bySize ? 'Заказать смарт-плёнку на завод' : 'Заказать плёнку'}: ${p.itemNameSnapshot || 'плёнка'} · ${p.qty} ${p.unit || 'м'} — ${o.number || 'проект'}`,
         dueAt, teamIds: [p.responsibleId], responsibleId: p.responsibleId, clientId: o.clientId || null, notes,
         status: 'open', createdAt: now, createdBy: state.currentUserId || null, doneAt: null,
         source: 'film_order', purchaseRequestId: p.id, orderId: o.id,
@@ -14572,6 +14606,13 @@ function filmOrderVendorName(id) {
   const vendor = id ? (db.vendors || []).find(v => v.id === id) : null;
   return vendor?.name || '';
 }
+/** Owner, 2026-12-22: only he enters the smart film purchase and sees its sum; the server keeps to it too. */
+function purchaseIsSmartFilm(p) {
+  return !!p && p.kind === 'film' && typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(p.itemId);
+}
+function purchaseSumIsOwners(p) {
+  return currentUser()?.role !== 'owner' && purchaseIsSmartFilm(p);
+}
 function openPurchaseInvoiceModal(id) {
   const p = (db.purchaseRequests || []).find(x => x.id === id);
   if (!p || !purchaseUserCanWork(p) || !filmOrderCanAttachInvoice(p)) return;
@@ -14587,9 +14628,9 @@ function openPurchaseInvoiceModal(id) {
     ${declined}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <div class="md:col-span-2"><label>Поставщик</label><select id="pi-vendor"><option value="">Выберите из базы поставщиков</option>${vendors.map(v => `<option value="${v.id}" ${v.id === vendorId ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
-      <div><label>Метров</label><input id="pi-qty" type="number" min="0.5" step="0.5" value="${Number(offer.qty || p.qty) || ''}"></div>
-      <div><label>Сумма, $</label><input id="pi-amount" type="number" min="0" step="0.01" value="${Number(offer.amount || inv.amount) || ''}"></div>
-      <div class="md:col-span-2"><label>Когда привезут</label><input id="pi-eta" type="date" value="${academyEsc(offer.eta || '')}"></div>
+      <div><label>${p.unit === 'sq ft' ? 'Площадь, sq ft' : 'Метров'}</label><input id="pi-qty" type="number" ${p.unit === 'sq ft' ? 'min="0.01" step="0.01"' : 'min="0.5" step="0.5"'} value="${Number(offer.qty || p.qty) || ''}"></div>
+      ${purchaseSumIsOwners(p) ? '' : `<div><label>Сумма, $</label><input id="pi-amount" type="number" min="0" step="0.01" value="${Number(offer.amount || inv.amount) || ''}"></div>`}
+      <div class="${purchaseSumIsOwners(p) ? '' : 'md:col-span-2'}"><label>Когда привезут</label><input id="pi-eta" type="date" value="${academyEsc(offer.eta || '')}"></div>
       <div class="md:col-span-2"><label>Ссылка на счёт (если уже есть)</label><input id="pi-url" type="url" placeholder="https://…" value="${academyEsc(inv.url && !inv.fileKey ? inv.url : '')}"></div>
       <div class="md:col-span-2"><label>Или файл счёта (PDF или фото)</label><input id="pi-file" type="file" accept="application/pdf,image/*"></div>
       ${inv.fileName ? `<div class="md:col-span-2 text-xs text-gray-500">Сейчас приложен: ${academyEsc(inv.fileName)}</div>` : ''}
@@ -14605,14 +14646,15 @@ async function savePurchaseInvoice(id) {
   if (!p || !purchaseUserCanWork(p) || !filmOrderCanAttachInvoice(p)) return;
   const vendorId = String(document.getElementById('pi-vendor')?.value || '');
   const qty = Math.round((Number(document.getElementById('pi-qty')?.value) || 0) * 100) / 100;
-  const amount = Math.round((Number(document.getElementById('pi-amount')?.value) || 0) * 100) / 100;
+  const ownersSum = purchaseSumIsOwners(p);
+  const amount = ownersSum ? 0 : Math.round((Number(document.getElementById('pi-amount')?.value) || 0) * 100) / 100;
   const eta = String(document.getElementById('pi-eta')?.value || '').trim();
   const link = String(document.getElementById('pi-url')?.value || '').trim();
   const file = document.getElementById('pi-file')?.files?.[0] || null;
   const note = String(document.getElementById('pi-note')?.value || '').trim();
   if (!vendorId || !(db.vendors || []).some(v => v.id === vendorId)) return alert('Выберите поставщика из базы. Новый добавляется в Склад → Поставщики.');
-  if (!(qty > 0)) return alert('Впишите, сколько метров заказать.');
-  if (!(amount > 0)) return alert('Впишите сумму.');
+  if (!(qty > 0)) return alert(p.unit === 'sq ft' ? 'Впишите площадь заказа.' : 'Впишите, сколько метров заказать.');
+  if (!ownersSum && !(amount > 0)) return alert('Впишите сумму.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eta)) return alert('Укажите, когда поставщик привезёт плёнку.');
   if (link && !/^https?:\/\//i.test(link)) return alert('Ссылка должна начинаться с https://');
   const button = document.getElementById('pi-save');
@@ -14635,20 +14677,20 @@ async function savePurchaseInvoice(id) {
       url: uploaded ? uploaded.url : link,
       fileKey: uploaded ? uploaded.key : '',
       fileName: uploaded ? file.name : '',
-      amount, note, attachedAt: now, attachedBy: state.currentUserId || null,
+      ...(ownersSum ? {} : { amount }), note, attachedAt: now, attachedBy: state.currentUserId || null,
     };
   }
   const resend = p.status === 'owner_decision';
   p.vendorId = vendorId;
   p.qty = qty;
-  p.offer = { vendorId, qty, amount, eta, note, at: now, by: state.currentUserId || null };
+  p.offer = { vendorId, qty, ...(ownersSum ? {} : { amount }), eta, note, at: now, by: state.currentUserId || null };
   p.decision = null;
   p.status = 'owner_decision';
   p.decisionAskedAt = now;
   p.updatedAt = now;
   const o = p.orderId ? getOrder(p.orderId) : null;
   const vendorName = filmOrderVendorName(vendorId);
-  const line = `${p.itemNameSnapshot || 'Плёнка'} · ${qty} ${p.unit || 'м'} · ${fmtMoney(amount)} · ${vendorName} · привезут ${filmOrderDateText(eta)}`;
+  const line = `${p.itemNameSnapshot || 'Плёнка'} · ${qty} ${p.unit || 'м'}${purchaseIsSmartFilm(p) ? '' : ` · ${fmtMoney(amount)}`} · ${vendorName} · привезут ${filmOrderDateText(eta)}`;
   if (o) {
     o.timeline = o.timeline || [];
     o.timeline.push({ at: now, key: 'purchase_offer', by: state.currentUserId, note: `Заявка ${p.number} отправлена владельцу: ${line}` });
@@ -14831,7 +14873,9 @@ function filmOrderEtaHtml(p) {
 function filmOrderDecisionHtml(p) {
   if (!p || p.status !== 'owner_decision' || !p.offer) return '';
   const vendor = filmOrderVendorName(p.offer.vendorId || p.vendorId);
-  const facts = `${academyEsc(p.itemNameSnapshot || 'Плёнка')} · ${Number(p.offer.qty || p.qty)} ${academyEsc(p.unit || 'м')} · <b>${fmtMoney(Number(p.offer.amount) || 0)}</b>${vendor ? ` · ${academyEsc(vendor)}` : ''} · привезут ${filmOrderDateText(p.offer.eta)}`;
+  // A smart film request comes from the manager without a sum: the owner fills it in with «Изменить заявку».
+  const sum = purchaseSumIsOwners(p) ? '' : purchaseIsSmartFilm(p) && !(Number(p.offer.amount) > 0) ? ' · <b>сумма не указана</b>' : ` · <b>${fmtMoney(Number(p.offer.amount) || 0)}</b>`;
+  const facts = `${academyEsc(p.itemNameSnapshot || 'Плёнка')} · ${Number(p.offer.qty || p.qty)} ${academyEsc(p.unit || 'м')}${sum}${vendor ? ` · ${academyEsc(vendor)}` : ''} · привезут ${filmOrderDateText(p.offer.eta)}`;
   const buttons = currentUser()?.role === 'owner'
     ? `<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`
     : '<span class="text-xs text-gray-500">Ждёт решения владельца</span>';
@@ -14846,7 +14890,9 @@ function projectFilmOrdersFeedHtml(o, { money = false } = {}) {
   const items = rows.map(p => {
     const st = (typeof PURCHASE_STATUS !== 'undefined' && PURCHASE_STATUS[p.status]) || ['', ''];
     const decision = money || me?.role === 'owner' ? filmOrderDecisionHtml(p) : '';
-    const fill = filmOrderCanAttachInvoice(p) && p.status !== 'owner_decision' && purchaseUserCanWork(p)
+    // The owner fills in the sum of a smart film request that came without it.
+    const sumMissing = me?.role === 'owner' && p.status === 'owner_decision' && purchaseIsSmartFilm(p) && !(Number(p.offer?.amount) > 0);
+    const fill = filmOrderCanAttachInvoice(p) && (p.status !== 'owner_decision' || sumMissing) && purchaseUserCanWork(p)
       ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${filmOrderOfferButtonLabel(p)}</button>` : '';
     const declined = p.decision?.choice === 'no' && p.status === 'draft' ? `<div class="text-xs text-amber-700">Владелец ответил «Нет»${p.decision.reason ? `: ${academyEsc(p.decision.reason)}` : ''}</div>` : '';
     return `<div class="project-feed-row" data-film-order-row="${p.id}"><div class="min-w-0">
@@ -14861,7 +14907,7 @@ function projectFilmMaterialBadgeHtml(o) {
   const all = (db.purchaseRequests || []).filter(p => p && p.kind === 'film' && p.orderId === o?.id && p.status !== 'cancelled');
   if (!all.length) return '';
   const open = all.filter(p => p.status !== 'received');
-  if (!open.length) return '<div class="mt-2 text-sm p-2 rounded bg-emerald-50 text-emerald-800" data-film-material="in">🎞 Плёнка пришла — на складе</div>';
+  if (!open.length) return '<div class="mt-2 text-sm p-2 rounded bg-emerald-50 text-emerald-800" data-film-material="in">🎞 Плёнка пришла' + (typeof purchaseIsSmartFactoryOrder === 'function' && all.every(purchaseIsSmartFactoryOrder) ? '' : ' — на складе') + '</div>';
   const etas = open.map(p => p.offer?.eta).filter(Boolean).sort();
   const onTheWay = open.every(p => ['paid', 'ordered'].includes(p.status)) && etas.length;
   return `<div class="mt-2 text-sm p-2 rounded bg-amber-50 text-amber-800" data-film-material="waiting">${onTheWay ? `🚚 Плёнка в пути — привезут ${filmOrderDateText(etas[etas.length - 1])}` : '⏳ Плёнку ещё заказывают'}</div>`;
@@ -15590,8 +15636,9 @@ function materialReadinessStages() {
     { id: 'ready', label: 'Готово к монтажу' },
   ];
 }
-function materialReadinessStageLabel(id, stockReserved) {
-  if (id === 'order' && stockReserved) return 'На складе, зарезервировано';
+function materialReadinessStageLabel(id, stockReserved, o = null) {
+  if (id === 'order' && stockReserved && !materialReadinessOnlySmart(o)) return 'На складе, зарезервировано';
+  if (id === 'received' && materialReadinessOnlySmart(o)) return 'Плёнка пришла';
   return (materialReadinessStages().find(stage => stage.id === id) || {}).label || id;
 }
 function materialReadinessDateKey(value) {
@@ -15628,7 +15675,11 @@ function materialReadinessProjectFilms(o) {
   const films = [];
   try {
     if (typeof calcFilmPlan !== 'function' || typeof filmPlanUsageByCatalog !== 'function') return films;
-    const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o));
+    const usage = filmPlanUsageByCatalog(o, projectRollFilmPlan(o));
+    projectSmartFactoryFilms(o).forEach(({ catalogId }) => {
+      const catalog = getCatalogItem(catalogId);
+      if (catalog) films.push({ catalogId, category: 'smart', vendorId: catalog.vendorId || '', enough: false, factory: true, name: catalogLabel(catalog) });
+    });
     Object.keys(usage || {}).forEach(catalogId => {
       if (catalogId === '__no_catalog') return;
       const catalog = typeof getCatalogItem === 'function' ? getCatalogItem(catalogId) : null;
@@ -15638,6 +15689,11 @@ function materialReadinessProjectFilms(o) {
     });
   } catch (error) { /* the card still draws without a cut plan */ }
   return films;
+}
+/** Only smart film in the project: it comes from the factory by size and never lies in the warehouse. */
+function materialReadinessOnlySmart(o) {
+  const films = o ? materialReadinessProjectFilms(o) : [];
+  return films.length > 0 && films.every(film => film.factory);
 }
 function materialReadinessIsSmart(o) {
   return materialReadinessProjectFilms(o).some(film => film.category === 'smart') || String(o?.measureScope || o?.direction || '') === 'smart';
@@ -15825,9 +15881,9 @@ function materialReadinessSetStage(oid, stage, fields) {
   tracker.stages = tracker.stages || {};
   tracker.stages[next] = { at: new Date().toISOString(), by: state.currentUserId || '', responsibleId: tracker.responsibleId || '' };
   const number = o.number || 'проект';
-  if (next === 'received') materialReadinessNotify(o, `Плёнка для ${number} прибыла на склад`, 'Материал принят. Дальше подготовка к монтажу.');
+  if (next === 'received') materialReadinessNotify(o, materialReadinessOnlySmart(o) ? `Плёнка для ${number} пришла` : `Плёнка для ${number} прибыла на склад`, 'Материал принят. Дальше подготовка к монтажу.');
   else if (next === 'ready') materialReadinessNotify(o, 'Готово к монтажу — можно ставить дату', `${number}: материал готов.`);
-  else if (next !== prev) materialReadinessNotify(o, `${materialReadinessStageLabel(next, tracker.stockReserved)} — ${number}`, 'Этап подготовки материала изменён.');
+  else if (next !== prev) materialReadinessNotify(o, `${materialReadinessStageLabel(next, tracker.stockReserved, o)} — ${number}`, 'Этап подготовки материала изменён.');
   if (tracker.taskId && next !== 'order') {
     const task = (db.tasks || []).find(item => item.id === tracker.taskId);
     if (task && task.status !== 'done') { task.status = 'done'; task.doneAt = new Date().toISOString(); }
@@ -15933,7 +15989,7 @@ function materialReadinessTrackerHtml(o) {
   const open = state._materialTrackerOpen === o.id;
   const pct = materialReadinessProgress(view);
   const eta = materialReadinessDateKey(view.eta || view.readyDate);
-  const label = materialReadinessStageLabel(view.stage, view.stockReserved);
+  const label = materialReadinessStageLabel(view.stage, view.stockReserved, o);
   const chip = `<button type="button" class="rp-material-chip" data-material-chip onclick="materialReadinessToggle('${o.id}')" aria-expanded="${open ? 'true' : 'false'}" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid ${view.late ? '#ff6b6b' : '#8FD0B4'};background:rgba(8,40,44,.78);color:#f4fff9;text-align:left">
     <b style="white-space:nowrap">${academyEsc(label)}</b>
     <span style="opacity:.85;font-size:.75rem">${eta ? 'ETA ' + academyEsc(eta) : 'дата готовности не указана'}</span>
@@ -15944,7 +16000,7 @@ function materialReadinessTrackerHtml(o) {
   const stages = materialReadinessStages().map(stage => {
     const done = materialReadinessStages().findIndex(item => item.id === view.stage) >= materialReadinessStages().findIndex(item => item.id === stage.id);
     const mark = view.stages?.[stage.id];
-    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:${done ? '#f4fff9' : '#9bb8b0'}"><span>${done ? '●' : '○'} ${academyEsc(materialReadinessStageLabel(stage.id, view.stockReserved && stage.id === 'order'))}</span><span>${mark?.at ? academyEsc(String(mark.at).slice(0, 10)) : ''}</span></div>`;
+    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:${done ? '#f4fff9' : '#9bb8b0'}"><span>${done ? '●' : '○'} ${academyEsc(materialReadinessStageLabel(stage.id, view.stockReserved && stage.id === 'order', o))}</span><span>${mark?.at ? academyEsc(String(mark.at).slice(0, 10)) : ''}</span></div>`;
   }).join('');
   const who = view.responsibleId && typeof getUser === 'function' ? (getUser(view.responsibleId)?.name || '') : '';
   return `<div class="project-feed-services" data-material-tracker="open" style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:rgba(6,28,32,.72);border:1px solid rgba(143,208,180,.35)">
@@ -15996,7 +16052,7 @@ function crmShellMaterialsWait(user) {
       id: order.id,
       number: order.number || '',
       client: client?.name || 'Клиент',
-      stage: materialReadinessStageLabel(tracker.stage, tracker.stockReserved),
+      stage: materialReadinessStageLabel(tracker.stage, tracker.stockReserved, order),
       eta,
       daysLate: materialReadinessDaysLate(eta, today),
       late: !!tracker.late,
