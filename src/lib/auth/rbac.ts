@@ -15,13 +15,14 @@ export const ROUTE_ROLE_RULES: Array<{
   { prefix: "/api/v1/field", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT] },
   { prefix: "/installer", roles: [ROLE_CODES.INSTALLER] },
   { prefix: "/installer-app", roles: [ROLE_CODES.INSTALLER] },
-  // Installers open the one shared calendar. Other /crm screens stay with the office.
-  { prefix: "/crm/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER] },
+  // Owner, 2026-12-24: one calendar for everyone. Installers and measurers open the same /crm/calendar;
+  // other /crm screens stay with the office.
+  { prefix: "/crm/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] },
   {
     prefix: "/crm",
     roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER],
   },
-  { prefix: "/api/v1/crm-ui/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER] },
+  { prefix: "/api/v1/crm-ui/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] },
   // Read models of the new interface under /crm (one admin template for every screen).
   { prefix: "/api/v1/crm-ui", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] },
   {
