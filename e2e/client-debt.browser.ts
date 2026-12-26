@@ -27,6 +27,9 @@ const PROJECTS: {key: string; status: string; price: number; owes: number; extra
   {key: 'oldpaid', status: 'completed', price: 7300, owes: 0, extra: {paid: 7300, _importSource: 'wiz'}},
 ];
 
+// The CRM writes thousands with a space: «$13 500» → «$13500».
+const sums = (text: string) => text.replace(/(\d)[\s,](?=\d{3}(?!\d))/g, '$1');
+
 // The picture is also printed into the job log as base64 lines, like the other browser checks do.
 async function shot(page: any, name: string) {
   const path = `${OUT}/${name}.jpg`;
@@ -96,7 +99,7 @@ async function main() {
       const listed = PROJECTS.filter((_, index) => text.includes(CLIENTS[index])).map(item => item.key);
       report[`paymentsdue ${name}`] = {listed, prices, heading: text.match(/Ожидают оплаты · [^Z]{0,40}/)?.[0]};
       if (listed.join() !== owed.map(item => item.key).join()) failures.push(`«Ожидают оплаты» ${name}: listed ${listed.join(', ')}`);
-      if (!text.includes(`· ${owed.length} · $${total.toLocaleString('en-US')}`)) failures.push(`«Ожидают оплаты» ${name}: the total is not ${owed.length} projects, $${total}`);
+      if (!sums(text).includes(`· ${owed.length} · $${total} `)) failures.push(`«Ожидают оплаты» ${name}: the total is not ${owed.length} projects, $${total}`);
       await shot(due.page, `paymentsdue-${name}`);
       await due.page.close();
 
@@ -104,7 +107,7 @@ async function main() {
       const tile = money.frame.locator('.finance-primary-kpi').filter({hasText: 'Должны клиенты'});
       const shown = (await tile.first().innerText()).replace(/\s+/g, ' ');
       report[`accounting ${name}`] = shown;
-      if (!shown.includes(`$${total.toLocaleString('en-US')}`)) failures.push(`«Деньги» ${name}: ${shown}, not $${total}`);
+      if (!sums(`${shown} `).includes(`$${total} `)) failures.push(`«Деньги» ${name}: ${shown}, not $${total}`);
       await tile.first().scrollIntoViewIfNeeded();
       await money.page.waitForTimeout(400);
       await shot(money.page, `accounting-${name}`);
