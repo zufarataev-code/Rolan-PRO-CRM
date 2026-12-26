@@ -8,7 +8,7 @@ const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric"
 const shift = (days: number) => new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
 const row = (n: number, status: string, dates: Record<string, string>) => ({
   id: "qa-kanban-" + n, number: "KB-TEST-" + n, clientId: "qa-kanban-client", status,
-  createdAt: shift(-70), measurements: { rooms: [] }, manualTotal: n * 100,
+  createdAt: shift(-70), measurements: { rooms: [] }, extraServices: [{ id: "qa-service-" + n, name: "Fixture service", price: n * 100 }],
   ...dates,
 });
 
@@ -36,7 +36,7 @@ async function main() {
     const owner = await prisma.user.findUniqueOrThrow({ where: { email: "owner@rolanpro.local" } });
     const { hashPassword } = await import("../src/lib/auth/password");
     const password = "QA Kanban only local 2026";
-    await prisma.user.update({ where: { user_id: owner.user_id }, data: { password_hash: hashPassword(password), must_change_password: false } });
+    await prisma.user.update({ where: { user_id: owner.user_id }, data: { password_hash: hashPassword(password), must_change_password: false, legacy_user_ids: ["u_o1"] } });
 
     const { chromium } = createRequire(process.cwd() + "/package.json")(process.env.E2E_PLAYWRIGHT_MODULE || "playwright");
     browser = await chromium.launch({ headless: true, ...(process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : {}) });
@@ -48,7 +48,7 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({ ...cookie, secure: false })));
       const api = async (query: string) => {
         const res = await context.request.get(base + "/api/v1/crm-ui/projects?" + query);
-        assert.equal(res.status(), 200);
+        assert.equal(res.status(), 200, await res.text());
         return (await res.json()).data;
       };
       const full = await api("view=kanban&kanbanUnit=all");
@@ -59,6 +59,7 @@ async function main() {
       assert.deepEqual(day.columns, localDay.columns);
       assert.deepEqual(day.columns.flatMap((x: any) => x.cards.map((y: any) => y.id)), ["qa-kanban-1", "qa-kanban-2"]);
       assert.equal(day.columns.find((x: any) => x.id === "install").count, 1);
+      assert.equal(day.columns.find((x: any) => x.id === "install").sum, 200);
       for (const column of day.columns) assert.equal(column.sum, column.cards.reduce((sum: number, card: any) => sum + card.sum, 0));
 
       const page = await context.newPage();
@@ -85,8 +86,9 @@ async function main() {
       await count(2);
       await boardBar.getByRole("button", { name: "Неделя", exact: true }).click();
       await boardBar.getByRole("button", { name: "Назад" }).click();
-      await count(0);
+      await count((await api("view=kanban&kanbanUnit=week&kanbanOffset=-1")).filter.periodCounts.week);
       await boardBar.getByRole("button", { name: "Месяц", exact: true }).click();
+      await count((await api("view=kanban&kanbanUnit=month")).filter.periodCounts.month);
       await boardBar.getByRole("button", { name: "Всё", exact: true }).click();
       await count(35);
       assert.equal(await boardBar.getByRole("button", { name: "Вперёд" }).isDisabled(), true);

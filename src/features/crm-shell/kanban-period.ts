@@ -9,7 +9,7 @@ export type KanbanPeriod = { unit: (typeof KANBAN_PERIOD_UNITS)[number]; offset:
 export function normalizeKanbanPeriod(choice: PeriodChoice | null): KanbanPeriod {
   const unit = choice?.unit;
   return unit === "day" || unit === "week" || unit === "month"
-    ? { unit, offset: clampPeriodOffset(choice.offset) }
+    ? { unit, offset: clampPeriodOffset(choice?.offset ?? 0) }
     : DEFAULT_KANBAN_PERIOD;
 }
 
