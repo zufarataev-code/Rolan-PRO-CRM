@@ -14606,6 +14606,13 @@ function filmOrderVendorName(id) {
   const vendor = id ? (db.vendors || []).find(v => v.id === id) : null;
   return vendor?.name || '';
 }
+/** Owner, 2026-12-22: only he enters the smart film purchase and sees its sum; the server keeps to it too. */
+function purchaseIsSmartFilm(p) {
+  return !!p && p.kind === 'film' && typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(p.itemId);
+}
+function purchaseSumIsOwners(p) {
+  return currentUser()?.role !== 'owner' && purchaseIsSmartFilm(p);
+}
 function openPurchaseInvoiceModal(id) {
   const p = (db.purchaseRequests || []).find(x => x.id === id);
   if (!p || !purchaseUserCanWork(p) || !filmOrderCanAttachInvoice(p)) return;
@@ -14622,8 +14629,8 @@ function openPurchaseInvoiceModal(id) {
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <div class="md:col-span-2"><label>Поставщик</label><select id="pi-vendor"><option value="">Выберите из базы поставщиков</option>${vendors.map(v => `<option value="${v.id}" ${v.id === vendorId ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
       <div><label>${p.unit === 'sq ft' ? 'Площадь, sq ft' : 'Метров'}</label><input id="pi-qty" type="number" ${p.unit === 'sq ft' ? 'min="0.01" step="0.01"' : 'min="0.5" step="0.5"'} value="${Number(offer.qty || p.qty) || ''}"></div>
-      <div><label>Сумма, $</label><input id="pi-amount" type="number" min="0" step="0.01" value="${Number(offer.amount || inv.amount) || ''}"></div>
-      <div class="md:col-span-2"><label>Когда привезут</label><input id="pi-eta" type="date" value="${academyEsc(offer.eta || '')}"></div>
+      ${purchaseSumIsOwners(p) ? '' : `<div><label>Сумма, $</label><input id="pi-amount" type="number" min="0" step="0.01" value="${Number(offer.amount || inv.amount) || ''}"></div>`}
+      <div class="${purchaseSumIsOwners(p) ? '' : 'md:col-span-2'}"><label>Когда привезут</label><input id="pi-eta" type="date" value="${academyEsc(offer.eta || '')}"></div>
       <div class="md:col-span-2"><label>Ссылка на счёт (если уже есть)</label><input id="pi-url" type="url" placeholder="https://…" value="${academyEsc(inv.url && !inv.fileKey ? inv.url : '')}"></div>
       <div class="md:col-span-2"><label>Или файл счёта (PDF или фото)</label><input id="pi-file" type="file" accept="application/pdf,image/*"></div>
       ${inv.fileName ? `<div class="md:col-span-2 text-xs text-gray-500">Сейчас приложен: ${academyEsc(inv.fileName)}</div>` : ''}
@@ -14639,14 +14646,15 @@ async function savePurchaseInvoice(id) {
   if (!p || !purchaseUserCanWork(p) || !filmOrderCanAttachInvoice(p)) return;
   const vendorId = String(document.getElementById('pi-vendor')?.value || '');
   const qty = Math.round((Number(document.getElementById('pi-qty')?.value) || 0) * 100) / 100;
-  const amount = Math.round((Number(document.getElementById('pi-amount')?.value) || 0) * 100) / 100;
+  const ownersSum = purchaseSumIsOwners(p);
+  const amount = ownersSum ? 0 : Math.round((Number(document.getElementById('pi-amount')?.value) || 0) * 100) / 100;
   const eta = String(document.getElementById('pi-eta')?.value || '').trim();
   const link = String(document.getElementById('pi-url')?.value || '').trim();
   const file = document.getElementById('pi-file')?.files?.[0] || null;
   const note = String(document.getElementById('pi-note')?.value || '').trim();
   if (!vendorId || !(db.vendors || []).some(v => v.id === vendorId)) return alert('Выберите поставщика из базы. Новый добавляется в Склад → Поставщики.');
   if (!(qty > 0)) return alert(p.unit === 'sq ft' ? 'Впишите площадь заказа.' : 'Впишите, сколько метров заказать.');
-  if (!(amount > 0)) return alert('Впишите сумму.');
+  if (!ownersSum && !(amount > 0)) return alert('Впишите сумму.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eta)) return alert('Укажите, когда поставщик привезёт плёнку.');
   if (link && !/^https?:\/\//i.test(link)) return alert('Ссылка должна начинаться с https://');
   const button = document.getElementById('pi-save');
@@ -14669,20 +14677,20 @@ async function savePurchaseInvoice(id) {
       url: uploaded ? uploaded.url : link,
       fileKey: uploaded ? uploaded.key : '',
       fileName: uploaded ? file.name : '',
-      amount, note, attachedAt: now, attachedBy: state.currentUserId || null,
+      ...(ownersSum ? {} : { amount }), note, attachedAt: now, attachedBy: state.currentUserId || null,
     };
   }
   const resend = p.status === 'owner_decision';
   p.vendorId = vendorId;
   p.qty = qty;
-  p.offer = { vendorId, qty, amount, eta, note, at: now, by: state.currentUserId || null };
+  p.offer = { vendorId, qty, ...(ownersSum ? {} : { amount }), eta, note, at: now, by: state.currentUserId || null };
   p.decision = null;
   p.status = 'owner_decision';
   p.decisionAskedAt = now;
   p.updatedAt = now;
   const o = p.orderId ? getOrder(p.orderId) : null;
   const vendorName = filmOrderVendorName(vendorId);
-  const line = `${p.itemNameSnapshot || 'Плёнка'} · ${qty} ${p.unit || 'м'} · ${fmtMoney(amount)} · ${vendorName} · привезут ${filmOrderDateText(eta)}`;
+  const line = `${p.itemNameSnapshot || 'Плёнка'} · ${qty} ${p.unit || 'м'}${purchaseIsSmartFilm(p) ? '' : ` · ${fmtMoney(amount)}`} · ${vendorName} · привезут ${filmOrderDateText(eta)}`;
   if (o) {
     o.timeline = o.timeline || [];
     o.timeline.push({ at: now, key: 'purchase_offer', by: state.currentUserId, note: `Заявка ${p.number} отправлена владельцу: ${line}` });
@@ -14865,7 +14873,9 @@ function filmOrderEtaHtml(p) {
 function filmOrderDecisionHtml(p) {
   if (!p || p.status !== 'owner_decision' || !p.offer) return '';
   const vendor = filmOrderVendorName(p.offer.vendorId || p.vendorId);
-  const facts = `${academyEsc(p.itemNameSnapshot || 'Плёнка')} · ${Number(p.offer.qty || p.qty)} ${academyEsc(p.unit || 'м')} · <b>${fmtMoney(Number(p.offer.amount) || 0)}</b>${vendor ? ` · ${academyEsc(vendor)}` : ''} · привезут ${filmOrderDateText(p.offer.eta)}`;
+  // A smart film request comes from the manager without a sum: the owner fills it in with «Изменить заявку».
+  const sum = purchaseSumIsOwners(p) ? '' : purchaseIsSmartFilm(p) && !(Number(p.offer.amount) > 0) ? ' · <b>сумма не указана</b>' : ` · <b>${fmtMoney(Number(p.offer.amount) || 0)}</b>`;
+  const facts = `${academyEsc(p.itemNameSnapshot || 'Плёнка')} · ${Number(p.offer.qty || p.qty)} ${academyEsc(p.unit || 'м')}${sum}${vendor ? ` · ${academyEsc(vendor)}` : ''} · привезут ${filmOrderDateText(p.offer.eta)}`;
   const buttons = currentUser()?.role === 'owner'
     ? `<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`
     : '<span class="text-xs text-gray-500">Ждёт решения владельца</span>';
@@ -14880,7 +14890,9 @@ function projectFilmOrdersFeedHtml(o, { money = false } = {}) {
   const items = rows.map(p => {
     const st = (typeof PURCHASE_STATUS !== 'undefined' && PURCHASE_STATUS[p.status]) || ['', ''];
     const decision = money || me?.role === 'owner' ? filmOrderDecisionHtml(p) : '';
-    const fill = filmOrderCanAttachInvoice(p) && p.status !== 'owner_decision' && purchaseUserCanWork(p)
+    // The owner fills in the sum of a smart film request that came without it.
+    const sumMissing = me?.role === 'owner' && p.status === 'owner_decision' && purchaseIsSmartFilm(p) && !(Number(p.offer?.amount) > 0);
+    const fill = filmOrderCanAttachInvoice(p) && (p.status !== 'owner_decision' || sumMissing) && purchaseUserCanWork(p)
       ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${filmOrderOfferButtonLabel(p)}</button>` : '';
     const declined = p.decision?.choice === 'no' && p.status === 'draft' ? `<div class="text-xs text-amber-700">Владелец ответил «Нет»${p.decision.reason ? `: ${academyEsc(p.decision.reason)}` : ''}</div>` : '';
     return `<div class="project-feed-row" data-film-order-row="${p.id}"><div class="min-w-0">
