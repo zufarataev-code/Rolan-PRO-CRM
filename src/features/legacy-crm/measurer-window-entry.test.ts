@@ -34,6 +34,10 @@ test("the measurer phone module opens from the measurement window, and managers 
   assert.match(entry, /solarFilmRecommendHtml/);
   assert.match(entry, /Копия окна/);
   assert.match(entry, /Как прошлое/);
+  assert.match(entry, /Доступ и высота/);
+  assert.match(entry, /measurerEntrySetScope/);
+  assert.match(fn(entry, "measurerEntryCommitSize"), /measurerEntrySizeIssue/);
+  assert.match(fn(entry, "measurerEntryCopyWindow"), /markWindowMeasurementUnverified/);
 });
 
 test("inch fractions, impossible sizes, area and a copied window", () => {
@@ -51,12 +55,13 @@ test("inch fractions, impossible sizes, area and a copied window", () => {
   assert.match(String(issue(200, 4000)), /12 раз/);
   const sqft = vm.runInContext("measurerEntrySqft(914.4, 1219.2, 1)", ctx);
   assert.equal(Number(sqft).toFixed(2), "12.00");
-  ctx.win = { id: "w1", name: "South", width: 900, height: 1200, photoDataUrl: "data:image/png;base64,xx", glassType: "Double pane / IGU" };
-  const copy = vm.runInContext("measurerEntryCopyWindow(win)", ctx) as { id: string; name: string; width: number; photoDataUrl?: string; glassType: string };
+  ctx.win = { id: "w1", name: "South", width: 900, height: 1200, photoDataUrl: "data:image/png;base64,xx", glassType: "Double pane / IGU", measurement_source: "SURVEYOR_VERIFIED", measurementSource: "SURVEYOR_VERIFIED" };
+  const copy = vm.runInContext("measurerEntryCopyWindow(win)", ctx) as { id: string; name: string; width: number; photoDataUrl?: string; glassType: string; measurement_source?: string };
   assert.notEqual(copy.id, "w1");
   assert.equal(copy.width, 900);
   assert.equal(copy.glassType, "Double pane / IGU");
   assert.equal(copy.photoDataUrl, undefined);
+  assert.equal(copy.measurement_source, "CUSTOMER");
   assert.match(copy.name, /копия/);
   ctx.win = { width: 1000, height: 1400, panels: [{ width: 1200, height: 700 }, { width: 500, height: 700 }] };
   assert.match(String(vm.runInContext("measurerEntryPaneIssue(win)", ctx)), /шире/);

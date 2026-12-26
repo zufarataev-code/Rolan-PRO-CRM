@@ -70,8 +70,12 @@ function measurerEntryCopyWindow(win) {
   delete copy.photoName;
   delete copy.measurementVerifiedAt;
   delete copy.measurementVerifiedBy;
-  copy.measurementSource = 'CUSTOMER';
-  copy.verificationStatus = 'UNVERIFIED';
+  if (typeof markWindowMeasurementUnverified === 'function') markWindowMeasurementUnverified(copy);
+  else {
+    copy.measurementSource = 'CUSTOMER';
+    copy.measurement_source = 'CUSTOMER';
+    copy.verificationStatus = 'UNVERIFIED';
+  }
   return copy;
 }
 
@@ -158,8 +162,12 @@ function measurerEntrySelectRoom(oid, roomId) {
 }
 
 function measurerEntrySelectWindow(oid, windowId) {
+  const order = measurerEntryOrder(oid);
   const entry = measurerEntryState(oid);
+  const room = measurerEntryRoom(order, entry.roomId);
+  const win = (room?.windows || []).find(item => item.id === windowId);
   entry.windowId = windowId;
+  if (win?.measureScope) entry.scopeKey = win.measureScope;
   entry.field = 'width';
   entry.buffer = '';
   measurerEntryWriteDraft(oid, entry);
@@ -181,7 +189,7 @@ function measurerEntryAddWindow(oid) {
   const entry = measurerEntryState(oid);
   const room = measurerEntryRoom(order, entry.roomId);
   if (!order || !room) { measurerEntryAddRoom(oid, 'Living room'); return; }
-  const scopeKey = typeof managerActiveMeasureScope === 'function' ? managerActiveMeasureScope(order) : (typeof orderMeasureScope === 'function' ? orderMeasureScope(order) : 'solar_film');
+  const scopeKey = entry.scopeKey || (typeof managerActiveMeasureScope === 'function' ? managerActiveMeasureScope(order) : (typeof orderMeasureScope === 'function' ? orderMeasureScope(order) : 'solar_film'));
   const win = typeof managerWindowDefaults === 'function'
     ? managerWindowDefaults(order, room, { scopeKey })
     : { id: uid(), name: 'Окно', width: 0, height: 0, qty: 1, measureScope: scopeKey, sizePlaceholder: { width: true, height: true } };
@@ -222,7 +230,10 @@ function measurerEntryKey(oid, key) {
     const prev = (room.windows || []).filter(item => item.id !== win.id).slice(-1)[0];
     if (prev) entry.buffer = measurerEntryShowSize(prev, entry.field);
   } else if (key === 'next') {
-    measurerEntryCommitSize(oid);
+    if (measurerEntryCommitSize(oid) === false) {
+      measurerEntryRefresh(oid);
+      return;
+    }
     entry.field = entry.field === 'width' ? 'height' : 'width';
     entry.buffer = '';
     measurerEntryWriteDraft(oid, entry);
@@ -238,9 +249,18 @@ function measurerEntryCommitSize(oid) {
   const entry = measurerEntryState(oid);
   const room = measurerEntryRoom(order, entry.roomId);
   const win = measurerEntryWindow(room, entry.windowId);
-  if (!win || !String(entry.buffer || '').trim()) return;
+  if (!win || !String(entry.buffer || '').trim()) return true;
   const typed = measurerEntryParseSize(entry.buffer);
   const mm = typeof measureInputToMm === 'function' ? measureInputToMm(typed) : typed;
+  const nextWidth = entry.field === 'width' ? mm : (win.sizePlaceholder && win.sizePlaceholder.width ? 0 : Number(win.width) || 0);
+  const nextHeight = entry.field === 'height' ? mm : (win.sizePlaceholder && win.sizePlaceholder.height ? 0 : Number(win.height) || 0);
+  const sideIssue = mm < 50 ? 'Размер меньше 2 дюймов — проверьте рулетку' : mm > 7620 ? 'Размер больше 300 дюймов — проверьте рулетку' : '';
+  const pairIssue = nextWidth > 0 && nextHeight > 0 ? measurerEntrySizeIssue(nextWidth, nextHeight) : '';
+  if (sideIssue || pairIssue) {
+    entry.issue = sideIssue || pairIssue;
+    return false;
+  }
+  entry.issue = '';
   win[entry.field] = mm;
   if (win.sizePlaceholder) {
     delete win.sizePlaceholder[entry.field];
@@ -251,6 +271,22 @@ function measurerEntryCommitSize(oid) {
   if (typeof syncWindowPanelsForType === 'function') syncWindowPanelsForType(win, win.measureScope);
   if (typeof markWindowMeasurementVerified === 'function' && Number(win.width) > 0 && Number(win.height) > 0 && !(win.sizePlaceholder)) markWindowMeasurementVerified(win);
   save();
+  return true;
+}
+
+function measurerEntrySetScope(oid, scopeKey) {
+  const order = measurerEntryOrder(oid);
+  const entry = measurerEntryState(oid);
+  if (!order || !scopeKey) return;
+  entry.scopeKey = scopeKey;
+  state._managerActiveScopeByOrder = state._managerActiveScopeByOrder || {};
+  state._managerActiveScopeByOrder[oid] = scopeKey;
+  const room = measurerEntryRoom(order, entry.roomId);
+  const match = (room?.windows || []).find(win => (win.measureScope || scopeKey) === scopeKey);
+  entry.windowId = match ? match.id : '';
+  entry.buffer = '';
+  measurerEntryWriteDraft(oid, entry);
+  measurerEntryRefresh(oid);
 }
 
 function measurerEntryPreset(oid, widthIn, heightIn) {
@@ -394,14 +430,16 @@ function measurerWindowEntryHtml(oid) {
   if (room) entry.roomId = room.id;
   const win = measurerEntryWindow(room, entry.windowId);
   if (win) entry.windowId = win.id;
-  const scopeKey = win?.measureScope || (typeof orderMeasureScope === 'function' ? orderMeasureScope(order) : 'solar_film');
+  const scopes = typeof orderMeasureScopes === 'function' ? orderMeasureScopes(order) : [];
+  const scopeKey = entry.scopeKey || win?.measureScope || (typeof managerActiveMeasureScope === 'function' ? managerActiveMeasureScope(order) : (typeof orderMeasureScope === 'function' ? orderMeasureScope(order) : 'solar_film'));
+  if (!entry.scopeKey) entry.scopeKey = scopeKey;
   const scope = typeof measureScopeInfo === 'function' ? measureScopeInfo(scopeKey) : { short: scopeKey };
   const unit = measurerEntryUnit();
   const widthText = entry.field === 'width' && entry.buffer ? entry.buffer : measurerEntryShowSize(win, 'width');
   const heightText = entry.field === 'height' && entry.buffer ? entry.buffer : measurerEntryShowSize(win, 'height');
   const widthMm = win && !(win.sizePlaceholder && win.sizePlaceholder.width) ? Number(win.width) || 0 : 0;
   const heightMm = win && !(win.sizePlaceholder && win.sizePlaceholder.height) ? Number(win.height) || 0 : 0;
-  const issue = win ? (measurerEntrySizeIssue(widthMm, heightMm) || measurerEntryPaneIssue(win)) : '';
+  const issue = entry.issue || (win ? (measurerEntrySizeIssue(widthMm, heightMm) || measurerEntryPaneIssue(win)) : '');
   const sqft = measurerEntrySqft(widthMm, heightMm, win?.qty || 1);
   const plan = typeof calcFilmPlan === 'function' && widthMm && heightMm ? calcFilmPlan({ measurements: { rooms: [{ windows: [win] }] } }) : null;
   const filmUse = plan && plan.consumedSqft ? `${Number(plan.consumedSqft).toFixed(2)} sqft плёнки` : '';
@@ -424,6 +462,7 @@ function measurerWindowEntryHtml(oid) {
         </div>
         <button type="button" class="mwe-close" onclick="closeModal()">Закрыть</button>
       </header>
+      ${scopes.length > 1 ? `<div class="mwe-chips">${scopes.map(key => chip((typeof measureScopeInfo === 'function' ? measureScopeInfo(key).short : key), key === scopeKey, `measurerEntrySetScope('${oid}','${key}')`)).join('')}</div>` : ''}
       ${automotive ? measurerEntryVehicleHtml(oid, order, panels) : ''}
       <div class="mwe-rooms">${rooms.map(item => chip(item.name || 'Комната', room && item.id === room.id, `measurerEntrySelectRoom('${oid}','${item.id}')`)).join('')}<button type="button" class="mwe-chip" onclick="measurerEntryAddRoom('${oid}','Комната ${(rooms.length || 0) + 1}')">+ Комната</button></div>
       <div class="mwe-windows">${(room?.windows || []).map(item => chip(item.name || 'Окно', win && item.id === win.id, `measurerEntrySelectWindow('${oid}','${item.id}')`)).join('')}<button type="button" class="mwe-chip" onclick="measurerEntryAddWindow('${oid}')">+ Окно</button></div>
@@ -496,6 +535,8 @@ function measurerEntryDirectionHtml(oid, order, room, win, scopeKey, glass) {
         ${chip('Снаружи', win.side === 'out', `measurerEntrySet('${oid}','side','out')`)}
         ${chip('Старая плёнка есть', !!win.removalRequired || !!win.existingFilm, `measurerEntrySet('${oid}','existingFilm',${win.removalRequired || win.existingFilm ? 'false' : 'true'})`)}
       </div>
+      <div class="mwe-label">Доступ и высота</div>
+      <div class="mwe-chips">${(typeof MANAGER_SOLAR_ACCESS_OPTIONS !== 'undefined' ? MANAGER_SOLAR_ACCESS_OPTIONS : []).map(item => chip(item.label, win.access === item.id, `measurerEntrySet('${oid}','access','${item.id}')`)).join('')}</div>
       ${recommend}`;
   }
   if (scopeKey === 'protective_film') {
