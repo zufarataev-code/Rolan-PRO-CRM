@@ -12,10 +12,14 @@
 - One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
 - The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
 
-## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
+## 2026-12-26 — Light theme: light cards on the sea-view photograph; dark theme unchanged
 
-- Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.
-- The measurer and installer phone chrome follows the same rule: light theme is a light ground with dark letters; dark theme keeps the ocean photograph.
+- Owner: «убрал фон со светлой темы, а должен быть мой вид окна, который был». The light theme shows the same sea-view photograph as before 25 Dec behind the page: `bg-ocean` in /crm (no dark veil, phone included) and `crm-panoramic-reference` with a light veil inside the working CRM. Cards, menus, panels and the sidebar stay light with dark text; there are no dark blocks in the light theme.
+- Owner, same day: «в светлой теме обзор тёмный, что за бред». The project overview («Обзор проекта») is dark only in the dark theme; in the light theme it has white cards and the normal card's light stage buttons.
+- The dark theme keeps the ocean photograph, dark sidebar, and dark cards, pixel for pixel.
+- The measurer and installer phone chrome keeps its light bars with dark letters in the light theme.
+
+Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph», which took the photograph away from the light theme.
 
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 

@@ -157,6 +157,7 @@ jobs:
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
+          LIGHT_PHOTO_CHECK: '1'
         run: node --import tsx e2e/light-theme-photo.browser.ts
 
       - name: Projects board, coloured cards and solid neon strips, phone and desktop
