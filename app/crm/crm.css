@@ -1258,7 +1258,7 @@ html:has(.rp-crm-working-section.is-shown) body {
 
 /* The frame has its own padding: no second gap under the period. */
 .rp-crm .crm-project-filter > .rp-period {
-  margin-bottom: 0;
+  margin-bottom: 0 !important;
 }
 
 .rp-crm .crm-project-filter-active {
