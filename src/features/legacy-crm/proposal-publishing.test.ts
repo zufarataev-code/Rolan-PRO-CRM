@@ -272,9 +272,10 @@ function emailWorld(prop: any, approvedAt: string) {
     premiumProposalUrl: () => "https://crm.example/p/t1",
     emailLink: (to: string, _subject: string, body: string) => `mailto:${to}?body=${encodeURIComponent(body)}`,
     window: { location: { href: "" }, open: (link: string) => calls.push("window:" + link) },
+    db: { proposals: [prop] }, state: { currentUserId: "u" }, orderPaidTotal: () => 0,
   };
   vm.createContext(ctx);
-  vm.runInContext(["premiumProposalLocked", "premiumProposalShared", "premiumProposalNeedsNewVersion", "premiumProposalSignedOrApproved", "premiumSendDeliveryText"].map((name) => fnOf(legacyCrm, name)).join("") + (legacyCrm.match(/async function premiumSendCanonicalProposal\([\s\S]*?\n}\n/)?.[0] || ""), ctx);
+  vm.runInContext(["premiumProposalLocked", "premiumProposalShared", "premiumProposalNeedsNewVersion", "premiumProposalIsReofferAfterAcceptance", "premiumProposalSignedOrApproved", "premiumReopenAcceptedOrderForNewVersion", "premiumSendDeliveryText"].map((name) => fnOf(legacyCrm, name)).join("") + (legacyCrm.match(/async function premiumSendCanonicalProposal\([\s\S]*?\n}\n/)?.[0] || ""), ctx);
   return ctx;
 }
 
@@ -304,10 +305,11 @@ test("Email of a sent KP sends the saved version; a changed estimate makes a new
   assert.equal(draft.prop.status, "Sent");
 });
 
-// UI stage 1, Codex review r3 (blocker + item 3): POST /send writes «sent» over the server's
-// «agreement_signed», after which /pay answers 409 proposal_not_approved. A signed or approved KP is
-// re-sent as its link only — no /send, no status change.
-test("Email of a signed or approved KP resends only the link: no /send, status kept", async () => {
+// UI stage 1, Codex review r3 (blocker + item 3): POST /send used to write «sent» over the server's
+// «agreement_signed», after which /pay answered 409. The server now resends only the link for a signed or
+// approved КП and keeps its status (proposalSendMode «resend_link»). Owner, 2026-12-18: the manager accepted
+// the КП for the client and could not send it again — an accepted КП goes out again through /send.
+test("Email of a signed or approved KP resends its link through /send: not published again, status kept", async () => {
   const cases: Array<[string, any, string?]> = [
     ["signed (Accepted)", { status: "Accepted" }],
     ["deposit paid", { status: "Deposit Paid" }],
@@ -322,22 +324,38 @@ test("Email of a signed or approved KP resends only the link: no /send, status k
     if (orderStatus) w.order.status = orderStatus;
     const before = JSON.stringify(prop);
     await w.premiumSendCanonicalProposal("t1");
-    assert.equal(w.calls.some((c: string) => c.startsWith("send:")), false, `${label}: /send is not called`);
+    assert.ok(w.calls.includes("send:/api/v1/proposals/p1/send"), `${label}: the server sends the link again`);
     assert.equal(w.calls.includes("publish"), false, `${label}: not published again`);
     assert.equal(JSON.stringify(w.prop), before, `${label}: the KP is not changed`);
     assert.equal(w.order.status, orderStatus || "proposal_sent", `${label}: project status kept`);
-    assert.match(w.window.location.href, /^mailto:c@example\.com\?body=.*crm\.example%2Fp%2Ft1/, `${label}: the link goes by e-mail`);
+    assert.equal(w.calls.some((c: string) => c.startsWith("alert:Ошибка")), false, `${label}: no error`);
   }
-  // A viewed KP that is not signed still goes through /send (server e-mail + SMS).
-  const viewed = emailWorld({ token: "t1", status: "Viewed", canonicalProposalId: "p1", lastPublishedAt: "2026-12-06T10:00:00Z" }, "2026-12-06T09:00:00Z");
-  await viewed.premiumSendCanonicalProposal("t1");
-  assert.ok(viewed.calls.includes("send:/api/v1/proposals/p1/send"));
-  assert.equal(viewed.window.location.href, "");
   // A signed KP whose estimate changed afterwards goes out as a new version, never over the signed one.
   const signedChanged = emailWorld({ token: "t1", version: 1, status: "Accepted", canonicalProposalId: "p1", lastPublishedAt: "2026-12-06T10:00:00Z" }, "2026-12-06T11:00:00Z");
   await signedChanged.premiumSendCanonicalProposal("t1");
   assert.equal(signedChanged.calls.some((c: string) => c.startsWith("send:")), false);
   assert.equal(signedChanged.calls.at(-1), "new-version");
+});
+
+// Owner, 2026-12-18: «пока клиент не заплатил, КП живое» — a new version sent after the client accepted v1
+// (another film, a discount, one more window) takes the unpaid project back to «КП отправлено».
+test("a new КП version after acceptance is sent and reopens the unpaid project; a paid one stays", async () => {
+  const accepted = { token: "t1", version: 1, status: "Accepted", orderId: "o", canonicalProposalId: "p1", lastPublishedAt: "2026-12-06T10:00:00Z" };
+  const v2 = { token: "t2", version: 2, status: "Draft", orderId: "o", publishedAt: "2026-12-07T10:00:00Z" };
+  const w = emailWorld(v2, "2026-12-06T09:00:00Z");
+  w.db.proposals = [accepted, v2];
+  w.order.status = "proposal_accepted";
+  await w.premiumSendCanonicalProposal("t2");
+  assert.deepEqual(w.calls.slice(0, 2), ["publish", "send:/api/v1/proposals/fresh/send"], "v2 is not refused as «already accepted»");
+  assert.equal(w.order.status, "proposal_sent", "the client agrees again to the new version");
+  assert.equal(w.order.timeline.at(-1)?.key, "proposal_reopened_new_version");
+  const paid = emailWorld({ ...v2 }, "2026-12-06T09:00:00Z");
+  paid.db.proposals = [accepted, paid.prop];
+  paid.order.status = "proposal_accepted";
+  paid.orderPaidTotal = () => 500;
+  await paid.premiumSendCanonicalProposal("t2");
+  assert.ok(paid.calls.includes("send:/api/v1/proposals/fresh/send"));
+  assert.equal(paid.order.status, "proposal_accepted", "money received keeps the project where it is");
 });
 
 // UI stage 1, Codex review r3 (minor): with a changed estimate Email makes the new version AND sends
@@ -354,9 +372,10 @@ function newVersionWorld(sendOk: boolean, okPayload: any = {}) {
     fetch: async (url: string) => { calls.push("send:" + url); return { ok: sendOk, json: async () => (sendOk ? okPayload : { errors: [{ message: "gmail down" }] }) }; },
     openPremiumProposalManagerModal: (token: string) => calls.push("open:" + token),
     alert: (m: string) => calls.push("alert:" + m), save: () => calls.push("save"),
+    db: { proposals: [prop] }, orderPaidTotal: () => 0,
   };
   vm.createContext(ctx);
-  vm.runInContext(fnOf(legacyCrm, "premiumSendDeliveryText") + (legacyCrm.match(/async function newPremiumProposalVersion\([\s\S]*?\n}\n/)?.[0] || ""), ctx);
+  vm.runInContext(["premiumProposalLocked", "premiumProposalIsReofferAfterAcceptance", "premiumReopenAcceptedOrderForNewVersion", "premiumSendDeliveryText"].map((name) => fnOf(legacyCrm, name)).join("") + (legacyCrm.match(/async function newPremiumProposalVersion\([\s\S]*?\n}\n/)?.[0] || ""), ctx);
   return ctx;
 }
 
@@ -381,7 +400,7 @@ test("send confirmation names the channels that delivered, never «corporate ema
   vm.runInContext(fnOf(legacyCrm, "premiumSendDeliveryText"), helper);
   assert.equal(
     helper.premiumSendDeliveryText({ data: { proposal: { delivery: { summary: "email (c@example.com)", link_resent: true } } } }),
-    "Ссылка на подписанное КП отправлена клиенту повторно: email (c@example.com).",
+    "Ссылка на принятое КП отправлена клиенту повторно: email (c@example.com).",
   );
   // An old server answer without the delivery report does not invent a channel.
   assert.equal(helper.premiumSendDeliveryText({}), "КП отправлено клиенту: сервер не сообщил, по каким каналам.");
