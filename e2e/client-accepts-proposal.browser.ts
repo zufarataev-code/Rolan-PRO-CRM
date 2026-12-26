@@ -96,14 +96,18 @@ async function main() {
         dialogs.push(...moved.said);
         await page.waitForTimeout(300);
         await shot(page, `3-refused-${label}`);
+        // The notice stays in sessionStorage until it is closed: close it, so it does not follow onto the next project.
+        await page.getByRole('button', {name: 'Понятно'}).first().click({timeout: 5_000}).catch(() => failures.push(`funnel ${label}: the notice has no «Понятно»`));
         report[`changeStatus ${label}`] = {moved, dialog: dialogs.at(-1)};
         if (moved.status !== 'proposal_sent') failures.push(`funnel ${label}: the stage moved to ${moved.status}`);
         if (!/принимает только сам клиент/.test(dialogs.at(-1) || '')) failures.push(`funnel ${label}: no message that only the client accepts (${dialogs.at(-1)})`);
 
+        // A project entered after the fact opens its own entry card, without stages and with nothing sent to the client.
         await open(BACKFILL);
-        const manual = page.getByText('Отметить КП принятым').first();
-        await manual.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`backfill ${label}: no «Отметить КП принятым»`));
-        await manual.scrollIntoViewIfNeeded().catch(() => {});
+        const entry = page.locator('[data-history-card]').first();
+        await entry.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`backfill ${label}: no entry card`));
+        const allowed = await page.evaluate((id: string) => (window as any).projectManualProposalAcceptAllowed((window as any).getOrder(id)), BACKFILL);
+        if (allowed !== true) failures.push(`backfill ${label}: the manual step is not allowed`);
         await page.waitForTimeout(400);
         await shot(page, `2-backfill-${label}`);
         await context.close();
