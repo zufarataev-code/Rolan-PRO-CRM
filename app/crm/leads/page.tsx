@@ -18,12 +18,14 @@ import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadHistoryImport, LeadReconciledHistory } from "@/features/crm-shell/lead-reconciled-history";
-import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
+import { CallHistory, LeadCallButton, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
 import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
 import { LeadCallback } from "@/features/crm-shell/lead-callback";
 import { leadToShow } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
+import { DoNotCallSwitch, type DoNotCallMarks } from "@/features/pwi-phone/do-not-call-switch";
+import type { DoNotCallMark } from "@/features/pwi-phone/service";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
@@ -297,7 +299,7 @@ function cardGaps(row: LeadRow) {
   });
 }
 
-function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; fill?: boolean; show?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
+function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, show, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; doNotCall?: DoNotCallMark; onDoNotCall: () => void; fill?: boolean; show?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
   const [editing, setEditing] = useState(false);
   const [askedToFill, setAskedToFill] = useState(false);
@@ -369,7 +371,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
           ) : null}
           {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           <LeadTouchTracker leadId={row.id} refreshKey={callTick} />
-          {row.phone ? <LeadCallHistory leadId={row.id} refreshKey={callTick} /> : null}
+          {row.phone ? <CallHistory path={`/api/v1/leads/${encodeURIComponent(row.id)}/calls`} refreshKey={callTick} /> : null}
           {row.reconciliation ? <LeadReconciledHistory snapshot={row.reconciliation} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">
@@ -401,6 +403,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
         <div className="grid content-start gap-2">
           <ContactSelect row={row} onChanged={onChanged} />
           {row.phone ? <LeadCallButton leadId={row.id} phone={row.phone} mode={callMode} onCalled={() => setCallTick((tick) => tick + 1)} /> : null}
+          {row.phone ? <DoNotCallSwitch entity="lead" id={row.id} mark={doNotCall} onChanged={onDoNotCall} /> : null}
           {!row.stageClosed ? <LeadCallback leadId={row.id} onChanged={() => setCallTick((tick) => tick + 1)} /> : null}
           {link?.archived ? (
             <span className="text-muted-foreground text-sm">Проект в архиве{link.number ? ` · ${link.number}` : ""}</span>
@@ -426,6 +429,7 @@ export default function CrmLeadsPage() {
   const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 10000 });
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
   const callMode = useCrmData<LeadCallMode>("/api/v1/leads/call-mode", { pollMs: 300000 });
+  const doNotCall = useCrmData<DoNotCallMarks>("/api/v1/do-not-call?entity=lead", { pollMs: 60000 });
   const [filter, setFilter] = useState("active");
   const [source, setSource] = useState("");
   const [query] = useCrmSearchQuery();
@@ -602,7 +606,7 @@ export default function CrmLeadsPage() {
           {shown.length ? (
             <div className="grid gap-3">
               {shown.map((row) => (
-                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} fill={row.id === fillId} show={row.id === showId} onChanged={reload} onConvert={convert} />
+                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} doNotCall={doNotCall.data?.marks[row.id]} onDoNotCall={doNotCall.reload} fill={row.id === fillId} show={row.id === showId} onChanged={reload} onConvert={convert} />
               ))}
             </div>
           ) : (
