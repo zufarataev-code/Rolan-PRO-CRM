@@ -100,6 +100,17 @@ async function main() {
       report[`paymentsdue ${name}`] = {listed, prices, heading: text.match(/Ожидают оплаты · [^Z]{0,40}/)?.[0]};
       if (listed.join() !== owed.map(item => item.key).join()) failures.push(`«Ожидают оплаты» ${name}: listed ${listed.join(', ')}`);
       if (!sums(text).includes(`· ${owed.length} · $${total} `)) failures.push(`«Ожидают оплаты» ${name}: the total is not ${owed.length} projects, $${total}`);
+      const label = await due.frame.evaluate(`(() => {
+        const cell = document.querySelector('td[data-label="Сумма"]');
+        const rgb = (value) => (value.match(/[\\d.]+/g) || []).map(Number);
+        const light = (value) => { const [r, g, b] = rgb(value).map((part) => { const x = part / 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+        let box = cell;
+        while (box && rgb(getComputedStyle(box).backgroundColor)[3] === 0) box = box.parentElement;
+        const [high, low] = [light(getComputedStyle(cell, '::before').color), light(getComputedStyle(box).backgroundColor)].sort((a, b) => b - a);
+        return (high + .05) / (low + .05);
+      })()`);
+      report[`label contrast ${name}`] = label;
+      if (!(Number(label) >= 4.5)) failures.push(`«Ожидают оплаты» ${name}: the names of the rows are hard to read, contrast ${label}`);
       await shot(due.page, `paymentsdue-${name}`);
       await due.page.close();
 
