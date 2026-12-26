@@ -254,10 +254,12 @@ function crmShellMoneySpentInCrm(start, end, withProjects = true) {
     financeAllRows().filter(row => row.type === 'expense' && row.category !== 'transfer').forEach(row => {
       const date = financeDate(row.date);
       if (!row.date || date < start || date >= end || (!withProjects && row.orderId)) return;
-      const line = groups.get(row.category) || { code: row.category || 'other', label: financeCategoryLabel(row.category), total: 0, count: 0 };
+      // The owner's own spending is what the owner took, whatever it was for: it does not lower the company's profit.
+      const code = row.scope === 'personal' ? 'owner_draw' : row.category || 'other';
+      const line = groups.get(code) || { code, label: financeCategoryLabel(code), total: 0, count: 0 };
       line.total = crmShellCents(line.total + row.amount);
       line.count += 1;
-      groups.set(row.category, line);
+      groups.set(code, line);
     });
   } catch (error) { return []; }
   return [...groups.values()].sort((a, b) => b.total - a.total);
@@ -324,8 +326,8 @@ function crmShellAnalytics(user, request) {
       direction.sum += price * line.price / (listed || 1);
       directions.set(line.title, direction);
     });
-    (order.windows || []).forEach(win => {
-      if (!win || !(win.filmCatalogId || win.catalogId || win.filmType)) return;
+    measureAllWindows(order).forEach(({ win }) => {
+      if (!win || !(windowCatalog(win) || win.filmType)) return;
       let area = 0; let label = '';
       try { area = Number(windowActualAreaSqft(win)) || 0; label = projectCabinetFilmLabel(win); } catch (error) { area = 0; }
       if (area > 0 && label) films.set(label, (films.get(label) || 0) + area);

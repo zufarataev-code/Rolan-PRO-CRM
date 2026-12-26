@@ -20,6 +20,7 @@ function run<T>(data: unknown, request: EngineRequest, viewer: typeof owner | ty
 type Analytics = {
   error?: string; projects: number; noRoad: number; revenue: number; costs: Record<string, number>; managers: { name: string; count: number; sum: number }[];
   directions: { title: string; count: number; sum: number }[]; totals: { received: number; revenue: number }; films: { label: string; area: number }[];
+  spentInCrm: { code: string; total: number }[];
 };
 const dayAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
@@ -154,4 +155,29 @@ test("a manager gets no company money from any of these models", () => {
   const overview = run<CrmOverview>(data, { model: "overview" }, manager);
   assert.equal(overview.payrollDue, null);
   assert.equal(overview.periodPulse, null);
+});
+
+test("the owner's own spending is what the owner took, not a cost of the company", () => {
+  const spent = (rows: Record<string, unknown>[]) => {
+    const data = workspace() as Workspace & { finance: { transactions: Record<string, unknown>[] } };
+    data.finance = { ...data.finance, transactions: rows };
+    return Object.fromEntries(run<Analytics>(data, { model: "analytics", period: "week", shift: 0 }).spentInCrm.map((row) => [row.code, row.total]));
+  };
+  const row = { type: "expense", category: "vehicle", amount: 40, date: dayAgo(0), accountId: "fin_unallocated" };
+  const before = spent([]);
+  const after = spent([{ ...row, id: "t1", scope: "business" }, { ...row, id: "t2", scope: "personal", amount: 700 }]);
+  assert.equal((after.vehicle ?? 0) - (before.vehicle ?? 0), 40);
+  assert.equal((after.owner_draw ?? 0) - (before.owner_draw ?? 0), 700);
+});
+
+test("«Какие плёнки продаём» counts the area of the measured windows", () => {
+  const data = workspace() as Workspace & { settings: { catalog: { id: string }[] } };
+  const film = data.settings.catalog[0].id;
+  data.orders.forEach((order) => { order.measurements = { rooms: [] }; });
+  data.orders[0].measurements = { rooms: [{ id: "r1", name: "Room", windows: [
+    { id: "w1", width: 1000, height: 1000, qty: 2, catalogId: film }, { id: "w2", width: 1000, height: 1000, qty: 1 },
+  ] }] };
+  const films = run<Analytics>(data, { model: "analytics", period: "week", shift: 0 }).films;
+  assert.equal(films.length, 1, "a window without a film is left out");
+  assert.ok(Math.abs(films[0].area - 21.5) < 0.11, `two square metres, got ${films[0].area}`);
 });
