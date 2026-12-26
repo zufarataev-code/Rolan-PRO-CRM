@@ -249,6 +249,41 @@ select option {
   line-height: 1.65;
 }
 
+/* Film care guide for clients (/care, Owner 2026-12-19). */
+.care-logo {
+  display: block;
+  height: 34px;
+  width: auto;
+}
+
+.care-card ul {
+  margin: 0;
+  padding-left: 20px;
+  color: #4c6176;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.care-card li + li {
+  margin-top: 6px;
+}
+
+.care-card .care-pdf {
+  display: inline-block;
+  margin-top: 18px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background: #002e32;
+  color: #f7f8f9;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.care-card .care-contact {
+  margin-top: 32px;
+  font-size: 14px;
+}
+
 .legal-muted {
   margin-top: 14px;
   color: #7a8fa5;

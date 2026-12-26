@@ -16899,6 +16899,7 @@ function communicationSettings() {
   if (s.quietMode == null) s.quietMode = true;
   if (s.autoOnSchedule == null) s.autoOnSchedule = true;
   if (s.autoOnStatus == null) s.autoOnStatus = true;
+  if (s.autoAftercare == null) s.autoAftercare = true;
   if (!s.whatsapp) s.whatsapp = { mode: 'manual_queue', endpoint: '' };
   if (!s.whatsapp.mode) s.whatsapp.mode = 'manual_queue';
   if (s.whatsapp.endpoint == null) s.whatsapp.endpoint = '';
@@ -17504,6 +17505,87 @@ function setProjectClientNotificationsMuted(orderId, muted) {
   render();
   return true;
 }
+// ---------- FILM CARE MEMO ----------
+// Owner, 2026-12-19 (voice): «когда закрываем заказ, клиентам автоматически отправлять инструкцию по уходу».
+// A client asked the same day «when can we open the door? Does it take 24 hrs to dry?».
+// The memo goes once per project when the installation closes (the first closed status), by SMS
+// (with the client's SMS consent) and email, through the same server gate as every client message:
+// outside client hours (8:00–18:00 LA) it waits in the queue and goes at the next 8:00.
+// Off for one project: the checkbox in the project card; off for all: Настройки → Автосвязь.
+const AFTERCARE_LATE_DAYS = 14;
+// An automatic send in progress holds the project for 10 minutes; a reload in between lets the next close retry.
+const AFTERCARE_CLAIM_MS = 10 * 60 * 1000;
+function projectAftercareFilms(o) {
+  const used = typeof projectDirectionsInUse === 'function' ? [...projectDirectionsInUse(o)] : [];
+  return used.length ? used : [orderMeasureScope(o)].filter(Boolean);
+}
+function projectAftercareMemoOff(o) {
+  return o?.aftercareMemoOff === true;
+}
+function projectAftercareSentAt(o) {
+  if (o?.aftercareMemo?.sentAt) return o.aftercareMemo.sentAt;
+  const claimed = o?.aftercareMemo?.autoAt || '';
+  const at = Date.parse(claimed);
+  return Number.isFinite(at) && Date.now() - at < AFTERCARE_CLAIM_MS ? claimed : '';
+}
+/** The automatic memo is owed: a closed status, not sent before, not switched off, installed recently. */
+function projectAftercareDue(o, statusKey) {
+  if (!o || !CLOSED_PROJECT_STATUSES.includes(statusKey)) return false;
+  if (projectAftercareSentAt(o) || projectAftercareMemoOff(o)) return false;
+  if (communicationSettings().autoAftercare === false) return false;
+  if (!projectClientAutoNotificationsAllowed(o)) return false;
+  // A project moved on weeks after its installation (act, payment) does not get «don't clean for 30 days».
+  const done = Date.parse(o.installationDoneAt || '');
+  return !(Number.isFinite(done) && Date.now() - done > AFTERCARE_LATE_DAYS * 86400000);
+}
+async function fetchAftercareMemo(o) {
+  const c = getClient(o.clientId) || {};
+  const query = new URLSearchParams({ film: projectAftercareFilms(o).join(','), orderNo: o.number || '', client: c.name || '' });
+  const response = await fetch(`/api/v1/legacy-crm/aftercare?${query}`, { credentials: 'same-origin', cache: 'no-store' });
+  const payload = response.ok ? await response.json().catch(() => null) : null;
+  if (!payload?.data?.sms || !payload?.data?.email) throw new Error(`памятка не получена (${response.status})`);
+  return payload.data;
+}
+/** Sends the memo: automatically once on close, or by the manager's button (manual) at any time. */
+async function sendProjectAftercareMemo(orderId, opts = {}) {
+  const o = typeof orderId === 'object' ? orderId : getOrder(orderId);
+  if (!o) return false;
+  const manual = opts.manual === true;
+  if (manual && !orderUserCanManage(currentUser())) return false;
+  const at = new Date().toISOString();
+  // Claimed before the network call, so two closed statuses in a row send it once.
+  if (!manual) { o.aftercareMemo = { ...(o.aftercareMemo || {}), autoAt: at }; save(); }
+  let memo;
+  try {
+    memo = await fetchAftercareMemo(o);
+  } catch (error) {
+    if (!manual) { const { autoAt, ...rest } = o.aftercareMemo || {}; o.aftercareMemo = rest; }
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at, key: 'aftercare_memo', by: state.currentUserId || null, note: `Памятка по уходу не отправлена: ${error.message || error}` });
+    save();
+    if (manual) alert('Памятка не отправлена: ' + (error.message || error));
+    return false;
+  }
+  let reached = false;
+  const notes = await dispatchClientCommunication(o, memo.subject, memo.email, 'aftercare_memo', { manual, kind: 'aftercare', smsBody: memo.sms, emailBody: memo.email, onDelivery: ok => { reached = ok === true; } });
+  // Marked sent only when SMS or email took it; otherwise the claim is released and a later close may retry.
+  if (reached) o.aftercareMemo = { ...(o.aftercareMemo || {}), sentAt: at, by: state.currentUserId || null, films: memo.films || [], manual };
+  else if (!manual) { const { autoAt, ...rest } = o.aftercareMemo || {}; o.aftercareMemo = rest; }
+  save();
+  if (manual) { alert('Памятка по уходу: ' + ((notes || []).join('; ') || (reached ? 'готово' : 'клиенту ничего не ушло'))); render(); }
+  return reached;
+}
+function setProjectAftercareMemoOff(orderId, off) {
+  const o = getOrder(orderId);
+  const user = currentUser();
+  if (!o || !user || !orderUserCanManage(user) || !orderUserCanAccess(o, user)) return false;
+  o.aftercareMemoOff = off === true;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: off ? 'aftercare_memo_off' : 'aftercare_memo_on', by: user.id, note: off ? 'Памятка по уходу этому клиенту не отправляется' : 'Памятка по уходу уйдёт клиенту при закрытии монтажа' });
+  save();
+  render();
+  return true;
+}
 // Owner, 2026-12-26: «часто звоним, а клиент говорит: наберите меня через неделю. Нужно пометить, чтобы напомнило,
 // что этому клиенту позвонить тогда-то и что у него был такой статус, и чтобы автоматические касания не шли и не
 // надоедали». «Перезвонить» on a project keeps `callbackPause` on the project and its client and a task
@@ -17649,6 +17731,25 @@ function finishProjectCallback(orderId, outcome) {
   render();
   return true;
 }
+function renderProjectAftercareControl(o, canManage = orderUserCanManage(currentUser())) {
+  if (!o) return '';
+  const off = projectAftercareMemoOff(o);
+  const sentAt = o?.aftercareMemo?.sentAt;
+  const note = sentAt
+    ? `Отправлена ${fmtDateTime(sentAt)}. Вне часов для клиентов ждёт до 8:00.`
+    : off ? 'Клиенту не уйдёт.' : 'Уйдёт клиенту сама, когда монтаж закрыт (SMS с согласием и email), в часы для клиентов.';
+  return `
+    <div class="mt-2 rounded-xl border p-3 border-slate-200 bg-white" data-project-aftercare-control>
+      <label class="flex items-start gap-3 ${canManage ? 'cursor-pointer' : ''}">
+        <input type="checkbox" style="width:20px;height:20px;flex:0 0 auto;margin-top:1px" ${off ? 'checked' : ''} ${canManage ? `onchange="setProjectAftercareMemoOff('${academyEsc(o.id)}',this.checked)"` : 'disabled'} aria-label="Не отправлять памятку по уходу">
+        <span class="min-w-0">
+          <strong class="block text-sm text-slate-900">${off ? 'Памятка по уходу выключена' : 'Памятка по уходу за плёнкой'}</strong>
+          <span class="block text-xs mt-1 text-slate-600">${note}</span>
+        </span>
+      </label>
+      ${canManage ? `<button type="button" class="mt-2 text-xs font-bold text-emerald-700 underline" onclick="sendProjectAftercareMemo('${academyEsc(o.id)}',{manual:true})">${sentAt ? 'Отправить ещё раз' : 'Отправить памятку сейчас'}</button>` : ''}
+    </div>`;
+}
 async function dispatchClientCommunication(o, subject, body, timelineKey, opts = {}) {
   const c = getClient(o?.clientId);
   if (!o || !c) return [];
@@ -17772,6 +17873,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
     const recipients = new Set([shouldNotifyManager ? o.managerId : null, silent ? state.currentUserId : null].filter(Boolean));
     recipients.forEach(userId => pushInAppNotification(userId, notice.title, notice.body, `#/order/${o.id}`));
   }
+  // Callers that must know whether SMS or email was accepted (or queued for client hours) ask here.
+  if (typeof opts.onDelivery === 'function') opts.onDelivery(reachedClient);
 
   if (communicationChannelEnabled('whatsapp') && opts.manual === true) {
     const wa = cfg.whatsapp || {};
@@ -22031,7 +22134,8 @@ async function autoNotifyClient(o, statusKey) {
   if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o.clientId);
   if (!c) { console.log('[AutoNotify]', o.number, statusKey, '→ skip: no client'); return; }
-  if (communicationSettings().autoOnStatus === false) return;
+  // The film care memo has its own switch, so it follows the close even with status notices off.
+  if (communicationSettings().autoOnStatus === false) { if (projectAftercareDue(o, statusKey)) await sendProjectAftercareMemo(o); return; }
   const smsTpl = (db.settings.sms?.templates || {})[statusKey];
   const emailTpl = (db.settings.email?.templates || {})[statusKey];
   const subject = emailTpl?.subject
@@ -22054,6 +22158,7 @@ async function autoNotifyClient(o, statusKey) {
     smsBody,
     emailBody,
   });
+  if (projectAftercareDue(o, statusKey)) await sendProjectAftercareMemo(o);
 }
 
 // ---------- NOTIFICATIONS ----------
@@ -22728,6 +22833,7 @@ function renderOrderCommandCenter(o, c) {
     ${renderOrderActionCard({ icon: '💬', title: 'WhatsApp', sub: 'Быстрая переписка по заказу', href: whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}: ${portalUrl || ''}`), disabled: !c.phone })}
     ${renderCallbackPauseControl(o, true)}
     ${renderProjectClientNotificationControl(o, true)}
+    ${renderProjectAftercareControl(o, true)}
     ${renderProjectWeekendControl(o, true)}
   `;
   const docsBody = `
@@ -29339,6 +29445,10 @@ function renderSettings() {
         <label class="flex items-center gap-2 cursor-pointer p-3 rounded-lg border">
           <input type="checkbox" ${comm.autoOnStatus?'checked':''} onchange="db.settings.communication.autoOnStatus=this.checked; save();" style="width:18px;height:18px">
           <span><b>Авто по статусам</b><br><span class="text-xs text-gray-500">КП, монтаж начат/готов, оплата</span></span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer p-3 rounded-lg border">
+          <input type="checkbox" ${comm.autoAftercare!==false?'checked':''} onchange="db.settings.communication.autoAftercare=this.checked; save();" style="width:18px;height:18px">
+          <span><b>Памятка по уходу</b><br><span class="text-xs text-gray-500">Клиенту при закрытии монтажа, один раз</span></span>
         </label>
         <div class="p-3 rounded-lg border">
           <div class="font-medium text-sm mb-2">Каналы</div>
@@ -37226,6 +37336,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderClientChannelDock(o, c, canManage)}
       ${renderCallbackPauseControl(o, canManage)}
       ${renderProjectClientNotificationControl(o, canManage)}
+      ${renderProjectAftercareControl(o, canManage)}
       ${renderProjectWeekendControl(o, canManage)}
       ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(c?.id) : ''}
     </div>`;
