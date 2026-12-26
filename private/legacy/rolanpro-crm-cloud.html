@@ -38542,6 +38542,12 @@ function openManagerMeasureModal(oid, opts = {}) {
   // Owner, 2026-12-18: a past order typed in through the entry card gets its window sizes from the card's
   // «📐 Добавить замеры» — the sizes only, no measurement visit, no funnel step, nothing sent to the client.
   if (orderIsHistoricalDraft(o) && !opts.historyEntry) { alert('Замер не назначается из черновика переноса. Продолжите перенос старого проекта.'); openQuickProjectEntry(oid); return; }
+  // The measurer enters sizes on the phone module. Managers keep «Размеры от клиента».
+  if (typeof measurerEntryUsesPhone === 'function' && measurerEntryUsesPhone() && typeof measurerEntryOpen === 'function') {
+    measurerEntryOpen(oid);
+    if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
+    return;
+  }
   state.modal = renderManagerMeasureModal(oid);
   render();
   if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
@@ -38681,6 +38687,10 @@ function managerMeasureSaveAndExit(oid) {
 function refreshManagerMeasureModal(oid) {
   projectSyncServicesFromWindows(oid);
   preservePositionForNextRender();
+  if (state.measurerEntry?.orderId === oid && typeof measurerEntryUsesPhone === 'function' && measurerEntryUsesPhone() && typeof measurerEntryRefresh === 'function') {
+    measurerEntryRefresh(oid);
+    return;
+  }
   state.modal = renderManagerMeasureModal(oid);
   render();
 }
@@ -42383,7 +42393,8 @@ function addWindowMeasurementPhoto(oid, roomId, windowId) {
       }));
       o.photos.push(...added);
       save();
-      refreshManagerMeasureModal(oid);
+      if (state.measurerEntry?.orderId === oid && typeof measurerEntryRefresh === 'function') measurerEntryRefresh(oid);
+      else refreshManagerMeasureModal(oid);
       return;
     }
     o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (file, dataUrl) => ({
@@ -42397,7 +42408,8 @@ function addWindowMeasurementPhoto(oid, roomId, windowId) {
       uploadedBy: state.currentUserId,
     })));
     save();
-    refreshManagerMeasureModal(oid);
+    if (state.measurerEntry?.orderId === oid && typeof measurerEntryRefresh === 'function') measurerEntryRefresh(oid);
+    else refreshManagerMeasureModal(oid);
   };
   inp.click();
 }

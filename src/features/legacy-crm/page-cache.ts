@@ -28,6 +28,7 @@ export const LEGACY_PAGE_FILES = [
   "project-cabinet.js",
   "owner-board.js",
   "project-claims.js",
+  "measurer-window-entry.js",
 ] as const;
 
 export type LegacyPage = {
@@ -60,10 +61,13 @@ export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number
   const stitched = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(
     composeProductionHtml(
       composeProductionHtml(
-        composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["production-stages.js"]), files["project-cabinet.js"]),
-        files["owner-board.js"],
+        composeProductionHtml(
+          composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["production-stages.js"]), files["project-cabinet.js"]),
+          files["owner-board.js"],
+        ),
+        files["project-claims.js"],
       ),
-      files["project-claims.js"],
+      files["measurer-window-entry.js"],
     ),
   )));
   const configured = withContactFieldRules(stitched);
