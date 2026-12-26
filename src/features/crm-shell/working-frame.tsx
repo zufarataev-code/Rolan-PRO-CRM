@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 
 import { cn } from "@/lib/utils";
+import { observeFullscreenWorkflow } from "./fullscreen-workflow";
 
 type WorkingWindow = Window & {
   cloudHasPendingChanges?: () => boolean;
@@ -110,6 +111,11 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
   }, []);
   const [first, setFirst] = useState<string | null>(src);
   const [ready, setReady] = useState(false);
+  const [workspaceFull, setWorkspaceFull] = useState(false);
+  useEffect(() => {
+    if (!visible || !first || !frame.current) return;
+    return observeFullscreenWorkflow(frame.current, setWorkspaceFull);
+  }, [visible, first]);
   const wanted = useRef<string | null>(null);
   if (src && !first) setFirst(src);
   if (src) wanted.current = src;
@@ -178,7 +184,7 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
   // when a class asks for display:none.
   return (
     <div
-      className={cn("rp-crm-working-section", visible ? "is-shown fixed z-10" : "is-parked")}
+      className={cn("rp-crm-working-section", visible ? "is-shown fixed z-10" : "is-parked", visible && workspaceFull && "is-workspace-full")}
       hidden={visible ? undefined : true}
       aria-hidden={visible ? undefined : true}
     >
