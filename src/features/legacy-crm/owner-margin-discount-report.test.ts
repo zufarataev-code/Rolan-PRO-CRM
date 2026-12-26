@@ -23,7 +23,7 @@ function world(orders: any[], costs: Record<string, number>, prices: Record<stri
   const owner = { id: "owner", name: "Владелец", role: "owner" };
   let saves = 0;
   const ctx: any = {
-    db: { orders, users: [owner, manager], settings: {} }, state: { currentUserId: "owner", managerResultsMonth: "2027-01" },
+    db: { orders, users: [owner, manager], settings: {} }, state: { currentUserId: "owner" },
     currentUser: () => (ctx.state.currentUserId === "m1" ? manager : owner),
     getUser: (id: string) => (id === "m1" ? manager : null), getClient: () => ({ name: "Тестовый клиент" }),
     getOrder: (id: string) => orders.find((o) => o.id === id),
@@ -43,7 +43,7 @@ function world(orders: any[], costs: Record<string, number>, prices: Record<stri
     fmtMoney: (n: number) => `$${Number(n).toFixed(0)}`, academyEsc: (v: any) => String(v ?? ""),
   };
   vm.createContext(ctx);
-  vm.runInContext(code, ctx);
+  vm.runInContext(html.slice(html.indexOf("const CRM_PERIOD_UNITS"), html.indexOf("function renderPaymentsDue()")) + code, ctx);
   return ctx;
 }
 const project = (id: string, revenue: number, more: any = {}) => ({
@@ -111,12 +111,19 @@ test("«Результаты менеджеров» puts a project in the month 
   const ctx = world(orders, { a: 30000, late: 2500 });
   assert.equal(ctx.managerResultsMonthKey(orders[1]), "2027-02");
   assert.deepEqual(plain(ctx.managerMonthResult(ctx.getUser("m1"), new Date(2027, 1, 10)).projects.map((item: any) => item.order.id)), ["late"]);
+  // The report opens on the month it was left on, counted from today.
+  const january = (2027 - new Date().getFullYear()) * 12 - new Date().getMonth();
+  ctx.crmPeriodKeep("manager-results", "month", january);
   const out = ctx.managerResultsReportHtml(orders);
   assert.match(out, /План продаж/);
   assert.match(out, /\$50000 из \$50000 · выполнен/);
   assert.match(out, /7% от прибыли \$20000/);
-  ctx.state.managerResultsMonth = "2027-02";
+  ctx.crmPeriodKeep("manager-results", "month", january + 1);
   assert.match(ctx.managerResultsReportHtml(orders), /\$5000 из \$50000 · 10%/);
+  ctx.crmPeriodKeep("manager-results", "all", 0);
+  const all = ctx.managerResultsReportHtml(orders);
+  assert.match(all, /\$55000/);
+  assert.doesNotMatch(all, /План продаж/, "the plan is a plan for a month");
 });
 
 test("the coefficient of a КП option lowers the film only, so services do not add to the discount", () => {

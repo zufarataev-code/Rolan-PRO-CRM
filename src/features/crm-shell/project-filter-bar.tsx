@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
+import { PeriodBar } from "./period-bar";
 import { PROJECT_STAGE_FILTERS, type ProjectBoardFilter, type ProjectStageFilterId } from "./project-filter";
-import { PROJECT_PERIOD_UNITS, projectPeriodLabel, type ProjectPeriodUnit } from "./project-period";
 import type { CrmProjectsBoard, CrmProjectTag } from "./types";
 import { tagChipStyle } from "./tag-colour";
 
@@ -23,13 +22,6 @@ export function ProjectFilterBar({
   tags?: CrmProjectTag[];
   label?: string;
 }) {
-  const rangeLabel = counts?.label ?? projectPeriodLabel(filter.unit, filter.offset);
-  const stepped = filter.unit !== "all";
-  const chooseUnit = (unit: ProjectPeriodUnit) => onChange({ ...filter, unit, offset: 0 });
-  const step = (direction: -1 | 1) => {
-    if (!stepped) return;
-    onChange({ ...filter, offset: filter.offset + direction });
-  };
   const toggleStage = (id: ProjectStageFilterId) => {
     const stages = filter.stages.includes(id) ? filter.stages.filter((item) => item !== id) : [...filter.stages, id];
     onChange({ ...filter, stages });
@@ -42,31 +34,13 @@ export function ProjectFilterBar({
 
   return (
     <div className="crm-project-filter" data-project-filter>
-      <div className="crm-project-filter-period" role="group" aria-label={label}>
-        <span className="crm-project-filter-label">{label}</span>
-        <div className="crm-project-filter-step">
-          <button type="button" className="crm-project-filter-arrow" aria-label="Назад" disabled={!stepped} onClick={() => step(-1)}>
-            <ChevronLeftIcon className="size-4" />
-          </button>
-          <b className="crm-project-filter-range" data-period-label>
-            {rangeLabel}
-          </b>
-          <button type="button" className="crm-project-filter-arrow" aria-label="Вперёд" disabled={!stepped} onClick={() => step(1)}>
-            <ChevronRightIcon className="size-4" />
-          </button>
-          <button type="button" className="crm-project-filter-today" onClick={() => onChange({ ...filter, offset: 0 })}>
-            Сегодня
-          </button>
-        </div>
-        <div className="crm-project-filter-units" role="group" aria-label="Единица периода">
-          {PROJECT_PERIOD_UNITS.map((item) => (
-            <button key={item.id} type="button" aria-pressed={filter.unit === item.id} onClick={() => chooseUnit(item.id)}>
-              {item.title}
-              <i>{counts?.periodCounts?.[item.id] ?? "—"}</i>
-            </button>
-          ))}
-        </div>
-      </div>
+      <PeriodBar
+        value={filter}
+        onChange={({ unit, offset }) => onChange({ ...filter, unit, offset })}
+        label={label}
+        range={counts?.label}
+        count={counts?.periodCounts?.[filter.unit]}
+      />
 
       <div className="crm-project-filter-stages" role="group" aria-label="Этап">
         {PROJECT_STAGE_FILTERS.map((item) => {

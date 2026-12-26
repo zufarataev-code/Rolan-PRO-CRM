@@ -30,10 +30,8 @@ test("payroll week is Monday to Sunday in Los Angeles", () => {
 });
 
 test("payroll page defaults to the week and marks a week without moving money", () => {
-  assert.match(html, /state\.payrollPeriod\) \? state\.payrollPeriod : 'week'/);
-  assert.match(html, />Неделя</);
-  assert.match(html, />Месяц</);
-  assert.match(html, />Свой период</);
+  assert.match(html, /crmPeriodChoice\('payroll', 'week'\)/);
+  assert.match(html, /crmPeriodBar\('payroll', \{[^}]*fallback: 'week'/);
   assert.match(html, /Отметить выплачено за неделю/);
   assert.match(html, /openEmployeeCard\('\$\{p\.user\.id\}','payroll',0\)/);
   assert.match(stages, /action: 'week_paid'/);

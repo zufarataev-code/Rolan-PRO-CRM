@@ -1887,6 +1887,8 @@
   .project-feed-btn { flex:1 1 140px; min-height:44px; justify-content:center; }
   .project-feed-chips { display:flex; gap:8px; flex-wrap:wrap; }
   .project-feed-docs { padding:2px 2px 0; }
+  /* The document buttons are the project's one button (projectFeedBtn), at the size the document chips had, so the card still fits one screen. */
+  .project-feed-docs .project-feed-btn { flex:0 0 auto; min-width:auto; min-height:40px; padding:8px 12px; font-size:13px; }
   .project-feed-doc { border:1px solid #D9DEE6; background:#fff; border-radius:6px; padding:8px 12px; font-size:13px; font-weight:600; min-height:40px; }
   .project-feed-doc.muted { border-style:dashed; color:#8A94A6; font-weight:500; }
   /* Касса проекта (Owner, 2026-10-26): four direction tiles, room tiles, bottom receipt */
@@ -9511,9 +9513,6 @@ let state = {
   coldAssigneeFilter: 'all',
   coldTagFilter: 'all',
   coldTab: 'base',
-  coldStatsPeriod: '7',
-  coldStatsFrom: '',
-  coldStatsTo: '',
   coldStatsUser: 'all',
   pendingColdProspectId: null,
   statusFilter: '',
@@ -17497,7 +17496,7 @@ async function aiDraftSalesAgentMessage(orderId, openComposer = false) {
       `Услуга: ${orderServiceTypeLabel(o.serviceType)}`,
       `Адрес: ${orderAddress(o, c) || '—'}`,
       `Цель ассистента: ${cfg.objective || ''}`,
-      `Остаток к оплате: ${fmtMoney(orderDebt(o))}`,
+      orderClientOwes(o) ? `Остаток к оплате: ${fmtMoney(orderDebt(o))}` : `Цена проекта: ${fmtMoney(orderAmountDue(o))}, клиент её ещё не согласовал, долга нет`,
       `Последняя переписка:\n${conversation || 'переписки пока нет'}`,
     ].join('\n');
     draft = await callClaude([
@@ -17558,7 +17557,8 @@ function orderCommunicationVars(o) {
     address: orderAddress(o, c) || 'адрес уточняется',
     portalUrl: clientPortalUrl(o?.id) || '',
     sum: fmtMoney(orderRevenue(o || {})),
-    debt: fmtMoney(orderDebt(o || {})),
+    // Before the client's yes there is no debt: a message then names the price, never «$0».
+    debt: fmtMoney(orderClientOwes(o) ? orderDebt(o) : orderAmountDue(o)),
     company: db.settings.companyName || 'RolanPRO',
     reviewUrl: db.settings.googleReviewUrl || clientPortalUrl(o?.id) || '',
   };
@@ -20261,7 +20261,8 @@ function deleteOrderPayment(orderId, paymentId) {
  * Окно отметки поступления. Сумма подставляется остатком долга —
  * чаще всего приходит именно он.
  */
-/** What the client still owes: price minus every recorded payment (or the legacy `o.paid`). */
+/** The unpaid part of the price (every recorded payment, or the legacy `o.paid`, taken off). It is what a payment
+ * may still bring, not yet a debt: whether the client owes it is orderClientOwes / orderDebt. */
 function orderAmountDue(o) {
   if (!o || (o.quickEntryDraft && o.quickProjectImportedCompleted !== true)) return 0;
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
@@ -20663,11 +20664,11 @@ function renderBankIncomeCard() {
     const best = suggestions[0]?.score >= 70 ? suggestions[0].o.id : '';
     const optionFor = ({ o, due }, why) => {
       const client = getClient(o.clientId);
-      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · долг ${fmtMoney(due)}${why ? ' — ' + why : ''}`)}</option>`;
+      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · ${orderClientOwes(o) ? `долг ${fmtMoney(due)}` : `цена ${fmtMoney(due)}, клиент ещё не согласовал`}${why ? ' — ' + why : ''}`)}</option>`;
     };
     const options = `<option value="">— выберите проект —</option>`
       + (suggestions.length ? `<optgroup label="Подходят">${suggestions.map(x => optionFor(x, x.reasons.join(', '))).join('')}</optgroup>` : '')
-      + `<optgroup label="Все с долгом">${open.filter(x => !suggestedIds.has(x.o.id)).sort((a, b) => String(a.o.number || '').localeCompare(String(b.o.number || ''))).map(x => optionFor(x, '')).join('')}</optgroup>`;
+      + `<optgroup label="Все неоплаченные">${open.filter(x => !suggestedIds.has(x.o.id)).sort((a, b) => String(a.o.number || '').localeCompare(String(b.o.number || ''))).map(x => optionFor(x, '')).join('')}</optgroup>`;
     return `<div class="border-t pt-3 mt-3">
       <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="font-semibold">${academyEsc(tx.name)}</div><div class="text-xs text-gray-500">${academyEsc(tx.date)} · ${academyEsc(tx.institution)}${tx.mask ? ' ••' + academyEsc(tx.mask) : ''}${tx.pending ? ' · в обработке' : ''}${tx.category === 'CLIENT_PAYMENT' ? ' · в банке отмечена как оплата клиента' : ''}</div></div><div class="font-black text-emerald-700">+${fmtMoney(tx.amount)}</div></div>
       <div class="flex gap-2 flex-wrap items-center mt-2">
@@ -20691,39 +20692,78 @@ function kpOnlinePaymentMethod(method) {
  * поиска по заказам. Карта отмечается процессингом, здесь — переводы,
  * Zelle, чеки и наличные.
  */
-// Owner, 2026-12-17 (call): «у нас везде должны быть фильтра. День, неделя, месяц. Везде, везде. Будь это
-// проекты, будь это счета». The same periods as the new screens (src/features/crm-shell/period.ts), and the
-// choice is kept under the same key in this browser.
-const CRM_LIST_PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Эта неделя'], ['lastweek', 'Прошлая неделя'], ['month', 'Этот месяц'], ['lastmonth', 'Прошлый месяц'], ['all', 'Всё время']];
-function crmListPeriod(screen) {
-  state.crmListPeriods = state.crmListPeriods || {};
-  if (!state.crmListPeriods[screen]) {
+// Owner, 2026-12-26: «у нас должен быть стандарт день неделя месяц год все … через стрелки, и такая логика на всех
+// уровнях кроме воронки». One period model and one bar for every section of the working CRM. The rules are those of
+// src/features/crm-shell/project-period.ts and the markup is the one of period-bar.tsx; period-bar.test.ts compares
+// them. The choice of each section is kept in this browser under the same key as in the new screens.
+const CRM_PERIOD_UNITS = [['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год'], ['all', 'Всё']];
+const CRM_PERIOD_MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const CRM_PERIOD_MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const CRM_PERIOD_OLD = { today: 'day:0', yesterday: 'day:-1', lastweek: 'week:-1', lastmonth: 'month:-1' };
+function crmPeriodOffset(value) {
+  const step = Math.trunc(Number(value));
+  return Number.isFinite(step) ? Math.max(-240, Math.min(240, step)) : 0;
+}
+/** «month:-1», a bare unit or one of the buttons used before 2026-12-26. */
+function crmPeriodParse(saved) {
+  const [unit, offset] = String(CRM_PERIOD_OLD[saved] || saved || '').split(':');
+  if (!CRM_PERIOD_UNITS.some(([id]) => id === unit)) return null;
+  return { unit, offset: unit === 'all' ? 0 : crmPeriodOffset(offset || 0) };
+}
+/** The chosen period of one section: { unit, offset }. `fallback` is what a section opens with the first time. */
+function crmPeriodChoice(screen, fallback = 'all') {
+  state.crmPeriods = state.crmPeriods || {};
+  if (!state.crmPeriods[screen]) {
     let saved = '';
     try { saved = localStorage.getItem('rp-crm-period:' + screen) || ''; } catch (error) { saved = ''; }
-    state.crmListPeriods[screen] = CRM_LIST_PERIODS.some(([id]) => id === saved) ? saved : 'all';
+    state.crmPeriods[screen] = crmPeriodParse(saved) || crmPeriodParse(fallback) || { unit: 'all', offset: 0 };
   }
-  return state.crmListPeriods[screen];
+  return state.crmPeriods[screen];
 }
-function crmListPeriodSet(screen, period) {
-  state.crmListPeriods = state.crmListPeriods || {};
-  state.crmListPeriods[screen] = period;
-  try { localStorage.setItem('rp-crm-period:' + screen, period); } catch (error) { /* not kept, still works */ }
+function crmPeriodKeep(screen, unit, offset) {
+  const choice = crmPeriodParse(`${unit}:${crmPeriodOffset(offset)}`) || { unit: 'all', offset: 0 };
+  state.crmPeriods = state.crmPeriods || {};
+  state.crmPeriods[screen] = choice;
+  try { localStorage.setItem('rp-crm-period:' + screen, `${choice.unit}:${choice.offset}`); } catch (error) { /* not kept, still works */ }
+  return choice;
+}
+function crmPeriodSet(screen, unit, offset) {
+  crmPeriodKeep(screen, unit, offset);
   render();
 }
-function crmListPeriodRange(period, now = new Date()) {
-  const day = (offset) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  const monday = day(-((now.getDay() + 6) % 7));
-  const shift = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-  if (period === 'today') return [day(0), day(1)];
-  if (period === 'yesterday') return [day(-1), day(0)];
-  if (period === 'week') return [monday, shift(monday, 7)];
-  if (period === 'lastweek') return [shift(monday, -7), monday];
-  if (period === 'month') return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
-  if (period === 'lastmonth') return [new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth(), 1)];
+/** [from, to) in local time; null for «Всё». Weeks start on Monday. */
+function crmPeriodRange(unit, offset = 0, now = new Date()) {
+  const step = crmPeriodOffset(offset);
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  if (unit === 'day') return [new Date(y, m, d + step), new Date(y, m, d + step + 1)];
+  if (unit === 'week') {
+    const monday = d - ((now.getDay() + 6) % 7) + step * 7;
+    return [new Date(y, m, monday), new Date(y, m, monday + 7)];
+  }
+  if (unit === 'month') return [new Date(y, m + step, 1), new Date(y, m + step + 1, 1)];
+  if (unit === 'year') return [new Date(y + step, 0, 1), new Date(y + step + 1, 0, 1)];
   return null;
 }
-function crmListInPeriod(value, period) {
-  const range = crmListPeriodRange(period);
+/** «23 дек 2026», «21–27 дек», «Декабрь 2026», «2026», «Всё время». */
+function crmPeriodLabel(unit, offset = 0, now = new Date()) {
+  const range = crmPeriodRange(unit, offset, now);
+  if (!range) return 'Всё время';
+  const from = range[0];
+  const short = date => `${date.getDate()} ${CRM_PERIOD_MONTHS_SHORT[date.getMonth()]}`;
+  if (unit === 'day') return `${short(from)} ${from.getFullYear()}`;
+  if (unit === 'month') return `${CRM_PERIOD_MONTHS[from.getMonth()]} ${from.getFullYear()}`;
+  if (unit === 'year') return String(from.getFullYear());
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6);
+  const year = to.getFullYear() === now.getFullYear() ? '' : ` ${to.getFullYear()}`;
+  return from.getMonth() === to.getMonth() ? `${from.getDate()}–${short(to)}${year}` : `${short(from)} – ${short(to)}${year}`;
+}
+/** The chosen period of a section as { unit, all, start, end } with `end` inside the period; «Всё» is every year there is. */
+function crmPeriodSpan(screen, fallback = 'all', now = new Date()) {
+  const { unit, offset } = crmPeriodChoice(screen, fallback);
+  const range = crmPeriodRange(unit, offset, now) || [new Date(2000, 0, 1), new Date(2100, 0, 1)];
+  return { unit, offset, all: unit === 'all', start: range[0], end: new Date(range[1].getTime() - 1) };
+}
+function crmPeriodHas(range, value) {
   if (!range) return true;
   if (!value) return false;
   // A bare day (2026-12-16) is that day here, not the day before as UTC would make it in Los Angeles.
@@ -20732,34 +20772,44 @@ function crmListInPeriod(value, period) {
   const at = date.getTime();
   return Number.isFinite(at) && at >= range[0].getTime() && at < range[1].getTime();
 }
-function crmListPeriodRows(screen, rows, dateOf) {
-  const period = crmListPeriod(screen);
-  return rows.filter(row => crmListInPeriod(dateOf(row), period));
+function crmPeriodRows(screen, rows, dateOf, fallback = 'all') {
+  const choice = crmPeriodChoice(screen, fallback);
+  const range = crmPeriodRange(choice.unit, choice.offset);
+  return rows.filter(row => crmPeriodHas(range, dateOf(row)));
 }
-function crmListPeriodBar(screen, rows, dateOf, label = 'Период') {
-  const period = crmListPeriod(screen);
-  return `<div class="crm-list-period flex gap-2 flex-wrap items-center" role="group" aria-label="${academyEsc(label)}">
-    <span class="text-xs font-semibold text-gray-500">${academyEsc(label)}</span>
-    ${CRM_LIST_PERIODS.map(([id, title]) => `<button class="${period === id ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="crmListPeriodSet('${screen}','${id}')">${title} · ${rows.filter(row => crmListInPeriod(dateOf(row), id)).length}</button>`).join('')}
+/**
+ * The bar itself: the date it counts by, ‹ the range ›, and the units. `call` is the global function that takes
+ * (screen, unit, offset); a section that keeps its result in a cache or a window gives its own.
+ */
+function crmPeriodBar(screen, { label = 'Период', count = null, call = 'crmPeriodSet', units = null, fallback = 'all', now = new Date() } = {}) {
+  const { unit, offset } = crmPeriodChoice(screen, fallback);
+  const still = unit === 'all';
+  const press = (nextUnit, nextOffset) => `onclick="${call}('${academyEsc(screen)}','${nextUnit}',${nextOffset})"`;
+  const arrow = (name, path, step) => `<button type="button" class="rp-period-arrow" aria-label="${name}" ${still ? 'disabled' : ''} ${press(unit, offset + step)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"></path></svg></button>`;
+  return `<div class="rp-period" data-rp-period="${academyEsc(screen)}" role="group" aria-label="${academyEsc(label)}">
+    <span class="rp-period-label">${academyEsc(label)}</span>
+    <div class="rp-period-step">${arrow('Назад', 'M15 5l-7 7 7 7', -1)}<span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel(unit, offset, now)}</b>${typeof count === 'number' ? `<i data-period-count>${count}</i>` : ''}</span>${arrow('Вперёд', 'M9 5l7 7-7 7', 1)}</div>
+    <button type="button" class="rp-period-today" ${still || !offset ? 'data-off' : ''} ${press(unit, 0)}>Сегодня</button>
+    <div class="rp-period-units" role="group" aria-label="Единица периода">${CRM_PERIOD_UNITS.filter(([id]) => !units || units.includes(id)).map(([id, title]) => `<button type="button" aria-pressed="${unit === id}" ${press(id, 0)}>${title}</button>`).join('')}</div>
   </div>`;
 }
 
 function renderPaymentsDue() {
   const canRecord = currentUser()?.role === 'owner';
+  // Only what the client owes (orderClientOwes); older orders keep their money in `o.paid` alone.
   let orders = financialOrders()
-    .filter(o => !['cancelled'].includes(o.status))
-    .map(o => ({ o, revenue: orderRevenue(o), paid: orderPaidTotal(o) }))
-    .filter(x => x.revenue > 0 && x.paid < x.revenue - 0.01)
-    .sort((a, b) => (b.revenue - b.paid) - (a.revenue - a.paid));
+    .map(o => ({ o, revenue: orderRevenue(o), paid: Math.max(orderPaidTotal(o), Number(o.paid) || 0), due: orderDebt(o) }))
+    .filter(x => x.due > 0.01)
+    .sort((a, b) => b.due - a.due);
   const allDue = orders;
   const dueDate = x => x.o.createdAt;
-  const periodBar = crmListPeriodBar('payments-due', allDue, dueDate, 'Проект создан');
-  orders = crmListPeriodRows('payments-due', allDue, dueDate);
+  orders = crmPeriodRows('payments-due', allDue, dueDate);
+  const periodBar = crmPeriodBar('payments-due', { label: 'Проект создан', count: orders.length });
 
-  const totalDue = orders.reduce((s, x) => s + (x.revenue - x.paid), 0);
+  const totalDue = orders.reduce((s, x) => s + x.due, 0);
 
   if (!allDue.length) {
-    return `<div class="card"><div class="empty-state"><div class="icon">✅</div><div>Все заказы оплачены.</div></div></div>`;
+    return `<div class="card"><div class="empty-state"><div class="icon">✅</div><div>По согласованным проектам долгов нет.</div></div></div>`;
   }
   if (!orders.length) {
     return `<div class="card">${periodBar}<div class="empty-state"><div class="icon">✅</div><div>За этот период неоплаченных заказов нет.</div></div></div>`;
@@ -20786,9 +20836,8 @@ function renderPaymentsDue() {
           ${canRecord ? '<th class="text-left p-2"></th>' : ''}
         </tr></thead>
         <tbody>
-          ${orders.map(({ o, revenue, paid }) => {
+          ${orders.map(({ o, revenue, paid, due }) => {
             const c = getClient(o.clientId);
-            const due = revenue - paid;
             const payments = orderPayments(o);
             return `
             <tr class="border-t">
@@ -20813,14 +20862,31 @@ function renderPaymentsDue() {
   </div>`;
 }
 
+/**
+ * Does the client owe money on this project at all? The one rule for every debt in the CRM.
+ *
+ * Owner, 2026-12-26: «нет опрува от клиента но СРМ система выдает что мы ожидаем платежи… Так не должно быть».
+ * A price alone is not a debt. The client owes once they said yes: the КП is accepted (by their signature or
+ * marked by the manager by hand), the installation is scheduled or done, or money has come in. The status decides,
+ * not a leftover `proposalAcceptedAt`: a project moved back before the КП waits for the client again. The approval
+ * of the estimate inside the company (`projectEstimateApprovedAt`) is not the client's. Cancelled and archived
+ * projects and unconfirmed historical entries owe nothing.
+ * The server's copies: src/features/owner/control-center-ops.ts, src/features/owner/receivable.ts.
+ */
+function orderClientOwes(o) {
+  if (!o || (o.quickEntryDraft && o.quickProjectImportedCompleted !== true)) return false;
+  if (['cancelled', 'canceled', 'lost', 'archived'].includes(o.status)) return false;
+  if (PROJECT_PROPOSAL_ACCEPTED_STATUSES.includes(o.status)) return true;
+  return !!(o.kpOnline?.signedAt || o.depositReceived) || orderPaidTotal(o) > 0 || Number(o.paid) > 0;
+}
+/** What the client owes now: the unpaid part of the price, and only after they agreed (orderClientOwes). */
 function orderDebt(o) {
-  if (o?.quickEntryDraft && o?.quickProjectImportedCompleted !== true) return 0;
-  const payments = Array.isArray(o?.payments) ? o.payments : [];
-  if (payments.length) {
-    return Math.max(0, orderRevenue(o) - orderPaidTotal(o));
-  }
-  if (o.paid == null) return 0;
-  return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
+  return orderClientOwes(o) ? orderAmountDue(o) : 0;
+}
+/** Words for a project with no debt: `settled` when it is paid; before the client's yes it is not paid, only not agreed. */
+function orderNoDebtText(o, settled) {
+  if (['cancelled', 'canceled', 'lost', 'archived'].includes(o?.status)) return 'проект отменён';
+  return !orderClientOwes(o) && orderAmountDue(o) > 0 ? 'клиент ещё не согласовал' : settled;
 }
 let wizCleanupRunning = false;
 // On the hosted CRM this is only the startup cache, not the server save.
@@ -22227,7 +22293,7 @@ function renderOrderCommandCenter(o, c) {
       ${renderOrderCommandSection('Календарь и команда', events.length ? `${events.length} события` : '', eventBody)}
       ${renderOrderCommandSection('Клиент и уведомления', (c.phone || c.email) ? 'контакты есть' : 'нет контактов', clientBody)}
       ${renderOrderCommandSection('КП и документы', hasDrawings ? 'чертежи есть' : 'нужен замер', docsBody)}
-      ${renderOrderCommandSection('Оплата и закрытие', orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : 'без долга', moneyBody)}
+      ${renderOrderCommandSection('Оплата и закрытие', orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'без долга'), moneyBody)}
     </div>
   </div>`;
 }
@@ -24235,7 +24301,7 @@ function renderProposalsRegistry() {
   const query = String(state.proposalRegistrySearch || '').trim().toLowerCase();
   const activeStatus = state.proposalRegistryStatus || 'all';
   const proposalDate = record => record.sortAt;
-  const inPeriod = crmListPeriodRows('proposals', all, proposalDate);
+  const inPeriod = crmPeriodRows('proposals', all, proposalDate);
   const rows = inPeriod.filter(record => {
     if (activeStatus !== 'all' && record.kind !== activeStatus) return false;
     if (!query) return true;
@@ -24257,19 +24323,19 @@ function renderProposalsRegistry() {
   return `
   <div class="space-y-4">
     <div class="card">
-      <div class="flex items-start justify-between gap-3 flex-wrap">
-        <div>
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
           <h2 class="text-xl font-black text-slate-900">Реестр КП</h2>
-          <p class="text-sm text-gray-500 mt-1">Все предложения и реальные просмотры клиентов в одном месте.</p>
+          <p class="hidden sm:block text-sm text-gray-500 mt-1">Все предложения и реальные просмотры клиентов в одном месте.</p>
         </div>
-        <button class="btn-ghost text-sm" onclick="loadProposalsRegistry(true)" ${state.proposalsRegistryLoading ? 'disabled' : ''}>
+        <button class="btn-ghost text-sm shrink-0" onclick="loadProposalsRegistry(true)" ${state.proposalsRegistryLoading ? 'disabled' : ''}>
           ${state.proposalsRegistryLoading ? 'Обновляю…' : '↻ Обновить'}
         </button>
       </div>
-      <div class="flex gap-2 flex-wrap mt-4">
-        ${filterOptions.map(([key, label, count]) => `<button class="${activeStatus === key ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="proposalRegistrySetStatus('${key}')">${label} · ${count}</button>`).join('')}
+      <div class="mt-3">${crmPeriodBar('proposals', { label: 'По дате отправки', count: inPeriod.length })}</div>
+      <div class="rp-status-tiles mt-3" role="group" aria-label="Статус КП">
+        ${filterOptions.map(([key, label, count]) => `<button type="button" aria-pressed="${activeStatus === key}" onclick="proposalRegistrySetStatus('${key}')"><b>${count}</b>${label}</button>`).join('')}
       </div>
-      <div class="mt-3">${crmListPeriodBar('proposals', all, proposalDate, 'Отправлено')}</div>
       <div class="mt-3">
         <input id="proposal-registry-search" type="search" placeholder="Поиск: клиент, email, телефон, заказ или менеджер" value="${academyEsc(state.proposalRegistrySearch || '')}" oninput="state.proposalRegistrySearch=this.value; render();">
       </div>
@@ -24784,21 +24850,21 @@ function renderPrecisionManagerDashboard() {
   </section>`;
 }
 
-function pulsePeriodRange(period, now = new Date()) {
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  let start;
-  if (period === 'day') start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  else if (period === 'week') {
-    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-  } else start = new Date(now.getFullYear(), now.getMonth(), 1);
-  return { start, end };
+function pulsePeriodRange(unit, now = new Date(), offset = 0, first = null) {
+  // From the first day of the period to the end of it, or to the end of today while it is still going on.
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const range = crmPeriodRange(unit, offset, now);
+  if (!range) return { start: first && first < tomorrow ? new Date(first.getFullYear(), first.getMonth(), 1) : new Date(now.getFullYear(), 0, 1), end: tomorrow };
+  return { start: range[0], end: range[0] < tomorrow && range[1] > tomorrow ? tomorrow : range[1] };
 }
 
 // Presentation aggregates only: monetary values reuse the existing orderRevenue
 // calculation. This is the value of paid projects, not a bank cash-flow report.
-function pulseBusinessSnapshot(user, period, now = new Date()) {
+function pulseBusinessSnapshot(user, period, now = new Date(), offset = 0) {
   const orders = visibleOrdersForUser(user).filter(order => !order?.quickEntryDraft || order?.quickProjectImportedCompleted === true);
-  const { start, end } = pulsePeriodRange(period, now);
+  const known = orders.flatMap(order => [order.createdAt, order.paidAt]).map(value => value ? new Date(value) : null)
+    .filter(date => date && date.getFullYear() >= 2000).sort((a, b) => a - b);
+  const { start, end } = pulsePeriodRange(period, now, offset, known[0] || null);
   const within = value => {
     if (!value) return false;
     const date = new Date(value);
@@ -24806,15 +24872,21 @@ function pulseBusinessSnapshot(user, period, now = new Date()) {
   };
   const paid = orders.filter(order => within(order.paidAt));
   const created = orders.filter(order => within(order.createdAt));
-  const dayCount = Math.round((end - start) / 86400000);
-  const bucketDays = period === 'month' ? 7 : 1;
+  // A column is a day, seven days of a month, a month of a year, or a year when «Всё» is longer than a year.
+  const months = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
+  const step = period === 'month' ? 'days7' : period === 'year' ? 'month' : period === 'all' ? (months < 12 ? 'month' : 'year') : 'day';
+  const next = date => step === 'year' ? new Date(date.getFullYear() + 1, 0, 1)
+    : step === 'month' ? new Date(date.getFullYear(), date.getMonth() + 1, 1)
+    : new Date(date.getFullYear(), date.getMonth(), date.getDate() + (step === 'days7' ? 7 : 1));
+  const locale = state.lang === 'en' ? 'en-US' : 'ru-RU';
   const bars = [];
-  for (let offset = 0; offset < dayCount; offset += bucketDays) {
-    const from = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
-    const to = new Date(start.getFullYear(), start.getMonth(), start.getDate() + Math.min(offset + bucketDays, dayCount));
-    bars.push({ label: from.toLocaleDateString(state.lang === 'en' ? 'en-US' : 'ru-RU', { day: 'numeric', month: 'short' }),
-      value: paid.filter(order => new Date(order.paidAt) >= from && new Date(order.paidAt) < to)
+  for (let from = start; from < end;) {
+    const to = new Date(Math.min(next(from), end));
+    const since = from;
+    bars.push({ label: step === 'year' ? String(from.getFullYear()) : from.toLocaleDateString(locale, step === 'month' ? { month: 'short' } : { day: 'numeric', month: 'short' }),
+      value: paid.filter(order => new Date(order.paidAt) >= since && new Date(order.paidAt) < to)
         .reduce((sum, order) => sum + orderRevenue(order), 0) });
+    from = to;
   }
   return { start, end, bars, paid: paid.length, created: created.length,
     revenue: paid.reduce((sum, order) => sum + orderRevenue(order), 0),
@@ -24824,8 +24896,8 @@ function pulseBusinessSnapshot(user, period, now = new Date()) {
 
 function renderPulseBusinessDashboard() {
   const user = currentUser();
-  const period = ['month', 'week', 'day'].includes(state.pulsePeriod) ? state.pulsePeriod : 'month';
-  const data = pulseBusinessSnapshot(user, period);
+  const period = crmPeriodChoice('pulse', 'month');
+  const data = pulseBusinessSnapshot(user, period.unit, new Date(), period.offset);
   const max = Math.max(1, ...data.bars.map(bar => bar.value));
   const money = value => academyEsc(fmtMoney(value));
   const rangeLabel = data.start.toLocaleDateString(state.lang === 'en' ? 'en-US' : 'ru-RU', { day: 'numeric', month: 'long' })
@@ -24838,7 +24910,7 @@ function renderPulseBusinessDashboard() {
   ];
   return `<section class="pulse-dashboard" aria-label="Пульс бизнеса">
     <div class="pulse-heading"><span>ROLANPRO · ${user.role === 'owner' ? 'Бизнес' : 'Мои показатели'}</span><h2>Пульс бизнеса</h2><p>${academyEsc(rangeLabel)}</p></div>
-    <div class="pulse-period" role="group" aria-label="Период показателей">${[['month','Месяц'],['week','Неделя'],['day','День']].map(([key,label]) => `<button type="button" aria-pressed="${period === key}" class="${period === key ? 'active' : ''}" onclick="state.pulsePeriod='${key}'; render();">${label}</button>`).join('')}</div>
+    <div class="pulse-period-bar">${crmPeriodBar('pulse', { label: 'Оплачен или создан', fallback: 'month' })}</div>
     <div class="pulse-layout"><article class="pulse-revenue"><div class="pulse-caption">Стоимость оплаченных проектов</div><strong class="pulse-total">${money(data.revenue)}</strong><p class="pulse-scope">${user.role === 'owner' ? 'По всем доступным проектам' : 'По вашим проектам'} · ${data.paid} оплачено</p>
       <div class="pulse-chart ${data.paid ? '' : 'is-empty'}" role="img" aria-label="Стоимость оплаченных проектов по датам: ${academyEsc(data.bars.map(bar => bar.label + ': ' + fmtMoney(bar.value)).join('; '))}">${data.bars.map((bar, index) => `<div class="pulse-bar-col"><span>${money(bar.value)}</span><div class="pulse-bar-track"><i style="height:${Math.max(0, bar.value / max * 100)}%;--bar-color:${index === data.bars.length - 1 ? '#168BAE' : '#29A7E1'}"></i></div><small>${academyEsc(bar.label)}</small></div>`).join('')}</div>
       ${data.paid ? '' : '<div class="pulse-empty">За этот период оплаченных проектов нет.</div>'}
@@ -25042,7 +25114,8 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && state.ordersKanbanFullscreen && !state.modal) closeOrdersKanbanFullscreen();
 });
 function orderKanbanDebt(o) {
-  return Math.max(0, orderKanbanRevenue(o) - (Number(o.paid) || 0));
+  if (!orderClientOwes(o)) return 0;
+  return Math.max(0, orderKanbanRevenue(o) - Math.max(orderPaidTotal(o), Number(o.paid) || 0));
 }
 function orderKanbanAccent(o) {
   const c = getClient(o.clientId) || {};
@@ -27249,18 +27322,8 @@ function coldLocalDay(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 }
 function coldPeriodRange() {
-  const period = state.coldStatsPeriod || '7';
-  const start = new Date(); start.setHours(0,0,0,0);
-  if (period === 'today') return { from: start, to: null };
-  if (period === 'custom') {
-    return {
-      from: state.coldStatsFrom ? new Date(state.coldStatsFrom + 'T00:00:00') : null,
-      to: state.coldStatsTo ? new Date(state.coldStatsTo + 'T23:59:59.999') : null,
-    };
-  }
-  const days = Math.max(1, Number(period) || 7);
-  start.setDate(start.getDate() - (days - 1));
-  return { from: start, to: null };
+  const { all, start, end } = crmPeriodSpan('cold-calls', 'week');
+  return all ? { from: null, to: null } : { from: start, to: end };
 }
 function coldInPeriod(iso) {
   if (!iso) return false;
@@ -27296,10 +27359,8 @@ function coldDuration(seconds) {
 }
 
 function renderColdPeriodFilters() {
-  const periods = [['today','Сегодня'],['7','7 дней'],['30','30 дней'],['custom','Свои даты']];
-  return `<div class="card mb-4"><div class="flex flex-wrap gap-2 items-end">
-    ${periods.map(([key,label]) => `<button class="${(state.coldStatsPeriod||'7')===key?'btn-primary':'btn-ghost'}" onclick="state.coldStatsPeriod='${key}'; render()">${label}</button>`).join('')}
-    ${state.coldStatsPeriod === 'custom' ? `<div><label class="text-xs">С</label><input type="date" value="${academyEsc(state.coldStatsFrom||'')}" onchange="state.coldStatsFrom=this.value; render()"></div><div><label class="text-xs">По</label><input type="date" value="${academyEsc(state.coldStatsTo||'')}" onchange="state.coldStatsTo=this.value; render()"></div>` : ''}
+  return `<div class="card mb-4"><div class="flex flex-wrap gap-3 items-center">
+    <div class="flex-1" style="min-width:min(100%,280px)">${crmPeriodBar('cold-calls', { label: 'Звонок сделан', fallback: 'week' })}</div>
     ${coldIsOwner() ? `<select onchange="state.coldStatsUser=this.value; render()" style="max-width:220px"><option value="all">Все менеджеры</option>${coldManagers().map(u => `<option value="${u.id}" ${state.coldStatsUser===u.id?'selected':''}>${academyEsc(u.name)}</option>`).join('')}<option value="none" ${state.coldStatsUser==='none'?'selected':''}>Без менеджера (Zadarma)</option></select>` : `<span class="text-sm text-gray-500">Показаны ваши звонки</span>`}
   </div></div>`;
 }
@@ -29745,19 +29806,16 @@ function measurerStatsSummary(rows) {
     byScope,
   };
 }
-function measurerPeriodButtonsHtml(period) {
-  const periods = [['month', 'Этот месяц'], ['prev', 'Прошлый месяц'], ['quarter', '3 месяца'], ['all', 'Всё время']];
-  return `<div class="flex gap-2 flex-wrap mb-4" data-measurer-period>${periods.map(([key, label]) => `<button type="button" class="${key === period ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="state.measurerPeriod='${key}'; render()">${label}</button>`).join('')}</div>`;
+function measurerPeriodButtonsHtml() {
+  return `<div class="mb-4" data-measurer-period>${crmPeriodBar('measurer', { label: 'Замер сделан', fallback: 'month' })}</div>`;
 }
-function measurerPeriodRange(period) {
-  if (typeof installerAnalyticsRange === 'function') return installerAnalyticsRange(period);
-  const now = new Date();
-  return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
+function measurerPeriodRange() {
+  const { unit, offset } = crmPeriodChoice('measurer', 'month');
+  return crmPeriodRange(unit, offset) || [null, null];
 }
 function renderMeasurerStats() {
   const u = currentUser();
-  const period = state.measurerPeriod || 'month';
-  const [from, to] = measurerPeriodRange(period);
+  const [from, to] = measurerPeriodRange();
   const mine = measurerVisibleOrders(u.id);
   const rows = measurerStatsRows(mine, from, to);
   const sum = measurerStatsSummary(rows);
@@ -29766,7 +29824,7 @@ function renderMeasurerStats() {
   const tile = (label, value, sub = '') => `<div class="card"><div class="text-xs text-gray-500">${label}</div><div class="text-2xl font-bold mt-1">${value}</div>${sub ? `<div class="text-xs text-gray-500 mt-1">${sub}</div>` : ''}</div>`;
   const scopeName = key => key === 'other' ? 'Без направления' : (typeof measureScopeInfo === 'function' ? measureScopeInfo(key).short : key);
   return `
-  ${measurerPeriodButtonsHtml(period)}
+  ${measurerPeriodButtonsHtml()}
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4" data-measurer-stats>
     ${tile('Замеров сдано', sum.done)}
     ${tile('Окон', sum.windows, `${sum.sqft.toFixed(1)} sq ft`)}
@@ -29804,16 +29862,17 @@ function measurerPaySummary(items) {
 }
 function renderMeasurerPay() {
   const u = currentUser();
-  const period = state.measurerPeriod || 'month';
-  const [from, to] = measurerPeriodRange(period);
-  const start = from || new Date(2000, 0, 1);
-  const end = to ? new Date(to.getTime() - 1) : new Date();
+  const [from, to] = measurerPeriodRange();
+  const start = from || (typeof payrollCarryStart === 'function' ? payrollCarryStart() : new Date(2000, 0, 1));
+  // A year and «Всё» count to today: the salary of the days ahead is not earned yet.
+  const longer = ['year', 'all'].includes(crmPeriodChoice('measurer', 'month').unit);
+  const end = to && !(longer && to > new Date()) ? new Date(to.getTime() - 1) : new Date();
   const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(u.id, start, end) : { breakdown: [] };
   const pay = measurerPaySummary(calc.breakdown);
   const tile = (label, value, cls = '') => `<div class="card"><div class="text-xs text-gray-500">${label}</div><div class="text-2xl font-bold mt-1 ${cls}">${value}</div></div>`;
   const kindLabel = item => item.kind === 'bonus' ? 'Бонус' : item.kind === 'weekly_minimum' ? 'Доплата до минимума' : item.kind === 'salary' ? 'Оклад' : '';
   return `
-  ${measurerPeriodButtonsHtml(period)}
+  ${measurerPeriodButtonsHtml()}
   <div class="card mb-4" data-measurer-pay-terms><div class="text-xs text-gray-500">Мои условия</div><div class="font-semibold mt-1">${academyEsc(measurerPayTermsText(u))}</div></div>
   <div class="grid grid-cols-3 gap-3 mb-4" data-measurer-pay>
     ${tile('Начислено', fmtMoney(pay.total))}
@@ -30446,15 +30505,6 @@ function installerHistoricalAnalyticsRows(o, userId) {
   return [...byDate.values()];
 }
 
-function installerAnalyticsRange(period) {
-  const now = new Date();
-  const monthStart = offset => new Date(now.getFullYear(), now.getMonth() + offset, 1);
-  if (period === 'month') return [monthStart(0), null];
-  if (period === 'prev') return [monthStart(-1), monthStart(0)];
-  if (period === 'quarter') return [monthStart(-2), null];
-  return [null, null];
-}
-
 function renderInstallerAnalytics() {
   const u = currentUser();
   const shift = Number(state.installerWeekShift) || 0;
@@ -30526,10 +30576,14 @@ function renderInstallerAnalytics() {
   }
   return `
   <div class="installer-week installer-pay" data-installer-salary>
-    <div class="installer-week-switch">
-      <button type="button" class="btn-ghost" onclick="state.installerWeekShift=${shift - 1}; render()">Назад</button>
-      <b>${shift === 0 ? 'Эта неделя' : shift === -1 ? 'Прошлая неделя' : `Неделя ${bounds.startYmd}`}</b>
-      <button type="button" class="btn-ghost" onclick="state.installerWeekShift=${Math.min(0, shift + 1)}; render()" ${shift >= 0 ? 'disabled' : ''}>Вперёд</button>
+    <div class="rp-period" data-rp-period="installer-week" role="group" aria-label="Неделя выплаты">
+      <span class="rp-period-label">Неделя выплаты</span>
+      <div class="rp-period-step">
+        <button type="button" class="rp-period-arrow" aria-label="Назад" onclick="state.installerWeekShift=${shift - 1}; render()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+        <span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel('week', shift, typeof payrollLaToday === 'function' ? payrollLaToday() : new Date())}</b></span>
+        <button type="button" class="rp-period-arrow" aria-label="Вперёд" ${shift >= 0 ? 'disabled' : ''} onclick="state.installerWeekShift=${Math.min(0, shift + 1)}; render()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+      </div>
+      <button type="button" class="rp-period-today" ${shift ? '' : 'data-off'} onclick="state.installerWeekShift=0; render()">Сегодня</button>
     </div>
     <div class="field-metric-strip">
       <div data-installer-due><small>К выплате</small><strong>${fmtMoney(salary.due)}</strong></div>
@@ -35079,7 +35133,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
     <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
-    <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
+    <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
 }
@@ -36668,7 +36722,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '📄', title: 'Единое КП', sub: estimateApproved ? 'позиции проекта и оплата' : 'сначала подтвердите расчёт по замеру', onclick: `openProfessionalKP('${o.id}')`, disabled: !canManage || !estimateApproved, variant: estimateApproved ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🔗', title: 'Ссылка клиенту', sub: clientPortalUrl(o.id) ? 'скопировать портал' : 'public URL не настроен', onclick: `copyPortalLink('${o.id}')`, disabled: !clientPortalUrl(o.id) })}
       ${renderOrderActionCard({ icon: '✅', title: 'КП принято', sub: 'перевести этап', onclick: `projectAcceptProposalOffline('${o.id}')`, disabled: !canManage || !['proposal_sent','proposal_accepted'].includes(o.status) || o.status === 'proposal_accepted' })}
-      ${renderOrderActionCard({ icon: '💳', title: 'Аванс / оплата', sub: orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : 'без долга', onclick: o.depositReceived ? `openProfessionalKP('${o.id}')` : `markDepositReceived('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status) })}
+      ${renderOrderActionCard({ icon: '💳', title: 'Аванс / оплата', sub: orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'без долга'), onclick: o.depositReceived ? `openProfessionalKP('${o.id}')` : `markDepositReceived('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status) })}
     </div>`;
 
   const scheduleBody = `
@@ -36754,7 +36808,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
         ${canSeeMoney ? renderOrderWorkspaceTile({ orderId: o.id, key: 'estimate', icon: '🧮', title: estimateReady && !hasMeasurements ? 'Расчёт проекта' : 'Расчёт по замеру', summary: hasMeasurements ? `${windows.length} окон · ${orderActualAreaSqft(o).toFixed(0)} sqft · ${fmtMoney(orderRevenue(o))}` : estimateReady ? sizeFreeSummary : 'Сначала внесите помещения, окна и размеры', badge: estimateApproved ? 'подтверждён' : estimateReady ? 'рассчитать' : 'нужен замер', onclick: estimateReady ? `openProjectEstimateWorkspace('${o.id}')` : `openManagerMeasureModal('${o.id}')`, color: '#0f766e', soft: '#f0fdfa' }) : ''}
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'documents', icon: workDocsOnly ? '🧰' : '📄', title: workDocsOnly ? 'Рабочие документы' : 'КП и документы', summary: workDocsOnly ? 'Без коммерческих сумм' : (proposal ? 'КП создано' : estimateApproved ? 'Расчёт готов — можно формировать КП' : 'Откройте расчёт и проверьте итог'), badge: workDocsOnly ? 'документы' : estimateApproved ? 'КП' : 'проверить', body: docsBody, color: '#d97706', soft: '#fff7ed' })}
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'schedule', icon: '📅', title: isInstaller ? 'Задача и выезд' : 'Календарь и команда', summary: events.length ? `${events.length} события` : 'События не назначены', badge: isInstaller ? T(o.status) : (installers.length ? `${installers.length}` : 'команда'), body: scheduleBody, color: '#0891b2', soft: '#ecfeff' })}
-        ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'payment', icon: '💵', title: 'Оплата', summary: canSeeMoney ? (orderDebt(o) > 0 ? `Долг ${fmtMoney(orderDebt(o))}` : 'Оплачено полностью') : 'Скрыто по роли', badge: canSeeMoney ? (canSeeInternalEconomics ? `${(orderMarginPct(o)*100).toFixed(0)}%` : (orderDebt(o) > 0 ? 'долг' : 'оплачено')) : 'скрыто', body: financeBody, color: '#059669', soft: '#ecfdf5' })}
+        ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'payment', icon: '💵', title: 'Оплата', summary: canSeeMoney ? (orderDebt(o) > 0 ? `Долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'Оплачено полностью')) : 'Скрыто по роли', badge: canSeeMoney ? (canSeeInternalEconomics ? `${(orderMarginPct(o)*100).toFixed(0)}%` : (orderDebt(o) > 0 ? 'долг' : orderClientOwes(o) ? 'оплачено' : 'нет долга')) : 'скрыто', body: financeBody, color: '#059669', soft: '#ecfdf5' })}
         ${isInstaller ? '' : renderOrderWorkspaceTile({ orderId: o.id, key: 'route', icon: '🧭', title: 'Маршрут заказа', summary: `Лид: ${orderLeadIntentLabel(o)} · проект: ${orderServiceSummaryLabel(o)}`, badge: `${orderMeasureScopes(o).length} услуг`, body: routeBody, color: '#4f46e5', soft: '#eef2ff' })}
         ${renderOrderWorkspaceTile({ orderId: o.id, key: 'history', icon: '🗂', title: 'Файлы и история', summary: `${(o.photos||[]).length} фото · ${(visibleTimeline||[]).length} событий`, badge: 'журнал', body: photosBody, color: '#475569', soft: '#f8fafc' })}
       </div>
@@ -40078,7 +40132,7 @@ function renderClientAccountPortal() {
               </div>
               <div class="grid grid-cols-2 gap-2 mt-3 text-sm">
                 <div><div class="text-xs text-gray-500">Сумма</div><div class="font-semibold">${fmtMoney(orderRevenue(o))}</div></div>
-                <div><div class="text-xs text-gray-500">Остаток</div><div class="font-semibold ${orderDebt(o)>0?'text-red-600':'text-gray-400'}">${fmtMoney(orderDebt(o))}</div></div>
+                <div><div class="text-xs text-gray-500">${orderClientOwes(o) ? 'Остаток' : 'К оплате'}</div><div class="font-semibold ${orderDebt(o)>0?'text-red-600':'text-gray-400'}">${fmtMoney(orderDebt(o))}</div></div>
                 <div><div class="text-xs text-gray-500">Монтаж</div><div>${fmtInstallSpan(o)}</div></div>
                 <div><div class="text-xs text-gray-500">Площадь</div><div>${orderActualAreaSqft(o).toFixed(1)} sqft</div></div>
               </div>
@@ -46316,31 +46370,13 @@ function financeDate(value) {
   return Number.isNaN(d.getTime()) ? new Date() : d;
 }
 
+// Owner, 2026-12-26: one period filter in every section: День, Неделя, Месяц, Год, Всё with arrows.
 function financePeriodRange() {
-  const mode = state.accountingPeriod || 'this_month';
-  const now = new Date();
-  let start = new Date(2000, 0, 1), end = new Date(2100, 0, 1);
-  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — day and week modes beside the months.
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-  if (mode === 'today' || mode === 'yesterday') {
-    const back = mode === 'yesterday' ? 1 : 0;
-    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
-    end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 23, 59, 59, 999);
-  } else if (mode === 'this_week' || mode === 'last_week') {
-    const back = mode === 'last_week' ? 7 : 0;
-    start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - back);
-    end = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - back + 6, 23, 59, 59, 999);
-  } else if (mode === 'this_month') {
-    start = new Date(now.getFullYear(), now.getMonth(), 1);
-    end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-  } else if (mode === 'last_month') {
-    start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-  } else if (mode === 'this_year') {
-    start = new Date(now.getFullYear(), 0, 1);
-    end = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
-  }
-  return { mode, start, end };
+  const { all, unit, start, end } = crmPeriodSpan('money', 'month');
+  return { mode: all ? 'all' : unit, start, end };
+}
+function financePeriodBarHtml(count = null) {
+  return crmPeriodBar('money', { label: 'Дата операции', count, fallback: 'month' });
 }
 
 function financeRowInPeriod(row, range) {
@@ -46532,6 +46568,10 @@ function financeCategoryLabel(category) {
 }
 
 function financePayrollOwed(range = financePeriodRange()) {
+  // «Всё»: pay counts from the first day the CRM knows to today; from the year 2000 a salary would add up to millions.
+  if (range.mode === 'all' && typeof payrollCarryStart === 'function') range = { ...range, start: payrollCarryStart(), end: new Date() };
+  // This year counts to today: the salary of the months ahead is not owed yet.
+  if (range.mode === 'year' && range.end > new Date()) range = { ...range, end: new Date() };
   const users = (db.users || []).filter(u => u.role !== 'owner' && u.active !== false);
   const accrued = users.reduce((sum, user) => sum + calcUserPayoutForPeriod(user.id, range.start, range.end).total, 0);
   const paid = users.reduce((sum, user) => sum + payrollPaidForPeriod(user.id, range.start, range.end), 0);
@@ -46840,13 +46880,12 @@ function renderAccountingOverloadedBackup() {
   const accountTotal = accounts.reduce((s,a) => s + financeAccountBalance(a.id), 0);
   const unallocatedIncome = periodRows.filter(r => r.type === 'income' && r.accountId === 'fin_unallocated').reduce((s,r) => s + r.amount, 0);
   const unallocatedExpense = periodRows.filter(r => r.type === 'expense' && r.accountId === 'fin_unallocated').reduce((s,r) => s + r.amount, 0);
-  const periodSelect = `<select onchange="state.accountingPeriod=this.value; render();" class="w-auto" style="background:#fff;color:#0f172a;border-color:rgba(255,255,255,.65)">${[['today','Сегодня'],['yesterday','Вчера'],['this_week','Эта неделя'],['last_week','Прошлая неделя']].map(([value, label]) => `<option value="${value}" ${range.mode===value?'selected':''}>${label}</option>`).join('')}<option value="this_month" ${range.mode==='this_month'?'selected':''}>Этот месяц</option><option value="last_month" ${range.mode==='last_month'?'selected':''}>Прошлый месяц</option><option value="this_year" ${range.mode==='this_year'?'selected':''}>Этот год</option><option value="all" ${range.mode==='all'?'selected':''}>Всё время</option></select>`;
   const categoryFilterOptions = FINANCE_CATEGORY_OPTIONS.map(([key,label]) => `<option value="${key}" ${state.financeFilterCategory===key?'selected':''}>${academyEsc(label)}</option>`).join('');
   const accountFilterOptions = accounts.map(a => `<option value="${a.id}" ${state.financeFilterAccount===a.id?'selected':''}>${academyEsc(a.name)}</option>`).join('');
   const tabButton = (key, label) => `<button class="ops-tab ${tab===key?'active':''}" onclick="state.accountingTab='${key}';render();">${label}</button>`;
   return `<div class="space-y-4">
     <div class="ops-hero">
-      <div class="flex items-center justify-between gap-3 flex-wrap"><div><div class="text-xs opacity-80 font-semibold">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2 class="text-2xl font-black mt-1">Деньги Rolan PRO</h2><p class="text-sm opacity-80 mt-1">Один журнал: счета и карты, поступления, расходы, склад, зарплата и прибыль по объектам.</p></div><div class="flex gap-2 flex-wrap"><button class="btn-primary" onclick="financeOpenTransactionModal()">+ Приход / расход / перевод</button>${periodSelect}</div></div>
+      <div class="flex items-center justify-between gap-3 flex-wrap"><div><div class="text-xs opacity-80 font-semibold">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2 class="text-2xl font-black mt-1">Деньги Rolan PRO</h2><p class="text-sm opacity-80 mt-1">Один журнал: счета и карты, поступления, расходы, склад, зарплата и прибыль по объектам.</p></div><div class="flex gap-2 flex-wrap"><button class="btn-primary" onclick="financeOpenTransactionModal()">+ Приход / расход / перевод</button></div></div>${financePeriodBarHtml()}
     </div>
     <div class="flex gap-2 flex-wrap">${tabButton('overview','Обзор')}${tabButton('operations','Операции')}${tabButton('accounts','Счета')}${tabButton('plans','Плановые расходы')}${tabButton('projects','По объектам')}</div>
     ${tab === 'overview' ? `
@@ -46909,11 +46948,11 @@ function renderAccounting() {
   const accountTotal = accounts.reduce((sum,account) => sum + financeAccountBalance(account.id), 0);
   const unallocatedRows = periodRows.filter(row => row.accountId === 'fin_unallocated');
   const unallocatedTotal = unallocatedRows.reduce((sum,row) => sum + row.amount, 0);
-  const periodSelect = `<select onchange="state.accountingPeriod=this.value; render();" class="w-auto">${[['today','Сегодня'],['yesterday','Вчера'],['this_week','Эта неделя'],['last_week','Прошлая неделя']].map(([value, label]) => `<option value="${value}" ${range.mode===value?'selected':''}>${label}</option>`).join('')}<option value="this_month" ${range.mode==='this_month'?'selected':''}>Этот месяц</option><option value="last_month" ${range.mode==='last_month'?'selected':''}>Прошлый месяц</option><option value="this_year" ${range.mode==='this_year'?'selected':''}>Этот год</option><option value="all" ${range.mode==='all'?'selected':''}>Всё время</option></select>`;
   const categoryFilterOptions = FINANCE_CATEGORY_OPTIONS.map(([key,label]) => `<option value="${key}" ${state.financeFilterCategory===key?'selected':''}>${academyEsc(label)}</option>`).join('');
   const accountFilterOptions = accounts.map(account => `<option value="${account.id}" ${state.financeFilterAccount===account.id?'selected':''}>${academyEsc(account.name)}</option>`).join('');
 
   if (tab === 'operations') return `<div class="space-y-4">${renderFinanceWorkspaceHeader('↕', 'Операции', 'Все реальные поступления, расходы и переводы.', `<button class="btn-primary" onclick="financeOpenTransactionModal()">+ Операция</button>`)}
+    <div class="card">${financePeriodBarHtml(periodRows.length)}</div>
     <details class="card"><summary class="cursor-pointer font-semibold text-slate-800">Фильтры <span class="text-xs font-normal text-gray-500">· показано ${filteredRows.length} из ${periodRows.length}</span></summary><div class="grid grid-cols-1 md:grid-cols-4 gap-2 mt-4"><select onchange="state.financeFilterType=this.value;render()"><option value="all">Все движения</option><option value="income" ${state.financeFilterType==='income'?'selected':''}>Приход</option><option value="expense" ${state.financeFilterType==='expense'?'selected':''}>Расход</option><option value="transfer" ${state.financeFilterType==='transfer'?'selected':''}>Переводы</option></select><select onchange="state.financeFilterCategory=this.value;render()"><option value="all">Все категории</option>${categoryFilterOptions}</select><select onchange="state.financeFilterAccount=this.value;render()"><option value="all">Все счета</option><option value="fin_unallocated" ${state.financeFilterAccount==='fin_unallocated'?'selected':''}>Не распределено</option>${accountFilterOptions}</select><select onchange="state.financeFilterScope=this.value;render()"><option value="all">Бизнес и личное</option><option value="business" ${state.financeFilterScope==='business'?'selected':''}>Только бизнес</option><option value="personal" ${state.financeFilterScope==='personal'?'selected':''}>Только личное</option></select><div class="md:col-span-4 flex gap-2"><input value="${academyEsc(state.financeFilterQuery || '')}" oninput="state.financeFilterQuery=this.value" onkeydown="if(event.key==='Enter')render()" placeholder="Поиск по заказу, тегу или поставщику"><button class="btn-ghost" onclick="financeResetFilters()">Сбросить</button></div></div></details>
     <div class="card">${renderFinanceRows(filteredRows)}</div></div>`;
 
@@ -46923,11 +46962,11 @@ function renderAccounting() {
 
   if (tab === 'plans') return `<div class="space-y-4">${renderFinanceWorkspaceHeader('📅', 'Регулярные платежи', 'Аренда, страховка, сервисы и другие будущие обязательства.')}${renderFinancePlans()}</div>`;
 
-  if (tab === 'projects') return `<div class="space-y-4">${renderFinanceWorkspaceHeader('📦', 'Прибыль по объектам', 'Выручка, долг и себестоимость каждого заказа.')}${renderFinanceProjects(range)}</div>`;
+  if (tab === 'projects') return `<div class="space-y-4">${renderFinanceWorkspaceHeader('📦', 'Прибыль по объектам', 'Выручка, долг и себестоимость каждого заказа.')}<div class="card">${financePeriodBarHtml()}</div>${renderFinanceProjects(range)}</div>`;
 
   const attentionCount = unallocatedRows.length + (payrollOwed > 0 ? 1 : 0);
   return `<div class="space-y-4">
-    <div class="card"><div class="flex items-center justify-between gap-4 flex-wrap"><div><div class="text-xs text-blue-700 font-semibold">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2 class="text-2xl font-black text-slate-900 mt-1">Деньги</h2><p class="text-sm text-gray-500 mt-1">Главное о финансах Rolan PRO на одном спокойном экране.</p></div><div class="flex gap-2 flex-wrap">${periodSelect}<button class="btn-primary" onclick="financeOpenTransactionModal()">+ Операция</button></div></div></div>
+    <div class="card"><div class="flex items-center justify-between gap-4 flex-wrap"><div><div class="text-xs text-blue-700 font-semibold">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2 class="text-2xl font-black text-slate-900 mt-1">Деньги</h2><p class="text-sm text-gray-500 mt-1">Главное о финансах Rolan PRO на одном спокойном экране.</p></div><button class="btn-primary" onclick="financeOpenTransactionModal()">+ Операция</button></div><div class="mt-3">${financePeriodBarHtml(periodRows.length)}</div></div>
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
       <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">На счетах</div><div class="kpi-value text-blue-700">${fmtMoney(accountTotal)}</div></div>
       <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">Денежный поток</div><div class="kpi-value ${income-expense>=0?'text-emerald-700':'text-red-600'}">${fmtMoney(income-expense)}</div></div>
@@ -50334,43 +50373,15 @@ function payrollPaidForPeriod(userId, startDate, endDate, opts = {}) {
   return Number((batches + legacy).toFixed(2));
 }
 
-// Owner, 2026-11-23: «когда выбираем период в зарплате — день, неделя, месяц — нужна
-// стрелка вперёд и назад, чтобы перемещала неделю назад либо вперёд». The arrows move
-// the chosen period by its own length: a day, a week, a month, or a custom span.
-function payrollShiftedRange(period, start, end, shift) {
-  if (!shift) return { start, end };
-  const from = new Date(start), to = new Date(end);
-  // Owner, 2026-12-20: «месяц год день» — a year moves by a whole year.
-  if (period === 'this_year' || period === 'last_year') {
-    const first = new Date(from.getFullYear() + shift, 0, 1);
-    return { start: first, end: new Date(first.getFullYear(), 11, 31, 23, 59, 59, 999) };
-  }
-  if (period === 'this_month' || period === 'last_month') {
-    const first = new Date(from.getFullYear(), from.getMonth() + shift, 1);
-    return { start: first, end: new Date(first.getFullYear(), first.getMonth() + 1, 0, 23, 59, 59, 999) };
-  }
-  const days = period === 'today' ? 1 : period === 'custom'
-    ? Math.max(1, Math.round((new Date(to.getFullYear(), to.getMonth(), to.getDate()) - new Date(from.getFullYear(), from.getMonth(), from.getDate())) / 86400000) + 1)
-    : 7;
-  from.setDate(from.getDate() + days * shift);
-  to.setDate(to.getDate() + days * shift);
-  return { start: from, end: to };
-}
-function payrollShiftPeriod(step) {
-  state.payrollShift = (Number(state.payrollShift) || 0) + step;
-  render();
-}
 function renderPayroll() {
   const u = currentUser();
   if (u.role !== 'owner' && u.role !== 'manager') return `<div class="card text-center text-gray-500">Доступ только для Owner/Manager</div>`;
   if (typeof projectDistanceBackfill === 'function') projectDistanceBackfill();
-  // Period selector
-  const period = ['week', 'month', 'custom'].includes(state.payrollPeriod) ? state.payrollPeriod : 'week';
-  const bounds = typeof payrollPeriodBounds === 'function'
-    ? payrollPeriodBounds(period, state.payrollShift || 0, state.payrollStart || '', state.payrollEnd || '')
-    : { start: new Date(), end: new Date(), startYmd: '', endYmd: '', week: period === 'week' };
-  let { start, end } = bounds;
-  state.payrollRange = { start: start.toISOString(), end: end.toISOString(), startYmd: bounds.startYmd, endYmd: bounds.endYmd, week: bounds.week };
+  // Owner, 2026-12-26: the same period filter as everywhere. Pay is counted by the days of Los Angeles.
+  const period = crmPeriodChoice('payroll', 'week');
+  const bounds = payrollPeriodBounds(period.unit, period.offset);
+  const { start, end } = bounds;
+  state.payrollRange = { start: start.toISOString(), end: end.toISOString(), startYmd: bounds.startYmd, endYmd: bounds.endYmd, week: bounds.week, unit: period.unit };
 
   // Owner, 2026-11-27: «у менеджера не должно быть доступа к зарплате — только к своей».
   const viewer = currentUser();
@@ -50379,9 +50390,10 @@ function renderPayroll() {
     // A manager's own browser has no installer pay, so his numbers come from the server.
     const own = typeof managerPayOwnCalc === 'function' ? managerPayOwnCalc(u, start, end) : null;
     if (own) return { user: u, ...own };
-    const calc = calcUserPayoutForPeriod(u.id, start, end);
-    const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(u.id, start, end, bounds.week ? bounds.startYmd : '') : payrollPaidForPeriod(u.id, start, end);
-    const carry = typeof payrollCarryBefore === 'function' ? payrollCarryBefore(u.id, start) : 0;
+    const from = bounds.week ? start : payrollPersonStart(u.id, start, end);
+    const calc = calcUserPayoutForPeriod(u.id, from, end);
+    const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(u.id, from, end, bounds.week ? bounds.startYmd : '') : payrollPaidForPeriod(u.id, from, end);
+    const carry = typeof payrollCarryBefore === 'function' ? payrollCarryBefore(u.id, from) : 0;
     const accrued = Math.max(0, Number(calc.total) || 0);
     return { user: u, ...calc, accrued, paid, carry, total: Math.max(0, Number((accrued + carry - paid).toFixed(2))) };
   })
@@ -50395,23 +50407,10 @@ function renderPayroll() {
   <div class="card mb-4">
     <div class="flex items-center gap-3 flex-wrap">
       <h3 class="font-semibold">💰 Зарплата к выплате</h3>
-      <button type="button" class="btn-ghost text-sm" title="Предыдущий период" aria-label="Предыдущий период" onclick="payrollShiftPeriod(-1)">◀</button>
-      <select style="width:auto" onchange="state.payrollPeriod=this.value; state.payrollShift=0; render();">
-        <option value="week" ${period==='week'?'selected':''}>Неделя</option>
-        <option value="month" ${period==='month'?'selected':''}>Месяц</option>
-        <option value="custom" ${period==='custom'?'selected':''}>Свой период</option>
-      </select>
-      ${period === 'custom' ? `
-        <input type="date" value="${state.payrollStart||''}" onchange="state.payrollStart=this.value; render();">
-        <span>→</span>
-        <input type="date" value="${state.payrollEnd||''}" onchange="state.payrollEnd=this.value; render();">
-      ` : ''}
-      <button type="button" class="btn-ghost text-sm" title="Следующий период" aria-label="Следующий период" onclick="payrollShiftPeriod(1)">▶</button>
-      <span class="text-sm text-gray-600 ml-2">${bounds.startYmd || fmtDate(start.toISOString())} — ${bounds.endYmd || fmtDate(end.toISOString())}</span>
-      ${state.payrollShift ? `<button type="button" class="btn-ghost text-xs" onclick="state.payrollShift=0; render();">↺ к текущему</button>` : ''}
       <div class="flex-1"></div>
       <div class="text-2xl font-bold text-red-600">${fmtMoney(totalPayroll)}</div>
     </div>
+    <div class="mt-3">${crmPeriodBar('payroll', { label: 'Заработано за', fallback: 'week', now: payrollLaToday() })}</div>
   </div>
   ${viewer?.role === 'owner' && typeof earningsPeriodHtml === 'function' ? `<div class="card mb-4" data-payroll-earnings><h3 class="font-semibold mb-3">📊 Итоги за этот период: компания и сотрудники</h3>${earningsPeriodHtml(start, end)}</div>` : ''}
 
