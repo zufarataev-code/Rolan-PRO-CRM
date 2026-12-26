@@ -30,6 +30,7 @@ test("the day, the week and the list under the month draw the same cards", () =>
   assert.equal(page.match(/<DayCards /g)?.length, 2);
   assert.match(page, /crm-cal-mini/, "a month cell keeps its short lines");
   assert.match(page, /crm-cal-legend/);
+  assert.match(page, /installer \? \(/);
 });
 
 test("a tap opens the project, the installer's order, or the lead", () => {
