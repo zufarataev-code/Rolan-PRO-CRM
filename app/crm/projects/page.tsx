@@ -17,6 +17,7 @@ import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { stageNeon } from "@/features/crm-shell/stage-neon";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,7 @@ function ColumnCards({ column }: { column: Column }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {column.cards.map((card) => (
-        <ProjectCard key={card.id} card={card} stageColor={column.color} />
+        <ProjectCard key={card.id} card={card} stageColor={stageNeon(column.id, column.color)} />
       ))}
       {column.hidden > 0 ? (
         <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>

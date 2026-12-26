@@ -10,7 +10,6 @@ import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 
 /** One project in the funnel: who, how much, what is next. */
 export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageColor?: string }) {
-  const servicePct = card.services ? Math.round((100 * card.servicesDone) / card.services) : 0;
   const stage = stageColor || card.accent?.color || "#8FD0B4";
   return (
     <Link
@@ -46,9 +45,8 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
       {card.installationAt ? <div className="text-muted-foreground mt-2 text-xs">Монтаж: {dateTime(card.installationAt)}</div> : null}
       {card.services > 0 ? (
         <div className="mt-2 flex items-center gap-2">
-          <div className="crm-paybar crm-paybar-stage h-1.5 flex-1">
-            <span style={{ width: `${servicePct}%` }} />
-          </div>
+          {/* Owner, 2026-12-26: always lit from end to end; how much is done is the counter beside it. */}
+          <span className="crm-neon-solid min-w-0 flex-1" aria-hidden="true" />
           <span className="text-muted-foreground text-[11px] tabular-nums">
             {card.servicesDone}/{card.services}
           </span>
