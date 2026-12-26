@@ -137,16 +137,23 @@ async function main() {
         : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
       const card = async (id: string) => {
         const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (error: Error) => errors.push(String(error.stack || error).slice(0, 400)));
         await page.goto(`${BASE}/crm/projects/${id}`, {waitUntil: 'domcontentloaded'});
-        for (let attempt = 0; attempt < 60; attempt += 1) {
-          const frame = page.frames().find((item: any) => item.url().includes('legacy-crm'));
-          if (frame && await frame.evaluate('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot") && !!document.querySelector(".project-feed")').catch(() => false)) {
-            await page.waitForTimeout(2_000);
+        const states = new Map<string, string>();
+        for (let attempt = 0; attempt < 80; attempt += 1) {
+          for (const frame of page.frames()) {
+            if (frame === page.mainFrame() || !frame.url().includes('/legacy-crm')) continue;
+            const drawn = await frame.evaluate(`typeof db === "undefined" || !db ? "no data" : !(db.orders || []).length ? "no projects" : document.querySelector(".project-feed") ? "drawn" : "view " + state.view + ": " + document.body.innerText.slice(0, 200)`).catch((error: Error) => String(error).slice(0, 200));
+            states.set(frame.url(), drawn);
+            if (drawn !== 'drawn') continue;
+            await page.waitForTimeout(2_500);
             return {page, frame};
           }
           await page.waitForTimeout(500);
         }
-        throw new Error(`${id} did not open: ${(await page.locator('body').innerText()).slice(0, 400)}`);
+        await shot(page, `not-opened-${id}-${name}`);
+        throw new Error(`${id} did not open: ${JSON.stringify([...states])} ${JSON.stringify(errors)}`);
       };
       const expectCard = async (frame: any, id: string, want: Record<string, boolean>) => {
         const seen = {
