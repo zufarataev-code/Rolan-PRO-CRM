@@ -4830,13 +4830,16 @@ function projectFeedHtml(o, c, u, ctx) {
   const installBody = groups.length
     ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${installRangeText(plan) || fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
+  // Owner, 2026-12-20: «текст на белом фоне — это не допустимо, что за дизайн, он отличается». The document
+  // buttons were a white style of their own with no text colour, so on the phone they took the field screen's
+  // light ink. They are now the project's one button (projectFeedBtn), like «Забрать выбор клиента».
   const docs = `<div class="project-feed-chips">
-      <button type="button" class="project-feed-doc" onclick="projectCardOpenWorkspace('documents')">${money ? 'КП и документы' : 'Документы'}</button>
-      ${money ? `<button type="button" class="project-feed-doc" onclick="openProjectInvoice('${o.id}')">Invoice</button>` : ''}
+      ${projectFeedBtn(money ? 'КП и документы' : 'Документы', `projectCardOpenWorkspace('documents')`)}
+      ${money ? projectFeedBtn('Invoice', `openProjectInvoice('${o.id}')`) : ''}
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
-      <button type="button" class="project-feed-doc" onclick="openWorkOrder('${o.id}')">Заказ-наряд</button>
-      <button type="button" class="project-feed-doc" onclick="printTechnicalSheet('${o.id}')">ТЗ-лист</button>
-      ${o.actSignature ? `<button type="button" class="project-feed-doc" onclick="openSignedActDocument('${o.id}')">Акт ✓</button>` : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
+      ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
+      ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
   const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 

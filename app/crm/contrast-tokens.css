@@ -302,6 +302,25 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-row-crew i {
 html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-row-crew i {
   background: #0a2c24 !important;
 }
+/* Light theme: the group card is white, so each service row in it is a pale tint of its kind with dark letters.
+   The base row is dark for the dark theme; in the light theme its letters turned dark too (dark on dark). */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-look="installer"]) .crm-cal-row {
+  background: color-mix(in srgb, var(--crm-cal) 16%, #ffffff) !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-look="installer"]) a.crm-cal-row:hover {
+  background: color-mix(in srgb, var(--crm-cal) 28%, #ffffff) !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-look="installer"]) :is(.crm-cal-row-kind, .crm-cal-row-time) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-look="installer"]) .crm-cal-row-crew i {
+  background: #d4ebe1 !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
 /* A chosen day is a mint fill on the installer calendar. Light weekday letters on that mint fail. */
 html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button,
 html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"],
