@@ -6,7 +6,8 @@ import vm from "node:vm";
 import { EMBED_FRAME_SCRIPT } from "./embed-frame";
 
 // Owner, 2026-12-26: the window where the manager types the client's sizes opens on the whole screen, the next size is
-// typed at once, and ten and more windows are seen together, each with its own small drawing.
+// typed at once, and ten and more windows are seen together. The same day: «окно, дверь, скайлайт, снизу тип… добавить
+// окно, и в один ряд идёт окно, ширина, высота, плёнка, эскиз»; the drawing itself belongs to the work order.
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 const fn = (name: string) => {
   const start = html.indexOf(`function ${name}(`);
@@ -19,7 +20,7 @@ test("the manager's form is its own screen; the measurer keeps the measurement m
   assert.match(modal, /\$\{wide && clientSizes \? managerClientSizesHtml\(oid, o\) : `<div class="manager-measure-header">/);
   const screen = fn("managerClientSizesHtml");
   for (const part of ["managerMeasureDirectionsHtml(oid, o,", "projectFilmBarHtml(o, scopeKey", "returnToProjectDirectionWindow()", "closeModal()",
-    "managerRoomPresetChipsHtml(oid, o)", "managerNewWindowHtml(oid, o, room", "managerWindowServicesBarHtml(oid, o)", "managerMeasureFooterActionHtml(o)", "Всё сохраняется само"]) {
+    "managerNewWindowHtml(oid, o, managerActiveRoom(o), scopeKey)", "managerWindowRowHtml(oid, o, r, w, ++number)", "managerWindowServicesBarHtml(oid, o)", "managerMeasureFooterActionHtml(o)", "Всё сохраняется само"]) {
     assert.ok(screen.includes(part), `the screen keeps ${part}`);
   }
   // One window opens with the same card the measurer has, so nothing a window can do was lost.
@@ -72,6 +73,7 @@ function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Re
     managerRoomAddKindValue: () => "window",
     managerRoomAddTypeValue: () => "single_hung",
     managerObjectKindInfo: () => ({ key: "window" }),
+    managerObjectKindForWindow: () => "window",
     managerWindowDefaults: () => ({ id: `w${++next}`, width: 1000, height: 1000, qty: 1, sizePlaceholder: { width: true, height: true } }),
     defaultCatalogIdForOrder: () => null,
     roomTermsForOrder: () => ({ defaultName: "Комната" }),
@@ -96,6 +98,18 @@ test("width and height add a window at once, and the cursor is back in the width
   assert.deepEqual(calls, ["save", "draw after focus on width"]);
 });
 
+test("the empty line left from an earlier visit takes the first size; one just added stays beside it", () => {
+  const empty = () => [{ id: "r1", name: "Кухня", windows: [{ id: "old", width: 1016, height: 1778, qty: 1, sizePlaceholder: { width: true, height: true } }] }];
+  const later = setup(empty(), { width: "36", height: "60", qty: "1" });
+  later.ctx.managerQuickAddWindow("o1");
+  later.ctx.managerQuickAddWindow("o1");
+  assert.deepEqual(later.order.measurements.rooms[0].windows.map((w) => [w.id === "old", w.width, w.sizePlaceholder]), [[true, 914, undefined], [false, 914, undefined]]);
+  const now = setup(empty(), { width: "36", height: "60", qty: "1" });
+  now.ctx.state._mmLastAdded = "old";
+  now.ctx.managerQuickAddWindow("o1");
+  assert.equal(now.order.measurements.rooms[0].windows.length, 2);
+});
+
 test("without a room the first one is made; without a size nothing is added and the empty field is shown", () => {
   const first = setup([], { width: "30", height: "40", qty: "" });
   first.ctx.managerQuickAddWindow("o1");
@@ -109,20 +123,73 @@ test("without a room the first one is made; without a size nothing is added and 
   assert.deepEqual([half.marked, half.focused, half.calls], [["height"], ["height"], []]);
 });
 
-test("the drawings fill their cards: the largest whole, a small one smaller but still seen", () => {
-  const ctx = vm.createContext({ windowSVG: () => "<svg></svg>" });
-  vm.runInContext(fn("managerWindowPictures"), ctx);
-  const large = { id: "a", width: 2000, height: 1000 };
-  const small = { id: "b", width: 500, height: 1000 };
-  const part = (list: unknown[], w: unknown) => {
-    const [width, height] = (ctx.managerWindowPictures(list)(w) as string).match(/width:(\d+)%;height:(\d+)%/)!.slice(1).map(Number);
-    assert.equal(width, height, "the drawing itself keeps the proportions");
-    return width;
+test("above the sizes: what is added, its type and frame; each window is one line with a button for its drawing", () => {
+  const entry = fn("managerNewWindowHtml");
+  const order = ["mm-cs-kinds", 'id="mm-new-room"', 'id="mm-new-type"', 'id="mm-new-frame"', "size('width'", "size('height'", 'id="mm-new-qty"', 'id="mm-new-add"'].map((part) => entry.indexOf(part));
+  assert.ok(order.every((at, index) => at >= 0 && (!index || at > order[index - 1])), `the order of the entry: ${order}`);
+  const row = fn("managerWindowRowHtml");
+  for (const part of ["mm-window-name-", "mm-type-", "mm-frame-", "size('width'", "size('height'", "managerRowFilmHtml(oid, o, r, w)", ">Эскиз</button>", "managerDeleteWin("]) assert.ok(row.includes(part), `the line has ${part}`);
+  assert.match(row, /\$\{sketch \? `<div class="mm-cs-sketch"/, "no drawing until «Эскиз» is pressed");
+  assert.equal(row.match(/windowSVG\(/g)?.length, 1);
+  assert.match(fn("renderWorkOrderWindows"), /windowSVG\(/, "the work order shows the drawing");
+});
+
+test("the frame picked above the sizes goes to every window added after it", () => {
+  const { ctx, order } = setup([{ id: "r1", name: "Кухня", windows: [] }], { width: "36", height: "60", qty: "1" });
+  ctx.managerQuickAddWindow("o1");
+  ctx.state._mmFrameType = "Vinyl";
+  ctx.managerQuickAddWindow("o1");
+  assert.deepEqual(order.measurements.rooms[0].windows.map((w) => (w as { frameType?: string }).frameType), [undefined, "Vinyl"]);
+});
+
+// «Решение принято Magnetron: почему не подтягиваются те плёнки, которые отнесены к данной категории».
+test("the service decides which films are offered, by one rule for the cashier and the sizes", () => {
+  const films = [
+    { id: "sp35", brand: "Rolan PRO", series: "Solar Prime Magnitronic", model: "SP 35", kind: "magnetron" },
+    { id: "gs50", brand: "Rolan PRO", series: "Grand Span", model: "GS 50", kind: "ceramic" },
+    { id: "ps20", brand: "Rolan PRO", series: "Prime Silver", model: "20", kind: "mirror" },
+  ];
+  const ctx = vm.createContext({ canonicalServiceDirection: (key: string) => key, filmSolarKind: (film: { kind: string }) => film.kind });
+  vm.runInContext([fn("serviceCashierFilmFamilyKey"), fn("serviceFilmFamilyFilter")].join("\n"), ctx);
+  const ids = (name: string) => (ctx.serviceFilmFamilyFilter({ name, direction: "solar" }, films) as { id: string }[]).map((film) => film.id);
+  assert.deepEqual(ids("Magnetron"), ["sp35"]);
+  assert.deepEqual(ids("Ceramic"), ["gs50"]);
+  assert.deepEqual(ids("Mirror"), ["ps20"]);
+  assert.deepEqual(ids("Солнцезащитная пленка"), ["sp35", "gs50", "ps20"], "a service without a kind keeps every film");
+  for (const name of ["serviceCashierFilms", "projectWindowSolutionHtml", "managerRowFilms"]) assert.match(fn(name), /serviceFilmFamilyFilter\(|serviceCashierFilms\(/, name);
+});
+
+// «Если менеджер выбирает тип плёнки „определить на замере“, то „внести замеры“ не нужна кнопка».
+test("while the film waits for the measurement the office books the visit; the measurer still opens the sizes", () => {
+  const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+  const start = stages.indexOf("function projectFilmDecidedOnMeasure(");
+  const decided = (change: Record<string, unknown> = {}, windows: Record<string, unknown>[] = [{ sizePlaceholder: true, catalogId: "" }], user = { role: "manager" }) => {
+    const ctx = vm.createContext({
+      orderUserCanMeasure: (_: unknown, who: { role: string }) => who.role === "installer-measurer",
+      PROJECT_PRE_PROPOSAL_STATUSES: ["new", "measurement_scheduled"],
+      projectEnteredRetroactively: (o: { retro?: boolean }) => !!o.retro,
+      measureAllWindows: () => windows.map((win) => ({ win })),
+      windowSizeEntered: (win: { sizePlaceholder?: boolean }) => !win.sizePlaceholder,
+      projectFilmVariants: () => [],
+      projectSelectedSizedOfferings: (o: { services?: unknown[] }) => o.services ?? [{ id: "magnetron" }],
+      serviceOfferingNoFilm: (offering: { noFilm?: boolean }) => !!offering.noFilm,
+      projectOfferingCatalogId: (o: { film?: string }) => o.film ?? "",
+      getCatalogItem: (id: string) => id || null,
+    });
+    vm.runInContext(stages.slice(start, stages.indexOf("\n}", start) + 2), ctx);
+    return ctx.projectFilmDecidedOnMeasure({ id: "o1", status: "new", filmChoicePending: true, ...change }, user) as boolean;
   };
-  assert.equal(part([large, small], large), 100);
-  assert.equal(part([large, small], small), 81);
-  assert.ok(part([large, { id: "c", width: 100, height: 100 }], { id: "c", width: 100, height: 100 }) >= 62);
-  assert.equal(part([], small), 100, "the window being typed fills its box");
+  assert.equal(decided(), true);
+  assert.equal(decided({}, []), true, "no windows yet");
+  assert.equal(decided({ film: "sp35" }), false, "a film came later: the button is back");
+  assert.equal(decided({}, [{ width: 900 }]), false, "sizes already typed are never hidden");
+  assert.equal(decided({ filmPickedOnSite: true }), false, "«Клиент выберет на месте»: the sizes are typed now");
+  assert.equal(decided({ services: [{ id: "silicone", noFilm: true }], filmChoicePending: false }), false);
+  assert.equal(decided({ services: [], filmChoicePending: false }), false, "a project without services");
+  assert.equal(decided({ measurementDoneAt: "2026-12-26" }), false);
+  assert.equal(decided({}, [], { role: "measurer" }), false);
+  assert.equal(decided({}, [], { role: "installer-measurer" }), false);
+  assert.match(fn("openManagerMeasureModal"), /projectFilmDecidedOnMeasure\(/);
 });
 
 test("inside the shell the open window covers the menu and the bars, and gives them back when it closes", () => {

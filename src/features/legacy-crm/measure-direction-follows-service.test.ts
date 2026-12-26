@@ -91,6 +91,7 @@ test("a room is picked by cards only and is never added twice", () => {
     academyEsc: (value: string) => value,
     jsQuote: (value: string) => value,
     managerActiveMeasureScope: () => "protective_film",
+    managerActiveRoom: () => rooms[0],
     defaultCatalogIdForOrder: () => null,
     uid: () => "r2",
     invalidateProjectEstimate: () => undefined,

@@ -82,6 +82,8 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
   border-color: #8fd0b4 !important;
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
+/* One window or room opened beside the list of sizes: its light boxes stand on the panel's own dark ground. */
+${EMERALD} .mm-cs-panel :is(.manager-window-card, .manager-window-card-head, .manager-window-service-bar, .manager-room-focus-head, .manager-measure-services, .manager-size-placeholder) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
 /* Claim cards stay dark only in the dark theme. In the light theme they are white, so their letters stay dark. */
 ${EMERALD} :where(.claim-card, .claim-dialog) { ${LIGHT_INK} ${ALIASES} }

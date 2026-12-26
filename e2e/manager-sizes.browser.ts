@@ -9,8 +9,8 @@ import {dimTexts} from './dark-theme-text';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-26: the window where the manager types the sizes himself opens on the whole screen, the next size is
-// typed at once, and ten and more windows are seen together, each with its own small drawing.
-// The same day: ten windows and the fields for the next one on one laptop screen; the phone «пока не трогай».
+// typed at once, and ten and more windows are seen together. The same day: above, «окно, дверь, скайлайт», the type and
+// the frame, «Добавить»; each window is one line with its width, height, film and «Эскиз»; the phone «пока не трогай».
 // Checked on a large screen, a laptop and a phone, in both themes. The client, the address and the sizes here are invented.
 const OUT = 'test-results/manager-sizes';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -30,7 +30,7 @@ const MANY: Record<string, Size[]> = {
 };
 
 const mm = (inches: number) => Math.round(inches * 2540) / 100;
-function order(id: string, number: string, rooms: Record<string, Size[]>) {
+function order(id: string, number: string, rooms: Record<string, Size[]>, extra: Record<string, unknown> = {}) {
   return {
     id, number, clientId: 'sizes-client', status: 'measurement_scheduled', title: 'QA', address: '1 Test St, Los Angeles, CA',
     createdAt: new Date().toISOString(), serviceType: 'solar_film', paid: 0, payments: [], installerIds: [], extraExpenses: [], extraServices: [], timeline: [],
@@ -40,8 +40,12 @@ function order(id: string, number: string, rooms: Record<string, Size[]>) {
         qty, winType, measureScope: 'solar_film', measurementSource: 'CUSTOMER', panels: [],
       })),
     }))},
+    ...extra,
   };
 }
+// The service names the film: «Magnetron» has no list of its own, the family comes from the catalog.
+const MAGNETRON = {id: 'sizes-magnetron', name: 'Magnetron', direction: 'solar', pricePerSqft: 15, installerRatePerSqft: 3, filmIds: [], active: true};
+const service = {offeringId: MAGNETRON.id, offeringIds: [MAGNETRON.id], filmPickedOnSite: true};
 
 // The picture is also printed into the job log as base64 lines, like the other browser checks do.
 async function shot(page: any, name: string) {
@@ -63,13 +67,14 @@ const LAYOUT = `(() => {
     const at = (x, y) => node.contains(document.elementFromPoint(x, y));
     return at(box.left + box.width / 2, box.top + 6) && at(box.left + box.width / 2, box.bottom - 6);
   };
-  const cards = [...document.querySelectorAll('.mm-cs-win')];
-  const wide = root ? [root, ...root.querySelectorAll('.mm-cs-head,.mm-cs-rooms,.mm-cs-entry,.mm-cs-windows,.mm-cs-cards,.mm-cs-foot')].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => String(node.className)) : [];
+  const cards = [...document.querySelectorAll('.mm-cs-row:not(.mm-cs-row-head)')];
+  const wide = root ? [root, ...root.querySelectorAll('.mm-cs-head,.mm-cs-entry,.mm-cs-table,.mm-cs-foot,.mm-cs-panel')].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => String(node.className)) : [];
   return {
     cards: cards.length, seen: cards.filter(seen).length,
     fields: ['mm-new-width', 'mm-new-height', 'mm-new-add'].filter((id) => { const node = document.getElementById(id); return node && seen(node); }).length,
-    drawings: cards.filter((card) => card.querySelector('svg')).length,
-    paper: ['mm-new-width', 'mm-new-height', 'mm-new-qty'].filter((id) => document.getElementById(id)).map((id) => getComputedStyle(document.getElementById(id)).backgroundColor),
+    drawings: root ? root.querySelectorAll('.mm-cs-body svg').length : 0,
+    tall: root ? [...root.querySelectorAll('.mm-cs-entry input,.mm-cs-entry select,.mm-cs-row input,.mm-cs-row select')].filter((node) => node.getBoundingClientRect().height > 44).length : 0,
+    scrolls: ((table) => !!table && table.scrollHeight > table.clientHeight + 1)(document.querySelector('.mm-cs-table')),
     focus: document.activeElement ? document.activeElement.id : '', wide,
     box: root ? [root.getBoundingClientRect().width / innerWidth, root.getBoundingClientRect().height / innerHeight] : [],
   };
@@ -97,7 +102,10 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     const payload = structuredClone(original.payload) as any;
     payload.clients = [{id: 'sizes-client', name: 'Orchid Studio', phone: '+13105551700', email: '', createdAt: new Date().toISOString()}];
-    payload.orders = [order('sizes-ten', 'QA-010', TEN), order('sizes-many', 'QA-026', MANY), order('sizes-empty', 'QA-000', {})];
+    payload.orders = [order('sizes-ten', 'QA-010', TEN), order('sizes-many', 'QA-026', MANY), order('sizes-empty', 'QA-000', {}),
+      order('sizes-path', 'QA-003', {}, service), order('sizes-wait', 'QA-517', {}, {...service, filmPickedOnSite: false, filmChoicePending: true, status: 'new'})];
+    payload.settings ||= {};
+    payload.settings.serviceOfferings = [...(payload.settings.serviceOfferings || []), MAGNETRON];
     if (payload.settings) payload.settings.inputUnits = 'inches';
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
 
@@ -192,31 +200,38 @@ async function main() {
       report[`ten ${label}`] = {look, cover, dim};
       check(cover?.full && cover.covered, 'the window covers the menu and the bars', cover);
       check(look.box[0] > 0.99 && look.box[1] > 0.99, 'the window takes the whole screen', look.box);
-      check(look.cards === 10 && look.drawings === 10, 'ten windows, each with a drawing', look);
+      check(look.cards === 10 && look.drawings === 0 && look.tall === 0, 'ten windows, one line each, no drawings and no tall fields', look);
       check(look.fields === 3, 'the fields for the next window are in sight', look);
       check(look.seen === 10, 'all ten windows are in sight without scrolling', look);
       check(look.focus === 'mm-new-width', 'the cursor stands in the width', look.focus);
       check(!look.wide.length, 'nothing sticks out sideways', look.wide);
       check(!dim.some((item: any) => item.ratio < 4.5), 'every text reads', dim);
 
-      check(look.paper.every((colour: string) => colour === 'rgb(255, 255, 255)'), 'the size fields are light in both themes', look.paper);
+      const above = await ten.evaluate(`({kinds: [...document.querySelectorAll('.mm-cs-kinds button')].map((node) => node.innerText.trim()), type: document.querySelectorAll('#mm-new-type option').length, frame: document.querySelectorAll('#mm-new-frame option').length})`) as any;
+      check(JSON.stringify(above.kinds.slice(0, 3)) === JSON.stringify(['Окно', 'Дверь', 'Скайлайт']) && above.type > 3 && above.frame > 1, 'above the sizes: window, door, skylight, the type and the frame', above);
 
-      // One window with all its fields, beside the list: the ten are still there.
-      await ten.locator('.mm-cs-win-open').nth(4).click();
+      // «Эскиз» shows one drawing under its line; the work order draws them all.
+      await ten.locator('.mm-cs-row:not(.mm-cs-row-head) button', {hasText: 'Эскиз'}).nth(2).click();
+      await page.waitForTimeout(400);
+      const sketch = await ten.evaluate(`({drawings: document.querySelectorAll('.mm-cs-body svg').length, order: (renderWorkOrderHtml(getOrder('sizes-ten')).match(/<svg/g) || []).length})`) as any;
+      await shot(page, `sketch-${label}`);
+      check(sketch.drawings === 1 && sketch.order >= 10, '«Эскиз» shows one drawing, the work order all ten', sketch);
+      await ten.locator('.mm-cs-row:not(.mm-cs-row-head) button', {hasText: 'Эскиз'}).nth(2).click();
+
+      // A size is corrected in the line itself; the rest of one window opens beside the list.
+      const width = ten.locator('.mm-cs-row [id^="mm-width-"]').nth(4);
+      await width.fill('40');
+      await width.blur();
+      await page.waitForTimeout(400);
+      const corrected = await ten.evaluate("Math.round(getOrder('sizes-ten').measurements.rooms[1].windows[0].width)");
+      check(corrected === 1016, 'a width corrected in the line is kept', corrected);
+      await ten.locator('.mm-cs-row:not(.mm-cs-row-head) button', {hasText: 'Ещё'}).nth(4).click();
       await page.waitForTimeout(500);
       await shot(page, `edit-${label}`);
       const editDim = await dimTexts(ten, '.mm-cs-panel');
-      const beside = await ten.evaluate(LAYOUT) as any;
-      const nameWidth = await ten.evaluate(`document.querySelector('.mm-cs-panel [id^="mm-window-name-"]').getBoundingClientRect().width`) as number;
-      check(nameWidth > 200, 'the name of the window is readable', nameWidth);
-      report[`edit ${label}`] = {editDim, beside};
-      check(beside.seen === 10 && beside.fields === 3, 'ten windows stay in sight beside the open one', beside);
+      report[`edit ${label}`] = {editDim, above, sketch};
+      check(await ten.locator('.mm-cs-panel').count() === 1, '«Ещё» opens the rest of one window', '');
       check(!editDim.some((item: any) => item.ratio < 4.5), 'every text of one window reads', editDim);
-      await ten.locator('.mm-cs-panel [id^="mm-width-"]').fill('40');
-      await ten.locator('.mm-cs-panel [id^="mm-width-"]').blur();
-      await page.waitForTimeout(400);
-      const corrected = await ten.locator('.mm-cs-win-open b').nth(4).textContent();
-      check(/^40\D/.test(corrected || ''), 'a corrected width is on the card', corrected);
       await ten.locator('.mm-cs-panel-head button').click();
       await page.waitForTimeout(300);
       check(await ten.locator('.mm-cs-panel').count() === 0, '«Готово» closes one window', '');
@@ -231,7 +246,7 @@ async function main() {
       await shot(page, `many-${label}`);
       const all = await many.evaluate(LAYOUT) as any;
       report[`many ${label}`] = all;
-      check(all.cards === 26 && all.fields === 3 && all.seen === 26 && !all.wide.length, 'a large project is seen at once', all);
+      check(all.cards === 26 && all.fields === 3 && all.seen >= 10 && all.scrolls && !all.wide.length, 'a large project: ten and more lines in sight, the rest by scrolling, the fields stay', all);
 
       // Width, Enter, height, Enter: the window is in the list and the cursor is back in the width. Ten times in a
       // row, and all ten with the fields for the eleventh are on one screen.
@@ -254,6 +269,52 @@ async function main() {
       check(after.cards === 10 && after.seen === 10 && after.fields === 3, 'ten typed windows and the next fields are on one screen', after);
       check(JSON.stringify(typed.sizes?.slice(0, 2)) === JSON.stringify([[914, 1524, 0], [1232, 1829, 0]]), 'the typed sizes are kept', typed.sizes);
 
+      // The manager's own path, by the service Magnetron: three windows from the keyboard, a door, close, open again.
+      const manager = "currentUser = ((user) => () => ({...user, role: 'manager'}))(currentUser()); for (const o of db.orders) o.managerId = currentUser().id;";
+      const real = label === 'desktop-light'; // once with a real save, read back from the server
+      if (real) await page.unroute('**/api/v1/legacy-crm/state').catch(() => undefined);
+      if (real) await context.unroute('**/api/v1/legacy-crm/state');
+      let path = await open('sizes-path', manager);
+      const setup = await path.evaluate(`[...document.querySelectorAll('.mm-cs-setup .film-steps-group')].map((group) => [group.getAttribute('aria-label'), [...group.querySelectorAll('button')].map((node) => node.innerText.replace(/\\s+/g, ' ').trim())])`) as any;
+      check(setup.length === 1 && setup[0][0] === 'Плёнка' && setup[0][1].length === 5 && setup[0][1].every((name: string) => /SP/.test(name)), 'the service Magnetron goes straight to its films', setup);
+      const type = async (sizes: string[][]) => { for (const [w, h] of sizes) { await page.keyboard.type(w); await page.keyboard.press('Enter'); await page.keyboard.type(h); await page.keyboard.press('Enter'); await page.waitForTimeout(300); } };
+      await type([['36', '60'], ['48', '72'], ['30', '30']]);
+      await path.locator('.mm-cs-kinds button', {hasText: 'Дверь'}).click();
+      await page.waitForTimeout(300);
+      await path.locator('#mm-new-width').focus();
+      await type([['36', '80']]);
+      const rowFilms = await path.evaluate(`[...document.querySelector('.mm-cs-row [id^="mm-film-"]').options].map((option) => option.text)`) as string[];
+      check(rowFilms.filter((name) => /SP/.test(name)).length === 5 && !rowFilms.some((name) => /Silver|Grand Span/.test(name)), 'the film list of a line follows the service', rowFilms);
+      await path.locator('.mm-cs-setup .film-steps button', {hasText: 'SP 35'}).first().click();
+      await page.waitForTimeout(400);
+      const done = await path.evaluate(LAYOUT) as any;
+      await shot(page, `path-${label}`);
+      check(done.cards === 4 && done.seen === 4, 'three windows and a door', done);
+      const KEPT = `getOrder('sizes-path').measurements.rooms.flatMap((room) => room.windows.map((w) => [Math.round(w.width), Math.round(w.height), w.objectKind, !!w.catalogId, w.offeringId, w.sizePlaceholder ? 1 : 0]))`;
+      await path.locator('.mm-cs-actions button', {hasText: 'Закрыть'}).click();
+      if (real) { await page.waitForTimeout(4_000); path = await open('sizes-path', manager); }
+      else { await path.evaluate("openManagerMeasureModal('sizes-path')"); await page.waitForTimeout(500); }
+      const kept = await path.evaluate(KEPT) as any[];
+      const again = await path.evaluate(LAYOUT) as any;
+      report[`path ${label}`] = {setup, rowFilms, done, kept, again};
+      check(JSON.stringify(kept.map((item) => item.slice(0, 3))) === JSON.stringify([[914, 1524, 'window'], [1219, 1829, 'window'], [762, 762, 'window'], [914, 2032, 'door']]) && kept.every((item) => item[3] && item[4] === MAGNETRON.id && !item[5]), 'closed and opened again: the same four with film and service', kept);
+      check(again.cards === 4, 'the four lines are back', again);
+
+      // «Плёнку определит замер»: the same button opens the visit, without «Внести размеры сейчас».
+      const visit = await (async () => {
+        const frame = await open('sizes-path', manager);
+        await frame.evaluate("closeModal(); openManagerMeasureModal('sizes-wait')");
+        await page.waitForTimeout(500);
+        return frame;
+      })();
+      const booking = `({text: document.querySelector('.modal-content')?.innerText || '', when: !!document.getElementById('msch-measurer'), sizes: document.querySelectorAll('.mm-client-sizes').length})`;
+      const asked = await visit.evaluate(booking) as any;
+      await shot(page, `visit-${label}`);
+      check(asked.when && !asked.sizes && !/Внести размеры сейчас/.test(asked.text) && /Плёнка уже известна/.test(asked.text), 'film at the measurement: only the visit is offered', asked);
+      await visit.locator('[data-film-on-measure] button').click();
+      await page.waitForTimeout(500);
+      check(await visit.locator('.mm-client-sizes').count() === 1, '«Плёнка уже известна» opens the sizes', '');
+
       // The measurer's own module takes the whole screen of the computer too.
       const survey = await open('sizes-ten', "currentUser = ((user) => () => ({...user, role: 'measurer'}))(currentUser());");
       await shot(page, `survey-${label}`);
@@ -263,6 +324,8 @@ async function main() {
       check(module.face === 'survey' && module.box[0] > 0.99 && module.box[1] > 0.99 && moduleCover?.covered, "the measurer's window takes the whole screen", {module, moduleCover});
       if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
       await context.close();
+      // The one real save is undone for the next screen.
+      if (real) await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
     }
   } finally {
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: {increment: 1}}});
