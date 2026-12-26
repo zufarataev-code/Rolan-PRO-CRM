@@ -17,6 +17,7 @@ const FOREIGN = /продаж|маржа|налог|P&L|воронк|бонус|
 // Owner, 2026-12-26: no dark screens in the light theme. Everything bigger than a button, painted dark, is named.
 const DARK_BLOCKS = `(selector) => {
   const root = document.querySelector(selector), out = [];
+  if (!root) return out;
   const light = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   for (const el of [root, ...root.querySelectorAll('*')]) {
     const box = el.getBoundingClientRect(), look = getComputedStyle(el);
@@ -118,6 +119,8 @@ async function main() {
           need(await frame.locator('[data-academy]').getAttribute('data-academy') === person.role, `${at}: another role's Academy`);
           const tabs = await frame.locator('[data-academy] .ops-tab').evaluateAll((items: Element[]) => items.map(item => (item.getAttribute('onclick') || '').replace(/.*'(\w+)'.*/, '$1')));
           assert.deepEqual(tabs, person.tabs, `tabs ${at}`);
+          // The search field over the Academy was dark with dark letters in the installer's light theme.
+          if (theme === 'light') for (const item of await frame.evaluate(`(${DARK_BLOCKS})('.topbar-search')`) as string[]) failures.push(`dark block search@${at}: ${item}`);
           await shot('first');
 
           for (const tab of PEOPLE[3].tabs) {
