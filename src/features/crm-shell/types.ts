@@ -1,6 +1,6 @@
 /** Read models of the new interface. They are produced by the CRM's own code (private/legacy/crm-shell-models.js). */
 
-export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer"; roleLabel: string };
+export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer" | "measurer"; roleLabel: string };
 
 export type CrmProjectCard = {
   id: string;
@@ -96,7 +96,7 @@ export type CrmOverview = {
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
   periodPulse?: {
-    period: "week" | "month" | "quarter" | "year";
+    period: "day" | "week" | "month" | "quarter" | "year" | "all";
     shift: number;
     start: string;
     end: string;
@@ -217,6 +217,8 @@ export type CrmCalendarEvent = {
   withoutMeasure?: boolean;
   /** Set when the event is a lead consultation that is not a project yet. */
   leadId?: string;
+  /** The booked consultation behind a lead event, so a measurer can open it in his own screens. */
+  consultationId?: string;
   lead?: boolean;
   /** False when an installer is looking at a teammate's install. */
   mine?: boolean;

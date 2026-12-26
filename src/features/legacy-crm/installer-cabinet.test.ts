@@ -16,7 +16,7 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.match(INSTALLER_CABINET_HTML, /\/crm\/calendar/);
   assert.match(INSTALLER_CABINET_HTML, /2600/);
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /key === 'calendar' && user\?\.role === 'installer'/);
+  assert.match(html, /key === 'calendar' && \(user\?\.role === 'installer' \|\| user\?\.role === 'measurer'\)/);
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /'installer'/);
   assert.match(readFileSync("app/crm/calendar/page.tsx", "utf8"), /installerCalendarEvents/);
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /event\.kind === 'install' && event\.mine !== false/);
@@ -36,7 +36,7 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.match(html, /\['payroll', 'Зарплата'/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /\/brand\/menu\/team\.webp/);
   assert.match(INSTALLER_CABINET_HTML, /more: "team"/);
-  assert.match(readFileSync("app/crm/calendar/page.tsx", "utf8"), /INSTALLER_WORK_LABELS/);
+  assert.doesNotMatch(readFileSync("app/crm/calendar/page.tsx", "utf8"), /INSTALLER_WORK_LABELS/);
   assert.match(readFileSync("private/legacy/production-stages.js", "utf8"), /function installerSalaryDisplay/);
   assert.match(html, /installer-day-label/);
   assert.match(html, /installer-payout-value/);
