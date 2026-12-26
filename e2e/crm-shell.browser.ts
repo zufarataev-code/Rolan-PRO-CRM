@@ -200,6 +200,7 @@ async function main() {
         }
         if (await installOffer.count()) failures.push(`${name}@${label}: the one-time install offer came back after «Не сейчас»`);
         await shot(page, `${name}-${label}`);
+        if (name === 'company') await page.screenshot({path: `${OUT}/company-full-${label}.jpg`,type:'jpeg',quality:70,fullPage:true});
       }
       if (!phone) {
         // Owner, 2026-12-17 (iPad landscape, «искривления»): in «Список» the heading row and every project row
