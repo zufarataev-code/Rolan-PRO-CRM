@@ -29,6 +29,7 @@ model User {
   installer_payroll_accruals InstallerPayrollAccrual[] @relation("installer_payroll_user")
   installer_day_events    InstallerDayEvent[] @relation("installer_day_event_user")
   installer_day_reviews   InstallerDayReview[] @relation("installer_day_review_user")
+  installer_site_steps    InstallerSiteStep[] @relation("installer_site_step_user")
   installer_pay_terms     InstallerPayTerm[] @relation("installer_pay_term_user")
   installer_paper_marks   InstallerPaperMark[] @relation("installer_paper_mark_user")
   uploaded_files          AttachmentFile[] @relation("attachment_uploaded_by")
@@ -1066,6 +1067,28 @@ model InstallerDayReview {
   @@index([user_id, work_date])
   @@index([status])
   @@map("installer_day_reviews")
+}
+
+/// The senior's order of work on site. A step pressed by mistake is marked voided, nothing is erased.
+model InstallerSiteStep {
+  site_step_id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  legacy_order_id              String         @db.VarChar(120)
+  order_label                  String?        @db.VarChar(200)
+  step                         String         @db.VarChar(16)
+  answer                       String?        @db.VarChar(16)
+  note                         String?        @db.VarChar(500)
+  occurred_at                  DateTime       @default(now()) @db.Timestamptz(6)
+  latitude                     Decimal?       @db.Decimal(10, 7)
+  longitude                    Decimal?       @db.Decimal(10, 7)
+  voided_at                    DateTime?      @db.Timestamptz(6)
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_site_step_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@index([legacy_order_id])
+  @@index([user_id, occurred_at])
+  @@index([occurred_at])
+  @@map("installer_site_steps")
 }
 
 /// The promised hourly pay. Only the owner writes it; the last row that has started is in force.

@@ -6,13 +6,14 @@ import { applyEmployeeDirectory, loadDirectoryMembers, type DirectoryMember } fr
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { DAY_ACTIVITIES, addDays, dateInZone, summarizeDay, weekStartOf, zonedInstant, type DaySummary, rangeDates, type DayRange } from "./ledger";
 import type { PressPlaces } from "./press";
+import { loadSiteSteps } from "./site-store";
 import { DAY_ZONE, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate, type StoredDay } from "./store";
 
 type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : []);
 
 /** One installer's own workspace: the same cut the CRM page gets. No client prices, no pay of others, no projects of others. */
-export type OwnWorkspace = { payload: Row; legacyUserIds: string[]; ratings: { average: number | null; count: number; redone: number } };
+export type OwnWorkspace = { payload: Row; legacyUserIds: string[]; siteLead: boolean; ratings: { average: number | null; count: number; redone: number } };
 
 export async function readTeamWorkspace(preview = false) {
   const workspace = await readWorkspaceShared();
@@ -33,7 +34,8 @@ export function ownWorkspace(source: Row, members: readonly DirectoryMember[], u
   const stars = rows(source.reviews).filter((item) => mine.has(String(item.orderId))).map((item) => Number(item.rating)).filter((value) => value >= 1 && value <= 5);
   const redone = rows(source.orders).filter((order) => mine.has(String(order.id)))
     .reduce((sum, order) => sum + rows(order.complaints).filter((claim) => !claim.archived).length, 0);
-  return { payload, legacyUserIds, ratings: { average: stars.length ? Math.round((stars.reduce((sum, value) => sum + value, 0) / stars.length) * 10) / 10 : null, count: stars.length, redone } };
+  const siteLead = rows(payload.users).some((user) => user.siteLead === true && legacyUserIds.includes(String(user.id)));
+  return { payload, legacyUserIds, siteLead, ratings: { average: stars.length ? Math.round((stars.reduce((sum, value) => sum + value, 0) / stars.length) * 10) / 10 : null, count: stars.length, redone } };
 }
 
 export function placesOf(own: OwnWorkspace): PressPlaces {
@@ -71,7 +73,8 @@ export function countMoney(own: OwnWorkspace, week: string, period: { from: stri
 /** What the day screen needs after every press: quick, without the pay calculation. */
 export async function dayPart(userId: string, now = new Date()) {
   const today = dateInZone(now, DAY_ZONE);
-  const days = (await loadDays([userId], addDays(today, -14), today, now)).get(userId)!;
+  const [byUser, site] = await Promise.all([loadDays([userId], addDays(today, -14), today, now), loadSiteSteps({ userId, since: addDays(today, -45) })]);
+  const days = byUser.get(userId)!;
   const date = workDate(days, now);
   const current = days.get(date);
   const week = weekStartOf(date);
@@ -84,6 +87,7 @@ export async function dayPart(userId: string, now = new Date()) {
     weekMinutes: inWeek.reduce((sum, day) => sum + day.paidMinutes, 0),
     forgotten: forgottenDays(days, date),
     corrections: correctionsOf(days),
+    site: Object.fromEntries(site.map((item) => [item.orderId, item.steps])),
   };
 }
 
