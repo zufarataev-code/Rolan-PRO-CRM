@@ -25,7 +25,7 @@ function world(order: any, readiness: string[] = []) {
     scheduleInstallationPrompt: () => calls.push('install-window'),
   };
   vm.createContext(ctx);
-  vm.runInContext(fn(html, 'markOrderDepositReceived') + ['projectPaidShortcutStatuses', 'projectInstallShortcutStatuses', 'projectPaidWithoutProposal', 'projectPaidShortcutReady', 'projectPaidWithoutProposalAction', 'projectAcceptPaidWithoutProposal', 'projectInstallShortcutVisible', 'projectInstallShortcutHtml', 'premiumProposalFormed', 'projectStartInstallation'].map(n => fn(stages, n)).join(''), ctx);
+  vm.runInContext(fn(html, 'markOrderDepositReceived') + ['projectEnteredRetroactively', 'projectManualProposalAcceptAllowed', 'projectPaidShortcutStatuses', 'projectInstallShortcutStatuses', 'projectPaidWithoutProposal', 'projectPaidShortcutReady', 'projectPaidWithoutProposalAction', 'projectAcceptPaidWithoutProposal', 'projectInstallShortcutVisible', 'projectInstallShortcutHtml', 'premiumProposalFormed', 'projectStartInstallation'].map(n => fn(stages, n)).join(''), ctx);
   return ctx;
 }
 
@@ -70,7 +70,8 @@ test('a paid quick project still at «Новый» goes on to installation', () 
 });
 
 test('«Назначить монтаж» stays on the card until the crew is booked', () => {
-  const order: any = { id: 'o', status: 'measurement_done', payments: [], timeline: [] };
+  // Owner, 2026-12-26: before the client accepts (or pays), only a project entered after the fact offers it.
+  const order: any = { id: 'o', status: 'measurement_done', payments: [], timeline: [], historyMode: true };
   const ctx = world(order);
   const visible = (primary: string) => vm.runInContext(`projectInstallShortcutVisible(getOrder(), { onclick: ${JSON.stringify(primary)} })`, ctx);
   assert.equal(visible("openProposalWizard('o')"), true);
@@ -89,17 +90,28 @@ test('«Назначить монтаж» stays on the card until the crew is bo
 });
 
 test('the shortcut records the client\'s yes the way the project allows', () => {
-  const published: any = { id: 'o', status: 'measurement_done', payments: [], timeline: [], proposal: { publishedAt: '2026-11-17' } };
+  // A project entered after the fact: the client agreed earlier, the manual step stays.
+  const published: any = { id: 'o', status: 'measurement_done', payments: [], timeline: [], proposal: { publishedAt: '2026-11-17' }, historyMode: true };
   const a = world(published);
   vm.runInContext("projectStartInstallation('o')", a);
   assert.deepEqual(a.calls, ['offline', 'install-window']);
 
-  const declined: any = { id: 'o', status: 'proposal_sent', payments: [], timeline: [], proposal: { publishedAt: '2026-11-17' }, offlineYes: false };
+  const declined: any = { id: 'o', status: 'proposal_sent', payments: [], timeline: [], proposal: { publishedAt: '2026-11-17' }, offlineYes: false, historyMode: true };
   const b = world(declined);
   vm.runInContext("projectStartInstallation('o')", b);
   assert.deepEqual(b.calls, ['offline'], 'no window when the manager cancels the confirm');
 
-  const bare: any = { id: 'o', status: 'new', payments: [], timeline: [] };
+  // Owner, 2026-12-26: a funnel project's KP at the client is accepted by the client only; the shortcut is
+  // neither shown nor able to accept it.
+  const funnel: any = { id: 'o', status: 'proposal_sent', payments: [], timeline: [], proposal: { publishedAt: '2026-11-17' } };
+  const f = world(funnel);
+  assert.equal(vm.runInContext("projectInstallShortcutVisible(getOrder(), { onclick: '' })", f), false);
+  vm.runInContext("projectStartInstallation('o')", f);
+  assert.equal(funnel.status, 'proposal_sent');
+  assert.equal(f.calls.length, 1);
+  assert.match(f.calls[0], /^alert:Монтаж назначают после того, как клиент принял КП по своей ссылке или оплатил/);
+
+  const bare: any = { id: 'o', status: 'new', payments: [], timeline: [], historyMode: true };
   const c = world(bare);
   vm.runInContext("projectStartInstallation('o')", c);
   assert.equal(bare.status, 'new');
