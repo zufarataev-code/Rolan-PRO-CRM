@@ -21423,6 +21423,13 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
     openQuickProjectEntry(o.id);
     return false;
   }
+  // Owner, 2026-12-26: a funnel project's KP is accepted by the client alone (his online signature or his payment);
+  // no role, the owner included, and no mode moves it to «КП принято» or later by hand. A project entered after the
+  // fact keeps the manual step. The server refuses the same save (client-accepts-proposal.ts).
+  if (typeof projectClientAcceptanceRequired === 'function' && projectClientAcceptanceRequired(o, newStatus, opts)) {
+    alert(projectClientAcceptsText());
+    return false;
+  }
   // Owner, 2026-10-27: «режим внедрения» — old projects are entered without step checks or client messages.
   const importing = typeof crmImportMode === 'function' && crmImportMode();
   // Owner, 2026-12-18: the modes lift checks only. Backfill behaviour — no client or team messages, no stock
@@ -22122,7 +22129,15 @@ function orderPrimaryNextAction(o) {
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
   if (['measurement_done', 'proposal_sent'].includes(o.status) && typeof projectPaidShortcutReady === 'function' && projectPaidShortcutReady(o)) return projectPaidWithoutProposalAction(o);
   if (o.status === 'measurement_done') return projectProposalNextAction(o);
-  if (o.status === 'proposal_sent') return { icon: '✅', title: 'Отметить КП принятым', sub: 'Используйте, если клиент подтвердил предложение вне портала.', variant: 'primary', onclick: `projectAcceptProposalOffline('${o.id}')` };
+  // Owner, 2026-12-26: «когда КП на стадии у клиента, мы за него не можем принять — только клиент». The KP is the
+  // client's to accept on his link; the step shows that we wait for him and lets the KP be changed and sent again.
+  // Marking it accepted by hand stays for a project entered after the fact.
+  if (o.status === 'proposal_sent' && typeof projectManualProposalAcceptAllowed === 'function' && !projectManualProposalAcceptAllowed(o)) {
+    const sentProp = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+    const viewedAt = sentProp?.viewedAt || '';
+    return { icon: '⏳', title: 'Ждём ответа клиента по КП', sub: viewedAt ? `Клиент открыл КП ${fmtDateTime(viewedAt)}. Принимает КП только сам клиент по своей ссылке. Можно изменить КП и отправить повторно.` : 'КП у клиента. Принимает его только сам клиент по своей ссылке. Можно изменить КП и отправить повторно.', variant: 'soft', onclick: `openProposalWizard('${o.id}','send')` };
+  }
+  if (o.status === 'proposal_sent') return { icon: '✅', title: 'Отметить КП принятым', sub: 'Проект внесён задним числом: клиент уже согласился раньше.', variant: 'primary', onclick: `projectAcceptProposalOffline('${o.id}')` };
   // UI stage 1 review r1 (b4): no «аванс» button while the manual consent waits for /approve.
   if (o.status === 'proposal_accepted' && typeof projectOfflineAcceptPending === 'function' && projectOfflineAcceptPending(o.id)) return { icon: '⏳', title: 'Ждём подтверждения сервера', sub: 'Согласие по КП отправлено. Форма аванса откроется сама после ответа сервера.', variant: 'soft', disabled: true };
   if (o.status === 'proposal_accepted' && !orderPaymentReadyForProduction(o)) return { icon: '💰', title: 'Отметить аванс', sub: 'Либо подтвердите в расчёте согласованную оплату после выполнения.', variant: 'warning', onclick: `markDepositReceived('${o.id}')` };
@@ -36736,7 +36751,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '🧮', title: estimateApproved ? 'Расчёт проекта подтверждён' : 'Расчёт проекта', sub: estimateReady ? (canSeeInternalEconomics ? `цена, расходы и маржа ${(orderMarginPct(o)*100).toFixed(1)}%` : `цена клиенту ${fmtMoney(orderRevenue(o))}`) : 'сначала внесите помещения и размеры', onclick: `openProjectEstimateWorkspace('${o.id}')`, disabled: !canManage || !estimateReady, variant: !estimateApproved && estimateReady ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '📄', title: 'Единое КП', sub: estimateApproved ? 'позиции проекта и оплата' : 'сначала подтвердите расчёт по замеру', onclick: `openProfessionalKP('${o.id}')`, disabled: !canManage || !estimateApproved, variant: estimateApproved ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🔗', title: 'Ссылка клиенту', sub: clientPortalUrl(o.id) ? 'скопировать портал' : 'public URL не настроен', onclick: `copyPortalLink('${o.id}')`, disabled: !clientPortalUrl(o.id) })}
-      ${renderOrderActionCard({ icon: '✅', title: 'КП принято', sub: 'перевести этап', onclick: `projectAcceptProposalOffline('${o.id}')`, disabled: !canManage || !['proposal_sent','proposal_accepted'].includes(o.status) || o.status === 'proposal_accepted' })}
+      ${typeof projectManualProposalAcceptAllowed === 'function' && !projectManualProposalAcceptAllowed(o) ? '' : renderOrderActionCard({ icon: '✅', title: 'КП принято', sub: 'перевести этап', onclick: `projectAcceptProposalOffline('${o.id}')`, disabled: !canManage || !['proposal_sent','proposal_accepted'].includes(o.status) || o.status === 'proposal_accepted' })}
       ${renderOrderActionCard({ icon: '💳', title: 'Аванс / оплата', sub: orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : orderNoDebtText(o, 'без долга'), onclick: o.depositReceived ? `openProfessionalKP('${o.id}')` : `markDepositReceived('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status) })}
     </div>`;
 
@@ -40432,6 +40447,8 @@ function confirmProposal(orderId) {
     alert('КП уже не в статусе ожидания подтверждения');
     return;
   }
+  // Owner, 2026-12-26: a signed-in staff member never accepts the client's KP for him (only a project entered after the fact).
+  if (typeof currentUser === 'function' && currentUser() && typeof projectManualProposalAcceptAllowed === 'function' && !projectManualProposalAcceptAllowed(o)) { alert(projectClientAcceptsText()); return; }
   if (!confirm('Подтверждаете коммерческое предложение и принимаете условия?')) return;
 
   // 1. Update status
@@ -45495,6 +45512,8 @@ function premiumBuildSignedSnapshot(prop, calc) {
 function premiumAcceptProposal(token) {
   const prop = getPremiumProposalByToken(token);
   if (!prop || premiumProposalLocked(prop)) return;
+  // Owner, 2026-12-26: a signed-in staff member never accepts the client's KP for him (only a project entered after the fact).
+  if (typeof currentUser === 'function' && currentUser() && typeof projectManualProposalAcceptAllowed === 'function' && !projectManualProposalAcceptAllowed(getOrder(prop.orderId))) { alert(projectClientAcceptsText()); return; }
   const calc = premiumProposalCalc(prop);
   const agreements = prop.selections.agreements || {};
   const allAgreed = PREMIUM_AGREEMENT_ITEMS.every(([key]) => agreements[key]);
