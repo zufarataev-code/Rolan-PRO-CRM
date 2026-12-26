@@ -1,15 +1,15 @@
 import { extensionNames } from "@/features/zadarma/lead-calls-core";
-import { TEAM_CALL_LIST_LIMIT, buildTeamCallRows, leadLookupTails, leadsByPhone, teamCallTotalsFromGroups } from "@/features/zadarma/team-calls-core";
+import { TEAM_CALL_LIST_LIMIT, buildTeamCallRows, leadLookupTails, leadsByPhone, teamCallTotalsFromGroups, type TeamCallRange } from "@/features/zadarma/team-calls-core";
 import { getZadarmaConfig } from "@/features/zadarma/service";
 import { prisma } from "@/lib/db";
 
 /**
- * Every Zadarma call of the team for the owner's «Звонки команды»: the last `days` days, or one employee's.
+ * Every Zadarma call of the team for the owner's «Звонки команды»: the calls of the chosen period, or one employee's.
  * The transcript and the review stay on the call row; the page asks for them one call at a time.
  */
-export async function listTeamCalls(options: { days: number; extension: string }) {
-  const since = new Date(Date.now() - options.days * 24 * 60 * 60 * 1000);
-  const where = { started_at: { gte: since }, ...(options.extension ? { internal_number: options.extension } : {}) };
+export async function listTeamCalls(options: TeamCallRange & { extension: string }) {
+  const startedAt = { ...(options.from ? { gte: options.from } : {}), ...(options.to ? { lt: options.to } : {}) };
+  const where = { started_at: startedAt, ...(options.extension ? { internal_number: options.extension } : {}) };
   const [calls, all, talks, workspace] = await Promise.all([
     prisma.zadarmaCall.findMany({
       where,

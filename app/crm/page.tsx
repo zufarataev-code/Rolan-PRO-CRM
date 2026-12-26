@@ -10,6 +10,9 @@ import { ContractorsPanel } from "@/features/contractors/overview-panel";
 import { addDays } from "@/features/crm-shell/calendar";
 import { dateTime, money, plural } from "@/features/crm-shell/format";
 import { crmProjectHref } from "@/features/crm-shell/nav";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { useCrmPeriod } from "@/features/crm-shell/period-filter";
+import type { PeriodChoice } from "@/features/crm-shell/project-period";
 import type { CrmOverview } from "@/features/crm-shell/types";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -93,22 +96,19 @@ const OWNER_LINKS: Array<{ href: string; label: string; note: string; value: (da
   { href: "/crm/section/settings", label: "Настройки", note: "интеграции", value: () => "Открыть" },
 ];
 
+/** What one row of the owner's table is, by the chosen period. */
+const PULSE_ROW_TITLE: Record<string, string> = { day: "День", week: "День", month: "Неделя", quarter: "Месяц", year: "Месяц", all: "Год" };
+
 /** The owner's home is the company desk. The manager's home below it is unchanged, and nothing of it is removed. */
-function OwnerPulse({ data, period, shift, onPeriod, onShift }: { data: CrmOverview; period: string; shift: number; onPeriod: (period: "week" | "month" | "quarter" | "year") => void; onShift: (shift: number) => void }) {
+function OwnerPulse({ data, choice, onChoice }: { data: CrmOverview; choice: PeriodChoice; onChoice: (next: PeriodChoice) => void }) {
   const pulse = data.periodPulse;
   return (
     <section className="crm-owner-pulse" aria-label="Пульт владельца">
       <div className="crm-overview-heading">
         <h2>Пульт владельца</h2>
-        <span className="crm-overview-meta">{period === "month" ? "Месяц" : period === "quarter" ? "Квартал" : period === "year" ? "Год" : "Неделя с понедельника"}, Лос-Анджелес · {pulse ? `${pulse.start} — ${pulse.end}` : "период"}</span>
+        <span className="crm-overview-meta">Лос-Анджелес, неделя с понедельника</span>
       </div>
-      <div className="crm-owner-period" role="group" aria-label="Период">
-        <button type="button" onClick={() => onShift(shift - 1)} aria-label="Предыдущий период">‹</button>
-        {([["week", "Неделя"], ["month", "Месяц"], ["quarter", "Квартал"], ["year", "Год"]] as const).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={period === id} onClick={() => onPeriod(id)}>{label}</button>
-        ))}
-        <button type="button" onClick={() => onShift(shift + 1)} aria-label="Следующий период">›</button>
-      </div>
+      <PeriodBar value={choice} onChange={onChoice} label="Монтажи и оплаты" />
       <div className="crm-owner-tiles">
         {OWNER_LINKS.map((item) => (
           <Link key={item.href} href={item.href} className="crm-owner-tile">
@@ -122,7 +122,7 @@ function OwnerPulse({ data, period, shift, onPeriod, onShift }: { data: CrmOverv
         <div className="crm-owner-period-table" data-owner-period-table>
           <table>
             <thead>
-              <tr><th>День</th><th>Выручка</th><th>Получено</th><th>Монтажи</th><th>Зарплата</th><th>Расходы</th><th>Маржа</th></tr>
+              <tr><th>{PULSE_ROW_TITLE[pulse.period] ?? "Период"}</th><th>Выручка</th><th>Получено</th><th>Монтажи</th><th>Зарплата</th><th>Расходы</th><th>Маржа</th></tr>
             </thead>
             <tbody>
               {pulse.rows.map((row) => (
@@ -393,10 +393,12 @@ function WeekInstalls({ rows, today }: { rows: Install[]; today: string }) {
   );
 }
 
+const NO_ROWS: never[] = [];
+
 export default function CrmOverviewPage() {
-  const [period, setPeriod] = useState<"week" | "month" | "quarter" | "year">("week");
-  const [shift, setShift] = useState(0);
-  const { data, error, loading, reload } = useCrmData<CrmOverview>(`/api/v1/crm-ui/overview?period=${period}&shift=${shift}`);
+  // The home opened on this week before the one period filter; it still does until the owner picks another.
+  const { choice, setChoice } = useCrmPeriod<never>("home", NO_ROWS, () => null, { unit: "week", offset: 0 });
+  const { data, error, loading, reload } = useCrmData<CrmOverview>(`/api/v1/crm-ui/overview?period=${choice.unit}&shift=${choice.offset}`);
   const today = useViewerToday();
   const [filter, setFilter] = useState<FilterId>("all");
   const showMargin = Boolean(data?.user.role === "owner" && data.attention.some((card) => typeof card.marginPct === "number"));
@@ -429,7 +431,7 @@ export default function CrmOverviewPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <div className="crm-overview-body">
-          {data.user.role === "owner" ? <OwnerPulse data={data} period={period} shift={shift} onPeriod={(next) => { setPeriod(next); setShift(0); }} onShift={setShift} /> : null}
+          {data.user.role === "owner" ? <OwnerPulse data={data} choice={choice} onChoice={setChoice} /> : null}
           <section className="crm-overview-metrics" aria-label="Показатели активных проектов">
             <Metric pct={data.paidPct} title={money(data.activePaid)} sub={`оплачено из ${money(data.activeRevenue)} в работе`} color="#1f9a6a" />
             <Metric pct={data.reachedPct} title={`${data.reachedCount} из ${data.activeCount}`} sub="проектов дошли до монтажа" color="#2f7de1" />

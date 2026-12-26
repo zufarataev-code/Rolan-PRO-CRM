@@ -16,7 +16,13 @@ test('the project card is one compact feed without duplicate stages', () => {
   assert.match(feed, /<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг<\/div>/);
   // Owner, 2026-11-06: «Следующий шаг» и «До монтажа» — одна компактная строка, не полоса на весь экран.
   assert.match(feed, /<div class="project-feed-top">\$\{primary \? `<div class="project-feed-next">[\s\S]*?projectCardGateChecklist\(o, \{ canManage, owner: u\?\.role === 'owner' \}\) : ''\}<\/div>/);
-  assert.match(feed, /onclick="openProjectInvoice\('\$\{o\.id\}'\)">Invoice<\/button>/);
+  assert.match(feed, /projectFeedBtn\('Invoice', `openProjectInvoice\('\$\{o\.id\}'\)`\)/);
+  // Owner, 2026-12-20: «текст на белом фоне — это не допустимо, что за дизайн, он отличается». The document
+  // buttons are the project's one button, not a white style of their own.
+  for (const label of ["'Заказ-наряд'", "'ТЗ-лист'", "'Акт ✓'", "money ? 'КП и документы' : 'Документы'"]) {
+    assert.ok(feed.includes(`projectFeedBtn(${label},`), `${label} is a projectFeedBtn`);
+  }
+  assert.doesNotMatch(feed, /<button[^>]*class="project-feed-doc"/, "no document button keeps the old white style");
   assert.doesNotMatch(feed, /'Визиты'|Назначить визит|next\(\)|project-feed-num/);
   // Owner, 2026-10-26: the «Клиент и объект» block is gone from the card; the
   // client name in the command header links to the client card instead.

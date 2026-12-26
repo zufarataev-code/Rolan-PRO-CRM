@@ -62,12 +62,12 @@ test('the owner sees each manager\'s month: project profit, margin, how many sol
   const ctx = statsSandbox();
   const revenue: Record<string, number> = { a: 760, b: 500, c: 300, d: 0 };
   const profit: Record<string, number> = { a: 300, b: 200, c: 100, d: 0 };
-  let rendered = 0;
   Object.assign(ctx, {
-    state: { managerResultsMonth: '2026-12' }, render: () => { rendered++; },
+    state: {}, render: () => {},
     orderRevenue: (o: any) => revenue[o.id], orderGrossProfitForCommission: (o: any) => profit[o.id],
   });
-  vm.runInContext(['managerResultsMonthKey', 'managerResultsRows', 'managerResultsShiftMonth', 'managerResultsReportHtml'].map(n => fn(stages, n)).join(''), ctx);
+  vm.runInContext(['managerResultsMonthKey', 'managerResultsDate', 'managerResultsRows', 'managerResultsReportHtml'].map(n => fn(stages, n)).join('')
+    + html.slice(html.indexOf('const CRM_PERIOD_UNITS'), html.indexOf('function renderPaymentsDue()')), ctx);
   const orders = [
     { id: 'a', managerId: 'm1', complexity: 'standard', paidAt: '2026-12-05T18:00:00' },
     { id: 'b', managerId: 'm1', complexity: 'standard', createdAt: '2026-12-10T18:00:00' }, // not paid yet: its created month
@@ -84,6 +84,10 @@ test('the owner sees each manager\'s month: project profit, margin, how many sol
   assert.equal(row.shortfall, 250);
   assert.equal(row.profitAtMinimum, 750);
   assert.equal(row.marginPctAtMinimum, 49.7);
+  // The report opens on the month it was left on, counted from today.
+  const today = new Date();
+  const back = (2026 - today.getFullYear()) * 12 + 11 - today.getMonth();
+  ctx.crmPeriodKeep('manager-results', 'month', back);
   const out = ctx.managerResultsReportHtml(orders);
   assert.match(out, /Результаты менеджеров/);
   assert.match(out, /от прибыли проекта, а не от выручки/);
@@ -99,9 +103,12 @@ test('the owner sees each manager\'s month: project profit, margin, how many sol
   assert.equal(windows.revenueGap, 600, 'the project would have had $400 × 1.5 more');
   assert.equal(hard.shortfall, 650, '$600 on the windows + $50 on the zone');
   assert.equal(hard.profitAtMinimum, 950);
-  ctx.managerResultsShiftMonth(1);
-  assert.equal(ctx.state.managerResultsMonth, '2027-01');
-  assert.equal(rendered, 1);
+  assert.match(out, /data-rp-period="manager-results"/);
+  assert.match(out, /Декабрь 2026/);
+  ctx.crmPeriodKeep('manager-results', 'month', back + 1);
+  assert.match(ctx.managerResultsReportHtml(orders), /Январь 2027/);
+  ctx.crmPeriodKeep('manager-results', 'all', 0);
+  assert.match(ctx.managerResultsReportHtml(orders), />1 из 3</, '«Всё» takes both months');
   assert.equal(ctx.managerResultsRows(orders, '2027-01')[0].projects, 1);
   const asManager = statsSandbox('manager');
   vm.runInContext(fn(stages, 'managerResultsReportHtml'), asManager);

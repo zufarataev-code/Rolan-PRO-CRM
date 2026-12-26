@@ -93,7 +93,7 @@ export function ProposalCover({ items, language, active, onActive, meta, holiday
         </span>
         <div className="pss-cover-code">
           <strong>{meta.code}</strong>
-          <span>{ru ? "Действительно до" : "Valid through"} {meta.validThrough}</span>
+          {meta.validThrough ? <span>{ru ? "Действительно до" : "Valid through"} {meta.validThrough}</span> : null}
         </div>
       </div>
 

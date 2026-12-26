@@ -15,8 +15,16 @@ import type { CrmTaskRow } from "@/features/crm-shell/types";
 
 /** The new interface opens for the office first; field roles keep their working screens. */
 export const CRM_SHELL_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] as const;
-/** Installers open the same calendar. Other new-interface models stay with the office. */
-export const CRM_CALENDAR_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER] as const;
+/** Installers and measurers open the same calendar. Other new-interface models stay with the office. */
+export const CRM_CALENDAR_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] as const;
+
+/** The CRM role of a session, as the working CRM names it (a consultant is the measurer there). */
+export function crmViewerRole(roles: readonly string[]): "owner" | "manager" | "installer" | "measurer" {
+  if (roles.includes(ROLE_CODES.OWNER)) return "owner";
+  if (roles.includes(ROLE_CODES.MANAGER)) return "manager";
+  if (roles.includes(ROLE_CODES.INSTALLER)) return "installer";
+  return "measurer";
+}
 
 export async function crmShellResponse(request: NextRequest, model: EngineRequest) {
   const auth = await requireRequestSession(request, model.model === "calendar" ? CRM_CALENDAR_ROLES : CRM_SHELL_ROLES);
@@ -42,7 +50,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
       payload,
       {
         legacyUserIds: auth.session.user.legacy_user_ids ?? [],
-        role: auth.session.roles.includes(ROLE_CODES.OWNER) ? "owner" : auth.session.roles.includes(ROLE_CODES.MANAGER) ? "manager" : "installer",
+        role: crmViewerRole(auth.session.roles),
         // The owner pulse week is the payroll week: Monday–Sunday in Los Angeles.
         // The office calendar and the owner pulse stay on Los Angeles time, even if the phone is set to UTC.
         timeZone: model.model === "overview" || model.model === "calendar" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),

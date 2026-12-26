@@ -56,11 +56,37 @@ export function resolveTwilioStatusUpdate(currentStatus: string, nextStatus: str
   return { status: next || current, errorCode: error };
 }
 
-function twilioErrorDetail(status: string, errorCode: string | null) {
+export function twilioErrorDetail(status: string, errorCode: string | null) {
   if (!errorCode) return `Twilio: ${status}`;
   if (errorCode === "30007") return "Не доставлено: оператор отфильтровал сообщение (Twilio 30007)";
+  if (errorCode === "63016") return "Не доставлено: клиент не писал нам в WhatsApp последние 24 часа (Twilio 63016)";
   return `Twilio ${status}, code ${errorCode}`;
 }
+
+/**
+ * Twilio 63016 (Dec 24, Jan's КП): WhatsApp takes free text only within 24 hours of the client's own last
+ * WhatsApp message. Twilio still accepts the message («queued») and reports «undelivered» minutes later,
+ * so the check is made before sending.
+ */
+export const WHATSAPP_SESSION_MS = 24 * 60 * 60 * 1000;
+export const WHATSAPP_WINDOW_CLOSED = "WhatsApp не доставит: клиент не писал нам в WhatsApp последние 24 часа (Twilio 63016)";
+
+export async function whatsappSessionOpen(phone: string, now = new Date()) {
+  const from = normalizePhone(phone);
+  if (!from) return false;
+  const last = await prisma.twilioMessage.findFirst({
+    where: {
+      direction: "in",
+      from_number: from,
+      sent_at: { gte: new Date(now.getTime() - WHATSAPP_SESSION_MS) },
+      raw_payload: { path: ["channel"], equals: "whatsapp" },
+    },
+    select: { message_sid: true },
+  });
+  return Boolean(last);
+}
+
+const FAILED_TWILIO_STATUSES = new Set(["undelivered", "failed"]);
 
 export function getTwilioConfig() {
   const accountSid = env("TWILIO_ACCOUNT_SID");
@@ -436,4 +462,43 @@ export async function updateMessageStatus(params: Record<string, string>) {
     where: { message_sid: sid },
     data: { status: resolved.status, error_code: resolved.errorCode },
   });
+  if (FAILED_TWILIO_STATUSES.has(resolved.status)) await sendWhatsAppSmsFallback(sid);
+}
+
+/**
+ * A WhatsApp message sent with an SMS fallback (a КП link) that Twilio reports undelivered goes again as an SMS
+ * from the CRM's SMS number, through the same sendSms as the CRM's «SMS клиенту» window. The flag is taken
+ * in one statement, so a repeated callback sends nothing twice.
+ */
+export async function sendWhatsAppSmsFallback(sid: string) {
+  const message = await prisma.twilioMessage.findUnique({
+    where: { message_sid: sid },
+    select: { direction: true, to_number: true, body: true, raw_payload: true, legacy_order_id: true, legacy_client_id: true, actor_user_id: true },
+  });
+  const payload = message?.raw_payload && typeof message.raw_payload === "object" && !Array.isArray(message.raw_payload)
+    ? (message.raw_payload as Record<string, unknown>)
+    : null;
+  if (!message || message.direction !== "out" || payload?.channel !== "whatsapp" || payload.sms_fallback !== true || !message.body) return null;
+  if (!getTwilioConfig().ready) return null;
+  const claimed = await prisma.twilioMessage.updateMany({
+    where: { message_sid: sid, raw_payload: { path: ["sms_fallback"], equals: true } },
+    data: { raw_payload: { ...payload, sms_fallback: "sending" } as Prisma.InputJsonValue },
+  });
+  if (claimed.count !== 1) return null;
+  try {
+    const sms = await sendSms({
+      to: message.to_number,
+      body: message.body,
+      orderId: message.legacy_order_id,
+      clientId: message.legacy_client_id,
+      actorUserId: message.actor_user_id,
+      rawPayload: { fallback_of: sid, ...(typeof payload.proposal_id === "string" ? { proposal_id: payload.proposal_id } : {}) },
+    });
+    await prisma.twilioMessage.update({ where: { message_sid: sid }, data: { raw_payload: { ...payload, sms_fallback: "sent", sms_fallback_sid: sms.sid } as Prisma.InputJsonValue } });
+    return sms;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    await prisma.twilioMessage.update({ where: { message_sid: sid }, data: { raw_payload: { ...payload, sms_fallback: "failed", sms_fallback_error: detail.slice(0, 300) } as Prisma.InputJsonValue } });
+    return null;
+  }
 }

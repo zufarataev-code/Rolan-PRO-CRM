@@ -19,6 +19,20 @@ async function overflowOf(page: any) {
   return page.evaluate(() => ({scroll: document.documentElement.scrollWidth, inner: window.innerWidth}));
 }
 
+// The card redraws when the background distance count arrives, so a node can go away while it is being scrolled to
+// («Element is not attached to the DOM»). The locator is lazy: take the new node and scroll again.
+async function intoView(target: any) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await target.scrollIntoViewIfNeeded({timeout: 10_000});
+      return;
+    } catch (error) {
+      if (attempt >= 4 || !/not attached|detached/i.test(String(error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+    }
+  }
+}
+
 async function shot(page: any, name: string) {
   const path = `${OUT}/${name}.jpg`;
   await page.screenshot({path, type: 'jpeg', quality: 60});
@@ -112,7 +126,7 @@ async function main() {
       if (loaded.client !== 'James Wilson (test)' || loaded.address !== '1450 Ocean Ave, Santa Monica, CA 90401' || loaded.revenue !== 5000 || loaded.archive !== 'QA1') failures.push(`load@${label}: ${JSON.stringify(loaded)}`);
       if (!(await page.locator('[data-hist-archive-notice]').count())) failures.push(`load@${label}: no archive note`);
       if (await card.getByText('Плёнка заказана').count()) failures.push(`card@${label}: «Плёнка заказана» is still there`);
-      await card.scrollIntoViewIfNeeded();
+      await intoView(card);
       await sideways('card');
       await shot(page, `3-card-top-${label}`);
 
@@ -128,7 +142,7 @@ async function main() {
 
       // 5. Payment: method chips and «Подтверждаю оплату».
       const pay = card.locator('[data-hist-pay-method]');
-      await pay.scrollIntoViewIfNeeded();
+      await intoView(pay);
       await pay.getByRole('button', {name: 'Zelle'}).click();
       await page.waitForTimeout(200);
       await card.locator('[data-hist-pay-confirm] input').check();
@@ -149,19 +163,19 @@ async function main() {
       const after = await page.evaluate(() => { const w = window as any; const o = w.getOrder(w.quickEntryState().openId); return {paid: w.historyDraftPaid(o), date: w.historyDraftPaidDate(o), note: !!document.querySelector('[data-hist-pay-warn]')}; });
       report.push(`paid@${label}: ${JSON.stringify(after)}`);
       if (after.paid !== 6000 || after.date !== '2026-10-05' || after.note) failures.push(`paid@${label}: ${JSON.stringify(after)}`);
-      await card.locator('[data-hist-pay-method]').scrollIntoViewIfNeeded();
+      await intoView(card.locator('[data-hist-pay-method]'));
       await sideways('payment');
       await shot(page, `4-card-payment-${label}`);
 
       // 6. A new backdated project opens with an empty address; the address field never dead-ends.
-      await page.locator('#hist-search-q').scrollIntoViewIfNeeded();
+      await intoView(page.locator('#hist-search-q'));
       await page.getByRole('button', {name: '+ Новый проект задним числом'}).click();
       await page.waitForTimeout(400);
       const addressInput = page.locator('[data-hist-address] input.addr-search-input');
       await addressInput.waitFor({state: 'visible', timeout: 10_000});
       const empty = await addressInput.inputValue();
       if (empty !== '') failures.push(`new@${label}: the address opens with «${empty}»`);
-      await addressInput.scrollIntoViewIfNeeded();
+      await intoView(addressInput);
       await addressInput.pressSequentially('1450 Ocean', {delay: 40});
       const box = page.locator('[data-hist-address] .addr-suggest-box');
       await page.waitForFunction(() => { const b = document.querySelector('[data-hist-address] .addr-suggest-box'); return !!b && !b.classList.contains('hidden') && !/Ищу адрес/.test(b.textContent || ''); }, null, {timeout: 15_000}).catch(() => {});

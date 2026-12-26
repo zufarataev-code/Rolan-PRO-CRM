@@ -17,6 +17,7 @@ import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
+import { LeadHistoryImport, LeadReconciledHistory } from "@/features/crm-shell/lead-reconciled-history";
 import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
 import { leadToShow } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
@@ -26,7 +27,7 @@ import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
-type LeadsData = { items: ApiLead[]; stages: LeadStage[] };
+type LeadsData = { items: ApiLead[]; stages: LeadStage[]; can_import_history?: boolean };
 type Link_ = CrmLeadLinks["links"][string] | undefined;
 
 /** Saves a change to one lead through the same endpoint and rules as the working CRM; returns the error text. */
@@ -198,7 +199,7 @@ const CONTACT_COLORS: Record<LeadContactTagCode | "none", string> = {
   WRONG_PHONE: "#DC2626",
 };
 
-/** Call outcome as a drop-down list: not called yet, reached, not reached, wrong number. The stage follows on the server. */
+/** Call outcome as a drop-down list: without a saved tag, reached, not reached, wrong number. The stage follows on the server. */
 function ContactSelect({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -217,7 +218,7 @@ function ContactSelect({ row, onChanged }: { row: LeadRow; onChanged: () => void
       <label className="crm-lead-dozvon" style={{ "--crm-dz": CONTACT_COLORS[row.contactTag ?? "none"] } as CSSProperties}>
         <span>
           <small>Дозвон</small>
-          {current?.name ?? "Не звонили"}
+          {current?.name ?? "Нет отметки"}
         </span>
         {busy ? <Spinner /> : <ChevronDownIcon className="size-4 opacity-70" aria-hidden="true" />}
         <select
@@ -226,7 +227,7 @@ function ContactSelect({ row, onChanged }: { row: LeadRow; onChanged: () => void
           disabled={busy || row.stageLocked}
           onChange={(event) => void save((event.target.value || null) as LeadContactTagCode | null)}
         >
-          <option value="">Не звонили</option>
+          <option value="">Нет отметки</option>
           {LEAD_CONTACT_TAGS.map((tag) => (
             <option key={tag.code} value={tag.code}>
               {tag.name}
@@ -366,6 +367,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
           ) : null}
           {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           {row.phone ? <LeadCallHistory leadId={row.id} refreshKey={callTick} /> : null}
+          {row.reconciliation ? <LeadReconciledHistory snapshot={row.reconciliation} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">
             <summary className="cursor-pointer">Отправка в Facebook и Google</summary>
@@ -450,7 +452,7 @@ export default function CrmLeadsPage() {
   }, [showId, shownLeadClosed]);
   // Everything below the period filter (stage chips, source tiles, the list) counts only the chosen days.
   const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
-  const { period, day, rows } = periodState;
+  const { rows } = periodState;
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
   // The lead a task linked to stays on the list even when the saved period, source or search would hide it.
   const shown = useMemo(() => {
@@ -458,7 +460,7 @@ export default function CrmLeadsPage() {
     const linked = showId && !list.some((row) => row.id === showId) ? allRows.find((row) => row.id === showId) : undefined;
     return linked ? [linked, ...list] : list;
   }, [rows, allRows, filter, query, source, showId]);
-  const report = useMemo(() => sourceReport(allRows.map((row) => ({ code: row.sourceTag, createdAt: row.receivedAt, converted: row.converted }))), [allRows]);
+  const report = useMemo(() => sourceReport(rows.map((row) => ({ code: row.sourceTag, converted: row.converted }))), [rows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
   const periodTitle = periodState.title;
   const reload = () => {
@@ -492,7 +494,7 @@ export default function CrmLeadsPage() {
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (
         <>
-          <CrmPeriodFilter state={periodState} />
+          <CrmPeriodFilter state={periodState} label="Пришёл" />
           <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Этап лида">
             {chips.map((chip) => {
               const active = chip.id === filter;
@@ -516,7 +518,7 @@ export default function CrmLeadsPage() {
               <button type="button" aria-pressed={source === ""} className="crm-overview-stage crm-source-stage" style={sourceStyle("#8FD0B4")} onClick={() => setSource("")}>
                 <span className="crm-overview-stage-name">Все источники</span>
                 <b className="crm-overview-stage-count">{rows.length}</b>
-                <span className="crm-source-share">{period === "all" && !day ? "все лиды" : periodTitle.toLowerCase()}</span>
+                <span className="crm-source-share">{periodState.filtered ? periodTitle.toLowerCase() : "все лиды"}</span>
               </button>
             </li>
             {LEAD_SOURCE_FILTERS.map((key) => {
@@ -536,23 +538,17 @@ export default function CrmLeadsPage() {
             })}
           </ol>
           <LeadAnalyticsPanel rows={rows} links={links.data?.links} periodTitle={periodTitle} />
+          {leads.data?.can_import_history ? <LeadHistoryImport onSaved={reload} /> : null}
           <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
-            <div className="mt-2 grid gap-3 md:grid-cols-3">
-              {([7, 30, 90] as const).map((days) => (
-                <div key={days}>
-                  <b>{days} дней</b>
-                  <ul className="mt-1 text-xs">
-                    {report[days].length ? report[days].map((item) => (
-                      <li key={item.code} className="flex justify-between gap-2 border-t py-1">
-                        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" aria-hidden="true" style={{ backgroundColor: item.color, boxShadow: `0 0 6px ${item.color}` }} />{item.label}</span>
-                        <span className="tabular-nums">{item.leads} лид. · {item.conversions} проект.</span>
-                      </li>
-                    )) : <li className="text-muted-foreground">Нет</li>}
-                  </ul>
-                </div>
-              ))}
-            </div>
+            <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · {periodTitle.toLowerCase()}</summary>
+            <ul className="mt-2 text-xs md:max-w-md">
+              {report.length ? report.map((item) => (
+                <li key={item.code} className="flex justify-between gap-2 border-t py-1">
+                <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" aria-hidden="true" style={{ backgroundColor: item.color, boxShadow: `0 0 6px ${item.color}` }} />{item.label}</span>
+                <span className="tabular-nums">{item.leads} лид. · {item.conversions} проект.</span>
+              </li>
+              )) : <li className="text-muted-foreground">Нет</li>}
+            </ul>
           </details>
           {sources.length ? (
             <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
@@ -571,7 +567,7 @@ export default function CrmLeadsPage() {
                           {tag.name}: <b className="text-foreground tabular-nums">{item.byTag[tag.code]}</b>
                         </span>
                       ))}
-                      {item.untagged ? <span>Не звонили: <b className="text-foreground tabular-nums">{item.untagged}</b></span> : null}
+                      {item.untagged ? <span>Нет отметки: <b className="text-foreground tabular-nums">{item.untagged}</b></span> : null}
                     </div>
                   </li>
                 ))}
@@ -583,7 +579,7 @@ export default function CrmLeadsPage() {
                     <th className="py-1 font-medium">Источник</th>
                     <th className="py-1 text-right font-medium">Лидов</th>
                     {LEAD_CONTACT_TAGS.map((tag) => <th key={tag.code} className="py-1 text-right font-medium">{tag.name}</th>)}
-                    <th className="py-1 text-right font-medium">Не звонили</th>
+                    <th className="py-1 text-right font-medium">Нет отметки</th>
                   </tr>
                 </thead>
                 <tbody>

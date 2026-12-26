@@ -83,6 +83,26 @@ function claimEnsureCss() {
     .claim-check { display:flex; gap:8px; align-items:center; min-height:44px; color:#F7FFFB !important; -webkit-text-fill-color:#F7FFFB; }
     .claim-check input[type="checkbox"] { width:20px !important; height:20px !important; min-height:20px !important; flex:0 0 20px; accent-color:#8FD0B4; }
     .claim-list { display:grid; gap:10px; }
+    html:not([data-rp-crm-theme="emerald"]) .claim-card,
+    html:not([data-rp-crm-theme="emerald"]) .claim-dialog,
+    html:not([data-rp-crm-theme="emerald"]) .modal-content.claim-dialog {
+      background:#ffffff !important; background-color:#ffffff !important; color:#002e32 !important; border-color:#d2e3da !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b, label, p, .claim-muted, .claim-check, .claim-sla),
+    html:not([data-rp-crm-theme="emerald"]) .claim-dialog :is(h3, b, label, p, .claim-muted, .claim-check, .claim-sla) {
+      color:#002e32 !important; -webkit-text-fill-color:#002e32 !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]) .claim-dialog input:not([type="checkbox"]),
+    html:not([data-rp-crm-theme="emerald"]) .claim-dialog select,
+    html:not([data-rp-crm-theme="emerald"]) .claim-dialog textarea {
+      background:#ffffff !important; background-color:#ffffff !important; color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; border-color:#d2e3da !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]) .claim-dialog select option { background:#ffffff; color:#002e32; }
+    html:not([data-rp-crm-theme="emerald"]) .claim-file-btn,
+    html:not([data-rp-crm-theme="emerald"]) .claim-status {
+      background:#004d4f !important; color:#f7f8f9 !important; -webkit-text-fill-color:#f7f8f9 !important; border-color:#004d4f !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]) .claim-file-name { color:#004d4f !important; -webkit-text-fill-color:#004d4f !important; }
   `;
   document.head.appendChild(style);
 }

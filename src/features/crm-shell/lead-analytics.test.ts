@@ -19,7 +19,7 @@ const lead = (id: string, receivedAt: string, extra: Partial<LeadAnalyticsRow> =
 const link = (stage: string, extra: Partial<CrmLeadLink> = {}): CrmLeadLink => ({ projectId: "p", number: "R-1", archived: false, stage, ordered: false, sum: 0, paid: 0, ...extra });
 
 test("a lead reaches each step only as far as its project went", () => {
-  assert.deepEqual(leadOutcome(lead("a", "2026-12-01")), { reached: false, project: false, measure: false, proposal: false, ordered: false, paid: false, sum: 0, paidSum: 0 });
+  assert.deepEqual(leadOutcome(lead("a", "2026-12-01")), { reached: false, reachedTagged: false, verifiedWon: false, project: false, measure: false, proposal: false, ordered: false, paid: false, sum: 0, paidSum: 0 });
   assert.equal(leadOutcome(lead("a", "2026-12-01", { contactTag: "REACHED" })).reached, true);
   const measured = leadOutcome(lead("a", "2026-12-01"), link("measure", { sum: 900 }));
   assert.deepEqual([measured.reached, measured.project, measured.measure, measured.proposal, measured.ordered, measured.sum], [true, true, true, false, false, 0]);
@@ -67,4 +67,28 @@ test("no leads, no division by zero", () => {
   assert.equal(empty.totals.conversion, 0);
   assert.equal(empty.totals.averageOrder, 0);
   assert.deepEqual(empty.dynamics.buckets, []);
+});
+
+
+test("verified wins come from canonical outcome, not a planned installation, raw status or payment alone", () => {
+  const rows = [
+    lead("scheduled", "2026-12-01", { sourceTag: "meta", sourceDetail: "FB", converted: true }),
+    lead("raw", "2026-12-02", { sourceTag: "meta", sourceDetail: "FB", stageCode: "CLOSED_WON" }),
+    lead("confirmed", "2026-12-03", { sourceTag: "meta", sourceDetail: "FB", stageCode: "CLOSED_WON", outcomeStage: "CLOSED_WON" }),
+    lead("refund", "2026-12-04", { sourceTag: "meta", sourceDetail: "FB", outcomeStage: "CLOSED_LOST" }),
+    lead("archive", "2026-12-05", { sourceTag: "meta", sourceDetail: "IG", outcomeStage: "CLOSED_WON" }),
+    lead("ambiguous-meta", "2026-12-06", { sourceTag: "meta", sourceDetail: null, outcomeStage: "CLOSED_WON" }),
+  ];
+  const result = leadAnalytics(rows, {
+    scheduled: link("install", { ordered: true, sum: 6057 }),
+    refund: link("done", { ordered: true, sum: 800, paid: 800 }),
+    archive: link("done", { archived: true, ordered: true, sum: 1000, paid: 1000 }),
+  });
+  const fb = result.sources.find(source => source.key === "meta:FB");
+  assert.deepEqual([fb?.leads, fb?.verifiedWon, fb?.verifiedConversion, fb?.ordered], [4, 1, 25, 2]);
+  assert.equal(result.sources.find(source => source.key === "meta")?.verifiedWon, 1);
+  assert.equal(result.sources.find(source => source.key === "meta:IG")?.verifiedWon, 0);
+  assert.equal(result.totals.verifiedWon, 2);
+  assert.equal(result.totals.reachedTagged, 0);
+  assert.equal(result.dynamics.buckets.reduce((n, day) => n + day.verifiedWon, 0), 2);
 });

@@ -32,17 +32,30 @@ export function getZadarmaConfig() {
   };
 }
 
+// Zadarma signs PHP_QUERY_RFC1738 query strings and Base64 of the *hex* SHA-1 HMAC.
+// https://zadarma.com/en/support/api/ (Authorization and call notifications).
+function rfc1738(value: string) {
+  return encodeURIComponent(value)
+    .replace(/[!'()*~]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
 function sortedParams(params: Record<string, string>) {
   return Object.entries(params)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => `${encodeURIComponent(key).replace(/%20/g, "+")}=${encodeURIComponent(value).replace(/%20/g, "+")}`)
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => `${rfc1738(key)}=${rfc1738(value)}`)
     .join("&");
+}
+
+function zadarmaHmacSignature(source: string, secret: string) {
+  const hex = createHmac("sha1", secret).update(source).digest("hex");
+  return Buffer.from(hex, "ascii").toString("base64");
 }
 
 export function createZadarmaApiSignature(method: string, params: Record<string, string>, secret: string) {
   const paramsString = sortedParams(params);
   const md5 = createHash("md5").update(paramsString).digest("hex");
-  return createHmac("sha1", secret).update(`${method}${paramsString}${md5}`).digest("base64");
+  return zadarmaHmacSignature(`${method}${paramsString}${md5}`, secret);
 }
 
 async function zadarmaRequest(method: string, params: Record<string, string> = {}) {
@@ -105,7 +118,7 @@ export function validateZadarmaWebhook(payload: ZadarmaPayload, signature: strin
   const secret = getZadarmaConfig().apiSecret;
   const source = webhookSignatureSource(payload);
   if (!secret || !source || !signature) return false;
-  const expected = createHmac("sha1", secret).update(source).digest("base64");
+  const expected = zadarmaHmacSignature(source, secret);
   return safeEqual(expected, signature.trim());
 }
 

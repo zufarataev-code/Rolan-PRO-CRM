@@ -112,8 +112,8 @@ test('senior installer: the crew splits equally until the owner turns the senior
   assert.equal(c.orderInstallerPayoutForUser(order, 'sr'), 550);
   const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
   assert.match(stages, /\* installerSeniorFactor\(getUser\(userId\)\) \+ orderInstallerPayoutForUser\(projectStageUnstagedOrder\(o\),userId\)/);
-  assert.match(stages, /let base = typeof installerServiceShare === 'function' \? installerServiceShare\(o, userId\) : 0;/);
-  assert.match(stages, /return base \* installerSeniorFactor\(user\) \+ extra\.travel\.perPerson;/, 'the senior bonus is on the work, not on the road');
+  assert.match(stages, /let base = \(typeof installerServiceShare === 'function' \? installerServiceShare\(o, userId\) : 0\) - typedPayout;/);
+  assert.match(stages, /return base \* installerSeniorFactor\(user\) \+ typedPayout \+ extra\.travel\.perPerson;/, 'the senior bonus is on the work, not on the road');
   assert.match(html, /Надбавка старшему в бригаде, %/);
   assert.match(html, /if \(s\.seniorInstallerBonusPct == null\) s\.seniorInstallerBonusPct = 10;/);
   assert.match(html, /if \(s\.seniorInstallerBonusEnabled == null\) s\.seniorInstallerBonusEnabled = false;/);

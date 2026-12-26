@@ -1,93 +1,108 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { crmPeriodRange, inCrmPeriod, periodCounts, periodDate, periodDayKey, periodDays, periodTitle, rowsInPeriod } from "./period";
+// The office works in Los Angeles. The borders below are its midnights, whatever clock runs the tests.
+process.env.TZ = "America/Los_Angeles";
 
-// Owner, 2026-12-17 (call): «у нас везде должны быть фильтра. День, неделя, месяц. Везде, везде».
-// Wednesday, 16 December 2026, noon in the viewer's own time.
-const now = new Date(2026, 11, 16, 12, 0, 0);
-const at = (month: number, day: number, hour = 10) => new Date(2026, month - 1, day, hour).toISOString();
+import { inProjectPeriodRange, parsePeriodChoice, periodChoiceKey, projectPeriodLabel, projectPeriodRange, rowsInProjectPeriod } from "./project-period";
+import { periodDate, periodDayKey } from "./period";
+
+// Wednesday, 16 December 2026, noon in Los Angeles.
+const now = new Date("2026-12-16T20:00:00Z");
+const la = (text: string, offset = "-08:00") => new Date(`${text}${offset}`).toISOString();
 const rows = [
-  { id: "today", at: at(12, 16) },
-  { id: "yesterday", at: at(12, 15) },
-  { id: "monday", at: at(12, 14, 0) },
-  { id: "last-sunday", at: at(12, 13, 23) },
-  { id: "last-monday", at: at(12, 7) },
-  { id: "dec-1", at: at(12, 1) },
-  { id: "nov-30", at: at(11, 30) },
-  { id: "nov-1", at: at(11, 1) },
-  { id: "oct", at: at(10, 31) },
+  { id: "today", at: la("2026-12-16T10:00:00") },
+  { id: "today-late", at: la("2026-12-16T23:59:59") },
+  { id: "tomorrow", at: la("2026-12-17T00:00:00") },
+  { id: "yesterday-late", at: la("2026-12-15T23:59:59") },
+  { id: "monday-midnight", at: la("2026-12-14T00:00:00") },
+  { id: "sunday-late", at: la("2026-12-13T23:59:59") },
+  { id: "dec-1", at: la("2026-12-01T00:00:00") },
+  { id: "nov-30-late", at: la("2026-11-30T23:59:59") },
+  { id: "january", at: la("2026-01-01T00:00:00") },
+  { id: "last-year", at: la("2025-12-31T23:59:59") },
   { id: "no-date", at: "" },
 ];
-const ids = (period: string, day = "") => rowsInPeriod(rows, (row) => row.at, period, day, now).map((row) => row.id);
+const ids = (unit: string, offset = 0) => rowsInProjectPeriod(rows, (row) => row.at, unit, offset, now).map((row) => row.id);
 
-test("each period keeps its own rows, weeks start on Monday", () => {
-  assert.deepEqual(ids("today"), ["today"]);
-  assert.deepEqual(ids("yesterday"), ["yesterday"]);
-  assert.deepEqual(ids("week"), ["today", "yesterday", "monday"]);
-  assert.deepEqual(ids("lastweek"), ["last-sunday", "last-monday"]);
-  assert.deepEqual(ids("month"), ["today", "yesterday", "monday", "last-sunday", "last-monday", "dec-1"]);
-  assert.deepEqual(ids("lastmonth"), ["nov-30", "nov-1"]);
-  // «Всё время» shows everything, a row with no date too.
+test("a day runs from midnight to midnight in Los Angeles", () => {
+  assert.deepEqual(ids("day"), ["today", "today-late"]);
+  assert.deepEqual(ids("day", -1), ["yesterday-late"]);
+  assert.deepEqual(ids("day", 1), ["tomorrow"]);
+});
+
+test("a week starts on Monday, the arrow goes to the week before", () => {
+  assert.deepEqual(ids("week"), ["today", "today-late", "tomorrow", "yesterday-late", "monday-midnight"]);
+  assert.deepEqual(ids("week", -1), ["sunday-late"]);
+});
+
+test("a month and a year keep their first and last second", () => {
+  assert.deepEqual(ids("month").at(-1), "dec-1");
+  assert.deepEqual(ids("month", -1), ["nov-30-late"]);
+  assert.equal(ids("year").includes("january"), true);
+  assert.equal(ids("year").includes("last-year"), false);
+  assert.deepEqual(ids("year", -1), ["last-year"]);
+});
+
+test("«Всё» keeps every row, one with no date too", () => {
   assert.equal(ids("all").length, rows.length);
+  assert.equal(ids("all", -3).length, rows.length);
 });
 
-test("a picked day narrows the period to that day", () => {
-  assert.deepEqual(ids("week", "2026-12-15"), ["yesterday"]);
+test("the clock change does not move a border", () => {
+  // 1 November 2026: the clocks go back, the day is 25 hours long. 8 March 2026: forward, 23 hours.
+  const [autumnFrom, autumnTo] = projectPeriodRange("day", 0, new Date("2026-11-01T20:00:00Z"))!;
+  assert.equal((autumnTo.getTime() - autumnFrom.getTime()) / 3_600_000, 25);
+  const [springFrom, springTo] = projectPeriodRange("day", 0, new Date("2026-03-08T20:00:00Z"))!;
+  assert.equal((springTo.getTime() - springFrom.getTime()) / 3_600_000, 23);
+  const [weekFrom, weekTo] = projectPeriodRange("week", 0, new Date("2026-11-01T20:00:00Z"))!;
+  assert.deepEqual([periodDayKey(weekFrom), periodDayKey(weekTo)], ["2026-10-26", "2026-11-02"]);
+  const november = projectPeriodRange("month", -1, now)!;
+  assert.equal(inProjectPeriodRange(la("2026-11-01T00:00:00", "-07:00"), november), true);
+  assert.equal(inProjectPeriodRange(la("2026-10-31T23:59:59", "-07:00"), november), false);
 });
 
-test("a bare day is that day in the viewer's time, not the day before", () => {
+test("the year turns over under the arrows", () => {
+  const january = new Date("2027-01-02T17:00:00Z");
+  const [from, to] = projectPeriodRange("month", -1, january)!;
+  assert.deepEqual([periodDayKey(from), periodDayKey(to)], ["2026-12-01", "2027-01-01"]);
+  assert.equal(periodDayKey(projectPeriodRange("week", 0, january)![0]), "2026-12-28");
+  assert.equal(projectPeriodLabel("week", 0, january), "28 дек – 3 янв");
+  assert.equal(projectPeriodLabel("week", -1, january), "21–27 дек 2026", "a week of another year names its year");
+});
+
+test("the 31st steps through short months", () => {
+  const january31 = new Date("2027-01-31T20:00:00Z");
+  assert.equal(projectPeriodLabel("month", 1, january31), "Февраль 2027");
+  assert.equal(projectPeriodLabel("month", -2, january31), "Ноябрь 2026");
+});
+
+test("a bare day is that day here, not the day before", () => {
   assert.equal(periodDayKey("2026-12-16"), "2026-12-16");
   assert.equal(periodDate("2026-12-16")?.getDate(), 16);
-  assert.equal(inCrmPeriod("2026-12-16", "today", now), true);
-  assert.equal(inCrmPeriod("2026-12-17", "today", now), false);
+  assert.equal(inProjectPeriodRange("2026-12-16", projectPeriodRange("day", 0, now)), true);
+  assert.equal(inProjectPeriodRange("2026-12-17", projectPeriodRange("day", 0, now)), false);
   assert.equal(periodDate("not a date"), null);
 });
 
-test("the year turns over in «Прошлый месяц» and «Прошлая неделя»", () => {
-  const january = new Date(2027, 0, 2, 9);
-  const [from, to] = crmPeriodRange("lastmonth", january)!;
-  assert.equal(periodDayKey(from), "2026-12-01");
-  assert.equal(periodDayKey(to), "2027-01-01");
-  const [weekFrom] = crmPeriodRange("lastweek", january)!;
-  assert.equal(periodDayKey(weekFrom), "2026-12-21");
-  assert.equal(crmPeriodRange("all", january), null);
-});
-
-test("buttons carry their counts", () => {
-  const counts = periodCounts(rows, (row) => row.at, now);
-  assert.equal(counts.get("today"), 1);
-  assert.equal(counts.get("week"), 3);
-  assert.equal(counts.get("month"), 6);
-  assert.equal(counts.get("all"), rows.length);
-});
-
-test("the day strip: seven days of a week, every day of a month", () => {
-  const week = periodDays(rows, (row) => row.at, "week", now);
-  assert.deepEqual(week.map((day) => day.title), ["Пн 14", "Вт 15", "Ср 16", "Чт 17", "Пт 18", "Сб 19", "Вс 20"]);
-  assert.deepEqual(week.map((day) => day.count), [1, 1, 1, 0, 0, 0, 0]);
-  assert.deepEqual(week.map((day) => day.future), [false, false, false, true, true, true, true]);
-  assert.equal(periodDays(rows, (row) => row.at, "month", now).length, 31);
-  assert.equal(periodDays(rows, (row) => row.at, "lastmonth", now).length, 30);
-  assert.deepEqual(periodDays(rows, (row) => row.at, "today", now), []);
-});
-
-test("titles for the empty lines", () => {
-  assert.equal(periodTitle("week"), "Эта неделя");
-  assert.equal(periodTitle("unknown"), "Всё время");
+test("the choice kept in the browser opens again, the old buttons too", () => {
+  assert.deepEqual(parsePeriodChoice("month:-1"), { unit: "month", offset: -1 });
+  assert.deepEqual(parsePeriodChoice("all:0"), { unit: "all", offset: 0 });
+  assert.deepEqual(parsePeriodChoice("yesterday"), { unit: "day", offset: -1 });
+  assert.deepEqual(parsePeriodChoice("lastweek"), { unit: "week", offset: -1 });
+  assert.deepEqual(parsePeriodChoice("lastmonth"), { unit: "month", offset: -1 });
+  assert.equal(parsePeriodChoice("century:2"), null);
+  assert.equal(parsePeriodChoice(null), null);
+  assert.equal(periodChoiceKey({ unit: "week", offset: -2 }), "week:-2");
+  assert.equal(periodChoiceKey({ unit: "all", offset: -2 }), "all:0");
 });
 
 // Owner, 2026-12-18 (call): «зашёл в проекты, замеры, сегодня — и не вижу замеров сегодняшних. А в календаре они есть».
 test("a project counts on the day it was made, measured or installed, once", () => {
   const projects = [
-    { id: "made-earlier-measured-today", dates: [at(12, 10), at(12, 16, 9), ""] },
-    { id: "made-today-measured-today", dates: [at(12, 16, 6), at(12, 16, 10), ""] },
-    { id: "installed-tomorrow", dates: [at(12, 1), at(12, 5), at(12, 17)] },
+    { id: "made-earlier-measured-today", dates: [la("2026-12-10T10:00:00"), la("2026-12-16T09:00:00"), ""] },
+    { id: "made-today-measured-today", dates: [la("2026-12-16T06:00:00"), la("2026-12-16T10:00:00"), ""] },
+    { id: "installed-tomorrow", dates: [la("2026-12-01T10:00:00"), la("2026-12-05T10:00:00"), la("2026-12-17T10:00:00")] },
   ];
-  const shown = (period: string, day = "") => rowsInPeriod(projects, (row) => row.dates, period, day, now).map((row) => row.id);
-  assert.deepEqual(shown("today"), ["made-earlier-measured-today", "made-today-measured-today"]);
-  assert.deepEqual(shown("", "2026-12-16"), ["made-earlier-measured-today", "made-today-measured-today"]);
-  assert.equal(periodCounts(projects, (row) => row.dates, now).get("today"), 2);
-  const week = periodDays(projects, (row) => row.dates, "week", now);
-  assert.equal(week.find((day) => day.key === "2026-12-16")?.count, 2);
+  assert.deepEqual(rowsInProjectPeriod(projects, (row) => row.dates, "day", 0, now).map((row) => row.id), ["made-earlier-measured-today", "made-today-measured-today"]);
 });

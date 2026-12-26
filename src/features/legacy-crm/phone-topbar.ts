@@ -26,6 +26,31 @@ export const PHONE_TOPBAR_CSS = `
     border-bottom: 1px solid rgb(143 208 180 / .55) !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html[data-rp-crm-theme="emerald"] body .app-shell .mobile-primary-nav {
+    background: #002024 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .app-topbar {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    border-bottom-color: #d2e3da !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .mobile-primary-nav {
+    background: #ffffff !important;
+    border-top-color: #d2e3da !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .mobile-primary-nav button,
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .mobile-primary-nav button span {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) body .app-shell .topbar-title {
+    background-image: url("/brand/rolan-pro-logo-dark.svg") !important;
   }
   html body .app-shell .app-topbar > .topbar-icon-btn,
   html body .app-shell .app-topbar > div:empty { display: none !important; }
@@ -321,6 +346,8 @@ export const PHONE_TOPBAR_HTML = `<style id="rolanpro-phone-topbar">${PHONE_TOPB
     add(person?.photo ? "Заменить фото" : "Добавить фото", () => window.crmPickOwnPhoto?.());
     if (person?.role === "installer") add("Профиль", () => window.selectAppView?.("installerProfile"));
     if (person?.role === "owner") add("Проверка ролей", () => window.openRoleTesting?.());
+    // Someone with several roles moves between their cabinets here, without signing out.
+    for (const card of window.cloudOtherRoleCards?.() ?? []) add("Кабинет: " + window.teamRoleName(card), () => window.cloudSwitchRole(card.id));
     add("Выйти", () => window.logout?.());
     document.body.appendChild(menu);
   };
@@ -371,7 +398,9 @@ export const PHONE_TOPBAR_HTML = `<style id="rolanpro-phone-topbar">${PHONE_TOPB
         }
         event.preventDefault();
         event.stopPropagation();
-        if (!user()?.photo) window.crmPickOwnPhoto?.();
+        // Without a photo the tap goes straight to adding one, except for someone with several roles:
+        // the switch between their cabinets is in this menu («Добавить фото» is there too).
+        if (!user()?.photo && !(window.cloudOtherRoleCards?.() ?? []).length) window.crmPickOwnPhoto?.();
         else openMenu(pill);
       };
       pill.addEventListener("click", tap);

@@ -72,6 +72,18 @@ async function check(page: any, label: string) {
       firstText: first?.text ?? null,
       meter: Boolean(document.querySelector('.rp-office-meter')),
       windowScroll: window.scrollY,
+      // Below the desktop width refresh lives in the menu, and on a phone the menu opens from the dock.
+      strays: Array.from(bar.querySelectorAll('.rp-reload-desk, .rp-menu-btn'))
+        .filter((node) => node.getBoundingClientRect().width > 0)
+        .map((node) => node.getAttribute('aria-label')),
+      logos: Array.from(bar.querySelectorAll('.rp-logo-link img'))
+        .filter((node) => node.getBoundingClientRect().width > 0)
+        .map((node) => {
+          const drawn = getComputedStyle(node).content;
+          const file = /url\(/.test(drawn) ? drawn : (node as HTMLImageElement).currentSrc;
+          const cell = getComputedStyle(node.closest('.rp-logo-link') as Element).backgroundColor;
+          return {ink: /on-dark/.test(file) ? 'rgb(255, 255, 255)' : 'rgb(0, 77, 79)', back: /, 0\)$/.test(cell) ? bg : cell};
+        }),
       words: Array.from(bar.querySelectorAll('.rp-menu-btn, .rp-office-weather, .rp-office time, .rp-office-left, .rp-search-toggle, .rp-user-photo'))
         .filter((node) => node.getBoundingClientRect().width > 0)
         .map((node) => {
@@ -88,11 +100,56 @@ async function check(page: any, label: string) {
   assert.ok(result.firstTop !== null, `${label}: no content below the top bar`);
   assert.ok(result.firstTop + 0.5 >= result.barBottom, `${label}: content top ${result.firstTop} is under the bar bottom ${result.barBottom}`);
   assert.ok(result.words.length > 0, `${label}: nothing to read in the top bar`);
+  if (label.endsWith('390px')) {
+    assert.deepEqual(result.strays, [], `${label}: a button hangs loose under the phone top bar`);
+    assert.equal(result.logos.length, 1, `${label}: the phone top bar must show one logo`);
+  }
+  for (const logo of result.logos) {
+    const ratio = contrast(logo.ink, logo.back);
+    assert.ok(ratio >= 3, `${label}: the logo is ${logo.ink} on ${logo.back}, contrast ${ratio.toFixed(2)}`);
+  }
   for (const word of result.words) {
     const ratio = contrast(word.ink, word.back);
     assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);
   }
+  // The owner's period table is dark glass in both themes: its words must stay light on it, also under the cursor.
+  const row = page.locator('.crm-owner-period-table tbody tr').first();
+  if (await row.isVisible()) await row.hover();
+  const desk = await page.evaluate(() => {
+    const table = document.querySelector('.crm-owner-period-table');
+    if (!table) return [];
+    const plain = getComputedStyle(table).backgroundColor;
+    return Array.from(table.querySelectorAll('tbody tr:first-child td:first-child, tfoot td:first-child, .crm-owner-period-cards b'))
+      .filter((node) => node.getBoundingClientRect().width > 0)
+      .map((node) => {
+        const fill = getComputedStyle(node.closest('tr, li') || node).backgroundColor;
+        const alpha = Number((fill.match(/[\d.]+/g) || [])[3] ?? 1);
+        return {name: (node.textContent || '').trim(), ink: getComputedStyle(node).webkitTextFillColor, back: alpha < 0.5 ? plain : fill};
+      });
+  });
+  if (label.startsWith('light')) await shot(page, `desk-${label.replace(' ', '-')}`);
+  assert.ok(desk.length > 0, `${label}: the owner's period table has no words`);
+  for (const word of desk) {
+    const ratio = contrast(word.ink, word.back);
+    assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);
+  }
   assert.equal(result.windowScroll, 0, `${label}: the window scrolled instead of the page under the bar`);
+  if (label.endsWith('390px')) await oneBarInSection(page, label);
+}
+
+// A working section inside /crm keeps the shell's bar only: the working CRM's own phone bar stays hidden there.
+async function oneBarInSection(page: any, label: string) {
+  await page.goto(BASE + '/crm/section/payroll', {waitUntil: 'domcontentloaded'});
+  const handle = await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).find((frame) => {
+    const box = frame.getBoundingClientRect();
+    if (!box.width || !box.height || getComputedStyle(frame).visibility === 'hidden') return false;
+    try { return Boolean(frame.contentDocument?.querySelector('.app-shell .app-topbar')); } catch { return false; }
+  }), undefined, {timeout: 60_000});
+  const frame = await handle.asElement()?.contentFrame();
+  assert.ok(frame, `${label}: the payroll section did not open`);
+  const height = await frame.evaluate(() => document.querySelector('.app-shell .app-topbar')?.getBoundingClientRect().height ?? 0);
+  await shot(page, `section-bar-${label.replace(' ', '-')}`);
+  assert.equal(height, 0, `${label}: a second top bar of ${height}px is shown inside the section`);
 }
 
 async function main() {

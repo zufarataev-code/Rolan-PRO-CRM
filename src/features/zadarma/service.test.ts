@@ -18,7 +18,9 @@ test("creates a stable API signature regardless of parameter order", () => {
   const first = createZadarmaApiSignature("/v1/request/callback/", { from: "100", to: "+18185551234", sip: "100" }, "secret");
   const second = createZadarmaApiSignature("/v1/request/callback/", { sip: "100", to: "+18185551234", from: "100" }, "secret");
   assert.equal(first, second);
-  assert.notEqual(first, "");
+  assert.equal(first, "YmJhYTBlMGNmMmQxMDU3N2I3Zjc1M2I4MTcyYWNlMmJjMWE4NzExMQ==");
+  assert.equal(createZadarmaApiSignature("/v1/pbx/internal/", {}, "secret"), "YjhmMDdiMWEwZWRmNDEzNGExOGQ1OWYzNjNhMzM1ZjU2ZjZlZDg4Nw==");
+  assert.equal(createZadarmaApiSignature("/v1/statistics/pbx/", { q: "A B~!*'()" }, "secret"), "NjcxZDkyNjMxNzVkMzQyM2YxZDYyOTRhOTRlMzgzODk1YTUzMDNjYw==");
 });
 
 test("validates signed incoming and outgoing webhooks", () => {
@@ -27,9 +29,13 @@ test("validates signed incoming and outgoing webhooks", () => {
   try {
     const incoming = { event: "NOTIFY_END", caller_id: "18185551234", called_did: "18005550101", call_start: "123" };
     const outgoing = { event: "NOTIFY_OUT_END", internal: "100", destination: "18185551234", call_start: "456" };
-    const sign = (source: string) => createHmac("sha1", "webhook-secret").update(source).digest("base64");
-    assert.equal(validateZadarmaWebhook(incoming, sign("1818555123418005550101123")), true);
-    assert.equal(validateZadarmaWebhook(outgoing, sign("10018185551234456")), true);
+    const rawDigest = createHmac("sha1", "webhook-secret").update("10018185551234456").digest("base64");
+    assert.equal(validateZadarmaWebhook(incoming, "YzExZDdmYzAwZWQwMDUxNDY2N2ZlOTkyZWVhZjhiODZkZGM4MGQyMg=="), true);
+    assert.equal(validateZadarmaWebhook(outgoing, "NjBlMTdhMDA3MTdhNjE2MGNiZTNhMjUyMWY4OTc5ZjU3NTRjMDdhOQ=="), true);
+    const recorded = { event: "NOTIFY_RECORD", pbx_call_id: "pbx-123", call_id_with_rec: "rec-456" };
+    assert.equal(validateZadarmaWebhook(recorded, "Y2Q2ZDM5ZWNiNTk3YjAwMTQ4ZDlkMTI0ODFjNGY0OWQ2MDhjMmM2NQ=="), true);
+    assert.equal(validateZadarmaWebhook(outgoing, rawDigest), false);
+    assert.equal(validateZadarmaWebhook({ ...outgoing, destination: "15555555555" }, "NjBlMTdhMDA3MTdhNjE2MGNiZTNhMjUyMWY4OTc5ZjU3NTRjMDdhOQ=="), false);
     assert.equal(validateZadarmaWebhook(incoming, "wrong"), false);
   } finally {
     if (previous === undefined) delete process.env.ZADARMA_API_SECRET;

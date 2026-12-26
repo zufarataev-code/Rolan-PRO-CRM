@@ -3,6 +3,8 @@
  * A labor row or a subcontractor row belongs to the contractor when the name matches.
  */
 
+import type { ProjectPeriodUnit } from "@/features/crm-shell/project-period";
+
 type Row = Record<string, unknown>;
 
 export type ContractorWork = {
@@ -50,9 +52,21 @@ function weekday(day: string) {
   return { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[name] ?? 1;
 }
 
-/** Monday–Sunday in Los Angeles, or the calendar month. shift moves by one period. */
-export function contractorPeriod(mode: "week" | "month", shift = 0, now = new Date()) {
+/**
+ * The day, week (from Monday), month or year in Los Angeles, both ends included; `shift` moves by one period.
+ * «Всё» has no borders: every dated work is in it.
+ */
+export function contractorPeriod(mode: ProjectPeriodUnit, shift = 0, now = new Date()) {
   const today = ymd(now);
+  if (mode === "all") return { start: "0000-01-01", end: "9999-12-31" };
+  if (mode === "day") {
+    const day = addDays(today, shift);
+    return { start: day, end: day };
+  }
+  if (mode === "year") {
+    const year = Number(today.slice(0, 4)) + shift;
+    return { start: `${year}-01-01`, end: `${year}-12-31` };
+  }
   if (mode === "month") {
     const [year, month] = today.split("-").map(Number);
     const first = new Date(Date.UTC(year, month - 1 + shift, 1));
@@ -140,7 +154,7 @@ export function contractorAnalytics(
 
 /** Latest recorded payout for this contractor, across every project. Null when none is recorded. */
 export function contractorLastRate(orders: unknown, contractor: { name: string; company: string }) {
-  const report = contractorAnalytics(orders, contractor, { start: "0000-01-01", end: "9999-12-31" });
+  const report = contractorAnalytics(orders, contractor, contractorPeriod("all"));
   return report.works[0]?.amount ?? null;
 }
 
