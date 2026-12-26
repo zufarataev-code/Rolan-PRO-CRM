@@ -1,5 +1,6 @@
 "use client";
 import React, { useMemo, useState } from "react";
+import { HistoricalSourceEvidence } from "./source-evidence";
 import { PeriodBar } from "../crm-shell/period-bar";
 import { inProjectPeriodRange, projectPeriodRange, type PeriodChoice } from "../crm-shell/project-period";
 import { estimate, labels, initial, installed, workLabels, workCategory, twoShares, type Rates, type History, type Order, type Entry, type PayrollTransfer } from "./economics";
@@ -28,19 +29,23 @@ export function HistoryReport({
   data,
   crmRoot = "",
   contact = "",
+  project = "",
 }: {
   data: History;
   crmRoot?: string;
   contact?: string;
+  project?: string;
 }) {
   const selected = Object.hasOwn(data.clients, contact) ? contact : "";
   const start = useMemo(() => data.rows.reduce((min, x) => (x.date < min ? x.date : min), data.asOf), [data]);
   const hasYear = data.rows.some((o) => o.history);
   const hasPayroll = !!data.payrollTransfers?.length;
   const payrollTab = hasYear ? 5 : 4;
-  const allTabs = [...tabs, ...(hasYear ? ["Монтажи 2026"] : []), ...(hasPayroll ? ["Переводы сотрудникам"] : [])];
+  const hasSource = !!data.sourceEvidence?.length;
+  const sourceTab = 4 + Number(hasYear) + Number(hasPayroll);
+  const allTabs = [...tabs, ...(hasYear ? ["Монтажи 2026"] : []), ...(hasPayroll ? ["Переводы сотрудникам"] : []), ...(hasSource ? ["Исходные проекты"] : [])];
   const ownerInitial = data.ownerRates ? { ...initial, manager: data.ownerRates.managerPercent, ownerProfile: data.ownerRates } : initial;
-  const [tab, setTab] = useState(selected ? 1 : hasYear ? 4 : 0),
+  const [tab, setTab] = useState(project && hasSource ? sourceTab : selected ? 1 : hasYear ? 4 : 0),
     [query, search] = useState(""),
     [segment, setSegment] = useState("repeat"),
     [person, select] = useState(selected),
@@ -182,6 +187,7 @@ export function HistoryReport({
       {data.ownerRates && <details className="params"><summary>Ставки владельца · {displayDay(data.ownerRates.effectiveDate)}</summary><p>Сохранённый профиль. Плёнка — по проверенному расходу рулона, монтаж — сценарий одного выезда; неизвестные расходы не считаются нулём. Это не начисление и не окончательная прибыль.</p><div className="tools">{Object.entries(data.ownerRates.material).map(([k,v])=><span key={"m"+k}>{labels[k as keyof typeof labels]}: материал {dollars(v)}/sq ft</span>)}{Object.entries(data.ownerRates.labor).map(([k,v])=><span key={"l"+k}>{labels[k as keyof typeof labels]}: монтаж {dollars(v)}/sq ft</span>)}<span>Минимум бригады за выезд: {dollars(data.ownerRates.dispatchMinimum)}</span></div></details>}
       {hasYear && tab === 4 && <InstallYear data={data} rates={rates} root={crmRoot} />}
       {hasPayroll && tab === payrollTab && <PayrollHistory transfers={data.payrollTransfers!} />}
+      {hasSource && tab === sourceTab && <HistoricalSourceEvidence data={data} project={project} />}
       {tab !== 2 && tab !== 4 && tab !== 5 && (
         <details className="params" open={tab === 3}>
           <summary>

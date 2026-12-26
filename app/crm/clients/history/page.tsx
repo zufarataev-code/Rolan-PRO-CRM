@@ -21,6 +21,7 @@ export default function HistoryPage() {
   const report = preview || data.snapshot;
   const contact =
     typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("contact") || "";
+  const project = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("project") || "";
   async function read(file: File) {
     setBusy(true);
     setMessage("");
@@ -114,7 +115,7 @@ export default function HistoryPage() {
         </p>
       )}
       {report ? (
-        <HistoryReport key={preview ? "local" : data.revision} data={report} contact={contact} />
+        <HistoryReport key={preview ? "local" : data.revision} data={report} contact={contact} project={project} />
       ) : (
         <p>
           Откройте файл истории Rolan PRO. Сначала можно проверить клиентов, суммы и пометки. После сохранения

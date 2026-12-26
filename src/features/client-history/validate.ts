@@ -21,7 +21,7 @@ export const maxBytes = 4_000_000;
 export function isHistory(v: unknown): v is History {
   if (
     !object(v) ||
-    !only(v, "version asOf clients rows bank receipts ownerRates payrollTransfers projectScope") ||
+    !only(v, "version asOf clients rows bank receipts ownerRates payrollTransfers projectScope sourceEvidence") ||
     v.version !== 1 ||
     !day(v.asOf) ||
     !object(v.clients) ||
@@ -158,6 +158,43 @@ export function isHistory(v: unknown): v is History {
     if (area !== o.area) return false;
   }
   if (Object.keys(clients).length !== seen.size) return false;
+  // Evidence is attached to an exact historical source row, not to an operational
+  // write. No arbitrary URL, original contact details or executable data is accepted.
+  if (v.sourceEvidence !== undefined) {
+    if (!Array.isArray(v.sourceEvidence) || v.sourceEvidence.length > 5000) return false;
+    const codes = new Set<string>();
+    const paymentRefs = new Set<string>();
+    const rowByCode = new Map(v.rows.map(o => [o.id, o]));
+    for (const e of v.sourceEvidence) {
+      if (!object(e) || !only(e, "code internal status direction evidence glassArea windows green greenValue greenValueBasis datedReceipts hold") ||
+          !id(e.code) || codes.has(e.code) || !projects.has(e.code) || !id(e.internal) ||
+          rowByCode.get(e.code)?.internal !== e.internal || !text(e.status) || !text(e.direction) || !texts(e.evidence) ||
+          !(e.glassArea === null || uint(e.glassArea)) || typeof e.green !== "boolean" ||
+          typeof e.hold !== "boolean" || !(e.greenValue === null || uint(e.greenValue)) ||
+          !["invoice", "approved_quote", "unresolved", "not_green"].includes(String(e.greenValueBasis)) ||
+          (!e.green && (e.greenValue !== null || e.greenValueBasis !== "not_green")) ||
+          (e.green && e.greenValueBasis === "not_green") ||
+          ((e.greenValueBasis === "invoice" || e.greenValueBasis === "approved_quote") !== (e.greenValue !== null)) ||
+          !Array.isArray(e.windows) || e.windows.length > 1000 ||
+          !Array.isArray(e.datedReceipts) || e.datedReceipts.length > 100) return false;
+      codes.add(e.code);
+      for (const w of e.windows) {
+        if (!object(w) || !only(w, "room film qty widthIn heightIn operation") ||
+            !text(w.room) || !w.room || !text(w.film) || !uint(w.qty) || !w.qty || Number(w.qty)>10000 ||
+            ![w.widthIn, w.heightIn].every(n => typeof n === "number" && Number.isFinite(n) && n>0 && n<=10000) ||
+            !["film_scope","removal"].includes(String(w.operation))) return false;
+      }
+      for (const r of e.datedReceipts) {
+        if (!object(r) || !only(r,"invoice date cents") || !id(r.invoice) || !text(r.date) ||
+            !/^2026-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(r.date) || !day(r.date.slice(0,10)) ||
+            !uint(r.cents) || !r.cents) return false;
+        const key = r.invoice + "|" + r.date + "|" + r.cents;
+        if (paymentRefs.has(key)) return false;
+        paymentRefs.add(key);
+      }
+    }
+  }
+
   for (const group of [v.bank, v.receipts]) {
     if (!Array.isArray(group) || group.length > 5000) return false;
     for (const x of group) {
