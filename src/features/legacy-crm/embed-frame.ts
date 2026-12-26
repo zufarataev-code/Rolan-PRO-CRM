@@ -348,6 +348,19 @@ export const EMBED_FRAME_SCRIPT = `
         let hash = '';
         try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
         if (embedded && /^#\\/ai\\/?$/.test(hash)) document.documentElement.setAttribute('data-rp-embed-ai', '1');
+        // Owner, 2026-12-26: the sizes window «чтобы открывалось на весь экран». Inside /crm the frame stands between
+        // the menu and the bars of the new interface, so while that window is open its box covers them too
+        // (data-rp-full, app/crm/crm.css).
+        if (embedded && typeof MutationObserver === 'function' && document.body) {
+          const cover = () => {
+            try {
+              const box = window.frameElement && window.frameElement.parentElement;
+              const full = Boolean(document.querySelector('.mm-cs-backdrop'));
+              if (box && box.hasAttribute('data-rp-full') !== full) box.toggleAttribute('data-rp-full', full);
+            } catch (error) { /* the frame is leaving */ }
+          };
+          new MutationObserver(cover).observe(document.body, { childList: true, subtree: true });
+        }
         // One project, one address: a project opened here (from a client, the calendar, a lead…) moves the
         // new interface to /crm/projects/<id>, and leaving the card returns it to the list of projects, so a
         // card never opens inside another screen as a second card (Owner, 2026-12-08).
