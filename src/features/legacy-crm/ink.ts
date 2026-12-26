@@ -36,7 +36,7 @@ export const DARK_BOXES = [
   ".erp-intake-card", ".erp-intake-footer", ".field-task-card", ".field-metric-strip", ".field-metric-strip > div", ".field-task-compose",
   ".rates-tile", ".service-direction-card", ".service-direction-intro", ".service-editor-panel", ".ops-tab",
   ".hist-stat", ".settings-hub-item", ".settings-hub-icon", ".empty-state", ".btn-ghost", ".btn-primary", ".tag",
-  ".project-film-pick", ".order-clean-topbar", ".project-feed-deposit",
+  ".project-film-bar", ".order-clean-topbar", ".project-feed-deposit",
 ] as const;
 
 /** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
@@ -156,7 +156,7 @@ ${ANY} :where(.rp-cashier-crumb, .rp-cashier-crumb-n) { color: var(--ink) !impor
 ${ANY} :where(.rp-cashier-crumb-n) { background: transparent !important; }
 
 /* The film chips are wider than half a phone: the next field used to lie over the chosen film. */
-@media (max-width: 767px) { ${ANY} .hist-f:has(.film-brand-picker) { grid-column: 1 / -1; } }
+@media (max-width: 767px) { ${ANY} .hist-f:has(.film-brand-picker, .film-chosen) { grid-column: 1 / -1; } }
 
 /* 4. Filled controls: the letters belong to the fill. */
 ${LIGHT} :where(.btn-primary)${NOT_DOCUMENT} { background: #0b6b4e !important; color: #f7fffb !important; }
