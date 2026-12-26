@@ -137,7 +137,7 @@ export function LeadTouchesView({ summary, error = "" }: { summary: LeadTouchSum
           {summary.events.map((event, index) => (
             <div key={`${event.at}-${index}`} className="mt-1 flex flex-wrap items-center gap-x-2">
               <span>{dateTime(event.at)}</span>
-              <span>{event.direction === "in" ? "← клиент" : event.direction === "out" ? "→" : "·"}</span>
+              {event.direction === "in" || event.direction === "out" ? <span>{event.direction === "in" ? "← клиент" : "→"}</span> : null}
               {event.n ? <span className="text-foreground font-medium">#{event.n}</span> : null}
               {CHANNEL[event.channel] ? <span>{CHANNEL[event.channel]}</span> : null}
               <span className="text-foreground">· {event.label}</span>

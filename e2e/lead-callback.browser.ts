@@ -90,9 +90,17 @@ const COLLECT = `(() => {
     if (node.parentElement.closest('textarea, input, details:not([open]) > :not(summary)')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    for (const box of range.getClientRects()) {
-      if (box.width < 2 || box.left < home.left || box.right > home.right) continue;
-      texts.push({text: text.slice(0, 40), color: plain(getComputedStyle(node.parentElement).webkitTextFillColor), x: box.left - home.left, y: box.top - home.top, w: box.width, h: box.height});
+    // A text cut off by its box (a long stage name ending in «…») counts only where it is drawn.
+    const clips = [];
+    for (let el = node.parentElement; el && el !== panel.parentElement; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') clips.push(el.getBoundingClientRect());
+    }
+    for (const raw of range.getClientRects()) {
+      let left = raw.left, right = raw.right, top = raw.top, bottom = raw.bottom;
+      for (const clip of clips) { left = Math.max(left, clip.left); right = Math.min(right, clip.right); top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom); }
+      if (right - left < 2 || bottom - top < 4 || left < home.left || right > home.right) continue;
+      texts.push({text: text.slice(0, 40), color: plain(getComputedStyle(node.parentElement).webkitTextFillColor), x: left - home.left, y: top - home.top, w: right - left, h: bottom - top});
     }
   }
   return texts;
@@ -169,6 +177,10 @@ async function main() {
         console.log(`@@MEASURE ${name} ${label} texts=${measured.length} lowest: ${measured.slice(0, 5).map((item) => `${item.ratio} «${item.text}»`).join(' | ')}`);
         for (const item of measured) if (item.ratio < 4.5) failures.push(`${name} ${label}: «${item.text}» is ${item.ratio}:1`);
       };
+
+      // The tall window keeps the screen's fixed bars (bottom menu, «+ Лид», the mascot) over the cards: hide them
+      // for the card pictures; the window picture below reloads the page on a real screen with them in place.
+      await page.evaluate(`document.querySelectorAll('body *').forEach((el) => { const style = getComputedStyle(el); if ((style.position === 'fixed' || style.position === 'sticky') && !el.closest('[data-slot="card"]') && !el.querySelector('[data-slot="card"]')) el.style.setProperty('visibility', 'hidden', 'important'); })`);
 
       // 1. The choice open on a lead the manager just called.
       const openCard = page.locator('[data-slot="card"]', {hasText: 'Anna Lee'}).first();

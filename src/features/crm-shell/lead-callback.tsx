@@ -122,7 +122,7 @@ export function LeadCallbackView({
     return (
       <div className={cn("grid gap-1.5 rounded-lg border p-2.5 text-xs", info.overdue ? "border-destructive/50 bg-destructive/5" : "border-warning/40 bg-warning/10")} data-testid="lead-callback">
         <div className="flex items-start gap-1.5">
-          <CalendarClockIcon className={cn("mt-0.5 size-4 shrink-0", info.overdue ? "text-destructive" : "text-warning")} />
+          <CalendarClockIcon className={cn("mt-0.5 size-4 shrink-0", info.overdue ? "text-destructive" : "text-primary")} />
           <div className="min-w-0">
             <div className="text-foreground text-sm font-semibold">{info.overdue ? "Пора перезвонить" : "Перезвонить"} · {dateTime(info.at)}</div>
             {info.note ? <div className="text-foreground mt-0.5">«{info.note}»</div> : null}
