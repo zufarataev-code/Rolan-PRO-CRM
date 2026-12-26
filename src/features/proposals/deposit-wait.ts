@@ -15,6 +15,7 @@
 import { Prisma } from "@prisma/client";
 
 import { clientBroadcastSendAt, queueClientMessage } from "@/features/client-hours/queue";
+import { legacyCallbackPausedUntil } from "@/features/sales/legacy-callback-pause";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/features/proposals/api";
 import { DAY_MS, depositReminderDays, legacyNoDepositUpfront, proposalValidityDays } from "@/features/proposals/approval-policy";
@@ -386,6 +387,21 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
     if (!proposal) continue;
     if (action.kind === "remind") {
       const approvedAt = proposal.agreement!.signed_at!;
+      // The client asked to be called back later («Перезвонить», Owner 2026-12-26): this day's reminder is used up
+      // without a message, so it never goes later in a burst.
+      const pausedUntil = legacyCallbackPausedUntil(workspace?.payload, proposal.deal.legacy_order_id, now);
+      if (pausedUntil) {
+        await prisma.proposalEvent.create({
+          data: {
+            proposal_id: proposal.proposal_id,
+            actor_type: "system",
+            event_key: "deposit.reminder",
+            message: `Deposit reminder, day ${action.day}: skipped, the client asked to be called back (until ${pausedUntil.toISOString()}).`,
+            metadata: { day: action.day, approved_at: approvedAt.toISOString(), channels: [], skipped: "callback", paused_until: pausedUntil.toISOString() },
+          },
+        });
+        continue;
+      }
       const message = depositReminderMessage({
         clientName: proposalRecipientName(proposal),
         proposalCode: proposal.proposal_code,
