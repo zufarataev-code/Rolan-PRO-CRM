@@ -37,6 +37,9 @@ export const ORDER_FULL_VIEW_CSS = `
   ${VIEW} :is(.order-full-work, .order-full-extra, .order-full-talk, .order-full-control) { display: grid; gap: 8px; min-width: 0; align-items: start; }
   ${VIEW} :is(.order-full-work, .order-full-extra) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   ${VIEW} :is(.order-full-sizes, .order-full-params, .order-full-film) { grid-column: 1 / -1; }
+  /* Filled services and expenses take the whole width: in half of it their type and comment were cut. */
+  ${VIEW} .order-full-work:has(.order-full-half table) .order-full-half { grid-column: 1 / -1; }
+  ${VIEW} .order-full-half td:first-child > select { min-width: 150px; }
 
   /* 2. Cards, buttons and fields of one density. */
   ${VIEW} .card:not(.order-passport) { padding: 8px 10px; min-width: 0; }
@@ -59,11 +62,18 @@ export const ORDER_FULL_VIEW_CSS = `
   ${VIEW} .card .tag { padding: 1px 7px; font-size: 11px; }
   ${VIEW} .card table :is(.p-1, .p-2) { padding: 1px 4px; }
   ${VIEW} .card table input[type="number"] { min-width: 56px; }
+  /* The little arrows stood over the numbers in Safari; the keys up and down still change them. */
+  ${VIEW} .card input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+  ${VIEW} .card input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   ${VIEW} .card table :is(th, td) { overflow-wrap: normal; word-break: normal; }
   ${VIEW} .order-full-sizes table:has(select) th, ${VIEW} .order-full-sizes td:first-child { white-space: nowrap; }
-  ${VIEW} .order-full-sizes table:has(select) td:first-child { min-width: 84px; }
-  ${VIEW} .order-full-sizes td:nth-child(2) select { min-width: 92px; }
-  ${VIEW} .order-full-sizes td:has(> input[type="number"]) { width: 74px; }
+  ${VIEW} .order-full-sizes table:has(select) td:first-child { min-width: 78px; }
+  ${VIEW} .order-full-sizes td:nth-child(2) select { min-width: 88px; }
+  ${VIEW} .order-full-sizes td:nth-child(7) select { min-width: 118px; }
+  ${VIEW} .order-full-sizes td:has(> input[type="number"]) { width: 68px; }
+  ${VIEW} .order-full-sizes td:nth-child(5):has(> input[type="number"]) { width: 54px; }
+  ${VIEW} .order-full-sizes td:nth-child(8):has(> input[type="number"]) { width: 60px; }
+  ${VIEW} .order-full-sizes td:is(:nth-child(5), :nth-child(8)) > input[type="number"] { min-width: 44px; }
   ${VIEW} .card table .btn-ghost { min-height: 24px !important; padding: 1px 7px; }
 
   /* 3. The passport: number, address and facts in one band, all the actions in one row. */
@@ -138,6 +148,7 @@ export const ORDER_FULL_VIEW_CSS = `
 
   /* 7. «Автосвязь»: the text of the message keeps four lines. */
   ${VIEW} .order-full-talk textarea[id^="comm-text-"] { height: 84px; }
+  ${VIEW} .order-full-talk .tag { flex: none; white-space: nowrap; }
 }
 @media (min-width: 1400px) {
   ${VIEW} .order-full-side { display: contents; }
@@ -153,7 +164,7 @@ export const ORDER_FULL_VIEW_CSS = `
     grid-template-areas: "pass pass pass" "flow flow flow" "work talk control" "work extra extra";
   }
   ${VIEW} .order-passport-side { grid-template-columns: 96px minmax(0, 1fr) minmax(330px, 22%); grid-template-areas: "name acts money"; }
-  ${VIEW} .order-full-params > .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  ${VIEW} .order-full-params > .grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.5fr); }
 }
 `;
 

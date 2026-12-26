@@ -175,6 +175,10 @@ async function main() {
         const hide = await frame.evaluate(`(() => { const button = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === 'Скрыть'); const range = document.createRange(); range.selectNodeContents(button); return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size; })()`);
         if (hide !== 1) failures.push(`${name}-${look}: «Скрыть» stands on ${hide} lines`);
 
+        // A list so narrow that only its arrow is seen says nothing: the type of a service, the film of a window.
+        const narrow = await frame.evaluate(`[...document.querySelectorAll('.order-full-view .card select')].filter((el) => el.checkVisibility() && el.offsetWidth < 86).map((el) => (el.selectedOptions[0]?.text || '') + ' ' + el.offsetWidth + 'px')`) as string[];
+        if (narrow.length) failures.push(`${name}-${look}: lists too narrow to read: ${narrow.join(' | ')}`);
+
         // The whole page at once, to look at and to measure.
         await page.setViewportSize({width, height: 3600});
         await page.waitForTimeout(500);
