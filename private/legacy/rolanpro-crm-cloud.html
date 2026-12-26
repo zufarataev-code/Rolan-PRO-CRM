@@ -29184,6 +29184,12 @@ function renderSettings() {
       </div>
       <button class="btn-primary mt-3" onclick="detectOfficeLocation()">📍 Определить через геолокацию</button>
       <button class="btn-ghost mt-3 ml-2" onclick="(async()=>{const c=await geocodeAddress(db.settings.officeAddress); if(c){db.settings.defaultMapCenter={lat:c.lat,lon:c.lon,zoom:13}; save(); render();}})()">🔎 Найти по адресу</button>
+      <label class="mt-3">Map ID тёмной карты</label>
+      <p class="text-xs text-gray-500 mb-1">Если задан, календарь владельца и менеджера берёт стиль из Google Map ID. Ключ и оплата Maps здесь не меняются.</p>
+      <input value="${s.calendarMapId||''}" placeholder="необязательно" onchange="if(currentUser()?.role==='owner'){db.settings.calendarMapId=this.value.trim(); save();}">
+      <label class="mt-3">Стили карты (JSON)</label>
+      <p class="text-xs text-gray-500 mb-1">Пусто — тёмный изумрудный стиль календаря. Неверный JSON не сохраняется.</p>
+      <textarea rows="4" onchange="if(currentUser()?.role==='owner'){const text=this.value.trim(); if(!text){db.settings.calendarMapStyles=null; save(); return;} try{const parsed=JSON.parse(text); if(!Array.isArray(parsed)) throw new Error('styles'); db.settings.calendarMapStyles=parsed; save();}catch(error){alert('Стили карты должны быть JSON-массивом.');}}">${Array.isArray(s.calendarMapStyles)?JSON.stringify(s.calendarMapStyles):''}</textarea>
     </div>
 
     <div ${settingsPanelAttrs('stripe')}>

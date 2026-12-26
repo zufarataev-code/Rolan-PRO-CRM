@@ -222,9 +222,13 @@ export type CrmCalendarEvent = {
   lead?: boolean;
   /** False when an installer is looking at a teammate's install. */
   mine?: boolean;
+  /** Number on the owner/manager map, matching the day card. */
+  mapNumber?: number;
 };
 
-export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
+export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string; mapId?: string; styles?: unknown[] | null };
+export type CrmDistrictRow = { name: string; orders: number; revenue: number | null; average: number | null; projectIds: string[] };
+export type CrmDistricts = { period: string; showMoney: boolean; rows: CrmDistrictRow[] };
 
 export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap };
 
