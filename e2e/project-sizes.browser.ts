@@ -14,6 +14,7 @@ import {assertServerUsesTestDatabase} from './guard';
 const OUT = 'test-results/project-sizes';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const ORDER = 'sizes-demo';
+const WORK = 'sizes-work';
 const mm = (inches: number) => Math.round(inches * 2540) / 100;
 const MONEY = /\$|себестоимост|монтажник|силикон|cost|silicone/i;
 
@@ -42,6 +43,33 @@ function project(managerId: string | null) {
   };
 }
 
+/** Film from a roll in one room and smart film, which the factory cuts, in another. */
+function workProject(managerId: string | null) {
+  const base = project(managerId);
+  const smart = (id: string, name: string) => ({id, name, measureScope: 'smart_film', width: mm(42), height: mm(96), qty: 1, pricePerSqft: 40});
+  return {...base, id: WORK, number: 'QA-WORK', measurements: {rooms: [
+    {...base.measurements.rooms[0], id: 'work-r1', windows: base.measurements.rooms[0].windows.map(win => ({...win, id: `work-${win.id}`}))},
+    {id: 'work-r2', name: 'Кабинет', windows: [smart('work-s1', 'Перегородка 1'), smart('work-s2', 'Перегородка 2')]},
+  ]}};
+}
+
+// Texts of the work order with less than 4.5:1 against what is painted behind them.
+const LOW_CONTRAST = `(() => {
+  const rgb = value => (value.match(/[\\d.]+/g) || []).map(Number);
+  const light = value => { const [r, g, b] = rgb(value).slice(0, 3).map(part => { part /= 255; return part <= .03928 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const paint = node => { const style = getComputedStyle(node); return [style.backgroundColor, ...(style.backgroundImage.match(/rgba?\\([^)]+\\)/g) || [])].filter(value => value.startsWith('rgb') && (rgb(value)[3] ?? 1) > .5); };
+  const bad = [];
+  for (const node of document.querySelectorAll('.work-order-modal *')) {
+    if (![...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()) || !node.getClientRects().length) continue;
+    let back = node; while (back && !paint(back).length) back = back.parentElement;
+    if (!back) continue;
+    const ink = light(getComputedStyle(node).color);
+    const ratio = Math.min(...paint(back).map(value => { const [high, low] = [ink, light(value)].sort((a, b) => b - a); return (high + .05) / (low + .05); }));
+    if (ratio < 4.5) bad.push(node.textContent.trim().slice(0, 40) + ' ' + ratio.toFixed(2));
+  }
+  return bad;
+})()`;
+
 async function main() {
   const prisma = new PrismaClient();
   await assertServerUsesTestDatabase(BASE, prisma);
@@ -57,7 +85,7 @@ async function main() {
     const payload = structuredClone(original.payload) as any;
     const legacyManager = (payload.users || []).find((user: any) => String(user.email || '').toLowerCase() === manager.email?.toLowerCase());
     payload.clients = [{id: 'sizes-client', name: 'Orchid Studio', phone: '+13105551700', email: '', createdAt: new Date().toISOString()}];
-    payload.orders = [project(legacyManager?.id || null)];
+    payload.orders = [project(legacyManager?.id || null), workProject(legacyManager?.id || null)];
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
 
     browser = await chromium.launch({headless: true});
@@ -75,9 +103,8 @@ async function main() {
         : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
       const page = await context.newPage();
       page.on('pageerror', (error: Error) => failures.push(`${name}: ${error.message}`));
-      await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#order-${ORDER}`, {waitUntil: 'domcontentloaded'});
+      await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${ORDER}`, {waitUntil: 'domcontentloaded'});
       await page.waitForFunction('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
-      if (!await page.locator('.project-sizes-bar').count()) await page.evaluate(`openOrder('${ORDER}')`);
       const bar = page.locator('.project-sizes-bar').first();
       await bar.waitFor({state: 'visible', timeout: 20_000});
       await bar.scrollIntoViewIfNeeded();
@@ -111,6 +138,25 @@ async function main() {
       if (!sheet.includes('Living Room') || !sheet.includes('(424) 325-0512')) failures.push(`${name}: the client sheet is not complete`);
       if (!await paper.locator('header img').evaluate((image: HTMLImageElement) => image.naturalWidth > 0)) failures.push(`${name}: no logo on the client sheet`);
       await shot(page, `client-${name}`);
+
+      // The work order: factory sizes for smart film, a compact cut for the roll film only, readable in both themes.
+      await page.evaluate(`document.getElementById('rp-print-overlay')?.remove(); closeModal(); openWorkOrder('${WORK}')`);
+      const work = page.locator('.work-order-modal');
+      await work.waitFor({state: 'visible'});
+      await page.waitForTimeout(500);
+      const order = (await work.innerText()).replace(/\s+/g, ' ');
+      report[`work ${name}`] = order;
+      for (const part of ['QA-WORK', 'заказ на завод', 'Перегородка 1', 'Итого: 2 окна, 2 шт · 56.00 sq ft', 'Раскрой плёнки из рулона']) if (!order.includes(part)) failures.push(`${name}: the work order has no «${part}»`);
+      if (/\$|себестоимост/i.test(order)) failures.push(`${name}: the work order shows money`);
+      const cut = await work.locator('.wo-cut').innerText();
+      if (!cut.includes('Окно 2') || cut.includes('Перегородка')) failures.push(`${name}: the cut is not the roll film only`);
+      const size = await work.locator('[data-scroll-key="work-order"]').evaluate((node: HTMLElement) => ({height: node.scrollHeight, over: node.scrollWidth - node.clientWidth}));
+      report[`work size ${name}`] = size;
+      if (size.over > 1) failures.push(`${name}: the work order scrolls sideways`);
+      if (!phone && size.height > 1800) failures.push(`${name}: the work order is ${size.height}px long again`);
+      const faint = await page.evaluate(LOW_CONTRAST) as string[];
+      if (faint.length) failures.push(`${name}: hard to read in the work order: ${faint.slice(0, 5).join('; ')}`);
+      await shot(page, `work-${name}`);
       await context.close();
     }
   } finally {

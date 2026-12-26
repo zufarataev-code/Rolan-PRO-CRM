@@ -37,7 +37,7 @@ function load(overrides: Record<string, unknown> = {}) {
     windowActualAreaSqft: area, orderActualAreaSqft: () => windows.filter(item => !('offeringId' in item.win)).reduce((sum, item) => sum + area(item.win), 0),
     windowSizeEntered: (win: object) => !('typical' in win), windowCatalog: () => film, premiumCatalogTitleEn: () => film.title, catalogLabel: () => film.title,
     projectDirectionExcluded: (_: unknown, key: string) => key === 'off', projectDirectionKeyFromScope: (_: unknown, id: string) => id,
-    getOrder: () => order, measureMmToInput: (mm: number) => Math.round(mm / MM * 100) / 100, alert: () => {}, currentUser: () => ({ role: 'manager' }),
+    getOrder: () => order, orderUserCanAccess: () => true, measureMmToInput: (mm: number) => Math.round(mm / MM * 100) / 100, alert: () => {}, currentUser: () => ({ role: 'manager' }),
     projectWindowsWord: () => 'окон', rpOpenPrintableDocument: (_: string, page: string) => { printed.push(page); },
     ...overrides.context as object,
   };
@@ -89,4 +89,50 @@ test('one dictionary: the CRM page translates like the client page', () => {
   for (const text of ['Гостиная', 'Спальня 2', 'Окно у входа', 'Kitchen', 'Комната тёти Зины', '', 'constructor кухня']) {
     assert.equal(run(`rpClientEnglish(${JSON.stringify(text)}, 'Room 9')`), clientEnglish(text, 'Room 9'), text);
   }
+});
+
+// Owner, 2026-12-26 on the work order: «он очень большой, нужно сделать компактнее… для смарт плёнки раскрой не нужен,
+// мы плёнку на заводе заказываем по размерам».
+const between = (start: string, end: string) => html.slice(html.indexOf(start), html.indexOf(end, html.indexOf(start)));
+
+test('smart film is never drawn as a roll cut, the roll films keep theirs', () => {
+  const seen: any[] = [];
+  const context: Record<string, unknown> = {
+    windowCatalog: (win: any) => win.catalogId ? { id: win.catalogId, smart: win.catalogId === 'smart' } : null,
+    catalogIsSmartFilm: (film: any) => film.smart, orderMeasureScope: () => 'solar_film',
+    calcFilmPlan: (order: any) => { seen.push(order); return order; },
+  };
+  vm.createContext(context);
+  vm.runInContext(between('function windowIsSmartFilm(', '/** Размеры без денежных полей'), context);
+  const order = { id: 'o', measurements: { rooms: [{ id: 'r', windows: [{ id: 'roll', catalogId: 'solar' }, { id: 'factory', catalogId: 'smart' }, { id: 'no-film-yet', measureScope: 'smart_film' }] }] } };
+  const plan = (context.rollFilmCutPlan as (value: unknown) => any)(order);
+  assert.equal(JSON.stringify(plan.measurements.rooms[0].windows.map((win: any) => win.id)), '["roll"]');
+  assert.equal(order.measurements.rooms[0].windows.length, 3, 'the project itself is not touched');
+  const roll = { id: 'o2', measurements: { rooms: [{ id: 'r', windows: [{ id: 'roll', catalogId: 'solar' }] }] } };
+  assert.equal((context.rollFilmCutPlan as (value: unknown) => any)(roll), roll, 'a project with no smart film uses the plan it always had');
+  assert.match(between('function renderCutSheetHtml(', 'function openCutSheet('), /const plan = rollFilmCutPlan\(order\)/);
+  assert.match(between('function renderWorkOrderCut(', 'function openWorkOrder('), /const plan = rollFilmCutPlan\(order\)/);
+});
+
+test('the warnings of a work order are one line per fact, with every window kept', () => {
+  const rows = [['Гостиная', 'Окно 1'], ['Гостиная', 'Окно 2'], ['Кухня', 'Окно 1'], ['Кухня', 'Окно 2']].map(([room, name]) => ({ room, name }));
+  const context: Record<string, unknown> = { projectSizesRows: () => rows };
+  vm.createContext(context);
+  vm.runInContext(between('function workOrderWarningGroups(', '/** Smart film is ordered'), context);
+  const groups = (context.workOrderWarningGroups as (warnings: string[], order: object) => unknown)(
+    ['Гостиная · Окно 1: укажите тип стекла', 'Гостиная · Окно 2: укажите тип стекла', 'Кухня · Окно 1: укажите тип стекла', 'Кухня · Окно 1: укажите сторону фасада'], {});
+  assert.equal(JSON.stringify(groups), JSON.stringify([
+    { fact: 'Укажите тип стекла', where: 'Гостиная (все окна); Кухня (Окно 1)' },
+    { fact: 'Укажите сторону фасада', where: 'Кухня (Окно 1)' },
+  ]));
+});
+
+test('the work order opens in the wide window, sizes above the cut, and prints with the same look', () => {
+  const open = between('function openWorkOrder(', 'function printWorkOrder(');
+  assert.match(open, /project-sizes-modal work-order-modal/);
+  assert.doesNotMatch(open, /measure-head|bg-white|text-blue-700/, 'the old header was dark on dark');
+  const body = between('function renderWorkOrderHtml(', '/** «Комната · Окно');
+  assert.ok(body.indexOf('renderWorkOrderWindows(order, rows)') < body.indexOf('wo-block wo-cut'));
+  assert.doesNotMatch(body, /cut-sheet|renderCutSheetHtml/);
+  assert.match(between('function workOrderPrintCss(', '/** One look'), /workOrderBodyCss\(\)/);
 });
