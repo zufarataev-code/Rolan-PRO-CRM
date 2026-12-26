@@ -555,6 +555,12 @@ html body .installer-pay-breakdown {
 }
 html body .installer-room summary { cursor: pointer; font-weight: 800; }
 html body .installer-pay-breakdown { margin-top: 6px; font-size: 13px; }
+html:not(#_#_#_) body .modal-content:has(.cut-sheet) .measure-head :is(h2, h3, div, .font-black),
+html:not(#_#_#_) body .modal-content .cut-sheet:not(.mt-5) > div:first-child :is(h1, div),
+html:not(#_#_#_) body .modal-content .cut-sheet .cut-roll-run-head .text-gray-500 {
+  color: #F4FFF9 !important;
+  -webkit-text-fill-color: #F4FFF9 !important;
+}
 html body .modal-content .cut-sheet-help {
   background: #0d3a32 !important;
   color: #F4FFF9 !important;

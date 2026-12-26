@@ -189,6 +189,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Leads screen, the list starts in the upper half
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-compact.browser.ts
+
+      - name: Leads screen screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-compact-screenshots
+          path: test-results/lead-compact/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Smart film general scheme for the client
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -514,6 +529,36 @@ jobs:
         with:
           name: client-debt-screenshots
           path: test-results/client-debt/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Only the client accepts a funnel KP, phone and desktop, both themes
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/client-accepts-proposal.browser.ts
+
+      - name: Client accepts KP screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-accepts-proposal-screenshots
+          path: test-results/client-accepts-proposal/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: All sizes of a project in one list, with the file and the client sheet
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/project-sizes.browser.ts
+
+      - name: Project sizes screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-sizes-screenshots
+          path: test-results/project-sizes/
           if-no-files-found: ignore
           retention-days: 7
 
