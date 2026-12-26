@@ -13,6 +13,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-26 — The phone week is day columns, never the day layout
+
+- Owner, 2026-12-26: «Зачем ты сделал недельный календарь вид как у дневного? Ты понимаешь что не правильно». On a phone the week view is seven day columns that scroll sideways, a column at a time, opening on the chosen day. It is never one long list of days like the day view. Every role gets the same board; the computer week stays seven columns.
+
 ## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
 
 - Owner, 2026-12-25. The installer calendar has no consultations, measures or claims. It shows only that installer's installs. The filters are «Все», «Силикон», «Электромонтаж» and «Плёнка», counted by job: a job with several work types counts in each. Owner and manager calendars keep the previous kind tiles and legend.

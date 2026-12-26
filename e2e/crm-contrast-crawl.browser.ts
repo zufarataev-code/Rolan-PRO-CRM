@@ -439,15 +439,16 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
           if (box.width < 2 || box.height < 2) continue;
           if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
         }
-        // A week row that scrolls sideways hides the next day past 390px, even when the row itself fits the screen.
+        // The week on a phone is day columns that scroll sideways (Owner, 2026-12-26). The board itself stays
+        // inside the screen, and each day column is narrower than the screen, so a whole day is always readable.
         if (location.pathname.startsWith('/crm/calendar')) {
-          for (const el of document.querySelectorAll('.crm-cal-board, .crm-cal-day')) {
+          const board = document.querySelector('.crm-cal-board');
+          if (board instanceof HTMLElement && board.checkVisibility({checkVisibilityCSS: true}) && board.getBoundingClientRect().right > limit) {
+            return 'crm-cal-board ' + Math.round(board.getBoundingClientRect().right);
+          }
+          for (const el of document.querySelectorAll('.crm-cal-day')) {
             if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true})) continue;
-            const overflow = getComputedStyle(el).overflowX;
-            if (el.scrollWidth > innerWidth + 2 || ((overflow === 'auto' || overflow === 'scroll') && el.scrollWidth > el.clientWidth + 2)) {
-              return (el.className && String(el.className).slice(0, 40)) + ' scrolls ' + el.scrollWidth;
-            }
-            if (el.getBoundingClientRect().right > limit) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(el.getBoundingClientRect().right);
+            if (el.getBoundingClientRect().width > innerWidth || el.scrollWidth > el.clientWidth + 2) return 'crm-cal-day wider than the screen ' + Math.round(el.getBoundingClientRect().width);
           }
         }
         const kinds = document.querySelector('.crm-cal-kinds');

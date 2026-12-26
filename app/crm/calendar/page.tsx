@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -222,7 +222,9 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   };
 
   // Owner, 2026-12-20: «неделя — 7 дней, 7 столбцов, в каждом карточки: консультации, замеры, монтажи;
-  // в дне — карточки дня». On a computer the week is seven columns. On a phone the days stack, each with its cards.
+  // в дне — карточки дня». The week is a board of seven day columns on every screen, the day its own cards.
+  // Owner, 2026-12-26: «зачем ты сделал недельный календарь вид как у дневного» — on a phone the week is
+  // columns that scroll sideways, a day at a time, never one long list like the day view.
   const chooseMode = (next: CalendarMode) => {
     if (next === mode) return;
     if (next === "day") setAnchor(selectedDay);
@@ -230,6 +232,18 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     setMode(next);
   };
   const move = (direction: 1 | -1) => setAnchor(shiftAnchor(anchor, mode, direction));
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const weekKey = days[0];
+  const hasData = Boolean(data);
+  // On a phone the board scrolls sideways; a new week opens on the chosen day (today), not on Monday.
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board || board.scrollWidth <= board.clientWidth) return;
+    const column = board.querySelector<HTMLElement>(`[data-day="${selectedDay}"]`);
+    if (column) board.scrollLeft += column.getBoundingClientRect().left - board.getBoundingClientRect().left;
+    // Only when the week or the screen changes: picking a day in the board must not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, weekKey, hasData]);
   const goToday = () => {
     setAnchor(todayKey());
     setSelected(todayKey());
@@ -363,7 +377,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       ) : null}
       {data ? (
         <div className="mb-4">
-          {/* Days: the month is a seven-day grid. On a phone the week stacks; on a computer it is seven columns. */}
+          {/* Days: the month is a seven-day grid; the week is seven columns, on a phone they scroll sideways. */}
           {mode === "month" ? (
             <div className="crm-cal-weekdays text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
               {days.slice(0, 7).map((day) => (
@@ -426,7 +440,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ) : null}
 
           {mode === "week" ? (
-            <div className="crm-cal-board flex flex-col gap-2 lg:grid lg:grid-cols-7 lg:items-start lg:gap-1" aria-label="Неделя по дням">
+            // Seven day columns on every screen; on a phone they scroll sideways, a column at a time.
+            <div ref={boardRef} className="crm-cal-board flex snap-x snap-mandatory items-start gap-1 overflow-x-auto pb-2 [scrollbar-width:thin] lg:grid lg:grid-cols-7 lg:items-start lg:overflow-visible lg:pb-0" aria-label="Неделя по дням">
               {days.map((day) => {
                 const parts = dayParts(day);
                 const events = byDay.get(day) ?? [];
@@ -435,7 +450,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                     key={day}
                     data-day={day}
                     className={cn(
-                      "crm-cal-day bg-muted/60 w-full min-w-0 rounded-md p-1 lg:w-auto",
+                      "crm-cal-day bg-muted/60 w-[78%] max-w-[300px] min-w-0 shrink-0 snap-start rounded-md p-1 sm:w-[44%] lg:w-auto lg:max-w-none",
                       day === today && "ring-primary ring-2 ring-inset",
                     )}
                   >
