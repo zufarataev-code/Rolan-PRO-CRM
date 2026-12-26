@@ -86,7 +86,8 @@ const COLLECT = `(() => {
       texts.push({text: text.slice(0, 40), color: plain(getComputedStyle(node.parentElement).webkitTextFillColor), x: box.left - home.left, y: box.top - home.top, w: box.width, h: box.height});
     }
   }
-  const bars = [...panel.querySelectorAll('[aria-hidden="true"] > span')].map((bar) => {
+  // The thin bars of the strip repeat the funnel below; the colours are counted once.
+  const bars = [...panel.querySelectorAll('[aria-hidden="true"] > span')].filter((bar) => !bar.closest('summary')).map((bar) => {
     const box = bar.getBoundingClientRect(), track = bar.parentElement.getBoundingClientRect();
     return {x: box.left - home.left, y: box.top - home.top, w: box.width, h: box.height, shadow: getComputedStyle(bar).boxShadow, clipped: getComputedStyle(bar.parentElement).overflow !== 'visible',
       track: {x: track.left - home.left, y: track.top - home.top, w: track.width, h: track.height}, color: getComputedStyle(bar).getPropertyValue('--crm-neon').trim(), chart: track.height > track.width};
@@ -130,6 +131,8 @@ async function main() {
       const page = await context.newPage();
       await page.goto(`${base}/crm/leads`, {waitUntil: 'networkidle'});
       const panel = page.locator('details', {hasText: 'Аналитика лидов'}).first();
+      // Closed until the person opens it (e2e/lead-compact.browser.ts checks that).
+      await panel.locator('summary').first().click({timeout: 20_000});
       await panel.getByText('По неделям', {exact: false}).waitFor({state: 'visible', timeout: 20_000});
       await panel.evaluate((node: HTMLElement) => node.setAttribute('data-qa-panel', '1'));
       await page.waitForTimeout(800);
