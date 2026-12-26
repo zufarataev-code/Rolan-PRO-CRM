@@ -196,26 +196,6 @@ function crmShellPeriodPulse(user, period, shift) {
   // A salary is not owed for days that have not come: «Всё» counts pay up to today, whatever is planned after it.
   const today = new Date();
   const payEnd = kind === 'all' ? new Date(Math.min(end.getTime(), new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime())) : end;
-  const economics = new Map();
-  const econ = order => {
-    if (economics.has(order.id)) return economics.get(order.id);
-    let revenue = Number(typeof orderRevenue === 'function' ? orderRevenue(order) : 0) || 0;
-    let costs = 0;
-    let net = 0;
-    try {
-      const counted = typeof quickEntryEconomics === 'function' ? quickEntryEconomics(order) : null;
-      if (counted) {
-        revenue = Number(counted.revenue) || revenue;
-        costs = Number(counted.pss?.total) || 0;
-        net = Number(counted.margin) || 0;
-      }
-    } catch (error) { /* keep the price */ }
-    const listed = Number(typeof orderPaidTotal === 'function' ? orderPaidTotal(order) : 0) || 0;
-    const paid = Math.min(revenue || Number(order.paid) || 0, listed > 0 ? listed : (Number(order.paid) || 0));
-    const row = { revenue, received: paid, costs, net };
-    economics.set(order.id, row);
-    return row;
-  };
   const buckets = new Map();
   const bucketKey = date => {
     if (kind === 'day' || kind === 'week') return crmShellDayKey(date);
@@ -249,20 +229,27 @@ function crmShellPeriodPulse(user, period, shift) {
       cursor.setMonth(cursor.getMonth() + 1);
     }
   }
-  // The cost of a project (film plan, crew pay) is the dear part of this screen: it is counted only for
-  // projects with a payment or an installation in the period, not for every project the company ever had.
+  // Use the same ledger as the owner's period report. Deposits and linked bank entries
+  // are already reconciled there, even when the project has no paidAt.
+  if (user.role === 'owner') {
+    for (const entry of financeAllRows()) {
+      if (entry.type !== 'income' || !entry.date) continue;
+      const at = financeDate(entry.date);
+      if (at >= start && at < end) ensure(bucketKey(at)).received += Number(entry.amount) || 0;
+    }
+  }
   orders.forEach(order => {
-    const paidAt = order.paidAt ? new Date(order.paidAt) : null;
-    if (paidAt && paidAt >= start && paidAt < end) ensure(bucketKey(paidAt)).received += econ(order).received;
-    const doneAt = order.installationDoneAt || order.installationAt;
-    const done = doneAt ? new Date(doneAt) : null;
-    if (done && done >= start && done < end) {
-      const row = econ(order);
+    const at = earningsOrderDoneAt(order);
+    if (!at) return;
+    const done = financeDate(at);
+    if (done >= start && done < end) {
       const bucket = ensure(bucketKey(done));
+      const revenue = Number(orderRevenue(order)) || 0;
+      const costs = Number(orderPSS(order).total) || 0;
       bucket.installs += order.installationDoneAt ? 1 : 0;
-      bucket.revenue += row.revenue;
-      bucket.costs += row.costs;
-      bucket.net += row.net;
+      bucket.revenue += revenue;
+      bucket.costs += costs;
+      bucket.net += revenue - costs;
     }
   });
   let payrollTotal = 0;
@@ -300,7 +287,8 @@ function crmShellPeriodPulse(user, period, shift) {
         ? `нед. ${row.key.slice(8)}`
         : new Date(`${row.key}-01T12:00:00`).toLocaleDateString('ru-RU', { month: 'short' }),
   }));
-  const totals = rows.reduce((sum, row) => ({
+  // Round after summing the unrounded buckets, as in companyPeriodEarnings.
+  const totals = [...buckets.values()].reduce((sum, row) => ({
     revenue: sum.revenue + row.revenue,
     received: sum.received + row.received,
     installs: sum.installs + row.installs,
@@ -335,7 +323,9 @@ function crmShellFixedPulse(user) {
   let contribution = 0;
   let revenue = 0;
   crmShellOrders(user).forEach(order => {
-    const at = new Date(order.installationDoneAt || order.installationAt || order.paidAt || 0);
+    const done = earningsOrderDoneAt(order);
+    if (!done) return;
+    const at = financeDate(done);
     if (!(at >= start && at < end)) return;
     const price = Number(typeof orderRevenue === 'function' ? orderRevenue(order) : 0) || 0;
     let costs = 0;
