@@ -81,6 +81,7 @@ async function main() {
         const current = page.locator('.order-clean-stage-btn.current').first();
         await current.waitFor({state: 'visible', timeout: 20_000});
         await page.waitForTimeout(800);
+        if (phone) await current.evaluate((node: HTMLElement) => node.scrollIntoView({block: 'center'}));
         const label = (await current.locator('.order-clean-stage-btn-label').innerText()).trim();
         const step = await page.evaluate(`(() => { const action = orderPrimaryNextAction(db.orders.find(item => item.id === '${id}')); return action ? action.title : ''; })()`) as string;
         report[`${id} ${name}`] = {label, step};

@@ -101,11 +101,13 @@ test("services without sizes go to «КП» without a measurement", () => {
   assert.match(zones.next?.sub ?? "", /Замер не нужен/);
 });
 
-test("the total area of a quick estimate is the size of its own service", () => {
-  const quick = (qty: number, extra: Row = {}) => project({ offeringMeasurementModes: { film: "quick" }, extraServices: [{ id: "q1", quickProjectLine: true, offeringId: "film", serviceType: "solar_film", unit: "sqft", measurementMode: "quick", qty, unitPrice: 20, price: qty * 20 }], ...extra }).current;
-  assert.equal(quick(120), "КП");
-  assert.equal(quick(0), "Замер");
-  assert.equal(quick(120, { offeringIds: ["film", "privacy"], offeringUnits: { film: "sqft", privacy: "sqft" }, serviceTypes: ["solar_film", "privacy_film"] }), "Замер", "the second service still waits for its sizes");
+test("a typed total area is a size only for a service without film", () => {
+  const quick = (line: Row = {}, order: Row = {}) => project({ offeringMeasurementModes: { film: "quick" }, extraServices: [{ id: "q1", quickProjectLine: true, offeringId: "film", serviceType: "solar_film", unit: "sqft", measurementMode: "quick", qty: 120, unitPrice: 20, price: 2400, ...line }], ...order }).current;
+  // Owner, 2026-12-18: «метраж без замеров нельзя отправить» — the КП would be refused, so the stage does not offer it.
+  assert.equal(quick(), "Замер");
+  assert.equal(quick({ noFilm: true }), "КП");
+  assert.equal(quick({ noFilm: true, qty: 0 }), "Замер");
+  assert.equal(quick({ noFilm: true }, { offeringIds: ["film", "privacy"], offeringUnits: { film: "sqft", privacy: "sqft" }, serviceTypes: ["solar_film", "privacy_film"] }), "Замер", "the second service still waits for its sizes");
 });
 
 test("a finished measurement is not reopened by a service left without a window; one without sizes is", () => {
