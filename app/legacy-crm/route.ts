@@ -19,6 +19,7 @@ import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-addr
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
 import { INSTALLER_CABINET_HTML } from "@/features/legacy-crm/installer-cabinet";
+import { CLIENT_ENGLISH_HTML } from "@/features/legacy-crm/client-english-script";
 import { PHONE_TOPBAR_HTML } from "@/features/legacy-crm/phone-topbar";
 import { PERIOD_BAR_CSS } from "@/features/period-bar/period-bar-css";
 
@@ -576,7 +577,7 @@ ${BEFORE_PAINT_SCRIPT}
   const privilegedWorkspace = session.roles.includes(ROLE_CODES.OWNER) || session.roles.includes(ROLE_CODES.MANAGER);
   const privilegedUi = privilegedWorkspace ? `${teamAccessPatch}${calculatorPatch}` : "";
   // The owner's design canvas as one visual layer for every role (2026-10-04).
-  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}${INSTALLER_CABINET_HTML}${PHONE_TOPBAR_HTML}<style id="rp-period-bar-css">${PERIOD_BAR_CSS}</style>`;
+  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}${INSTALLER_CABINET_HTML}${PHONE_TOPBAR_HTML}${CLIENT_ENGLISH_HTML}<style id="rp-period-bar-css">${PERIOD_BAR_CSS}</style>`;
   // A direct project is already the working card. Other office entrances keep
   // the existing dedicated views, including leads and their contact labels.
   const directProject = directCrmWorkspaceEnabled() && request.nextUrl.searchParams.get("workspace") === "project";
