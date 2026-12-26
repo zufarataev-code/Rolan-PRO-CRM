@@ -178,6 +178,8 @@ async function main() {
         await page.setViewportSize({width, height: phone ? 844 : 960});
         if (phone) await page.evaluate(`document.querySelectorAll('.rp-kanban-card, .rp-kanban-card *').forEach((el) => { for (const name of ['color', '-webkit-text-fill-color', 'transition']) el.style.removeProperty(name); })`);
       }
+      // A list the page refreshes by itself can still be on its way: let it go instead of failing the finished run.
+      await context.unrouteAll({behavior: 'ignoreErrors'});
       await context.close();
     }));
   } finally {
