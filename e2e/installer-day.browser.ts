@@ -47,6 +47,9 @@ async function main() {
     await page.waitForTimeout(500);
     const dim = (await dimTexts(page, '#iday')).filter((item) => item.ratio < 4.5);
     need(!dim.length, `${name}: dim text ${JSON.stringify(dim.slice(0, 4))}`);
+    // Words outside a card stand on the photo: they need a plate of their own, dimTexts does not see the photo.
+    const bare = await page.evaluate(`[...document.querySelectorAll('#iday .iday-head h2, #iday .iday-title, #iday .iday-over')].filter(node => /rgba\\(0, 0, 0, 0\\)|transparent/.test(getComputedStyle(node).backgroundColor)).map(node => node.textContent)`);
+    need(!bare.length, `${name}: words without a plate ${JSON.stringify(bare)}`);
     const width = await page.evaluate('({scroll: document.documentElement.scrollWidth, inner: window.innerWidth})');
     need(width.scroll <= width.inner + 1, `${name}: wider than the screen ${JSON.stringify(width)}`);
     await page.screenshot({path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 75, fullPage: full});
@@ -182,6 +185,8 @@ async function main() {
     await shot(page, '11-dokumenty');
     await page.evaluate("installerDayGo('academy')");
     await seen(page, 'Все материалы академии', 'academy');
+    need(!/защит/i.test(await page.locator('#iday .iday-tile h2').first().innerText()), 'the academy offers the safety film lesson for a solar film object');
+    need(await page.evaluate("document.querySelector('#iday .iday-head').getBoundingClientRect().top >= document.querySelector('.app-content').getBoundingClientRect().top"), 'the academy does not open from its top');
     await shot(page, '12-akademiya');
     await page.evaluate("installerDayGo('gena')");
     await seen(page, 'Помогу с работой', 'gena');
@@ -202,6 +207,7 @@ async function main() {
     await page.locator('#iday .iday-btn').click();
     await page.waitForTimeout(1_000);
     need(await prisma.installerDayReview.count({where: {user_id: ids[0], kind: 'end', status: 'pending'}}) === 1, 'the correction is not saved');
+    await page.locator('.crm-notice-card').getByRole('button', {name: 'Понятно'}).click();
 
     // Light theme, two screens.
     await page.evaluate("localStorage.removeItem('rolanpro.crm.theme.v1')");

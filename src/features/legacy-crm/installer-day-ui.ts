@@ -36,6 +36,8 @@ function themeCss(theme: keyof typeof THEMES) {
     `${scope} :is(small,.iday-muted,.iday-muted *,li){${text(c.muted)}}`,
     `${scope} .iday-line>b{${text(c.value)}}`,
     `${scope} .iday-card{background:${c.card} ${c.cardImage}!important;border:1px solid ${c.line}!important}`,
+    // Words that stand on the photo, not on a card, get a plate of their own.
+    `${scope} :is(.iday-head h2,.iday-title,.iday-over){background:${c.card}!important;border:1px solid ${c.line}!important}`,
     `${scope} .iday-line+.iday-line{border-top:1px solid ${c.separator}!important}`,
     `${scope} :is(.iday-gh,.iday-seg,input:not([type=checkbox]),textarea){background:${c.control}!important;border:1px solid ${c.line}!important;${text(c.ink)}}`,
     `${scope} :is(input,textarea)::placeholder{${text(c.muted)};opacity:1!important}`,
@@ -78,6 +80,7 @@ export const INSTALLER_DAY_CSS = `
 #iday .iday-tile::after{content:""!important;position:absolute!important;left:8px!important;right:8px!important;bottom:6px!important;height:4px!important;border-radius:2px!important}
 #iday .iday-tile.iday-small{padding:12px 4px 18px!important;text-align:center!important;font-size:14px!important;font-weight:600!important}
 #iday .iday-k{font-size:14px!important;font-weight:600!important}
+#iday :is(.iday-head h2,.iday-title,.iday-over){width:fit-content!important;max-width:100%!important;padding:8px 12px!important;border-radius:4px!important}
 #iday .iday-over{margin:0 0 8px!important}
 #iday :is(.iday-big,.iday-mid,.iday-num){font-family:Unbounded,sans-serif!important;font-weight:500!important;line-height:1.15!important}
 #iday .iday-big{font-size:clamp(30px,10vw,42px)!important}
@@ -91,7 +94,7 @@ export const INSTALLER_DAY_CSS = `
 #iday .iday-tile .iday-gh{margin-top:10px!important}
 #iday .iday-btn{display:block!important;width:100%!important;border-radius:6px!important;padding:16px 8px!important;font-size:18px!important;font-weight:700!important;line-height:1.25!important;text-align:center!important}
 #iday .iday-btn small{font-size:14px!important;margin-top:3px!important}
-#iday .iday-foot{position:sticky!important;bottom:88px!important;z-index:5!important;margin:4px 0 14px!important}
+#iday .iday-foot{position:sticky!important;bottom:4px!important;z-index:5!important;margin:4px 0 14px!important}
 #iday .iday-link{display:inline-block!important;background:transparent!important;border:0!important;padding:10px 0 4px!important;font-size:15px!important;font-weight:600!important;text-decoration:underline!important}
 #iday .iday-line{display:flex!important;align-items:center!important;gap:10px!important;width:100%!important;min-height:44px!important;padding:9px 0!important;margin:0!important;background:transparent!important;border:0;border-radius:0!important;font-size:16px!important}
 #iday .iday-line-main{flex:1 1 auto!important;min-width:0!important;overflow-wrap:anywhere!important}
@@ -144,6 +147,7 @@ ${(Object.entries(DAY_COLOURS)).map(([tone, colour]) => `#iday :is(.iday-dot,.id
 #iday .iday-ring.iday-${tone} .iday-ring-fill{stroke:${colour}!important}`).join("\n")}
 ${themeCss("light")}
 ${themeCss("dark")}
+.app-shell.role-installer .app-content:not(#_#_#_):has(#iday){padding-bottom:16px!important}
 `.replaceAll("#iday", HEAVY);
 
 export const INSTALLER_DAY_HTML = `<style id="rolanpro-installer-day">${INSTALLER_DAY_CSS}</style>`;

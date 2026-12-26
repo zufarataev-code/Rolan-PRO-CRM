@@ -141,12 +141,17 @@ function installerDayPage(body) {
 function installerDayBack(title) {
   return `<div class="iday-head"><button type="button" class="iday-gh iday-back" onclick="installerDayGo('')" aria-label="Назад">‹</button><h2>${title}</h2></div>`;
 }
+/** A new screen opens from its top. render() keeps the scroll of the old screen, so it is reset before the redraw. */
+function installerDayTop() {
+  document.querySelectorAll('[data-scroll-key="app-content"], [data-scroll-key="app-main"]').forEach(node => { node.scrollTop = 0; });
+  try { window.scrollTo(0, 0); } catch (error) { /* the place on the page only */ }
+}
 function installerDayGo(sub) {
   const box = installerDayBox();
   box.sub = sub;
   box.form = {};
+  installerDayTop();
   render();
-  try { document.querySelector('#iday')?.scrollIntoView({ block: 'start' }); } catch (error) { /* the place on the page only */ }
 }
 function installerDayForm(key, value, redraw) {
   installerDayBox().form[key] = value;
@@ -447,7 +452,7 @@ function installerDayLines(minutes) {
     installerDayLine('Склад, подготовка, уборка', installerDayShort(minutes.other), '', 'other'),
     installerDayLine('Отдых', installerDayShort(minutes.rest), 'Оплачивается', 'rest'),
     installerDayLine('Дорога', installerDayShort((minutes.drive || 0) + (minutes.trip || 0)), '', 'drive'),
-    installerDayLine('Обед', minutes.meal ? installerDayShort(minutes.meal) : 'не было', 'Не оплачивается, если ты был свободен', 'meal'),
+    installerDayLine('Обед', minutes.meal ? installerDayShort(minutes.meal) : 'не было', 'Не оплачивается, если был свободен', 'meal'),
   ].join('');
 }
 function installerDayEndHtml(user) {
@@ -647,7 +652,7 @@ function installerDayAcademyHtml(user) {
   const next = orders[0] || installerVisibleOrders(user.id).filter(order => INSTALLER_OPEN_STATUSES.includes(order.status) && order.installationAt).sort((a, b) => String(a.installationAt).localeCompare(String(b.installationAt)))[0];
   const lessons = ACADEMY_LESSONS.filter(item => item.role === 'installer');
   const names = next ? installerDayWork(next, user).toLowerCase() : '';
-  const direction = /смарт|smart/.test(names) ? 'smart' : /защит|safety|security/.test(names) ? 'protective' : '';
+  const direction = /смарт|smart/.test(names) ? 'smart' : /(^|[^а-яё])защит|safety|security/.test(names) ? 'protective' : '';
   const today = lessons.find(item => item.direction === direction) || lessons[0];
   const videos = academyVideoLinks();
   const body = (item) => `<ul>${item.checklist.map(text => `<li>${academyEsc(text)}</li>`).join('')}</ul>${/^https:\/\//.test(videos[item.id] || '') ? `<a class="iday-gh" href="${academyEsc(videos[item.id])}" target="_blank" rel="noopener">Смотреть видео</a>` : '<div class="iday-muted">Видео к этому уроку скоро появится.</div>'}`;
@@ -701,8 +706,8 @@ async function installerDayTeamLoad() {
 function installerDayTeamGo(sub) {
   const box = installerDayTeamBox();
   box.sub = sub; box.form = {};
+  installerDayTop();
   render();
-  try { document.querySelector('#iday')?.scrollIntoView({ block: 'start' }); } catch (error) { /* the place on the page only */ }
 }
 function installerDayTeamSet(key, value, redraw) {
   installerDayTeamBox().form[key] = value;

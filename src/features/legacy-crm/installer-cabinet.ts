@@ -806,7 +806,7 @@ html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installe
 export const INSTALLER_CABINET_HTML = `<style id="rolanpro-installer-cabinet">${INSTALLER_CABINET_CSS}</style>
 <script id="rolanpro-installer-cabinet-script">
 (() => {
-  const icons = { dashboard: "home", installations: "installers", payroll: "payroll", calendar: "calendar", analytics: "reports", more: "team" };
+  const icons = { dashboard: "home", installations: "installers", payroll: "payroll", calendar: "calendar", analytics: "reports", more: "control" };
   const paint = () => {
     const shell = document.querySelector(".app-shell.role-installer");
     if (!shell) return;
