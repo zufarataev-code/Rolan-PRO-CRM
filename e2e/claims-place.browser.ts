@@ -90,16 +90,51 @@ async function main() {
         return frame;
       };
 
-      await project(CLEAN);
+      const clean = await project(CLEAN);
+      assert.equal(await clean.locator('[data-claim-project]').count(), 0, `${look}: a project without claims still shows the claims bar`);
+      assert.equal(await clean.getByRole('button', {name: '+ Рекламация'}).count(), 0, `${look}: «+ Рекламация» is still on the project`);
       await shot('1-project-without-claims');
-      await project(CLAIMED);
+
+      const claimed = await project(CLAIMED);
+      const line = claimed.locator(`[data-claim-project="${CLAIMED}"]`);
+      await line.waitFor({state: 'visible', timeout: 10_000});
+      const box = await line.boundingBox();
+      assert.ok(box && box.height >= 43 && box.height <= 60 && box.x >= 0 && box.x + box.width <= width + 1, `${look}: the claim is not one line ${JSON.stringify(box)}`);
       await shot('2-project-with-open-claim');
+
       const card = await project(DONE, '[data-history-card]');
-      await card.locator('.hist-sec', {hasText: 'Услуги'}).filter({has: card.locator('.hist-num', {hasText: '3'})}).first().evaluate((el: HTMLElement) => el.scrollIntoView({block: 'start'}));
+      await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
       await shot('3-entry-card-with-open-claim');
-      await page.goto(`${BASE}/crm/section/claims`, {waitUntil: 'domcontentloaded'});
-      await (await crm()).locator('[data-claims-list]').waitFor({state: 'visible', timeout: 20_000});
+
+      // The line leads to its claim in the section, in the same shell.
+      const source = await project(CLAIMED);
+      await source.locator(`[data-claim-project="${CLAIMED}"]`).click();
+      await page.waitForURL('**/crm/section/claims', {timeout: 20_000});
+      const section = await crm();
+      await section.locator('[data-claim-id="claim-test-1"]').waitFor({state: 'visible', timeout: 20_000});
+      await page.waitForTimeout(1500);
+      assert.equal(new URL(page.url()).pathname, '/crm/section/claims', `${look}: the section did not stay open`);
+      await section.locator('[data-claims-list]').evaluate((el: HTMLElement) => el.scrollIntoView({block: 'start'}));
       await shot('4-section');
+
+      // «+ Рекламация»: the project is found by address, the usual form opens and the claim lands in the list.
+      await section.getByRole('button', {name: '+ Рекламация'}).click();
+      const search = section.locator('#claim-pick-q');
+      await search.waitFor({state: 'visible', timeout: 10_000});
+      await search.pressSequentially('test');
+      assert.ok(await section.locator('[data-claim-pick]').count() >= 1, `${look}: nothing is found`);
+      await shot('5-choose-project');
+      await search.fill('100 test street');
+      assert.equal(await section.locator('[data-claim-pick]').count(), 1, `${look}: the address does not find one project`);
+      await section.locator(`[data-claim-pick="${CLEAN}"]`).click();
+      await section.locator(`[data-claim-create="${CLEAN}"]`).waitFor({state: 'visible', timeout: 10_000});
+      await section.getByText('R-TEST-101 · Анна Тестова').first().waitFor({state: 'visible', timeout: 5_000});
+      await section.locator('#claim-description').fill('Царапина на стекле');
+      await shot('6-new-claim');
+      await section.locator('[data-claim-create]').getByRole('button', {name: 'Сохранить'}).click();
+      await section.locator('[data-claims-list]').getByText('Царапина на стекле').waitFor({state: 'visible', timeout: 10_000});
+      const wide = await section.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(wide <= 2, `${look}: the section scrolls sideways by ${wide}`);
       await context.close();
       console.log(`Claims in their own section: ${look} opened`);
     }

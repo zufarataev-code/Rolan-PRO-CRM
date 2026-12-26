@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
+
+- Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
+- The claim itself (statuses, act, SLA, roles, pay for the rework) is handled only in its card in the section. The claim data stays on the project as before.
+
 
 ## 2026-12-26 — One period filter in every section, except the funnel
 
