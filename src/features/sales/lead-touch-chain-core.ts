@@ -11,7 +11,7 @@ export const LEAD_CHAIN_STOPPED_ACTION = "lead.chain_stopped";
 export const LEAD_EMAIL_UNSUBSCRIBED_ACTION = "lead.email_unsubscribed";
 export const LEAD_CHAIN_TASK_SOURCE = "lead_chain_task";
 /** Every task the CRM puts on a lead to call the client. STOP and a decline close them all. */
-export const LEAD_CALL_TASK_SOURCES = ["lead_auto_task", "lead_missed_call_task", "lead_callback_task", LEAD_CHAIN_TASK_SOURCE] as const;
+export const LEAD_CALL_TASK_SOURCES = ["lead_auto_task", "lead_missed_call_task", "lead_callback_task", LEAD_CHAIN_TASK_SOURCE, "lead_recall_task"] as const;
 export const LEAD_CHAIN_TOTAL = 15;
 /** The text the Messenger bot (Gene) writes into the lead's notes when the client asks not to be messaged. */
 export const MESSENGER_STOP_MARK = "STOP: the customer asked in Messenger not to be messaged";
@@ -366,6 +366,10 @@ export function stopReasonRu(reason: ChainStopReason) {
   return REASON_RU[reason];
 }
 
+function whenRu(at: Date) {
+  return new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at).replace(".", "").replace(" в ", ", ");
+}
+
 export function touchEvents(logs: ChainLog[]): TouchEvent[] {
   const events: TouchEvent[] = [];
   for (const log of logs) {
@@ -399,6 +403,15 @@ export function touchEvents(logs: ChainLog[]): TouchEvent[] {
         break;
       }
       case LEAD_EMAIL_UNSUBSCRIBED_ACTION: events.push({ at: log.at, direction: "in", channel: "email", label: "Отписался от писем" }); break;
+      // «Перезвонить» (Owner, 2026-12-26): the client asked to be called at another time; until then no automatic message.
+      case "lead.callback_scheduled": {
+        const until = typeof m.until === "string" ? new Date(m.until) : null;
+        const note = typeof m.note === "string" && m.note ? ` — «${m.note.slice(0, 80)}»` : "";
+        events.push({ at: log.at, direction: "system", channel: "note", label: `Просил перезвонить${until && !Number.isNaN(until.getTime()) ? ` ${whenRu(until)}` : ""}${note}` });
+        break;
+      }
+      case "lead.callback_done": events.push({ at: log.at, direction: "system", channel: "note", label: "Перезвонили, как договорились" }); break;
+      case "lead.callback_cleared": events.push({ at: log.at, direction: "system", channel: "note", label: "Перезвон снят, автосообщения снова идут" }); break;
       case LEAD_CHAIN_STOPPED_ACTION: {
         const reason = String(m.reason ?? "manual") as ChainStopReason;
         events.push({ at: log.at, direction: "system", channel: "note", label: `Цепочка остановлена: ${REASON_RU[reason] ?? reason}` });
@@ -491,7 +504,11 @@ function stepAvailable(step: LeadTouchStep, lead: ChainLead) {
 const isMessage = (event: TouchEvent) => event.direction === "out" && (event.channel === "sms" || event.channel === "email") && event.result !== "не ушло";
 const isTouch = (event: TouchEvent) => event.direction === "out" && event.channel !== "note" && event.result !== "не ушло";
 
-export function leadChainState(input: { settings: LeadTouchChainSettings; lead: ChainLead; logs: ChainLog[]; now: Date }): ChainState {
+/**
+ * `callback`: the call-back the manager promised the client (Owner, 2026-12-26, «Перезвонить»). Until that time the
+ * chain sends nothing; afterwards it goes on from the next touch, the others move by the same time.
+ */
+export function leadChainState(input: { settings: LeadTouchChainSettings; lead: ChainLead; logs: ChainLog[]; now: Date; callback?: { until: Date } | null }): ChainState {
   const { settings, lead, logs, now } = input;
   const reached = reachedStep(logs);
   const base = { reached, total: LEAD_CHAIN_TOTAL, skipped: [] as number[] };
@@ -508,8 +525,12 @@ export function leadChainState(input: { settings: LeadTouchChainSettings; lead: 
   const lastOut = Math.max(0, ...events.filter((e) => e.direction === "out").map((e) => e.at.getTime()));
   const lastIn = Math.max(0, ...events.filter((e) => e.direction === "in").map((e) => e.at.getTime()));
   // The client answered after our last touch: live conversation, the chain waits two days, then goes on from there.
-  const resumeAt = lastIn > lastOut ? lastIn + PAUSE_AFTER_REPLY_MS : 0;
-  if (resumeAt > now.getTime()) return { ...base, status: "paused", pausedUntil: new Date(resumeAt), waitReason: "клиент ответил, идёт живой разговор" };
+  const replyResume = lastIn > lastOut ? lastIn + PAUSE_AFTER_REPLY_MS : 0;
+  const callbackAt = input.callback ? input.callback.until.getTime() : 0;
+  const resumeAt = Math.max(replyResume, callbackAt);
+  if (resumeAt > now.getTime()) {
+    return { ...base, status: "paused", pausedUntil: new Date(resumeAt), waitReason: callbackAt >= replyResume ? "клиент просил перезвонить, автосообщения ждут" : "клиент ответил, идёт живой разговор" };
+  }
 
   const ahead = LEAD_TOUCH_STEPS.filter((step) => step.byChain && step.n > reached);
   const available = ahead.filter((step) => stepAvailable(step, lead));

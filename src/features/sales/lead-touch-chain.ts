@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { teamOf } from "@/lib/operations-agent/crm-tasks";
 
+import { CALLBACK_FOLLOW_UP_TYPE, LEAD_CALLBACK_DONE_ACTION, callbackTaskDone } from "./lead-callback-core";
 import { addLeadFollowUpTask, pickTaskTeam } from "./lead-first-touch";
 import {
   LEAD_CALL_TASK_SOURCES,
@@ -46,7 +47,34 @@ const TOUCH_ACTIONS = [
   "lead.call_started", "lead.contact_tag_changed", "lead.sms_reply",
   "integration.facebook_messenger.lead", "integration.facebook_messenger.booking", "integration.facebook_messenger.booking_sms",
   LEAD_CHAIN_TOUCH_ACTION, `${LEAD_CHAIN_TOUCH_ACTION}_failed`, LEAD_CHAIN_SKIPPED_ACTION, LEAD_CHAIN_STOPPED_ACTION, LEAD_EMAIL_UNSUBSCRIBED_ACTION,
+  "lead.callback_scheduled", "lead.callback_done", "lead.callback_cleared",
 ];
+
+/**
+ * The call-back the manager promised this lead and has not made yet (FollowUp «callback», «Перезвонить»), or null.
+ * Its time is when automatic messages may go again.
+ */
+export async function activeLeadCallback(leadId: string, now = new Date()) {
+  const callback = await prisma.followUp.findFirst({
+    where: { lead_id: leadId, type_key: CALLBACK_FOLLOW_UP_TYPE, status: "scheduled" },
+    orderBy: { due_at: "desc" },
+    select: { follow_up_id: true, due_at: true, notes: true, created_at: true, assigned_to: true, created_by: true },
+  });
+  if (!callback) return null;
+  // Ticked in «Задачи» without opening the lead: the call was made, so the promise is kept and nothing waits on it.
+  const payload = await workspacePayload().catch(() => null);
+  if (!callbackTaskDone(payload, callback.follow_up_id)) return callback;
+  const settled = await prisma.followUp.updateMany({
+    where: { follow_up_id: callback.follow_up_id, status: "scheduled" },
+    data: { status: "completed", outcome: "done", completed_at: now },
+  }).catch(() => ({ count: 0 }));
+  if (settled.count) {
+    await prisma.activityLog.create({
+      data: { entity_type: "lead", entity_id: leadId, action_key: LEAD_CALLBACK_DONE_ACTION, message: "Перезвон отмечен в «Задачах»", metadata: { outcome: "done", via: "tasks" } },
+    }).catch(() => undefined);
+  }
+  return null;
+}
 
 async function workspacePayload(): Promise<Row | null> {
   const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true } });
@@ -112,9 +140,9 @@ function serializeStep(step: LeadTouchStep) {
 export async function leadTouchSummary(leadId: string, now = new Date()) {
   const lead = await prisma.lead.findUnique({ where: { lead_id: leadId }, select: leadSelect });
   if (!lead) return null;
-  const [logs, payload] = await Promise.all([leadLogs(leadId), workspacePayload()]);
+  const [logs, payload, callback] = await Promise.all([leadLogs(leadId), workspacePayload(), activeLeadCallback(leadId)]);
   const { chain } = settingsOf(payload);
-  const state = leadChainState({ settings: { ...chain, enabled: chain.enabled && !chainDisabledByEnv() }, lead: await chainLead(lead, logs), logs, now });
+  const state = leadChainState({ settings: { ...chain, enabled: chain.enabled && !chainDisabledByEnv() }, lead: await chainLead(lead, logs), logs, now, callback: callback ? { until: callback.due_at } : null });
   const events = touchEvents(logs);
   return {
     chain: { enabled: chain.enabled && !chainDisabledByEnv(), mode: chain.mode },
@@ -128,6 +156,7 @@ export async function leadTouchSummary(leadId: string, now = new Date()) {
       wait_reason: state.waitReason ?? null,
       next: state.next ? { ...serializeStep(state.next.step), due_at: state.next.dueAt.toISOString(), send_at: state.next.sendAt.toISOString() } : null,
     },
+    callback: callback ? { follow_up_id: callback.follow_up_id, at: callback.due_at.toISOString(), note: callback.notes ?? "", set_at: callback.created_at.toISOString() } : null,
     touches: events.filter((event) => event.direction === "out" && event.channel !== "note" && event.result !== "не ушло").length,
     events: events.slice(-40).reverse().map((event) => ({
       at: event.at.toISOString(), direction: event.direction, channel: event.channel, n: event.n ?? null, label: event.label, result: event.result ?? null,
@@ -139,7 +168,7 @@ export async function leadTouchSummary(leadId: string, now = new Date()) {
 // The common stop: STOP, decline or booking. Closes the call tasks so nobody calls a client who said stop.
 // ---------------------------------------------------------------------------
 
-async function closeLeadTasks(leadId: string, sources: readonly string[], note: string, now: Date) {
+export async function closeLeadTasks(leadId: string, sources: readonly string[], note: string, now: Date) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true, revision: true } });
     const raw = workspace?.payload;
@@ -373,8 +402,8 @@ async function runLeadChainFor(
   {
     if (settings.startFrom && laDay(lead.created_at) < settings.startFrom) return 0;
     try {
-      const logs = await leadLogs(lead.lead_id);
-      const state = leadChainState({ settings, lead: await chainLead(lead, logs), logs, now });
+      const [logs, callback] = await Promise.all([leadLogs(lead.lead_id), activeLeadCallback(lead.lead_id)]);
+      const state = leadChainState({ settings, lead: await chainLead(lead, logs), logs, now, callback: callback ? { until: callback.due_at } : null });
       if (state.status === "stopped" && (state.stopReason === "stop" || state.stopReason === "declined")) {
         await stopLeadTouchChain(lead.lead_id, state.stopReason, now);
         return 0;
