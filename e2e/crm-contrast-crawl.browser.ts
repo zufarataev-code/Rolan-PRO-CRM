@@ -87,7 +87,7 @@ const WINDOWS: Array<[string, string]> = [
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
-  ['claim project picker', `claimOpenPicker(); document.getElementById('claim-pick-q').value = 'QA-CONTRAST'; claimPickInput('QA-CONTRAST')`],
+  ['claim project picker', `claimOpenPicker(); setTimeout(() => { document.getElementById('claim-pick-q').value = 'QA-CONTRAST'; claimPickInput('QA-CONTRAST'); }, 200)`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
