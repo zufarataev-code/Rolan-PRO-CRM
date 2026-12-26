@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { injectMobileProposalsCards } from "./mobile-proposals-core";
 import { injectMobileWorkspaceAdapter } from "./mobile-workspace";
 
 test("mobile workspace adapter preserves compact checkbox and radio controls", () => {
@@ -25,6 +26,9 @@ test("mobile workspace adapter keeps mobile behavior isolated and protects speci
   assert.match(result, /data-rolanpro-mobile-proposals/);
   assert.match(result, /calendar\|календар\|scheduler\|расписан\|gantt/);
   assert.match(result, /MutationObserver/);
+  // The page inside /crm opens hidden; both card scripts look again once it is shown.
+  assert.match(result, /attributeFilter: \['data-rp-boot'\]/);
+  assert.match(injectMobileProposalsCards("<body></body>"), /attributeFilter: \['data-rp-boot'\]/);
   assert.match(result, /orientationchange/);
   assert.match(result, /scrollIntoView\(\{ block: 'center', behavior: 'smooth' \}\)/);
 });
@@ -65,4 +69,15 @@ test("mobile calendar keeps the live dispatch week horizontal", () => {
   assert.match(result, /'\.dispatch-time-grid'/);
   assert.match(result, /protectCalendarLayouts\(\)/);
   assert.match(result, /isProtectedCalendarLayout\(element\)/);
+});
+
+// Owner, 2026-12-19: «белый текст на белом фоне недопустимо». In the dark theme the letters are light, so the
+// cards that a table turns into on the phone have a dark ground there.
+test("phone cards of a table are dark in the dark theme", () => {
+  for (const [name, html] of [
+    ["generic", injectMobileWorkspaceAdapter("<!doctype html><body><main></main></body>")],
+    ["proposals", injectMobileProposalsCards("<!doctype html><head></head><body><main></main></body>")],
+  ]) {
+    assert.ok(html.includes(`html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-${name}="1"] tbody > tr {\n      border-color: #3f7566 !important;\n      background: #0c322b !important;`), name);
+  }
 });
