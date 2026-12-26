@@ -74,7 +74,7 @@ async function main() {
 
     // The work: one object today, one tomorrow, three done this week.
     const now = new Date(), today = dateInZone(now), week = weekStartOf(today);
-    const at = (date: string, clock: string) => zonedInstant(date, clock);
+    const at = (date: string, clock: string) => zonedInstant(date, clock)!;
     const state = (await (await boss.context.request.get(stateUrl)).json()).data, payload = state.payload;
     const cards = PEOPLE.map((person) => payload.users.find((card: any) => String(card.email || '').toLowerCase() === person.email && card.role === 'installer'));
     assert.ok(cards.every(Boolean), 'no installer cards');

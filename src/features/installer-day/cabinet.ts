@@ -65,7 +65,11 @@ export function rangeDates(range: CabinetRange, week: string) {
   return { from: `${month}-01`, to: addDays(`${addDays(`${month}-28`, 7).slice(0, 7)}-01`, -1) };
 }
 
-const border = (date: string, clock: string) => zonedInstant(date, clock, DAY_ZONE);
+function border(date: string, clock: string) {
+  const instant = zonedInstant(date, clock, DAY_ZONE);
+  if (!instant) throw new Error(`Not a day: ${date} ${clock}`);
+  return instant;
+}
 const lastMoment = (date: string) => new Date(Date.parse(border(addDays(date, 1), "00:00")) - 1).toISOString();
 
 export function countMoney(own: OwnWorkspace, week: string, period: { from: string; to: string }): CabinetMoney | { error: string } {
