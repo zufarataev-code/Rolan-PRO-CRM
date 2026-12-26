@@ -79,7 +79,11 @@ async function main() {
       extraServices: [{id: `${id}-line`, name: 'Плёнка', qty: 1, unitPrice: 2000, price: 2000}],
       ...(id === MOVED ? {_imported: true} : {}),
     }));
-    payload.proposals = [FOUND, ASKED].map(key => ({id: `kp-${key}`, orderId: key, canonicalProposalId: proposals[key].id, status: 'Sent', version: 1, createdAt: new Date(now).toISOString()}));
+    payload.proposals = [FOUND, ASKED, CASH].map((key, index) => ({
+      id: `kp-${key}`, token: `kp-${key}`, number: `QA-${901 + index}-1`, orderId: key, canonicalProposalId: proposals[key]?.id, status: 'Sent', version: 1, taxPct: 0, discount: 0,
+      createdAt: new Date(now).toISOString(), sentAt: new Date(now).toISOString(), expiresAt: new Date(now + 5 * 86_400_000).toISOString(),
+      selections: {rooms: {}, windows: {}, products: {}, services: {}, paymentMode: 'pct50', customDeposit: null, signature: '', drawnSignature: '', agreements: {}},
+    }));
     payload.notifications = [];
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
 
