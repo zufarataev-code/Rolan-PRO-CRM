@@ -4806,13 +4806,8 @@ function projectSizesRows(o) {
     const typical = !missing && !windowSizeEntered(win);
     if (missing) notes.push('размер не снят');
     else if (typical) notes.push('размер не снят, стоит типовой');
-    // The area of a window with panels is the area of its panels, so the panels are named beside it.
-    const panels = Array.isArray(win.panels) && win.actualPanels == null ? win.panels.filter(p => Number(p.width) > 0 && Number(p.height) > 0) : [];
-    if (panels.length > 1) {
-      const sizes = new Map();
-      panels.forEach(p => { const key = `${measureMmToInput(p.width)} × ${measureMmToInput(p.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
-      notes.push(`стёкла: ${[...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ')}`);
-    }
+    const panes = projectSizesPanes(win);
+    if (panes) notes.push(panes);
     const excluded = projectDirectionExcluded(o, projectDirectionKeyFromScope(win.measureScope || o.serviceType, win.offeringId));
     if (excluded) notes.push('не в расчёте');
     return {
@@ -4830,6 +4825,19 @@ function projectSizesRows(o) {
       missing, typical, excluded,
     };
   });
+}
+/** The glasses inside a window of several panes, by the cut plan's own rule (measurementCutPiecesForWindow): the factory
+ *  cuts smart film to them, so a measured pane is never lost behind the size of the whole window. Panes that only
+ *  follow from the type of the window are left out: nobody measured them. */
+function projectSizesPanes(win) {
+  if (!measurementPanelSourcesForWindow(win).manual) return '';
+  const pieces = measurementCutPiecesForWindow(win).filter(piece => piece.copy === 1);
+  if (pieces.length < 2) return '';
+  const sizes = new Map();
+  pieces.forEach(piece => { const key = `${measureMmToInput(piece.width)} × ${measureMmToInput(piece.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
+  const list = [...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ');
+  const several = (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1) > 1;
+  return `стёкла${several ? ' в каждом окне' : ''}: ${list}`;
 }
 /** What the project is made of, the way the client reads it in the КП: no internal lines and no prices. */
 function projectSizesComposition(o) {
@@ -4978,19 +4986,21 @@ function projectSizesClientHtml(o) {
   const client = getClient(o.clientId) || {};
   const esc = academyEsc;
   const rooms = data.rooms.map((room, index) => ({ name: rpClientText(room.name, `Room ${index + 1}`), area: room.area, rows: room.rows.filter(row => !row.excluded) })).filter(room => room.rows.length);
+  // «Окно 2» counts inside its room, the sheet counts through the project: a window with no name of its own takes the sheet's number.
+  const windowName = row => { const name = rpClientText(row.name, ''); return !name || /^window\s*\d*$/i.test(name) ? `Window ${row.n}` : name; };
   const size = (row, value) => row.missing ? 'to be measured' : `${value}${row.typical ? '*' : ''}`;
   const unit = data.unit === 'in' ? 'in' : 'mm';
   const typical = rooms.some(room => room.rows.some(row => row.typical));
   const windows = rooms.reduce((sum, room) => sum + room.rows.length, 0);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Window sizes ${esc(o.number || '')}</title><style>
-    @page { size: Letter portrait; margin: .5in; }
-    * { box-sizing:border-box; } body { margin:0 auto; max-width:820px; padding:22px; background:#fff; color:#0f2a22; font:13px/1.45 Inter, Arial, Helvetica, sans-serif; }
-    header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:14px; border-bottom:2px solid #0b6b4d; } header img { width:190px; height:auto; display:block; }
-    .doc { text-align:right; } h1 { margin:0; font-size:20px; } h2 { margin:20px 0 6px; font-size:15px; } p { margin:2px 0; } .who { margin-top:12px; } .soft { color:#40584f; }
+    @page { size: Letter portrait; margin: .45in; }
+    * { box-sizing:border-box; } body { margin:0 auto; max-width:820px; padding:22px; background:#fff; color:#0f2a22; font:12.5px/1.35 Inter, Arial, Helvetica, sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:10px; border-bottom:2px solid #0b6b4d; } header img { width:170px; height:auto; display:block; }
+    .doc { text-align:right; } h1 { margin:0; font-size:20px; } h2 { margin:14px 0 4px; font-size:15px; } p { margin:2px 0; } .who { margin-top:9px; } .soft { color:#40584f; }
     table { width:100%; border-collapse:collapse; } thead { display:table-header-group; } tr { break-inside:avoid; }
-    th, td { padding:6px 7px; border-bottom:1px solid #c9d8d1; text-align:left; vertical-align:top; } th { font-size:11px; color:#40584f; border-bottom-color:#7f9c90; }
+    th, td { padding:4px 7px; border-bottom:1px solid #c9d8d1; text-align:left; vertical-align:top; } th { font-size:11px; color:#40584f; border-bottom-color:#7f9c90; }
     .n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; } .room td { background:#e8f1ed; font-weight:700; break-after:avoid; } .total td { border-top:2px solid #0b6b4d; border-bottom:0; font-weight:700; font-size:14px; }
-    footer { margin-top:22px; padding-top:10px; border-top:1px solid #c9d8d1; }
+    footer { margin-top:14px; padding-top:8px; border-top:1px solid #c9d8d1; }
     @media (max-width:560px) { body { padding:14px 10px; font-size:12px; } header img { width:130px; } h1 { font-size:16px; } th, td { padding:5px 3px; } }
     @media print { body { padding:0; max-width:none; } * { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
   </style></head><body>
@@ -4998,7 +5008,7 @@ function projectSizesClientHtml(o) {
   <div class="who"><b>${esc(client.name || '')}</b><p class="soft">${esc(orderAddress(o) || '')}</p></div>
   ${data.composition.length ? `<h2>Project scope</h2><table><tbody>${data.composition.map(item => `<tr><td>${esc(item.nameEn)}</td><td class="n">${item.count ? `${item.count} ${item.count === 1 ? 'window' : 'windows'}` : ''}</td><td class="n">${item.qty} ${esc(item.unitEn)}</td></tr>`).join('')}</tbody></table>` : ''}
   <h2>Window sizes</h2><table><thead><tr><th class="n">#</th><th>Window</th><th class="n">Width, ${unit}</th><th class="n">Height, ${unit}</th><th class="n">Qty</th><th class="n">Sq ft</th><th>Film</th></tr></thead><tbody>
-  ${rooms.map(room => `<tr class="room"><td colspan="5">${esc(room.name)}</td><td class="n">${room.area.toFixed(2)}</td><td></td></tr>${room.rows.map(row => `<tr><td class="n">${row.n}</td><td>${esc(rpClientText(row.name, `Window ${row.n}`)).replace(/ (\S{1,2})$/, '&nbsp;$1')}</td><td class="n">${size(row, row.width)}</td><td class="n">${size(row, row.height)}</td><td class="n">${row.qty}</td><td class="n">${row.area.toFixed(2)}</td><td>${esc(row.filmEn)}</td></tr>`).join('')}`).join('')}
+  ${rooms.map(room => `<tr class="room"><td colspan="5">${esc(room.name)}</td><td class="n">${room.area.toFixed(2)}</td><td></td></tr>${room.rows.map(row => `<tr><td class="n">${row.n}</td><td>${esc(windowName(row)).replace(/ (\S{1,2})$/, '&nbsp;$1')}</td><td class="n">${size(row, row.width)}</td><td class="n">${size(row, row.height)}</td><td class="n">${row.qty}</td><td class="n">${row.area.toFixed(2)}</td><td>${esc(row.filmEn)}</td></tr>`).join('')}`).join('')}
   <tr class="total"><td colspan="4">Total: ${windows} ${windows === 1 ? 'window' : 'windows'}</td><td class="n">${data.qty}</td><td class="n">${data.area.toFixed(2)}</td><td></td></tr></tbody></table>
   ${typical ? '<p class="soft">* Approximate size, to be confirmed on site.</p>' : ''}
   <footer>Rolan PRO · (424) 325-0512 · rolan-pro.com</footer></body></html>`;

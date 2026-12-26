@@ -10,6 +10,7 @@ import { clientEnglish } from '@/features/proposals/client-english';
 const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
 const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 const block = stages.slice(stages.indexOf('function projectSizesRows('), stages.indexOf('function projectFeedHtml('));
+const panes = html.slice(html.indexOf('function measureDefaultPanels('), html.indexOf('const MEASURE_GLASS_TYPES'));
 const fold = html.slice(html.indexOf('const SMART_KP_ELECTRIC_ROLES'), html.indexOf('/** The KP items: the Smart block'));
 
 const MM = 25.4;
@@ -39,11 +40,12 @@ function load(overrides: Record<string, unknown> = {}) {
     projectDirectionExcluded: (_: unknown, key: string) => key === 'off', projectDirectionKeyFromScope: (_: unknown, id: string) => id,
     getOrder: () => order, orderUserCanAccess: () => true, measureMmToInput: (mm: number) => Math.round(mm / MM * 100) / 100, alert: () => {}, currentUser: () => ({ role: 'manager' }),
     projectWindowsWord: () => 'окон', rpOpenPrintableDocument: (_: string, page: string) => { printed.push(page); },
+    normalizeWinTypeKey: (type: string) => type || 'fixed', winTypeInfo: (type: string) => ({ panelMode: type === 'hung' ? 'hung' : 'single' }), uid: () => 'id',
     ...overrides.context as object,
   };
   context.window = context;
   vm.createContext(context);
-  vm.runInContext(`${fold}\n${block}\n${CLIENT_ENGLISH_SCRIPT}`, context);
+  vm.runInContext(`${panes}\n${fold}\n${block}\n${CLIENT_ENGLISH_SCRIPT}`, context);
   return { order, printed, run: (code: string) => vm.runInContext(code, context) };
 }
 
@@ -65,6 +67,37 @@ test('the client sheet is in English, with the real logo and only the company nu
   assert.match(page, /Room 2/, 'a room name the dictionary does not know');
   assert.match(page, /to be measured/);
   assert.match(page, /Approximate size, to be confirmed on site/);
+});
+
+// Codex on PR 994: the factory cuts smart film to the measured glasses, not to the size of the whole window.
+test('the measured glasses of a window are named beside it', () => {
+  const { run } = load();
+  const win = (extra: object) => run(`projectSizesPanes(${JSON.stringify({ id: 'z', width: 96 * MM, height: 84 * MM, qty: 1, ...extra })})`);
+  const pane = (w: number, h: number) => ({ width: w * MM, height: h * MM });
+  assert.equal(win({}), '');
+  assert.equal(win({ actualPanels: [pane(40, 80), pane(50, 80)] }), 'стёкла: 40 × 80, 50 × 80');
+  assert.equal(win({ qty: 2, panelsAuto: false, panels: [pane(47, 84), pane(47, 84)] }), 'стёкла в каждом окне: 2 шт 47 × 84');
+  assert.equal(win({ winType: 'hung' }), '', 'panes nobody measured are not passed off as sizes');
+});
+
+test('a window with no name of its own takes the number of the client sheet', () => {
+  const { run, printed } = load();
+  run("measureAllWindows().at(-2).win.name = 'Окно 9'");
+  run("printProjectSizes('o1')");
+  assert.match(printed[0], /<td class="n">4<\/td><td>Window&nbsp;4<\/td>/);
+  assert.doesNotMatch(printed[0], /Window(&nbsp;| )9</);
+});
+
+test('the total leaves out the windows of an excluded direction, like the rooms do', () => {
+  const context: Record<string, unknown> = {
+    projectLineDirectionInfo: ({ direction }: { direction: string }) => ({ key: direction }), offeringServiceType: () => '', serviceOffering: () => null,
+    roomActualAreaSqft: (room: { windows: { sqft: number }[] }) => room.windows.reduce((sum, item) => sum + item.sqft, 0),
+  };
+  vm.createContext(context);
+  const cut = (start: string, end: string) => stages.slice(stages.indexOf(start), stages.indexOf(end, stages.indexOf(start)));
+  vm.runInContext(cut('function projectDirectionKeyFromScope(', 'function projectToggleDirectionIncluded(') + cut('function orderActualAreaSqft(', 'function orderExtraServicesCost('), context);
+  const order = { excludedProjectDirections: ['smart_film'], measurements: { rooms: [{ windows: [{ measureScope: 'solar_film', sqft: 10 }, { measureScope: 'smart_film', sqft: 11 }] }] } };
+  assert.equal((context.orderActualAreaSqft as (value: unknown) => number)(order), 10);
 });
 
 test('no prices, pay, notes or internal lines reach the sheet or the file', () => {
