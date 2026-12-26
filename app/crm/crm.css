@@ -1261,6 +1261,14 @@ html:has(.rp-crm-working-section.is-shown) body {
   margin-bottom: 0 !important;
 }
 
+/* A long mark («Консультация назначена») stays inside its card and goes on to a second line. */
+.rp-crm .rp-kanban-card .crm-pill {
+  max-width: 100%;
+  border-radius: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .rp-crm .crm-project-filter-active {
   display: flex;
   flex-wrap: wrap;

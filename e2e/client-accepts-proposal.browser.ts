@@ -110,6 +110,16 @@ async function main() {
         if (allowed !== true) failures.push(`backfill ${label}: the manual step is not allowed`);
         await page.waitForTimeout(400);
         await shot(page, `2-backfill-${label}`);
+
+        // The card on the board «Проекты» names the same next step.
+        await page.goto(`${BASE}/crm/projects`, {waitUntil: 'domcontentloaded', timeout: 60_000});
+        if (phone) await page.getByRole('tablist', {name: 'Этапы воронки'}).getByRole('tab', {name: /^КП/}).click({timeout: 30_000}).catch(() => failures.push(`board ${label}: no stage «КП»`));
+        const card = page.locator('.rp-kanban-card', {hasText: 'QA-KP-1'}).filter({visible: true}).first();
+        await card.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`board ${label}: no card of the funnel project`));
+        const cardText = await card.innerText({timeout: 5_000}).catch(() => '');
+        report[`board ${label}`] = cardText.replace(/\s+/g, ' ');
+        if (!cardText.includes('Ждём ответа клиента по КП')) failures.push(`board ${label}: the card says «${cardText.replace(/\s+/g, ' ')}»`);
+        await shot(page, `4-board-${label}`);
         await context.close();
       }
     }

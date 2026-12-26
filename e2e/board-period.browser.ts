@@ -31,7 +31,7 @@ const STAGES: {id: string; title: string; color: string; status: string; next: s
   {id: 'measure', title: 'Замер', color: '#7c3aed', status: 'Замер назначен', next: 'Провести замер', cards: [
     // Made two months ago, measured this month: its measurement keeps it in this month.
     ['Дина Пробная', 1120, at(-2, 3), [], {measurementAt: at(0, 15)}], ['Егор Черновик', 5400, at(-1, 21)], ['Demo House', 1080, at(0, 2)]]},
-  {id: 'proposal', title: 'КП / согласование', color: '#d97706', status: 'КП отправлено', next: 'Отметить КП принятым', cards: [
+  {id: 'proposal', title: 'КП / согласование', color: '#d97706', status: 'КП отправлено', next: 'Ждём ответа клиента по КП', cards: [
     ['Захар Примеров', 3060, at(0, 10)], ['Example Plaza', 22600, at(-1, 5)], ['Ирина Макет', 2630, at(-3, 14)]]},
   {id: 'install', title: 'Монтаж', color: '#059669', status: 'Монтаж назначен', next: 'Монтаж назначен', cards: [
     // Made long ago, installed this month on two days: once in this month, not in the month it was made.
@@ -84,6 +84,12 @@ const TEXTS = `(() => {
   }
   return texts;
 })()`;
+
+/** Marks of the cards («Консультация назначена») that run over the edge of their card. */
+const OUTSIDE = `[...document.querySelectorAll('.rp-kanban-card')].flatMap((card) => {
+  const edge = card.getBoundingClientRect();
+  return [...card.querySelectorAll('.crm-pill')].filter((pill) => { const box = pill.getBoundingClientRect(); return box.width > 0 && (box.right > edge.right - 4 || pill.scrollWidth > pill.clientWidth + 1); }).map((pill) => pill.textContent);
+})`;
 
 async function main() {
   const prisma = new PrismaClient();
@@ -170,6 +176,7 @@ async function main() {
         await page.locator('.rp-kanban-card').filter({visible: true}).first().waitFor({state: 'visible', timeout: 20_000});
         await reads('all', 0, EXPECTED.all);
         await stages(EXPECTED.all);
+        assert.deepEqual(await page.evaluate(OUTSIDE), [], 'every mark stays inside its card');
         // How the board looked until this change: the same screen without the filter.
         await page.addStyleTag({content: '.qa-before [data-project-filter] { display: none !important; }'});
         await page.evaluate(`document.documentElement.classList.add('qa-before')`);
