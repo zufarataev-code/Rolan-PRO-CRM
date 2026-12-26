@@ -38,7 +38,10 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   assert.match(page, /INSTALLER_WORK_CHIPS/);
   assert.match(page, /crm-cal-work-chips/);
   assert.doesNotMatch(page, /Мои монтажи/);
-  // The week stacks on a phone: each day and its cards, with no sideways scroll.
-  assert.match(page, /crm-cal-board flex flex-col gap-2 lg:grid lg:grid-cols-7/);
-  assert.doesNotMatch(page, /crm-cal-board[^"]*overflow-x-auto/);
+  // Owner, 2026-12-26: the week is never laid out like the day. On a phone it is all seven days at once
+  // by the hour (PhoneWeek); on a computer seven columns of cards.
+  assert.match(page, /<PhoneWeek\b/);
+  assert.match(page, /crm-cal-board hidden lg:grid lg:grid-cols-7/);
+  assert.doesNotMatch(page, /crm-cal-board flex flex-col/);
+  assert.doesNotMatch(page, /snap-x|overflow-x-auto/);
 });
