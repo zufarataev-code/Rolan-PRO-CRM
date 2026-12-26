@@ -100,3 +100,16 @@ test('the follow-up scheduler skips a paused project and never sends what fell i
   assert.match(body, /orderCallbackPause\(o\)\) continue;/);
   assert.match(body, /dueAt >= heldFrom && dueAt <= heldTill\) continue;/);
 });
+
+test('quick choices on a project land in working hours: at night or in the evening, the morning of a working day', () => {
+  const at = (now: string, kind: string) => vm.runInContext(`callbackQuickAt('${kind}', new Date(${Date.parse(now)})).toISOString()`, sandbox());
+  // Wednesday Dec 9, 04:05 Los Angeles → a week later at 9:00, not 04:05.
+  assert.equal(at('2026-12-09T12:05:00Z', 'week'), '2026-12-16T17:00:00.000Z');
+  // 21:05 → tomorrow 9:00; 18:10 → morning too.
+  assert.equal(at('2026-12-10T05:05:00Z', 'tomorrow'), '2026-12-10T17:00:00.000Z');
+  assert.equal(at('2026-12-10T02:10:00Z', '3d'), '2026-12-12T17:00:00.000Z');
+  // During the day the hour stays: 14:10 → 14:30.
+  assert.equal(at('2026-12-09T22:10:00Z', 'tomorrow'), '2026-12-10T22:30:00.000Z');
+  // Saturday night + 1 = Sunday → Monday 9:00.
+  assert.equal(at('2026-12-13T06:00:00Z', 'tomorrow'), '2026-12-14T17:00:00.000Z');
+});

@@ -59,8 +59,10 @@ export function callbackAt(quick: CallbackQuick, now: Date) {
   const today = laDay(now);
   const day = quick === "tomorrow" ? addDaysTo(today, 1) : quick === "3d" ? addDaysTo(today, 3) : quick === "week" ? addDaysTo(today, 7) : addMonthTo(today);
   const clock = laClock(now);
+  // Owner's rule (Dec 26): a quick choice lands in working hours. During the day it keeps the hour, rounded up to
+  // :30; at night, early in the morning or after 18:00 it is the morning of the working day, 9:00.
   let minutes = Math.ceil((clock.hour * 60 + clock.minute) / 30) * 30;
-  minutes = Math.min(Math.max(minutes, FIRST_HOUR * 60), LAST_HOUR * 60);
+  if (minutes < FIRST_HOUR * 60 || minutes > LAST_HOUR * 60) minutes = FIRST_HOUR * 60;
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
   const workDay = weekday === 0 ? addDaysTo(day, 1) : day;
   return laAt(workDay, Math.floor(minutes / 60), minutes % 60);

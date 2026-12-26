@@ -17330,8 +17330,9 @@ function callbackQuickAt(kind, now = new Date()) {
   else if (kind === '3d') d.setDate(d.getDate() + 3);
   else if (kind === 'week') d.setDate(d.getDate() + 7);
   else { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  // Working hours: the same hour during the day; at night, early morning or after 18:00 the morning, 9:00.
   let minutes = Math.ceil((la.getHours() * 60 + la.getMinutes()) / 30) * 30;
-  minutes = Math.min(Math.max(minutes, 9 * 60), 18 * 60);
+  if (minutes < 9 * 60 || minutes > 18 * 60) minutes = 9 * 60;
   d.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
   if (d.getDay() === 0) d.setDate(d.getDate() + 1);
   return new Date(d.getTime() + shift);

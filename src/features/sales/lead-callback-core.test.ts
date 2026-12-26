@@ -15,9 +15,19 @@ test("quick choices: same time of day rounded to the half hour, inside 9–18, n
   // A week from Wednesday is Wednesday.
   assert.equal(callbackAt("week", NOW).toISOString(), laAt("2026-12-16", 14, 30).toISOString());
   assert.equal(callbackAt("month", NOW).toISOString(), laAt("2027-01-09", 14, 30).toISOString());
-  // Late evening goes to 18:00, early morning to 9:00.
-  assert.equal(callbackAt("tomorrow", laAt("2026-12-09", 21, 5)).toISOString(), laAt("2026-12-10", 18, 0).toISOString());
+  // Evening, night and early morning go to the morning of that working day, 9:00 (owner, Dec 26).
+  assert.equal(callbackAt("tomorrow", laAt("2026-12-09", 21, 5)).toISOString(), laAt("2026-12-10", 9, 0).toISOString());
+  assert.equal(callbackAt("week", laAt("2026-12-09", 4, 5)).toISOString(), laAt("2026-12-16", 9, 0).toISOString(), "04:05 at night → 9:00, not 04:05");
+  assert.equal(callbackAt("3d", laAt("2026-12-09", 18, 10)).toISOString(), laAt("2026-12-12", 9, 0).toISOString(), "after 18:00 → morning");
+  assert.equal(callbackAt("month", laAt("2026-12-09", 23, 40)).toISOString(), laAt("2027-01-09", 9, 0).toISOString());
   assert.equal(callbackAt("tomorrow", laAt("2026-12-09", 6, 0)).toISOString(), laAt("2026-12-10", 9, 0).toISOString());
+  // The end of the working day still counts as the day: 17:50 → 18:00.
+  assert.equal(callbackAt("tomorrow", laAt("2026-12-09", 17, 50)).toISOString(), laAt("2026-12-10", 18, 0).toISOString());
+  // Saturday night + 1 = Sunday → Monday morning.
+  assert.equal(callbackAt("tomorrow", laAt("2026-12-12", 22, 0)).toISOString(), laAt("2026-12-14", 9, 0).toISOString());
+  // The own date and time stays as typed, even at night.
+  const own = parseCallbackInput({ at: "2026-12-11T21:15" }, NOW);
+  assert.ok("at" in own && own.at.toISOString() === laAt("2026-12-11", 21, 15).toISOString());
   // Saturday + 1 = Sunday → Monday.
   assert.equal(callbackAt("tomorrow", laAt("2026-12-12", 11, 0)).toISOString(), laAt("2026-12-14", 11, 0).toISOString());
   // Jan 31 + a month = Feb 28.
