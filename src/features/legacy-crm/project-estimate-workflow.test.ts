@@ -531,7 +531,7 @@ test("kanban cannot bypass the client-to-measurement-to-proposal-to-installation
 });
 
 test("a manager can schedule from verified dimensions; on-site Solar facts warn while unsafe Smart facts block", () => {
-  const readiness = source.match(/function orderMeasurementCompletionIssues\(o, \{ film = true \} = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const readiness = source.match(/function orderMeasurementMissing\(o, \{ film = true, stage = false \} = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
   const technical = source.match(/function orderTechnicalMeasurementIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const warnings = source.match(/function orderInstallationTechnicalWarnings\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const blockers = source.match(/function orderInstallationBlockingTechnicalIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
