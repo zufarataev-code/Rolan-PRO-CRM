@@ -286,6 +286,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: One period filter in every section, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          TZ: America/Los_Angeles
+        run: node --import tsx e2e/crm-period-filter.browser.ts
+
+      - name: Period filter screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-period-filter-screenshots
+          path: test-results/crm-period-filter/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Quick entry card of finished projects, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
