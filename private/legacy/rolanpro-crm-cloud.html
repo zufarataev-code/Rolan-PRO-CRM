@@ -33671,7 +33671,7 @@ function projectFilmBarHtml(o, scopes, editable = true) {
       }, editable) })}
       ${notes.length ? `<div class="project-film-services" data-film-services>${notes.map(note => `<div>${academyEsc(note)}</div>`).join('')}</div>` : ''}
     </div>`;
-  }).join('')}<small class="project-film-help">Стоит во всех окнах и услугах проекта. На отдельном окне плёнку можно поменять, ручной выбор не перезапишется.</small></div>`;
+  }).join('')}<small class="project-film-help">По умолчанию во всех окнах и услугах проекта. На отдельном окне плёнку можно поменять, ручной выбор не перезапишется.</small></div>`;
 }
 function projectFilmRefresh(oid) {
   if (document.querySelector('.manager-measure-modal')) return refreshManagerMeasureModal(oid);

@@ -36,7 +36,7 @@ export const DARK_BOXES = [
   ".erp-intake-card", ".erp-intake-footer", ".field-task-card", ".field-metric-strip", ".field-metric-strip > div", ".field-task-compose",
   ".rates-tile", ".service-direction-card", ".service-direction-intro", ".service-editor-panel", ".ops-tab",
   ".hist-stat", ".settings-hub-item", ".settings-hub-icon", ".empty-state", ".btn-ghost", ".btn-primary", ".tag",
-  ".project-film-pick", ".order-clean-topbar", ".project-feed-deposit",
+  ".project-film-bar", ".order-clean-topbar", ".project-feed-deposit",
 ] as const;
 
 /** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
