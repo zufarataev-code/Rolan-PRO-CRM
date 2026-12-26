@@ -38,3 +38,7 @@ test("the ink layer gives the overview light letters only in the dark theme", ()
   assert.doesNotMatch(alwaysDark, /\.rpc\b/, "the overview is no longer dark in both themes");
   assert.doesNotMatch(INK_CSS, /:where\(\.rpc, \.installer-adjust-modal\)/, "its fields are not light-on-dark in the light theme");
 });
+
+test("the overview's main buttons are readable in the dark theme", () => {
+  assert.match(rule(LIVING_GLASS_CSS, `[data-rp-crm-theme="emerald"] .rpc .rpc-btn:not(.ghost) {`), /background: #0f3d30 !important;[\s\S]*-webkit-text-fill-color: #f7fffb !important;/);
+});

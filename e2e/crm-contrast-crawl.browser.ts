@@ -225,6 +225,10 @@ const SURFACES = `(() => {
     if (/url\\(/.test(style.backgroundImage)) continue;
     if (!(alpha(style.backgroundColor) >= 0.6 || /gradient/.test(style.backgroundImage))) continue;
     if (opacity(el) < 0.6) continue;
+    // The dimming behind an open window is meant to be dark in both themes.
+    if (el.matches('.modal-backdrop, [class*="backdrop"]')) continue;
+    // The brand-green main button is the same in both themes (owner, Dec 26: «зелёные кнопки нормально»).
+    if (el.matches('.btn-primary, .order-action-card.primary, button[type="submit"]')) continue;
     const points = [];
     for (const fx of [0.08, 0.3, 0.5, 0.7, 0.92]) for (const fy of [0.15, 0.5, 0.85]) {
       const x = Math.round(box.left + box.width * fx);

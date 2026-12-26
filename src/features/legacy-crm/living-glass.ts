@@ -1126,6 +1126,14 @@ ${EMERALD} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
+/* Dark theme: the overview's main buttons were white letters on pale green (1.9:1). They take the CRM's dark-theme main button. */
+${EMERALD} .rpc .rpc-btn:not(.ghost) {
+  background: #0f3d30 !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
 ${EMERALD} .rpc .order-clean-stage-btn:not(.current) {
   background: #0d2821 !important;
   border-color: rgb(143 208 180 / .45) !important;
