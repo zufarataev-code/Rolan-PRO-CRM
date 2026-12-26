@@ -70,8 +70,8 @@ function load(extra: Row = {}) {
     academyEsc: (value: unknown) => String(value),
     ...extra,
   });
-  vm.runInContext(fn(stages, 'installerCabinetExtraLabel') + fn(stages, 'installerCabinetPaySummary') + fn(stages, 'installerSalaryDue') + analyticsBlock()
-    + '; this.renderInstallerAnalytics = renderInstallerAnalytics; this.installerCabinetPaySummary = installerCabinetPaySummary; this.installerSalaryDue = installerSalaryDue;', ctx);
+  vm.runInContext(fn(stages, 'installerCabinetExtraLabel') + fn(stages, 'installerCabinetPaySummary') + fn(stages, 'installerSalaryDue') + fn(stages, 'installerSalaryDisplay') + analyticsBlock()
+    + '; this.renderInstallerAnalytics = renderInstallerAnalytics; this.installerCabinetPaySummary = installerCabinetPaySummary; this.installerSalaryDue = installerSalaryDue; this.installerSalaryDisplay = installerSalaryDisplay;', ctx);
   return ctx;
 }
 
@@ -112,6 +112,37 @@ test('the installer salary screen shows confirmed pay and keeps the unclosed amo
   assert.match(page, /По неделям/);
   assert.doesNotMatch(page, /\$999/, 'the old per-project share is not used when the payroll count exists');
   assert.doesNotMatch(page, /retail|Цена для клиента|маржа/i);
+});
+
+test('the displayed salary lines add up to К выплате', () => {
+  const ctx = load();
+  const display = ctx.installerSalaryDisplay({ id: 'me' }, { total: payrollTotal, breakdown }, ctx.payrollPeriodBounds());
+  assert.equal(display.listed, display.due, 'listed closed lines, доплаты and carry equal К выплате');
+  assert.equal(display.due, 190.5);
+  assert.equal(display.services.reduce((sum: number, line: Row) => sum + line.amount, 0) + display.extras.reduce((sum: number, line: Row) => sum + line.amount, 0) + display.carry, 190.5);
+  assert.ok(display.services.every((line: Row) => line.object === 'R-TEST-1'), 'each closed line names its object');
+  assert.equal(display.pendingObjects.reduce((sum: number, line: Row) => sum + line.amount, 0), 215);
+  assert.ok(display.pendingObjects.every((line: Row) => line.object === 'R-TEST-2'), 'pending lines name the open object');
+  const page = ctx.renderInstallerAnalytics();
+  assert.match(page, /R-TEST-1/);
+  assert.match(page, /R-TEST-2/);
+  const money = (text: string) => [...text.matchAll(/\$([0-9]+\.[0-9]{2})/g)].map(match => Number(match[1]));
+  const services = page.slice(page.indexOf('data-installer-services'), page.indexOf('data-installer-extras'));
+  const extras = page.slice(page.indexOf('data-installer-extras'), page.indexOf('data-installer-history'));
+  const listed = [...money(services), ...money(extras)].reduce((sum, value) => sum + value, 0);
+  assert.equal(Number(listed.toFixed(2)), 190.5, 'the lines on the screen add up to К выплате');
+});
+
+test('a prior-week carry is its own line and stays inside К выплате', () => {
+  const withCarry = [...breakdown, { orderId: null, kind: 'carry', label: 'Перенос с прошлых недель', amount: 25, date: '2026-12-14T08:00:00Z' }];
+  const ctx = load({ calcUserPayoutForPeriod: () => ({ total: payrollTotal + 25, breakdown: withCarry }) });
+  const display = ctx.installerSalaryDisplay({ id: 'me' }, { total: payrollTotal + 25, breakdown: withCarry }, ctx.payrollPeriodBounds());
+  assert.equal(display.carry, 25);
+  assert.equal(display.listed, display.due);
+  assert.equal(display.due, 215.5);
+  const page = ctx.renderInstallerAnalytics();
+  assert.match(page, /Перенос с прошлых недель<\/span><b>\$25\.00/);
+  assert.match(page, /<small>К выплате<\/small><strong>\$215\.50<\/strong>/);
 });
 
 test('without the payroll count the cabinet falls back to the old per-project share', () => {

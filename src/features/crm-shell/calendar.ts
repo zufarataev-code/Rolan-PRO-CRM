@@ -124,8 +124,14 @@ export function installerCalendarEvents<T extends { kind: string; mine?: boolean
   return events.filter((event) => event.kind === "install" && event.mine !== false);
 }
 
+export const INSTALLER_WORK_LABELS: Record<string, string> = {
+  silicone: "Силикон",
+  electric: "Электромонтаж",
+  film: "Плёнка",
+};
+
 export function installerEventWorkKinds(event: { workKind?: string; workKinds?: string[] }) {
-  const kinds = [...(event.workKinds || []), event.workKind || ""].filter(Boolean);
+  const kinds = [...(event.workKinds || []), event.workKind || ""].filter((kind) => kind === "film" || kind === "silicone" || kind === "electric");
   return [...new Set(kinds)];
 }
 

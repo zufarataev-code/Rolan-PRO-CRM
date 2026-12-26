@@ -519,7 +519,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           );
         })}
         <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : setMenuOpen(true)}>
-          <MenuIcon className="size-5" />
+          {role === "installer" ? <img src="/brand/menu/team.webp" alt="" aria-hidden="true" width={26} height={26} className="shrink-0" style={{ width: 26, height: 26 }} /> : <MenuIcon className="size-5" />}
           {role === "installer" ? "Ещё" : "Меню"}
         </button>
       </nav>

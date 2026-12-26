@@ -6,7 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, INSTALLER_WORK_LABELS, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -28,7 +28,19 @@ function eventHref(event: CrmCalendarEvent) {
 }
 
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
-function EventCard({ event }: { event: CrmCalendarEvent }) {
+function WorkTags({ event }: { event: CrmCalendarEvent }) {
+  const kinds = installerEventWorkKinds(event);
+  if (!kinds.length) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {kinds.map((kind) => (
+        <span key={kind} className="crm-cal-chip rounded border px-1.5 py-0.5 text-[11px] font-semibold">{INSTALLER_WORK_LABELS[kind] || kind}</span>
+      ))}
+    </div>
+  );
+}
+
+function EventCard({ event, installer = false }: { event: CrmCalendarEvent; installer?: boolean }) {
   const body = (
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -38,6 +50,7 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
       <div className="mt-0.5 text-sm font-semibold wrap-anywhere">{event.client}</div>
+      {installer ? <WorkTags event={event} /> : null}
       {event.note ? <div className="text-muted-foreground text-xs wrap-anywhere">{event.note}</div> : null}
       <div className="mt-1 flex flex-wrap gap-1">
         {eventPeople(event).map((person) => (
@@ -70,7 +83,7 @@ function crewInitials(name: string) {
 }
 
 /** One service inside its project's group: a compact row. The client stands once, in the head of the group. */
-function ServiceRow({ event }: { event: CrmCalendarEvent }) {
+function ServiceRow({ event, installer = false }: { event: CrmCalendarEvent; installer?: boolean }) {
   const people = eventPeople(event);
   // A production stage has no service name: its own title comes in the note.
   const name = event.service || (event.kind === "install" && event.note) || event.title;
@@ -78,7 +91,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   return (
     <Link href={eventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
-      <span className="crm-cal-row-kind">{name}</span>
+      <span className="crm-cal-row-kind">{name}{installer ? installerEventWorkKinds(event).map((kind) => ` · ${INSTALLER_WORK_LABELS[kind] || kind}`).join("") : ""}</span>
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
           {people.slice(0, 3).map((person) => (
@@ -91,7 +104,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
 }
 
 /** Several services of one project on one day: one frame with the project, a compact row for each service. */
-function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
+function ProjectGroup({ events, installer = false }: { events: CrmCalendarEvent[]; installer?: boolean }) {
   const { client, address } = events[0];
   return (
     <section className="bg-card crm-cal-event crm-cal-group" aria-label={`${client}, ${serviceCountLabel(events.length)}`}>
@@ -99,7 +112,7 @@ function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
       <div className="text-muted-foreground text-xs">{serviceCountLabel(events.length)}</div>
       <div className="crm-cal-group-rows">
         {events.map((event) => (
-          <ServiceRow key={event.id} event={event} />
+          <ServiceRow key={event.id} event={event} installer={installer} />
         ))}
       </div>
       {address ? (
@@ -113,12 +126,12 @@ function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
 }
 
 /** The cards of a day, the same in the day, the week and under the month. */
-function DayCards({ events, className }: { events: CrmCalendarEvent[]; className?: string }) {
+function DayCards({ events, className, installer = false }: { events: CrmCalendarEvent[]; className?: string; installer?: boolean }) {
   if (!events.length) return null;
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-2", className)}>
       {groupCalendarDay(events).map((group) =>
-        group.length > 1 ? <ProjectGroup key={group[0].id} events={group} /> : <EventCard key={group[0].id} event={group[0]} />,
+        group.length > 1 ? <ProjectGroup key={group[0].id} events={group} installer={installer} /> : <EventCard key={group[0].id} event={group[0]} installer={installer} />,
       )}
     </div>
   );
@@ -180,7 +193,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     const map = new Map<string, CrmCalendarEvent[]>();
     for (const event of visibleEvents) {
       if (installer) {
-        if (kind !== "all" && !installerEventWorkKinds(event).includes(kind)) continue;
+        if (kind !== "all" && !(installerEventWorkKinds(event) as string[]).includes(kind)) continue;
       } else if (kind !== "all" && event.kind !== kind) continue;
       map.set(event.day, [...(map.get(event.day) ?? []), event]);
     }
@@ -399,7 +412,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                 <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
               </h2>
               {dayEvents.length ? (
-                <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} />
+                <DayCards events={dayEvents} installer={installer} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} />
               ) : (
                 <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">На этот день ничего не назначено.</p>
               )}
@@ -434,7 +447,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                         <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
                       </button>
                     </h2>
-                    <DayCards events={events} />
+                    <DayCards events={events} installer={installer} />
                   </section>
                 );
               })}

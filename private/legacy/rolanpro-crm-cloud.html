@@ -30470,8 +30470,12 @@ function renderInstallerAnalytics() {
   const closedPay = pay ? pay.confirmed : [...objects.values()].filter(order => order.actSignedAt).reduce((sum, order) => sum + payFor(order), 0);
   const pendingPay = pay ? pay.pending : [...objects.values()].filter(order => !order.actSignedAt).reduce((sum, order) => sum + payFor(order), 0);
   const paid = pay ? pay.paid : 0;
-  const salary = typeof installerSalaryDue === 'function' ? installerSalaryDue({ confirmed: closedPay, pending: pendingPay, paid }) : { due: closedPay, pending: pendingPay, paid, balance: Math.max(0, closedPay - paid) };
-  const extras = (pay?.extras || []).filter(line => line.kind === 'bonus' || line.label === 'Доплата');
+  const display = breakdown.length && typeof installerSalaryDisplay === 'function' ? installerSalaryDisplay(u, week.calc, bounds) : null;
+  const salary = display || (typeof installerSalaryDue === 'function' ? installerSalaryDue({ confirmed: closedPay, pending: pendingPay, paid }) : { due: closedPay, pending: pendingPay, paid, balance: Math.max(0, closedPay - paid) });
+  const extras = display ? display.extras : (pay?.extras || []).filter(line => line.kind === 'bonus' || line.label === 'Доплата');
+  const serviceLines = display ? display.services : Object.values(services).map(line => ({ object: '', label: line.name, amount: line.amount, qty: line.qty, unit: line.unit }));
+  const pendingObjects = display ? display.pendingObjects : [];
+  const carry = display ? display.carry : 0;
   const history = [];
   for (let back = 0; back > -8; back--) {
     const past = installerWeekPay(u, back);
@@ -30495,14 +30499,16 @@ function renderInstallerAnalytics() {
     </div>
     <div class="card" data-installer-waiting>
       <div class="installer-week-line"><span>Ожидает закрытия объекта</span><b>${fmtMoney(salary.pending)}</b></div>
+      ${pendingObjects.map(line => `<div class="installer-week-line"><span>${academyEsc(line.object)} · ${academyEsc(line.label)}</span><b>${fmtMoney(line.amount)}</b></div>`).join('')}
     </div>
-    <div class="card">
+    <div class="card" data-installer-services>
       <h3>Услуги за неделю</h3>
-      ${Object.values(services).length ? Object.values(services).map(line => `<div class="installer-week-line installer-week-service"><span>${academyEsc(line.name)}</span><b>${line.qty ? `${line.qty.toFixed(1)} ${academyEsc(line.unit || '')} · ` : ''}${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}
+      ${serviceLines.length ? serviceLines.map(line => `<div class="installer-week-line installer-week-service"><span>${academyEsc([line.object, line.label].filter(Boolean).join(' · '))}</span><b>${line.qty ? `${Number(line.qty).toFixed(1)} ${academyEsc(line.unit || '')} · ` : ''}${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}
+      ${carry ? `<div class="installer-week-line" data-installer-carry><span>Перенос с прошлых недель</span><b>${fmtMoney(carry)}</b></div>` : ''}
     </div>
     <div class="card" data-installer-extras>
       <h3>Доплаты</h3>
-      ${extras.length ? extras.map(line => `<div class="installer-week-line"><span>${academyEsc(line.label)}</span><b>${line.preliminary ? `после воскресенья ${fmtMoney(line.pendingAmount)}` : line.waits ? 'ожидает закрытия' : fmtMoney(line.amount)}</b></div>`).join('') : '<p>Доплат за эту неделю нет.</p>'}
+      ${extras.length ? extras.map(line => `<div class="installer-week-line"><span>${academyEsc(line.label)}</span><b>${line.preliminary ? 'после воскресенья' : fmtMoney(line.amount)}</b></div>`).join('') : '<p>Доплат за эту неделю нет.</p>'}
     </div>
     <div class="card" data-installer-history>
       <h3>По неделям</h3>
