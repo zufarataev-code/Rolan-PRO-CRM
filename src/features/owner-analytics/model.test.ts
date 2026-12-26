@@ -27,3 +27,14 @@ test("ambiguous duplicated bank identities are excluded instead of doubled",()=>
   assert.deepEqual(safeBankAccounts([{...base,id:"1"},{...base,id:"2"},{...base,id:"3",mask:"2222"},{...base,id:"4",mask:null}]),{ids:["3"],excludedAccounts:3});
   assert.equal(comparison(100,0),null);assert.equal(comparison(125,100),25);
 });
+
+test("AI receives only specified aggregate values, no client or raw account detail",async()=>{
+  const {analyticsPrompt}=await import("./model");
+  const row={...monthRows("2026-01-01","2026-01-31")[0],journalIn:1234,customer:"SENSITIVE",accountId:"PRIVATE"};
+  const input={rows:[row],from:"2026-01-01",to:"2026-01-31",historyScope:null,historyAsOf:null,bank:{available:false,excludedAccounts:0,latestSync:null}};
+  const prompt=analyticsPrompt(input);
+  assert.match(prompt,/1234\.00 USD/);
+  assert.match(prompt,/Банк не подтвержден/);
+  assert.match(prompt,/Чистая\/валовая прибыль не сверена/);
+  assert.doesNotMatch(prompt,/SENSITIVE|PRIVATE/);
+});

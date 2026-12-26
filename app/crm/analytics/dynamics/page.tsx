@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { LoadError, LoadingBlock } from "@/features/crm-shell/ui";
-import { comparison, sumTimeline, type Timeline, type TimelineRow } from "@/features/owner-analytics/model";
+import { analyticsPrompt, analyticsSystemPrompt, comparison, sumTimeline, type Timeline, type TimelineRow } from "@/features/owner-analytics/model";
 import "./timeline.css";
 
 const money=(v:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(v);
@@ -26,9 +26,17 @@ function Chart({title,subtitle,rows,series,amount=true}:{title:string;subtitle:s
   </section>;
 }
 function Report({data}:{data:Timeline}){
-  const totals=sumTimeline(data.rows);const [copy,setCopy]=useState("");const last=data.rows.at(-1),prev=data.rows.at(-2);
+  const totals=sumTimeline(data.rows);const [copy,setCopy]=useState("");const [analysis,setAnalysis]=useState("");const [aiBusy,setAiBusy]=useState(false);const last=data.rows.at(-1),prev=data.rows.at(-2);
   const delta=last&&prev?comparison(last.journalIn,prev.journalIn):null;
-  const briefing=`Период ${data.from} — ${data.to}. В журнале CRM: бизнес-поступления ${money(totals.journalIn)}, расходы ${money(totals.journalOut)}. Монтажи CRM: ${totals.installed}. Стоимость смонтированных объектов ${money(totals.projectValue)} не равна оплате. Исторические счета TintWiz ${money(totals.historyValue)} и записанная там оплата ${money(totals.historyPaid)} относятся к датам монтажа, не к банковским поступлениям. Не складывать источники. Банковские данные ${data.bank.available?`зачисления ${money(totals.bankIn)}, списания ${money(totals.bankOut)}, ${totals.bankCount} проведённых операций; исключено счетов ${data.bank.excludedAccounts}`:"не подтверждены"}. Не вычислять чистую прибыль до проверки себестоимости, зарплат и переводов. ${delta===null?"Недостаточно базы для сравнения двух последних месяцев.":`Поступления CRM, последний месяц против предыдущего: ${delta.toFixed(1)}% (неполные месяцы возможны).`} Проанализируй эти факты, обозначь ограничения и вопросы для сверки.`;
+  const briefing=analyticsPrompt(data);
+  async function explain() {
+    setAiBusy(true);setAnalysis("");
+    try{
+      const res=await fetch("/api/v1/ai/claude",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify({system:analyticsSystemPrompt,messages:[{role:"user",content:briefing}],max_tokens:1000})});
+      const payload=await res.json();
+      setAnalysis(res.ok&&typeof payload.data?.text==="string"&&payload.data.text.trim()?payload.data.text:"ИИ CRM недоступен. Скопируйте запрос или используйте справку из таблиц.");
+    }catch{setAnalysis("Не удалось получить ответ. Можно скопировать запрос.");}finally{setAiBusy(false);}
+  }
   return <><div className="rp-dyn-kpis">
     {[[ "Поступления CRM",money(totals.journalIn)],["Расходы CRM",money(totals.journalOut)],["Монтажи CRM",String(totals.installed)],["Чистая прибыль","Не сверена"]].map(([k,v])=><div className="rp-dyn-card" key={k}><small>{k}</small><strong>{v}</strong></div>)}
   </div><p className="rp-dyn-note">CRM, банковская выписка и архив TintWiz — отдельные источники. Не складывайте их. Точная валовая и чистая прибыль появится только после сверки фактических затрат, зарплат, налогов и переводов. Нулевые месяцы в CRM означают отсутствие записей, не доказательство отсутствия операций.</p>
@@ -37,7 +45,7 @@ function Report({data}:{data:Timeline}){
   <Chart title="Динамика продаж и работ" subtitle="Каждый этап учитывается в месяце своей даты. Это события по проектам, а не конверсия одной группы лидов." rows={data.rows} series={work} amount={false}/>
   {data.historyAsOf&&<><Chart title="История TintWiz" subtitle={`Срез ${data.historyAsOf}. ${data.historyScope?`Покрытие: ${data.historyScope.from} — ${data.historyScope.to}. `:""}Суммы по закрытым монтажам, не банковские даты. Не прибавлять к CRM. Без суммы счетов: ${totals.historyMissing}.`} rows={data.rows} series={historyMoney}/><Link href="/crm/clients/history">Открыть исходный отчёт и сверку →</Link></>}
   {data.bank.available?<><Chart title="Проведённые операции банка" subtitle={`Все зачисления и списания по уникальным подключённым счетам, включая переводы и оплаты карт; не доход и расход бизнеса. Исключено неоднозначных счетов: ${data.bank.excludedAccounts}. Последняя синхронизация одного из банков: ${data.bank.latestSync??"неизвестна"}. Нулевые месяцы могут быть неполными.`} rows={data.rows} series={bankMoney}/><Link href="/crm/bank">Проверить банковские подключения →</Link></>:<p className="rp-dyn-note">Банковская динамика недоступна. Проверьте подключения. Исключено неоднозначных счетов: {data.bank.excludedAccounts}.</p>}
-  <section className="rp-dyn-card"><h2>Сравнение и помощник</h2><p>{last&&prev?`${monthLabel(last.month)}: ${money(last.journalIn)} поступлений в CRM; ${monthLabel(prev.month)}: ${money(prev.journalIn)}. ${delta===null?"Процент не рассчитывается без положительной базы.":`Изменение ${delta>=0?"+":""}${delta.toFixed(1)}%. Сравниваются видимые периоды, включая неполные месяцы.`}`:"Недостаточно месяцев для сравнения."}</p><p>Готовый проверяемый контекст для действующего ИИ CRM. В запросе нет имён клиентов. Скопируйте и вставьте в чат агента; данные не отправляются автоматически.</p><button onClick={async()=>{try{await navigator.clipboard.writeText(briefing);setCopy("Контекст скопирован.");}catch{setCopy("Скопируйте текст ниже.");}}}>Копировать запрос</button> <Link href="/crm/agent">Открыть ИИ CRM →</Link><div role="status">{copy}</div><details><summary>Текст для агента</summary><p>{briefing}</p></details></section></>}
+  <section className="rp-dyn-card"><h2>Сравнение и помощник</h2><p>{last&&prev?`${monthLabel(last.month)}: ${money(last.journalIn)} поступлений в CRM; ${monthLabel(prev.month)}: ${money(prev.journalIn)}. ${delta===null?"Процент не рассчитывается без положительной базы.":`Изменение ${delta>=0?"+":""}${delta.toFixed(1)}%. Сравниваются видимые периоды, включая неполные месяцы.`}`:"Недостаточно месяцев для сравнения."}</p><p>По кнопке подключённому ИИ CRM передаются только приведённые в запросе агрегированные месячные цифры, без карточек, имён, контактов или банковских реквизитов. Автоматической отправки нет.</p><button disabled={aiBusy} onClick={()=>void explain()}>{aiBusy?"Анализирую…":"Объяснить динамику"}</button> <button onClick={async()=>{try{await navigator.clipboard.writeText(briefing);setCopy("Контекст скопирован.");}catch{setCopy("Скопируйте текст ниже.");}}}>Копировать запрос</button> <div role="status">{copy}</div><p aria-live="polite" style={{whiteSpace:"pre-wrap"}}>{analysis}</p><details><summary>Текст для агента</summary><p>{briefing}</p></details></section></>}
   <Link href="/crm/leads">Подробная воронка лидов и источники рекламы →</Link></>;
 }
 export default function Dynamics(){
@@ -47,6 +55,6 @@ export default function Dynamics(){
   const set=(f:string,t:string)=>{setFrom(f);setTo(t);setRange({from:f,to:t});};
   return <div className="rp-dyn"><header><div><small>ROLAN PRO · ВЛАДЕЛЕЦ</small><h1>Аналитика · Динамика</h1><p>История и реальные движения денег, любой период</p></div><button onClick={()=>void reload()}>Обновить</button></header>
     <div className="rp-dyn-card rp-dyn-period"><button onClick={()=>set(`${year}-01-01`,day)}>Текущий год</button><button onClick={()=>set(`${year-1}-01-01`,`${year-1}-12-31`)}>Прошлый год</button><button onClick={()=>set("2000-01-01",day)}>Вся история</button><form onSubmit={e=>{e.preventDefault();if(from&&to&&from<=to)setRange({from,to});}}><label>С <input type="date" required value={from} min="2000-01-01" max={to} onChange={e=>setFrom(e.target.value)}/></label><label>По <input type="date" required value={to} min={from} max={day} onChange={e=>setTo(e.target.value)}/></label><button type="submit">Применить</button></form></div>
-    {loading?<LoadingBlock/>:data?<Report data={data}/>:<LoadError message={error}/>}
+    {loading?<LoadingBlock/>:data?<Report key={range.from+range.to} data={data}/>:<LoadError message={error}/>}
   </div>;
 }

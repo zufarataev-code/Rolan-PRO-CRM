@@ -60,3 +60,21 @@ export function sumTimeline(rows:TimelineRow[]) {
 export function comparison(current:number,previous:number) {
   return previous > 0 ? (current-previous)/previous*100 : null;
 }
+
+// A deliberately narrow prompt for the existing configured CRM AI endpoint.
+// Unlike the general assistant, it receives no customer list, project cards,
+// contact information, banking identities or free-text transaction names.
+export const analyticsSystemPrompt="Ты помощник по управленческой аналитике. Анализируй только переданные агрегаты. Не заполняй пробелы и не выдумывай причины, суммы или прибыль. Не смешивай журналы, банк и архив. Отдельно укажи ограничения покрытия и 2–3 вопроса для проверки. Отвечай коротко по-русски.";
+export function analyticsPrompt(data:Timeline) {
+  const totals=sumTimeline(data.rows);
+  const usd=(n:number)=>n.toFixed(2)+" USD";
+  const monthly=data.rows.slice(-120).map(r=>[r.month,usd(r.journalIn),usd(r.journalOut),r.created,r.proposed,r.accepted,r.installed,usd(r.projectValue),r.historyDone,usd(r.historyValue),usd(r.historyPaid),r.historyMissing,data.bank.available?usd(r.bankIn):"н/д",data.bank.available?usd(r.bankOut):"н/д"].join(" | ")).join("\n");
+  return [
+    `Период ${data.from} — ${data.to}. CRM: поступления ${usd(totals.journalIn)}, расходы ${usd(totals.journalOut)}, монтажей ${totals.installed}, стоимость работ ${usd(totals.projectValue)} (не оплата).`,
+    `Архив TintWiz: ${data.historyAsOf??"нет подтверждённого среза"}, покрытие ${data.historyScope?.from??"не указано"} — ${data.historyScope?.to??"не указано"}. Сумма счетов ${usd(totals.historyValue)}, записано оплачено ${usd(totals.historyPaid)} по датам закрытых монтажей; счетов без суммы ${totals.historyMissing}.`,
+    data.bank.available?`Проведенные банковские движения: зачисления ${usd(totals.bankIn)}, списания ${usd(totals.bankOut)}, операций ${totals.bankCount}; исключено неоднозначных счетов ${data.bank.excludedAccounts}; последняя видимая синхронизация ${data.bank.latestSync??"неизвестна"}. Включены переводы/оплаты карт, не бизнес-выручка и расходы.`:"Банк не подтвержден, не считать отсутствием операций.",
+    "Не складывать источники. Чистая/валовая прибыль не сверена. Нулевые месяцы могут означать неполные сведения. Первый и последний месяцы могут быть неполными.",
+    `Месяц | поступления CRM | расходы CRM | создано | КП | согласовано | монтаж | стоимость работ | закрытые TintWiz | счета TintWiz | записанная оплата TintWiz | счета без суммы | банк зачисления | банк списания. ${data.rows.length>120?"Ниже последние 120 месяцев; итоги включают весь выбранный период.":""}\n${monthly}`,
+    "Объясни динамику по имеющимся цифрам, где известные расходы выросли или снизились, и что надо сверить для настоящей прибыли. Не давай рекомендаций на основании отсутствующих данных.",
+  ].join("\n");
+}
