@@ -109,6 +109,22 @@ export type PayrollTransfer = {
   verifiedBank: boolean;
   sourceNote: string;
 };
+/** Verified legacy source data, separate from the operational line allocation.
+ * Dimensions represent measured source glass, not confirmed material usage or stock. */
+export type HistoricalSource = {
+  code: string;
+  internal: string;
+  status: string;
+  direction: string;
+  evidence: string[];
+  glassArea: number | null;
+  windows: { room: string; film: string; qty: number; widthIn: number; heightIn: number; operation: "film_scope" | "removal" }[];
+  green: boolean;
+  greenValue: number | null;
+  greenValueBasis: "invoice" | "approved_quote" | "unresolved" | "not_green";
+  datedReceipts: { invoice: string; date: string; cents: number }[];
+  hold: boolean;
+};
 export type History = {
   version: 1;
   asOf: string;
@@ -119,6 +135,7 @@ export type History = {
   projectScope?: { from: string; to: string };
   ownerRates?: OwnerRateProfile;
   payrollTransfers?: PayrollTransfer[];
+  sourceEvidence?: HistoricalSource[];
 };
 export type Rates = {
   crew: number;

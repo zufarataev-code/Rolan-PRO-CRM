@@ -2,7 +2,8 @@ import { strict as assert } from "node:assert";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { isHistory, clientSummary } from "./validate";
-import type { History } from "./economics";
+import { historicalProject } from "./project-match";
+import type { History, HistoricalSource } from "./economics";
 function fixture(): History {
   return {
     version: 1,
@@ -82,7 +83,8 @@ test("owner report uses a separate revision, disallows API keys and preview, and
   assert.match(archive, /!historySameOrigin\(request\)/);
   assert.match(source, /owner-client-history-v1/);
   assert.match(source, /revision:\s*input\.revision/);
-  assert.doesNotMatch(source, /["']primary["']|\.payment\.|\.activityLog\.|\.project\./);
+  assert.match(source, /legacyWorkspace\.findUnique\(\{ where: \{ workspace_id: "primary" \}/);
+  assert.doesNotMatch(source.split("export async function POST")[1], /["']primary["']|\.payment\.|\.activityLog\.|\.project\./);
 });
 
 test("history link stays in the page, outside the narrow mobile toolbar", () => {
@@ -135,4 +137,31 @@ test("payroll transfer evidence preserves uncertainty, rejects duplicated refs a
   assert(!isHistory({...h,payrollTransfers:[t,t]}));
   assert(!isHistory({...h,payrollTransfers:[{...t,classification:"paid_twice"}]}));
   assert(!isHistory({...h,payrollTransfers:[{...t,cents:-1}]}));
+});
+
+function sourceFixture() {
+  const h=fixture();h.rows[0].internal="12345";h.rows[0].crm="abc";
+  const source:HistoricalSource={code:"4",internal:"12345",status:"Paid in Full",direction:"decorative",evidence:["Source measured"],
+    glassArea:1200,green:true,greenValue:70000,greenValueBasis:"invoice",hold:false,
+    windows:[{room:"Kitchen",film:"",qty:2,widthIn:24,heightIn:36,operation:"film_scope"}],
+    datedReceipts:[{invoice:"7",date:"2026-10-10 12:00:00",cents:70000}]};
+  h.sourceEvidence=[source];
+  return {h,source};
+}
+test("source evidence validates exact source ID, independent geometry, green value and duplicate receipt references",()=>{
+  const {h,source}=sourceFixture(); assert(isHistory(h));
+  for(const bad of [
+    {internal:"9999"},{code:"99"},{direction:"x".repeat(401)},{green:false},{greenValueBasis:"unresolved"},
+    {windows:[{...source.windows[0],qty:0}]},{windows:[{...source.windows[0],widthIn:0}]},
+    {datedReceipts:[...source.datedReceipts,...source.datedReceipts]},{raw:"secret"}
+  ])assert(!isHistory({...h,sourceEvidence:[{...source,...bad}]}));
+  assert(!isHistory({...h,sourceEvidence:[source,source]}));
+});
+test("project view requires exact currently linked internal ID, never same name or stale card",()=>{
+  const {h}=sourceFixture();
+  assert.equal(historicalProject(h,{orders:[{id:"abc",_wizCode:"12345"}]},"abc")?.source.code,"4");
+  assert.equal(historicalProject(h,{orders:[{id:"abc",_wizCode:"54321"}]},"abc"),null);
+  assert.equal(historicalProject(h,{orders:[{id:"abc",_wizCode:"12345"},{id:"abc",_wizCode:"12345"}]},"abc"),null);
+  assert.equal(historicalProject(h,{orders:[{id:"another",_wizCode:"12345"}]},"abc"),null);
+  assert.equal(historicalProject(h,{orders:[{id:"abc",_wizCode:"12345"}]},"../"),null);
 });
