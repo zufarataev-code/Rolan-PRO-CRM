@@ -54,7 +54,8 @@ function sandbox({ enough = true } = {}) {
     filmPlanInventoryStatus: () => ({ enough, shortages: enough ? [] : [{ width: 1524, need: 4, available: 0, shortage: 4 }] }),
     windowActualAreaSqft: (w: any) => (w.width * w.height * (w.qty || 1)) / SQFT,
     measurementPanelSourcesForWindow: (w: any) => ({ manual: Array.isArray(w.actualPanels), panels: w.actualPanels || [{}] }),
-    measurementCutPiecesForWindow: (w: any) => Array.from({ length: (w.actualPanels?.length || 2) * (w.qty || 1) }, () => ({})),
+    measurementCutPiecesForWindow: (w: any) => Array.from({ length: w.qty || 1 }).flatMap(() => w.actualPanels || [{ width: w.width / 2, height: w.height }, { width: w.width / 2, height: w.height }]),
+    mm2_to_sqft: (v: number) => v / SQFT,
     projectProposalAccepted: () => true,
     projectEstimateIsApproved: () => true,
     orderMeasurementBlockingIssues: () => [],
@@ -68,6 +69,7 @@ function sandbox({ enough = true } = {}) {
     "windowIsSmartFilm", "rollFilmOrder", "rollFilmCutPlan", "orderSmartFactoryFilms", "purchaseIsSmartFactoryOrder", "smartFactorySizeText",
     "smartFactoryFilmState", "catalogIsSmartFilm", "orderSmartFilmPurchase", "activeProjectFilmPurchaseRequest", "projectProductionReadiness",
     "receiveSmartFactoryOrder", "receivePurchaseRequest", "lowStockItems", "manualFilmIsSmart", "manualFilmMetres", "manualFilmRequestNote", "createManualFilmDraft",
+    "productionCheckNoteHtml", "productionReadyNote",
   ].map(fn).join("\n"), ctx);
   Object.assign(ctx, {
     installWindowRows: () => [], manualFilmNeededBy: () => null, projectQuickLines: (o: any) => o.extraServices || [],
@@ -94,6 +96,7 @@ test("a smart project is ordered by size although the warehouse holds a roll of 
   assert.equal(p.unit, "sq ft");
   assert.equal(p.qty, 208.33);
   assert.equal(p.panes, 3);
+  assert.deepEqual(plain(p.sheets), [{ width: 2540, height: 2540, qty: 3 }], "the supplier's letter lists the sheets");
   assert.deepEqual(plain(p.requirements), []);
   assert.match(p.note, /На завод по размерам: 3 стекла, 208\.33 sq ft\. Не рулон/);
   assert.match(ctx.db.tasks[0].title, /^Заказать смарт-плёнку на завод: Smart Test 95 · 208\.33 sq ft — R-1$/);
@@ -121,8 +124,11 @@ test("a mixed project keeps metres for the roll film and sq ft for the smart one
 
 test("measured panes are counted; the owner's purchase and a declined direction need no request", () => {
   const ctx = sandbox();
-  const o = project(ctx, [smartWin({ actualPanels: [{}, {}, {}], qty: 2 })]);
-  assert.equal(ctx.orderSmartFactoryFilms(o).films[0].panes, 6);
+  const o = project(ctx, [smartWin({ actualPanels: [{ width: 800, height: 800 }, { width: 800, height: 800 }, { width: 500, height: 800 }], qty: 2 })]);
+  const [film] = plain(ctx.orderSmartFactoryFilms(o).films);
+  assert.equal(film.panes, 6);
+  assert.equal(film.sqft, 36.17, "the panes' own area, not the window around them");
+  assert.deepEqual(film.sheets, [{ width: 800, height: 800, qty: 4 }, { width: 500, height: 800, qty: 2 }]);
   o.smartFilmPurchase = { amount: 900 };
   assert.deepEqual(plain(ctx.projectShortFilmCatalogIds(o)), []);
   delete o.smartFilmPurchase;
@@ -138,6 +144,9 @@ test("changed sizes reach an unpriced factory order and its task, a priced one i
   ctx.projectFilmOrderSync(o);
   assert.equal(ctx.db.purchaseRequests[0].qty, 138.89);
   assert.match(ctx.db.tasks[0].title, /138\.89 sq ft/);
+  Object.assign(o.measurements.rooms[0].windows[1], { width: 5080, height: 1270 });
+  ctx.projectFilmOrderSync(o);
+  assert.equal(ctx.db.purchaseRequests[0].sheets.length, 2, "the same area in other sizes is still a change");
   ctx.db.purchaseRequests[0].offer = { qty: 138.89, amount: 900 };
   o.measurements.rooms[0].windows.pop();
   ctx.projectFilmOrderSync(o);
@@ -178,4 +187,24 @@ test("material readiness never reserves smart film in the warehouse", () => {
   assert.deepEqual(plain(ctx.materialReadinessProjectFilms(o).map((f: any) => [f.catalogId, f.enough])), [["smart", false]]);
   assert.equal(ctx.materialReadinessStageLabel("received", false, o), "Плёнка пришла");
   assert.equal(ctx.materialReadinessStageLabel("received", false, project(ctx, [solarWin()])), "Прибыло на склад");
+});
+
+test("production warns until the factory order exists, then goes green, and is never blocked by it", () => {
+  const ctx = sandbox();
+  const o = project(ctx, [smartWin()]);
+  const note = (rollOnOrder = false) => ctx.productionCheckNoteHtml(o, ctx.orderSmartFactoryFilms(o).films, rollOnOrder);
+  assert.deepEqual(plain(ctx.projectProductionReadiness(o, { requireReady: false })), [], "a warning, not a block");
+  assert.match(note(), /data-production-check="film-not-ordered".*Плёнка ещё не заказана на завод/);
+  assert.doesNotMatch(note(), /Проверка пройдена/);
+  assert.match(ctx.productionReadyNote(o), /ещё не заказана/);
+  ctx.projectFilmOrderSync(o, { createMissing: true });
+  assert.match(note(), /data-production-check="ok".*Проверка пройдена.*Плёнка под заказ/);
+  assert.equal(ctx.productionReadyNote(o), "Размеры и заказ материала проверены");
+  ctx.db.purchaseRequests = [];
+  o.smartFilmPurchase = { amount: 4321 };
+  assert.match(note(), /Проверка пройдена/);
+  assert.doesNotMatch(note(), /4321|\$|под заказ/, "the owner's purchase sum is not in the window");
+  const roll = project(ctx, [solarWin()]);
+  assert.match(ctx.productionCheckNoteHtml(roll, [], false), /Проверка пройдена/);
+  assert.equal(ctx.productionReadyNote(roll), "Раскрой, материал и склад проверены");
 });

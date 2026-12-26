@@ -14472,10 +14472,10 @@ function projectSmartFactoryNote(film) {
 function projectSmartFactoryRefresh(o, p) {
   if (!p.bySize || p.status !== 'draft' || p.offer) return false;
   const film = projectSmartFactoryFilms(o).find(item => item.catalogId === p.itemId);
-  if (!film || (film.sqft === p.qty && film.panes === p.panes)) return false;
+  if (!film || (film.sqft === p.qty && film.panes === p.panes && JSON.stringify(film.sheets) === JSON.stringify(p.sheets))) return false;
   const task = filmOrderTask(p.id);
   if (task) task.title = String(task.title || '').replace(`${p.qty} ${p.unit}`, `${film.sqft} ${p.unit}`);
-  p.qty = film.sqft; p.panes = film.panes; p.note = projectSmartFactoryNote(film);
+  p.qty = film.sqft; p.panes = film.panes; p.sheets = film.sheets; p.note = projectSmartFactoryNote(film);
   p.updatedAt = new Date().toISOString();
   return true;
 }
@@ -14507,7 +14507,7 @@ function projectShortFilmRequest(o, catalogId) {
     id: 'pr_' + uid(), number: purchaseRequestNumber(), kind: 'film', itemId: catalog.id,
     itemNameSnapshot: catalogLabel(catalog), qty: factory ? factory.sqft : metres, unit: factory ? 'sq ft' : 'м', orderId: o.id,
     vendorId: catalog.vendorId || null, responsibleId: null, neededBy: null,
-    ...(factory ? { bySize: true, panes: factory.panes } : {}),
+    ...(factory ? { bySize: true, panes: factory.panes, sheets: factory.sheets } : {}),
     note: factory ? projectSmartFactoryNote(factory) : `Не хватает на проект ${o.number || ''}: ${usage ? usage.consumedSqft.toFixed(1) : '?'} sq ft по раскрою.`,
     requirements: shortages.map(row => ({ widthMm: row.width, requiredM: row.need, availableM: row.available, shortageM: row.shortage })),
     status: 'draft', source: 'project_production_shortage', requestedBy: state.currentUserId || null, createdAt: now, updatedAt: now,

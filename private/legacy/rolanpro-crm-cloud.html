@@ -15862,7 +15862,7 @@ function rollFilmCutPlan(order) {
 }
 /**
  * Smart films of a project the way they are ordered: from the factory, by size, never from a roll or the
- * warehouse (Owner, 2026-12-26). `panes` counts measured panes; a window split into panels only by its type
+ * warehouse (Owner, 2026-12-26). `sheets` lists their sizes in mm for the supplier. `panes` counts measured panes; a window split into panels only by its type
  * is one sheet, nobody measured those panels. `unchosen` — smart windows whose film is not chosen yet.
  */
 function orderSmartFactoryFilms(o) {
@@ -15871,14 +15871,22 @@ function orderSmartFactoryFilms(o) {
   measureAllWindows(o).forEach(({ win }) => {
     if (!windowIsSmartFilm(o, win)) return;
     if (typeof projectDirectionExcluded === 'function' && projectDirectionExcluded(o, projectDirectionKeyFromScope(win.measureScope || o.serviceType, win.offeringId))) return;
-    const sqft = windowActualAreaSqft(win) || 0;
+    // Panes measured one by one are what the factory makes: their own sizes count, not the window around them.
+    const measured = measurementPanelSourcesForWindow(win).manual ? measurementCutPiecesForWindow(win).filter(piece => piece.width > 0 && piece.height > 0) : [];
+    const sheets = measured.length ? measured.map(piece => ({ width: piece.width, height: piece.height, qty: 1 })) : [{
+      width: Number(win.actualWidth) || Number(win.width) || 0, height: Number(win.actualHeight) || Number(win.height) || 0,
+      qty: Math.max(1, Math.round(Number(win.actualQty) || Number(win.qty) || 1)),
+    }];
+    const sqft = measured.length ? measured.reduce((sum, piece) => sum + mm2_to_sqft(piece.width * piece.height), 0) : windowActualAreaSqft(win) || 0;
     if (!(sqft > 0)) return;
     const catalogId = windowCatalog(win)?.id;
     if (!catalogId) { unchosen += 1; return; }
-    const film = films[catalogId] ||= { catalogId, panes: 0, sqft: 0 };
-    film.panes += measurementPanelSourcesForWindow(win).manual
-      ? measurementCutPiecesForWindow(win).length
-      : Math.max(1, Math.round(Number(win.actualQty) || Number(win.qty) || 1));
+    const film = films[catalogId] ||= { catalogId, panes: 0, sqft: 0, sheets: [] };
+    sheets.forEach(sheet => {
+      film.panes += sheet.qty;
+      const same = film.sheets.find(row => row.width === sheet.width && row.height === sheet.height);
+      if (same) same.qty += sheet.qty; else film.sheets.push(sheet);
+    });
     film.sqft += sqft;
   });
   return { films: Object.values(films).map(film => ({ ...film, sqft: Math.round(film.sqft * 100) / 100 })), unchosen };
@@ -40110,6 +40118,16 @@ function addWorkType(oid) {
   openWorkTypeSettings(oid);
 }
 
+/**
+ * The result line of the production window when nothing blocks it. Smart film that is not ordered from the factory yet
+ * is a warning, not a block: «Подтвердить готовность» stays available. Green comes after the request.
+ */
+function productionCheckNoteHtml(o, smartFilms, rollOnOrder) {
+  const states = smartFilms.map(film => smartFactoryFilmState(o, film.catalogId));
+  if (states.some(status => status.missing)) return '<div class="order-clean-note mt-3" data-production-check="film-not-ordered" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Плёнка ещё не заказана на завод.</b> Закажите её под проект. Подтвердить готовность можно и сейчас.</div>';
+  return `<div class="order-clean-note mt-3" data-production-check="ok" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${rollOnOrder || states.some(status => status.request) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`;
+}
+
 function openProjectProductionWorkspace(oid) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const o = getOrder(oid);
@@ -40151,7 +40169,7 @@ function openProjectProductionWorkspace(oid) {
           ${materialRows ? `<div class="order-clean-list mt-3">${materialRows}</div>` : projectLines(o).length ? '' : '<div class="order-clean-note mt-3">Сначала внесите помещения, окна, размеры и материал.</div>'}
           ${projectLines(o).length ? `<div class="mt-3"><div class="text-xs font-black uppercase text-gray-500 mb-2">Услуги проекта</div><div class="space-y-2">${projectLineScopeRows(o)}</div></div>` : ''}
           ${scopePendingHtml}
-          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) && !scopePending.length ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough) || smartFilms.some(film => activeProjectFilmPurchaseRequest(o.id, film.catalogId)) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`}
+          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) && !scopePending.length ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : productionCheckNoteHtml(o, smartFilms, Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough))}
           <div class="order-clean-actions mt-3">
             ${orderMeasurementBlockingIssues(o).length ? renderOrderActionCard({ icon: '✅', title: 'Продолжить по размерам клиента', sub: 'замерщик уточнит позже — не блокирует', onclick: `projectAcceptClientSizes('${o.id}')` }) : ''}
             ${renderOrderActionCard({ icon: '📐', title: 'Размеры окон', sub: `${measureAllWindows(o).length} окон`, onclick: `openManagerMeasureModal('${o.id}')` })}
@@ -40168,6 +40186,13 @@ function openProjectProductionWorkspace(oid) {
   render();
 }
 
+/** What the history says about a confirmed production: it never claims smart film was ordered when it was not. */
+function productionReadyNote(o) {
+  const { films } = orderSmartFactoryFilms(o);
+  if (!films.length) return 'Раскрой, материал и склад проверены';
+  return films.some(film => smartFactoryFilmState(o, film.catalogId).missing) ? 'Размеры проверены, смарт-плёнка ещё не заказана на завод' : 'Размеры и заказ материала проверены';
+}
+
 function confirmProjectProductionReady(oid) {
   const o = getOrder(oid);
   if (!o || !orderUserCanManage(currentUser())) return;
@@ -40177,7 +40202,7 @@ function confirmProjectProductionReady(oid) {
   o.productionReadyBy = state.currentUserId;
   o.productionFingerprint = projectProductionFingerprint(o);
   o.timeline = o.timeline || [];
-  o.timeline.push({ at: o.productionReadyAt, key: 'production_ready', by: state.currentUserId, note: orderSmartFactoryFilms(o).films.length ? 'Размеры и заказ материала проверены' : 'Раскрой, материал и склад проверены' });
+  o.timeline.push({ at: o.productionReadyAt, key: 'production_ready', by: state.currentUserId, note: productionReadyNote(o) });
   save();
   closeModal();
   scheduleInstallationPrompt(oid);
