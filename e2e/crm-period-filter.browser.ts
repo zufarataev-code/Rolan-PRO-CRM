@@ -45,10 +45,15 @@ async function save(page: any, name: string) {
 }
 
 // Every other section with a period, by its address. `bars` is how many filters the screen has.
+/** A made-up hired painter, so the works window of «Подрядчики» has someone to open. */
+const CONTRACTOR = 'QA Test Painter';
+
 const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any) => Promise<unknown>}[] = [
   {name: 'dashboard', path: '/crm', bars: 1},
   {name: 'projects', path: '/crm/projects', bars: 1, prepare: (page) => page.getByRole('tab', {name: /Список/}).first().click()},
   {name: 'leads', path: '/crm/leads', bars: 1},
+  {name: 'team-calls', path: '/crm/calls', bars: 1},
+  {name: 'contractor', path: '/crm/contractors', bars: 1, prepare: (page) => page.locator('article', {hasText: CONTRACTOR}).first().getByRole('button', {name: 'Работы', exact: true}).click()},
   {name: 'tasks', path: '/crm/tasks', bars: 1},
   {name: 'clients', path: '/crm/clients', bars: 1},
   {name: 'stock', path: '/crm/inventory', bars: 1, prepare: (page) => page.getByRole('button', {name: /Движения/}).or(page.getByRole('tab', {name: /Движения/})).first().click()},
@@ -82,6 +87,7 @@ async function main() {
   try {
     const password = randomUUID();
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
+    if (!(await prisma.contractor.count({where: {name: CONTRACTOR}}))) await prisma.contractor.create({data: {name: CONTRACTOR, trades: ['painter']}});
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
     const looks: [string, number][] = [['light', 390], ['emerald', 390], ['light', 1280], ['emerald', 1280]];
@@ -107,6 +113,8 @@ async function main() {
         await expect('the registry opens', () => frame.getByRole('heading', {name: 'Реестр КП'}).waitFor({state: 'visible', timeout: 20_000}));
         await page.waitForTimeout(800);
         await shot('proposals');
+        // The list opens as cards on a phone, not as a table cut off at the screen's edge.
+        if (phone) await expect('the registry opens as cards', () => frame.locator('table[data-rolanpro-mobile-proposals="1"]').first().waitFor({state: 'visible', timeout: 5_000}));
 
         const bar = frame.locator('[data-rp-period]').first();
         const range = bar.locator('[data-period-label]');

@@ -719,7 +719,8 @@ ${BEFORE_PAINT_SCRIPT}
     };
 
     const observer = new MutationObserver(queueEnhancement);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    // Inside /crm the page is hidden while it opens (data-rp-boot), and a hidden table gets no cards: look again when it shows.
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-rp-boot'] });
     document.addEventListener('focusin', (event) => {
       if (!phoneLayoutActive()) return;
       const target = event.target;

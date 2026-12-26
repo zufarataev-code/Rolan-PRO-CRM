@@ -166,10 +166,13 @@ function crmShellPeriodRange(period, shift, now = new Date()) {
   end.setDate(end.getDate() + 7);
   return { start, end };
 }
-/** «Всё»: from the first payment or installation to the last one, today included. */
+/** «Всё»: from the first payment, installation or payroll day the CRM knows to the last one, today included. */
 function crmShellWholeRange(orders, now = new Date()) {
   let first = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let last = first;
+  // A salary runs before the first project is paid: the pay starts where «Зарплата» starts it.
+  const paySince = typeof payrollCarryStart === 'function' ? payrollCarryStart() : null;
+  if (paySince && paySince < first) first = paySince;
   orders.forEach(order => {
     [order.paidAt, order.installationDoneAt || order.installationAt].forEach(value => {
       const at = value ? new Date(value) : null;

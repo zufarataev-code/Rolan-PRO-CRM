@@ -96,6 +96,10 @@ test("the owner opens the card from payroll for every employee, and hours are en
   const card = fn("openEmployeeCard");
   assert.match(card, /currentUser\(\)\?\.role !== 'owner'\) return alert/);
   assert.match(card, /crmPeriodBar\('employee-card', \{[^}]*call: 'openEmployeeCardPeriod'/);
+  // A browser outside Los Angeles must show the week that «Зарплата» shows, in the card and in its PDF.
+  assert.match(card, /payrollPeriodBounds\(period\.unit, period\.offset\)/);
+  assert.match(card, /now: payrollLaToday\(\)/);
+  assert.match(fn("employeeCardPdf"), /payrollPeriodBounds\(view\.mode, view\.shift\)/);
   for (const label of ["Начислено", "Объектов", "Поклеено", "Миль", "Часов на объектах", "Какая плёнка", "Где работал", "За что начислено", "По неделям", "Хронология выплат", "в одну сторону", "📄 PDF", "🎁 Бонус"]) assert.ok(card.includes(label), label);
   // Owner, 2026-12-03: «выгрузка PDF (владельцу и сотруднику)».
   const pdf = fn("employeeCardPdf");

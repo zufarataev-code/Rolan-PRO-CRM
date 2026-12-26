@@ -26,6 +26,9 @@ test("mobile workspace adapter keeps mobile behavior isolated and protects speci
   assert.match(result, /data-rolanpro-mobile-proposals/);
   assert.match(result, /calendar\|календар\|scheduler\|расписан\|gantt/);
   assert.match(result, /MutationObserver/);
+  // The page inside /crm opens hidden; both card scripts look again once it is shown.
+  assert.match(result, /attributeFilter: \['data-rp-boot'\]/);
+  assert.match(injectMobileProposalsCards("<body></body>"), /attributeFilter: \['data-rp-boot'\]/);
   assert.match(result, /orientationchange/);
   assert.match(result, /scrollIntoView\(\{ block: 'center', behavior: 'smooth' \}\)/);
 });

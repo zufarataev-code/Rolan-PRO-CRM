@@ -13585,7 +13585,8 @@ function openEmployeeCard(userId, mode, shift) {
     : mode ? { unit: mode, offset: Number(shift) || 0 } : crmPeriodChoice('employee-card', 'month');
   const period = crmPeriodKeep('employee-card', from.unit, from.offset);
   state.employeeCard = { userId, mode: period.unit, shift: period.offset };
-  const { start, end } = employeeCardRange(period.unit, period.offset);
+  // The days of Los Angeles, the same bounds as in «Зарплата», wherever the browser is.
+  const { start, end } = payrollPeriodBounds(period.unit, period.offset);
   const s = employeeWorkStats(user, start, end);
   const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
   const tile = (label, value, hint = '') => `<div class="emp-tile"><small>${label}</small><b>${value}</b>${hint ? `<span>${hint}</span>` : ''}</div>`;
@@ -13601,7 +13602,7 @@ function openEmployeeCard(userId, mode, shift) {
           <button class="btn-ghost text-sm" onclick="closeModal()">Закрыть</button>
         </div>
       </div>
-      <div class="mb-3">${crmPeriodBar('employee-card', { label: 'Работа сделана', call: 'openEmployeeCardPeriod', fallback: 'month' })}</div>
+      <div class="mb-3">${crmPeriodBar('employee-card', { label: 'Работа сделана', call: 'openEmployeeCardPeriod', fallback: 'month', now: payrollLaToday() })}</div>
       <div class="emp-tiles">
         ${tile('Начислено', fmtMoney(s.accrued), `выплачено ${fmtMoney(s.paid)} · осталось ${fmtMoney(Math.max(0, s.accrued - s.paid))}${s.topUp > 0 ? ` · в т.ч. доплата до минимума ${fmtMoney(s.topUp)}` : ''}${s.bonus > 0 ? ` · бонус сверх сделки ${fmtMoney(s.bonus)}` : ''}`)}
         ${tile('Объектов', num(s.installs), `${s.workDays} раб. дн.${s.measurements ? ` · замеров ${s.measurements}` : ''}${s.sales ? ` · проектов как менеджер ${s.sales} на ${fmtMoney(s.salesRevenue)}` : ''}`)}
@@ -13639,7 +13640,7 @@ function employeeCardPdf(userId) {
   const user = getUser(userId);
   if (!user) return;
   const view = state.employeeCard?.userId === userId ? state.employeeCard : { mode: 'month', shift: 0 };
-  const { start, end } = employeeCardRange(view.mode, view.shift);
+  const { start, end } = payrollPeriodBounds(view.mode, view.shift);
   const s = employeeWorkStats(user, start, end);
   const esc = academyEsc;
   const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
