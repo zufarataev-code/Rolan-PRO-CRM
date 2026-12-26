@@ -38,12 +38,15 @@ test("a phone week card is filled with its kind's colour and its letters read at
   assert.equal(solidCardColors(CALENDAR_KIND_COLORS.install).bg, CALENDAR_KIND_COLORS.install);
 });
 
-test("the filled card's colours win over the page's card rules, and names keep whole words", () => {
+test("the neon card's colours win over the page's card rules, and names keep whole words", () => {
   const page = readFileSync(new URL("../../../app/crm/calendar/page.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../../../app/crm/crm.css", import.meta.url), "utf8");
   assert.match(page, /solidCardColors\(calendarEventColor\(event\)\)/);
   assert.match(page, /"--crm-wk-bg": bg, "--crm-wk-card-ink": ink/);
   assert.match(page, /className="crm-wk-word"/);
-  assert.match(css, /@layer base \{\n  html body \.rp-crm \.crm-wk \.crm-wk-card \{\n    background: var\(--crm-wk-bg\) !important;/);
+  assert.match(css, /@layer base \{\n  html body \.rp-crm \.crm-wk \.crm-wk-card \{\n    --crm-wk-halo: 0\.7;\n    background: linear-gradient\(170deg, [^;]*var\(--crm-wk-bg\) 62%\) !important;/);
+  // Neon: a halo of the card's own colour, a little stronger on the pale light theme.
+  assert.match(css, /0 0 7px color-mix\(in srgb, var\(--crm-wk-bg\) calc\(var\(--crm-wk-halo\) \* 100%\), transparent\)/);
+  assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) body \.rp-crm \.crm-wk \.crm-wk-card \{\n    --crm-wk-halo: 0\.95;/);
   assert.match(css, /\.crm-wk-word \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/);
 });
