@@ -34,6 +34,17 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.ok((month.periodPulse?.rows.length ?? 0) >= 4);
   const rowPay = (month.periodPulse?.rows ?? []).reduce((sum, row) => sum + row.payroll, 0);
   assert.ok(Math.abs(rowPay - (month.periodPulse?.totals.payrollToPay ?? 0)) < 1);
+  // Owner, 2026-12-26: День, Неделя, Месяц, Год, Всё in every section. A day is one row, the whole time a row a year.
+  const day = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "day", shift: -1 }, script).periodPulse;
+  assert.equal(day?.period, "day");
+  assert.equal(day?.rows.length, 1);
+  assert.equal(day?.start, day?.end);
+  const whole = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "all" }, script).periodPulse;
+  const year = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "year" }, script).periodPulse;
+  assert.equal(whole?.period, "all");
+  assert.ok(whole?.rows.every((row) => /^\d{4}$/.test(row.key)));
+  assert.ok((whole?.totals.received ?? 0) >= (year?.totals.received ?? 0));
+  assert.ok((whole?.totals.installs ?? 0) >= (year?.totals.installs ?? 0));
 });
 
 test("the funnel has the CRM kanban's columns and each card carries its next step", () => {

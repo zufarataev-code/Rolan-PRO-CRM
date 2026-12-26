@@ -47,12 +47,34 @@ export function reviewHeadline(value: unknown) {
 /** The list shows at most this many newest calls; the totals still count the whole period. */
 export const TEAM_CALL_LIST_LIMIT = 300;
 
-export const TEAM_CALL_DAYS = [7, 14, 30, 90] as const;
+export type TeamCallRange = { from: Date | null; to: Date | null };
 
-/** Days of history the page shows: one of the offered spans, two weeks by default. */
-export function teamCallDays(value: unknown) {
-  const days = Number(value);
-  return (TEAM_CALL_DAYS as readonly number[]).includes(days) ? days : 14;
+/** A moment the page sent (ISO time with its zone); anything else is no border. */
+function periodBorder(value: unknown) {
+  const text = String(value ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(text)) return null;
+  const at = new Date(text);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/**
+ * The period of the page, [from, to). The browser counts the borders of its day, week, month or year
+ * (project-period.ts), so the server's own time zone never moves a call to another day. No borders is «Всё».
+ */
+export function teamCallRange(from: unknown, to: unknown): TeamCallRange {
+  return { from: periodBorder(from), to: periodBorder(to) };
+}
+
+/** What the page asks for: the same borders and the employee, as one query string. */
+export function teamCallQuery(range: [Date, Date] | null, extension: string) {
+  const params = new URLSearchParams();
+  if (range) {
+    params.set("from", range[0].toISOString());
+    params.set("to", range[1].toISOString());
+  }
+  if (extension) params.set("extension", extension);
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
 
 /** «100» or "" — a filter by employee is an internal number of three digits, anything else shows everyone. */

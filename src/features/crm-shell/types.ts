@@ -96,7 +96,7 @@ export type CrmOverview = {
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
   periodPulse?: {
-    period: "week" | "month" | "quarter" | "year";
+    period: "day" | "week" | "month" | "quarter" | "year" | "all";
     shift: number;
     start: string;
     end: string;

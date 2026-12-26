@@ -9,7 +9,7 @@ import type { CrmTaskRow, CrmTasks } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
-import { rowsInPeriod } from "@/features/crm-shell/period";
+import { rowsInProjectPeriod } from "@/features/crm-shell/project-period";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import type { LeadCallMode } from "@/features/crm-shell/lead-call";
 import { leadHref, projectHref } from "@/features/crm-shell/task-links";
@@ -130,9 +130,9 @@ export default function CrmTasksPage() {
   // period picked only the 20 newest are listed, as before.
   const doneRows = useMemo(() => {
     if (!data) return [];
-    const rows = rowsInPeriod(data.done, (task) => task.doneAt, periodState.period, periodState.day);
+    const rows = rowsInProjectPeriod(data.done, (task) => task.doneAt, periodState.choice.unit, periodState.choice.offset);
     return periodState.filtered ? rows : rows.slice(0, 20);
-  }, [data, periodState.period, periodState.day, periodState.filtered]);
+  }, [data, periodState.choice.unit, periodState.choice.offset, periodState.filtered]);
 
   const groups = useMemo(() => {
     const result: Record<Bucket, CrmTaskRow[]> = { overdue: [], today: [], later: [], nodate: [] };
