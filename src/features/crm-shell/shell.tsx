@@ -17,6 +17,7 @@ import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
 import { guardFieldContrast } from "@/features/crm-shell/field-contrast";
 import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
+import { CallbackReminder } from "@/features/crm-shell/callback-reminder";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
@@ -467,6 +468,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           </div>
         </div>
       </header>
+
+      {role === "owner" || role === "manager" ? <CallbackReminder /> : null}
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" container={root} className="w-[86%] max-w-xs gap-0 p-0">
