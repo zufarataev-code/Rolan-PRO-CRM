@@ -69,11 +69,13 @@ const far = (a: Rgb, b: Rgb) => Math.max(...a.map((part, i) => Math.abs(part - b
 const COLLECT = `(() => {
   const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
   const plain = (value) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = value; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-  const texts = [], strips = [], cards = [];
+  const texts = [], strips = [], cards = [], over = [];
   for (const card of document.querySelectorAll('.rp-kanban-card')) {
     if (!card.checkVisibility()) continue;
     const home = card.getBoundingClientRect(), look = getComputedStyle(card);
     cards.push({x: home.left, y: home.top, w: home.width, h: home.height, shadow: look.boxShadow, border: look.borderTopWidth, fill: look.backgroundImage, counter: /\\d+\\/\\d+/.test(card.textContent)});
+    // «Не заполнено: почта, адрес» ran past the edge of a narrow card: the whole label stays inside.
+    for (const label of card.querySelectorAll('[data-intake-gaps] *')) if (label.getBoundingClientRect().right > home.right - 4) over.push(label.textContent.trim());
     const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const text = walker.currentNode.textContent.trim();
@@ -92,7 +94,7 @@ const COLLECT = `(() => {
       strips.push({x: box.left, y: box.top, w: box.width, h: box.height, color: plain(own.backgroundColor), image: own.backgroundImage, shadow: own.boxShadow, edge: home.right - box.right});
     }
   }
-  return {texts, strips, cards, sideways: document.documentElement.scrollWidth - innerWidth};
+  return {texts, strips, cards, over, sideways: document.documentElement.scrollWidth - innerWidth};
 })()`;
 
 async function main() {
@@ -140,7 +142,8 @@ async function main() {
         // Tall enough for every card, so that neither the top bar nor the phone dock lies over one.
         await page.setViewportSize({width, height: 2400});
         await page.waitForTimeout(300);
-        const {texts, strips, cards, sideways} = await page.evaluate(COLLECT) as {texts: any[]; strips: any[]; cards: any[]; sideways: number};
+        const {texts, strips, cards, over, sideways} = await page.evaluate(COLLECT) as {texts: any[]; strips: any[]; cards: any[]; over: string[]; sideways: number};
+        if (over.length) failures.push(`${name}: a label runs past the edge of its card: ${over.join(' | ')}`);
         // Inline and important: the only way above every layer of the theme rules.
         await page.evaluate(`document.querySelectorAll('.rp-kanban-card, .rp-kanban-card *').forEach((el) => { for (const name of ['color', '-webkit-text-fill-color']) el.style.setProperty(name, 'transparent', 'important'); el.style.setProperty('transition', 'none', 'important'); })`);
         await page.waitForTimeout(150);
