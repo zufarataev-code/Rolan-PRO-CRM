@@ -153,20 +153,12 @@ jobs:
           echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
 
-      - name: Claims are added in their own section, phone and desktop
+      - name: Light theme, project overview and sea-view photograph, both themes, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
-        run: node --import tsx e2e/claims-place.browser.ts
-
-      - name: Claims screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: claims-place-screenshots
-          path: test-results/claims-place/
-          if-no-files-found: ignore
-          retention-days: 7
+          LIGHT_PHOTO_CHECK: '1'
+        run: node --import tsx e2e/light-theme-photo.browser.ts
 
       - name: Projects board, coloured cards and solid neon strips, phone and desktop
         env:
@@ -194,6 +186,21 @@ jobs:
         with:
           name: lead-neon-screenshots
           path: test-results/lead-neon/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Claims are added in their own section, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/claims-place.browser.ts
+
+      - name: Claims screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: claims-place-screenshots
+          path: test-results/claims-place/
           if-no-files-found: ignore
           retention-days: 7
 
