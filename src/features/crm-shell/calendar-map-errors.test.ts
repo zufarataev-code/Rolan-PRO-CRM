@@ -35,8 +35,9 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   assert.match(page, /order-last lg:order-none/);
   // The kind tiles wrap into a grid on a phone, so none are cut off at 390px.
   assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds:not\(\.crm-cal-work-chips\) \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(page, /INSTALLER_WORK_CHIPS/);
-  assert.match(page, /crm-cal-work-chips/);
+  // Owner, 2026-12-26 «один в один»: the installer has the owner's kind tiles, not chips of his own.
+  assert.doesNotMatch(page, /INSTALLER_WORK_CHIPS/);
+  assert.doesNotMatch(page, /crm-cal-work-chips/);
   assert.doesNotMatch(page, /Мои монтажи/);
   // The week stacks on a phone: each day and its cards, with no sideways scroll.
   assert.match(page, /crm-cal-board flex flex-col gap-2 lg:grid lg:grid-cols-7/);

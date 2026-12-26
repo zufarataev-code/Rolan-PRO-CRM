@@ -103,7 +103,7 @@ test("the working CRM sends field roles to the shared calendar and never draws i
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /consultationId: o\._canonicalConsultationId \|\| ''/);
 });
 
-test("the measurer opens the owner's calendar with no colours of his own; the installer keeps the look of #977", () => {
+test("the measurer and the installer open the owner's calendar «один в один»", () => {
   const css = readFileSync("app/crm/crm.css", "utf8");
   // Owner, 2026-12-24 «сделай такой же»: the measurer has no calendar colours of his own, so he sees the owner's.
   assert.doesNotMatch(css, /data-rp-crm-role="measurer"\][^{]*\.crm-cal-(event|day)/);
@@ -112,9 +112,14 @@ test("the measurer opens the owner's calendar with no colours of his own; the in
   // this change hides top-bar buttons for no role of its own.
   assert.doesNotMatch(css, /data-rp-crm-role="[a-z]+"\][^{]*\.rp-reload-desk/);
   assert.doesNotMatch(css, /data-rp-crm-role="[a-z]+"\][^{]*\.rp-menu-btn/);
-  // Owner merged #977 on 2026-12-26: the installer's calendar shows only his jobs with the work-type chips.
+  // Owner, 2026-12-26 «один в один»: the installer sees the owner's screen, only his own installs in it.
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
-  assert.match(page, /INSTALLER_WORK_CHIPS\.map/);
+  assert.doesNotMatch(page, /INSTALLER_WORK_CHIPS/);
+  assert.match(page, /ownInstalls \? installerCalendarEvents\(/);
+  assert.match(page, /CALENDAR_KINDS\.map/);
+  // On /crm/calendar the installer's page takes the office look; his other screens keep the look of #977.
+  assert.doesNotMatch(css, /data-rp-crm-role="installer"\][^{]*\.crm-cal-/);
+  assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /data-rp-crm-look=\{role === "installer" && pathname\.startsWith\("\/crm\/calendar"\) \? "office" : role\}/);
   // The day name and the empty day keep main's markup: the shared pale plate from contrast-tokens.css covers them.
   assert.match(page, /<h2 className="mb-2 text-sm font-bold first-letter:uppercase">/);
   const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
