@@ -8,3 +8,4 @@
 html[data-rp-crm-theme="emerald"] .rp-company{--card:#123e34;--foreground:#f7fffb;--muted-foreground:#d7f3e8;--border:#49776b}
 .rp-company header{padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px}
 @media(max-width:560px){.rp-company-filter form label{display:grid;grid-template-columns:25px minmax(0,1fr);gap:5px;align-items:center;min-width:0;white-space:normal}.rp-company-filter input{min-width:0;box-sizing:border-box}}
+@media(max-width:560px){.rp-company-table{min-width:0;overflow:visible}.rp-company-table table{table-layout:fixed;width:100%;max-width:100%;white-space:normal;font-size:11px}.rp-company-table th,.rp-company-table td{white-space:normal;overflow-wrap:anywhere;padding:6px 3px}.rp-company-table th:first-child{width:33%}}
