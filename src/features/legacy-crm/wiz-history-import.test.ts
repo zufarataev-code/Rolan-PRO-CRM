@@ -63,7 +63,7 @@ test("requires a verified internal link and holds collisions across identifier n
   assert.equal(conflict.hold.length, 2);
 });
 
-test("server applies to a private workspace with an owner gate and checks both revisions", async () => {
+test("server applies to a private workspace with an owner gate and checks archive revision and exact deduplication plan", async () => {
   const { readFileSync } = await import("node:fs");
   const route = readFileSync("app/api/v1/legacy-crm/tintwiz-history-import/route.ts", "utf8");
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
@@ -71,7 +71,7 @@ test("server applies to a private workspace with an owner gate and checks both r
   assert.match(route, /auth\.session\.preview/);
   assert.match(route, /FOR SHARE/);
   assert.match(route, /TransactionIsolationLevel\.Serializable/);
-  assert.match(route, /primary\.revision, revision, rows/);
+  assert.match(route, /wizHistoryPreviewToken\(rows, revision, plan\)/);
   assert.match(route, /where: \{ workspace_id: HISTORY_ID, revision \}/);
   assert.doesNotMatch(route, /(?:updateMany|update|create)\([\s\S]{0,150}workspace_id: "primary"/);
   assert.doesNotMatch(html.slice(html.indexOf("function openWizHistoryCsv"), html.indexOf("function viewWizHistory")), /\bsave\s*\(/);
@@ -103,4 +103,28 @@ test("a manager searches the archive from «Выполненные проект�
   assert.match(get, /searchWizHistory\(/);
   const post = route.slice(route.indexOf("export async function POST("));
   assert.match(post, /getOwner\(request\)/);
+});
+
+test("preview remains valid after unrelated primary edits but not when a new matching client or order appears", () => {
+  const before = ctx.planWizHistoryCsv([base], { orders: [{ id: "unrelated", number: "PO-99", notes: "old" }] });
+  const after = ctx.planWizHistoryCsv([base], { orders: [{ id: "unrelated", number: "PO-99", notes: "new" }] });
+  const changed = ctx.planWizHistoryCsv([base], { clients: [{ phone: "+15555550123" }] });
+  assert.equal(ctx.wizHistoryPreviewToken([base], 0, before), ctx.wizHistoryPreviewToken([base], 0, after));
+  assert.notEqual(ctx.wizHistoryPreviewToken([base], 0, before), ctx.wizHistoryPreviewToken([base], 0, changed));
+  const existing = ctx.planWizHistoryCsv([base], { orders: [{ _wizCode: base.code }] });
+  assert.notEqual(ctx.wizHistoryPreviewToken([base], 0, before), ctx.wizHistoryPreviewToken([base], 0, existing));
+  assert.notEqual(ctx.wizHistoryPreviewToken([base], 0, before), ctx.wizHistoryPreviewToken([base], 1, before));
+  assert.notEqual(ctx.wizHistoryPreviewToken([base], 0, before), ctx.wizHistoryPreviewToken([{ ...base, price: "701" }], 0, before));
+});
+
+test("equal preview counts cannot authorize a swapped ready row", () => {
+  const other = { ...base, code: "987654321", crm_tintwiz_internal_code: "7654321", po_number: "PO-99",
+    contact_code: "contact2", contact_name: "Other Example", contact_phone: "5555550234",
+    contact_email: "other@example.invalid", address: "99 Example Ave" };
+  const rows = [base, other];
+  const left = ctx.planWizHistoryCsv(rows, { orders: [{ number: other.po_number }] });
+  const right = ctx.planWizHistoryCsv(rows, { orders: [{ number: base.po_number }] });
+  assert.equal(left.ready.length, right.ready.length);
+  assert.equal(left.hold.length, right.hold.length);
+  assert.notEqual(ctx.wizHistoryPreviewToken(rows, 0, left), ctx.wizHistoryPreviewToken(rows, 0, right));
 });
