@@ -87,7 +87,15 @@ async function main() {
         await shot(page, `1-funnel-${label}`);
 
         // Moving the stage by hand: the CRM says only the client accepts, and the stage stays.
-        const moved = await page.evaluate((id: string) => { const w = window as any; const result = w.changeStatus(id, 'proposal_accepted'); return {result, status: w.getOrder(id).status}; }, FUNNEL);
+        // The CRM shows alert() as its own notice (crmNotice), not as a browser dialog: catch the text it was given.
+        const moved = await page.evaluate((id: string) => {
+          const w = window as any; const said: string[] = []; const own = w.alert;
+          w.alert = (message: unknown) => { said.push(String(message)); return own?.(message); };
+          try { const result = w.changeStatus(id, 'proposal_accepted'); return {result, status: w.getOrder(id).status, said}; } finally { w.alert = own; }
+        }, FUNNEL);
+        dialogs.push(...moved.said);
+        await page.waitForTimeout(300);
+        await shot(page, `3-refused-${label}`);
         report[`changeStatus ${label}`] = {moved, dialog: dialogs.at(-1)};
         if (moved.status !== 'proposal_sent') failures.push(`funnel ${label}: the stage moved to ${moved.status}`);
         if (!/принимает только сам клиент/.test(dialogs.at(-1) || '')) failures.push(`funnel ${label}: no message that only the client accepts (${dialogs.at(-1)})`);
