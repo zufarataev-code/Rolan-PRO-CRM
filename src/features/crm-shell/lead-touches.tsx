@@ -18,11 +18,23 @@ export type LeadTouchSummary = {
     wait_reason: string | null;
     next: { n: number; channel: "sms" | "email" | "call"; purpose: string; who: string; due_at: string; send_at: string } | null;
   };
+  callback?: { follow_up_id: string; at: string; note: string; set_at: string } | null;
   touches: number;
   events: { at: string; direction: "out" | "in" | "system"; channel: string; n: number | null; label: string; result: string | null }[];
 };
 
 const CHANNEL = { sms: "SMS", email: "письмо", call: "звонок", task: "задача", messenger: "Messenger", note: "" } as Record<string, string>;
+
+const COUNTED = [["call", "звонки"], ["sms", "SMS"], ["email", "письма"], ["messenger", "Messenger"]] as const;
+
+/** «Звонки 3 · SMS 2 · письма 1»: how the client was reached, from the history (Owner, 2026-12-26: трекер касаний). */
+export function channelCounts(summary: LeadTouchSummary) {
+  const sent = summary.events.filter((event) => event.direction === "out" && event.result !== "не ушло");
+  return COUNTED.map(([channel, label]) => [label, sent.filter((event) => event.channel === channel).length] as const)
+    .filter(([, count]) => count > 0)
+    .map(([label, count]) => `${label} ${count}`)
+    .join(" · ");
+}
 
 /** One line under the chain counter: where the chain stands, in plain words. */
 export function chainLine(summary: LeadTouchSummary) {
@@ -116,6 +128,8 @@ export function LeadTouchesView({ summary, error = "" }: { summary: LeadTouchSum
           ))}
         </span>
       </div>
+      {summary && channelCounts(summary) ? <p className="text-muted-foreground mt-0.5">{channelCounts(summary)}</p> : null}
+      {summary?.callback ? <p className="text-warning mt-0.5 font-medium">Перезвонить {dateTime(summary.callback.at)} · автосообщения ждут</p> : null}
       {summary ? <p className={cn("mt-0.5", summary.state.stop_reason === "stop" ? "text-destructive" : "text-muted-foreground")}>{chainLine(summary)}</p> : null}
       {summary?.events.length ? (
         <details className="text-muted-foreground mt-1">

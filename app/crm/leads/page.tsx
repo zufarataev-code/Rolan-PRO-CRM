@@ -20,6 +20,7 @@ import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadHistoryImport, LeadReconciledHistory } from "@/features/crm-shell/lead-reconciled-history";
 import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
 import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
+import { LeadCallback } from "@/features/crm-shell/lead-callback";
 import { leadToShow } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -400,6 +401,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
         <div className="grid content-start gap-2">
           <ContactSelect row={row} onChanged={onChanged} />
           {row.phone ? <LeadCallButton leadId={row.id} phone={row.phone} mode={callMode} onCalled={() => setCallTick((tick) => tick + 1)} /> : null}
+          {!row.stageClosed ? <LeadCallback leadId={row.id} onChanged={() => setCallTick((tick) => tick + 1)} /> : null}
           {link?.archived ? (
             <span className="text-muted-foreground text-sm">Проект в архиве{link.number ? ` · ${link.number}` : ""}</span>
           ) : link?.projectId ? (
