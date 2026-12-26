@@ -8810,6 +8810,7 @@ const I18N = {
     enRouteJob: 'Выехали к клиенту',
     reviewReceived: 'Отзыв получен',
     orderCreated: 'Заказ создан',
+    old_order_still_owed: 'Старый заказ: клиент ещё должен', old_order_paid_before: 'Старый заказ: оплачен до CRM',
     service_started: 'Услуга начата',
     service_done: 'Услуга выполнена',
     service_reopened: 'Услуга возвращена в работу',
@@ -9242,6 +9243,7 @@ const I18N = {
     enRouteJob: 'On my way',
     reviewReceived: 'Review received',
     orderCreated: 'Order created',
+    old_order_still_owed: 'Old order: the client still owes', old_order_paid_before: 'Old order: paid before the CRM',
     service_started: 'Service started',
     service_done: 'Service done',
     service_reopened: 'Service reopened',
@@ -20323,6 +20325,8 @@ const PAID_PROJECT_STATUSES = ['payment_received', 'completed', 'review_received
 function ensurePaidForStatus(o, newStatus, open = true) {
   if (!o || !PAID_PROJECT_STATUSES.includes(newStatus) || PAID_PROJECT_STATUSES.includes(o.status)) return true;
   if (orderRevenue(o) <= 0 || orderAmountDue(o) <= 0.01) return true;
+  // «Оплачен» would write today's date as the day of the payment and move the money of a past month.
+  if (orderPaidBeforeCrm(o)) { alert('Старый заказ, оплачен до CRM: в долгах его нет, отмечать оплату не нужно.'); return false; }
   if (open && orderUserCanSeeMoney(o, currentUser())) openPaymentModal(o.id, { kind: 'final', thenStatus: newStatus });
   else alert(`Клиент ещё должен ${fmtMoney(orderAmountDue(o))}. Сначала отметьте поступление.`);
   return false;
@@ -20669,7 +20673,7 @@ function renderBankIncomeCard() {
     const best = suggestions[0]?.score >= 70 ? suggestions[0].o.id : '';
     const optionFor = ({ o, due }, why) => {
       const client = getClient(o.clientId);
-      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · ${orderClientOwes(o) ? `долг ${fmtMoney(due)}` : `цена ${fmtMoney(due)}, клиент ещё не согласовал`}${why ? ' — ' + why : ''}`)}</option>`;
+      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · ${orderPaidBeforeCrm(o) ? `${fmtMoney(due)}, оплачен до CRM` : orderClientOwes(o) ? `долг ${fmtMoney(due)}` : `цена ${fmtMoney(due)}, клиент ещё не согласовал`}${why ? ' — ' + why : ''}`)}</option>`;
     };
     const options = `<option value="">— выберите проект —</option>`
       + (suggestions.length ? `<optgroup label="Подходят">${suggestions.map(x => optionFor(x, x.reasons.join(', '))).join('')}</optgroup>` : '')
@@ -20814,10 +20818,10 @@ function renderPaymentsDue() {
   const totalDue = orders.reduce((s, x) => s + x.due, 0);
 
   if (!allDue.length) {
-    return `<div class="card"><div class="empty-state"><div class="icon">✅</div><div>По согласованным проектам долгов нет.</div></div></div>`;
+    return `<div class="card"><div class="empty-state"><div class="icon">✅</div><div>По согласованным проектам долгов нет.</div></div></div>${renderOldPaidOrders()}`;
   }
   if (!orders.length) {
-    return `<div class="card">${periodBar}<div class="empty-state"><div class="icon">✅</div><div>За этот период неоплаченных заказов нет.</div></div></div>`;
+    return `<div class="card">${periodBar}<div class="empty-state"><div class="icon">✅</div><div>За этот период неоплаченных заказов нет.</div></div></div>${renderOldPaidOrders()}`;
   }
 
   return `
@@ -20858,13 +20862,13 @@ function renderPaymentsDue() {
                     ${canRecord ? `<button class="btn-ghost text-xs text-red-600" onclick="deleteOrderPayment('${o.id}','${p.id}')">✕</button>` : ''}
                   </div>`).join('') : '<span class="text-xs text-gray-400">нет</span>'}
               </td>
-              ${canRecord ? `<td class="p-2"><button class="btn-primary text-xs" onclick="openPaymentModal('${o.id}')">+ Поступление</button></td>` : ''}
+              ${canRecord ? `<td class="p-2"><button class="btn-primary text-xs" onclick="openPaymentModal('${o.id}')">+ Поступление</button>${o.oldOrderStillOwed ? ` <button class="btn-ghost text-xs" onclick="setOldOrderStillOwed('${o.id}',false)">Оплачен до CRM</button>` : ''}</td>` : ''}
             </tr>`;
           }).join('')}
         </tbody>
       </table>
     </div>
-  </div>`;
+  </div>${renderOldPaidOrders()}`;
 }
 
 /**
@@ -20877,6 +20881,7 @@ function renderPaymentsDue() {
  * of the estimate inside the company (`projectEstimateApprovedAt`) is not the client's. Cancelled and archived
  * projects and unconfirmed historical entries owe nothing.
  * The server's copies: src/features/owner/control-center-ops.ts, src/features/owner/receivable.ts.
+ * It says «the client agreed»; an old order paid before the CRM is agreed too, its debt is zero in orderDebt.
  */
 function orderClientOwes(o) {
   if (!o || (o.quickEntryDraft && o.quickProjectImportedCompleted !== true)) return false;
@@ -20884,13 +20889,62 @@ function orderClientOwes(o) {
   if (PROJECT_PROPOSAL_ACCEPTED_STATUSES.includes(o.status)) return true;
   return !!(o.kpOnline?.signedAt || o.depositReceived) || orderPaidTotal(o) > 0 || Number(o.paid) > 0;
 }
-/** What the client owes now: the unpaid part of the price, and only after they agreed (orderClientOwes). */
+/**
+ * An old order brought over from TintWiz, its work finished before December 2026: paid before this CRM.
+ *
+ * Owner, 2026-12-26: all November orders are paid in full, the money of the older ones has come in too, except one
+ * client. TintWiz gave no payments, so the CRM has none to show and must not ask for the money. Nothing is written
+ * into the order: no payment, date or method, and income, profit and payroll stay as they were. The owner returns
+ * a client who still owes with «Ещё должен» (`oldOrderStillOwed`) and takes the mark off with «Оплачен до CRM».
+ * The server's copy: src/features/owner/receivable.ts.
+ */
+const OLD_ORDERS_PAID_BEFORE = '2026-12-01';
+function orderPaidBeforeCrm(o) {
+  if (!o || o._importSource !== 'wiz' || o.oldOrderStillOwed) return false;
+  if (!['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status)) return false;
+  const at = String(o.installationDoneAt || o.installationAt || o.createdAt || '');
+  const day = at.length > 10 && Number.isFinite(Date.parse(at)) ? new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : at;
+  return !!day && day < OLD_ORDERS_PAID_BEFORE;
+}
+/** What the client owes now: the unpaid part of the price, only after they agreed (orderClientOwes), and not for an old order paid before the CRM. */
 function orderDebt(o) {
-  return orderClientOwes(o) ? orderAmountDue(o) : 0;
+  return orderClientOwes(o) && !orderPaidBeforeCrm(o) ? orderAmountDue(o) : 0;
+}
+/** The owner says whether the client of an old TintWiz order still owes. Only a mark and a line in the history. */
+function setOldOrderStillOwed(orderId, owed) {
+  const o = getOrder(orderId);
+  if (!o || o._importSource !== 'wiz' || currentUser()?.role !== 'owner') return;
+  const at = new Date().toISOString();
+  if (owed) o.oldOrderStillOwed = { at, by: state.currentUserId || null };
+  else delete o.oldOrderStillOwed;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: owed ? 'old_order_still_owed' : 'old_order_paid_before', by: state.currentUserId || null });
+  save();
+  render();
+}
+/** «Старые заказы, оплачены до CRM»: what left the debts, so the owner can return a client who still owes. */
+function renderOldPaidOrders() {
+  if (currentUser()?.role !== 'owner') return '';
+  const rows = financialOrders()
+    .filter(o => orderPaidBeforeCrm(o) && orderClientOwes(o) && orderAmountDue(o) > 0.01)
+    .map(o => ({ o, due: orderAmountDue(o), at: o.installationDoneAt || o.installationAt || o.createdAt }))
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  if (!rows.length) return '';
+  return `
+  <details class="card mt-4" data-old-paid-orders ${state._oldPaidOrdersOpen ? 'open' : ''} ontoggle="state._oldPaidOrdersOpen=this.open">
+    <summary class="font-semibold" style="cursor:pointer">Старые заказы из TintWiz, оплачены до CRM <span class="text-sm font-normal text-gray-500">· ${rows.length}</span></summary>
+    <p class="text-sm text-gray-500 mt-2 mb-3">Монтаж сделан до декабря 2026, вся оплата или её часть не записана. В долги они не входят. Если клиент не заплатил, нажмите «Ещё должен».</p>
+    ${rows.map(({ o, due, at }) => `
+    <div class="border-t py-2 flex items-center justify-between gap-3">
+      <button class="text-left text-sm min-w-0" onclick="openOrder('${o.id}')"><b>${academyEsc(getClient(o.clientId)?.name || '—')}</b> · ${fmtMoney(due)}<span class="block text-xs text-gray-500">${academyEsc(o.number)} · монтаж ${fmtDate(at)}</span></button>
+      <button class="btn-ghost text-xs shrink-0" onclick="setOldOrderStillOwed('${o.id}',true)">Ещё должен</button>
+    </div>`).join('')}
+  </details>`;
 }
 /** Words for a project with no debt: `settled` when it is paid; before the client's yes it is not paid, only not agreed. */
 function orderNoDebtText(o, settled) {
   if (['cancelled', 'canceled', 'lost', 'archived'].includes(o?.status)) return 'проект отменён';
+  if (orderPaidBeforeCrm(o) && orderAmountDue(o) > 0.01) return 'оплачен до CRM';
   return !orderClientOwes(o) && orderAmountDue(o) > 0 ? 'клиент ещё не согласовал' : settled;
 }
 let wizCleanupRunning = false;
@@ -21300,6 +21354,8 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
   'project_estimate_reopened',
   // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой» (paid sum).
   'project_estimate_approved', 'accepted_by_payment',
+  // Whether the client of an old TintWiz order still owes is the owner's money.
+  'old_order_still_owed', 'old_order_paid_before',
   'installer_adjustment_added', 'installer_adjustment_edited', 'installer_adjustment_archived',
 ]);
 function orderTimelineForUser(order, user = currentUser()) {
@@ -22166,6 +22222,7 @@ function orderPrimaryNextAction(o) {
     if (unplannedNow.length && !openPlanned.length && projectCardCanPlan(o)) return { icon: '👷', title: `Назначить: ${unplannedNow[0].name}`, sub: `Назначенные услуги выполнены. Осталось назначить: ${unplannedNow.map(line => line.name).join(', ')}.`, variant: 'primary', onclick: `openInstallWindow('${o.id}')` };
     return { icon: '🔧', title: stage, sub: first ? `${typeof installRangeText === 'function' ? installRangeText(first) || fmtDateTime(first.installationAt) : fmtDateTime(first.installationAt)}${crew ? ' · ' + crew : ''}. Бригада отмечает выполнение у себя; акт и оплата — после монтажа.` : 'Проверьте календарь и бригаду.', variant: 'soft', onclick: `scheduleInstallationPrompt('${o.id}')` };
   }
+  if (['installation_done', 'act_signed'].includes(o.status) && orderPaidBeforeCrm(o)) return { icon: '✓', title: 'Старый заказ, оплачен до CRM', sub: 'Монтаж сделан, в долгах его нет. Делать ничего не нужно.', variant: 'soft', onclick: `openOrder('${o.id}')` };
   // Owner, 2026-12-20: only the client signs the act — on their own link. The team sends the link.
   if (o.status === 'installation_done') return { icon: '✍️', title: o.actRequest?.sentAt ? 'Акт у клиента — ждём подпись' : 'Отправить клиенту акт на подпись', sub: o.actRequest?.sentAt ? 'Клиент подписывает акт сам, по своей ссылке. Проект станет «Акт подписан» сам, после этого — оплата.' : 'Подписывает только клиент — по своей ссылке. После подписи откроется оплата.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
   if (o.status === 'act_signed') return orderAmountDue(o) > 0.01
@@ -25119,7 +25176,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && state.ordersKanbanFullscreen && !state.modal) closeOrdersKanbanFullscreen();
 });
 function orderKanbanDebt(o) {
-  if (!orderClientOwes(o)) return 0;
+  if (!orderClientOwes(o) || orderPaidBeforeCrm(o)) return 0;
   return Math.max(0, orderKanbanRevenue(o) - Math.max(orderPaidTotal(o), Number(o.paid) || 0));
 }
 function orderKanbanAccent(o) {

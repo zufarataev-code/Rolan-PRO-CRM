@@ -93,8 +93,9 @@ function crmShellCard(o) {
     status: statusLabel(o.status),
     sum: revenue,
     paid,
-    // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes).
-    debt: orderClientOwes(o) ? Math.max(0, revenue - paid) : 0,
+    // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes), and an old
+    // TintWiz order is paid before the CRM (orderPaidBeforeCrm).
+    debt: orderClientOwes(o) && !orderPaidBeforeCrm(o) ? Math.max(0, revenue - paid) : 0,
     urgency: crmShellUrgency(o),
     sla: crmShellSla(o),
     sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,

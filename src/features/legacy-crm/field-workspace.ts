@@ -5,7 +5,7 @@ import { mergeFieldProductionStages } from "@/features/legacy-crm/production-sta
 type JsonObject = Record<string, unknown>;
 
 const FIELD_ROLE_NAMES = new Set(["measurer", "installer"]);
-const FINANCIAL_KEY = /(?:price|retail|wholesale|cost|margin|profit|revenue|lifetimevalue|paid|payment|deposit|debt|invoice|commission|discount|tax|subtotal|saleamount|refund|overhead|targetprofit|payout|payroll|laborShare|ratepersqft|amount)/i;
+const FINANCIAL_KEY = /(?:price|retail|wholesale|cost|margin|profit|revenue|lifetimevalue|paid|payment|deposit|debt|stillowed|invoice|commission|discount|tax|subtotal|saleamount|refund|overhead|targetprofit|payout|payroll|laborShare|ratepersqft|amount)/i;
 const FINANCIAL_TIMELINE_KEYS = new Set([
   "deposit_received",
   "payment_received",
@@ -21,6 +21,8 @@ const FINANCIAL_TIMELINE_KEYS = new Set([
   // оплатой» carries the paid sum. Same rule: hidden from field roles, kept on a field save.
   "project_estimate_approved",
   "accepted_by_payment",
+  "old_order_still_owed",
+  "old_order_paid_before",
   "installer_adjustment_added",
   "installer_adjustment_edited",
   "installer_adjustment_archived",
