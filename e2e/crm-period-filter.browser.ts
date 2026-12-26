@@ -52,8 +52,19 @@ const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any)
   {name: 'tasks', path: '/crm/tasks', bars: 1},
   {name: 'clients', path: '/crm/clients', bars: 1},
   {name: 'stock', path: '/crm/inventory', bars: 1, prepare: (page) => page.getByRole('button', {name: /Движения/}).or(page.getByRole('tab', {name: /Движения/})).first().click()},
-  {name: 'cold-calls', path: '/crm/section/coldcalls', bars: 1},
-  {name: 'payments-due', path: '/crm/section/paymentsdue', bars: 1},
+  {name: 'cold-calls', path: '/crm/section/coldcalls', bars: 1, prepare: (page) => page.frameLocator('iframe[src*="/legacy-crm"]').first().getByRole('button', {name: /Статистика/}).click()},
+  // With nothing owed the section says so and has no filter: one made-up debt stays in this page's memory only.
+  {name: 'payments-due', path: '/crm/section/paymentsdue', bars: 1, prepare: async (page) => {
+    const frame = page.frames().find((item: any) => /legacy-crm/.test(item.url()));
+    await frame.waitForFunction('typeof financialOrders === "function" && typeof render === "function" && Boolean(document.querySelector(".app-shell"))');
+    await frame.evaluate(`(() => {
+      const debt = {id: 'qa-debt', number: 'R-TEST-1', status: 'active', clientId: null, createdAt: new Date().toISOString(), payments: []};
+      const revenue = orderRevenue, orders = financialOrders;
+      window.orderRevenue = (order, ...rest) => order === debt ? 1200 : revenue(order, ...rest);
+      window.financialOrders = (...args) => [...orders(...args), debt];
+      render();
+    })()`);
+  }},
   {name: 'money', path: '/crm/section/accounting', bars: 1},
   {name: 'payroll', path: '/crm/section/payroll', bars: 1},
   {name: 'reports', path: '/crm/section/reports', bars: 2},

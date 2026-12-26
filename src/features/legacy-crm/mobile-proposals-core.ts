@@ -119,7 +119,7 @@ const MOBILE_PROPOSALS_PATCH = `
       width: auto !important;
       min-width: 0 !important;
       max-width: 112px !important;
-      color: #94a3b8 !important;
+      color: #475569 !important;
       font-size: 11px !important;
       font-weight: 700 !important;
       line-height: 1.25 !important;
@@ -149,6 +149,24 @@ const MOBILE_PROPOSALS_PATCH = `
     table[data-rolanpro-mobile-proposals="1"] tbody > tr a[role="button"] {
       min-height: 44px !important;
       max-width: 100% !important;
+    }
+
+    /* The dark theme paints the letters light, so the card under them has to be dark as well. */
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-proposals="1"] tbody {
+      background: transparent !important;
+    }
+
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-proposals="1"] tbody > tr {
+      border-color: #3f7566 !important;
+      background: #0c322b !important;
+    }
+
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-proposals="1"] tbody > tr > td {
+      color: #e7f6ef !important;
+    }
+
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-proposals="1"] tbody > tr > td[data-mobile-label]::before {
+      color: #a9cbbd !important;
     }
 
     #proposal-registry-search {

@@ -40,7 +40,8 @@ ${BAR} {
   gap: 8px 12px;
   width: 100%;
   min-width: 0;
-  margin: 0;
+  /* The room under the bar is its own: the sections put cards, tiles or tables right below it. */
+  margin: 0 0 12px;
   padding: 0;
   border: 0 !important;
   background: none !important;
@@ -192,7 +193,7 @@ ${TILES} button[aria-pressed="true"] {
 }
 @media (max-width: 640px) {
   ${BAR} { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-  ${BAR} .rp-period-label { grid-column: 1; grid-row: 1; }
+  ${BAR} .rp-period-label { grid-column: 1; grid-row: 1; justify-self: start; }
   ${BAR} .rp-period-today { grid-column: 2; grid-row: 1; }
   ${BAR} .rp-period-step { grid-column: 1 / -1; grid-row: 2; }
   ${BAR} .rp-period-units { grid-column: 1 / -1; grid-row: 3; margin-left: 0; margin-top: 4px; }
