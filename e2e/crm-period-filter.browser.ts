@@ -9,7 +9,7 @@ import {projectPeriodLabel} from '../src/features/crm-shell/project-period';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все, через стрелки, и такая логика на всех
-// уровнях кроме воронки». Every list has the same period bar: ‹ range ›, День / Неделя / Месяц / Год / Всё.
+// уровнях кроме воронки». The funnel of leads alone has none. Every list has the same period bar: ‹ range ›, День / Неделя / Месяц / Год / Всё.
 // Screens open at the phone and the desktop width in both themes; made-up proposals only, nothing is written.
 // Run with TZ=America/Los_Angeles, the time zone of the browser below: the labels are compared with the model.
 const OUT = 'test-results/crm-period-filter';
@@ -51,6 +51,7 @@ const CONTRACTOR = 'QA Test Painter';
 const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any) => Promise<unknown>}[] = [
   {name: 'dashboard', path: '/crm', bars: 1},
   {name: 'projects', path: '/crm/projects', bars: 1, prepare: (page) => page.getByRole('tab', {name: /Список/}).first().click()},
+  {name: 'projects-board', path: '/crm/projects', bars: 1, prepare: (page) => page.getByRole('tab', {name: /Доска/}).first().click()},
   {name: 'leads', path: '/crm/leads', bars: 1},
   {name: 'team-calls', path: '/crm/calls', bars: 1},
   {name: 'contractor', path: '/crm/contractors', bars: 1, prepare: (page) => page.locator('article', {hasText: CONTRACTOR}).first().getByRole('button', {name: 'Работы', exact: true}).click()},

@@ -7,10 +7,13 @@
 - No payment, date or method is invented and the orders are not rewritten, so income, profit and payroll of past months stay as they were. Such an order is not closed as «Оплачен».
 - The owner returns a client who still owes with «Ещё должен» in «Ожидают оплаты» (`oldOrderStillOwed`). Client names never go into the code.
 
-## 2026-12-26 — One period filter in every section, except the funnel
+## 2026-12-26 — One period filter in every section, except the funnel of leads
 
 - Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все… через стрелки… на всех уровнях кроме воронки». Every section with a period uses День, Неделя, Месяц, Год, Всё with arrows to the previous and next one. A new section takes `PeriodBar` (shell) or `crmPeriodBar` (working CRM) and adds no list or date inputs of its own.
-- Borders are Los Angeles calendar days. The funnel gets its own filter later, on his word. The calendar keeps its own arrows. The installer's pay stays weekly.
+- Borders are Los Angeles calendar days. The funnel of leads gets its own filter later, on his word. The calendar keeps its own arrows. The installer's pay stays weekly.
+- The projects board is not that funnel. Owner, 2026-12-26, about `/crm/projects`: he asked for the filter there too, as in the calendar. The board and «Список» have the same bar and share one remembered choice; both start on «Всё». The counts and sums of the column heads are of the period. This replaces the 2026-12-25 rule that the board reads no period; stages and tags chosen on «Список» still never hide cards on the board.
+- A project counts by its install days, the ones the calendar draws (stages, services, several days). Before an install is booked it counts by the day it was made and the day of its measurement. A plan the client has not confirmed is no install.
+- A filter that hides projects is always told in words above the list, with one button that shows them again.
 
 ## 2026-12-26 — A price is not a debt until the client agrees
 

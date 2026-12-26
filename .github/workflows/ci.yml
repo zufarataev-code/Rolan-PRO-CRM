@@ -322,6 +322,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Period filter of the projects board and list, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          TZ: America/Los_Angeles
+          E2E_PRINT_SCREENSHOTS: "1"
+        run: node --import tsx e2e/board-period.browser.ts
+
+      - name: Projects board period screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: board-period-screenshots
+          path: test-results/board-period/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: One period filter in every section, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

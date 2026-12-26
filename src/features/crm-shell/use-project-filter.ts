@@ -26,7 +26,7 @@ function writeUrl(filter: ProjectBoardFilter) {
 }
 
 /**
- * Period and stage filter for the projects «Список».
+ * The filter of «Проекты»: one period for the board and «Список», stages and tags for «Список».
  * The URL wins; otherwise this browser's last choice.
  */
 export function useProjectFilter() {

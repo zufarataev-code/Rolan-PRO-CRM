@@ -75,6 +75,18 @@ function crmShellAddress(o, client) {
   return String(address || client.address || '');
 }
 
+/**
+ * The days this project is installed, taken the way the calendar takes them: its stages, its services (each day of a
+ * long one), or the project's own date. A plan the client has not confirmed is no install yet. A finished project
+ * with no booked day counts on the day it was finished.
+ */
+function crmShellInstallDays(o) {
+  let days = [];
+  try { days = calendarEventsForOrder(o, 'install').map(ev => ev.dt.toISOString()); } catch (error) { days = []; }
+  if (!days.length && o.installationDoneAt && !Number.isNaN(new Date(o.installationDoneAt).getTime())) days = [new Date(o.installationDoneAt).toISOString()];
+  return [...new Set(days)];
+}
+
 function crmShellCard(o) {
   const client = getClient(o.clientId) || {};
   const revenue = Number(orderKanbanRevenue(o)) || 0;
@@ -104,6 +116,8 @@ function crmShellCard(o) {
     // Owner, 2026-12-17: «Добавить услуги проекта» opens the card with the service picker.
     nextKey: next ? next.key : '',
     installationAt: o.installationAt || '',
+    // Owner, 2026-12-26: the period filter stands on the projects board; an installed project counts by these days.
+    installDays: crmShellInstallDays(o),
     // Owner, 2026-12-18: «проекты, замеры, сегодня — не вижу сегодняшних замеров» — the period counts the visits too.
     measurementAt: o.measurementAt || '',
     // Owner, 2026-12-17: «фильтра день, неделя, месяц» — the projects list filters by the day the project was made.

@@ -25,7 +25,7 @@ const BOARD: {id: string; title: string; color: string; status: string; next: st
     ['Глеб Макетов', 2080, 1, 0, {missing: ['почта', 'адрес']}], ['Sample Studio', 0, 0, 0, {missing: ['почта'], next: 'Добавить услуги проекта'}]]},
   {id: 'measure', title: 'Замер', color: '#7c3aed', status: 'Замер выполнен', next: 'Расчёт готов → КП', cards: [
     ['Дина Пробная', 1120, 1, 0, {tags: [HOT], missing: ['адрес']}], ['Егор Черновик', 5400, 3, 1, {missing: ['адрес']}], ['Demo House', 1080, 1, 0], ['Жанна Тест', 240, 2, 0, {missing: ['адрес']}]]},
-  {id: 'proposal', title: 'КП / согласование', color: '#d97706', status: 'КП отправлено', next: 'Отметить КП принятым', cards: [
+  {id: 'proposal', title: 'КП / согласование', color: '#d97706', status: 'КП отправлено', next: 'Ждём ответа клиента по КП', cards: [
     ['Захар Примеров', 3060, 3, 0, {missing: ['почта']}], ['Example Plaza', 22600, 5, 0], ['Ирина Макет', 2630, 4, 2, {missing: ['адрес']}], ['Кирилл Тестов', 690, 1, 0]]},
   {id: 'install', title: 'Монтаж', color: '#059669', status: 'Монтаж назначен', next: 'Монтаж назначен', cards: [
     ['Лев Пробный', 6050, 1, 0, {urgency: 'Просрочен монтаж', missing: ['адрес'], installationAt: '2026-11-19T16:00:00.000Z'}],
