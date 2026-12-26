@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+const periods = source.slice(source.indexOf("const CRM_PERIOD_UNITS"), source.indexOf("function renderPaymentsDue()"));
 function harness(role = "owner") {
   const owner = { id: "owner", role };
   const orders = [
@@ -20,7 +21,7 @@ function harness(role = "owner") {
     academyEsc: (value: unknown) => String(value), fmtMoney: (n: number) => `$${n}`,
     navIconSvg: () => "<svg></svg>", renderPrecisionManagerDashboard: () => "operations",
   });
-  vm.runInContext(source.slice(source.indexOf("function pulsePeriodRange("), source.indexOf("// ---------- MANAGER: ORDERS ----------")), context);
+  vm.runInContext(periods + source.slice(source.indexOf("function pulsePeriodRange("), source.indexOf("// ---------- MANAGER: ORDERS ----------")), context);
   return context;
 }
 
@@ -38,6 +39,16 @@ test("pulse periods use Monday weeks and exclude the next day's midnight", () =>
   const week = vm.runInContext("pulsePeriodRange('week', now)", c);
   assert.equal(week.start.getDay(), 1);
   assert.equal(week.start.getDate(), 28);
+  const before = vm.runInContext("pulseBusinessSnapshot(currentUser(), 'month', now, -1)", c);
+  assert.equal(before.revenue, 0);
+  assert.equal(before.created, 1);
+  assert.equal(before.end.getMonth(), 9, "last month ends with the first midnight of this one");
+  const year = vm.runInContext("pulseBusinessSnapshot(currentUser(), 'year', now)", c);
+  assert.equal(year.revenue, 1400);
+  assert.equal(year.bars.length, 10, "a column for each month of the year up to today");
+  const all = vm.runInContext("pulseBusinessSnapshot(currentUser(), 'all', now)", c);
+  assert.equal(all.revenue, 1400);
+  assert.equal(all.bars.reduce((n: number, b: { value: number }) => n + b.value, 0), all.revenue);
 });
 
 test("manager chart and totals only aggregate the role-scoped projects", () => {
@@ -58,6 +69,7 @@ test("owner dashboard replaces the main screen and retains the operating center"
   assert.match(html, /Пульс бизнеса/);
   assert.match(html, /<details class="pulse-operations"/);
   assert.match(html, /operations/);
-  assert.match(html, /state.pulsePeriod='week'/);
+  assert.match(html, /data-rp-period="pulse"/);
+  assert.match(html, /crmPeriodSet\('pulse','week',0\)/);
   assert.match(html, /selectAppView\('reports'\)/);
 });

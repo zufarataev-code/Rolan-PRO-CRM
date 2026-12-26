@@ -300,6 +300,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: One period filter in every section, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          TZ: America/Los_Angeles
+          E2E_PRINT_SCREENSHOTS: "1"
+        run: node --import tsx e2e/crm-period-filter.browser.ts
+
+      - name: Period filter screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-period-filter-screenshots
+          path: test-results/crm-period-filter/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Quick entry card of finished projects, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -463,6 +479,21 @@ jobs:
           # A stalled Ubuntu mirror must retry instead of sitting until the job timeout.
           echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
+
+      - name: Only agreed projects are counted as client debt
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/client-debt.browser.ts
+
+      - name: Client debt screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-debt-screenshots
+          path: test-results/client-debt/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Every screen, window and chip is readable
         env:

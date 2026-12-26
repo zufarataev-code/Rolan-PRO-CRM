@@ -11,6 +11,8 @@
  * логике, и придуманная цифра хуже честного «нет суммы».
  */
 
+import { orderClientOwes } from "./receivable";
+
 type Row = Record<string, any>;
 
 export type OpsStageKey = "lead" | "survey" | "proposal" | "install" | "closing";
@@ -29,14 +31,6 @@ export const OPS_STAGES: { key: OpsStageKey; title: string; statuses: string[] }
 
 const DONE_STATUSES = new Set(["completed", "review_received"]);
 const LOST_STATUSES = new Set(["cancelled", "canceled", "lost"]);
-/** From this point the client has agreed, so the unpaid part is money owed to us. */
-const OWED_FROM = new Set([
-  "proposal_accepted",
-  ...OPS_STAGES.find((stage) => stage.key === "install")!.statuses,
-  ...OPS_STAGES.find((stage) => stage.key === "closing")!.statuses,
-  "completed",
-  "review_received",
-]);
 
 const STATUS_RU: Record<string, string> = {
   new: "Новый",
@@ -237,7 +231,7 @@ export function summarizeLegacyOrders(payload: unknown, now = new Date(), cardsP
     if (LOST_STATUSES.has(status)) continue;
 
     const card = toCard(order, clients);
-    if (OWED_FROM.has(status)) {
+    if (orderClientOwes(order, card.paid)) {
       if (card.balance === null) withoutEstimate += 1;
       else if (card.balance > 0.5) {
         receivable += card.balance;
