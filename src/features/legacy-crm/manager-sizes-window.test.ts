@@ -247,3 +247,14 @@ test("inside the shell the open window covers the menu and the bars, and gives t
   assert.ok(!marks.has("data-rp-full"));
   assert.match(readFileSync("app/crm/crm.css", "utf8"), /\.rp-crm-working-section\.is-shown\[data-rp-full\] \{\s+inset: 0 !important;\s+z-index: 45 !important;/);
 });
+
+test("on a computer «Выехал» and «Я на объекте» stand on top, on a phone above the last button as before", () => {
+  const footer = (wide: boolean) => {
+    const ctx = vm.createContext({ orderIsHistoricalDraft: () => false, measureClientSizesForm: () => false, managerSizesDesktop: () => wide, measureVisitBarHtml: () => "<visit-bar>" });
+    vm.runInContext([fn("managerMeasureIsOpen"), fn("managerMeasureFooterActionHtml")].join("\n"), ctx);
+    return ctx.managerMeasureFooterActionHtml({ id: "o1", status: "measurement_scheduled" }) as string;
+  };
+  assert.match(footer(false), /^<visit-bar><button class="btn-primary manager-measure-finish"/);
+  assert.match(footer(true), /^<button class="btn-primary manager-measure-finish"/);
+  assert.match(fn("managerClientSizesHtml"), /\$\{!clientSizes && managerMeasureIsOpen\(o\) && !orderIsHistoricalDraft\(o\) \? `<div class="mm-cs-visit">\$\{measureVisitBarHtml\(o\)\}<\/div>` : ''\}/, "only the measurer's open visit has them");
+});

@@ -127,6 +127,8 @@ async function main() {
       // The pictures only look: a save is answered here and never reaches the workspace.
       await context.route('**/api/v1/legacy-crm/state', (route: any) => route.request().method() === 'GET' ? route.continue()
         : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
+      // Outside map services answer «nothing found» here: dozens of project pages in a row must not load them.
+      await context.route(/nominatim\.openstreetmap\.org|photon\.komoot\.io|router\.project-osrm\.org/, (route: any) => route.fulfill({json: route.request().url().includes('nominatim') ? [] : {features: [], routes: []}}));
       const page = await context.newPage();
       const errors: string[] = [];
       page.on('pageerror', (error: Error) => errors.push(error.message));
@@ -348,14 +350,16 @@ async function main() {
       await shot(page, `survey-${label}`);
       const FACE = `(() => { const root = document.querySelector('.manager-measure-modal'); return {
         face: root.dataset.measureFace, title: root.querySelector('.mm-cs-kicker')?.textContent, old: root.querySelectorAll('.manager-measure-header,.manager-room-tab,.manager-measure-progress,.mm-fields-bar').length,
-        buttons: [...root.querySelectorAll('.mm-cs-foot > button')].map((node) => node.innerText.trim()), more: root.querySelector('.mm-cs-row [aria-expanded][title*="Осталось"]')?.innerText || '',
+        buttons: [...root.querySelectorAll('.mm-cs-foot > button')].map((node) => node.innerText.trim()), visit: [...root.querySelectorAll('.mm-cs-titlebar .mm-cs-visit > button')].map((node) => node.innerText.trim()), more: root.querySelector('.mm-cs-row [aria-expanded][title*="Осталось"]')?.innerText || '',
+        rows: new Set([...root.querySelectorAll('.mm-cs-foot > button')].map((node) => Math.round(node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2))).size,
         foot: root.querySelector('.mm-cs-foot').getBoundingClientRect().height,
       }; })()`;
       const face = await survey.evaluate(FACE) as any;
       const same = await survey.evaluate(LAYOUT) as any;
       const moduleCover = await page.evaluate(COVER) as any;
-      check(face.face === 'survey' && face.title === 'Замер объекта' && face.old === 0 && face.more === 'Ещё · 4' && face.foot <= 130
-        && ['Подтвердить точные размеры (10)', 'начал замер', 'сдать замер'].every((text) => face.buttons.some((name: string) => name.includes(text))), "the measurer's screen: its title and its buttons", face);
+      check(face.face === 'survey' && face.title === 'Замер объекта' && face.old === 0 && face.more === 'Ещё · 4' && face.foot <= 64 && face.rows === 1
+        && ['Подтвердить точные размеры (10)', 'сдать замер'].every((text) => face.buttons.some((name: string) => name.includes(text))) && face.buttons.length === 2
+        && ['Выехал на замер', 'начал замер'].every((text) => face.visit.some((name: string) => name.includes(text))), "the measurer's screen: its title and its buttons", face);
       check(same.cards === 10 && same.seen === 10 && same.drawings === 0 && !same.wide.length && same.box[0] > 0.99 && same.box[1] > 0.99 && moduleCover?.covered, 'the measurer sees all ten windows on the whole screen', {same, moduleCover});
       await survey.locator('.mm-cs-row').nth(1).getByText('Ещё', {exact: false}).click();
       await page.waitForTimeout(500);

@@ -8329,8 +8329,9 @@
   .mm-cs-panel .manager-room-focus-head { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
   .mm-cs-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 16px; padding:6px 16px; border-top:1px solid var(--lg-divider,#e2e8f0); background:var(--lg-ground,#fff); color:var(--lg-text,#0f172a); }
   .mm-cs-foot > button { flex:0 1 460px !important; min-height:46px !important; }
-  .mm-cs-foot > :is(.mm-cs-confirm,.measure-visit-depart,.measure-visit-start,.measure-visit-chip) { flex:0 1 auto !important; padding:6px 14px !important; font-size:14px !important; }
-  .mm-cs-foot > .measure-visit-chip { gap:12px; }
+  .mm-cs-foot > .mm-cs-confirm { flex:0 1 auto !important; padding:6px 14px !important; font-size:14px !important; }
+  .mm-cs-visit { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px 8px; margin-left:auto; }
+  .mm-cs-visit > :is(button,.measure-visit-chip) { flex:0 1 auto !important; gap:12px; min-height:34px !important; padding:4px 12px !important; border-radius:10px; font-size:13px !important; }
   [data-measure-face="survey"] .mm-cs-row { grid-template-columns:30px minmax(84px,.9fr) minmax(90px,1fr) minmax(120px,1.2fr) minmax(104px,.9fr) 78px 78px 48px minmax(150px,1.7fr) 160px; }
   .mm-cs-foot .measure-finish-issues { flex:1 1 100%; max-height:30dvh; overflow-y:auto; }
   /* A laptop: the same screen, closer together, so that ten lines and more stay in sight. */
@@ -39457,6 +39458,7 @@ function managerClientSizesHtml(oid, o, clientSizes = true) {
             <span class="mm-cs-kicker">${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}</span>
             <div><b class="mm-cs-number">${academyEsc(o.number)}</b> <span>${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</span></div>
           </div>
+          ${!clientSizes && managerMeasureIsOpen(o) && !orderIsHistoricalDraft(o) ? `<div class="mm-cs-visit">${measureVisitBarHtml(o)}</div>` : ''}
           <div class="mm-cs-actions">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
         </div>
         <div class="mm-cs-setup">
@@ -39904,16 +39906,20 @@ function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
   // A past order being typed in: sizes only, back to its entry card — never «сдать замер» (that moves the funnel).
   if (orderIsHistoricalDraft(o)) return `<button class="btn-primary manager-measure-exit" data-history-measure-done style="min-height:48px;flex:1 1 100%" onclick="managerMeasureBackToHistoryEntry('${oid}')">Готово — вернуться в карточку проекта</button>`;
-  const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
-  if (open) {
+  if (managerMeasureIsOpen(o)) {
     // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
     const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
     const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
     const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
-    return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
+    // On a computer they stand on top of the screen (managerClientSizesHtml), so the last row is one line.
+    const onTop = typeof managerSizesDesktop === 'function' && managerSizesDesktop();
+    return `${onTop ? '' : visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
+}
+function managerMeasureIsOpen(o) {
+  return !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
 }
 /** Sizes of a past order are saved; the entry card opens again with services and film recounted from them. */
 function managerMeasureBackToHistoryEntry(oid) {
