@@ -57,6 +57,9 @@ async function main() {
     await mkdir(OUT, {recursive: true});
     const context = await browser.newContext({...devices['iPhone 13']});
     await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
+    // The address search of the map service is outside the CRM: when it answers late, leaving the screen cancels the
+    // request and WebKit reports the same "due to access control checks". The test answers it here, at once.
+    await context.route('https://nominatim.openstreetmap.org/**', (route: any) => route.fulfill({status: 200, contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: '[]'}));
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error: Error) => errors.push(error.message));
