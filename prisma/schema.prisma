@@ -1786,6 +1786,38 @@ model ZadarmaCall {
   @@map("zadarma_calls")
 }
 
+/// «Не звонить»: one row per phone number, whichever client or lead it was marked on.
+/// Cold-call companies keep their own mark in the workspace; the phone check reads both.
+model DoNotCallNumber {
+  phone      String   @id @db.VarChar(16)
+  reason     String   @default("") @db.VarChar(300)
+  created_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("do_not_call_numbers")
+}
+
+/// Finished calls that PWI Phone reports. One row per call, however many times it is sent.
+model PwiPhoneCall {
+  call_id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider_call_id String    @unique @db.VarChar(140)
+  /// client:<id> or lead:<id> chosen in PWI Phone; the cards match by number.
+  contact_id       String?   @db.VarChar(140)
+  direction        String?   @db.VarChar(10)
+  /// The other side of the call, not our number.
+  phone_number     String?   @db.VarChar(16)
+  our_number       String?   @db.VarChar(16)
+  status           String    @db.VarChar(20)
+  duration_seconds Int?
+  started_at       DateTime? @db.Timestamptz(6)
+  ended_at         DateTime? @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([phone_number])
+  @@map("pwi_phone_calls")
+}
+
 /// Monthly sequence for readable roll codes (RP-YYMM-NNNN), reserved atomically on the server.
 model RollCodeCounter {
   period     String @id @db.VarChar(4)
@@ -2103,36 +2135,4 @@ model AiOauthToken {
 
   @@index([client_id])
   @@map("ai_oauth_tokens")
-}
-
-/// «Не звонить»: one row per phone number, whichever client or lead it was marked on.
-/// Cold-call companies keep their own mark in the workspace; the phone check reads both.
-model DoNotCallNumber {
-  phone      String   @id @db.VarChar(16)
-  reason     String   @default("") @db.VarChar(300)
-  created_by String?  @db.Uuid
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@map("do_not_call_numbers")
-}
-
-/// Finished calls that PWI Phone reports. One row per call, however many times it is sent.
-model PwiPhoneCall {
-  call_id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  provider_call_id String    @unique @db.VarChar(140)
-  /// client:<id> or lead:<id> chosen in PWI Phone; the cards match by number.
-  contact_id       String?   @db.VarChar(140)
-  direction        String?   @db.VarChar(10)
-  /// The other side of the call, not our number.
-  phone_number     String?   @db.VarChar(16)
-  our_number       String?   @db.VarChar(16)
-  status           String    @db.VarChar(20)
-  duration_seconds Int?
-  started_at       DateTime? @db.Timestamptz(6)
-  ended_at         DateTime? @db.Timestamptz(6)
-  created_at       DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at       DateTime  @updatedAt @db.Timestamptz(6)
-
-  @@index([phone_number])
-  @@map("pwi_phone_calls")
 }
