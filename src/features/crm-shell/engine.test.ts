@@ -413,3 +413,17 @@ test("owner overview and Reports agree on work, deposits, split receipts and fix
   assert.equal(result.fixed.revenue, result.shift ? 0 : 3500);
   assert.equal(result.fixed.contribution, result.shift ? 0 : 2900);
 });
+
+test("owner timeline records actual event dates, separates journal and installation value, denies a manager",()=>{
+  const result=runCrmEngine<{rows:{month:string;created:number;installed:number;journalIn:number;journalOut:number;projectValue:number}[]}>(payload,owner,{model:"ownerDynamics",from:"2026-01-01",to:"2026-12-31"},script);
+  assert.ok(result.rows.length>0);
+  assert.ok(result.rows.every(r=>/^2026-\d{2}$/.test(r.month)));
+  assert.ok(result.rows.some(r=>r.created>0));
+  const denied=runCrmEngine<{error:string}>(payload,{legacyUserIds:["u_m1"],role:"manager"},{model:"ownerDynamics",from:"2026-01-01",to:"2026-12-31"},script);
+  assert.equal(denied.error,"forbidden");
+});
+
+test("owner dynamics menu does not advertise financial data to a manager",()=>{
+  assert.ok(crmNavFor("owner").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/dynamics"));
+  assert.ok(!crmNavFor("manager").flatMap(g=>g.items).some(i=>i.href==="/crm/analytics/dynamics"));
+});

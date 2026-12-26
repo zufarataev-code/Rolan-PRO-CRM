@@ -27,7 +27,7 @@ export function crmViewerRole(roles: readonly string[]): "owner" | "manager" | "
 }
 
 export async function crmShellResponse(request: NextRequest, model: EngineRequest) {
-  const auth = await requireRequestSession(request, model.model === "calendar" ? CRM_CALENDAR_ROLES : CRM_SHELL_ROLES);
+  const auth = await requireRequestSession(request, model.model === "ownerDynamics" ? [ROLE_CODES.OWNER] : model.model === "calendar" ? CRM_CALENDAR_ROLES : CRM_SHELL_ROLES);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");
   const state = await readLegacyState(request);
   if (!state.ok) return state;
@@ -53,7 +53,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
         role: crmViewerRole(auth.session.roles),
         // The owner pulse week is the payroll week: Monday–Sunday in Los Angeles.
         // The office calendar and the owner pulse stay on Los Angeles time, even if the phone is set to UTC.
-        timeZone: model.model === "overview" || model.model === "calendar" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
+        timeZone: model.model === "ownerDynamics" || model.model === "overview" || model.model === "calendar" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
       },
       model,
       undefined,
