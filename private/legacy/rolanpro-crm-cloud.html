@@ -8165,19 +8165,31 @@
   .mm-cs-titlebar { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .mm-cs-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; min-width:0; overflow-wrap:anywhere; }
   .mm-cs-kicker { font-size:12px; font-weight:800; color:var(--lg-accent,#14675d); }
-  .mm-cs-number { font-size:20px; }
+  .mm-cs-number { font-size:18px; }
   .mm-cs-title span { color:var(--lg-muted,#475569); font-size:14px; }
   .mm-cs-actions { display:flex; gap:8px; flex:none; }
-  .mm-cs-actions button { min-height:40px; }
+  .mm-cs-actions button { min-height:34px; padding:4px 12px; font-size:13px; }
   .mm-cs-setup { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; }
   .mm-cs-setup .manager-measure-services { margin:0; }
-  .mm-cs-setup .manager-measure-services button { min-height:40px; padding:6px 12px; }
-  .mm-cs-setup .project-film-bar { flex:1 1 400px; margin:0; padding:0; border:0; align-items:center; }
-  .mm-cs-setup .project-film-pick { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:0 10px; border-radius:8px; }
-  .mm-cs-setup .project-film-pick > .film-chosen { flex:1 1 200px; min-height:40px; }
-  .mm-cs-setup .project-film-pick > :not(span,.film-chosen) { flex:1 1 100%; min-width:0; }
-  .mm-cs-setup .film-chosen [data-film-change] { min-height:36px; padding:4px 12px; }
-  .mm-cs-setup .project-film-help { display:none; }
+  .mm-cs-setup .manager-measure-services button { min-height:34px; padding:4px 10px; }
+  .mm-full .project-film-bar { flex:1 1 420px; margin:0; padding:0; border:0; align-items:center; }
+  .mm-full .project-film-pick { display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; }
+  .mm-full .project-film-pick > span { color:var(--lg-muted,#475569); font-weight:600; }
+  .mm-full .film-chosen { justify-content:flex-start; gap:4px 10px; min-height:34px; }
+  .mm-full .project-film-services { flex:1 1 100%; }
+  .mm-full .film-steps { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; font-size:13px; font-weight:600; color:var(--lg-text,#0f172a); }
+  .mm-full .film-steps-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
+  .mm-full .film-steps-group > span { font-size:12px; color:var(--lg-muted,#475569); }
+  .mm-full .film-steps button { min-height:34px; padding:4px 11px; font-size:13px; }
+  .mm-full .film-steps button small { font-size:11px; font-weight:600; opacity:.85; }
+  .mm-full .film-steps input { width:130px; min-height:34px; padding:4px 8px; }
+  .mm-full .mm-room-film { display:grid; gap:2px; margin:8px 0; font-size:12px; font-weight:600; color:var(--lg-text,#0f172a); }
+  .mm-full .mm-room-film > span { color:var(--lg-muted,#475569); }
+  .mm-link { min-height:32px; padding:0 2px; border:0; background:transparent; font-size:13px; font-weight:600; text-decoration:underline; color:var(--lg-accent,#14675d); cursor:pointer; }
+  .mm-dirs { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
+  .mm-dirs .mm-dir { font-size:14px; }
+  .mm-dirs button.mm-dir { min-height:34px; padding:4px 10px; }
+  .mm-dirs button.mm-dir.active { border-color:var(--lg-accent,#14675d); box-shadow:0 0 0 1px var(--lg-accent,#14675d); }
   .mm-cs-body { position:relative; display:grid; grid-template-columns:200px 300px minmax(0,1fr); min-height:0; }
   .mm-cs-body.has-panel { grid-template-columns:172px 272px minmax(0,1fr) 390px; }
   .mm-cs-rooms, .mm-cs-entry, .mm-cs-windows, .mm-cs-panel { min-width:0; min-height:0; overflow-y:auto; padding:10px 14px; }
@@ -10058,6 +10070,56 @@ function filmBrandActive(films, wanted = '', selectedFilm = null) {
   if (options.some(item => item.key === selectedKey)) return selectedKey;
   return options.some(item => item.key === 'rolanpro') ? 'rolanpro' : '__all';
 }
+/**
+ * Owner, 2026-12-26 («можно оставить 4 выбора категории: магнитрон, керамика, зеркальные и ещё какие-то»): a solar film
+ * is picked by its kind, then the manufacturer, then the model. The kind is a field of the film (`solarKind`); no film
+ * is renamed or removed. A label is changed here and nowhere else.
+ */
+const SOLAR_FILM_KINDS = [
+  { key: 'magnetron', label: 'Магнитронные' },
+  { key: 'ceramic', label: 'Керамические' },
+  { key: 'mirror', label: 'Зеркальные' },
+  { key: 'other', label: 'Другие' },
+];
+/**
+ * Where a film's kind comes from: the approved Rolan PRO catalog and the manufacturers' own pages (Johnson: «highly
+ * reflective» metallized films; Madico: reflective and dual-reflective series). What neither of them states has no
+ * rule and is read as «Другие»; the owner sets it on the film's card.
+ */
+const SOLAR_FILM_KIND_RULES = [
+  { brand: 'rolanpro', test: /magnitronic|solar\s*prime|\b[SM]P[\s-]?\d/i, kind: 'magnetron' },
+  { brand: 'rolanpro', test: /grand\s*span|\bGS[\s-]?\d/i, kind: 'ceramic' },
+  { brand: 'rolanpro', test: /prime\s*silver|noir\s*mirror/i, kind: 'mirror' },
+  { brand: 'johnson', test: /(?:blue|green|gold)\s*silver|stainless\s*steel|\bM(?:BL|GN|GD)[\s-]?\d|\bSS[\s-]?\d/i, kind: 'mirror' },
+  { brand: 'madico', test: /reflective|optivision/i, kind: 'mirror' },
+];
+function solarFilmKindByRule(film) {
+  if (!film) return '';
+  const text = [film.filmCategory, film.appearance, film.series, film.productName, film.fullName, film.model, film.modelCode, film.composition].filter(Boolean).join(' ');
+  const rule = SOLAR_FILM_KIND_RULES.find(item => item.brand === filmBrandKey(film) && item.test.test(text));
+  if (rule) return rule.kind;
+  if (/магнетрон|magnetron/i.test(text)) return 'magnetron';
+  if (/керами|ceramic/i.test(text)) return 'ceramic';
+  if (/non[\s-]*reflective/i.test(text)) return '';
+  return /зеркал|mirror|reflective/i.test(text) ? 'mirror' : '';
+}
+function filmSolarKind(film) {
+  const own = SOLAR_FILM_KINDS.find(item => item.key === film?.solarKind);
+  return own ? own.key : solarFilmKindByRule(film) || 'other';
+}
+function solarFilmKindLabel(kind) {
+  return (SOLAR_FILM_KINDS.find(item => item.key === kind) || SOLAR_FILM_KINDS[SOLAR_FILM_KINDS.length - 1]).label;
+}
+/** Writes the kind into the solar films that have none. A kind set by hand is never touched. */
+function ensureSolarFilmKinds(catalog) {
+  let filled = 0;
+  (Array.isArray(catalog) ? catalog : []).forEach(film => {
+    if (!film || film.solarKind || !serviceDirectionAllowsFilm('solar', film)) return;
+    const kind = solarFilmKindByRule(film);
+    if (kind) { film.solarKind = kind; filled++; }
+  });
+  return filled;
+}
 function filmBrandFilter(films, active) {
   return active === '__all' ? (films || []) : (films || []).filter(film => filmBrandKey(film) === active);
 }
@@ -10780,6 +10842,7 @@ function migrateSchema() {
   } else {
     archiveRetiredRolanProSeeds(db.settings.catalog);
   }
+  ensureSolarFilmKinds(db.settings.catalog);
   if (!s.inventoryAlerts) {
     s.inventoryAlerts = { reorderBelowM: 5, criticalBelowM: 2 };
   }
@@ -33613,13 +33676,16 @@ function projectWindowSolutionHtml(o, room, win, inMeasurement = false) {
   // a film of the direction right here; it is linked to the service at once.
   const linkable = currentUser()?.role === 'owner' && win.offeringId ? projectWindowLinkableFilms(o, win, films) : [];
   const filmChoices = [...films, ...linkable.filter(film => !films.some(item => item.id === film.id))];
+  const steps = !!inMeasurement && managerSizesDesktop();
   const filmDraft = projectFilmDraft(o.id, `win:${win.id}`, win.catalogId ? getCatalogItem(win.catalogId) : null);
   const filmPicker = win.offeringId && !serviceOfferingNoFilm(serviceOffering(win.offeringId))
-    ? `<div class="window-film">Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key: `win:${win.id}`, film: win.catalogId ? getCatalogItem(win.catalogId) : null, note: projectFilmWindowNote(o, win), picker: () => `${filmBrandPickerHtml(filmChoices, win.catalogId || '', filmDraft, {
+    ? `<div class="window-film">Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key: `win:${win.id}`, film: win.catalogId ? getCatalogItem(win.catalogId) : null, note: projectFilmWindowNote(o, win), steps, picker: () => `${filmBrandPickerHtml(filmChoices, win.catalogId || '', filmDraft, {
         category: `projectSetFilmDraft('${o.id}','win:${win.id}','category'`,
         brand: `projectSetFilmDraft('${o.id}','win:${win.id}','brand'`,
         query: `projectSetFilmDraft('${o.id}','win:${win.id}','query',this.value)`,
         pick: `projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId'`,
+        pickAfter: `,${inMeasurement}`,
+        steps,
       })}<select aria-label="Материал услуги" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,${inMeasurement})"><option value="">${filmChoices.length ? 'Другой выбор' : 'К услуге не привязана плёнка'}</option>${typeof projectWindowExtraFilmOptionsHtml === 'function' ? projectWindowExtraFilmOptionsHtml(o, win) : ''}${orderUserCanManage(currentUser()) ? `<option value="__manual">➕ Нет в списке — добавить плёнку и заказать…</option>` : ''}</select>` })}${typeof windowFilmOnSiteNoteHtml === 'function' ? windowFilmOnSiteNoteHtml(o, win) : ''}${win.catalogId && getCatalogItem(win.catalogId)?.pendingPurchase && warehouseCatalogStockStats(win.catalogId).availableSqft <= 0 ? `<div class="text-xs" style="color:#92400e">Плёнки нет на складе — ${activeProjectFilmPurchaseRequest(o.id, win.catalogId) ? `заявка на закупку ${academyEsc(activeProjectFilmPurchaseRequest(o.id, win.catalogId).number || '')}` : 'нужна закупка'}</div>` : ''}</div>`
     : '';
   return `<div class="grid gap-2" style="min-width:0"><label>Услуга / решение<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,${inMeasurement})"><option value="">Выберите услугу</option>${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}${selectedIds.size && !selectedIds.has(item.id) ? ' · добавить в проект' : ''}</option>`).join('')}</select></label>${win.offeringId && serviceOfferingNoFilm(serviceOffering(win.offeringId)) ? '<div class="order-clean-note">Без плёнки · работа по площади</div>' : filmPicker}</div>`;
@@ -33710,7 +33776,48 @@ function projectSetFilmDraft(oid, scope, field, value) {
   state._projectFilmDrafts[key] = draft;
   projectFilmRefresh(oid);
 }
+/** The film's name beside its manufacturer: «Solar SP 35», without «Rolan PRO» said again. */
+function filmNameWithoutBrand(film) {
+  const label = catalogShortLabel(film);
+  const brand = [String(film?.brand || '').trim(), filmBrandLabel(film)].find(value => value && label.toLowerCase().startsWith(`${value.toLowerCase()} `));
+  return brand ? label.slice(brand.length).trim() : label;
+}
+/**
+ * Owner, 2026-12-26: kind → manufacturer → film, in one flowing line of the computer's measurement window. A step with
+ * a single answer is not asked: one manufacturer in the kind leads straight to its films. Solar films are split into
+ * the four kinds; every other direction keeps the categories of the catalog.
+ */
+function filmStepsHtml(films, selectedId, draft, actions, editable = true) {
+  const solar = films.length > 0 && films.every(film => serviceDirectionAllowsFilm('solar', film));
+  const groupOf = film => solar || canonicalServiceDirection(film.category) === 'solar' ? filmSolarKind(film) : catalogFilmCategory(film) || 'Без категории';
+  const groupLabel = key => SOLAR_FILM_KINDS.some(item => item.key === key) ? solarFilmKindLabel(key) : key;
+  const place = key => { const index = SOLAR_FILM_KINDS.findIndex(item => item.key === key); return index < 0 ? 99 : index; };
+  const groups = [...new Set(films.map(groupOf))].sort((a, b) => place(a) - place(b) || a.localeCompare(b, 'ru'));
+  const selected = films.find(film => film.id === selectedId);
+  const group = groups.length === 1 ? groups[0] : groups.includes(draft.category) ? draft.category : selected ? groupOf(selected) : '';
+  const inGroup = group ? films.filter(film => groupOf(film) === group) : [];
+  const brands = filmBrandOptions(inGroup);
+  const wanted = brands.some(item => item.key === draft.brand) ? draft.brand : draft.brand ? filmBrandKey({ brand: draft.brand }) : '';
+  const brand = brands.length === 1 ? brands[0].key : brands.some(item => item.key === wanted) ? wanted : '';
+  const all = brand ? inGroup.filter(film => filmBrandKey(film) === brand) : [];
+  const query = String(draft.query || '').trim().toLowerCase();
+  const models = all.filter(film => !query || `${catalogLabel(film)} ${catalogShortLabel(film)}`.toLowerCase().includes(query))
+    .sort((a, b) => filmNameWithoutBrand(a).localeCompare(filmNameWithoutBrand(b), 'ru', { numeric: true }));
+  const chip = (label, active, onclick) => `<button type="button" class="${active ? 'btn-primary' : 'btn-ghost'}" aria-pressed="${active}" ${editable ? '' : 'disabled'} onclick="${onclick}">${label}</button>`;
+  const step = (label, body) => body ? `<div class="film-steps-group" role="group" aria-label="${label}"><span>${label}</span>${body}</div>` : '';
+  const chips = list => list.map(film => {
+    const stock = warehouseCatalogStockStats(film.id).availableSqft;
+    return chip(`${academyEsc(filmNameWithoutBrand(film))}${stock > 0 ? ` <small>${stock.toFixed(0)} sq ft</small>` : ''}`, film.id === selectedId, `${actions.pick},'${academyEsc(film.id)}'${actions.pickAfter || ''})`);
+  }).join('');
+  if (!films.length) return '<div class="film-steps">Для этого направления плёнки в списке нет.</div>';
+  return `<div class="film-steps" data-film-steps>
+    ${step('Категория', groups.length > 1 ? groups.map(key => chip(academyEsc(groupLabel(key)), key === group, `${actions.category},'${academyEsc(jsQuote(key))}')`)).join('') : '')}
+    ${step('Бренд', brands.length > 1 ? brands.map(item => chip(academyEsc(item.label), item.key === brand, `${actions.brand},'${academyEsc(jsQuote(item.key))}')`)).join('') : '')}
+    ${step('Плёнка', brand ? `${all.length > 12 ? `<input aria-label="Поиск плёнки" placeholder="Поиск" value="${academyEsc(draft.query || '')}" ${editable ? '' : 'disabled'} onchange="${actions.query}">` : ''}${chips(models) || 'Ничего не найдено'}` : '')}
+  </div>`;
+}
 function filmBrandPickerHtml(films, selectedId, draft, actions, editable = true) {
+  if (actions.steps) return filmStepsHtml(films, selectedId, draft, actions, editable);
   const categories = [...new Set(films.map(catalogFilmCategory).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const activeCategory = categories.includes(draft.category) ? draft.category : (categories.length === 1 ? categories[0] : '');
   const inCategory = activeCategory ? films.filter(film => catalogFilmCategory(film) === activeCategory) : [];
@@ -33752,8 +33859,14 @@ function projectFilmPickerToggle(oid, key) {
   if (open) state._projectFilmOpen = { ...(state._projectFilmOpen || {}), [`${oid}:${key}`]: true };
   projectFilmRefresh(oid);
 }
-function filmFoldedPickerHtml({ oid, key, film, note = '', emptyText = 'не выбрана', editable = true, picker }) {
+function filmFoldedPickerHtml({ oid, key, film, note = '', emptyText = 'не выбрана', editable = true, picker, steps = false, direct = false }) {
   const open = editable && projectFilmPickerIsOpen(oid, key);
+  if (steps) {
+    // Nothing chosen yet: the kinds stand in the line at once, there is nothing to unfold.
+    if (direct && editable && !film) return picker();
+    const kind = film && serviceDirectionAllowsFilm('solar', film) ? `${solarFilmKindLabel(filmSolarKind(film))} · ` : '';
+    return `<div class="film-chosen" data-film-chosen="${academyEsc(film?.id || '')}"><span class="film-chosen-name">${film ? academyEsc(kind + catalogShortLabel(film)) : academyEsc(emptyText)}${note ? ` <small>${academyEsc(note)}</small>` : ''}</span>${editable ? `<button type="button" class="mm-link" data-film-change aria-expanded="${open}" onclick="projectFilmPickerToggle('${oid}','${key}')">${open ? 'Свернуть' : film ? 'Изменить' : 'Выбрать'}</button>` : ''}</div>${open ? picker() : ''}`;
+  }
   const button = editable ? `<button type="button" class="btn-ghost text-xs" data-film-change aria-expanded="${open}" onclick="projectFilmPickerToggle('${oid}','${key}')">${open ? 'Свернуть' : film ? 'Поменять' : 'Выбрать плёнку'}</button>` : '';
   return `<div class="film-chosen" data-film-chosen="${academyEsc(film?.id || '')}"><span class="film-chosen-name">${film ? academyEsc(catalogShortLabel(film)) : academyEsc(emptyText)}${note ? ` <small>${academyEsc(note)}</small>` : ''}</span>${button}</div>${open ? picker() : ''}`;
 }
@@ -33766,7 +33879,7 @@ function projectFilmServiceNotes(o, scope, projectId) {
     return '';
   }).filter(Boolean);
 }
-function projectFilmBarHtml(o, scopes, editable = true) {
+function projectFilmBarHtml(o, scopes, editable = true, steps = false) {
   const list = (Array.isArray(scopes) ? scopes : [scopes]).filter(Boolean);
   if (!o || !list.length || !orderUserCanSeeMoney(o, currentUser())) return '';
   return `<div class="project-film-bar" data-project-film>${list.map(scope => {
@@ -33777,15 +33890,16 @@ function projectFilmBarHtml(o, scopes, editable = true) {
     const draft = projectFilmDraft(o.id, scope, selected);
     const notes = projectFilmServiceNotes(o, scope, selectedId);
     return `<div class="project-film-pick"><span>Плёнка на весь проект${list.length > 1 ? ` · ${academyEsc(title)}` : ''}</span>
-      ${filmFoldedPickerHtml({ oid: o.id, key: scope, film: selected, editable, emptyText: !selected && notes.length > 1 ? 'у услуг разные плёнки' : 'не выбрана', picker: () => filmBrandPickerHtml(films, selectedId, draft, {
+      ${filmFoldedPickerHtml({ oid: o.id, key: scope, film: selected, editable, steps, direct: !notes.length, emptyText: !selected && notes.length > 1 ? 'у услуг разные плёнки' : 'не выбрана', picker: () => filmBrandPickerHtml(films, selectedId, draft, {
         category: `projectSetFilmDraft('${o.id}','${scope}','category'`,
         brand: `projectSetFilmDraft('${o.id}','${scope}','brand'`,
         query: `projectSetFilmDraft('${o.id}','${scope}','query',this.value)`,
         pick: `projectSetProjectFilm('${o.id}','${scope}'`,
+        steps,
       }, editable) })}
       ${notes.length ? `<div class="project-film-services" data-film-services>${notes.map(note => `<div>${academyEsc(note)}</div>`).join('')}</div>` : ''}
     </div>`;
-  }).join('')}<small class="project-film-help">По умолчанию во всех окнах и услугах проекта. На отдельном окне плёнку можно поменять, ручной выбор не перезапишется.</small></div>`;
+  }).join('')}${steps ? '' : '<small class="project-film-help">По умолчанию во всех окнах и услугах проекта. На отдельном окне плёнку можно поменять, ручной выбор не перезапишется.</small>'}</div>`;
 }
 function projectFilmRefresh(oid) {
   if (document.querySelector('.manager-measure-modal')) return refreshManagerMeasureModal(oid);
@@ -38661,7 +38775,7 @@ function renderManagerMeasureModal(oid) {
         ${clientSizes ? '' : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
-        ${projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()))}
+        ${projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()), wide)}
         ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
         ${clientSizes ? '' : typeof measureCaptureHtml === 'function' ? measureCaptureHtml(o) : ''}
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
@@ -38795,16 +38909,39 @@ function managerRoomHeadHtml(oid, o, r, activeScopeKey) {
     <button class="btn-ghost text-sm text-red-600" onclick="managerDeleteRoom('${oid}','${r.id}')">${academyEsc(roomTerms.deleteLabel)}</button>
   </div>
 
-  <details class="manager-room-film-disclosure">
+  ${typeof managerSizesDesktop === 'function' && managerSizesDesktop() ? managerRoomFilmStepsHtml(oid, o, r, selectedRoomCatalog, activeScopeKey) : `<details class="manager-room-film-disclosure">
     <summary><span>🎞 Одна плёнка на всю комнату · ${academyEsc(scope.short)}</span><span>${roomCatalog ? academyEsc(`${catalogFilmCategory(roomCatalog)} · ${roomCatalog.brand} · ${catalogFilmName(roomCatalog)} ${catalogFilmModel(roomCatalog)}`.trim()) : 'не выбрана'}</span></summary>
     <div class="manager-room-film-control">
       ${managerRoomFilmPickerHtml(oid, r, selectedRoomCatalog, preferredCategory)}
     </div>
-  </details>`;
+  </details>`}`;
+}
+/** A computer: the room's film in one line, with the same three steps as the project's. */
+function managerRoomFilmStepsHtml(oid, o, r, selectedId, scopeKey) {
+  const film = selectedId ? getCatalogItem(selectedId) : null;
+  const projectId = projectFilmId(o, scopeKey);
+  const mixed = new Set((r.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scopeKey).map(w => w.catalogId).filter(Boolean)).size > 1;
+  const key = `room:${r.id}`;
+  return `<div class="mm-room-film"><span>Плёнка комнаты</span>${filmFoldedPickerHtml({ oid, key, film, steps: true,
+    note: film && projectId ? (film.id === projectId ? 'как во всём проекте' : 'только эта комната') : '',
+    emptyText: mixed ? 'в окнах разная' : projectId ? 'как во всём проекте' : 'не выбрана',
+    picker: () => `${filmStepsHtml(managerWarehouseFilmItems(selectedId, measureScopeInfo(scopeKey).catalogCategory), selectedId, projectFilmDraft(oid, key, film), {
+      category: `projectSetFilmDraft('${oid}','${key}','category'`,
+      brand: `projectSetFilmDraft('${oid}','${key}','brand'`,
+      query: `projectSetFilmDraft('${oid}','${key}','query',this.value)`,
+      pick: `managerApplyFilmToRoom('${oid}','${r.id}'`,
+    })}<button type="button" class="mm-link" onclick="openManagerFilmReceiptForm('${oid}','${r.id}')">Нет в списке: добавить на склад</button>` })}</div>`;
 }
 /** The project's directions and, when there are several, the exact service the next windows go to. */
 function managerMeasureDirectionsHtml(oid, o, projectScopes, activeScopeKey) {
-  return `<div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>
+  // Owner, 2026-12-26: the manager has already set the direction. On a computer it is said once, small; tabs only when there are several.
+  const small = typeof managerSizesDesktop === 'function' && managerSizesDesktop();
+  return `${small ? `<div class="mm-dirs">${projectScopes.map(key => {
+    const item = measureScopeInfo(key);
+    const name = `${rpDirPhoto(key, 18, 'inline', item.icon)} ${academyEsc(item.short)}`;
+    const active = key === activeScopeKey;
+    return `${projectScopes.length > 1 ? `<button type="button" class="btn-ghost mm-dir ${active ? 'active' : ''}" aria-pressed="${active}" onclick="managerSelectMeasureScope('${oid}','${key}')">${name} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o)) === key).length}</button>` : `<b class="mm-dir">${name}</b>`}${active && managerCanChangeMeasureScope(o) ? `<button type="button" class="mm-link" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button type="button" class="mm-link" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`;
+  }).join('')}<button type="button" class="mm-link" data-add-scope title="Добавить направление" onclick="openManagerProjectServicesModal('${oid}')">+ Направление</button></div>` : `<div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>`}
 ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}`;
 }
 /*
@@ -38834,7 +38971,7 @@ function managerClientSizesHtml(oid, o) {
   return `<div class="mm-cs-head">
         <div class="mm-cs-titlebar">
           <div class="mm-cs-title">
-            <div class="mm-cs-kicker">РАЗМЕРЫ ОТ КЛИЕНТА</div>
+            <span class="mm-cs-kicker">Размеры от клиента</span>
             <div><b class="mm-cs-number">${academyEsc(o.number)}</b> <span>${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</span></div>
           </div>
           <div class="mm-cs-actions">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
@@ -38842,7 +38979,7 @@ function managerClientSizesHtml(oid, o) {
         <div class="mm-cs-setup">
           ${managerMeasureDirectionsHtml(oid, o, projectScopes, scopeKey)}
           ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
-          ${projectFilmBarHtml(o, scopeKey, orderUserCanManage(currentUser()))}
+          ${projectFilmBarHtml(o, scopeKey, orderUserCanManage(currentUser()), true)}
         </div>
       </div>
       <div class="mm-cs-body ${panel ? 'has-panel' : ''}" data-scroll-key="mm-cs-body">
@@ -39713,6 +39850,7 @@ function managerApplyFilmToRoom(oid, rid, catalogId) {
   });
   invalidateProjectEstimate(o, 'Изменён материал помещения');
   if (state._managerRoomFilmDrafts) delete state._managerRoomFilmDrafts[`${oid}:${rid}:${activeScope}`];
+  if (typeof projectFilmPickerFold === 'function') projectFilmPickerFold(oid, `room:${rid}`);
   save();
   refreshManagerMeasureModal(oid);
 }
@@ -51627,6 +51765,7 @@ function openCatalogSpecModal(catalogId) {
         <div><label class="text-xs">Код / короткое имя</label><input id="cs-code" value="${esc(c.modelCode || c.shortName || c.sku || '')}"></div>
         <div><label class="text-xs">Линейка (группа в каталоге)</label><input id="cs-line" value="${esc(c.productName && c.productName !== c.model ? c.productName : '')}" placeholder="например, Grand Span"></div>
         <div><label class="text-xs">Состав / покрытие</label><input id="cs-composition" value="${esc(c.composition || '')}" placeholder="керамика, металл…"></div>
+        ${serviceDirectionAllowsFilm('solar', c) ? `<div class="col-span-2"><label class="text-xs" for="cs-solar-kind">Категория солнцезащитной плёнки (по ней плёнку выбирают в замере)</label><select id="cs-solar-kind">${SOLAR_FILM_KINDS.map(item => `<option value="${item.key}" ${filmSolarKind(c) === item.key ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></div>` : ''}
         <div><label class="text-xs">Светопропускание VLT, %</label><input id="cs-vlt" type="number" step="0.1" value="${c.vlt ?? ''}"></div>
         <div><label class="text-xs">Отражение энергии TSER, %</label><input id="cs-tser" type="number" step="0.1" value="${c.tser ?? ''}"></div>
         <div><label class="text-xs">Блокировка UV, %</label><input id="cs-uv" type="number" step="0.1" value="${c.uvBlock ?? ''}"></div>
@@ -51668,6 +51807,7 @@ function saveCatalogSpec(catalogId) {
     c.modelCode = code; c.shortName = code; c.sku = code;
     c.productName = text('cs-line') || name;
     c.composition = text('cs-composition');
+    if (document.getElementById('cs-solar-kind')) c.solarKind = text('cs-solar-kind');
     c.vlrExt = num('cs-vlr');
     c.shgc = num('cs-shgc');
     c.description = text('cs-description');

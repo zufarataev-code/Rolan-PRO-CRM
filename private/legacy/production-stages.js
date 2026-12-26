@@ -12999,6 +12999,18 @@ function windowFilmQuickSelectHtml(o, room, win) {
   if (current && !films.some(film => film.id === current.id)) films.unshift(current);
   const groups = {};
   films.forEach(film => { const key = (inOwn(film) ? measureScopeInfo(own).short : measureScopeInfo(measureScopeByCatalog(film)).short) || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  if (typeof managerSizesDesktop === 'function' && managerSizesDesktop()) {
+    // A computer: the same steps as the project's film; what is outside them stays in one list below.
+    const key = `win:${win.id}`;
+    const other = Object.keys(groups).filter(name => groups[name].some(film => !inOwn(film)));
+    return `<div class="window-film" data-window-film-quick>Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key, film: current, steps: true, note: current ? projectFilmWindowNote(o, win) : '', picker: () => `${filmStepsHtml(films.filter(inOwn), current?.id || '', projectFilmDraft(o.id, key, current), {
+      category: `projectSetFilmDraft('${o.id}','${key}','category'`,
+      brand: `projectSetFilmDraft('${o.id}','${key}','brand'`,
+      query: `projectSetFilmDraft('${o.id}','${key}','query',this.value)`,
+      pick: `projectSetWindowFilm('${o.id}','${room.id}','${win.id}'`,
+      pickAfter: ',true',
+    })}<select aria-label="Другой выбор плёнки" onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)"><option value="">Другой выбор</option><option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option><option value="${windowFilmOnSiteValue()}">🎨 Клиент выберет на месте</option>${other.map(name => `<optgroup label="${academyEsc(name)}">${groups[name].filter(film => !inOwn(film)).map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}</select>` })}${windowFilmOnSiteNoteHtml(o, win)}</div>`;
+  }
   const chosen = current ? `<div class="text-xs" data-window-film-chosen style="color:#14675d;font-weight:800;margin-top:4px">✓ Плёнка: ${academyEsc(catalogShortLabel(current))}</div>` : '';
   return `<label class="manager-window-field" data-window-film-quick>Плёнка этого окна<select onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)">
     <option value="">${current ? '' : 'Выберите плёнку'}</option>

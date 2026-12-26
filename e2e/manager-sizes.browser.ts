@@ -141,8 +141,8 @@ async function main() {
       const check = (ok: boolean, text: string, seen: unknown) => { if (!ok) failures.push(`${label}: ${text} ${JSON.stringify(seen)}`); };
 
       const ten = await open('sizes-ten');
-      await shot(page, `ten-${label}`);
       if (device === 'phone') {
+        await shot(page, `ten-${label}`);
         // The phone keeps the window it had.
         const old = await ten.evaluate(`({full: document.querySelectorAll('.mm-full,.mm-full-backdrop,.mm-client-sizes').length, header: document.querySelectorAll('.manager-measure-modal .manager-measure-header').length, rooms: document.querySelectorAll('.manager-room-tab').length})`) as any;
         const bars = await page.evaluate(COVER) as any;
@@ -154,6 +154,36 @@ async function main() {
         await context.close();
         continue;
       }
+      // The film: one of four kinds, the manufacturer, the film. Then a single line, and the place goes to the windows.
+      const steps = () => ten.evaluate(`[...document.querySelectorAll('.mm-cs-setup .film-steps-group')].map((group) => [group.getAttribute('aria-label'), [...group.querySelectorAll('button')].map((node) => node.innerText.replace(/\\s+/g, ' ').trim())])`) as Promise<any>;
+      const press = async (text: string) => {
+        await ten.locator('.mm-cs-setup .film-steps button').filter({hasText: text}).first().click({timeout: 10_000});
+        await page.waitForTimeout(300);
+      };
+      const kinds = await steps();
+      check(JSON.stringify(kinds) === JSON.stringify([['Категория', ['Магнитронные', 'Керамические', 'Зеркальные', 'Другие']]]), 'the four kinds, each once', kinds);
+      await press('Зеркальные');
+      const makers = await steps();
+      check(makers.length === 2 && makers[1][0] === 'Бренд' && makers[1][1][0] === 'Rolan PRO' && makers[1][1].includes('Madico'), 'the manufacturers that have mirror film', makers);
+      await press('Rolan PRO');
+      const mirrors = await steps();
+      check(mirrors[2]?.[0] === 'Плёнка' && mirrors[2][1].length > 3 && mirrors[2][1].every((name: string) => /Prime Silver/.test(name) && !/Rolan PRO/.test(name)), 'the mirror films of Rolan PRO', mirrors);
+      await shot(page, `film-${label}`);
+      const picking = await ten.evaluate(LAYOUT) as any;
+      const pickingDim = await dimTexts(ten, '.mm-cs-head');
+      check(picking.fields === 3 && !picking.wide.length, 'the size fields stay in sight while a film is picked', picking);
+      check(!pickingDim.some((item: any) => item.ratio < 4.5), 'every text of the film steps reads', pickingDim);
+      await press('Магнитронные');
+      const magnetron = await steps();
+      check(magnetron.length === 2 && magnetron[1][0] === 'Плёнка' && magnetron[1][1].length === 5, 'one manufacturer: straight to its films', magnetron);
+      await press('SP 35');
+      const chosen = await ten.evaluate(`({line: document.querySelector('.mm-cs-setup .film-chosen')?.innerText.replace(/\\s+/g, ' ').trim(), steps: document.querySelectorAll('.mm-cs-setup .film-steps').length, films: getOrder('sizes-ten').measurements.rooms.flatMap((room) => room.windows.map((w) => w.catalogId)), again: (document.querySelector('.manager-measure-modal').innerText.match(/Солнцезащитн/g) || []).length})`) as any;
+      report[`film ${label}`] = {kinds, makers, mirrors, magnetron, chosen, picking};
+      check(/^Магнитронные · Rolan PRO .*SP 35 Изменить$/.test(chosen.line || '') && chosen.steps === 0, 'the film is one line after the choice', chosen);
+      check(new Set(chosen.films).size === 1 && !!chosen.films[0], 'the film is in all ten windows', chosen.films);
+      check(chosen.again === 1, 'the direction is said once', chosen.again);
+      await ten.locator('#mm-new-width').focus();
+      await shot(page, `ten-${label}`);
       const look = await ten.evaluate(LAYOUT) as any;
       const cover = await page.evaluate(COVER) as any;
       const dim = await dimTexts(ten, '.manager-measure-modal');
