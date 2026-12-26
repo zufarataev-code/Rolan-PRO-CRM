@@ -184,7 +184,7 @@ test('closing an installation by hand finishes the open services; deleted servic
   const o = project('installation_in_progress');
   c.projectFinishOpenServices(o, 'm1');
   assert.deepEqual(plain(Object.values(o.serviceProgress).map((entry: any) => entry.status)), ['done', 'done']);
-  const status = html.slice(html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {'), html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {') + 5200);
+  const status = html.slice(html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {'), html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {') + 7000);
   // UI stage 1 (b4): only the caller's beforeCommit marks sit between the checks and the new status.
   assert.match(status, /\} else projectFinishOpenServices\(o, by \|\| state\.currentUserId\);\n  \}\n(?:  \/\/[^\n]*\n)*  if \(typeof opts\.beforeCommit === 'function'\) opts\.beforeCommit\(o\);\n  o\.status = newStatus;/);
   o.extraServices = [];
@@ -331,7 +331,7 @@ test('when two crews finish at once, the merged save closes the project; its fil
   assert.match(html, /const claimedFollowUps = projectClaimServiceFollowUps\(\);/);
   // A field specialist's own close is announced the same way, not from their CRM.
   const change = html.slice(html.indexOf('function changeStatus('), html.indexOf('function acceptMeasurementTask('));
-  assert.match(change, /if \((?:!opts\.importing && )?!\(closesInstallation && !orderUserCanManage\(currentUser\(\)\)\)\) \{\n    notifyStatusChange\(o\);/);
+  assert.match(change, /if \((?:!opts\.importing && |!\(opts\.importing && backfill\) && )?!\(closesInstallation && !orderUserCanManage\(currentUser\(\)\)\)\) \{\n    notifyStatusChange\(o\);/);
 });
 
 test('a project closed through its services: one manager CRM claims its write-off and notices, runs them once the claim is saved', async () => {

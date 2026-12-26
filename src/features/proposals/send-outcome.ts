@@ -11,7 +11,9 @@ import { PROPOSAL_STATUSES } from "@/features/proposals/api";
 export type ProposalSendMode = "locked" | "resend_link" | "send";
 
 export function proposalSendMode(status: string): ProposalSendMode {
-  if (status === PROPOSAL_STATUSES.APPROVED) return "locked";
+  // Owner, 2026-12-18: the manager accepted the КП for the client and could not send it again. An approved
+  // КП gets its link again like a signed one: the status, the approval and the pipeline stay as they are.
+  if (status === PROPOSAL_STATUSES.APPROVED) return "resend_link";
   // Owner, 2026-12-18: an annulled КП is not sent again — prices may have changed, the manager makes a new one.
   if (status === PROPOSAL_STATUSES.EXPIRED) return "locked";
   // Owner, 2026-12-18: the client picked another option of this project — this one is closed.

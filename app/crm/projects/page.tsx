@@ -184,8 +184,19 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
  */
 const LIST_PAGE = 60;
 
+/** When a project was added (its card's createdAt); a card without one goes to the bottom. */
+function projectAddedMs(card: CrmProjectCard): number {
+  const at = card.createdAt ? Date.parse(card.createdAt) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
 function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void; tags: TagsApi }) {
-  const allRows = useMemo(() => columns.flatMap((column) => column.cards.map((card) => ({ card, column }))), [columns]);
+  // Owner, 2026-12-18: «которых мы добавили недавно, они должны быть сверху» — the list is one line of projects,
+  // the one added last on top, whatever its stage (a project made from a lead too).
+  const allRows = useMemo(
+    () => columns.flatMap((column) => column.cards.map((card) => ({ card, column }))).sort((a, b) => projectAddedMs(b.card) - projectAddedMs(a.card)),
+    [columns],
+  );
   const [limit, setLimit] = useState(LIST_PAGE);
   const [more, setMore] = useState<HTMLElement | null>(null);
   const rows = allRows.slice(0, limit);
