@@ -204,6 +204,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Leads screen, the list starts in the upper half
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-compact.browser.ts
+
+      - name: Leads screen screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-compact-screenshots
+          path: test-results/lead-compact/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Smart film general scheme for the client
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
