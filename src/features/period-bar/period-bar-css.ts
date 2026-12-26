@@ -1,0 +1,198 @@
+/**
+ * The look of the one period bar of the CRM (Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все,
+ * через стрелки, и такая логика на всех уровнях кроме воронки»): a caption with the date it counts by, the arrows
+ * around the current range, and one row of units.
+ *
+ * The same text goes into the new screens (app/crm/layout.tsx) and the working CRM (app/legacy-crm/route.ts), so the
+ * two cannot drift apart. The colours are the ones of the CRM's buttons in each theme.
+ *
+ * The working CRM's theme layers paint every button and span through #app with !important. The :not(#…) pairs match
+ * everything and only lift the weight of these rules above those layers.
+ */
+const LIFT = ":not(#rp-pb-a):not(#rp-pb-b):not(#rp-pb-c)";
+const BAR = `html body .rp-period${LIFT}`;
+const TILES = `html body .rp-status-tiles${LIFT}`;
+const DARK = `html[data-rp-crm-theme="emerald"] body`;
+
+export const PERIOD_BAR_CSS = `
+${BAR}, ${TILES} {
+  --rpb-ink: #12302a;
+  --rpb-soft: #35564c;
+  --rpb-line: #a9c5bb;
+  --rpb-track: #d7e8e0;
+  --rpb-face: #f4faf7;
+  --rpb-on: #2d684e;
+  --rpb-on-ink: #ffffff;
+}
+${DARK} .rp-period${LIFT}, ${DARK} .rp-status-tiles${LIFT} {
+  --rpb-ink: #e7f6ef;
+  --rpb-soft: #c4e4d7;
+  --rpb-line: #3f7566;
+  --rpb-track: #06231f;
+  --rpb-face: #0c322b;
+  --rpb-on: #8fd0b4;
+  --rpb-on-ink: #0c362f;
+}
+${BAR} {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+${BAR} .rp-period-label {
+  margin: 0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  color: var(--rpb-soft) !important;
+  -webkit-text-fill-color: var(--rpb-soft) !important;
+  background: none !important;
+}
+${BAR} .rp-period-step {
+  display: flex !important;
+  align-items: stretch;
+  min-width: 0;
+  height: 40px;
+  border: 1px solid var(--rpb-line) !important;
+  border-radius: 10px;
+  background: var(--rpb-face) !important;
+  overflow: hidden;
+}
+${BAR} button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  color: var(--rpb-ink) !important;
+  -webkit-text-fill-color: var(--rpb-ink) !important;
+  font-family: inherit !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: nowrap !important;
+  cursor: pointer;
+}
+${BAR} button::before, ${BAR} button::after { content: none !important; }
+${BAR} button:focus-visible, ${TILES} button:focus-visible { outline: 2px solid var(--rpb-on) !important; outline-offset: -2px !important; }
+${BAR} .rp-period-arrow { flex: 0 0 44px !important; padding: 0 !important; }
+${BAR} .rp-period-arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+${BAR} .rp-period-arrow:hover:not(:disabled), ${BAR} .rp-period-units button:hover:not([aria-pressed="true"]) { background: var(--rpb-track) !important; }
+${BAR} .rp-period-arrow:disabled { opacity: .35 !important; cursor: default; }
+${BAR} .rp-period-range {
+  display: flex !important;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 170px;
+  padding: 0 4px;
+  color: var(--rpb-ink) !important;
+  background: transparent !important;
+}
+${BAR} .rp-period-range b {
+  font-family: inherit !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  color: var(--rpb-ink) !important;
+  -webkit-text-fill-color: var(--rpb-ink) !important;
+  background: none !important;
+}
+${BAR} .rp-period-range i {
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 12px !important;
+  font-style: normal !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--rpb-ink) !important;
+  -webkit-text-fill-color: var(--rpb-ink) !important;
+  background: var(--rpb-track) !important;
+}
+${BAR} .rp-period-today {
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+}
+${BAR} .rp-period-today[data-off] { visibility: hidden !important; }
+${BAR} .rp-period-units {
+  display: flex !important;
+  gap: 2px;
+  height: 40px;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--rpb-line) !important;
+  background: var(--rpb-track) !important;
+}
+${BAR} .rp-period-units button { height: auto !important; padding: 0 14px !important; border-radius: 7px !important; font-size: 14px !important; }
+${BAR} .rp-period-units button[aria-pressed="true"], ${BAR} .rp-period-units button[aria-pressed="true"]:hover {
+  background: var(--rpb-on) !important;
+  color: var(--rpb-on-ink) !important;
+  -webkit-text-fill-color: var(--rpb-on-ink) !important;
+}
+${TILES} { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin: 0; }
+${TILES} button {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 1px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 46px !important;
+  margin: 0 !important;
+  padding: 4px 2px !important;
+  border: 1px solid var(--rpb-line) !important;
+  border-radius: 10px !important;
+  background: var(--rpb-face) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  color: var(--rpb-ink) !important;
+  -webkit-text-fill-color: var(--rpb-ink) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+}
+${TILES} button::before, ${TILES} button::after { content: none !important; }
+${TILES} button b { font-size: 16px !important; font-weight: 700 !important; line-height: 1.15 !important; color: inherit !important; -webkit-text-fill-color: inherit !important; background: none !important; }
+${TILES} button[aria-pressed="true"] {
+  background: var(--rpb-on) !important;
+  border-color: var(--rpb-on) !important;
+  color: var(--rpb-on-ink) !important;
+  -webkit-text-fill-color: var(--rpb-on-ink) !important;
+}
+@media (max-width: 640px) {
+  ${BAR} { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  ${BAR} .rp-period-label { grid-column: 1; grid-row: 1; }
+  ${BAR} .rp-period-today { grid-column: 2; grid-row: 1; }
+  ${BAR} .rp-period-step { grid-column: 1 / -1; grid-row: 2; }
+  ${BAR} .rp-period-units { grid-column: 1 / -1; grid-row: 3; margin-left: 0; margin-top: 4px; }
+  ${BAR} .rp-period-units button { flex: 1 1 auto !important; padding: 0 4px !important; font-size: 13.5px !important; }
+  ${TILES} { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+`;

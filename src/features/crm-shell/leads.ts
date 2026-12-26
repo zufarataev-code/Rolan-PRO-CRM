@@ -5,7 +5,6 @@
  * screen, the way the working screen does (canonicalMessengerLeadRows).
  */
 
-import { CRM_PERIODS, crmPeriodRange, periodDayKey, periodDays, rowsInPeriod, type CrmPeriod } from "./period";
 import { LEAD_CONTACT_TAGS, type LeadContactTagCode } from "@/features/sales/lead-stages";
 import { sourceView } from "@/features/leads/source-tag";
 import { TINTWIZ_EVIDENCE_STAGES, TINTWIZ_STAGE_LABEL, HISTORY_DECISIONS, type LeadHistorySnapshot, type HistoryDecision } from "@/features/sales/lead-reconciliation-core";
@@ -276,27 +275,4 @@ export function leadScaleStep(row: Pick<LeadRow, "stageCode" | "stageClosed" | "
   if (row.stageCode === "LEAD") return 0;
   const index = LEAD_SCALE.findIndex((step) => step.code === row.stageCode);
   return index < 0 ? 0 : index;
-}
-
-/**
- * Period filter on top of the leads screen, by the day the lead came in. Since 2026-12-17 the periods are the
- * CRM-wide ones (period.ts): every list has the same Сегодня · Неделя · Месяц.
- */
-export const LEAD_PERIODS = CRM_PERIODS;
-export type LeadPeriod = CrmPeriod;
-
-/** YYYY-MM-DD of a moment in local time: the key of one day in the day strip. */
-export const dayKey = (at: string | Date) => periodDayKey(at);
-
-/** [from, to) of a period in local time; null for «Всё время». */
-export const periodRange = (period: string, now = new Date()) => crmPeriodRange(period, now);
-
-/** Leads that came in during the period; a picked day of the strip narrows it to that one day. */
-export function leadsInPeriod<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, day = "", now = new Date()) {
-  return rowsInPeriod(rows, (row) => row.receivedAt, period, day, now);
-}
-
-/** The days of the chosen week or month with their lead counts; empty for other periods. */
-export function weekDays<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, now = new Date()) {
-  return periodDays(rows, (row) => row.receivedAt, period, now);
 }

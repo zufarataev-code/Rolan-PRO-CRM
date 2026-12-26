@@ -20692,39 +20692,72 @@ function kpOnlinePaymentMethod(method) {
  * поиска по заказам. Карта отмечается процессингом, здесь — переводы,
  * Zelle, чеки и наличные.
  */
-// Owner, 2026-12-17 (call): «у нас везде должны быть фильтра. День, неделя, месяц. Везде, везде. Будь это
-// проекты, будь это счета». The same periods as the new screens (src/features/crm-shell/period.ts), and the
-// choice is kept under the same key in this browser.
-const CRM_LIST_PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Эта неделя'], ['lastweek', 'Прошлая неделя'], ['month', 'Этот месяц'], ['lastmonth', 'Прошлый месяц'], ['all', 'Всё время']];
-function crmListPeriod(screen) {
-  state.crmListPeriods = state.crmListPeriods || {};
-  if (!state.crmListPeriods[screen]) {
+// Owner, 2026-12-26: «у нас должен быть стандарт день неделя месяц год все … через стрелки, и такая логика на всех
+// уровнях кроме воронки». One period model and one bar for every section of the working CRM. The rules are those of
+// src/features/crm-shell/project-period.ts and the markup is the one of period-bar.tsx; period-bar.test.ts compares
+// them. The choice of each section is kept in this browser under the same key as in the new screens.
+const CRM_PERIOD_UNITS = [['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год'], ['all', 'Всё']];
+const CRM_PERIOD_MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const CRM_PERIOD_MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const CRM_PERIOD_OLD = { today: 'day:0', yesterday: 'day:-1', lastweek: 'week:-1', lastmonth: 'month:-1' };
+function crmPeriodOffset(value) {
+  const step = Math.trunc(Number(value));
+  return Number.isFinite(step) ? Math.max(-240, Math.min(240, step)) : 0;
+}
+/** «month:-1», a bare unit or one of the buttons used before 2026-12-26. */
+function crmPeriodParse(saved) {
+  const [unit, offset] = String(CRM_PERIOD_OLD[saved] || saved || '').split(':');
+  if (!CRM_PERIOD_UNITS.some(([id]) => id === unit)) return null;
+  return { unit, offset: unit === 'all' ? 0 : crmPeriodOffset(offset || 0) };
+}
+/** The chosen period of one section: { unit, offset }. `fallback` is what a section opens with the first time. */
+function crmPeriodChoice(screen, fallback = 'all') {
+  state.crmPeriods = state.crmPeriods || {};
+  if (!state.crmPeriods[screen]) {
     let saved = '';
     try { saved = localStorage.getItem('rp-crm-period:' + screen) || ''; } catch (error) { saved = ''; }
-    state.crmListPeriods[screen] = CRM_LIST_PERIODS.some(([id]) => id === saved) ? saved : 'all';
+    state.crmPeriods[screen] = crmPeriodParse(saved) || crmPeriodParse(fallback) || { unit: 'all', offset: 0 };
   }
-  return state.crmListPeriods[screen];
+  return state.crmPeriods[screen];
 }
-function crmListPeriodSet(screen, period) {
-  state.crmListPeriods = state.crmListPeriods || {};
-  state.crmListPeriods[screen] = period;
-  try { localStorage.setItem('rp-crm-period:' + screen, period); } catch (error) { /* not kept, still works */ }
+function crmPeriodKeep(screen, unit, offset) {
+  const choice = crmPeriodParse(`${unit}:${crmPeriodOffset(offset)}`) || { unit: 'all', offset: 0 };
+  state.crmPeriods = state.crmPeriods || {};
+  state.crmPeriods[screen] = choice;
+  try { localStorage.setItem('rp-crm-period:' + screen, `${choice.unit}:${choice.offset}`); } catch (error) { /* not kept, still works */ }
+  return choice;
+}
+function crmPeriodSet(screen, unit, offset) {
+  crmPeriodKeep(screen, unit, offset);
   render();
 }
-function crmListPeriodRange(period, now = new Date()) {
-  const day = (offset) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  const monday = day(-((now.getDay() + 6) % 7));
-  const shift = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-  if (period === 'today') return [day(0), day(1)];
-  if (period === 'yesterday') return [day(-1), day(0)];
-  if (period === 'week') return [monday, shift(monday, 7)];
-  if (period === 'lastweek') return [shift(monday, -7), monday];
-  if (period === 'month') return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
-  if (period === 'lastmonth') return [new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth(), 1)];
+/** [from, to) in local time; null for «Всё». Weeks start on Monday. */
+function crmPeriodRange(unit, offset = 0, now = new Date()) {
+  const step = crmPeriodOffset(offset);
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  if (unit === 'day') return [new Date(y, m, d + step), new Date(y, m, d + step + 1)];
+  if (unit === 'week') {
+    const monday = d - ((now.getDay() + 6) % 7) + step * 7;
+    return [new Date(y, m, monday), new Date(y, m, monday + 7)];
+  }
+  if (unit === 'month') return [new Date(y, m + step, 1), new Date(y, m + step + 1, 1)];
+  if (unit === 'year') return [new Date(y + step, 0, 1), new Date(y + step + 1, 0, 1)];
   return null;
 }
-function crmListInPeriod(value, period) {
-  const range = crmListPeriodRange(period);
+/** «23 дек 2026», «21–27 дек», «Декабрь 2026», «2026», «Всё время». */
+function crmPeriodLabel(unit, offset = 0, now = new Date()) {
+  const range = crmPeriodRange(unit, offset, now);
+  if (!range) return 'Всё время';
+  const from = range[0];
+  const short = date => `${date.getDate()} ${CRM_PERIOD_MONTHS_SHORT[date.getMonth()]}`;
+  if (unit === 'day') return `${short(from)} ${from.getFullYear()}`;
+  if (unit === 'month') return `${CRM_PERIOD_MONTHS[from.getMonth()]} ${from.getFullYear()}`;
+  if (unit === 'year') return String(from.getFullYear());
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6);
+  const year = to.getFullYear() === now.getFullYear() ? '' : ` ${to.getFullYear()}`;
+  return from.getMonth() === to.getMonth() ? `${from.getDate()}–${short(to)}${year}` : `${short(from)} – ${short(to)}${year}`;
+}
+function crmPeriodHas(range, value) {
   if (!range) return true;
   if (!value) return false;
   // A bare day (2026-12-16) is that day here, not the day before as UTC would make it in Los Angeles.
@@ -20733,15 +20766,25 @@ function crmListInPeriod(value, period) {
   const at = date.getTime();
   return Number.isFinite(at) && at >= range[0].getTime() && at < range[1].getTime();
 }
-function crmListPeriodRows(screen, rows, dateOf) {
-  const period = crmListPeriod(screen);
-  return rows.filter(row => crmListInPeriod(dateOf(row), period));
+function crmPeriodRows(screen, rows, dateOf, fallback = 'all') {
+  const choice = crmPeriodChoice(screen, fallback);
+  const range = crmPeriodRange(choice.unit, choice.offset);
+  return rows.filter(row => crmPeriodHas(range, dateOf(row)));
 }
-function crmListPeriodBar(screen, rows, dateOf, label = 'Период') {
-  const period = crmListPeriod(screen);
-  return `<div class="crm-list-period flex gap-2 flex-wrap items-center" role="group" aria-label="${academyEsc(label)}">
-    <span class="text-xs font-semibold text-gray-500">${academyEsc(label)}</span>
-    ${CRM_LIST_PERIODS.map(([id, title]) => `<button class="${period === id ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="crmListPeriodSet('${screen}','${id}')">${title} · ${rows.filter(row => crmListInPeriod(dateOf(row), id)).length}</button>`).join('')}
+/**
+ * The bar itself: the date it counts by, ‹ the range ›, and the units. `call` is the global function that takes
+ * (screen, unit, offset); a section that keeps its result in a cache or a window gives its own.
+ */
+function crmPeriodBar(screen, { label = 'Период', count = null, call = 'crmPeriodSet', units = null, fallback = 'all' } = {}) {
+  const { unit, offset } = crmPeriodChoice(screen, fallback);
+  const still = unit === 'all';
+  const press = (nextUnit, nextOffset) => `onclick="${call}('${academyEsc(screen)}','${nextUnit}',${nextOffset})"`;
+  const arrow = (name, path, step) => `<button type="button" class="rp-period-arrow" aria-label="${name}" ${still ? 'disabled' : ''} ${press(unit, offset + step)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"></path></svg></button>`;
+  return `<div class="rp-period" data-rp-period="${academyEsc(screen)}" role="group" aria-label="${academyEsc(label)}">
+    <span class="rp-period-label">${academyEsc(label)}</span>
+    <div class="rp-period-step">${arrow('Назад', 'M15 5l-7 7 7 7', -1)}<span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel(unit, offset)}</b>${typeof count === 'number' ? `<i data-period-count>${count}</i>` : ''}</span>${arrow('Вперёд', 'M9 5l7 7-7 7', 1)}</div>
+    <button type="button" class="rp-period-today" ${still || !offset ? 'data-off' : ''} ${press(unit, 0)}>Сегодня</button>
+    <div class="rp-period-units" role="group" aria-label="Единица периода">${CRM_PERIOD_UNITS.filter(([id]) => !units || units.includes(id)).map(([id, title]) => `<button type="button" aria-pressed="${unit === id}" ${press(id, 0)}>${title}</button>`).join('')}</div>
   </div>`;
 }
 
@@ -20754,8 +20797,8 @@ function renderPaymentsDue() {
     .sort((a, b) => (b.revenue - b.paid) - (a.revenue - a.paid));
   const allDue = orders;
   const dueDate = x => x.o.createdAt;
-  const periodBar = crmListPeriodBar('payments-due', allDue, dueDate, 'Проект создан');
-  orders = crmListPeriodRows('payments-due', allDue, dueDate);
+  orders = crmPeriodRows('payments-due', allDue, dueDate);
+  const periodBar = crmPeriodBar('payments-due', { label: 'Проект создан', count: orders.length });
 
   const totalDue = orders.reduce((s, x) => s + (x.revenue - x.paid), 0);
 
@@ -24224,7 +24267,7 @@ function renderProposalsRegistry() {
   const query = String(state.proposalRegistrySearch || '').trim().toLowerCase();
   const activeStatus = state.proposalRegistryStatus || 'all';
   const proposalDate = record => record.sortAt;
-  const inPeriod = crmListPeriodRows('proposals', all, proposalDate);
+  const inPeriod = crmPeriodRows('proposals', all, proposalDate);
   const rows = inPeriod.filter(record => {
     if (activeStatus !== 'all' && record.kind !== activeStatus) return false;
     if (!query) return true;
@@ -24246,19 +24289,19 @@ function renderProposalsRegistry() {
   return `
   <div class="space-y-4">
     <div class="card">
-      <div class="flex items-start justify-between gap-3 flex-wrap">
-        <div>
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
           <h2 class="text-xl font-black text-slate-900">Реестр КП</h2>
-          <p class="text-sm text-gray-500 mt-1">Все предложения и реальные просмотры клиентов в одном месте.</p>
+          <p class="hidden sm:block text-sm text-gray-500 mt-1">Все предложения и реальные просмотры клиентов в одном месте.</p>
         </div>
-        <button class="btn-ghost text-sm" onclick="loadProposalsRegistry(true)" ${state.proposalsRegistryLoading ? 'disabled' : ''}>
+        <button class="btn-ghost text-sm shrink-0" onclick="loadProposalsRegistry(true)" ${state.proposalsRegistryLoading ? 'disabled' : ''}>
           ${state.proposalsRegistryLoading ? 'Обновляю…' : '↻ Обновить'}
         </button>
       </div>
-      <div class="flex gap-2 flex-wrap mt-4">
-        ${filterOptions.map(([key, label, count]) => `<button class="${activeStatus === key ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="proposalRegistrySetStatus('${key}')">${label} · ${count}</button>`).join('')}
+      <div class="mt-3">${crmPeriodBar('proposals', { label: 'По дате отправки', count: inPeriod.length })}</div>
+      <div class="rp-status-tiles mt-3" role="group" aria-label="Статус КП">
+        ${filterOptions.map(([key, label, count]) => `<button type="button" aria-pressed="${activeStatus === key}" onclick="proposalRegistrySetStatus('${key}')"><b>${count}</b>${label}</button>`).join('')}
       </div>
-      <div class="mt-3">${crmListPeriodBar('proposals', all, proposalDate, 'Отправлено')}</div>
       <div class="mt-3">
         <input id="proposal-registry-search" type="search" placeholder="Поиск: клиент, email, телефон, заказ или менеджер" value="${academyEsc(state.proposalRegistrySearch || '')}" oninput="state.proposalRegistrySearch=this.value; render();">
       </div>
