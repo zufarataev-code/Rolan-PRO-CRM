@@ -51,8 +51,8 @@ const ROUTES = [
 ];
 
 /** What an installer opens on the phone. */
-const INSTALLER_ROUTES = ['/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/payroll', '/legacy-crm#/order/contrast-closed'];
-const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/field/measure'];
+const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/payroll', '/legacy-crm#/order/contrast-closed'];
+const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/field/measure', '/crm/calendar'];
 const MANAGER_ROUTES = ['/crm', '/crm/projects', '/crm/calendar', '/legacy-crm'];
 
 /** Windows of the working CRM, opened by the same functions as its buttons. */
