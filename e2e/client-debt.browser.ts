@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {PrismaClient} from '@prisma/client';
+import {hashPassword} from '../src/lib/auth/password';
+import {ROLE_CODES} from '../src/lib/auth/constants';
+import {assertServerUsesTestDatabase} from './guard';
+
+// Owner, 2026-12-26: the client has not approved, yet the CRM says we are waiting for the money. «Так не должно быть».
+// On the phone, in both themes: «Ожидают оплаты», «Деньги» and the home page count only the projects where the client
+// agreed, paid an advance, or the installation is scheduled or done. The clients and prices here are invented.
+const OUT = 'test-results/client-debt';
+const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
+const CLIENTS = ['Orchid Studio', 'Mark Weber', 'Laurel Dental', 'Anna Pine', 'Cedar Office', 'Tom Rivers', 'Willow Cafe', 'Nora Hill', 'Granite Gym'];
+
+const PROJECTS: {key: string; status: string; price: number; owes: number; extra?: object}[] = [
+  {key: 'sent', status: 'proposal_sent', price: 24500, owes: 0},
+  {key: 'new', status: 'new', price: 3800, owes: 0},
+  {key: 'measured', status: 'measurement_done', price: 6100, owes: 0},
+  {key: 'accepted', status: 'proposal_accepted', price: 5200, owes: 5200},
+  {key: 'advance', status: 'measurement_done', price: 3000, owes: 2000, extra: {paid: 1000, payments: [{id: 'debt-pay', amount: 1000, method: 'zelle', date: new Date().toISOString()}]}},
+  {key: 'scheduled', status: 'installation_scheduled', price: 4400, owes: 4400},
+  {key: 'done', status: 'installation_done', price: 1900, owes: 1900},
+  {key: 'cancelled', status: 'cancelled', price: 2700, owes: 0},
+  // An old order brought over with its money in the project itself, not in the payments list.
+  {key: 'oldpaid', status: 'completed', price: 7300, owes: 0, extra: {paid: 7300, _importSource: 'wiz'}},
+];
+
+async function main() {
+  const prisma = new PrismaClient();
+  await assertServerUsesTestDatabase(BASE, prisma);
+  const {chromium} = createRequire(process.cwd() + '/package.json')(process.env.E2E_PLAYWRIGHT_MODULE || 'playwright');
+  const owner = await prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.OWNER}}}}, orderBy: {email: 'asc'}});
+  const original = await prisma.legacyWorkspace.findUniqueOrThrow({where: {workspace_id: 'primary'}});
+  const failures: string[] = [];
+  const report: Record<string, unknown> = {};
+  const password = randomUUID();
+  let browser: any;
+  try {
+    await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
+    const payload = structuredClone(original.payload) as any;
+    const now = Date.now();
+    payload.clients = CLIENTS.map((name, index) => ({id: `debt-client-${index}`, name, phone: `+1310555${String(1700 + index)}`, email: '', createdAt: new Date(now).toISOString()}));
+    payload.orders = PROJECTS.map((item, index) => ({
+      id: `debt-${item.key}`, number: `QA-${String(index + 1).padStart(3, '0')}`, clientId: `debt-client-${index}`, status: item.status, title: 'QA', address: '1 Test St, Los Angeles, CA',
+      createdAt: new Date(now - index * 60_000).toISOString(), serviceType: 'solar_film', paid: 0, payments: [], installerIds: [], extraExpenses: [], timeline: [], measurements: {rooms: []},
+      extraServices: [{id: `debt-line-${item.key}`, name: 'Плёнка', qty: 1, unitPrice: item.price, price: item.price}],
+      ...(item.status.startsWith('installation') || item.status === 'completed' ? {installationAt: new Date(now + (item.key === 'scheduled' ? 3 : -3) * 86_400_000).toISOString()} : {}),
+      ...item.extra,
+    }));
+    await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
+
+    browser = await chromium.launch({headless: true});
+    await mkdir(OUT, {recursive: true});
+    const owed = PROJECTS.filter(item => item.owes > 0);
+    const total = owed.reduce((sum, item) => sum + item.owes, 0);
+    for (const theme of ['light', 'emerald']) {
+      const context = await browser.newContext({viewport: {width: 390, height: 844}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', isMobile: true, hasTouch: true, deviceScaleFactor: 2});
+      await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}');`);
+      const login = await context.request.post(BASE + '/api/v1/auth/login', {data: {email: owner.email, password}});
+      assert.equal(login.status(), 200, 'login failed');
+      await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
+      // The pictures only look: a save is answered here and never reaches the workspace.
+      await context.route('**/api/v1/legacy-crm/state', (route: any) => route.request().method() === 'GET' ? route.continue()
+        : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
+      const section = async (path: string) => {
+        const page = await context.newPage();
+        await page.goto(BASE + path, {waitUntil: 'domcontentloaded'});
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+          const frame = page.frames().find((item: any) => item.url().includes('legacy-crm'));
+          if (frame && await frame.evaluate('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")').catch(() => false)) {
+            await page.waitForTimeout(2_500);
+            return {page, frame};
+          }
+          await page.waitForTimeout(500);
+        }
+        throw new Error(`${path} did not open`);
+      };
+      const name = theme === 'light' ? 'light' : 'dark';
+
+      const due = await section('/crm/section/paymentsdue');
+      const prices = await due.frame.evaluate('Object.fromEntries(db.orders.map(o => [o.id, [orderRevenue(o), orderDebt(o)]]))');
+      const text = (await due.frame.locator('body').innerText()).replace(/\s+/g, ' ');
+      const listed = PROJECTS.filter((_, index) => text.includes(CLIENTS[index])).map(item => item.key);
+      report[`paymentsdue ${name}`] = {listed, prices, heading: text.match(/Ожидают оплаты · [^Z]{0,40}/)?.[0]};
+      if (listed.join() !== owed.map(item => item.key).join()) failures.push(`«Ожидают оплаты» ${name}: listed ${listed.join(', ')}`);
+      if (!text.includes(`· ${owed.length} · $${total.toLocaleString('en-US')}`)) failures.push(`«Ожидают оплаты» ${name}: the total is not ${owed.length} projects, $${total}`);
+      await due.page.screenshot({path: `${OUT}/paymentsdue-${name}.jpg`, type: 'jpeg', quality: 80});
+      await due.page.close();
+
+      const money = await section('/crm/section/accounting');
+      const tile = money.frame.locator('.finance-primary-kpi').filter({hasText: 'Должны клиенты'});
+      const shown = (await tile.first().innerText()).replace(/\s+/g, ' ');
+      report[`accounting ${name}`] = shown;
+      if (!shown.includes(`$${total.toLocaleString('en-US')}`)) failures.push(`«Деньги» ${name}: ${shown}, not $${total}`);
+      await tile.first().scrollIntoViewIfNeeded();
+      await money.page.waitForTimeout(400);
+      await money.page.screenshot({path: `${OUT}/accounting-${name}.jpg`, type: 'jpeg', quality: 80});
+      await money.page.close();
+
+      const home = await context.newPage();
+      await home.goto(BASE + '/crm', {waitUntil: 'domcontentloaded'});
+      const debtors = home.getByText('С кого получить деньги').first();
+      await debtors.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`home ${name}: no list of debtors`));
+      await home.waitForTimeout(1_500);
+      const homeText = (await home.locator('body').innerText()).replace(/\s+/g, ' ');
+      report[`home ${name}`] = homeText.slice(Math.max(0, homeText.indexOf('С кого получить деньги')), homeText.indexOf('С кого получить деньги') + 400);
+      if (homeText.slice(homeText.indexOf('С кого получить деньги'), homeText.indexOf('С кого получить деньги') + 400).includes(CLIENTS[0])) failures.push(`home ${name}: a client who has not agreed is asked for money`);
+      await debtors.scrollIntoViewIfNeeded().catch(() => {});
+      await home.waitForTimeout(400);
+      await home.screenshot({path: `${OUT}/home-${name}.jpg`, type: 'jpeg', quality: 80});
+      await context.close();
+    }
+  } finally {
+    await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: {increment: 1}}});
+    await browser?.close();
+    await prisma.$disconnect();
+    await mkdir(OUT, {recursive: true});
+    await writeFile(`${OUT}/report.json`, JSON.stringify({report, failures}, null, 2));
+    console.log(JSON.stringify({report, failures}, null, 2));
+  }
+  assert.deepEqual(failures, [], 'client debt screens');
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });
