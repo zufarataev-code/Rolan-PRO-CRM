@@ -47,6 +47,7 @@ function sandbox(orders: any[], role = "owner") {
     },
     projectEstimateAddQuickLine: (oid: string) => { orders.find(o => o.id === oid).extraServices.push({ id: `new${++n}`, quickProjectLine: true, serviceType: "", qty: 0, unit: "sqft", unitPrice: 0, price: 0 }); },
   });
+  vm.runInContext(html.slice(html.indexOf("const OLD_ORDERS_PAID_BEFORE"), html.indexOf("/** What the client owes now")), ctx);
   vm.runInContext(block, ctx);
   return { ctx, saved };
 }

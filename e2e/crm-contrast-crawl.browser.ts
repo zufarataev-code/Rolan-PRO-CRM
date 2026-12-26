@@ -543,6 +543,11 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     // The first server answer can redraw the card and close the editor: open it again until it stays.
     for (let i = 0; i < 5; i++) {
       await frame.evaluate(`projectEditStart('${P}')`);
+      // The film list is folded behind «Поменять»: open every one before the chips are measured.
+      await frame.locator('[data-film-change]').first().waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
+      for (let n = 0; n < 6 && await frame.locator('[data-film-change][aria-expanded="false"]').count(); n++) {
+        await frame.locator('[data-film-change][aria-expanded="false"]').first().click();
+      }
       await chosen.waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
       await settle(page);
       if (await chosen.isVisible()) break;
