@@ -112,6 +112,7 @@ test("a project shows one line for an open claim and nothing without one", () =>
   assert.doesNotMatch(line, /\+ Рекламация|claimOpenCreate|Назначить выезд|Старая/);
   order.complaints.push({ id: "claim_2", status: "scheduled", createdAt: "2020-01-01T00:00:00.000Z", description: "Скол" });
   assert.match(context.claimProjectBarHtml(order), /Рекламации: 2[\s\S]*Срок вышел/);
+  assert.doesNotMatch(context.claimProjectBarHtml(order), /Пузыри|Скол/, "with several claims the line does not speak for one of them");
   context.currentUser = () => ({ id: "i1", role: "installer" });
   assert.equal(context.claimProjectBarHtml(order), "");
 });

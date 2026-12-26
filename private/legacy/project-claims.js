@@ -128,7 +128,7 @@ function claimProjectBarHtml(order) {
   return `<button type="button" class="claim-card claim-line" data-claim-project="${academyEsc(order.id)}" onclick="claimOpenInSection('${order.id}')">
     <b>${open.length > 1 ? `Рекламации: ${open.length}` : 'Рекламация'}</b>
     <span class="claim-status">${late ? 'Срок вышел' : academyEsc(claimStatusLabel(claim.status))}</span>
-    <span class="claim-muted claim-line-text">${academyEsc(claim.description || '')}</span>
+    <span class="claim-muted claim-line-text">${open.length > 1 ? '' : academyEsc(claim.description || '')}</span>
     <b class="claim-line-go">Открыть ›</b>
   </button>`;
 }
