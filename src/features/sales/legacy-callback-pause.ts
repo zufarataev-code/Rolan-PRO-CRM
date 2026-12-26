@@ -9,6 +9,8 @@ function rows(value: unknown): Row[] {
 function untilOf(record: Row | undefined, now: Date) {
   const pause = record?.callbackPause;
   if (!pause || typeof pause !== "object") return null;
+  // «Позвонил» or «Снять» leaves the record with doneAt: the promise is kept, the pause is over.
+  if ((pause as Row).doneAt) return null;
   const raw = (pause as Row).until;
   const at = typeof raw === "string" ? new Date(raw) : null;
   return at && Number.isFinite(at.getTime()) && at.getTime() > now.getTime() ? at : null;

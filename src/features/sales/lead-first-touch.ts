@@ -9,6 +9,7 @@ import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/t
 import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
+import { callbackTaskDone } from "./lead-callback-core";
 import {
   buildCallbackConfirmSms,
   buildLeadCallTimeSms,
@@ -68,9 +69,12 @@ async function leadCallbackPausedUntil(leadId: string, now: Date) {
   const callback = await prisma.followUp.findFirst({
     where: { lead_id: leadId, type_key: "callback", status: "scheduled", due_at: { gt: now } },
     orderBy: { due_at: "desc" },
-    select: { due_at: true },
+    select: { follow_up_id: true, due_at: true },
   }).catch(() => null);
-  return callback?.due_at ?? null;
+  if (!callback) return null;
+  // Ticked in «Задачи»: the call was made, so the pause is over even if nobody opened the lead since.
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true } }).catch(() => null);
+  return callbackTaskDone(workspace?.payload, callback.follow_up_id) ? null : callback.due_at;
 }
 const WORKSPACE_ID = "primary";
 

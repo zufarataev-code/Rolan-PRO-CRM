@@ -31,26 +31,11 @@ export type LeadCallbackView = {
   overdue: boolean;
 };
 
-/** The legacy task of a call-back, if the manager already ticked it in «Задачи»: then the call-back is made. */
-async function taskDone(followUpId: string) {
-  const rows = await prisma.$queryRaw<Array<{ status: string | null }>>`
-    SELECT t->>'status' AS status
-    FROM legacy_workspaces w,
-      jsonb_array_elements(CASE WHEN jsonb_typeof(w.payload->'tasks') = 'array' THEN w.payload->'tasks' ELSE '[]'::jsonb END) t
-    WHERE w.workspace_id = ${WORKSPACE_ID} AND t->>'followUpId' = ${followUpId}
-    LIMIT 1`;
-  return rows[0]?.status === "done";
-}
-
 /** What the lead card shows: when to call back, what the client said, his status then. */
 export async function readLeadCallback(leadId: string, now = new Date()): Promise<LeadCallbackView | null> {
-  const callback = await activeLeadCallback(leadId);
+  // A call-back ticked in «Задачи» is settled inside activeLeadCallback and comes back null.
+  const callback = await activeLeadCallback(leadId, now);
   if (!callback) return null;
-  // Ticked in «Задачи»: the call was made there, so the promise is kept and the pause ends.
-  if (await taskDone(callback.follow_up_id).catch(() => false)) {
-    await finishLeadCallback({ leadId, actorUserId: null, outcome: "done", now, closeTask: false });
-    return null;
-  }
   const log = await prisma.activityLog.findFirst({
     where: { entity_type: "lead", entity_id: leadId, action_key: LEAD_CALLBACK_SCHEDULED_ACTION },
     orderBy: { created_at: "desc" },
@@ -168,6 +153,6 @@ export async function finishLeadCallback(input: { leadId: string; actorUserId: s
 
 /** Until when automatic messages to this lead wait, or null. A call-back whose time has passed no longer holds them. */
 export async function leadAutoPausedUntil(leadId: string, now = new Date()) {
-  const callback = await activeLeadCallback(leadId);
+  const callback = await activeLeadCallback(leadId, now);
   return callback && callback.due_at.getTime() > now.getTime() ? callback.due_at : null;
 }

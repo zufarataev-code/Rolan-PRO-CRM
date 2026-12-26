@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { dueCallbacks } from "./callback-due";
 import { legacyCallbackPausedUntil } from "./legacy-callback-pause";
-import { callbackAt, callbackPauseActive, callbackWhenRu, parseCallbackInput, wallToInstant } from "./lead-callback-core";
+import { callbackAt, callbackPauseActive, callbackTaskDone, callbackWhenRu, parseCallbackInput, wallToInstant } from "./lead-callback-core";
 import { laAt, leadChainState, normalizeLeadTouchChainSettings, touchEvents, type ChainLead, type ChainLog } from "./lead-touch-chain-core";
 
 // Wednesday, Dec 9 2026, 14:10 in Los Angeles.
@@ -116,6 +116,8 @@ test("a project's or client's pause holds deposit reminders until its date", () 
   assert.equal(legacyCallbackPausedUntil(payload, "o2", NOW), null, "a passed pause holds nothing");
   assert.equal(legacyCallbackPausedUntil(payload, "o3", NOW), null);
   assert.equal(legacyCallbackPausedUntil(payload, null, NOW), null);
+  const done = { orders: [{ id: "o1", clientId: "c1", callbackPause: { until: laAt("2026-12-20", 10).toISOString(), doneAt: NOW.toISOString() } }], clients: [{ id: "c1" }] };
+  assert.equal(legacyCallbackPausedUntil(done, "o1", NOW), null, "«Позвонил» ends the pause before its date");
 });
 
 test("the phone push at the call-back time: once per task and time, to the one who promised", async () => {
@@ -130,4 +132,13 @@ test("the phone push at the call-back time: once per task and time, to the one w
   assert.equal(events[0].url, "/crm/leads#show=L1");
   assert.deepEqual(callbackClockEvents(tasks, () => "pg", laAt("2026-12-09", 13, 0).getTime()), [], "not yet");
   assert.deepEqual(callbackClockEvents(tasks, () => "pg", laAt("2026-12-10", 14, 0).getTime()), [], "a day late is too old to push");
+});
+
+test("a call-back ticked in «Задачи» counts as made; open or other tasks do not", () => {
+  const payload = { tasks: [{ followUpId: "f1", status: "done" }, { followUpId: "f2", status: "open" }, null] };
+  assert.equal(callbackTaskDone(payload, "f1"), true);
+  assert.equal(callbackTaskDone(payload, "f2"), false);
+  assert.equal(callbackTaskDone(payload, "f3"), false);
+  assert.equal(callbackTaskDone(null, "f1"), false);
+  assert.equal(callbackTaskDone({ tasks: [{ followUpId: "f1", status: "done" }] }, ""), false);
 });

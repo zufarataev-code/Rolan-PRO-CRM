@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { teamOf } from "@/lib/operations-agent/crm-tasks";
 
+import { CALLBACK_FOLLOW_UP_TYPE, LEAD_CALLBACK_DONE_ACTION, callbackTaskDone } from "./lead-callback-core";
 import { addLeadFollowUpTask, pickTaskTeam } from "./lead-first-touch";
 import {
   LEAD_CALL_TASK_SOURCES,
@@ -53,12 +54,26 @@ const TOUCH_ACTIONS = [
  * The call-back the manager promised this lead and has not made yet (FollowUp «callback», «Перезвонить»), or null.
  * Its time is when automatic messages may go again.
  */
-export async function activeLeadCallback(leadId: string) {
-  return prisma.followUp.findFirst({
-    where: { lead_id: leadId, type_key: "callback", status: "scheduled" },
+export async function activeLeadCallback(leadId: string, now = new Date()) {
+  const callback = await prisma.followUp.findFirst({
+    where: { lead_id: leadId, type_key: CALLBACK_FOLLOW_UP_TYPE, status: "scheduled" },
     orderBy: { due_at: "desc" },
     select: { follow_up_id: true, due_at: true, notes: true, created_at: true, assigned_to: true, created_by: true },
   });
+  if (!callback) return null;
+  // Ticked in «Задачи» without opening the lead: the call was made, so the promise is kept and nothing waits on it.
+  const payload = await workspacePayload().catch(() => null);
+  if (!callbackTaskDone(payload, callback.follow_up_id)) return callback;
+  const settled = await prisma.followUp.updateMany({
+    where: { follow_up_id: callback.follow_up_id, status: "scheduled" },
+    data: { status: "completed", outcome: "done", completed_at: now },
+  }).catch(() => ({ count: 0 }));
+  if (settled.count) {
+    await prisma.activityLog.create({
+      data: { entity_type: "lead", entity_id: leadId, action_key: LEAD_CALLBACK_DONE_ACTION, message: "Перезвон отмечен в «Задачах»", metadata: { outcome: "done", via: "tasks" } },
+    }).catch(() => undefined);
+  }
+  return null;
 }
 
 async function workspacePayload(): Promise<Row | null> {

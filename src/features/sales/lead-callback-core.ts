@@ -16,6 +16,16 @@ export const LEAD_CALLBACK_SCHEDULED_ACTION = "lead.callback_scheduled";
 export const LEAD_CALLBACK_DONE_ACTION = "lead.callback_done";
 export const LEAD_CALLBACK_CLEARED_ACTION = "lead.callback_cleared";
 
+/**
+ * The manager already ticked this call-back's task «Перезвонить» in «Задачи» (the working CRM's payload.tasks):
+ * the call was made there, so the promise is kept and the pause is over even before anyone opens the lead.
+ */
+export function callbackTaskDone(payload: unknown, followUpId: string) {
+  if (!payload || typeof payload !== "object" || !followUpId) return false;
+  const tasks = (payload as { tasks?: unknown }).tasks;
+  return Array.isArray(tasks) && tasks.some((task) => Boolean(task) && typeof task === "object" && (task as Record<string, unknown>).followUpId === followUpId && (task as Record<string, unknown>).status === "done");
+}
+
 export type CallbackQuick = "tomorrow" | "3d" | "week" | "month";
 export const CALLBACK_QUICK: { key: CallbackQuick; label: string }[] = [
   { key: "tomorrow", label: "Завтра" },
