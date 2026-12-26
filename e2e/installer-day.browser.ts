@@ -182,9 +182,9 @@ async function main() {
     const thisWeek = await payBar.locator('[data-period-label]').innerText();
     need(await payBar.getByRole('button', {name: 'Вперёд'}).isDisabled(), 'pay opens a week that has not begun');
     await payBar.getByRole('button', {name: 'Назад'}).click();
-    await page.waitForFunction((label) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent !== label, thisWeek);
+    await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent !== label, thisWeek);
     await payBar.getByRole('button', {name: 'Сегодня', exact: true}).click();
-    await page.waitForFunction((label) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent === label, thisWeek);
+    await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent === label, thisWeek);
     await page.evaluate("selectAppView('analytics')");
     await seen(page, 'История заказов', 'stats');
     // The CRM's one period filter: every unit opens, the arrow goes back, the hours chart follows.

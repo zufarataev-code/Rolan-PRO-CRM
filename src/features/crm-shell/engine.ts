@@ -162,7 +162,7 @@ export type EngineRequest =
   | { model: "materials" }
   | { model: "calendar"; from: string; to: string }
   | { model: "myPay"; from: string; to: string }
-  | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string }
+  | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string; historyAll?: boolean }
   | { model: "project"; projectId: string }
   | { model: "margin"; projectId: string };
 
