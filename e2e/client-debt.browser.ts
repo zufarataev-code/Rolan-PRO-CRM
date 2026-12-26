@@ -12,7 +12,7 @@ import {assertServerUsesTestDatabase} from './guard';
 // agreed, paid an advance, or the installation is scheduled or done. The clients and prices here are invented.
 const OUT = 'test-results/client-debt';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
-const CLIENTS = ['Orchid Studio', 'Mark Weber', 'Laurel Dental', 'Anna Pine', 'Cedar Office', 'Tom Rivers', 'Willow Cafe', 'Nora Hill', 'Granite Gym'];
+const CLIENTS = ['Orchid Studio', 'Mark Weber', 'Laurel Dental', 'Anna Pine', 'Cedar Office', 'Tom Rivers', 'Willow Cafe', 'Nora Hill', 'Granite Gym', 'Birch Salon', 'Ivy Bakery', 'Paul Stone'];
 
 const PROJECTS: {key: string; status: string; price: number; owes: number; extra?: object}[] = [
   {key: 'sent', status: 'proposal_sent', price: 24500, owes: 0},
@@ -25,7 +25,13 @@ const PROJECTS: {key: string; status: string; price: number; owes: number; extra
   {key: 'cancelled', status: 'cancelled', price: 2700, owes: 0},
   // An old order brought over with its money in the project itself, not in the payments list.
   {key: 'oldpaid', status: 'completed', price: 7300, owes: 0, extra: {paid: 7300, _importSource: 'wiz'}},
+  // Old TintWiz orders finished before December 2026 are paid before this CRM (Owner, 2026-12-26): not a debt, with or
+  // without an advance on record, unless the owner marked that the client still owes.
+  {key: 'oldnone', status: 'installation_done', price: 1350, owes: 0, extra: {_importSource: 'wiz', createdAt: '2026-11-02T18:00:00.000Z', installationAt: '2026-11-06T18:00:00.000Z'}},
+  {key: 'oldadvance', status: 'installation_done', price: 2800, owes: 0, extra: {paid: 1400, _importSource: 'wiz', createdAt: '2026-08-02T18:00:00.000Z', installationAt: '2026-08-14T18:00:00.000Z'}},
+  {key: 'oldowes', status: 'installation_done', price: 1650, owes: 1650, extra: {_importSource: 'wiz', createdAt: '2026-10-20T18:00:00.000Z', installationAt: '2026-10-27T18:00:00.000Z', oldOrderStillOwed: {at: '2026-12-26T18:00:00.000Z', by: 'qa'}}},
 ];
+const OLD_PAID = PROJECTS.filter(item => item.key === 'oldnone' || item.key === 'oldadvance').map(item => item.key);
 
 // The CRM writes thousands with a space: «$13 500» → «$13500».
 const sums = (text: string) => text.replace(/(\d)[\s,](?=\d{3}(?!\d))/g, '$1');
@@ -95,7 +101,13 @@ async function main() {
 
       const due = await section('/crm/section/paymentsdue');
       const prices = await due.frame.evaluate('Object.fromEntries(db.orders.map(o => [o.id, [orderRevenue(o), orderDebt(o)]]))');
+      // The old paid orders stand in their own closed block under the list: read apart from the debts.
+      const oldBlock = await due.frame.evaluate(`(() => { const box = document.querySelector('[data-old-paid-orders]'); const text = box ? box.textContent : ''; if (box) box.style.display = 'none'; return {text, open: !!box?.open}; })()`) as {text: string; open: boolean};
       const text = (await due.frame.locator('body').innerText()).replace(/\s+/g, ' ');
+      await due.frame.evaluate(`document.querySelector('[data-old-paid-orders]')?.style.removeProperty('display')`);
+      const oldListed = PROJECTS.filter((_, index) => oldBlock.text.includes(CLIENTS[index])).map(item => item.key);
+      report[`old paid ${name}`] = {oldListed, open: oldBlock.open};
+      if (oldListed.join() !== OLD_PAID.join() || oldBlock.open) failures.push(`old paid orders ${name}: ${oldListed.join(', ') || 'none'}, open ${oldBlock.open}`);
       const listed = PROJECTS.filter((_, index) => text.includes(CLIENTS[index])).map(item => item.key);
       report[`paymentsdue ${name}`] = {listed, prices, heading: text.match(/Ожидают оплаты · [^Z]{0,40}/)?.[0]};
       if (listed.join() !== owed.map(item => item.key).join()) failures.push(`«Ожидают оплаты» ${name}: listed ${listed.join(', ')}`);
@@ -114,6 +126,23 @@ async function main() {
       report[`label contrast ${name}`] = label;
       if (!(Number(label) >= 4.5)) failures.push(`«Ожидают оплаты» ${name}: the names of the rows are hard to read, contrast ${label}`);
       await shot(due.page, `paymentsdue-${name}`);
+
+      // The owner returns a client who still owes: the project moves to the debts, and its money is not touched.
+      const block = due.frame.locator('[data-old-paid-orders]');
+      await block.locator('summary').click();
+      await block.scrollIntoViewIfNeeded();
+      await due.page.waitForTimeout(500);
+      await shot(due.page, `old-paid-${name}`);
+      const wide = await due.frame.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+      if (Number(wide) > 1) failures.push(`old paid orders ${name}: the page is ${wide}px too wide`);
+      const moneyOf = `(() => { const o = db.orders.find(item => item.id === 'debt-oldnone'); return JSON.stringify([o.paid, o.payments, o.paidAt, o.status, orderRevenue(o)]); })()`;
+      const before = await due.frame.evaluate(moneyOf);
+      await block.locator('div', {hasText: CLIENTS[9]}).getByRole('button', {name: 'Ещё должен'}).last().click();
+      await due.page.waitForTimeout(800);
+      const after = await due.frame.evaluate(`({debt: orderDebt(db.orders.find(item => item.id === 'debt-oldnone')), all: financialOrders().reduce((sum, o) => sum + orderDebt(o), 0)})`) as {debt: number; all: number};
+      report[`returned ${name}`] = after;
+      if (after.debt !== 1350 || after.all !== total + 1350) failures.push(`«Ещё должен» ${name}: ${JSON.stringify(after)}`);
+      if (before !== await due.frame.evaluate(moneyOf)) failures.push(`«Ещё должен» ${name} changed the money of the project`);
       await due.page.close();
 
       const money = {page: await context.newPage()};

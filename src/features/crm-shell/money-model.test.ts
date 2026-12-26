@@ -66,6 +66,25 @@ crmShellRun = function (input) {
   assert.equal(overview.urgent?.rows[0]?.kind, "debt", "money for finished work comes first");
 });
 
+test("an old TintWiz order is paid before the CRM: no screen counts it as a debt until the owner says so", () => {
+  const data = workspace();
+  const before = run<CrmMoney>(data, { model: "money" }).debt;
+  const old: Order = { ...structuredClone(data.orders[0]), id: "wiz-old", number: "WIZ-OLD", _importSource: "wiz", installationDoneAt: "2026-11-06T17:00:00.000Z", paid: 0, paidAt: null, payments: [] };
+  data.orders.push(old);
+  const seen = () => {
+    const money = run<CrmMoney>(data, { model: "money" });
+    const overview = run<CrmOverview>(data, { model: "overview" });
+    assert.deepEqual([overview.owedTotal, overview.owedCount], [money.debt.total, money.debt.count]);
+    return money.debt;
+  };
+  assert.deepEqual([seen().total, seen().count], [before.total, before.count]);
+  old.oldOrderStillOwed = { at: "2026-12-26T10:00:00Z", by: "u_o1" };
+  const back = seen();
+  assert.equal(back.count, before.count + 1);
+  const row = back.rows.find((item) => item.id === "wiz-old");
+  assert.ok(row && row.debt > 0 && Math.abs(back.total - before.total - row.debt) < 0.01);
+});
+
 test("the main screen does not ask to remind the client of a closed or an imported project", () => {
   const data = workspace();
   const brought: Order = { ...structuredClone(data.orders[0]), id: "wiz-1", number: "WIZ-1", _importSource: "wiz", paid: 0, paidAt: null, payments: [] };
