@@ -317,6 +317,7 @@ jobs:
           retention-days: 7
 
       - name: Installer's cabinet, its helper and the owner's disputed days
+        if: ${{ !cancelled() }}
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
         run: node --import tsx e2e/installer-day.browser.ts

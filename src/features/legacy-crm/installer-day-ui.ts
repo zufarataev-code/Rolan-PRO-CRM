@@ -64,7 +64,7 @@ const HEAVY = "#iday:not(#_#_#_)";
 export const INSTALLER_DAY_CSS = `
 #iday{display:block!important;max-width:560px!important;margin:0 auto!important;padding:0 0 24px!important;font-family:"Wix Madefor Display",system-ui,sans-serif!important;font-size:16px!important;line-height:1.35!important;font-variant-numeric:tabular-nums!important}
 #iday *{box-sizing:border-box!important;letter-spacing:0!important;text-transform:none!important}
-#iday :is(h1,h2,h3){font-family:Unbounded,sans-serif!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;text-shadow:none!important;line-height:1.25!important;overflow-wrap:anywhere!important}
+#iday :is(h1,h2,h3){font-family:Unbounded,sans-serif!important;width:auto!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;text-shadow:none!important;line-height:1.25!important;overflow-wrap:anywhere!important}
 #iday h1{font-size:26px!important;font-weight:500!important}
 #iday h2{font-size:19px!important;font-weight:500!important}
 #iday h3{font-size:15px!important;font-weight:500!important;margin:0 0 8px!important}
