@@ -7910,8 +7910,8 @@
     .app-shell.role-installer .topbar-title * { display: none !important; }
     .app-shell.role-measurer .topbar-actions,
     .app-shell.role-installer .topbar-actions { display: flex !important; align-items: center; gap: 8px; }
-    .app-shell.role-measurer .topbar-actions > *:not(.topbar-user-pill):not([aria-label^="Уведомления"]),
-    .app-shell.role-installer .topbar-actions > *:not(.topbar-user-pill):not([aria-label^="Уведомления"]) { display: none !important; }
+    .app-shell.role-measurer .topbar-actions > *:not(.topbar-user-pill):not(.phone-search-toggle):not([aria-label^="Уведомления"]):not([aria-label^="Входящие сообщения"]),
+    .app-shell.role-installer .topbar-actions > *:not(.topbar-user-pill):not(.phone-search-toggle):not([aria-label^="Уведомления"]):not([aria-label^="Входящие сообщения"]) { display: none !important; }
     .app-shell.role-measurer .topbar-user-pill,
     .app-shell.role-installer .topbar-user-pill {
       display: flex !important;
@@ -22449,7 +22449,8 @@ function parseHash() {
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
   if (/^#\/more\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'installerMore'; state.openOrderId = null; }
-  if (/^#\/analytics\/?$/.test(h) && ['installer', 'measurer'].includes(currentUser()?.role)) { state.view = 'analytics'; state.openOrderId = null; }
+  if (/^#\/(analytics|payroll)\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'payroll'; state.openOrderId = null; }
+  if (/^#\/analytics\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'analytics'; state.openOrderId = null; }
   // The measurer's dock on the shared calendar (/crm/calendar) comes back to his own sections by these addresses.
   const measurerView = h.match(/^#\/(payroll|tasks|measurements)\/?$/);
   if (measurerView && currentUser()?.role === 'measurer') { state.view = measurerView[1]; state.openOrderId = null; }
@@ -23062,7 +23063,7 @@ function renderAppShell() {
   ] : (role === 'installer') ? [
     ['dashboard', 'Сегодня', '🏠'],
     ['installations', 'Работы', '🔧'],
-    ['analytics', 'Неделя', '📈'],
+    ['payroll', 'Зарплата', '💰'],
     ['calendar', T('calendar'), '📅'],
     ['installerMore', 'Ещё', '•••'],
     ['academy', 'Академия', '🎓'],
@@ -23076,7 +23077,7 @@ function renderAppShell() {
   ] : (role === 'measurer') ? [
     ['dashboard', '⌂'], ['calendar', '□'], ['analytics', '▥'], ['payroll', '$'], ['tasks', '✓'],
   ] : (role === 'installer') ? [
-    ['dashboard', '⌂'], ['installations', '▣'], ['analytics', '▥'], ['calendar', '□'],
+    ['dashboard', '⌂'], ['installations', '▣'], ['payroll', '$'], ['calendar', '□'],
   ] : [];
   const mobileNavItems = mobileNavShortcuts
     .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
@@ -23216,7 +23217,8 @@ function headerTitle() {
     case 'ratesCosts': return '🧾 Ставки и расходы';
     case 'installerOps': return '📍 Специалисты по установке сейчас';
     case 'workday': return '⏱ Рабочий день';
-    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : '📈 Аналитика по объектам';
+    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Зарплата' : '📈 Аналитика по объектам';
+    case 'payroll': return u?.role === 'installer' ? 'Зарплата' : '💰 Зарплата';
     case 'calendar': return T('calendar');
     case 'clients': return T('clients');
     case 'paymentsdue': return '💵 Ожидают оплаты';
@@ -23251,13 +23253,13 @@ function headerSubtitle() {
     case 'ratesCosts': return 'Одно место для зарплат, ставок за работу, постоянных и переменных расходов';
     case 'installerOps': return 'Активные смены, объекты и последнее добровольно переданное местоположение';
     case 'workday': return 'Смена, часы, пробег и личные начисления в одной истории';
-    case 'analytics': return u.role === 'measurer' ? 'Мои сданные замеры: окна, метраж, сдано в свой день' : 'Сданные объекты, метраж и заработок — без цен клиента';
+    case 'analytics': return u.role === 'measurer' ? 'Мои сданные замеры: окна, метраж, сдано в свой день' : u.role === 'installer' ? 'Ваши начисления за неделю, без цен клиента' : 'Сданные объекты, метраж и заработок — без цен клиента';
     case 'orderDetails': return 'Единая карточка проекта: объект, услуги, замер, КП, монтаж, оплата и история';
     case 'clients': return 'Клиенты, адреса объектов, B2B/B2C и постоянные аккаунты';
     case 'coldcalls': return 'Поиск компаний, журнал обзвона, повторные звонки и перевод в B2B';
     case 'inventory': return 'Плёнка, расходники, остатки, приход и списание';
     case 'quickEntry': return 'Проекты задним числом: несколько услуг, свои даты и исполнители — зарплата и аналитика считаются после проверки';
-    case 'payroll': return u.role === 'measurer' ? 'Мои начисления за замеры и выплаты' : 'Начисления, периоды, выплаты и задолженность по зарплате';
+    case 'payroll': return u.role === 'measurer' ? 'Мои начисления за замеры и выплаты' : u.role === 'installer' ? 'Ваши начисления за неделю, без цен клиента' : 'Начисления, периоды, выплаты и задолженность по зарплате';
     case 'accounting': return 'Деньги компании из заказов, склада, зарплаты и фактических операций';
     case 'paymentsdue': return 'Zelle, переводы, чеки и наличные — отметить поступление';
     case 'measurements': return 'Задачи замерщика без финансовых данных';
@@ -23315,7 +23317,8 @@ function renderView() {
       case 'dashboard': return renderInstallerDashboard();
       case 'workday': return renderInstallerDashboard();
       case 'installations': return renderInstallerTasks();
-      case 'analytics': return renderInstallerAnalytics();
+      case 'analytics':
+      case 'payroll': return renderInstallerAnalytics();
       case 'calendar': return openFieldCalendar();
       case 'installerMore': return renderInstallerMore();
       case 'installerProfile': return renderInstallerProfile();
@@ -30493,42 +30496,52 @@ function renderInstallerAnalytics() {
   const pay = breakdown.length && typeof installerCabinetPaySummary === 'function' ? installerCabinetPaySummary(u, week.calc, bounds) : null;
   const payFor = order => pay ? (pay.objects.find(row => row.order.id === order.id)?.amount || 0) : (typeof installerServiceShare === 'function' ? installerServiceShare(order, u.id) : earnedFor(order.id));
   const closedPay = pay ? pay.confirmed : [...objects.values()].filter(order => order.actSignedAt).reduce((sum, order) => sum + payFor(order), 0);
-  const waitingCount = [...objects.values()].filter(order => !order.actSignedAt).length;
-  const hours = week.hours;
+  const pendingPay = pay ? pay.pending : [...objects.values()].filter(order => !order.actSignedAt).reduce((sum, order) => sum + payFor(order), 0);
+  const paid = pay ? pay.paid : 0;
+  const display = breakdown.length && typeof installerSalaryDisplay === 'function' ? installerSalaryDisplay(u, week.calc, bounds) : null;
+  const salary = display || (typeof installerSalaryDue === 'function' ? installerSalaryDue({ confirmed: closedPay, pending: pendingPay, paid }) : { due: closedPay, pending: pendingPay, paid, balance: Math.max(0, closedPay - paid) });
+  const extras = display ? display.extras : (pay?.extras || []).filter(line => line.kind === 'bonus' || line.label === 'Доплата');
+  const serviceLines = display ? display.services : Object.values(services).map(line => ({ object: '', label: line.name, amount: line.amount, qty: line.qty, unit: line.unit }));
+  const pendingObjects = display ? display.pendingObjects : [];
+  const carry = display ? display.carry : 0;
+  const history = [];
+  for (let back = 0; back > -8; back--) {
+    const past = installerWeekPay(u, back);
+    const pastPay = past.calc?.breakdown?.length && typeof installerCabinetPaySummary === 'function' ? installerCabinetPaySummary(u, past.calc, past.bounds) : null;
+    const pastDue = typeof installerSalaryDue === 'function'
+      ? installerSalaryDue(pastPay || { confirmed: past.pay, pending: 0, paid: 0 })
+      : { due: past.pay, paid: 0, balance: past.pay, pending: 0 };
+    history.push({ shift: back, label: back === 0 ? 'Эта неделя' : back === -1 ? 'Прошлая неделя' : past.bounds.startYmd, due: pastDue });
+  }
   return `
-  <div class="installer-week">
+  <div class="installer-week installer-pay" data-installer-salary>
     <div class="installer-week-switch">
       <button type="button" class="btn-ghost" onclick="state.installerWeekShift=${shift - 1}; render()">Назад</button>
       <b>${shift === 0 ? 'Эта неделя' : shift === -1 ? 'Прошлая неделя' : `Неделя ${bounds.startYmd}`}</b>
       <button type="button" class="btn-ghost" onclick="state.installerWeekShift=${Math.min(0, shift + 1)}; render()" ${shift >= 0 ? 'disabled' : ''}>Вперёд</button>
     </div>
     <div class="field-metric-strip">
-      <div><small>Часы на объектах</small><strong>${hours.toFixed(1)}</strong></div>
-      <div><small>Объектов</small><strong>${objects.size}</strong></div>
-      <div><small>Заработано</small><strong>${fmtMoney(closedPay)}</strong></div>
-      ${pay && pay.paid ? `<div data-installer-paid><small>Выплачено за неделю</small><strong>${fmtMoney(pay.paid)}</strong></div>` : ''}
+      <div data-installer-due><small>К выплате</small><strong>${fmtMoney(salary.due)}</strong></div>
+      <div data-installer-paid><small>Выплачено</small><strong>${fmtMoney(salary.paid)}</strong></div>
+      <div data-installer-balance><small>Остаток</small><strong>${fmtMoney(salary.balance)}</strong></div>
     </div>
-    ${waitingCount ? `<p class="text-sm" data-installer-waiting>${waitingCount === 1 ? 'Ещё 1 объект ожидает закрытия: деньги за него появятся' : `Ещё ${waitingCount} ${waitingCount < 5 ? 'объекта' : 'объектов'} ожидают закрытия: деньги за них появятся`} в «Заработано» после подписания акта.</p>` : ''}
-    <div class="card">
+    <div class="card" data-installer-waiting>
+      <div class="installer-week-line"><span>Ожидает закрытия объекта</span><b>${fmtMoney(salary.pending)}</b></div>
+      ${pendingObjects.map(line => `<div class="installer-week-line"><span>${academyEsc(line.object)} · ${academyEsc(line.label)}</span><b>${fmtMoney(line.amount)}</b></div>`).join('')}
+    </div>
+    <div class="card" data-installer-services>
       <h3>Услуги за неделю</h3>
-      ${Object.values(services).length ? Object.values(services).map(line => `<div class="installer-week-line installer-week-service"><span>${academyEsc(line.name)}</span><b>${line.qty.toFixed(1)} ${academyEsc(line.unit || '')} · ${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}
+      ${serviceLines.length ? serviceLines.map(line => `<div class="installer-week-line installer-week-service"><span>${academyEsc([line.object, line.label].filter(Boolean).join(' · '))}</span><b>${line.qty ? `${Number(line.qty).toFixed(1)} ${academyEsc(line.unit || '')} · ` : ''}${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}
+      ${carry ? `<div class="installer-week-line" data-installer-carry><span>Перенос с прошлых недель</span><b>${fmtMoney(carry)}</b></div>` : ''}
     </div>
-    ${pay && pay.extras.length ? `<div class="card" data-installer-extras>
-      <h3>Бонусы и доплаты</h3>
-      ${pay.extras.map(line => `<div class="installer-week-line"><span>${academyEsc(line.label)}</span><b>${line.preliminary ? `после воскресенья ${fmtMoney(line.pendingAmount)}` : line.waits ? 'ожидает закрытия' : fmtMoney(line.amount)}</b></div>`).join('')}
-    </div>` : ''}
-    <h3>По объектам</h3>
-    ${[...objects.values()].map(order => {
-      const client = getClient(order.clientId);
-      const item = breakdown.find(row => row.orderId === order.id);
-      const amount = payFor(order);
-      const closed = Boolean(order.actSignedAt);
-      const objectHours = Number(order.laborHours?.[u.id]) || 0;
-      return `<button type="button" class="card w-full text-left" onclick="openOrder('${order.id}')">
-        <b>${academyEsc(order.number || '')} · ${academyEsc(installerFirstName(client))}</b>
-        <div>${objectHours ? `${objectHours} ч · ` : ''}${closed ? fmtMoney(amount) : 'ожидает закрытия'}</div>
-      </button>`;
-    }).join('') || '<div class="card">За эту неделю объектов нет.</div>'}
+    <div class="card" data-installer-extras>
+      <h3>Доплаты</h3>
+      ${extras.length ? extras.map(line => `<div class="installer-week-line"><span>${academyEsc(line.label)}</span><b>${line.preliminary ? 'после воскресенья' : fmtMoney(line.amount)}</b></div>`).join('') : '<p>Доплат за эту неделю нет.</p>'}
+    </div>
+    <div class="card" data-installer-history>
+      <h3>По неделям</h3>
+      ${history.map(row => `<button type="button" class="installer-week-line w-full text-left" onclick="state.installerWeekShift=${row.shift}; render()"><span>${academyEsc(row.label)}</span><b>${fmtMoney(row.due.due)} · остаток ${fmtMoney(row.due.balance)}</b></button>`).join('')}
+    </div>
   </div>`;
 }
 

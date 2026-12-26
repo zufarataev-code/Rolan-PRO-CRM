@@ -94,7 +94,7 @@ test("the working CRM sends field roles to the shared calendar and never draws i
   assert.match(installer, /case 'calendar': return openFieldCalendar\(\);/);
   // Coming back from the calendar, the dock opens the measurer's own sections.
   assert.match(legacy, /const measurerView = h\.match\(\/\^#\\\/\(payroll\|tasks\|measurements\)\\\/\?\$\/\);/);
-  assert.match(legacy, /#\\\/analytics\\\/\?\$\/\.test\(h\) && \['installer', 'measurer'\]/);
+  assert.match(legacy, /#\\\/analytics\\\/\?\$\/\.test\(h\) && currentUser\(\)\?\.role === 'measurer'\)/);
   // A lead consultation opens in the field screens, never on the office-only leads page.
   assert.match(legacy, /const consultationHash = h\.match\(/);
   assert.match(legacy, /function openPendingConsultationCard\(\)/);
@@ -103,26 +103,22 @@ test("the working CRM sends field roles to the shared calendar and never draws i
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /consultationId: o\._canonicalConsultationId \|\| ''/);
 });
 
-test("the shared calendar has no colours of its own for field roles; the measurer has his dock", () => {
+test("the measurer opens the owner's calendar with no colours of his own; the installer keeps the look of #977", () => {
   const css = readFileSync("app/crm/crm.css", "utf8");
-  assert.doesNotMatch(css, /data-rp-crm-role="installer"\] \.crm-cal-event/);
-  assert.doesNotMatch(css, /data-rp-crm-role="installer"\] \.bg-card/);
+  // Owner, 2026-12-24 «сделай такой же»: the measurer has no calendar colours of his own, so he sees the owner's.
+  assert.doesNotMatch(css, /data-rp-crm-role="measurer"\][^{]*\.crm-cal-(event|day)/);
+  assert.doesNotMatch(css, /data-rp-crm-role="measurer"\][^{]*\.bg-card/);
   // Owner, 2026-12-24 «не надо ломать существующий календарь»: the office top bar stays as main has it;
   // this change hides top-bar buttons for no role of its own.
   assert.doesNotMatch(css, /data-rp-crm-role="[a-z]+"\][^{]*\.rp-reload-desk/);
   assert.doesNotMatch(css, /data-rp-crm-role="[a-z]+"\][^{]*\.rp-menu-btn/);
-  // The installer's «Мои монтажи» switch sits on light cards like the period switch, never dark text on dark.
+  // Owner merged #977 on 2026-12-26: the installer's calendar shows only his jobs with the work-type chips.
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
-  assert.match(page, /aria-label="Чьи монтажи"/);
-  assert.doesNotMatch(page, /border-primary bg-primary\/15/);
+  assert.match(page, /INSTALLER_WORK_CHIPS\.map/);
   // The day name and the empty day keep main's markup: the shared pale plate from contrast-tokens.css covers them.
   assert.match(page, /<h2 className="mb-2 text-sm font-bold first-letter:uppercase">/);
   const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
-  assert.doesNotMatch(tokens, /:not\(\[data-rp-crm-role="installer"\]\)/);
-  assert.doesNotMatch(tokens, /^\.rp-crm\[data-rp-crm-role="installer"\]/m);
-  assert.doesNotMatch(readFileSync("app/crm/crm.css", "utf8"), /\.rp-crm\[data-rp-crm-role="installer"\] \.crm-cal-day/);
-  // The office calendar's dark plates in the light theme (#941) cover installers too, so no light letters on a light card.
-  assert.doesNotMatch(readFileSync("app/crm/crm.css", "utf8"), /:not\(\[data-rp-crm-role="installer"\]\)/);
+  assert.doesNotMatch(tokens, /data-rp-crm-role="measurer"/);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /whitespace-nowrap", role === "measurer" \? "text-\[10px\]"/);
   assert.match(shell, /role === "measurer" \? \[/);
@@ -132,13 +128,11 @@ test("the shared calendar has no colours of its own for field roles; the measure
   assert.match(layout, /installer \? "installer" : "measurer"/);
 });
 
-test("field roles see the owner's calendar: no lonely switch, colour dock icons, a side menu on a computer", () => {
-  const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
-  // The «Мои монтажи» switch shows only when there is a teammate's job to switch to.
-  assert.match(page, /role === "installer" && \(data\?\.events \?\? \[\]\)\.some\(\(event\) => event\.mine === false\) \? \(/);
+test("field roles get colour dock icons and a side menu on a computer", () => {
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /title: "Статистика", href: "\/legacy-crm#\/analytics", icon: BarChart3Icon, image: "reports"/);
   assert.match(shell, /title: "Мои задачи", label: "Задачи", href: "\/legacy-crm#\/tasks", icon: CircleCheckBigIcon, image: "tasks"/);
+  assert.match(shell, /title: "Зарплата", href: "\/legacy-crm#\/payroll", icon: BanknoteIcon/);
   assert.match(shell, /role === "installer" \|\| role === "measurer" \? \[\{ title: "Работа", items: dockFor\(role\)/);
 });
 

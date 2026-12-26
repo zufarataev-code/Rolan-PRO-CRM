@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { BarChart3Icon, CalendarDaysIcon, CircleCheckBigIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon, WalletIcon } from "lucide-react";
+import { BanknoteIcon, BarChart3Icon, CalendarDaysIcon, CircleCheckBigIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon, WalletIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -129,7 +129,7 @@ function dockFor(role: Role) {
   return role === "installer" ? [
     { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
     { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
-    { title: "Неделя", href: "/legacy-crm#/analytics", icon: InboxIcon },
+    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
     { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
   ] : role === "measurer" ? [
     // The measurer's own dock, the same as in his working screens: only the calendar lives here.
@@ -536,7 +536,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           );
         })}
         <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : role === "measurer" ? window.location.assign("/legacy-crm#/menu") : setMenuOpen(true)}>
-          <MenuIcon className="size-5" />
+          {role === "installer" ? <img src="/brand/menu/team.webp" alt="" aria-hidden="true" width={26} height={26} className="shrink-0" style={{ width: 26, height: 26 }} /> : <MenuIcon className="size-5" />}
           {role === "installer" || role === "measurer" ? "Ещё" : "Меню"}
         </button>
       </nav>

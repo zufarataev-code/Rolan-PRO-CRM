@@ -307,19 +307,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button,
 html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"],
 html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button,
 html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
-html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-role="installer"] button.crm-cal-day-pick {
+html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-role="installer"] button.crm-cal-day-pick,
+.rp-crm[data-rp-crm-role="installer"] .crm-cal-day button,
+.rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"] {
   background: #0f3d30 !important;
   background-color: #0f3d30 !important;
   background-image: none !important;
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button :is(span, b) {
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button :is(span, b),
+.rp-crm[data-rp-crm-role="installer"] .crm-cal-day button :is(span, b) {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
   background: transparent !important;
 }
-html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"],
+.rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"] {
   outline: 2px solid #8fd0b4 !important;
   outline-offset: 1px !important;
   box-shadow: 0 0 0 1px #8fd0b4 !important;
@@ -386,7 +390,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
  * Tailwind utilities are important inside this layer, so the rules live in it too.
  */
 @layer utilities {
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) {
     --muted-foreground: #2c4a48 !important;
     --lg-muted: #2c4a48 !important;
     --success: #17583f !important;
@@ -394,26 +398,26 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
     --info: #1d4e7e !important;
     --destructive: #8f2027 !important;
   }
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is([data-slot="card"], .bg-card, .rp-crm-surface, .crm-overview-panel, .crm-overview-stage, .crm-week-day, .crm-priority-card) {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand :is([data-slot="card"], .bg-card, .rp-crm-surface, .crm-overview-panel, .crm-overview-stage, .crm-week-day, .crm-priority-card) {
     background-color: rgb(206 232 221 / .97) !important;
     background-image: linear-gradient(165deg, rgb(238 248 243 / .95), rgb(198 228 216 / .92) 55%, rgb(166 208 193 / .9)) !important;
   }
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand :is(
     .crm-lead-period-label, .crm-lead-period-seg, .crm-lead-days button, .crm-cal-legend, .crm-cal-weekdays span, p.text-muted-foreground.mb-3,
     h2.mb-2, h2.mb-1, p.border-dashed, p.text-warning, a.mb-3.inline-flex, button.inline-flex.min-h-9:not(.bg-primary, .crm-filter), nav button.inline-flex
   ):not([aria-pressed="true"]) {
     background-color: rgb(232 246 240 / .96) !important;
     border-radius: 4px;
   }
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(.crm-lead-period-label, .crm-cal-legend, h2.mb-2, h2.mb-1, p.text-warning, p.text-muted-foreground.mb-3, a.mb-3.inline-flex) {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand :is(.crm-lead-period-label, .crm-cal-legend, h2.mb-2, h2.mb-1, p.text-warning, p.text-muted-foreground.mb-3, a.mb-3.inline-flex) {
     padding: .2rem .5rem;
   }
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-legend,
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-legend li {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .crm-cal-legend,
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .crm-cal-legend li {
     color: #0c2e28 !important;
     -webkit-text-fill-color: currentcolor !important;
   }
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand button.bg-primary\/10 { background-color: #c3e6d7 !important; }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand button.bg-primary\/10 { background-color: #c3e6d7 !important; }
   @media (min-width: 1024px) {
     html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-owner-pulse > .crm-overview-heading {
       width: fit-content;
@@ -425,7 +429,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-owner-pulse .crm-overview-heading h2,
   .rp-crm .crm-cal-legend { width: fit-content; }
   /* Words in the accent colour: deep green on the pale card, mint on the dark one. */
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(.text-primary, .crm-overview-link, .crm-next-btn) {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand :is(.text-primary, .crm-overview-link, .crm-next-btn) {
     color: #0a5242 !important;
     -webkit-text-fill-color: currentcolor !important;
   }
@@ -438,8 +442,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
     color: #f7fffb !important;
     -webkit-text-fill-color: currentcolor !important;
   }
-  /* Owner, 2026-12-24 «календарь у всех единый… сделай такой же»: installers and measurers get these same
-     rules as the office, so their calendar looks exactly like the owner's; only the data differs. */
+  /* The installer's calendar keeps the bright photo in both themes. */
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-legend { padding: .2rem .5rem; border-radius: 4px; background: #0f3d30 !important; }
+  .rp-crm[data-rp-crm-role="installer"] button[aria-pressed="true"] :is(.crm-overview-stage-name, .crm-overview-stage-count) {
+    background: transparent !important;
+    color: #04241c !important;
+    -webkit-text-fill-color: #04241c !important;
+  }
+  /* Light theme: the installer dock is white, so its labels stay dark.
+     This sits in the same utilities layer as the installer light-letter rule. */
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock a,
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock button,
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock .text-muted-foreground {
+    background: transparent !important;
+    background-color: transparent !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
   html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary,
   html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin [role="tab"][aria-selected="true"].bg-primary :is(span, b, .tabular-nums) {
     background-color: #004d4f !important;
