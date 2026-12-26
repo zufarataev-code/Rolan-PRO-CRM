@@ -348,7 +348,8 @@ function withFixtures(payload: any) {
     order(P, 'QA-CONTRAST-1', 'measurement_done'),
     order(VISIT, 'QA-CONTRAST-2', 'installation_scheduled', {installationAt: day(1), installerIds: crew}),
     order('contrast-visit-2', 'QA-CONTRAST-3', 'installation_scheduled', {installationAt: day(2), installerIds: crew, serviceTypes: ['smart_film']}),
-    order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
+    // A consultation and a measurement on the same day: the calendar shows them as rows inside one project card.
+    order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {consultationAt: day(1, 19), measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
     order('contrast-new', 'QA-CONTRAST-5', 'new', {measurements: {rooms: []}}),
     order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), installerIds: crew,
       installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []}),
