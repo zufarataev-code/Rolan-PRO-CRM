@@ -22449,7 +22449,9 @@ function parseHash() {
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
   if (/^#\/more\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'installerMore'; state.openOrderId = null; }
-  if (/^#\/(analytics|payroll)\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'payroll'; state.openOrderId = null; }
+  // The installer's cabinet (2026-12-26): his pay and his analytics are two sections now.
+  const installerView = h.match(/^#\/(analytics|payroll)\/?$/);
+  if (installerView && currentUser()?.role === 'installer') { state.view = installerView[1]; state.openOrderId = null; }
   if (/^#\/analytics\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'analytics'; state.openOrderId = null; }
   // The measurer's dock on the shared calendar (/crm/calendar) comes back to his own sections by these addresses.
   const measurerView = h.match(/^#\/(payroll|tasks|measurements)\/?$/);
@@ -22850,6 +22852,7 @@ function openFieldCalendar() {
 
 function selectAppView(key) {
   const user = currentUser();
+  if (state.installerDay) { state.installerDay.sub = ''; state.installerDay.form = {}; }
   // Owner, 2026-12-23/24: one calendar for everyone. Installers and measurers open the unified CRM calendar.
   if (key === 'calendar' && (user?.role === 'installer' || user?.role === 'measurer')) { openFieldCalendar(); return; }
   if (key === 'workday' && user?.role === 'installer') { state.view = 'dashboard'; location.hash = '#/dashboard'; render(); return; }
@@ -23065,6 +23068,7 @@ function renderAppShell() {
     ['installations', 'Работы', '🔧'],
     ['payroll', 'Зарплата', '💰'],
     ['calendar', T('calendar'), '📅'],
+    ['analytics', 'Аналитика', '📈'],
     ['installerMore', 'Ещё', '•••'],
     ['academy', 'Академия', '🎓'],
     ['tasks', 'Мои задачи', '✅'],
@@ -23077,7 +23081,7 @@ function renderAppShell() {
   ] : (role === 'measurer') ? [
     ['dashboard', '⌂'], ['calendar', '□'], ['analytics', '▥'], ['payroll', '$'], ['tasks', '✓'],
   ] : (role === 'installer') ? [
-    ['dashboard', '⌂'], ['installations', '▣'], ['payroll', '$'], ['calendar', '□'],
+    ['dashboard', '⌂'], ['calendar', '□'], ['payroll', '$'], ['analytics', '▥'],
   ] : [];
   const mobileNavItems = mobileNavShortcuts
     .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
@@ -23217,7 +23221,7 @@ function headerTitle() {
     case 'ratesCosts': return '🧾 Ставки и расходы';
     case 'installerOps': return '📍 Специалисты по установке сейчас';
     case 'workday': return '⏱ Рабочий день';
-    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Зарплата' : '📈 Аналитика по объектам';
+    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Аналитика' : '📈 Аналитика по объектам';
     case 'payroll': return u?.role === 'installer' ? 'Зарплата' : '💰 Зарплата';
     case 'calendar': return T('calendar');
     case 'clients': return T('clients');
@@ -23314,13 +23318,14 @@ function renderView() {
     }
   } else if (u.role === 'installer') {
     switch (state.view) {
-      case 'dashboard': return renderInstallerDashboard();
-      case 'workday': return renderInstallerDashboard();
+      // The installer's cabinet lives in private/legacy/installer-day.js (owner, 2026-12-26 «делай»).
+      case 'dashboard': return renderInstallerDayToday();
+      case 'workday': return renderInstallerDayToday();
       case 'installations': return renderInstallerTasks();
-      case 'analytics':
-      case 'payroll': return renderInstallerAnalytics();
+      case 'analytics': return renderInstallerDayStats();
+      case 'payroll': return renderInstallerDayPay();
       case 'calendar': return openFieldCalendar();
-      case 'installerMore': return renderInstallerMore();
+      case 'installerMore': return renderInstallerDayMore();
       case 'installerProfile': return renderInstallerProfile();
       case 'academy': return renderAcademy();
       case 'tasks': return renderTasksView();

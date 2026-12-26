@@ -174,7 +174,7 @@ test("historical services stay in the week in which each service was completed",
 
 test("the installer reaches salary from the menu, and the old week address still opens it", () => {
   assert.match(html, /\['payroll', 'Зарплата', '💰'\]/);
-  assert.match(html, /case 'payroll': return renderInstallerAnalytics\(\);/);
+  assert.match(html, /case 'payroll': return renderInstallerDayPay\(\);/);
   assert.match(html, /#\\\/\(analytics\|payroll\)/);
   assert.match(html, /Ожидает закрытия объекта/);
 });
