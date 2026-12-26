@@ -424,7 +424,7 @@ html:has(.rp-crm-working-section.is-shown) body {
  * the same tiles, low: the name, the count and the share on one line, the glowing bar under them.
  */
 .rp-crm .crm-lead-sources {
-  grid-template-columns: repeat(auto-fill, minmax(10.25rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr));
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
@@ -433,12 +433,12 @@ html:has(.rp-crm-working-section.is-shown) body {
   flex-flow: row wrap;
   align-items: baseline;
   align-content: space-between;
-  gap: 0 0.4rem;
-  padding: 0.35rem 0.6rem 0.45rem;
+  gap: 0 0.35rem;
+  padding: 0.35rem 0.5rem 0.45rem;
 }
 
 .rp-crm .crm-lead-sources .crm-source-stage .crm-overview-stage-count {
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 
 .rp-crm .crm-lead-sources .crm-source-share {

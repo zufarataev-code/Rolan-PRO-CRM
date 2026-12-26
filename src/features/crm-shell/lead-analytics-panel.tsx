@@ -56,7 +56,7 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle, children }: { row
           <span>Аналитика лидов <span className="text-muted-foreground font-medium">· {periodTitle.toLowerCase()}</span></span>
         </span>
         {/* A phone keeps the six main figures; the steps between them open with the panel. */}
-        <span className="grid min-w-0 flex-1 grid-cols-3 gap-x-3 gap-y-1.5 md:grid-cols-5 lg:grid-cols-10">
+        <span className="grid min-w-0 flex-1 grid-cols-3 gap-x-3 gap-y-1.5 md:grid-cols-5 lg:grid-cols-[repeat(10,auto)] 2xl:grid-cols-10">
           {funnel.map((step) => (
             <Figure key={step.key} title={step.title} value={String(step.count)} note={`${step.pctOfLeads}%`} neonColor={step.neon} share={step.count ? step.pctOfLeads : 0} className={STRIP_ON_PHONE.includes(step.key) ? undefined : "max-md:hidden"} />
           ))}
@@ -73,7 +73,7 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle, children }: { row
             {funnel.map((step, index) => {
               const before = index ? funnel[index - 1].count : step.count;
               return (
-                <li key={step.key} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 text-xs md:grid-cols-[6.5rem_1fr_9.5rem]">
+                <li key={step.key} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 text-xs md:grid-cols-[7.25rem_1fr_9.5rem]">
                   <span className="font-medium">{step.title}</span>
                   <span className="crm-neon-track h-3 rounded-full" style={neon(step.neon)} aria-hidden="true">
                     {step.count ? <span className="crm-neon-bar block h-full rounded-full" style={{ width: `${Math.max(2, step.pctOfLeads)}%` }} /> : null}

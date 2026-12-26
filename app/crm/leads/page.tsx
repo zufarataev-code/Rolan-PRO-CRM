@@ -577,7 +577,6 @@ export default function CrmLeadsPage() {
               <button type="button" aria-pressed={source === ""} className="crm-overview-stage crm-source-stage" style={sourceStyle("#8FD0B4")} onClick={() => setSource("")}>
                 <span className="crm-overview-stage-name">Все источники</span>
                 <b className="crm-overview-stage-count">{rows.length}</b>
-                <span className="crm-source-share">{periodState.filtered ? periodTitle.toLowerCase() : "все лиды"}</span>
               </button>
             </li>
             {LEAD_SOURCE_FILTERS.map((key) => {
