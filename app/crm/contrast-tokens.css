@@ -224,11 +224,12 @@ html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9 {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-.rp-crm .rp-nav-active,
-.rp-crm .rp-crm-nav-link[aria-current="page"],
-.rp-crm a.rp-nav-active,
-.rp-crm .rp-nav-active span.truncate,
-.rp-crm .rp-crm-nav-link[aria-current="page"] span.truncate {
+/* The dark plate of the chosen section is for the dark theme only; light-theme.css keeps it light. */
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-nav-active,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"],
+html[data-rp-crm-theme="emerald"] .rp-crm a.rp-nav-active,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-nav-active span.truncate,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"] span.truncate {
   background: #0f3d30 !important;
   background-color: #0f3d30 !important;
   background-image: none !important;

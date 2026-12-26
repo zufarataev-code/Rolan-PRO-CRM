@@ -81,6 +81,12 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm [data-slot="sheet-content"] .rp-
   -webkit-text-fill-color: #002e32;
   box-shadow: none !important;
 }
+/* The chosen section's name sits in its light button, with no dark plate of its own. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm :is(.rp-nav-active, .rp-crm-nav-link[aria-current="page"]) span {
+  background: transparent !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
 
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-crm-nav-link img {
   filter: none;
@@ -162,6 +168,11 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy {
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(h1, p, .rp-coastal-subtitle, .cc-sub) {
   color: #153339 !important;
   -webkit-text-fill-color: #153339 !important;
+}
+/* Its back link («← В CRM») is on the same plate. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(button, a) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
 }
 
 /* The bank loading line sits on the photo, under the dark header. */

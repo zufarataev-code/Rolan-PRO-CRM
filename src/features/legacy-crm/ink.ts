@@ -37,14 +37,22 @@ export const DARK_BOXES = [
   ".rates-tile", ".service-direction-card", ".service-direction-intro", ".service-editor-panel", ".ops-tab",
   ".hist-stat", ".settings-hub-item", ".settings-hub-icon", ".empty-state", ".btn-ghost", ".btn-primary", ".tag",
   ".project-film-bar", ".order-clean-topbar", ".project-feed-deposit",
-  // Owner, 2026-12-26: no white boxes in the dark theme. The project card, its windows and the academy lanes were
-  // pale in both themes; in the dark theme they are emerald too (e2e/crm-contrast-crawl.browser.ts checks it).
+] as const;
+
+/** Owner, 2026-12-26: no white boxes in the dark theme. The project card, its windows and the academy lanes were
+ *  pale in both themes; in the dark theme they are emerald too (e2e/crm-contrast-crawl.browser.ts checks it).
+ *  Their own rules colour the letters inside (slate, navy, violet), so those letters take the ink of the box. */
+const NEWLY_DARK = [
   ".project-feed-gate", ".project-past", ".project-feed-check", ".project-direction-tile", ".project-cashier-map",
   ".project-service-list", ".project-service-row", ".project-service-footer", ".project-expenses", ".order-clean-note",
-  ".rp-dirwin-body", ".rp-dirwin-steps", ".rp-dirwin-foot", ".rp-dirwin-warn", ".install-row", ".install-hint", ".install-travel",
+  ".rp-dirwin-body", ".rp-dirwin-steps", ".rp-dirwin-step:not(.done, .current)", ".rp-dirwin-foot", ".rp-dirwin-warn",
+  ".install-row", ".install-hint", ".install-travel",
   ".rp-kpwin-costs", ".rp-kpwin-dir", ".service-directory-head", ".service-directory-body", ".service-directory-row", ".ops-lane",
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
-] as const;
+  // «Как клиент заплатит» in the invoice window takes the direction's pale tint inline.
+  '.rounded-lg.mt-3.p-3[style*="background:"]',
+];
+const DARK_BOX_LIST = [...DARK_BOXES, ...NEWLY_DARK];
 
 /** Pale, but known here only: they are painted by a parent, an inline style or a script. In the dark theme some of
  *  them are emerald (DARK_BOXES), the rule for those comes later and wins. */
@@ -95,12 +103,16 @@ ${EMERALD} { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(.modal-content, .modal-content .emp-tile, .hist-card, .hist-sec, .hist-svc, .hist-chip, .hist-pill) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${LIGHT_BOXES.map((name) => `.${name}`).join(", ")}, ${MORE_LIGHT_BOXES.join(", ")},
   ${["amber", "blue", "cyan", "emerald", "green", "indigo", "orange", "purple", "red", "rose", "teal", "violet", "yellow", "sky"].flatMap((hue) => [`.bg-${hue}-50`, `.bg-${hue}-100`]).join(", ")})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
-${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
+${EMERALD} :where(${DARK_BOX_LIST.join(", ")})${NOT_DOCUMENT} {
   ${LIGHT_INK} ${ALIASES}
   background: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(b, strong, span, div, p, summary, h3, h4, button:not(.btn-primary, .btn-ghost, .rp-dirwin-step.done, .rp-dirwin-step.current))${NOT_DOCUMENT} { color: var(--ink) !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(summary, small, [class*="-meta"], [class*="-kicker"], .rp-dirwin-empty, .install-travel-pay, .rp-kpwin-dir span)${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(.project-cashier-add-toggle, .install-row-go)${NOT_DOCUMENT} { color: var(--ink-info) !important; }
+${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(.rp-kpwin-edit, .text-amber-800, .text-amber-700)${NOT_DOCUMENT} { color: var(--ink-warn) !important; }
 /* A pale tinted box (bg-amber-50 and the like) keeps its hue in the dark theme, as a dark tint. */
 ${Object.entries(TINTS).map(([hue, colour]) => `${EMERALD} :where(.bg-${hue}-50, .bg-${hue}-100)${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} background: color-mix(in srgb, ${colour} 24%, #0b2f27) !important; border-color: color-mix(in srgb, ${colour} 55%, #8fd0b4) !important; }`).join("\n")}
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
@@ -113,6 +125,7 @@ ${LIGHT} :where(${DARK_IN_EMERALD.join(", ")})${NOT_DOCUMENT} {
 }
 ${LIGHT} :where(${DARK_IN_EMERALD.join(", ")}) :where(b, strong, span, div, label, h2, h3, p, .btn-ghost)${NOT_DOCUMENT} { color: var(--ink) !important; }
 ${LIGHT} :where(${DARK_IN_EMERALD.join(", ")}) :where(small, .installer-adjust-preview, .opacity-75, .opacity-80, .opacity-90, .rates-hero > span)${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+${LIGHT} :where(${DARK_IN_EMERALD.join(", ")}) :where(.opacity-75, .opacity-80, .opacity-90)${NOT_DOCUMENT} { opacity: 1 !important; }
 ${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} {
   background: #ffffff !important;
   border-color: rgb(38 98 104 / .42) !important;
