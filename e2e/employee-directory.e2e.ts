@@ -98,6 +98,27 @@ test("every script injected into the owner's CRM page compiles", async () => {
   });
 });
 
+test("the financial agent page opens for the owner but not the manager", async () => {
+  const path = "/crm/bank/financial-agent";
+  const cookieHeader = (browser: Browser) => [...browser.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+  const page = await fetch(`${BASE_URL}${path}`, { headers: { cookie: cookieHeader(owner) }, redirect: "manual" });
+  assert.equal(page.status, 200);
+  const ownerHtml = await page.text();
+  assert.match(ownerHtml, /<h1[^>]*>Финансовый агент<\/h1>/);
+  assert.match(ownerHtml, /Еженедельный план: деньги владельцу, налоги, накопления/);
+  assert.match(ownerHtml, /недостаточно подтверждённых данных/);
+
+  const manager = new Browser();
+  await manager.login(MANAGER_EMAIL, SEED_PASSWORD);
+  const blocked = await fetch(`${BASE_URL}${path}`, { headers: { cookie: cookieHeader(manager) }, redirect: "manual" });
+  const html = await blocked.text();
+  const location = blocked.headers.get("location");
+  // App Router may stream a redirect rather than setting an HTTP redirect header.
+  if (location) assert.equal(new URL(location, BASE_URL).pathname, "/crm");
+  else assert.match(html, /NEXT_REDIRECT;replace;\/crm;/);
+  assert.doesNotMatch(html, /На совместный разбор|Еженедельный план: деньги владельцу/);
+});
+
 test("owner adds an employee with several roles and changes them in one step", async () => {
   const created = await owner.call("POST", "/api/v1/team", {
     email: employeeEmail,
