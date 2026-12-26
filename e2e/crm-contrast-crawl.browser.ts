@@ -387,6 +387,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
   const combo = `${theme} ${width}${role === 'owner' ? '' : ` ${role}`}`;
   const context = await browser.newContext({viewport: {width, height}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce'});
   await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}');`);
+  // This walk is about the first screen; the course that opens over it has its own suite (installer-onboarding).
+  if (role === 'installer') await context.addInitScript(`sessionStorage.setItem('rolanpro.course.opened', 'course');`);
   const login = await context.request.post(BASE + '/api/v1/auth/login', {data: account});
   assert.equal(login.status(), 200, 'login failed');
   await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
