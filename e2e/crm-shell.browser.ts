@@ -164,7 +164,7 @@ async function main() {
       const cards = projects?.data?.columns?.flatMap?.((column: any) => column.cards || []) || [];
       const firstProject = (cards.find((card: any) => card.id === 'e2e-phone-order') || cards[0])?.id;
       if (!cards.some((card: any) => card.id === 'e2e-phone-order')) failures.push(`${label}: the long-named test project is not on the board`);
-      const screens: Array<[string, string]> = [['home', '/crm'], ['projects', '/crm/projects'], ['leads', '/crm/leads'], ['calendar', '/crm/calendar'], ['clients', '/crm/clients'], ['tasks', '/crm/tasks'], ['inventory', '/crm/inventory']];
+      const screens: Array<[string, string]> = [['home', '/crm'], ['company', '/crm/analytics/company'], ['projects', '/crm/projects'], ['leads', '/crm/leads'], ['calendar', '/crm/calendar'], ['clients', '/crm/clients'], ['tasks', '/crm/tasks'], ['inventory', '/crm/inventory']];
       if (firstProject) screens.push(['project', `/crm/projects/${encodeURIComponent(firstProject)}`]);
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
@@ -182,6 +182,13 @@ async function main() {
           if (!open || shells !== 1) failures.push(`${name}@${label}: one working card inside the shell is required`);
         } else {
           await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        }
+        if (name === 'company') {
+          await page.getByRole('heading', {name: '1. Финансы'}).waitFor({state: 'visible', timeout: 45_000});
+          await page.getByRole('heading', {name: '2. Продажи'}).waitFor({state: 'visible'});
+          await page.getByRole('heading', {name: '3. Операции и проекты'}).waitFor({state: 'visible'});
+          const dashboard = await context.request.get(base + '/api/v1/crm-ui/company-dashboard?unit=month');
+          if (!dashboard.ok() || !(await dashboard.json()).data?.current) failures.push(name + '@' + label + ': aggregate not available');
         }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);

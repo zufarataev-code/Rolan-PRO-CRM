@@ -123,6 +123,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       { title: "Счета и карты", href: "/crm/bank", icon: LandmarkIcon, ownerOnly: true },
       section("Зарплата", "payroll", BanknoteIcon),
       section("Отчёты", "reports", BarChart3Icon),
+      { title: "Аналитика компании", href: "/crm/analytics/company", icon: BarChart3Icon, image: "company", ownerOnly: true },
       { title: "Аналитика · Динамика", href: "/crm/analytics/dynamics", icon: BarChart3Icon, image: "dynamics", ownerOnly: true },
     ],
   },
