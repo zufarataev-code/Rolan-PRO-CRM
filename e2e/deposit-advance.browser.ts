@@ -148,7 +148,7 @@ async function main() {
         for (let attempt = 0; attempt < 80; attempt += 1) {
           for (const frame of page.frames()) {
             if (frame === page.mainFrame() || !frame.url().includes('/legacy-crm')) continue;
-            const drawn = await frame.evaluate(`typeof db === "undefined" || !db ? "no data" : !(db.orders || []).length ? "no projects" : document.querySelector(".project-feed") ? "drawn" : "view " + state.view + ": " + document.body.innerText.slice(0, 200)`).catch((error: Error) => String(error).slice(0, 200));
+            const drawn = await frame.evaluate(`typeof db === "undefined" || !db ? "no data" : !(db.orders || []).length ? "no projects" : document.querySelector(".project-feed, .hist-page") ? "drawn" : "view " + state.view + ": " + document.body.innerText.slice(0, 200)`).catch((error: Error) => String(error).slice(0, 200));
             states.set(frame.url(), drawn);
             if (drawn !== 'drawn') continue;
             await page.waitForTimeout(2_500);
@@ -203,9 +203,14 @@ async function main() {
       await show(cash.page, cash.frame.locator('[data-project-feed="advance"]'), `cash-recorded-${name}`);
       await cash.page.close();
 
+      // A moved project opens its entry card, where the money is typed in «Оплата»; the full card keeps the typed row.
       const moved = await card(MOVED);
+      await show(moved.page, moved.frame.locator('.hist-page .hist-sec', {hasText: 'Оплачено клиентом'}), `moved-entry-${name}`);
+      await moved.frame.evaluate(`historyOpenFullCard('${MOVED}'); render();`);
+      await moved.frame.locator('.project-feed').waitFor({state: 'attached', timeout: 10_000});
+      await moved.page.waitForTimeout(1_000);
       await expectCard(moved.frame, MOVED, {typed: true, cash: false, question: false, advance: false});
-      await show(moved.page, moved.frame.locator(`#running-deposit-${MOVED}`), `moved-project-${name}`);
+      await show(moved.page, moved.frame.locator(`#running-deposit-${MOVED}`), `moved-full-${name}`);
       await context.close();
     }
   } finally {
