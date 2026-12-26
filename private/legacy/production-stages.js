@@ -489,6 +489,8 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
     // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets: split equally,
     // no senior bonus on top (Owner, 2026-12-22: the typed sum is split equally).
     const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
+    // Owner, 2026-12-25: the line carries its own service, so «Зарплата» prints this service's formula, not every service of the project.
+    const service = typeof payrollServiceFormula === 'function' ? { ...payrollServiceFormula(o, line, user), crew: crewCount, amount } : null;
     return {
       kind: pc.type,
       orderId: o.id,
@@ -497,6 +499,7 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
       label: `${line.name} · ${projectLineQtyText(line)}`,
       amount,
       date,
+      ...(service ? { service } : {}),
     };
   }).filter(item => item.amount > 0);
 
@@ -8144,13 +8147,27 @@ function historyLineRatePay(o, line) {
 /** Owner, 2026-12-21: «если я пишу услуги, за что платим, то они должны отображаться… у нас есть пункты, за что
  *  мы платим». The owner types what the crew gets for one service; it goes to payroll as its own line, split
  *  between the people who did the service. Empty — the service pays quantity × the rate. */
+/** Owner, 2026-12-25: the project shows each person's pay for a service from the same formula as «Зарплата»
+ *  (payrollServiceFormula), so the card and payroll read the same figure. */
+function historyCrewShareHtml(o, line) {
+  if (!line || !(line.installerIds || []).length || typeof payrollServiceFormula !== 'function' || typeof payrollServiceRowText !== 'function') return '';
+  const rows = [...new Set(line.installerIds)].map(id => {
+    const user = typeof getUser === 'function' ? getUser(id) : null;
+    return { name: user?.name || id, text: payrollServiceRowText(payrollServiceFormula(o, line, user)) };
+  });
+  const same = rows.every(row => row.text === rows[0].text);
+  const body = same ? `каждому (${rows.map(row => academyEsc(row.name)).join(', ')}): ${rows[0].text}` : rows.map(row => `${academyEsc(row.name)}: ${row.text}`).join('<br>');
+  return `<small class="hist-muted" data-hist-crew-share>В «Зарплате» ${body}</small>`;
+}
 function historyInstallerPayFieldHtml(o, row, dis) {
   const line = projectHistoricalEntryLines(o).find(item => item.id === row.id);
   if (!line) return '';
+  let payLine = null;
+  try { payLine = projectLines(o).find(item => (item.sources || []).some(source => source.id === row.id)) || null; } catch { payLine = null; }
   const manual = typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay(line) : null;
   let byRate = 0;
   try { byRate = historyLineRatePay(o, line); } catch { byRate = 0; }
-  return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+  return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small>${historyCrewShareHtml(o, payLine)}</div>`;
 }
 /** The same field for a service measured by windows; the rate sum is the windows' pay × complexity. */
 function historyWindowsInstallerPayFieldHtml(o, row, dis) {
@@ -8161,7 +8178,7 @@ function historyWindowsInstallerPayFieldHtml(o, row, dis) {
   const manual = projectWindowsManualInstallerPay(o, row.key);
   let byRate = 0;
   try { byRate = (line.windows || []).reduce((sum, win) => sum + (Number(windowInstallerPayout(win)) || 0), 0) * installerComplexityFactor(o); } catch { byRate = 0; }
-  return `<div class="hist-g2" data-hist-installer-pay data-hist-windows-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetWindowsInstallerPay('${o.id}','${jsQuote(row.key)}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она, поровну.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, поровну, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+  return `<div class="hist-g2" data-hist-installer-pay data-hist-windows-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetWindowsInstallerPay('${o.id}','${jsQuote(row.key)}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она, поровну.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, поровну, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small>${historyCrewShareHtml(o, line)}</div>`;
 }
 function historySetWindowsInstallerPay(oid, groupKey, value) {
   const o = getOrder(oid);
@@ -14945,6 +14962,53 @@ function installerPayStatus(order, userId) {
 function payrollStatementServices(user, order) {
   return installerServiceShareLines(order, user?.id);
 }
+/** Owner, 2026-12-25: «распиши по услугам: ставка, часы … если в проекте и в «Зарплате» разные суммы, формула
+ *  неправильная». One service of a project as payroll pays it to one installer, read from the service's own crew
+ *  pay (line.installerPay — the figure of the project card and of the history accrual): the rate really used
+ *  (crew pay ÷ quantity ÷ coefficient), the coefficient, the crew and the share, so the product is the sum paid. */
+function payrollServiceFormula(o, line, user) {
+  const total = Math.max(0, Number(line?.installerPay) || 0);
+  const crew = Math.max(1, new Set(line?.installerIds || []).size);
+  const qty = Math.max(0, Number(line?.qty) || 0);
+  const typed = Boolean(line?.installerPayTyped);
+  const sqft = line?.kind === 'windows' || (line?.kind === 'quick' && line?.unit === 'sqft');
+  const piece = line?.kind === 'windows' && typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
+  const k = !typed && sqft && !piece && typeof installerComplexityFactor === 'function' ? Number(installerComplexityFactor(o)) || 1 : 1;
+  const senior = typed || typeof installerSeniorFactor !== 'function' ? 1 : Number(installerSeniorFactor(user)) || 1;
+  return {
+    name: line?.name || 'Услуга', direction: line?.direction || '', kind: payrollLineKind(line),
+    qty, unit: line?.unitShort || line?.unit || '', rate: qty > 0 ? total / (qty * k) : 0, coef: k, crew, senior,
+    total, amount: total / crew * senior, typed, fromPay: true,
+  };
+}
+/** Money to the cent, as payroll counts it (a $2.50 rate must not read as $3). */
+function payrollCents(n) {
+  if (typeof fmtMoneyCents === 'function') return fmtMoneyCents(n);
+  const value = Math.round((Number(n) || 0) * 100) / 100;
+  return `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
+}
+/** The rate with as many decimals as the product needs to come back to the sum (at most 4). */
+function payrollRateText(rate, qty, factor, total) {
+  const value = Number(rate) || 0;
+  let digits = 2;
+  while (digits < 4 && Math.abs(Number(value.toFixed(digits)) * qty * factor - total) >= 0.005) digits += 1;
+  const shown = Number(value.toFixed(digits));
+  if (digits === 2) return payrollCents(shown);
+  return `$${shown.toFixed(digits).replace(/0+$/, '')}`;
+}
+/** One row «услуга: количество × ставка × k ÷ бригада = доля». */
+function payrollServiceRowText(line) {
+  const name = `${academyEsc(line.name)}${line.direction ? ` · ${academyEsc(line.direction)}` : ''}`;
+  const crew = Math.max(1, Number(line.crew) || 1);
+  const senior = Number(line.senior) || 1;
+  const coef = Number(line.coef) || 1;
+  const qty = Number(line.qty) || 0;
+  const total = line.total != null ? Number(line.total) : qty * (Number(line.rate) || 0) * coef;
+  const amount = line.amount != null ? Number(line.amount) : total / crew * senior;
+  const tail = `${crew > 1 ? ` ÷ ${crew}` : ''}${senior !== 1 ? ` × ${senior} старшему` : ''} = ${payrollCents(amount)}`;
+  if (!(qty > 0)) return `${name}: сумма за услугу ${payrollCents(total)}${tail}`;
+  return `${name}: ${qty} ${academyEsc(line.unit || '')} × ${payrollRateText(line.rate, qty, coef, total)}${coef !== 1 ? ` × ${coef}` : ''}${tail}${line.typed || line.manual ? ' (сумма вписана вручную)' : ''}`;
+}
 /** A salary counted for a longer period is one line without a date: here each week gets its own days of it. */
 /** Owner, 2026-12-24: «СРМ проверь чтобы все ... совпадали с их кабинетом». The installer's week in his
  *  own cabinet is read from the very count «Зарплата» shows (calcUserPayoutForPeriod's breakdown): the
@@ -15089,12 +15153,18 @@ function payrollWeekStatementHtml(user, breakdown, start, end) {
       const closed = Boolean(order?.actSignedAt);
       // A manager's percent, his base salary and his percent from another manager are not crew work.
       const office = ['commission', 'salary', 'team'].includes(item.kind);
-      const services = order && !office && item.kind !== 'travel_comp' ? payrollStatementServices(user, order) : [];
+      // Owner, 2026-12-25: a row shows only its own service with the rate really paid, so the product is the
+      // row's sum. A history line carries its service; a stage or a bonus is its own line.
+      const ownWork = order && !office && !['travel_comp', 'bonus'].includes(item.kind) && !item.stageId;
+      const services = item.service ? [item.service] : ownWork ? payrollStatementServices(user, order) : [];
+      const counted = Math.round(services.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
+      const rest = !item.service && services.length ? Math.round(((Number(item.amount) || 0) - counted) * 100) / 100 : 0;
       const hours = order ? Math.max(0, Number(order.laborHours?.[user.id]) || 0) : 0;
       const miles = order ? (Number(order.travel?.miles) > 0 ? Number(order.travel.miles) : (Number(order.distanceKm) > 0 ? Number(order.distanceKm) / 1.609 : 0)) : 0;
       const silicone = services.filter(line => line.kind === 'silicone').reduce((sum, line) => sum + line.qty, 0);
       const removal = services.filter(line => line.kind === 'removal').reduce((sum, line) => sum + line.qty, 0);
-      const detail = services.length ? services.map(line => `${academyEsc(line.name)}${line.direction ? ` · ${academyEsc(line.direction)}` : ''}: ${line.qty || '—'} ${academyEsc(line.unit)} × ${fmtMoney(line.rate)} × ${line.coef} ÷ ${line.crew} = ${fmtMoney(line.amount)}`).join('<br>') : academyEsc(item.label || '');
+      const restRow = Math.abs(rest) >= 0.01 ? `<br>${rest > 0 ? 'Сверх услуг (минимум за выезд, дорога, надбавка старшему)' : 'Разница с начислением'}: ${rest > 0 ? '+' : '−'}${payrollCents(Math.abs(rest))}` : '';
+      const detail = services.length ? services.map(line => payrollServiceRowText(line)).join('<br>') + restRow : academyEsc(item.label || '');
       const status = item.kind === 'bonus' ? 'Бонус' : item.preliminary && !order ? 'предварительно' : order && !closed && !office ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
       return `<div class="payroll-statement-line" style="border-top:1px solid rgb(185 211 200 / .35);padding:.45rem 0">
         <div><b>${item.date ? academyEsc(fmtDate(item.date)) : '—'}</b> · ${order ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${order.id}')">${academyEsc(order.number || 'Проект')}</a>` : '—'}${client ? ` (${academyEsc(client)})` : ''}</div>

@@ -145,7 +145,7 @@ test("a manager's lines in the weekly statement: percent formula, no crew detail
     getUser: (id: string) => ({ id, role: id === "i1" ? "installer" : "manager" }), installerRateForQuickLine: () => 7.7,
     payrollSalaryAccruals: (_user: unknown, from: Date, to: Date) => Array.from({ length: Math.round((to.getTime() - from.getTime()) / 864e5) }, () => ({ amount: 100 / 3 })),
   });
-  vm.runInContext(["payrollLaYmd", "payrollLaWeekday", "payrollAddDays", "payrollLaWall", "payrollPeriodBounds", "payrollActiveWeekMark", "payrollWeekPaid", "payrollLineKind", "installerStaffCrew", "installerLineContractorOnly", "installerLineCoefficient", "installerLineRate", "installerServiceShareLines", "payrollStatementServices", "payrollStatementRows", "payrollWeekStatementHtml"].map((name) => fn(stages, name)).join("\n"), ctx);
+  vm.runInContext(["payrollLaYmd", "payrollLaWeekday", "payrollAddDays", "payrollLaWall", "payrollPeriodBounds", "payrollActiveWeekMark", "payrollWeekPaid", "payrollLineKind", "installerStaffCrew", "installerLineContractorOnly", "installerLineCoefficient", "installerLineRate", "installerServiceShareLines", "payrollStatementServices", "payrollServiceFormula", "payrollCents", "payrollRateText", "payrollServiceRowText", "payrollStatementRows", "payrollWeekStatementHtml"].map((name) => fn(stages, name)).join("\n"), ctx);
   const month = ctx.payrollPeriodBounds("month", 0, "", "", new Date("2027-02-10T20:00:00Z"));
   const salary = { kind: "salary", label: "Base salary", amount: 933.33 };
   const percent = { kind: "commission", orderId: "p1", label: "5% of profit", amount: 100, date: "2027-02-10T20:00:00Z" };
