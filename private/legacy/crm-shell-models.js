@@ -93,8 +93,7 @@ function crmShellCard(o) {
     status: statusLabel(o.status),
     sum: revenue,
     paid,
-    // The CRM's one debt rule: a price the client has not agreed to is not owed (orderClientOwes).
-    debt: orderClientOwes(o) ? Math.max(0, revenue - paid) : 0,
+    debt: Math.max(0, revenue - paid),
     urgency: crmShellUrgency(o),
     sla: crmShellSla(o),
     sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
@@ -360,9 +359,10 @@ function crmShellOverview(user, request) {
     });
   // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
   // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
-  // owes money (orderClientOwes: they agreed or already paid a part): finished installs first, then the largest debt.
+  // owes money on a project the client has agreed to: finished installs first, then the largest debt.
+  const agreed = ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed'];
   const finished = ['installation_done', 'act_signed'];
-  const debtors = active.map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
+  const debtors = active.filter(order => agreed.includes(order.status)).map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
   const owed = debtors
     .sort((a, b) => Number(finished.includes(b.order.status)) - Number(finished.includes(a.order.status)) || b.card.debt - a.card.debt)
     .slice(0, 6)

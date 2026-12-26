@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/db";
-import { proposalBalanceDue } from "@/features/owner/receivable";
 import { calculatePositionFinance, listProjectsForSession } from "@/features/projects/service";
 import { calculateProratedCompanyOverhead, readCompanyOverheadConfig } from "@/lib/finance/company-overhead";
 import { getBusinessPlanningSnapshot } from "@/lib/finance/business-planning";
@@ -414,7 +413,7 @@ export async function getOwnerDashboardData(session: OwnerSession) {
   const unpaidBalance = proposals.reduce((sum, proposal) => {
     const proposalTotal = toNumber(proposal.selected_total_amount);
     const depositPaid = proposal.deposit?.status === "paid" ? toNumber(proposal.deposit.amount) : 0;
-    return sum + proposalBalanceDue({ status: proposal.status, total: proposalTotal, paidDeposit: depositPaid });
+    return sum + Math.max(proposalTotal - depositPaid, 0);
   }, 0);
 
   const waitingSchedule = projects.filter((project) => !project.schedule && project.project_status.status_code !== "COMPLETED")
@@ -534,7 +533,7 @@ export async function getOwnerFinanceData(session: OwnerSession) {
   const receivables = proposals.map((proposal) => {
     const total = toNumber(proposal.selected_total_amount);
     const paidDeposit = proposal.deposit?.status === "paid" ? toNumber(proposal.deposit.amount) : 0;
-    const balanceDue = proposalBalanceDue({ status: proposal.status, total, paidDeposit });
+    const balanceDue = Math.max(total - paidDeposit, 0);
 
     return {
       proposal_id: proposal.proposal_id,
@@ -548,7 +547,7 @@ export async function getOwnerFinanceData(session: OwnerSession) {
       deposit_received: paidDeposit,
       balance_due: balanceDue,
     };
-  }).filter((item) => item.balance_due > 0);
+  });
 
   const productPnLNameMap = new Map<string, string>(
     PRODUCT_PNL_CONFIG.map((item) => [item.service_code, item.name_ru]),
