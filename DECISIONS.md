@@ -13,9 +13,9 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
-## 2026-12-26 — The phone week is day columns, never the day layout
+## 2026-12-26 — The phone week shows all seven days at once, by the hour
 
-- Owner, 2026-12-26: «Зачем ты сделал недельный календарь вид как у дневного? Ты понимаешь что не правильно». On a phone the week view is seven day columns that scroll sideways, a column at a time, opening on the chosen day. It is never one long list of days like the day view. Every role gets the same board; the computer week stays seven columns.
+- Owner, 2026-12-26: «Зачем ты сделал недельный календарь вид как у дневного? Ты понимаешь что не правильно», then, about day columns that scroll sideways: «Ты прикалываешься?». On a phone the week view is a grid of seven narrow day columns, Mon–Sun, all on screen with no sideways scroll, like a phone calendar's week. Events are coloured blocks placed by time; overlapping ones sit side by side. It is never one long list of days, and never one day at a time. Every role gets the same grid; the computer week stays as it was.
 
 ## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
 

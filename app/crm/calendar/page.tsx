@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, INSTALLER_WORK_LABELS, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, INSTALLER_WORK_LABELS, calendarDays, calendarEventColor, dayParts, eventMinutes, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, weekBlockLabel, weekGridHours, weekGridLanes, WEEK_GRID_BLOCK_MINUTES, type CalendarMode } from "@/features/crm-shell/calendar";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -143,6 +143,102 @@ function DayCards({ events, className, installer = false }: { events: CrmCalenda
   );
 }
 
+const HOUR_PX = 44;
+const WEEK_COLUMNS = "1.4rem repeat(7, minmax(0, 1fr))";
+
+/**
+ * The week on a phone: all seven days at once, by the hour, as the week view of a phone's calendar.
+ * Owner, 2026-12-26: «Зачем ты сделал недельный календарь вид как у дневного?» and, on day columns that
+ * scroll sideways, «Ты прикалываешься?». Each visit is a block in its kind's colour; a tap opens it, a tap on
+ * a day's head opens that day. Visits that overlap stand side by side; visits without a time stand on top.
+ */
+function PhoneWeek({ days, byDay, today, onOpenDay }: { days: string[]; byDay: Map<string, CrmCalendarEvent[]>; today: string; onOpenDay: (day: string) => void }) {
+  const columns = days.map((day) => (byDay.get(day) ?? []).map((event) => ({ item: event, start: eventMinutes(event.time) })));
+  const { start, end } = weekGridHours(columns.flat().map((entry) => entry.start));
+  const hours = Array.from({ length: end - start }, (_, index) => start + index);
+  const untimed = columns.map((list) => list.filter((entry) => entry.start === null).map((entry) => entry.item));
+  const anyUntimed = untimed.some((list) => list.length);
+  return (
+    <div className="crm-wk lg:hidden" aria-label="Неделя по часам">
+      <div className="crm-wk-head grid" style={{ gridTemplateColumns: WEEK_COLUMNS }}>
+        <span />
+        {days.map((day, index) => {
+          const parts = dayParts(day);
+          return (
+            <button
+              key={day}
+              type="button"
+              className="crm-wk-day"
+              aria-current={day === today ? "date" : undefined}
+              aria-label={`${parts.long}, событий: ${columns[index].length}. Открыть день`}
+              onClick={() => onOpenDay(day)}
+            >
+              <span className="crm-wk-wd">{parts.weekday}</span>
+              <span className="crm-wk-num">{parts.day}</span>
+            </button>
+          );
+        })}
+      </div>
+      {anyUntimed ? (
+        <div className="crm-wk-allday grid" style={{ gridTemplateColumns: WEEK_COLUMNS }}>
+          <span className="crm-wk-hour">без<br />вр.</span>
+          {untimed.map((list, index) => (
+            <div key={days[index]} className="crm-wk-allday-col">
+              {list.slice(0, 2).map((event) => (
+                <WeekBlock key={event.id} event={event} label={weekBlockLabel(event.client || event.title, 2)} />
+              ))}
+              {list.length > 2 ? (
+                <button type="button" className="crm-wk-more" onClick={() => onOpenDay(days[index])}>+{list.length - 2}</button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div className="crm-wk-body grid" style={{ gridTemplateColumns: WEEK_COLUMNS, height: hours.length * HOUR_PX }}>
+        <div className="crm-wk-gutter">
+          {hours.map((hour, index) => (
+            <span key={hour} className="crm-wk-hour" style={{ top: index * HOUR_PX }}>{hour}</span>
+          ))}
+        </div>
+        {days.map((day, index) => (
+          <div key={day} className="crm-wk-col" data-day={day} data-today={day === today ? "" : undefined}>
+            {weekGridLanes(columns[index].filter((entry): entry is { item: CrmCalendarEvent; start: number } => entry.start !== null)).map((block) => (
+              <WeekBlock
+                key={block.item.id}
+                event={block.item}
+                label={weekBlockLabel(block.item.client || block.item.title, block.lanes)}
+                narrow={block.lanes > 1}
+                style={{
+                  top: ((block.start - start * 60) / 60) * HOUR_PX,
+                  height: (WEEK_GRID_BLOCK_MINUTES / 60) * HOUR_PX - 2,
+                  left: `${(block.lane / block.lanes) * 100}%`,
+                  width: `calc(${100 / block.lanes}% - 2px)`,
+                }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One visit on the phone week: a block in its kind's colour, the same tap target as its card. */
+function WeekBlock({ event, label, style, narrow = false }: { event: CrmCalendarEvent; label: string; style?: CSSProperties; narrow?: boolean }) {
+  const name = event.service || (event.kind === "install" && event.note) || event.title;
+  const tip = [event.time, name, event.client, event.people, event.address].filter(Boolean).join(" · ");
+  const className = cn("crm-wk-block", narrow && "crm-wk-narrow");
+  const blockStyle = { ...kindStyle(calendarEventColor(event)), ...style };
+  const href = eventHref(event);
+  // A word a line, cut at the block's edge: a phone calendar's week view does the same.
+  const lines = label.split(/\s+/).filter(Boolean).slice(0, 3).map((word, index) => <span key={index} className="crm-wk-line">{word}</span>);
+  return href ? (
+    <Link href={href} className={className} style={blockStyle} title={tip} aria-label={tip}>{lines}</Link>
+  ) : (
+    <div className={className} style={blockStyle} title={tip} aria-label={tip}>{lines}</div>
+  );
+}
+
 const MAP_PREF = "rp-crm-calendar-map";
 
 /**
@@ -224,7 +320,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   // Owner, 2026-12-20: «неделя — 7 дней, 7 столбцов, в каждом карточки: консультации, замеры, монтажи;
   // в дне — карточки дня». The week is a board of seven day columns on every screen, the day its own cards.
   // Owner, 2026-12-26: «зачем ты сделал недельный календарь вид как у дневного» — on a phone the week is
-  // columns that scroll sideways, a day at a time, never one long list like the day view.
+  // all seven days at once by the hour (PhoneWeek), never one long list like the day view.
   const chooseMode = (next: CalendarMode) => {
     if (next === mode) return;
     if (next === "day") setAnchor(selectedDay);
@@ -232,25 +328,18 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     setMode(next);
   };
   const move = (direction: 1 | -1) => setAnchor(shiftAnchor(anchor, mode, direction));
-  const boardRef = useRef<HTMLDivElement | null>(null);
-  const weekKey = days[0];
-  const hasData = Boolean(data);
-  // On a phone the board scrolls sideways; a new week opens on the chosen day (today), not on Monday.
-  useEffect(() => {
-    const board = boardRef.current;
-    if (!board || board.scrollWidth <= board.clientWidth) return;
-    const column = board.querySelector<HTMLElement>(`[data-day="${selectedDay}"]`);
-    if (column) board.scrollLeft += column.getBoundingClientRect().left - board.getBoundingClientRect().left;
-    // Only when the week or the screen changes: picking a day in the board must not move it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, weekKey, hasData]);
+  const openDay = (day: string) => {
+    setAnchor(day);
+    setSelected(day);
+    setMode("day");
+  };
   const goToday = () => {
     setAnchor(todayKey());
     setSelected(todayKey());
   };
 
   return (
-    <div className="crm-projects-skin">
+    <div className={cn("crm-projects-skin", mode === "week" && "crm-cal-week")}>
       {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
 
@@ -303,11 +392,19 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       ) : (
         <>
-          <ol className="crm-cal-legend" aria-label="Цвет работы">
-            {CALENDAR_WORK_LEGEND.map((item) => (
-              <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
-            ))}
-          </ol>
+          <div className="flex items-start gap-2">
+            <ol className="crm-cal-legend" aria-label="Цвет работы">
+              {CALENDAR_WORK_LEGEND.map((item) => (
+                <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
+              ))}
+            </ol>
+            {/* On a phone's week the map switch is a small icon here, so the week grid shows at once. */}
+            {mode === "week" ? (
+              <button type="button" className="crm-cal-map-icon lg:hidden" aria-pressed={showMap} aria-label={showMap ? "Скрыть карту" : "Показать карту"} onClick={toggleMap}>
+                <MapIcon className="size-4" />
+              </button>
+            ) : null}
+          </div>
 
           {/* The kinds are the legend and the filter at once: a square tile in the kind's colour, as the funnel. */}
           <ol className="crm-source-stages crm-cal-kinds" aria-label="Тип события">
@@ -368,7 +465,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ) : null}
         </div>
       ) : null}
-      {data && !installer ? (
+      {data && !installer && mode !== "week" ? (
         <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
           <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
             <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
@@ -440,8 +537,10 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ) : null}
 
           {mode === "week" ? (
-            // Seven day columns on every screen; on a phone they scroll sideways, a column at a time.
-            <div ref={boardRef} className="crm-cal-board flex snap-x snap-mandatory items-start gap-1 overflow-x-auto pb-2 [scrollbar-width:thin] lg:grid lg:grid-cols-7 lg:items-start lg:overflow-visible lg:pb-0" aria-label="Неделя по дням">
+            <>
+            <PhoneWeek days={days} byDay={byDay} today={today} onOpenDay={openDay} />
+            {/* On a computer the week stays seven columns of cards. */}
+            <div className="crm-cal-board hidden lg:grid lg:grid-cols-7 lg:items-start lg:gap-1" aria-label="Неделя по дням">
               {days.map((day) => {
                 const parts = dayParts(day);
                 const events = byDay.get(day) ?? [];
@@ -450,7 +549,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                     key={day}
                     data-day={day}
                     className={cn(
-                      "crm-cal-day bg-muted/60 w-[78%] max-w-[300px] min-w-0 shrink-0 snap-start rounded-md p-1 sm:w-[44%] lg:w-auto lg:max-w-none",
+                      "crm-cal-day bg-muted/60 min-w-0 rounded-md p-1",
                       day === today && "ring-primary ring-2 ring-inset",
                     )}
                   >
@@ -473,6 +572,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                 );
               })}
             </div>
+            </>
           ) : null}
         </div>
       ) : null}

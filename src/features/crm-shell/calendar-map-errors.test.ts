@@ -38,11 +38,10 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   assert.match(page, /INSTALLER_WORK_CHIPS/);
   assert.match(page, /crm-cal-work-chips/);
   assert.doesNotMatch(page, /Мои монтажи/);
-  // Owner, 2026-12-26: the week is never laid out like the day. On a phone it is day columns that
-  // scroll sideways, a column at a time; on a computer seven columns.
-  assert.match(page, /crm-cal-board flex snap-x snap-mandatory[^"]*overflow-x-auto[^"]*lg:grid lg:grid-cols-7/);
-  assert.match(page, /crm-cal-day [^"]*w-\[78%\] max-w-\[300px\][^"]*snap-start/);
+  // Owner, 2026-12-26: the week is never laid out like the day. On a phone it is all seven days at once
+  // by the hour (PhoneWeek); on a computer seven columns of cards.
+  assert.match(page, /<PhoneWeek\b/);
+  assert.match(page, /crm-cal-board hidden lg:grid lg:grid-cols-7/);
   assert.doesNotMatch(page, /crm-cal-board flex flex-col/);
-  // A new week opens on the chosen day, not on Monday.
-  assert.match(page, /board\.scrollLeft \+= column\.getBoundingClientRect\(\)\.left/);
+  assert.doesNotMatch(page, /snap-x|overflow-x-auto/);
 });

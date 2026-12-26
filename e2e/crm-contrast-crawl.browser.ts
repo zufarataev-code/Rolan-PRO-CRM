@@ -439,16 +439,19 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
           if (box.width < 2 || box.height < 2) continue;
           if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
         }
-        // The week on a phone is day columns that scroll sideways (Owner, 2026-12-26). The board itself stays
-        // inside the screen, and each day column is narrower than the screen, so a whole day is always readable.
+        // The week on a phone shows all seven days at once by the hour (Owner, 2026-12-26): the grid fits the
+        // screen, nothing in it scrolls sideways, and each of the seven day columns is at least 30px wide.
         if (location.pathname.startsWith('/crm/calendar')) {
-          const board = document.querySelector('.crm-cal-board');
-          if (board instanceof HTMLElement && board.checkVisibility({checkVisibilityCSS: true}) && board.getBoundingClientRect().right > limit) {
-            return 'crm-cal-board ' + Math.round(board.getBoundingClientRect().right);
-          }
-          for (const el of document.querySelectorAll('.crm-cal-day')) {
-            if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true})) continue;
-            if (el.getBoundingClientRect().width > innerWidth || el.scrollWidth > el.clientWidth + 2) return 'crm-cal-day wider than the screen ' + Math.round(el.getBoundingClientRect().width);
+          const week = document.querySelector('.crm-wk');
+          if (week instanceof HTMLElement && week.checkVisibility({checkVisibilityCSS: true})) {
+            if (week.getBoundingClientRect().right > limit || week.scrollWidth > week.clientWidth + 2) return 'crm-wk ' + Math.round(week.getBoundingClientRect().right);
+            const columns = [...week.querySelectorAll('.crm-wk-col')];
+            if (columns.length !== 7) return 'crm-wk columns ' + columns.length;
+            const narrow = columns.find((el) => el.getBoundingClientRect().width < 30);
+            if (narrow) return 'crm-wk column ' + Math.round(narrow.getBoundingClientRect().width);
+            // The owner asked for the kind tiles' words whole on a phone's week (Dec 26): «Консультации», «Рекламации».
+            const cut = [...document.querySelectorAll('.crm-cal-week .crm-cal-kinds .crm-overview-stage-name')].find((name) => name.scrollWidth > name.clientWidth + 0.5);
+            if (cut) return 'crm-cal-kinds cut ' + cut.textContent;
           }
         }
         const kinds = document.querySelector('.crm-cal-kinds');
