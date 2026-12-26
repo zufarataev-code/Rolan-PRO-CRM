@@ -17,27 +17,26 @@ export const ORDER_FULL_VIEW_CSS = `
   /* 0. The room for the phone's bottom bar (72px) stood empty on a computer, on both pages of a project. */
   html:not(#_#_)[data-rp-embed="1"] .app-main:has(.order-full-view, .order-clean-topbar) { padding-bottom: 0; }
 
-  /* 1. The columns. Both side wrappers step aside, so their parts stand on one grid. */
+  /* 1. The columns. The left wrapper steps aside, so its parts stand on one grid. */
   ${VIEW} .order-full-tools { margin-bottom: 6px; gap: 6px; }
   ${VIEW} .order-full-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    grid-template-areas: "pass pass" "flow flow" "work talk" "work control" "extra control";
-    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas: "pass pass" "flow flow" "work side" "extra side";
+    grid-template-rows: auto auto auto 1fr;
     gap: 8px;
     align-items: start;
   }
-  ${VIEW} :is(.order-full-main, .order-full-side) { display: contents; }
+  ${VIEW} .order-full-main { display: contents; }
+  ${VIEW} .order-full-side { grid-area: side; display: grid; gap: 8px; min-width: 0; align-items: start; }
   ${VIEW} .order-passport { grid-area: pass; }
   ${VIEW} .service-workflow-card { grid-area: flow; }
   ${VIEW} .order-full-work { grid-area: work; }
   ${VIEW} .order-full-extra { grid-area: extra; }
-  ${VIEW} .order-full-talk { grid-area: talk; }
-  ${VIEW} .order-full-control { grid-area: control; }
   ${VIEW} :is(.order-full-main, .order-full-side, .order-full-work, .order-full-extra, .order-full-talk, .order-full-control) > * { margin-top: 0 !important; margin-bottom: 0 !important; }
   ${VIEW} :is(.order-full-work, .order-full-extra, .order-full-talk, .order-full-control) { display: grid; gap: 8px; min-width: 0; align-items: start; }
   ${VIEW} :is(.order-full-work, .order-full-extra) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  ${VIEW} :is(.order-full-sizes, .order-full-params) { grid-column: 1 / -1; }
+  ${VIEW} :is(.order-full-sizes, .order-full-params, .order-full-film) { grid-column: 1 / -1; }
 
   /* 2. Cards, buttons and fields of one density. */
   ${VIEW} .card:not(.order-passport) { padding: 8px 10px; min-width: 0; }
@@ -60,6 +59,11 @@ export const ORDER_FULL_VIEW_CSS = `
   ${VIEW} .card .tag { padding: 1px 7px; font-size: 11px; }
   ${VIEW} .card table :is(.p-1, .p-2) { padding: 1px 4px; }
   ${VIEW} .card table input[type="number"] { min-width: 56px; }
+  ${VIEW} .card table :is(th, td) { overflow-wrap: normal; word-break: normal; }
+  ${VIEW} .order-full-sizes table:has(select) th, ${VIEW} .order-full-sizes td:first-child { white-space: nowrap; }
+  ${VIEW} .order-full-sizes table:has(select) td:first-child { min-width: 84px; }
+  ${VIEW} .order-full-sizes td:nth-child(2) select { min-width: 92px; }
+  ${VIEW} .order-full-sizes td:has(> input[type="number"]) { width: 74px; }
   ${VIEW} .card table .btn-ghost { min-height: 24px !important; padding: 1px 7px; }
 
   /* 3. The passport: number, address and facts in one band, all the actions in one row. */
@@ -96,6 +100,7 @@ export const ORDER_FULL_VIEW_CSS = `
   ${VIEW} .order-passport-money div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 3px 8px; }
   ${VIEW} .order-passport-money span { font-size: 11px; }
   ${VIEW} .order-passport-money strong { margin: 0; font-size: 13px; }
+  ${VIEW} .order-passport-money :is(span, strong) { white-space: nowrap; overflow-wrap: normal; }
 
   /* 4. The route: its name on the left, all the steps beside it. */
   ${VIEW} .service-workflow-card { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px 10px; }
@@ -108,12 +113,16 @@ export const ORDER_FULL_VIEW_CSS = `
   ${VIEW} .order-full-sizes > .border { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; margin-bottom: 6px; padding: 5px 7px; }
   ${VIEW} .order-full-sizes > .border > * { margin: 0; }
   ${VIEW} .order-full-sizes > .border > .overflow-x-auto { grid-column: 1 / -1; }
+  ${VIEW} .order-full-sizes > .border > .justify-between { flex-wrap: nowrap; }
+  ${VIEW} .order-full-sizes > .border > .justify-between > input { flex: 1 1 140px; width: auto; min-width: 90px; }
+  ${VIEW} .order-full-sizes > .border > .justify-between > div { flex-wrap: nowrap; white-space: nowrap; }
   ${VIEW} .order-full-sizes > .border > .justify-between:has(+ .overflow-x-auto) { grid-column: 1 / -1; }
   ${VIEW} .order-full-sizes > .text-right { margin-top: 0; padding-top: 4px; font-size: 12.5px; }
   ${VIEW} .order-full-params > .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 5px 8px; }
   ${VIEW} .order-full-params .flex-col > label { display: none; }
 
   /* 6. Control centre: action cards two in a row. */
+  ${VIEW} .order-full-control .status-badge { flex: none; white-space: nowrap; }
   ${VIEW} .order-command-center { gap: 6px; }
   ${VIEW} .order-next-step { padding: 6px 8px; }
   ${VIEW} .order-next-step > .mt-2 { margin-top: 4px; }
@@ -131,10 +140,17 @@ export const ORDER_FULL_VIEW_CSS = `
   ${VIEW} .order-full-talk textarea[id^="comm-text-"] { height: 84px; }
 }
 @media (min-width: 1400px) {
+  ${VIEW} .order-full-side { display: contents; }
+  ${VIEW} .order-full-talk { grid-area: talk; }
+  ${VIEW} .order-full-control { grid-area: control; }
   ${VIEW} .order-full-grid {
     grid-template-columns: minmax(0, 1.85fr) minmax(0, .95fr) minmax(0, 1.05fr);
     grid-template-areas: "pass pass pass" "flow flow flow" "work talk control" "extra talk control";
     grid-template-rows: auto auto auto 1fr;
+  }
+  /* A long cutting plan: photos and history stand under the client's and the control column, not below the plan. */
+  ${VIEW} .order-full-grid:has(.order-full-film table) {
+    grid-template-areas: "pass pass pass" "flow flow flow" "work talk control" "work extra extra";
   }
   ${VIEW} .order-passport-side { grid-template-columns: 96px minmax(0, 1fr) minmax(330px, 22%); grid-template-areas: "name acts money"; }
   ${VIEW} .order-full-params > .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }

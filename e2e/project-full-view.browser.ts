@@ -70,7 +70,7 @@ const COUNT = `(() => {
   return {width: innerWidth, height: innerHeight, controls: controls.length, controlsSeen: controls.filter(inside).length, blocks: blocks.map(name), blocksSeen: blocks.filter(inside).map(name), wide: [...new Set(wide)], broken, screens: Math.round(Math.max(tall, scroller) / innerHeight * 10) / 10};
 })()`;
 /** Blocks on the first screen without scrolling. Before 2026-12-26: 7, 7, 6 and 6. */
-const BLOCKS_SEEN: Record<string, number> = {'filled-1920': 10, 'fresh-1920': 12, 'filled-1440': 8, 'fresh-1440': 9};
+const BLOCKS_SEEN: Record<string, number> = {'filled-1920': 10, 'fresh-1920': 11, 'filled-1440': 7, 'fresh-1440': 9};
 const TEXTS = `(() => {
   const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
   const plain = (value) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = value; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
