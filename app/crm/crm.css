@@ -1103,17 +1103,17 @@ html:has(.rp-crm-working-section.is-shown) body {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock img {
+  .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-crm-dock img {
     display: block !important;
     width: 26px !important;
     height: 26px !important;
     opacity: 1 !important;
   }
   @media (max-width: 767px) {
-    .rp-crm[data-rp-crm-role="installer"] .rp-office {
+    .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-office {
       display: none !important;
     }
-    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+    .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-user-text {
       display: none !important;
     }
   }
