@@ -20,8 +20,8 @@ function withFixtures(payload: any) {
   const owner = payload.users.find((user: any) => user.role === 'owner').id;
   const client = (id: string, name: string, phone: string, address: string) => ({id, name, phone, email: `${id}@example.com`, source: 'google', createdAt: day(-60), address});
   const order = (id: string, number: string, clientId: string, address: string, extra: any = {}) => ({
-    id, number, clientId, address, status: 'installation_done', createdAt: day(-40), managerId: owner, serviceType: 'solar_film', serviceTypes: ['solar_film'], installerIds: [], extraServices: [], extraExpenses: [],
-    timeline: [], comment: '', paid: 0, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), measurements: {rooms: [{id: 'r1', name: 'Гостиная', windows: [{id: `${id}-w1`, name: 'Окно 1', measureScope: 'solar_film', width: 1200, height: 1500, qty: 1, pricePerSqft: 14}]}]}, ...extra,
+    id, number, clientId, address, status: 'measurement_done', createdAt: day(-40), managerId: owner, serviceType: 'solar_film', serviceTypes: ['solar_film'], installerIds: [], extraServices: [], extraExpenses: [],
+    timeline: [], comment: '', paid: 0, measurements: {rooms: [{id: 'r1', name: 'Гостиная', windows: [{id: `${id}-w1`, name: 'Окно 1', measureScope: 'solar_film', width: 1200, height: 1500, qty: 1, pricePerSqft: 14}]}]}, ...extra,
   });
   return {
     ...payload,
@@ -29,7 +29,7 @@ function withFixtures(payload: any) {
     orders: [...(payload.orders || []),
       order(CLEAN, 'R-TEST-101', 'claims-c1', '100 Test Street, Los Angeles, CA 90017'),
       order(CLAIMED, 'R-TEST-202', 'claims-c2', '200 Sample Avenue, Burbank, CA 91502', {complaints: [{id: 'claim-test-1', orderId: CLAIMED, clientId: 'claims-c2', description: 'Пузыри на двух окнах в гостиной', type: 'warranty', source: 'client_call', cause: 'bubbles', status: 'new', photos: [], videos: [], createdAt: day(-0.2), responsibleInstallerIds: [], audit: []}]}),
-      order(DONE, 'R-TEST-303', 'claims-c3', '300 Demo Road, Pasadena, CA 91101', {status: 'completed', complaints: [{id: 'claim-test-2', orderId: DONE, clientId: 'claims-c3', description: 'Отходит край плёнки у двери', type: 'warranty', source: 'inspection', cause: 'peeling', status: 'new', photos: [], videos: [], createdAt: day(-9), responsibleInstallerIds: [], audit: []}]})],
+      order(DONE, 'R-TEST-303', 'claims-c3', '300 Demo Road, Pasadena, CA 91101', {status: 'completed', installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), complaints: [{id: 'claim-test-2', orderId: DONE, clientId: 'claims-c3', description: 'Отходит край плёнки у двери', type: 'warranty', source: 'inspection', cause: 'peeling', status: 'new', photos: [], videos: [], createdAt: day(-9), responsibleInstallerIds: [], audit: []}]})],
   };
 }
 
@@ -65,8 +65,8 @@ async function main() {
 
       const shot = async (name: string) => {
         await page.waitForTimeout(500);
-        const path = `${OUT}/${name}-${look}.png`;
-        await page.screenshot({path});
+        const path = `${OUT}/${name}-${look}.jpg`;
+        await page.screenshot({path, type: 'jpeg', quality: 82});
         if (process.env.E2E_PRINT_SCREENSHOTS !== '1') return;
         const data = (await readFile(path)).toString('base64');
         console.log(`@@SHOT ${name}-${look} ${data.length}`);
