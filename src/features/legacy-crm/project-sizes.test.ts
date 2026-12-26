@@ -51,7 +51,7 @@ function load(overrides: Record<string, unknown> = {}) {
 
 test('the project card has the list and the download next to what the project is made of', () => {
   const feed = stages.slice(stages.indexOf('function projectFeedHtml('), stages.indexOf('\n}\n', stages.indexOf('function projectFeedHtml(')));
-  assert.ok(feed.indexOf('projectSizesBarHtml(o, windows)') > 0 && feed.indexOf('projectSizesBarHtml(o, windows)') < feed.indexOf('>Состав проекта</h3>'));
+  assert.ok(feed.includes('>Состав проекта</h3>${projectSizesBarHtml(o, windows)}'));
   assert.match(block, /Все размеры/);
   assert.match(block, /Скачать Excel/);
 });

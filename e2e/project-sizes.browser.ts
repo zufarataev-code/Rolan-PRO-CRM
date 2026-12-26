@@ -81,11 +81,13 @@ async function main() {
   const password = randomUUID();
   let browser: any;
   try {
-    await prisma.user.update({where: {user_id: manager.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     const payload = structuredClone(original.payload) as any;
-    const legacyManager = (payload.users || []).find((user: any) => String(user.email || '').toLowerCase() === manager.email?.toLowerCase());
+    // The manager opens only their own projects, so the sign-in is tied to the manager's card, as in the contrast check.
+    const card = (payload.users || []).find((user: any) => user.role === 'manager');
+    assert.ok(card, 'the test workspace has no manager card');
+    await prisma.user.update({where: {user_id: manager.user_id}, data: {must_change_password: false, password_hash: hashPassword(password), legacy_user_ids: [card.id]}});
     payload.clients = [{id: 'sizes-client', name: 'Orchid Studio', phone: '+13105551700', email: '', createdAt: new Date().toISOString()}];
-    payload.orders = [project(legacyManager?.id || null), workProject(legacyManager?.id || null)];
+    payload.orders = [project(card.id), workProject(card.id)];
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
 
     browser = await chromium.launch({headless: true});
@@ -160,6 +162,7 @@ async function main() {
       await context.close();
     }
   } finally {
+    await prisma.user.update({where: {user_id: manager.user_id}, data: {password_hash: manager.password_hash, must_change_password: manager.must_change_password, legacy_user_ids: manager.legacy_user_ids}});
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: {increment: 1}}});
     await browser?.close();
     await prisma.$disconnect();
