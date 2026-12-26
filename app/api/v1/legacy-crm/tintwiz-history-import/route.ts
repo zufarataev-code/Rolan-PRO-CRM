@@ -106,7 +106,11 @@ export async function POST(request: NextRequest) {
       const revision = history?.revision ?? 0;
       const token = wizHistoryPreviewToken(rows, revision, plan);
       const counts = Object.fromEntries(Object.entries(plan).map(([key, value]) => [key, value.length]));
-      if (input.action === "preview") return apiSuccess({ ...counts, revision, token });
+      if (input.action === "preview") return apiSuccess({
+        ...counts, revision, token,
+        readyCodes: plan.ready.map(candidate => candidate.code),
+        reviewCodes: plan.hold,
+      });
       if (input.revision !== revision || input.token !== token) {
         return apiError(409, "revision_conflict", "CRM изменилась после проверки. Запустите предпросмотр снова.");
       }

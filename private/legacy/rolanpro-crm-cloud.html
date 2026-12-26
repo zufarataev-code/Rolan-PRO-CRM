@@ -43181,8 +43181,14 @@ function openWizHistoryCsv() {
         return result.data;
       };
       const plan = await submit('preview');
+      const listCodes = (codes) => Array.isArray(codes) && codes.length
+        ? codes.slice(0, 12).map(code => code || 'без кода').join(', ') + (codes.length > 12 ? ' …' : '') : '';
+      const readyCodes = listCodes(plan.readyCodes);
+      const reviewCodes = listCodes(plan.reviewCodes);
       const label = 'В архив: ' + plan.ready + '\nУже есть: ' + plan.existing +
-        '\nТребуют ручной сверки: ' + plan.hold + '\nНе закрытая история: ' + plan.notHistory;
+        '\nТребуют ручной сверки: ' + plan.hold + '\nНе закрытая история: ' + plan.notHistory +
+        (readyCodes ? '\nКоды к добавлению: ' + readyCodes : '') +
+        (reviewCodes ? '\nКоды для сверки: ' + reviewCodes : '');
       if (!plan.ready) return alert(label + '\nНичего не внесено.');
       if (!confirm(label + '\n\nСоздать только эти архивные карточки? Без новых оплат и изменений существующих карточек.')) return;
       const done = await submit('apply', { revision: plan.revision, token: plan.token });

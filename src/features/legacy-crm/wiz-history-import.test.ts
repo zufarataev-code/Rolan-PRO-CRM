@@ -72,6 +72,9 @@ test("server applies to a private workspace with an owner gate and checks archiv
   assert.match(route, /FOR SHARE/);
   assert.match(route, /TransactionIsolationLevel\.Serializable/);
   assert.match(route, /wizHistoryPreviewToken\(rows, revision, plan\)/);
+  assert.match(route, /readyCodes: plan\.ready\.map/);
+  assert.match(route, /reviewCodes: plan\.hold/);
+  assert.match(html, /Коды для сверки:/);
   assert.match(route, /where: \{ workspace_id: HISTORY_ID, revision \}/);
   assert.doesNotMatch(route, /(?:updateMany|update|create)\([\s\S]{0,150}workspace_id: "primary"/);
   assert.doesNotMatch(html.slice(html.indexOf("function openWizHistoryCsv"), html.indexOf("function viewWizHistory")), /\bsave\s*\(/);
