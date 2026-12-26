@@ -69,6 +69,8 @@ const COUNT = `(() => {
   const scroller = [document.scrollingElement, ...document.querySelectorAll('main, .app-content, .app-shell')].reduce((most, el) => Math.max(most, el.scrollHeight), 0);
   return {width: innerWidth, height: innerHeight, controls: controls.length, controlsSeen: controls.filter(inside).length, blocks: blocks.map(name), blocksSeen: blocks.filter(inside).map(name), wide: [...new Set(wide)], broken, screens: Math.round(Math.max(tall, scroller) / innerHeight * 10) / 10};
 })()`;
+/** Blocks on the first screen without scrolling. Before 2026-12-26: 7, 7, 6 and 6. */
+const BLOCKS_SEEN: Record<string, number> = {'filled-1920': 10, 'fresh-1920': 12, 'filled-1440': 8, 'fresh-1440': 9};
 const TEXTS = `(() => {
   const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
   const plain = (value) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = value; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
@@ -80,7 +82,9 @@ const TEXTS = `(() => {
     if (!/[\\p{L}\\d]/u.test(text) || off(el) || el.closest('select, textarea, script, style')) continue;
     const range = document.createRange();
     range.selectNodeContents(walker.currentNode);
-    for (const box of range.getClientRects()) if (box.width > 2 && box.bottom < innerHeight) out.push({text: text.slice(0, 40), color: plain(getComputedStyle(el).webkitTextFillColor), x: box.left, y: box.top, w: box.width, h: box.height});
+    // A line cut off by the edge of the scrolling area is not on the picture.
+    const seen = (box) => { const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return hit && (hit.contains(el) || el.contains(hit)) && hit !== document.body && !hit.matches('.app-main, .app-shell'); };
+    for (const box of range.getClientRects()) if (box.width > 2 && box.bottom < innerHeight && seen(box)) out.push({text: text.slice(0, 40), color: plain(getComputedStyle(el).webkitTextFillColor), x: box.left, y: box.top, w: box.width, h: box.height});
   }
   for (const el of root.querySelectorAll('input:not([type=checkbox]), select, textarea')) {
     if (off(el) || !el.value) continue;
@@ -160,6 +164,11 @@ async function main() {
         const seen = await frame.evaluate(COUNT) as any;
         await shot(`${name}-full-talk`);
         for (const [mode, now] of [['closed', quiet], ['open', seen]]) console.log(`@@SEEN ${name}-${look} panel ${mode}: ${now.width}x${now.height}, blocks ${now.blocksSeen.length}/${now.blocks.length}, controls ${now.controlsSeen}/${now.controls}, screens ${now.screens}, seen: ${now.blocksSeen.join(' | ')}`);
+        // Nothing is lost: the same number of fields and buttons as before the page was made compact.
+        const all = phone ? 91 : id === FILLED ? 141 : 47;
+        if (seen.controls !== all) failures.push(`${name}-${look}: ${seen.controls} fields and buttons, there were ${all}`);
+        const least = phone ? 0 : BLOCKS_SEEN[`${name}-${width}`];
+        if (quiet.blocksSeen.length < least) failures.push(`${name}-${look}: ${quiet.blocksSeen.length} blocks on one screen, expected ${least}`);
         if (seen.wide.length) failures.push(`${name}-${look}: goes over the right edge: ${seen.wide.slice(0, 5).join(', ')}`);
         if (phone) continue;
         if (seen.broken.length) failures.push(`${name}-${look}: words go over the edge of a button: ${seen.broken.join(' | ')}`);

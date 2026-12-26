@@ -17794,7 +17794,7 @@ function renderOrderCommunicationHub(o, c) {
         <h3 class="font-black text-slate-900">💬 Автосвязь</h3>
         <div class="text-xs text-gray-500 mt-1">${cfg.quietMode ? 'Тихий режим: панель скрыта, автоуведомления пишутся в историю.' : 'Коммуникации открыты.'}</div>
       </div>
-      <button class="btn-ghost text-sm" onclick="toggleOrderCommunicationHub('${o.id}')">${expanded ? 'Скрыть' : 'Открыть'}</button>
+      <button class="btn-ghost text-sm shrink-0 whitespace-nowrap" onclick="toggleOrderCommunicationHub('${o.id}')">${expanded ? 'Скрыть' : 'Открыть'}</button>
     </div>
     <div class="flex flex-wrap gap-1 mt-3">
       ${channelChip(!!c?.phone, 'Телефон')}
@@ -36899,15 +36899,18 @@ function renderOrderDetails(id) {
     return editBanner + renderOrderCleanDetails(o, c, u, { canManage, canMeasure, canSeeMoney, visibleTimeline });
   }
 
+  // Owner, 2026-12-26: «меня смущает компактность, не вмещаются все поля». The order-full-* names are the hooks of
+  // src/features/legacy-crm/order-full-view.ts: a dense layout for computers only, phones keep this order.
   return `
-  <div class="mb-4 flex gap-2 flex-wrap">
+  <div class="order-full-view">
+  <div class="mb-4 flex gap-2 flex-wrap order-full-tools">
     <button class="btn-ghost" onclick="state.view='orders'; location.hash=''; render();">← ${T('orders')}</button>
     <button class="btn-primary" onclick="state.orderClassicMode=false; render();">Вернуться в чистый вид</button>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 order-full-grid">
     <!-- Left: main -->
-    <div class="lg:col-span-2 space-y-4">
+    <div class="lg:col-span-2 space-y-4 order-full-main">
       ${renderOrderPassport(o, c, u, { canManage, canMeasure, canSeeMoney })}
       <div class="card order-legacy-summary">
         <div class="flex items-start justify-between">
@@ -36976,8 +36979,9 @@ function renderOrderDetails(id) {
 
       ${renderOrderServiceWorkflow(o)}
 
+      <div class="space-y-4 order-full-work">
       <!-- Measurements -->
-      <div class="card">
+      <div class="card order-full-sizes">
         <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
           <h3 class="font-semibold">${T('measurements')}</h3>
           ${(canMeasure || canManage) ? `<div class="flex gap-2 flex-wrap">
@@ -37074,7 +37078,7 @@ function renderOrderDetails(id) {
 
       <!-- Actual measurements + payout -->
       ${canManage && (o.measurements?.rooms||[]).length > 0 ? `
-      <div class="card">
+      <div class="card order-full-sizes">
         <div class="flex items-center justify-between mb-2">
           <h3 class="font-semibold">${T('actualMeasurements')}</h3>
           <button class="btn-ghost text-sm" onclick="copyPlannedToActual('${o.id}')">⤴ ${T('copyFromPlanned')}</button>
@@ -37142,7 +37146,7 @@ function renderOrderDetails(id) {
 
       <!-- Order economics: complexity, finance, extras -->
       ${canManage ? `
-      <div class="card">
+      <div class="card order-full-params">
         <h3 class="font-semibold mb-1">⚙️ Параметры проекта</h3>
         <p class="text-xs text-gray-500 mb-3">Сложность влияет на цену клиенту (множитель) и аренду оборудования. Цена за sqft — ручное переопределение прайса. Маркетинг и Оплачено — для расчёта реальной маржи и долга.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -37175,7 +37179,7 @@ function renderOrderDetails(id) {
         </div>
       </div>
 
-      <div class="card">
+      <div class="card order-full-half">
         <div class="flex items-center justify-between mb-3">
           <h3 class="font-semibold">${T('extraServices')}</h3>
           <button class="btn-primary text-sm" onclick="addExtraService('${o.id}')">${T('addExtraService')}</button>
@@ -37205,7 +37209,7 @@ function renderOrderDetails(id) {
         `}
       </div>
 
-      <div class="card">
+      <div class="card order-full-half">
         <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
           <h3 class="font-semibold">${T('extraExpenses')}</h3>
           <div class="flex gap-1 flex-wrap">
@@ -37229,7 +37233,7 @@ function renderOrderDetails(id) {
         `}
       </div>
 
-      <div class="card">
+      <div class="card order-full-film">
         <h3 class="font-semibold mb-1">🎞 План раскроя плёнки</h3>
         <p class="text-xs text-gray-500 mb-3">CRM считает листы для резки по каждой панели: размер стекла + 3" с каждой стороны. Затем выбирает выгодный раскрой на рулонах 60" и 72" и группирует панели рядом, если это экономит пленку.</p>
         ${(() => {
@@ -37275,7 +37279,7 @@ function renderOrderDetails(id) {
         })()}
       </div>
 
-      <div class="card">
+      <div class="card order-full-costs">
         <h3 class="font-semibold mb-3">📊 ${T('pssBreakdown')}</h3>
         ${(() => {
           const p = orderPSS(o);
@@ -37317,7 +37321,9 @@ function renderOrderDetails(id) {
         </table>
       </div>` : ''}
       ` : ''}
+      </div>
 
+      <div class="space-y-4 order-full-extra">
       <!-- Photos -->
       <div class="card">
         <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
@@ -37370,10 +37376,12 @@ function renderOrderDetails(id) {
           }).join('')}
         </div>
       </div>
+      </div>
     </div>
 
     <!-- Right: sidebar -->
-    <div class="space-y-4">
+    <div class="space-y-4 order-full-side">
+      <div class="space-y-4 order-full-talk">
       <div class="card">
         <h3 class="font-semibold mb-2">${T('client')}</h3>
         <div class="font-medium">${c.name}</div>
@@ -37389,7 +37397,9 @@ function renderOrderDetails(id) {
       </div>
 
       ${renderOrderCommunicationHub(o, c)}
+      </div>
 
+      <div class="space-y-4 order-full-control">
       ${canManage ? renderOrderCommandCenter(o, c) : ''}
 
       ${canMeasure && o.status === 'measurement_scheduled' ? `
@@ -37435,7 +37445,9 @@ function renderOrderDetails(id) {
           (o.installerIds||[]).map(id => `<div class="text-sm py-0.5">${getUser(id)?.name}</div>`).join('')
         }
       </div>
+      </div>
     </div>
+  </div>
   </div>
   `;
 }

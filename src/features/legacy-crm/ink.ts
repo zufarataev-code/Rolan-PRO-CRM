@@ -44,6 +44,10 @@ const MORE_LIGHT_BOXES = [
   // The sheet of «Расчёт проекта» and of the other workspace windows is pale in both themes.
   ".order-workspace-modal-body:not(.hist-page)",
   ".rp-dirwin-body", ".rp-cashier-crumb:not(.current)", ".rp-kpwin-costs", ".install-travel", ".manager-room-tab", ".catalog-roll-widths label", ".rpe-measure",
+  // Full view of a project: white and pale boxes on a dark card. The number of the project and its stage were
+  // light on white in the dark theme.
+  ".order-passport-hero", ".order-next-step", ".order-action-card:not(.primary, .success)",
+  '.status-badge:is([class*="-100 "], [class*="-200 "], [class*="-300 "])',
   '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
 ];
 
@@ -95,6 +99,9 @@ ${EMERALD} :where(${PLATES.join(", ")}) { ${LIGHT_INK} ${ALIASES} background: #0
 
 /* A table shows the box it stands in; the phone layer paints its rows white. Tinted rows keep their tint. */
 ${EMERALD} :where(.card, .modal-content) :where(table, tbody, thead, tr, td, th):not([class*="bg-"]) { background: transparent !important; }
+
+/* Half transparent pale boxes («bg-amber-50/40») on a dark card were a grey fog under light letters: they show the card. */
+${EMERALD} :where(.order-full-view .card [class*="-50/"]) { background: transparent !important; border-color: #8fd0b4 !important; }
 
 /* 2. Fields: a field is a box too. */
 ${LIGHT} :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
@@ -162,6 +169,11 @@ ${ANY} :where(.rp-cashier-crumb-n) { background: transparent !important; }
 ${LIGHT} :where(.btn-primary)${NOT_DOCUMENT} { background: #0b6b4e !important; color: #f7fffb !important; }
 ${ANY} :where(.order-clean-stage-btn.current) { background: color-mix(in srgb, var(--stage) 55%, #06231d) !important; }
 ${ANY} :where(.order-clean-stage-btn.current, .order-clean-stage-btn.current *) { color: #fff !important; }
+/* The current step in the full view is a blue tile: its name and its hint are white (they stood dark on blue). */
+${ANY} :where(.order-passport-action.primary, .order-passport-action.primary *)${NOT_DOCUMENT} { color: #fff !important; }
+${ANY} :where(.order-action-card:not(.primary, .success) .order-action-sub)${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+/* The kind of film beside the number of the project: orange letters on cream were 2.9:1. The tint stays. */
+${ANY} :where(.order-passport-title .tag)${NOT_DOCUMENT} { color: var(--ink) !important; }
 /* Work types and client tags keep their hue on the frame; the letters are mixed towards the ink. */
 ${ANY} :where(.work-type-chip) { color: var(--ink) !important; }
 ${ANY} :where(.project-tag:not(.is-on)) { color: color-mix(in srgb, var(--tag) 40%, #06120f) !important; }
