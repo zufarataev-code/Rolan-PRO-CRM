@@ -1,6 +1,6 @@
 /**
  * The one period model of the CRM. It began on the projects list (Owner, 2026-12-24); since 2026-12-26 it is the
- * standard of every section but the funnel: «день неделя месяц год все … через стрелки … на всех уровнях кроме
+ * standard of every section but the funnel of leads (the projects board has it since the same day): «день неделя месяц год все … через стрелки … на всех уровнях кроме
  * воронки». День / Неделя / Месяц / Год / Всё, with arrows that step by the chosen unit.
  * Each screen names the date that counts for it. The working CRM has the same rules in crmPeriod* functions of
  * private/legacy/rolanpro-crm-cloud.html; period-bar.test.ts holds the two together.

@@ -1,7 +1,7 @@
 /**
- * Period, stage and tag filter for the projects «Список»
- * (Owner, 2026-12-24). The kanban board and the calendar do not read this
- * filter (Owner, 2026-12-25).
+ * Period, stage and tag filter of «Проекты» (Owner, 2026-12-24). The period stands on the board and on «Список»
+ * and is one choice for both (Owner, 2026-12-26: «я также тут просил фильтр, как в календаре»). Stages and tags
+ * stay on «Список» only. The calendar has its own period and does not read this filter (Owner, 2026-12-25).
  */
 
 import type { CrmProjectCard, CrmProjectsBoard } from "./types";
@@ -15,8 +15,11 @@ import {
   type ProjectPeriodUnit,
 } from "./project-period";
 
-export const PROJECT_FILTER_STORAGE = "rp-crm-projects-filter";
-export const PROJECT_FILTER_LEGACY_PERIOD = "rp-crm-period:projects";
+/**
+ * v2: a period saved for the list before 2026-12-26 must not hide cards on the board the first time it opens with
+ * the filter, so everyone starts from «Всё» once.
+ */
+export const PROJECT_FILTER_STORAGE = "rp-crm-projects-filter.v2";
 
 /** Owner chips: КП, Замер, Монтаж, Завершение — mapped onto the kanban columns. */
 export const PROJECT_STAGE_FILTERS = [
@@ -95,30 +98,37 @@ export function projectFilterIsActive(filter: ProjectBoardFilter) {
   return filter.unit !== "all" || filter.offset !== 0 || filter.stages.length > 0 || filter.tags.length > 0 || filter.withoutMeasure;
 }
 
+/** Only the period of the filter: what the board reads. Stages and tags chosen on «Список» never hide its cards. */
+export function projectPeriodOnly(filter: ProjectBoardFilter): ProjectBoardFilter {
+  return { ...EMPTY_PROJECT_FILTER, unit: filter.unit, offset: filter.offset };
+}
+
+/** What the filter hides, in words, for the line «Включён фильтр: … · Сбросить фильтр». */
+export function projectFilterActiveParts(
+  filter: ProjectBoardFilter,
+  tags: readonly { id: string; label: string }[] = [],
+  periodLabel = "",
+) {
+  const parts: string[] = [];
+  if (filter.unit !== "all" || filter.offset !== 0) parts.push(`Период: ${periodLabel || filter.unit}`);
+  if (filter.stages.length) {
+    const titles = filter.stages.map((id) => PROJECT_STAGE_FILTERS.find((item) => item.id === id)?.title ?? id);
+    parts.push(`${titles.length > 1 ? "Этапы" : "Этап"}: ${titles.join(", ")}`);
+  }
+  if (filter.tags.length) {
+    const labels = filter.tags.map((id) => tags.find((tag) => tag.id === id)?.label ?? id);
+    parts.push(`${labels.length > 1 ? "Теги" : "Тег"}: ${labels.join(", ")}`);
+  }
+  if (filter.withoutMeasure) parts.push("Закрыт без замера");
+  return parts;
+}
+
 export function readStoredProjectFilter(): ProjectBoardFilter | null {
   try {
     const raw = window.localStorage.getItem(PROJECT_FILTER_STORAGE);
-    if (raw) return parseProjectFilter(new URLSearchParams(raw.startsWith("{") ? storedJsonToQuery(raw) : raw));
-    return migrateLegacyPeriod(window.localStorage.getItem(PROJECT_FILTER_LEGACY_PERIOD))
-      ? parseProjectFilter(new URLSearchParams({ unit: window.localStorage.getItem(PROJECT_FILTER_LEGACY_PERIOD) ?? "" }))
-      : null;
+    return raw ? parseProjectFilter(new URLSearchParams(raw)) : null;
   } catch {
     return null;
-  }
-}
-
-function storedJsonToQuery(raw: string) {
-  try {
-    const value = JSON.parse(raw) as Partial<ProjectBoardFilter>;
-    const params = new URLSearchParams();
-    if (value.unit) params.set("unit", value.unit);
-    if (value.offset) params.set("offset", String(value.offset));
-    if (value.stages?.length) params.set("stages", value.stages.join(","));
-    if (value.tags?.length) params.set("tags", value.tags.join(","));
-    if (value.withoutMeasure) params.set("bez", "1");
-    return params.toString();
-  } catch {
-    return "";
   }
 }
 
@@ -130,7 +140,12 @@ export function writeStoredProjectFilter(filter: ProjectBoardFilter) {
   }
 }
 
-const projectDates = (card: CrmProjectCard) => [card.createdAt, card.measurementAt, card.installationAt];
+/**
+ * The days that count for a project: its install days once an install is booked or done, as in the calendar.
+ * Before that, the day it was made and the day of its measurement (Owner, 2026-12-18: «не вижу сегодняшних замеров»).
+ */
+export const projectDates = (card: Pick<CrmProjectCard, "installDays" | "measurementAt" | "createdAt">) =>
+  card.installDays?.length ? card.installDays : [card.createdAt, card.measurementAt];
 
 function cardMatchesTags(card: { tagIds?: string[] }, tags: readonly string[]) {
   if (!tags.length) return true;
