@@ -340,3 +340,9 @@
     grid-template-columns: 0.8fr 1fr 1fr;
   }
 }
+.rph .annual small { display: block; font-size: 12px; margin-top: 4px; white-space: normal; }
+.rph td.annual-detail { background: var(--faint); white-space: normal; text-align: left; padding: 20px; }
+.rph .annual table { min-width: 980px; }
+.rph .annual { max-height: 72vh; }
+.rph .annual th { position: sticky; top: 0; z-index: 1; }
+.rph .annual td:nth-child(2) { min-width: 136px; }

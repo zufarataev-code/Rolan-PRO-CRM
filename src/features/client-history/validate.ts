@@ -1,4 +1,4 @@
-import { labels, type History } from "./economics";
+import { labels, workLabels, type History } from "./economics";
 
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -52,12 +52,14 @@ export function isHistory(v: unknown): v is History {
   const projects = new Set<string>(),
     invoices = new Set<string>(),
     seen = new Set<string>();
+  let team: string[] | undefined;
+  const linked = new Set<string>();
   for (const o of v.rows) {
     if (
       !object(o) ||
       !only(
         o,
-        "id c po status inv bill paid price date day area panes lines flags hint installers loc crm crmPaid internal invoice",
+        "id c po status inv bill paid price date day area panes lines flags hint installers loc crm crmPaid internal invoice history",
       ) ||
       !id(o.id) ||
       projects.has(o.id) ||
@@ -85,6 +87,22 @@ export function isHistory(v: unknown): v is History {
       o.lines.length > Object.keys(labels).length
     )
       return false;
+    const h = o.history;
+    if (h !== undefined) {
+      if (!object(h) || !only(h, "state day basis team posted assigned protectedPay hold") ||
+        !text(h.state) || !Object.hasOwn(workLabels, h.state) ||
+        !(h.day === "" || (day(h.day) && h.day.startsWith("2026-"))) ||
+        (!h.day && ["done","sheet","crm"].includes(h.state)) ||
+        !texts(h.basis) || !texts(h.team) || !Array.isArray(h.team) ||
+        h.team.length !== 2 || !h.team[0] || !h.team[1] || h.team[0] === h.team[1] ||
+        ![h.posted,h.assigned,h.protectedPay,h.hold].every(x => typeof x === "boolean") ||
+        ((h.posted || h.assigned) && !o.crm)) return false;
+      // The yearly totals use a common column per worker. Keep that mapping stable.
+      if (team && (team[0] !== h.team[0] || team[1] !== h.team[1])) return false;
+      team = h.team;
+      if (o.crm && linked.has(o.crm)) return false;
+      if (o.crm) linked.add(o.crm);
+    }
     projects.add(o.id);
     seen.add(o.c);
     if (o.invoice) invoices.add(o.invoice);
@@ -93,7 +111,7 @@ export function isHistory(v: unknown): v is History {
     for (const line of o.lines) {
       if (
         !object(line) ||
-        !only(line, "k a n src models") ||
+        !only(line, h ? "k a n src models roll sizes widths" : "k a n src models") ||
         !film(line.k) ||
         kinds.has(line.k) ||
         !uint(line.a) ||
@@ -103,6 +121,9 @@ export function isHistory(v: unknown): v is History {
         !texts(line.models)
       )
         return false;
+      if (h && (!(line.roll === null || (uint(line.roll) && Number(line.roll) >= Number(line.a))) ||
+        !texts(line.sizes) || !Array.isArray(line.sizes) || !text(line.widths) ||
+        (line.roll !== null && (!line.sizes.length || !line.widths)))) return false;
       area += line.a;
       kinds.add(line.k);
     }

@@ -1,6 +1,6 @@
 "use client";
 import React, { useMemo, useState } from "react";
-import { estimate, labels, initial, type Rates, type History, type Order, type Entry } from "./economics";
+import { estimate, labels, initial, installed, workLabels, workCategory, twoShares, type Rates, type History, type Order, type Entry } from "./economics";
 
 const dollars = (n?: number | null) =>
   n == null ? "—" : (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -33,7 +33,8 @@ export function HistoryReport({
 }) {
   const selected = Object.hasOwn(data.clients, contact) ? contact : "";
   const start = useMemo(() => data.rows.reduce((min, x) => (x.date < min ? x.date : min), data.asOf), [data]);
-  const [tab, setTab] = useState(selected ? 1 : 0),
+  const hasYear = data.rows.some((o) => o.history);
+  const [tab, setTab] = useState(selected ? 1 : hasYear ? 4 : 0),
     [query, search] = useState(""),
     [segment, setSegment] = useState("repeat"),
     [person, select] = useState(selected),
@@ -47,7 +48,7 @@ export function HistoryReport({
   const rows = useMemo(
     () =>
       data.rows.map((o) => {
-        const crew = crews[o.id] ?? rates.crew;
+        const crew = o.history ? 2 : crews[o.id] ?? rates.crew;
         return { ...o, crew, ...estimate(o, { ...rates, crew }) };
       }),
     [data, rates, crews],
@@ -166,13 +167,14 @@ export function HistoryReport({
         </a>
       </header>
       <nav>
-        {tabs.map((s, i) => (
+        {(hasYear ? [...tabs, "Монтажи 2026"] : tabs).map((s, i) => (
           <button key={s} aria-pressed={i === tab} onClick={() => go(i)}>
             {s}
           </button>
         ))}
       </nav>
-      {tab !== 2 && (
+      {tab === 4 && <InstallYear data={data} rates={rates} root={crmRoot} />}
+      {tab !== 2 && tab !== 4 && (
         <details className="params" open={tab === 3}>
           <summary>
             Условия расчёта · Smart × {rates.crew} чел.
@@ -211,7 +213,7 @@ export function HistoryReport({
             </button>
           </div>
           <p>
-            Это размер бригады по умолчанию. Для отдельного заказа его можно изменить в строке Smart. Минимум
+            В сверке за 2026 год всегда два монтажника. Для остальных записей это размер бригады по умолчанию. Для отдельного заказа его можно изменить в строке Smart. Минимум
             каждому $400. Изменения видны только здесь, до закрытия отчёта. Зарплата и расходы в CRM не
             меняются.
           </p>
@@ -355,8 +357,7 @@ export function HistoryReport({
             )}
           </section>
           <p>
-            Откройте строку для разбивки. Даты в списке относятся к созданию проекта. Затраты рассчитаны по
-            площади стекла. Без подтверждения монтажа это только смета. Тире означает, что нет надёжного
+            Откройте строку для разбивки. Даты в списке относятся к созданию проекта. Для сверки 2026 года плёнка посчитана по раскрою, для остальных смет по площади стекла. Без подтверждения монтажа это только смета. Тире означает, что нет надёжного
             значения.
           </p>
           {show.map((o) => (
@@ -391,7 +392,8 @@ export function HistoryReport({
                   {o.loc || "Адрес не указан"} · Стёкол в проекте {o.panes || "—"} · Первый монтаж в графике{" "}
                   {displayDay(o.day)} · Исполнители в TintWiz — {o.installers || "не указаны"}
                 </p>
-                {o.smartArea > 0 && (
+                {o.history && <p>Расчёт монтажа · {o.history.team.join(" и ")} · {workLabels[o.history.state]}</p>}
+                {o.smartArea > 0 && !o.history && (
                   <>
                     <div className="tools">
                       <label>
@@ -423,7 +425,7 @@ export function HistoryReport({
                 {o.lines.map((l) => (
                   <p key={l.k}>
                     <b>{labels[l.k]}</b>　{area(l.a)}　·　стёкол {l.n || "?"} ·{" "}
-                    {l.src || "нет данных о плёнке"} {l.models.join(", ")}
+                    {l.src || "нет данных о плёнке"} {l.models.join(", ")} {l.roll ? " · расход " + area(l.roll) : ""}
                   </p>
                 ))}
                 {o.hint && (
@@ -511,7 +513,7 @@ export function HistoryReport({
             Источники плёнки по убыванию приоритета — модель у окна, заголовок группы замеров в счёте, первая
             заметка проекта и комментарии в выгрузке, услуга или тег, модель из принятого предложения. Полная
             переписка и все вкладки проектов вручную не проверялись. При наличии разбивки смешанные работы
-            разделены по площади. Несовпадения требуют сверки. Указан метраж стекла, без припуска на раскрой.
+            разделены по площади. Несовпадения требуют сверки. Для монтажей 2026 года показаны площадь стекла и расход рулона с припусками по калькулятору CRM. В остальных записях указан метраж стекла без припуска.
             Для проектов без площади затраты не начисляются.
           </p>
           <h2>Ставки за sq ft</h2>
@@ -631,4 +633,133 @@ function Advertising({
       </p>
     </>
   );
+}
+
+function InstallYear({ data, root, rates }: { data: History; root: string; rates: Rates }) {
+  const [period, setPeriod] = useState("");
+  const [view, setView] = useState("done");
+  const [searchTerm, setQuery] = useState("");
+  const [direction, setDirection] = useState("");
+  const [expanded, expand] = useState("");
+  const all = useMemo(() => data.rows.flatMap((o) => {
+    const h = o.history;
+    if (!h) return [];
+    const estimated = estimate(o, { ...rates, crew: 2 });
+    const glass = total(o.lines.filter(l => l.k !== "removal").map(l => l.a));
+    const used = glass && o.lines.every(l => l.k === "removal" || !!l.roll)
+      ? total(o.lines.map(l => l.roll)) : null;
+    const pay = installed(h) ? estimated.work : null;
+    const account = data.clients[o.c];
+    const customer = [account.company, account.name].filter(Boolean).join(" · ");
+    return [{...o, h, glass, used, pay, customer, shares: twoShares(pay), calculated: estimated}];
+  }).sort((x,y) => y.h.day.localeCompare(x.h.day) || x.po.localeCompare(y.po)), [data, rates]);
+  const directionName = (o: (typeof all)[number]) => {
+    if (o.lines.length) return o.lines.map(l => labels[l.k]).join(" + ");
+    return o.hint ? o.hint.split(", ").map(k => labels[k as keyof typeof labels]).join(" / ") : labels["?"];
+  };
+  const persons = all.find(o => installed(o.h))?.h.team || ["Монтажник 1","Монтажник 2"];
+  const group = (o: (typeof all)[number]) =>
+    view === "all" || (view === "done" && installed(o.h)) || (view === "verify" && !installed(o.h)) ||
+    (view === "without" && installed(o.h) && !o.crm) ||
+    (view === "open" && installed(o.h) && o.pay == null) ||
+    (view === "assigned" && installed(o.h) && o.h.assigned) || (view === "notes" && o.h.posted) || (view === "protected" && o.h.protectedPay);
+  const selected = all.filter(o => group(o) && (!period || o.h.day.slice(5,7) === period) &&
+    (!direction || o.lines.some(l=>l.k===direction) || !o.lines.length && (o.hint || "?").split(", ").includes(direction)) &&
+    [o.customer,o.po,o.id,o.loc,o.crm,o.installers,directionName(o),...o.h.basis].join(" ").toLowerCase().includes(searchTerm.trim().toLowerCase()));
+  const done = selected.filter(o=>installed(o.h));
+  const wages = done.filter(o=>o.pay !== null);
+  const films = done.filter(o=>o.calculated.film !== null);
+  const added = done.filter(o=>o.h.posted).length;
+  const byCategory = new Map<string, typeof done>();
+  for (const o of done) {
+    const category = workCategory(o);
+    if (!byCategory.has(category)) byCategory.set(category, []);
+    byCategory.get(category)!.push(o);
+  }
+  return <>
+    <h2>Монтажи за 2026 год</h2>
+    <p>Расчёт для владельца. Плёнка считается по расходу рулона, работа по площади стекла.
+      Суммы показывают стоимость монтажа по вашим ставкам. Из них ещё не вычтены выплаты.
+      Этот отчёт не создаёт задолженность перед сотрудниками.</p>
+    <div className="tools">
+      <input type="search" aria-label="Поиск монтажа" placeholder="Номер, компания, адрес" value={searchTerm} onChange={e=>setQuery(e.target.value)} />
+      <select aria-label="Состояние работы" value={view} onChange={e=>setView(e.target.value)}>
+        <option value="done">Выполнено с датой</option>
+        <option value="verify">Проверить выполнение или дату</option>
+        <option value="open">Нет расчёта монтажа</option>
+        <option value="without">Без точной связи с CRM</option>
+        <option value="assigned">Оба монтажника в CRM</option>
+        <option value="notes">Заметка внесена</option>
+        <option value="protected">Проверить выплаты и бригаду</option>
+        <option value="all">Все отобранные записи</option>
+      </select>
+      <select aria-label="Месяц работ" value={period} onChange={e=>setPeriod(e.target.value)}>
+        <option value="">Весь год</option>
+        {Array.from({length:12},(_,i)=><option key={i} value={String(i+1).padStart(2,"0")}>{new Date(2026,i,1).toLocaleString("ru-RU",{month:"long"})}</option>)}
+      </select>
+      <select aria-label="Направление монтажа" value={direction} onChange={e=>setDirection(e.target.value)}>
+        <option value="">Все направления</option>
+        {Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+      </select>
+    </div>
+    <section>
+      {metric("Монтажи с датой",done.length,"В выборке " + selected.length + " записей")}
+      {metric("Плёнка по раскрою",dollars(sumKnown(films.map(o=>o.calculated.film))),"Рассчитано по " + films.length + " объектам")}
+      {persons.map((name,i)=>metric(name,dollars(sumKnown(wages.map(o=>o.shares[i]))),"Монтаж по ставкам · " + wages.length + " объектов"))}
+    </section>
+    <p>Из выполненных работ связаны с CRM {done.filter(o=>o.crm).length}. Добавлено заметок {added}. Состав бригады и выплаты нужно сверить по {done.filter(o=>o.h.protectedPay).length} объектам.
+    {direction ? " Для смешанных работ показана стоимость всего заказа." : ""} Выберите номер для проверки расчёта.</p>
+    <p>По счетам TintWiz оплачено {dollars(sumKnown(done.map(o=>o.paid)))} по {done.filter(o=>o.paid!=null).length} объектам.
+      {" "}Расход рулона {area(total(done.map(o=>o.used)))} по {done.filter(o=>o.used!=null).length} объектам.
+      {" "}Оба монтажника уже в составе бригады на {done.filter(o=>o.h.assigned).length} объектах.</p>
+    {!!done.length && <details className="params">
+      <summary>По направлениям · заказы, оплаты и расходы</summary>
+      <p>Каждый заказ учтён один раз. В скобках показано число заказов с известной суммой. Смешанные заказы выделены отдельно. Неизвестные суммы в итоги не включены.</p>
+      <div className="scroll">
+        <table>
+          <thead><tr>
+            <th>Направление</th><th>Заказы</th><th>Оплачено по счетам</th><th>Плёнка</th><th>Работа двоих</th>
+          </tr></thead>
+          <tbody>
+            {[...byCategory.entries()].sort((a,b)=>b[1].length-a[1].length).map(([k,jobs])=>
+              <tr key={k}><td>{k}</td><td>{jobs.length}</td>
+                {[jobs.map(o=>o.paid),jobs.map(o=>o.calculated.film),jobs.map(o=>o.pay)].map((values,i)=>
+                  <td key={i}>{dollars(sumKnown(values))} ({values.filter(v=>v!=null).length})</td>)}
+              </tr>)}
+          </tbody>
+        </table>
+      </div>
+    </details>}
+    <div className="scroll annual">
+      <table><thead><tr>
+        <th>Заказ и клиент</th><th>Основание</th><th>Стекло, ft²</th><th>Рулон, ft²</th><th>Плёнка</th>
+        <th>{persons[0]}</th><th>{persons[1]}</th><th>Карточка</th>
+      </tr></thead><tbody>
+        {selected.map(o=><React.Fragment key={o.id}><tr>
+          <td><button className="link" aria-expanded={expanded===o.id} onClick={()=>expand(expanded===o.id?"":o.id)}>{expanded===o.id?"−":"+"} {o.po}</button>
+          <small>{o.customer}</small><small><b>{directionName(o)}</b></small></td>
+          <td>{displayDay(o.h.day)}<small>{workLabels[o.h.state]}</small></td>
+          <td>{area(o.glass).replace(" sq ft","")}</td><td>{area(o.used || 0).replace(" sq ft","")}</td>
+          <td>{dollars(o.calculated.film)}</td><td>{dollars(o.shares[0])}</td><td>{dollars(o.shares[1])}</td>
+          <td>{o.crm ? <a target="_blank" rel="noreferrer" href={root+"/crm/projects/"+o.crm}>Проект ↗</a> : "Сверить"}
+          <small>{o.h.posted ? "Заметка внесена" : o.h.assigned ? "Бригада задана" : "План"}</small></td>
+        </tr>{expanded===o.id && <tr><td colSpan={8} className="annual-detail">
+          <b>{o.po} · TintWiz {o.id}</b><p>{o.h.basis.join(" · ") || "Для вывода не хватает данных"}</p>
+          {o.lines.map(l=><p key={l.k}><b>{labels[l.k]}</b> · {area(l.a)} · {l.n || "—"} стёкол · {l.src}
+            {l.roll ? " · расход "+area(l.roll)+" · "+l.widths : " · без подтверждённого раскроя"}
+            {!!l.sizes?.length && <small>{l.sizes.join("   /   ")}</small>}</p>)}
+          <p>Сумма счёта {dollars(o.bill)} · Оплачено по счёту {dollars(o.paid)} · Оплата в CRM {dollars(o.crmPaid)}. Эти суммы могут отражать один платёж.</p>
+          {o.pay!=null && <p>Сдельно {dollars(o.calculated.piece)} · Доплата до минимума {dollars(o.calculated.supplement)} · На бригаду {dollars(o.pay)} · {o.h.team.join(" и ")}</p>}
+          {o.calculated.smartArea>0 && <p>Отдельно по Smart · силикон {dollars(o.calculated.silicone)} · электрика с блоком {dollars(o.calculated.power)} · зоны {dollars(o.calculated.connection)}</p>}
+          <p>{o.flags.join(" · ")}</p>
+        </td></tr>}</React.Fragment>)}
+      </tbody></table>
+      {!selected.length && <p>По выбранным условиям заказов нет.</p>}
+    </div>
+    <details className="params"><summary>Откуда взялись цифры</summary>
+      <p>Закрытие подтверждают статус Paid in Full с датой монтажа, фактическая сдача в CRM или отметка о завершении в учёте работ. Одна дата в календаре не подтверждает выполнение. Переходящие и спорные записи вынесены на сверку.</p>
+      <p>При наличии размеров калькулятор CRM выбирает раскрой на рулонах 60 и 72 дюйма с припуском 3 дюйма с каждой стороны. Это расчёт. Реальное складское списание может отличаться. Пустая стоимость означает, что нужен размер, модель, подходящая ширина рулона или ставка.</p>
+      <p>Плёнка за ft² — Smart $7, защитная 8 mil {dollars(rates.mil8)}, 12 mil $2, 14 mil {dollars(rates.mil14)}, декоративная и солнцезащитная $1. Монтаж за ft² — Smart $5, защитная $3, остальные $2.50. Сдельная сумма делится пополам. Обычный заказ до 100 ft² имеет минимум $200 на двоих. Smart имеет минимум $400 на человека. Силикон, электрика, зоны, снятие, сложность и комиссии в колонки монтажников не включены.</p>
+    </details>
+  </>;
 }

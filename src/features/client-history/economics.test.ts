@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimate, initial, type Film } from "./economics";
+import { estimate, initial, type Film, type Line, twoShares, workCategory, type Work } from "./economics";
 const item = (k: Film, area: number, n = 1) => ({ k, a: area * 100, n, models: [], src: "" });
-function project(...lines: ReturnType<typeof item>[]) {
+function project(...lines: Line[]) {
   return {
     area: lines.reduce((s, l) => s + l.a, 0),
     lines,
@@ -45,4 +45,39 @@ test("area is not counted twice for mixed work and proposals are not actuals", (
   for (const f of ["s14", "sx", "?", "removal"] as const)
     assert.equal(estimate(project(item(f, 70)), initial).direct, null);
   assert.equal(estimate(project(), initial).work, null);
+});
+
+const reviewed: Work = {
+  state: "done", day: "2026-03-10", basis: [], team: ["A", "B"], posted: false,
+  assigned: false, protectedPay: false, hold: false,
+};
+test("historical material uses the cut plan, wages use installed area and the split conserves cents", () => {
+  const smart = { ...item("smart", 100, 4), roll: 14000 };
+  const result = estimate({ ...project(smart), history: reviewed }, initial);
+  assert.deepEqual([result.film, result.work, result.direct], [98000, 80000, 228000]);
+  assert.deepEqual(twoShares(result.work), [40000, 40000]);
+  assert.deepEqual(twoShares(20101), [10051, 10050]);
+  assert.deepEqual(twoShares(null), [null, null]);
+  const without = estimate({ ...project({ ...smart, roll: null }), history: reviewed }, initial);
+  assert.deepEqual([without.film, without.work, without.gross], [null, 80000, null]);
+  const hold = estimate({ ...project(smart), history: { ...reviewed, hold: true } }, initial);
+  assert.equal(hold.work, null);
+  const uncertain = estimate({ ...project(smart), history: { ...reviewed, state: "auto" } }, initial);
+  assert.equal(uncertain.ready, false);
+});
+test("removal adds no material and prevents reporting an incomplete gross margin", () => {
+  const solar = { ...item("solar", 35), roll: 6000 };
+  const mixed = estimate({ ...project(solar, item("removal", 90)), history: reviewed }, initial);
+  assert.deepEqual([mixed.film, mixed.work, mixed.direct, mixed.ready], [6000, 20000, null, false]);
+  assert.equal(estimate(project(item("removal", 90)), initial).film, null);
+});
+
+test("each order belongs to one reporting category including mixed films and removal", () => {
+  const bucket = (...films: Film[]) => workCategory({ hint: "", lines: films.map(k => item(k, 5)) });
+  assert.equal(bucket("s8", "s12"), "Защитная");
+  assert.equal(bucket("solar", "removal"), "Солнцезащитная");
+  assert.equal(bucket("solar", "smart"), "Смешанные");
+  assert.equal(bucket("s12", "?"), "Уточнить");
+  assert.equal(workCategory({ hint: "smart", lines: [] }), "Smart");
+  assert.equal(bucket(), "Уточнить");
 });

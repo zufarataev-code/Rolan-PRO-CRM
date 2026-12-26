@@ -10,10 +10,30 @@ export const labels = {
   sx: "Защитная, толщина неизвестна",
   smart: "Smart",
   removal: "Снятие",
+  privacy: "Приватная, нужна модель",
+  s4: "Защитная 4 mil",
   "?": "Не определена",
 };
 export type Film = keyof typeof labels;
-export type Line = { k: Film; a: number; n: number; src: string; models: string[] };
+export type Line = { k: Film; a: number; n: number; src: string; models: string[]; roll?: number | null; sizes?: string[]; widths?: string };
+export const workLabels = {
+  done: "Закрыт в TintWiz",
+  crm: "Сдан в CRM",
+  sheet: "По учёту работ",
+  carry: "Переходящий заказ",
+  nodate: "Оплачен без даты монтажа",
+  verify: "Сверить выполнение",
+  auto: "Перенос из календаря",
+  payment: "Промежуточный платёж",
+};
+export type Work = { state: keyof typeof workLabels; day: string; basis: string[]; team: string[]; posted: boolean; assigned: boolean; protectedPay: boolean; hold: boolean };
+export const installed = (w?: Work) => !!w && ["done", "crm", "sheet"].includes(w.state);
+export function twoShares(work: number | null) {
+  if (work == null) return [null, null];
+  const first = Math.round(work / 2);
+  return [first, work - first];
+}
+
 export type Order = {
   id: string;
   c: string;
@@ -31,12 +51,25 @@ export type Order = {
   flags: string[];
   hint: string;
   installers: string;
+  history?: Work;
   loc: string;
   crm: string;
   crmPaid: number | null;
   internal: string;
   invoice: string;
 };
+// Use one bucket per job so that mixed scopes do not duplicate invoice receipts.
+export function workCategory(o: Pick<Order, "lines" | "hint">) {
+  const types = o.lines.length ? o.lines.map(l => l.k) : o.hint.split(", ");
+  const buckets = new Set(types.map(k => {
+    if (k === "solar" || k === "smart" || k === "decor" || k === "removal") return labels[k];
+    return /^s(x|[0-9]+)$/.test(k) ? "Защитная" : "Уточнить";
+  }));
+  if (buckets.size > 1) buckets.delete(labels.removal);
+  if (buckets.has("Уточнить")) return "Уточнить";
+  return buckets.size === 1 ? [...buckets][0] : "Смешанные";
+}
+
 export type Person = {
   id: string;
   name: string;
@@ -74,7 +107,7 @@ export type Rates = {
 };
 export const initial: Rates = { crew: 2, manager: null, base: "sale", mil14: null, mil8: 80 };
 export function estimate(
-  o: Pick<Order, "lines" | "area" | "flags" | "paid" | "status" | "bill" | "price">,
+  o: Pick<Order, "lines" | "area" | "flags" | "paid" | "status" | "bill" | "price" | "history">,
   rates: Rates,
 ) {
   const costs: Partial<Record<Film, number | null>> = {
@@ -92,10 +125,20 @@ export function estimate(
     missingFilm = false,
     missingWork = false,
     missingZones = false;
+  let hasRemoval = false;
+  let hasFilm = false;
   for (const l of o.lines) {
+    if (l.k === "removal") {
+      hasRemoval = true;
+      continue;
+    }
+    hasFilm = true;
     const rate = costs[l.k];
-    if (rate == null) missingFilm = true;
-    else material += l.a * rate;
+    // Legacy snapshots priced the glass. A reviewed history line supplies the roll
+    // area explicitly. A null means that no safe cut was available.
+    const filmArea = o.history ? l.roll : l.a;
+    if (rate == null || filmArea == null) missingFilm = true;
+    else material += filmArea * rate;
     if (l.k === "smart") {
       smartArea += l.a;
       zones += l.n;
@@ -104,17 +147,18 @@ export function estimate(
     else if (l.k.startsWith("s")) ordinary += l.a * 300;
     else missingWork = true;
   }
-  const film = missingFilm || !o.area ? null : Math.round(material / 100);
+  const film = !hasFilm || missingFilm || !o.area ? null : Math.round(material / 100);
   const smartPiece = smartArea * 5;
   const topUp = smartArea ? Math.max(0, 40000 * rates.crew - smartPiece) : 0;
   const piece = Math.round(ordinary / 100) + smartPiece;
-  const supplement = smartArea ? topUp : o.area < 10000 ? Math.max(0, 20000 - piece) : 0;
-  const work = !o.area || missingWork ? null : piece + supplement;
+  const installedArea = o.lines.reduce((n,l) => n + (l.k === "removal" ? 0 : l.a), 0);
+  const supplement = smartArea ? topUp : installedArea < 10000 ? Math.max(0, 20000 - piece) : 0;
+  const work = !o.area || missingWork || !piece || o.history?.hold ? null : piece + supplement;
   const silicone = smartArea,
     power = smartArea ? 30000 : 0,
     connection = missingZones ? null : zones * 2500;
   const direct =
-    film == null || work == null || connection == null ? null : film + work + silicone + power + connection;
+    hasRemoval || film == null || work == null || connection == null ? null : film + work + silicone + power + connection;
   const value = o.bill ?? o.price;
   const gross = value == null || direct == null ? null : value - direct;
   const fee =
@@ -123,6 +167,7 @@ export function estimate(
       : Math.round((Math.max(0, rates.base === "sale" ? value! : gross) * rates.manager) / 100);
   const margin = gross == null || fee == null ? null : gross - fee;
   const ready =
+    (!o.history || installed(o.history)) &&
     o.status === "Paid in Full" &&
     o.paid != null &&
     o.paid === o.bill &&

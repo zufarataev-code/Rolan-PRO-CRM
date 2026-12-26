@@ -90,3 +90,27 @@ test("history link stays in the page, outside the narrow mobile toolbar", () => 
   assert.match(page, /<\/PageHeader>[\s\S]+href="\/crm\/clients\/history"/);
   assert.doesNotMatch(page.split("</PageHeader>")[0], /href="\/crm\/clients\/history"/);
 });
+
+test("reviewed work requires two distinct people, date, CRM evidence and consistent roll data", () => {
+  const h = fixture();
+  const o = h.rows[0];
+  o.history = {
+    day: "2026-01-01", state: "done", basis: [], team: ["A", "B"],
+    posted: false, assigned: false, protectedPay: false, hold: false,
+  };
+  const l = o.lines[0];
+  assert.equal(isHistory(h as unknown), false);
+  Object.assign(l, { roll: null, widths: "", sizes: [] });
+  assert(isHistory(h));
+  l.roll = 2100;
+  assert.equal(isHistory(h as unknown), false);
+  Object.assign(l, { widths: "60", sizes: ["24×36 ×2"] });
+  assert(isHistory(h));
+  l.roll = 1100;
+  assert.equal(isHistory(h as unknown), false);
+  l.roll = 2100;
+  for (const bad of [{team:["A","A"]},{state:"arbitrary"},{posted:true},{assigned:true},
+    {day:""},{day:"2025-01-01"},{day:"2026-02-30"},{hold:0}]) {
+    assert(!isHistory({ ...h, rows: [{ ...o, history: { ...o.history, ...bad } }] }));
+  }
+});
