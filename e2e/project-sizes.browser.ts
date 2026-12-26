@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {PrismaClient} from '@prisma/client';
+import {hashPassword} from '../src/lib/auth/password';
+import {ROLE_CODES} from '../src/lib/auth/constants';
+import {assertServerUsesTestDatabase} from './guard';
+
+// Owner, 2026-12-26: inside a project the manager sees every size in one clear list and downloads it; the same sheet
+// is attached for the client when needed. Signed in as a manager, on a computer and a phone, in both themes: the list
+// opens from the project card, the Excel file downloads, and the client sheet is in English with no prices.
+// The client and the windows here are invented.
+const OUT = 'test-results/project-sizes';
+const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
+const ORDER = 'sizes-demo';
+const mm = (inches: number) => Math.round(inches * 2540) / 100;
+const MONEY = /\$|себестоимост|монтажник|силикон|cost|silicone/i;
+
+// The picture is also printed into the job log as base64 lines, like the other browser checks do.
+async function shot(page: any, name: string) {
+  const path = `${OUT}/${name}.jpg`;
+  await page.screenshot({path, type: 'jpeg', quality: 70});
+  if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
+    const data = (await readFile(path)).toString('base64');
+    console.log(`@@SHOT ${name} ${data.length}`);
+    for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+  }
+}
+
+function project(managerId: string | null) {
+  const now = new Date().toISOString();
+  const win = (id: string, name: string, width: number, height: number, extra = {}) => ({id, name, measureScope: 'solar_film', width: mm(width), height: mm(height), qty: 1, pricePerSqft: 14, filmType: 'Solar 20', ...extra});
+  return {
+    id: ORDER, number: 'QA-SIZES', clientId: 'sizes-client', status: 'measurement_done', title: 'QA', address: '1 Test St, Los Angeles, CA', createdAt: now, ...(managerId ? {managerId} : {}),
+    serviceType: 'solar_film', paid: 0, payments: [], installerIds: [], extraExpenses: [], timeline: [], measurementAt: now, measurementDoneAt: now, kpHideSizes: true,
+    extraServices: [{id: 'sizes-silicone', label: 'Силикон', smartRole: 'silicone', serviceType: 'solar_film', qty: 1, unitPrice: 90, price: 90}],
+    measurements: {rooms: [
+      {id: 'sizes-r1', name: 'Гостиная', windows: [win('sizes-w1', 'Окно у входа', 36, 72), win('sizes-w2', 'Окно 2', 36, 72)]},
+      {id: 'sizes-r2', name: 'Спальня', windows: [win('sizes-w3', 'Окно 3', 24, 48, {qty: 2})]},
+    ]},
+  };
+}
+
+async function main() {
+  const prisma = new PrismaClient();
+  await assertServerUsesTestDatabase(BASE, prisma);
+  const {chromium} = createRequire(process.cwd() + '/package.json')(process.env.E2E_PLAYWRIGHT_MODULE || 'playwright');
+  const manager = await prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.MANAGER}}}}, orderBy: {email: 'asc'}});
+  const original = await prisma.legacyWorkspace.findUniqueOrThrow({where: {workspace_id: 'primary'}});
+  const failures: string[] = [];
+  const report: Record<string, unknown> = {};
+  const password = randomUUID();
+  let browser: any;
+  try {
+    await prisma.user.update({where: {user_id: manager.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
+    const payload = structuredClone(original.payload) as any;
+    const legacyManager = (payload.users || []).find((user: any) => String(user.email || '').toLowerCase() === manager.email?.toLowerCase());
+    payload.clients = [{id: 'sizes-client', name: 'Orchid Studio', phone: '+13105551700', email: '', createdAt: new Date().toISOString()}];
+    payload.orders = [project(legacyManager?.id || null)];
+    await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
+
+    browser = await chromium.launch({headless: true});
+    await mkdir(OUT, {recursive: true});
+    for (const phone of [false, true]) for (const theme of ['light', 'emerald']) {
+      const name = `${phone ? 'phone' : 'desktop'}-${theme === 'light' ? 'light' : 'dark'}`;
+      const context = await browser.newContext({viewport: phone ? {width: 390, height: 844} : {width: 1440, height: 900}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', acceptDownloads: true, ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
+      // A phone would open its own share sheet for the file; here the plain download is checked.
+      await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}'); navigator.canShare = undefined;`);
+      const login = await context.request.post(BASE + '/api/v1/auth/login', {data: {email: manager.email, password}});
+      assert.equal(login.status(), 200, 'login failed');
+      await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
+      // The check only looks: a save is answered here and never reaches the workspace.
+      await context.route('**/api/v1/legacy-crm/state', (route: any) => route.request().method() === 'GET' ? route.continue()
+        : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
+      const page = await context.newPage();
+      page.on('pageerror', (error: Error) => failures.push(`${name}: ${error.message}`));
+      await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#order-${ORDER}`, {waitUntil: 'domcontentloaded'});
+      await page.waitForFunction('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
+      if (!await page.locator('.project-sizes-bar').count()) await page.evaluate(`openOrder('${ORDER}')`);
+      const bar = page.locator('.project-sizes-bar').first();
+      await bar.waitFor({state: 'visible', timeout: 20_000});
+      await bar.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(800);
+      await shot(page, `card-${name}`);
+
+      await bar.getByRole('button', {name: /Все размеры/}).click();
+      const list = page.locator('.project-sizes-modal');
+      await list.waitFor({state: 'visible'});
+      await page.waitForTimeout(500);
+      const text = (await list.innerText()).replace(/\s+/g, ' ');
+      report[`list ${name}`] = text;
+      for (const part of ['Гостиная', 'Спальня', 'Окно у входа', 'Solar 20', '3 окна, 4 шт', '52.00 sq ft']) if (!text.includes(part)) failures.push(`${name}: the list has no «${part}»`);
+      if (MONEY.test(text)) failures.push(`${name}: the list shows money or internal lines`);
+      const box = await list.boundingBox();
+      if (!box || box.x < 0 || box.y < 0 || box.x + box.width > (phone ? 390 : 1440) + 1 || box.y + box.height > (phone ? 844 : 900) + 1) failures.push(`${name}: the list does not fit the screen, ${JSON.stringify(box)}`);
+      await shot(page, `list-${name}`);
+
+      const [download] = await Promise.all([page.waitForEvent('download', {timeout: 15_000}), list.getByRole('button', {name: /Скачать/}).click()]);
+      report[`file ${name}`] = download.suggestedFilename();
+      if (!/QA-SIZES\.(xlsx|csv)$/.test(download.suggestedFilename())) failures.push(`${name}: the file is ${download.suggestedFilename()}`);
+
+      await list.getByRole('button', {name: /Лист клиенту/}).click();
+      const paper = page.frameLocator('#rp-print-overlay iframe');
+      await paper.locator('h1').waitFor({state: 'visible'});
+      await page.waitForTimeout(500);
+      const sheet = await paper.locator('body').innerText();
+      report[`client ${name}`] = sheet.replace(/\s+/g, ' ');
+      if (/[А-Яа-яЁё]/.test(sheet)) failures.push(`${name}: the client sheet has Russian words`);
+      if (MONEY.test(sheet)) failures.push(`${name}: the client sheet shows money or internal lines`);
+      if (!sheet.includes('Living Room') || !sheet.includes('(424) 325-0512')) failures.push(`${name}: the client sheet is not complete`);
+      if (!await paper.locator('header img').evaluate((image: HTMLImageElement) => image.naturalWidth > 0)) failures.push(`${name}: no logo on the client sheet`);
+      await shot(page, `client-${name}`);
+      await context.close();
+    }
+  } finally {
+    await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: {increment: 1}}});
+    await browser?.close();
+    await prisma.$disconnect();
+    await mkdir(OUT, {recursive: true});
+    await writeFile(`${OUT}/report.json`, JSON.stringify({report, failures}, null, 2));
+    console.log(JSON.stringify({report, failures}, null, 2));
+  }
+  assert.deepEqual(failures, [], 'project sizes');
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });
