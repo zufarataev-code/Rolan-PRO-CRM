@@ -1350,6 +1350,28 @@ ${EMERALD} .btn-primary {
     -webkit-text-fill-color: #eaf7f1 !important;
   }
 }
+/* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen
+   (his dock «Зарплата»). Its cards are light mint in both themes, so every word on them is dark ink; the heading
+   under them sits on the page ground, which is light in the light theme. */
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) {
+  --ink: #10312b; --ink-muted: #35544e; --ink-ok: #17583f;
+  --lg-text: #10312b; --lg-muted: #35544e; --lg-success-text: #17583f; --text: #10312b; --text-muted: #35544e;
+  background: #e8f6f0 !important;
+  background-image: none !important;
+  border-color: #8fd0b4 !important;
+}
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) :is(div, span, b, strong) {
+  color: #0c2e28 !important;
+  -webkit-text-fill-color: #0c2e28 !important;
+}
+${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay], [data-measurer-pay-list]) .card .text-emerald-700 {
+  color: #0a5242 !important;
+  -webkit-text-fill-color: #0a5242 !important;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer:not(#_#_) [data-measurer-pay-head] {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;

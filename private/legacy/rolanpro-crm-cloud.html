@@ -9557,6 +9557,14 @@ let cloudServerEditRequests = null;
 let cloudAllowedLegacyIds = [];
 let cloudCurrentUser = null;
 let canonicalConsultations = [];
+/** A consultation card asked for by the address before the consultations arrived. */
+let pendingConsultationCard = '';
+function openPendingConsultationCard() {
+  if (!pendingConsultationCard || !canonicalConsultations.some(row => row.consultation_id === pendingConsultationCard)) return;
+  const id = pendingConsultationCard;
+  pendingConsultationCard = '';
+  setTimeout(() => openCanonicalConsultationCard(id), 0);
+}
 let canonicalLeads = [];
 let canonicalLeadStages = [];
 let canonicalMetaCapiStatus = null;
@@ -22444,6 +22452,14 @@ function parseHash() {
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
   if (/^#\/more\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'installerMore'; state.openOrderId = null; }
   if (/^#\/(analytics|payroll)\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'payroll'; state.openOrderId = null; }
+  if (/^#\/analytics\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'analytics'; state.openOrderId = null; }
+  // The measurer's dock on the shared calendar (/crm/calendar) comes back to his own sections by these addresses.
+  const measurerView = h.match(/^#\/(payroll|tasks|measurements)\/?$/);
+  if (measurerView && currentUser()?.role === 'measurer') { state.view = measurerView[1]; state.openOrderId = null; }
+  // A consultation booked from a lead, tapped on the shared calendar: the field screens open its card.
+  const consultationHash = h.match(/^#\/consultation\/([^/?#]+)\/?$/);
+  if (consultationHash) { state.view = 'dashboard'; state.openOrderId = null; pendingConsultationCard = decodeURIComponent(consultationHash[1]); openPendingConsultationCard(); }
+  if (/^#\/menu\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'dashboard'; state.openOrderId = null; state.mobileSidebarOpen = true; }
   if (/^#\/dashboard\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   // The new interface (/crm) has one menu for every section; a section it has
   // not redrawn yet opens here by its address: #/section/<key>.
@@ -22822,10 +22838,22 @@ function closeMobileSidebar() {
   render();
 }
 
+/**
+ * Owner, 2026-12-24: «календарь у всех единый, но у замерщика и монтажников календарь как на скрине».
+ * Field roles never draw the old calendar here: they open /crm/calendar, the same screen as the office.
+ * The view is reset first, so coming back here never lands on the old calendar again.
+ */
+function openFieldCalendar() {
+  state.view = 'dashboard';
+  state.openOrderId = null;
+  location.assign('/crm/calendar');
+  return '<div class="card">Открываем календарь…</div>';
+}
+
 function selectAppView(key) {
   const user = currentUser();
-  // Owner, 2026-12-23: one calendar for everyone. The installer tab opens the unified CRM calendar.
-  if (key === 'calendar' && user?.role === 'installer') { location.assign('/crm/calendar'); return; }
+  // Owner, 2026-12-23/24: one calendar for everyone. Installers and measurers open the unified CRM calendar.
+  if (key === 'calendar' && (user?.role === 'installer' || user?.role === 'measurer')) { openFieldCalendar(); return; }
   if (key === 'workday' && user?.role === 'installer') { state.view = 'dashboard'; location.hash = '#/dashboard'; render(); return; }
   if (key === 'roleTesting' && user?.role === 'owner') { window.openRoleTesting?.(); return; }
   if (key === 'installerOps' && (user?.role === 'owner' || user?.role === 'manager')) {
@@ -23281,7 +23309,7 @@ function renderView() {
       case 'canonicalProjects': return renderCanonicalProjects();
       case 'paymentsdue': return renderPaymentsDue();
       case 'measurements': return renderMeasurerTasks();
-      case 'calendar': return renderCalendar();
+      case 'calendar': return openFieldCalendar();
       case 'analytics': return renderMeasurerStats();
       case 'payroll': return renderMeasurerPay();
       case 'tasks': return renderTasksView();
@@ -23293,7 +23321,7 @@ function renderView() {
       case 'installations': return renderInstallerTasks();
       case 'analytics':
       case 'payroll': return renderInstallerAnalytics();
-      case 'calendar': return renderCalendar();
+      case 'calendar': return openFieldCalendar();
       case 'installerMore': return renderInstallerMore();
       case 'installerProfile': return renderInstallerProfile();
       case 'academy': return renderAcademy();
@@ -29783,15 +29811,15 @@ function renderMeasurerPay() {
     ${tile('Выплачено', fmtMoney(pay.paid), 'text-emerald-700')}
     ${tile('К выплате', fmtMoney(pay.due))}
   </div>
-  <h3 class="font-semibold mb-3">За что начислено</h3>
-  ${pay.list.length ? `<div class="space-y-2">${pay.list.map(item => {
+  <h3 class="font-semibold mb-3" data-measurer-pay-head>За что начислено</h3>
+  ${pay.list.length ? `<div class="space-y-2" data-measurer-pay-list>${pay.list.map(item => {
     const o = item.orderId ? getOrder(item.orderId) : null;
     const c = o ? getClient(o.clientId) : null;
     return `<div class="card flex items-start justify-between gap-3">
       <div class="min-w-0"><div class="font-semibold">${academyEsc(item.orderNumber || kindLabel(item) || 'Начисление')}${c?.name ? ' · ' + academyEsc(c.name) : ''}</div><div class="text-xs text-gray-500">${academyEsc(item.label || '')}${item.date ? ` · ${academyEsc(fmtDate(item.date))}` : ''}</div></div>
       <div class="text-right shrink-0"><div class="font-bold">${fmtMoney(item.amount)}</div><div class="text-xs ${item.paid ? 'text-emerald-700' : 'text-gray-500'}">${item.paid ? 'Выплачено' : 'К выплате'}</div></div>
     </div>`;
-  }).join('')}</div>` : `<div class="card text-center text-gray-500">За выбранный период начислений нет</div>`}`;
+  }).join('')}</div>` : `<div data-measurer-pay-list><div class="card text-center text-gray-500">За выбранный период начислений нет</div></div>`}`;
 }
 
 // ---------- INSTALLER VIEWS ----------
@@ -52101,6 +52129,12 @@ function cloudStatus(text, tone = 'blue') {
   node.style.background = tone === 'red' ? '#b91c1c' : tone === 'green' ? '#15803d' : '#2563eb';
 }
 
+/** Takes a progress note («Сохраняем…», «Объединяем изменения…») off the screen once the save is done. */
+function cloudStatusClear() {
+  const node = document.getElementById('rolanpro-cloud-status');
+  if (node && /…$/.test(node.textContent || '')) node.remove();
+}
+
 function renderCloudRoleChooser() {
   const allowed = cloudAllowedLegacyIds.map(getUser).filter(Boolean);
   if (!allowed.length) {
@@ -52345,7 +52379,8 @@ async function cloudPersist(options = {}) {
         continue;
       }
       if (response.status === 409) {
-        cloudStatus('Объединяем изменения…');
+        // Owner's phone, 2026-12-23: the note stayed on the screen after a quiet background save had finished.
+        if (announceSave) cloudStatus('Объединяем изменения…');
         const latestResponse = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
         if (latestResponse.status === 401) {
           location.assign('/login');
@@ -52375,6 +52410,7 @@ async function cloudPersist(options = {}) {
       cloudCancelRetry();
       cloudSaveAnnounced = false;
       if (announceSave) cloudStatus('Сохранено', 'green');
+      else cloudStatusClear();
       projectRunClaimedFollowUps(snapshot).catch(error => console.warn('Project follow-ups failed', error));
       return true;
     }
@@ -52556,6 +52592,7 @@ async function cloudBoot() {
       canonicalConsultations = Array.isArray(consultationsResult?.data?.items)
         ? consultationsResult.data.items
         : [];
+      if (typeof openPendingConsultationCard === 'function') openPendingConsultationCard();
     } else {
       canonicalConsultations = [];
     }

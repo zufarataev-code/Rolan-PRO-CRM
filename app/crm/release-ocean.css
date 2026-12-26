@@ -1363,11 +1363,19 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
    so the light bar above would put white on white. */
 @media (max-width: 1023px) {
   .rp-crm .rp-crm-topbar { background: #002024 !important; }
-  /* The dark logo is never recoloured: on the dark bar it gets its own off-white cell. */
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
+  /* The real logo is never recoloured: on the dark bar it is the dark logo in its own off-white cell,
+     in both themes (the white recolour on that cell was white on white). */
+  .rp-crm header.rp-crm-topbar .rp-logo-link {
     padding: 4px 8px;
     border-radius: 8px;
     background: #f4f8f6;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo img {
+    content: url("/brand/rolan-pro-logo-dark.svg") !important;
+  }
+  /* The logo itself is never changed: no holiday snow falls over its letters on the cell. */
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__snow {
+    display: none !important;
   }
 }
 
