@@ -45,7 +45,7 @@ async function main() {
   let browser: any;
   try {
     const password = randomUUID();
-    await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password), legacy_user_ids: [ownerCard.id]}});
+    await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: withFixtures(structuredClone(original.payload)), revision: {increment: 1}}});
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
@@ -145,7 +145,7 @@ async function main() {
     assert.deepEqual(failures, []);
   } finally {
     await browser?.close();
-    await prisma.user.update({where: {user_id: owner.user_id}, data: {password_hash: owner.password_hash, must_change_password: owner.must_change_password, legacy_user_ids: owner.legacy_user_ids}});
+    await prisma.user.update({where: {user_id: owner.user_id}, data: {password_hash: owner.password_hash, must_change_password: owner.must_change_password}});
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: original.revision}});
     await prisma.$disconnect();
   }

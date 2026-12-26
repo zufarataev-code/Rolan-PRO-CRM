@@ -68,6 +68,7 @@ async function main() {
   const owner = await prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.OWNER}}}}});
   const failures: string[] = [];
   const report: string[] = [];
+  const asked = new Map<string, number>();
   let browser: any;
   try {
     const testPassword = randomUUID();
@@ -118,6 +119,9 @@ async function main() {
       const page = await context.newPage();
       const errors: string[] = [];
       page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
+      // «networkidle» never says who kept the network busy: on a failure the requests are printed.
+      page.on('request', (r: any) => { const key = `${r.method()} ${new URL(r.url()).pathname}`; asked.set(key, (asked.get(key) || 0) + 1); });
+      page.on('response', (r: any) => { if (r.status() >= 400) { const key = `${r.status()} ${new URL(r.url()).pathname}`; asked.set(key, (asked.get(key) || 0) + 1); } });
       const label = `${viewport.width}`;
       const check = async (name: string, scope?: string) => {
         const result = await overflowOf(page, scope);
@@ -226,6 +230,7 @@ async function main() {
       await page.screenshot({path: `${OUT}/failure.png`}).catch(() => {});
     }
     console.log(report.join('\n'));
+    console.log(`requests: ${JSON.stringify([...asked].sort((a, b) => b[1] - a[1]).slice(0, 25))}`);
     throw error;
   } finally {
     await browser?.close();
