@@ -97,8 +97,9 @@ export function RingCard({ pct, title, sub, color = "var(--primary)" }: { pct: n
   );
 }
 
-export function Pill({ tone = "muted", children }: { tone?: "muted" | "ok" | "warn" | "info" | "danger"; children: ReactNode }) {
-  return <span className={cn("crm-pill inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", `crm-pill-${tone}`)}>{children}</span>;
+/** `wrap` is for a label that can be longer than its card, like a list of empty fields: it takes a second line. */
+export function Pill({ tone = "muted", wrap = false, children }: { tone?: "muted" | "ok" | "warn" | "info" | "danger"; wrap?: boolean; children: ReactNode }) {
+  return <span className={cn("crm-pill inline-flex items-center px-2 py-0.5 text-[11px] font-semibold", wrap ? "max-w-full rounded-xl leading-snug whitespace-normal" : "rounded-full whitespace-nowrap", `crm-pill-${tone}`)}>{children}</span>;
 }
 
 /** «Ближайший монтаж» is a reminder, the rest (overdue, debt) is a problem. */

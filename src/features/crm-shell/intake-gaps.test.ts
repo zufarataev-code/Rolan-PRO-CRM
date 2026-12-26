@@ -70,6 +70,9 @@ test("the mark is shown on the project card, the list row and the short form; no
   assert.match(html, /orderIntakeGapsHtml\(o\)/);
   assert.match(readFileSync("src/features/crm-shell/project-card.tsx", "utf8"), /Не заполнено: \{card\.missing\.join/);
   assert.match(readFileSync("app/crm/projects/page.tsx", "utf8"), /Не заполнено: \{card\.missing\.join/);
+  // Owner's board, 2026-12-26: «Не заполнено: почта, адрес» ran past the edge of a narrow card. It wraps there.
+  assert.match(readFileSync("src/features/crm-shell/project-card.tsx", "utf8"), /<Pill tone="warn" wrap>Не заполнено/);
+  assert.match(readFileSync("src/features/crm-shell/ui.tsx", "utf8"), /wrap \? "max-w-full [^"]*whitespace-normal"/);
   const form = readFileSync("src/features/crm-shell/quick-project-button.tsx", "utf8");
   assert.match(form, /data-intake-soft-gaps/);
   // Where the owner made the email required (PR #882), the form must not promise that it saves without one.
