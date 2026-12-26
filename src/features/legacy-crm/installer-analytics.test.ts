@@ -130,16 +130,17 @@ test("the weekly statement lists this week's objects and hides client prices", (
   ]);
 
   const week = analytics.renderInstallerAnalytics();
-  assert.match(week, /R-101/);
-  assert.doesNotMatch(week, /R-090/);
-  assert.doesNotMatch(week, /R-103/);
-  assert.match(week, /ожидает закрытия/);
+  assert.match(week, /\$50\.00/);
+  assert.doesNotMatch(week, /\$25\.00/);
+  assert.doesNotMatch(week, /\$999/);
+  assert.match(week, /Ожидает закрытия объекта/);
+  assert.match(week, /К выплате/);
   assert.doesNotMatch(week, /retail|Цена для клиента|маржа/i);
 
   analytics.state.installerWeekShift = -1;
   const previous = analytics.renderInstallerAnalytics();
-  assert.match(previous, /R-090/);
-  assert.doesNotMatch(previous, /R-101/);
+  assert.match(previous, /\$25\.00/);
+  assert.doesNotMatch(previous, /\$50\.00/);
 });
 
 test("historical services stay in the week in which each service was completed", () => {
@@ -171,10 +172,11 @@ test("historical services stay in the week in which each service was completed",
   assert.doesNotMatch(previousWeek, /\$300\.00/);
 });
 
-test("the installer reaches analytics from the menu and from «Сегодня»", () => {
-  assert.match(html, /\['analytics', 'Неделя', '📈'\]/);
-  assert.match(html, /case 'analytics': return renderInstallerAnalytics\(\);/);
-  assert.match(html, /ожидает закрытия/);
+test("the installer reaches salary from the menu, and the old week address still opens it", () => {
+  assert.match(html, /\['payroll', 'Зарплата', '💰'\]/);
+  assert.match(html, /case 'payroll': return renderInstallerAnalytics\(\);/);
+  assert.match(html, /#\\\/\(analytics\|payroll\)/);
+  assert.match(html, /Ожидает закрытия объекта/);
 });
 
 test("the installer title is «Специалист по установке» everywhere", () => {

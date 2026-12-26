@@ -208,7 +208,8 @@ ${EMBEDDED} .project-command-mobile-action { bottom: 0; }
 ${SHELL} :is(.app-topbar, .app-sidebar, .pulse-mobile-header, .mobile-primary-nav) {
   background: var(--lg-chrome);
   border-color: var(--lg-line);
-  backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: var(--lg-shadow);
   color: var(--text);
 }
