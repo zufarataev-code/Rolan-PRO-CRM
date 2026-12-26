@@ -21606,7 +21606,7 @@ function orderMeasurementMissing(o, { film = true, stage = false } = {}) {
     && Number(win.width) > 0
     && Number(win.height) > 0
     && Number(win.qty || 1) > 0
-  )));
+  )) && !quickArea.some(line => line.serviceType === scopeKey));
   if (missingScopes.length) issues.push('Добавьте размеры для каждой услуги: ' + missingScopes.map(key => measureScopeInfo(key).short).join(', '));
   const missingOfferings = finished ? [] : projectSelectedSizedOfferings(o).filter(offering => !windows.some(({ win }) => win.offeringId === offering.id && windowActualAreaSqft(win) > 0) && !quickArea.some(line => line.offeringId === offering.id));
   if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг или уберите лишнюю кнопкой ✕ рядом с ней: ' + missingOfferings.map(offering => offering.name).join(', '));

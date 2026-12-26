@@ -108,6 +108,10 @@ test("a typed total area is a size only for a service without film", () => {
   assert.equal(quick({ noFilm: true }), "КП");
   assert.equal(quick({ noFilm: true, qty: 0 }), "Замер");
   assert.equal(quick({ noFilm: true }, { offeringIds: ["film", "privacy"], offeringUnits: { film: "sqft", privacy: "sqft" }, serviceTypes: ["solar_film", "privacy_film"] }), "Замер", "the second service still waits for its sizes");
+  // One service measured by windows, the other by its own area: both have sizes.
+  const mixed = { offeringIds: ["film", "privacy"], offeringUnits: { film: "sqft", privacy: "sqft" }, serviceTypes: ["solar_film", "privacy_film"], offeringMeasurementModes: { privacy: "quick" }, measurements: rooms(typicalWindow({ width: 900, height: 1200, sizePlaceholder: undefined })) };
+  assert.equal(quick({ offeringId: "privacy", serviceType: "privacy_film", noFilm: true }, mixed), "КП");
+  assert.equal(quick({ offeringId: "privacy", serviceType: "privacy_film", noFilm: true, qty: 0 }, mixed), "Замер");
 });
 
 test("a finished measurement is not reopened by a service left without a window; one without sizes is", () => {
