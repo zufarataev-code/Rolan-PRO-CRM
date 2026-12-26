@@ -101,7 +101,7 @@ async function main() {
       if (listed.join() !== owed.map(item => item.key).join()) failures.push(`«Ожидают оплаты» ${name}: listed ${listed.join(', ')}`);
       if (!sums(text).includes(`· ${owed.length} · $${total} `)) failures.push(`«Ожидают оплаты» ${name}: the total is not ${owed.length} projects, $${total}`);
       const label = await due.frame.evaluate(`(() => {
-        const cell = document.querySelector('td[data-label="Сумма"]');
+        const cell = document.querySelector('td[data-mobile-label="Сумма"]');
         const rgb = (value) => (value.match(/[\\d.]+/g) || []).map(Number);
         const light = (value) => { const [r, g, b] = rgb(value).map((part) => { const x = part / 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
         // The nearest painted box: its plain colour, or every colour of its gradient.
