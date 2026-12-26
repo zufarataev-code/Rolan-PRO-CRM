@@ -403,6 +403,11 @@ html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-hits button, .rp-intake-s
   -webkit-text-fill-color: #153339;
   border-color: rgb(38 98 104 / .42);
 }
+/* The green controls inside the light sheet keep their light letters: a chosen service or film, «Добавить». */
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-pos-card.is-on, .rp-pos-card.is-on *, .rp-intake-services button.is-on, .rp-intake-services button.is-on *, .rp-pos-add, .rp-pos-add *) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
 html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-addr-box button:hover, .rp-addr-box button.is-active) { background: #e5f4ee; }
 html:not([data-rp-crm-theme="emerald"]) .rp-intake .rp-addr-box { background: #ffffff; border-color: rgb(38 98 104 / .42); }
 html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-pos-lines li, .rp-addr-card, .rp-intake-link) { border-color: rgb(38 98 104 / .32); }
