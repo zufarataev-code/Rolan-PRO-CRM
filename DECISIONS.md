@@ -1,6 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
 
+## 2026-12-26 — An old TintWiz order is paid before this CRM
+
+- Owner, 2026-12-26: the November orders are paid in full and the money of the older ones was received, except one client. A TintWiz import (`_importSource: 'wiz'`) finished before December 1, 2026 (Los Angeles) owes nothing, with or without an advance on record. One rule, `orderPaidBeforeCrm`; `orderDebt` and the server's receivables use it, a test keeps the two copies equal.
+- No payment, date or method is invented and the orders are not rewritten, so income, profit and payroll of past months stay as they were. Such an order is not closed as «Оплачен».
+- The owner returns a client who still owes with «Ещё должен» in «Ожидают оплаты» (`oldOrderStillOwed`). Client names never go into the code.
+
 ## 2026-12-26 — One period filter in every section, except the funnel of leads
 
 - Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все… через стрелки… на всех уровнях кроме воронки». Every section with a period uses День, Неделя, Месяц, Год, Всё with arrows to the previous and next one. A new section takes `PeriodBar` (shell) or `crmPeriodBar` (working CRM) and adds no list or date inputs of its own.

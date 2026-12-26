@@ -1256,6 +1256,11 @@ html:has(.rp-crm-working-section.is-shown) body {
   font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
 }
 
+/* The frame has its own padding: no second gap under the period. */
+.rp-crm .crm-project-filter > .rp-period {
+  margin-bottom: 0;
+}
+
 .rp-crm .crm-project-filter-active {
   display: flex;
   flex-wrap: wrap;

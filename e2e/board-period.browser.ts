@@ -138,7 +138,7 @@ async function main() {
       const stages = async (counts: number[]) => {
         const seen = phone
           ? await page.getByRole('tablist', {name: 'Этапы воронки'}).getByRole('tab').locator('span').allInnerTexts()
-          : await page.locator('section.rp-kanban-col').filter({visible: true}).locator('b + span').allInnerTexts();
+          : await page.locator('section.rp-kanban-col').filter({visible: true}).locator('xpath=./div[1]/b/following-sibling::span[1]').allInnerTexts();
         assert.deepEqual(seen.map(Number), counts, 'the numbers of the stages');
         if (!phone) assert.equal(await page.locator('.rp-kanban-card').filter({visible: true}).count(), total(counts), 'the cards');
       };
@@ -176,7 +176,6 @@ async function main() {
         await press('Месяц');
         await reads('month', 0, EXPECTED.month);
         await stages(EXPECTED.month);
-        await page.getByText(`В работе за период: ${total(EXPECTED.month.slice(0, -1))}`).first().waitFor({state: 'attached', timeout: 3_000});
         await save(page, `${label}-3-month`);
         await readable('month');
       });

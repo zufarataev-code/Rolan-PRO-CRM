@@ -9545,7 +9545,7 @@ function renderHistoryEntryCard(o) {
       <div class="project-command-facts hist-facts">
         <label class="project-command-fact hist-fact hist-total">Итог проекта, $<input ${dis} title="Впишите сумму проекта — она разложится по ценам услуг" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
         <div class="project-command-fact hist-fact"><span>Оплачено</span><strong>${fmtMoney(paidShown)}</strong></div>
-        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
+        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${orderPaidBeforeCrm(o) && revenue - paidShown > 0.005 ? 'оплачен до CRM' : fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
       </div>
     </div>
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
@@ -9607,7 +9607,7 @@ function renderHistoryEntryCard(o) {
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>
       </div>` : ''}
-      <div class="hist-left ${revenue - paidShown > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}</div>
+      <div class="hist-left ${revenue - paidShown > 0.005 && !orderPaidBeforeCrm(o) ? 'due' : ''}">${revenue - paidShown > 0.005 && orderPaidBeforeCrm(o) ? 'Старый заказ, оплачен до CRM' : `Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}`}</div>
     </section>
 
     ${owner || historyServiceCostEditable(o) ? historyExpensesSectionHtml(o, rows, filmUse, 5) : ''}
