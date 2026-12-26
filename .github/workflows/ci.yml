@@ -481,6 +481,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: A Zelle finds its project; cash and moved projects keep their own way to record an advance
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/deposit-advance.browser.ts
+
+      - name: Zelle and advance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deposit-advance-screenshots
+          path: test-results/deposit-advance/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Every screen, window and chip is readable
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

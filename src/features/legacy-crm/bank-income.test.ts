@@ -40,6 +40,7 @@ function world(orders: any[], proposals: any[] = [], selected = "") {
     financialOrders: () => orders,
     orderRevenue: (o: any) => o.total,
     financeData: () => ctx.db.finance,
+    orderExpectedDeposit: (o: any) => Math.min(o.total * 0.1, 1000),
     companyDepositFor: (total: number) => Math.min(total * 0.1, 1000),
     getPremiumProposalByOrder: (id: string) => proposals.find((p) => p.orderId === id),
     premiumProposalsForOrder: (id: string) => proposals.filter((p) => p.orderId === id),
@@ -48,8 +49,11 @@ function world(orders: any[], proposals: any[] = [], selected = "") {
   vm.createContext(ctx);
   for (const name of [
     "orderPayments", "orderPaidTotal", "syncOrderPaid", "addOrderPayment", "orderAmountDue", "markOrderDepositReceived", "paymentCoversDeposit",
-    "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeRecord",
+    "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeApply", "bankIncomeKeep", "bankIncomeRecord",
+    "bankNameWords", "bankIncomeNameMatches", "bankIncomePlan", "bankHintOf", "bankHintAccept", "bankHintDismiss",
   ]) vm.runInContext(fn(name), ctx);
+  vm.runInContext(html.match(/\nconst BANK_NAME_NOISE = .*;/)![0], ctx);
+  vm.runInContext(html.match(/\nconst BANK_HINT_DAYS = .*;/)![0], ctx);
   return ctx;
 }
 
@@ -98,4 +102,74 @@ test("client money from the bank is never also written as a finance operation (i
   assert.match(html, /\$\{renderBankIncomeCard\(\)\}/, "the list stands on «Деньги → Обзор»");
   assert.match(html, /fetch\('\/api\/v1\/finance\/bank\/income'/);
   assert.match(html, /\.\.\.\(data\.bankTransactionId \? \{ bankTransactionId: data\.bankTransactionId, confirmed: true \} : \{\}\)/);
+});
+
+// Owner, 2026-12-26: «когда клиент оплачивает Zelle, нужно как-то это переплетать и менять статус».
+const zelle = (over: Record<string, unknown> = {}) => ({ transactionId: "z1", date: "2026-12-03", amount: 1000, name: "Zelle payment from MARIA J LOPEZ BACabc123", institution: "Chase", mask: "4321", category: "OTHER_INCOME", ...over });
+const signedKp = (over: Record<string, unknown> = {}) => ({ orderId: "o1", proposalId: "p1", depositId: "d1", amount: 1000, signedOn: "2026-12-02", signer: "Maria Lopez", ...over });
+const crmKp = { orderId: "o1", canonicalProposalId: "p1" };
+const project = (over: Record<string, unknown> = {}) => ({ id: "o1", number: "R-1", clientId: "c1", status: "proposal_accepted", total: 10_000, payments: [], timeline: [], ...over });
+const planOf = (orders: any[], rows: any[], kps: any[] = [signedKp()], crm: any[] = [crmKp]) => {
+  const plan = world(orders, crm).bankIncomePlan(rows, kps, "2026-12-04");
+  return { sure: Array.from(plan.sure as any[]).map((x: any) => `${x.tx.transactionId}:${x.orderId}`), maybe: Array.from(plan.maybe as any[]).map((x: any) => `${x.tx.transactionId}:${x.orderId}:${x.reason}`) };
+};
+
+test("a Zelle is certain only when the signed КП, the exact deposit, the day and the payer's full name all agree", () => {
+  assert.deepEqual(planOf([project()], [zelle()]), { sure: ["z1:o1"], maybe: [] });
+  assert.deepEqual(planOf([project()], [zelle({ pending: true })]), { sure: [], maybe: [] }, "money the bank has not posted has not come");
+  assert.deepEqual(planOf([project()], [zelle({ name: "Zelle payment from PETER WONG" })]), { sure: [], maybe: ["z1:o1:сумма аванса"] }, "somebody else's name");
+  assert.deepEqual(planOf([project()], [zelle({ name: "Zelle payment from MARIA GARCIA" })]).sure, [], "a first name alone is not the client");
+  assert.deepEqual(planOf([project()], [zelle({ amount: 900 })]).sure, [], "another sum");
+  assert.deepEqual(planOf([project()], [zelle({ date: "2026-12-01" })]).sure, [], "money from before the signature");
+  assert.deepEqual(planOf([project()], [zelle()], [signedKp({ signedOn: "" })]).sure, [], "the client has not signed: his Zelle never accepts the КП for him");
+  assert.deepEqual(planOf([project()], [zelle()], [signedKp()], [{ orderId: "o1", canonicalProposalId: "p2" }]).sure, [], "a КП replaced by a newer one");
+  assert.deepEqual(planOf([project({ payments: [{ amount: 1000, method: "zelle" }] })], [zelle()]), { sure: [], maybe: [] }, "already written by hand: neither recorded nor asked");
+  assert.deepEqual(planOf([project({ bankHintDismissed: ["z1"] })], [zelle()]), { sure: [], maybe: [] }, "the owner said «не этот проект»");
+  assert.deepEqual(planOf([project()], [zelle({ name: "CHECK 1022 MARIA LOPEZ" })]), { sure: [], maybe: [] }, "only Zelle");
+  assert.deepEqual(planOf([project()], [zelle({ name: "Zelle payment from PETER WONG", date: "2026-11-01" })]).maybe, [], "an old unknown payment is not asked about");
+});
+
+test("two payments or two projects that fit equally are left to the owner", () => {
+  const second = project({ id: "o2", number: "R-2" });
+  const both = planOf([project(), second], [zelle()], [signedKp(), signedKp({ orderId: "o2", proposalId: "p2", depositId: "d2" })], [crmKp, { orderId: "o2", canonicalProposalId: "p2" }]);
+  assert.deepEqual(both.sure, []);
+  assert.deepEqual(both.maybe.map((x: string) => x.slice(0, 5)).sort(), ["z1:o1", "z1:o2"]);
+  assert.deepEqual(planOf([project()], [zelle(), zelle({ transactionId: "z2" })]).sure, [], "the same sum twice from the same person");
+  const debt = project({ id: "o2", number: "R-2", status: "completed", total: 1000, depositReceived: true });
+  assert.deepEqual(planOf([project(), debt], [zelle()]).sure, [], "the same client owes the same sum on another project");
+});
+
+test("a matched Zelle is a payment of the project with the bank's date, marked as found by the CRM, and moves the deposit once", () => {
+  const o: any = project({ statusTags: ["deposit_wait", "vip"] });
+  const ctx = world([o], [crmKp]);
+  ctx.bankIncomeApply(o, zelle(), { auto: true, depositId: "d1" });
+  const [pay] = o.payments;
+  assert.deepEqual([pay.amount, pay.date, pay.method, pay.bankTransactionId, pay.autoMatched, pay.recordedBy, pay.kpDepositId, pay.confirmed], [1000, "2026-12-03", "zelle", "z1", true, null, "d1", true]);
+  assert.equal(o.depositReceived, true);
+  assert.deepEqual([...o.statusTags], ["vip"], "«Ждёт аванс» goes, the rest stays");
+  assert.deepEqual(world([o], [crmKp]).bankIncomePlan([zelle()], [signedKp()], "2026-12-04").sure.length, 0, "never twice");
+});
+
+test("the question on the card: «да» records it through the same path, «не этот проект» never asks again", async () => {
+  const hint = { transactionId: "z1", amount: 1000, date: "2026-12-03", name: "Zelle payment from PETER WONG", institution: "Chase", mask: "4321", reason: "сумма аванса" };
+  const yes: any = project({ bankHint: hint });
+  const ctx = world([yes], [crmKp]);
+  assert.equal(ctx.orderPaidTotal(yes), 0, "a question is not money");
+  await ctx.bankHintAccept("o1");
+  assert.equal(yes.payments[0].bankTransactionId, "z1");
+  assert.equal(yes.payments[0].autoMatched, undefined);
+  assert.equal(yes.depositReceived, true);
+  assert.equal(yes.bankHint, null);
+  assert.equal(ctx.fetches[0].body.category_code, "CLIENT_PAYMENT");
+  const no: any = project({ bankHint: hint });
+  const other = world([no], [crmKp]);
+  other.bankHintDismiss("o1");
+  assert.equal(no.payments.length, 0);
+  assert.equal(other.bankHintOf(no), null);
+  assert.deepEqual([...no.bankHintDismissed], ["z1"]);
+  const asManager: any = project({ bankHint: hint });
+  const manager = world([asManager], [crmKp]);
+  manager.currentUser = () => ({ role: "manager" });
+  await manager.bankHintAccept("o1");
+  assert.equal(asManager.payments.length, 0, "only the owner answers about the bank");
 });

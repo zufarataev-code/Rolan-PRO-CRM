@@ -64,8 +64,10 @@ test("money in that may be a client's payment leaves out Stripe payouts, transfe
   const body = service.slice(start, service.indexOf("\n}\n", start));
   assert.match(body, /amount: \{ lt: 0 \}/);
   assert.match(body, /\{ category_code: "CLIENT_PAYMENT" \}/);
-  assert.match(body, /\{ category_code: "OTHER_INCOME", review_status: \{ not: "confirmed" \} \}/);
-  assert.doesNotMatch(body, /STRIPE_PAYOUT|TRANSFER/);
+  // What the owner set aside (checked, not a client's) is read only to recognise its second copy, and never returned.
+  assert.match(body, /row\.category === "CLIENT_PAYMENT" \|\| \(row\.reviewStatus !== "confirmed" && isClientIncome\(row\)\)/);
+  assert.match(body, /\{ category_code: "TRANSFER", name: \{ contains: "zelle", mode: "insensitive" \} \}/);
+  assert.doesNotMatch(body, /STRIPE_PAYOUT/);
   const route = readFileSync(join(process.cwd(), "app/api/v1/finance/bank/income/route.ts"), "utf8");
   assert.match(route, /requireBankOwner/);
 });

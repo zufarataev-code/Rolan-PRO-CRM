@@ -1,6 +1,13 @@
 # ROLANPRO CRM — Decision Log
 
 
+## 2026-12-26 — A client's Zelle records itself only on a full match; a typed advance is for moved projects
+
+- Owner, 2026-12-26: a Zelle must be tied to its project and move it; the hand-typed advance was for orders brought over from the old system; cash can still be written down.
+- Money counts when the bank shows it, not when the client says how he will pay. Without a person it is recorded only when the client approved the latest КП himself, the sum is its exact deposit, the first and last name match and one project fits. Anything less is a question to the owner on the project card.
+- One path records it: the same functions as «Записать оплату». Nobody on our side accepts a КП for the client through a payment.
+- While the bank feed is over a day late or a question is open, the client is not reminded and the КП is not annulled.
+
 ## 2026-12-26 — One period filter in every section, except the funnel
 
 - Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все… через стрелки… на всех уровнях кроме воронки». Every section with a period uses День, Неделя, Месяц, Год, Всё with arrows to the previous and next one. A new section takes `PeriodBar` (shell) or `crmPeriodBar` (working CRM) and adds no list or date inputs of its own.

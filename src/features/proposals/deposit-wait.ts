@@ -18,6 +18,7 @@ import { clientBroadcastSendAt, queueClientMessage } from "@/features/client-hou
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/features/proposals/api";
 import { DAY_MS, depositReminderDays, legacyNoDepositUpfront, proposalValidityDays } from "@/features/proposals/approval-policy";
+import { getPlaidSettingsSummary } from "@/features/bank/service";
 import { getTwilioConfig } from "@/features/twilio/service";
 import { wallClock } from "@/lib/operations-agent/crm-tasks";
 import { prisma } from "@/lib/db";
@@ -45,7 +46,64 @@ export type DepositWaitRow = {
   lastCheckoutAt: Date | null;
   /** The CRM project asks for nothing before the work (pay after completion, financing, deposit received or waived). */
   noDepositUpfront?: boolean;
+  /**
+   * Owner, 2026-12-26: the client pays by Zelle and we cannot tell yet: the bank has not been loaded for a day, or
+   * a Zelle that may be his waits for the owner's answer. No reminder and no annulment until it is known.
+   */
+  moneyMayBeHere?: boolean;
 };
+
+/** The bank data is older than this: «nothing came» can no longer be said. */
+export const BANK_STALE_MS = DAY_MS;
+
+/** Whether any bank that takes Zelle has not been loaded for a day. The same bank connected twice counts by its freshest copy. */
+export function bankFeedIsStale(connections: Array<{ institution: string | null; lastSyncedAt: Date | null }>, now: Date) {
+  const newest = new Map<string, number>();
+  for (const item of connections) {
+    const name = item.institution ?? "";
+    if (/paypal/i.test(name)) continue;
+    newest.set(name, Math.max(newest.get(name) ?? 0, item.lastSyncedAt?.getTime() ?? 0));
+  }
+  return [...newest.values()].some((at) => now.getTime() - at > BANK_STALE_MS);
+}
+
+/** The projects with an unanswered question «Чей это Zelle?» on the card. */
+export function projectsWithBankHint(payload: unknown) {
+  const orders = payload && typeof payload === "object" && Array.isArray((payload as Row).orders) ? ((payload as Row).orders as Row[]) : [];
+  const recorded = new Set(orders.flatMap((order) => (Array.isArray(order?.payments) ? (order.payments as Row[]) : []).map((pay) => String(pay?.bankTransactionId || ""))));
+  return new Set(orders.filter((order) => {
+    const id = String((order?.bankHint as Row | null | undefined)?.transactionId || "");
+    return id && !recorded.has(id) && !(Array.isArray(order.bankHintDismissed) && order.bankHintDismissed.map(String).includes(id));
+  }).map((order) => String(order.id || "")));
+}
+
+/** One bell row per КП and owner: his Zelle cannot be checked while the bank does not load. */
+export function addBankStaleNotice(payload: Row, items: Array<{ proposalId: string; orderId: string }>, now: Date) {
+  const orders = Array.isArray(payload.orders) ? (payload.orders as Row[]) : [];
+  const owners = (Array.isArray(payload.users) ? (payload.users as Row[]) : []).filter((user) => user?.role === "owner" && user.active !== false && user.id);
+  if (!Array.isArray(payload.notifications)) payload.notifications = [];
+  const notifications = payload.notifications as Row[];
+  let added = false;
+  for (const item of items) {
+    const order = orders.find((entry) => String(entry?.id || "") === item.orderId);
+    if (!order) continue;
+    for (const owner of owners) {
+      const id = `n_zelle_unchecked_${item.proposalId}_${owner.id}`;
+      if (notifications.some((entry) => entry?.id === id)) continue;
+      notifications.push({
+        id,
+        userId: owner.id,
+        title: "Банк не обновляется, Zelle не проверить",
+        body: `${order.number || "Проект"}: клиент выбрал Zelle. Проверьте аванс в банке и обновите «Счета и карты». До этого КП не аннулируется.`,
+        link: `#/order/${order.id}`,
+        readAt: null,
+        createdAt: now.toISOString(),
+      });
+      added = true;
+    }
+  }
+  return added;
+}
 
 export type DepositWaitAction = { kind: "remind"; proposalId: string; day: number; daysLeft: number; expiresAt: Date } | { kind: "expire"; proposalId: string };
 
@@ -83,6 +141,7 @@ export function planDepositWait(rows: DepositWaitRow[], now: Date, env: NodeJS.P
   for (const row of rows) {
     if (!isWaitingForDeposit(row)) continue;
     if (row.approvedAt.getTime() < since) continue;
+    if (row.moneyMayBeHere) continue;
     const expiresAt = depositWaitExpiresAt(row, env);
     if (now.getTime() >= expiresAt.getTime()) {
       if (row.lastCheckoutAt && now.getTime() - row.lastCheckoutAt.getTime() < CHECKOUT_GRACE_MS) continue;
@@ -188,7 +247,8 @@ export function applyDepositWaitTags(payload: Row, input: { waiting: Set<string>
 
 const WORKSPACE_ID = "primary";
 
-async function updateWorkspace(change: (payload: Row) => boolean) {
+/** One change of the CRM workspace with its revision checked; `change` runs again on fresh data when someone saved meanwhile. */
+export async function updateWorkspace(change: (payload: Row) => boolean, label = "deposit-wait") {
   for (let attempt = 0; attempt < 4; attempt++) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true, revision: true } });
     if (!workspace?.payload || typeof workspace.payload !== "object" || Array.isArray(workspace.payload)) return false;
@@ -200,7 +260,7 @@ async function updateWorkspace(change: (payload: Row) => boolean) {
     });
     if (updated.count === 1) return true;
   }
-  console.error("[deposit-wait] CRM data kept changing; tags and tasks wait for the next run");
+  console.error(`[${label}] CRM data kept changing; it waits for the next run`);
   return false;
 }
 
@@ -244,7 +304,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
       selected_total_amount: true,
       recipient_name: true,
       agreement: { select: { signed_at: true } },
-      deposit: { select: { status: true, amount: true } },
+      deposit: { select: { status: true, amount: true, payment_method: true } },
       client: { select: { name: true, email: true, phone: true } },
       deal: {
         select: {
@@ -284,6 +344,14 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
     ? await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true } })
     : null;
 
+  const banks = await prisma.bankConnection.findMany({
+    where: { environment: (await getPlaidSettingsSummary()).environment },
+    select: { institution_name: true, last_synced_at: true },
+  });
+  const bankStale = bankFeedIsStale(banks.map((bank) => ({ institution: bank.institution_name, lastSyncedAt: bank.last_synced_at })), now);
+  const asked = projectsWithBankHint(workspace?.payload);
+  const unchecked: Array<{ proposalId: string; orderId: string }> = [];
+
   const rows: DepositWaitRow[] = [];
   const byId = new Map<string, (typeof proposals)[number]>();
   for (const proposal of proposals) {
@@ -293,7 +361,10 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
     const orderId = proposal.deal.legacy_order_id;
     if (orderId && latestByOrder.get(orderId) && latestByOrder.get(orderId) !== proposal.proposal_id) continue;
     byId.set(proposal.proposal_id, proposal);
+    const zelleUnchecked = bankStale && proposal.deposit?.payment_method === "zelle";
+    if (zelleUnchecked && orderId) unchecked.push({ proposalId: proposal.proposal_id, orderId });
     rows.push({
+      moneyMayBeHere: zelleUnchecked || Boolean(orderId && asked.has(orderId)),
       proposalId: proposal.proposal_id,
       approvedAt,
       expiresAt: proposal.expires_at,
@@ -397,6 +468,12 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
   const validityDays = proposalValidityDays(env);
   await updateWorkspace((payload) => {
     let changed = applyDepositWaitTags(payload, { waiting, expired: new Set(expiredOrders.keys()) }, now);
+    // Only a КП that would be reminded or annulled by now is worth the owner's attention.
+    const overdue = unchecked.filter((item) => {
+      const row = rows.find((entry) => entry.proposalId === item.proposalId);
+      return row && planDepositWait([{ ...row, moneyMayBeHere: false }], now, env).length > 0;
+    });
+    if (overdue.length && addBankStaleNotice(payload, overdue, now)) changed = true;
     if (!expiredOrders.size) return changed;
     const orders = Array.isArray(payload.orders) ? (payload.orders as Row[]) : [];
     const team = (Array.isArray(payload.users) ? (payload.users as Row[]) : [])
