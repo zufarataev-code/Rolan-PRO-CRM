@@ -9,6 +9,10 @@ import { calendarKindColor } from "@/features/crm-shell/calendar";
 import { routeHref, sortByTime } from "@/features/crm-shell/calendar-route";
 import { googleMapsErrorCode, googleMapsErrorReason } from "@/features/crm-shell/calendar-map-errors";
 
+const cnMap = (neon: boolean) => neon
+  ? "crm-cal-neon-map bg-card mb-4 overflow-hidden rounded-xl border"
+  : "bg-card mb-4 overflow-hidden rounded-xl border";
+
 /*
  * The calendar map of the new interface — the same Google Map the working
  * calendar shows beside its schedule. Points the working map already found come
@@ -206,13 +210,37 @@ function infoContent(event: CrmCalendarEvent, index: number) {
   return root;
 }
 
-export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
+/** Dark emerald map. Settings may replace this JSON or name a Google Map ID. */
+export const NEON_MAP_STYLES = [
+  { elementType: "geometry", stylers: [{ color: "#06241f" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#d7f6ea" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#041614" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#0d3b34" }] },
+  { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#8fd0b4" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#031614" }] },
+  { featureType: "poi", stylers: [{ visibility: "off" }] },
+  { featureType: "transit", stylers: [{ visibility: "off" }] },
+];
+
+function hideGoogleErrorBox(root: HTMLElement | null) {
+  const boxes = document.querySelectorAll(".gm-err-container, .dismissButton");
+  boxes.forEach((node) => {
+    (node as HTMLElement).style.display = "none";
+  });
+  if (root) root.querySelectorAll(".gm-err-container").forEach((node) => {
+    (node as HTMLElement).style.display = "none";
+  });
+}
+
+export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon = false }: {
   /** Events to put on the map (already filtered by the chips). */
   events: CrmCalendarEvent[];
   config: CrmCalendarMap | undefined;
   routeDayLabel: string;
   /** The selected day's events, for «Маршрут дня». */
   routeEvents: CrmCalendarEvent[];
+  /** Owner and manager map: dark neon style, and an emerald card if Google cannot draw. */
+  neon?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<{ provider: "google" | "free"; map: GoogleMaps; el: HTMLElement } | null>(null);
@@ -223,9 +251,13 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
   const officeAddress = config?.office?.trim() ?? "";
   // Why Google is not drawing: its own error, a script that did not load, or no key on the server.
   const [googleError, setGoogleError] = useState(() => (key ? (typeof window === "undefined" ? "" : window.__rolanproMapsError ?? "") : "NoKey"));
-  const provider: "google" | "free" = key && !googleError ? "google" : "free";
+  const googleReady = Boolean(key && !googleError);
+  const provider: "google" | "free" | "unavailable" = googleReady ? "google" : neon ? "unavailable" : "free";
 
-  const placed = useMemo(() => sortByTime(events.filter((event) => event.address.trim())), [events]);
+  const placed = useMemo(() => {
+    const rows = events.filter((event) => event.address.trim());
+    return neon ? rows : sortByTime(rows);
+  }, [events, neon]);
   const route = useMemo(() => routeHref(officeAddress, routeEvents), [officeAddress, routeEvents]);
 
   useEffect(() => {
@@ -248,6 +280,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
     if (!el) return;
     let cancelled = false;
     (async () => {
+      if (provider !== "google" && provider !== "free") return;
       let maps: GoogleMaps;
       try {
         maps = provider === "google" ? await loadGoogleMaps(key) : await loadLeaflet();
@@ -266,9 +299,19 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
         markersRef.current = [];
       }
       if (!mapRef.current) {
+        const mapId = config?.mapId?.trim() || "";
+        const styles = Array.isArray(config?.styles) && config.styles.length ? config.styles : NEON_MAP_STYLES;
         const map = provider === "google"
-          ? new maps.Map(el, { center, zoom: config?.zoom ?? 10, mapTypeControl: false, streetViewControl: false, fullscreenControl: true })
+          ? new maps.Map(el, {
+            center,
+            zoom: config?.zoom ?? 10,
+            mapTypeControl: false,
+            streetViewControl: false,
+            fullscreenControl: true,
+            ...(neon && mapId ? { mapId } : neon ? { styles } : {}),
+          })
           : maps.map(el, { scrollWheelZoom: false }).setView([center.lat, center.lng], config?.zoom ?? 10);
+        if (neon) hideGoogleErrorBox(el);
         if (provider === "free") {
           maps.tileLayer("https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}@2x.png", {
             maxZoom: 19,
@@ -313,7 +356,9 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
             title,
             label: { text, color: "#fff", fontWeight: "800", fontSize: "11px" },
             zIndex: text === "★" ? 1000 : undefined,
-            icon: { path: maps.SymbolPath.CIRCLE, scale: size / 2, fillColor: color, fillOpacity: 0.95, strokeColor: "#fff", strokeWeight: 2 },
+            icon: neon
+              ? { url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size + 10}" height="${size + 10}"><circle cx="${(size + 10) / 2}" cy="${(size + 10) / 2}" r="${size / 2}" fill="${safeColor(color)}" stroke="#eafff6" stroke-width="2"/><text x="50%" y="54%" text-anchor="middle" fill="#041614" font-size="12" font-weight="800" font-family="system-ui">${text}</text></svg>`)}`, scaledSize: new maps.Size(size + 10, size + 10), anchor: new maps.Point((size + 10) / 2, (size + 10) / 2) }
+              : { path: maps.SymbolPath.CIRCLE, scale: size / 2, fillColor: color, fillOpacity: 0.95, strokeColor: "#fff", strokeWeight: 2 },
           });
           if (content) marker.addListener("click", () => {
             info.setContent(content());
@@ -341,9 +386,11 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
         if (cancelled) return;
         if (!point) continue;
         shown += 1;
-        pin(point, String(index + 1), calendarKindColor(event.kind, event.color), `${event.time} · ${event.client} · ${event.address}`, 24, () => infoContent(event, index + 1));
+        const number = event.mapNumber || index + 1;
+        pin(point, String(number), calendarKindColor(event.kind, event.color), `${event.time} · ${event.client} · ${event.address}`, neon ? 28 : 24, () => infoContent(event, number));
       }
       if (cancelled) return;
+      if (neon) hideGoogleErrorBox(rootRef.current);
       if (shown) {
         if (provider === "google") {
           const bounds = new maps.LatLngBounds();
@@ -359,12 +406,21 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
     return () => {
       cancelled = true;
     };
-  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, officeAddress]);
+  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, config?.mapId, config?.styles, officeAddress, neon]);
+
+  if (neon && provider === "unavailable") {
+    return (
+      <section className="crm-cal-map-fallback mb-4 rounded-xl border px-4 py-6" aria-label="Карта заказов">
+        <p className="text-base font-bold">Карта временно недоступна</p>
+        <p className="mt-1 text-sm">Календарь и районы работают без карты.</p>
+      </section>
+    );
+  }
 
   return (
-    <section className="bg-card mb-4 overflow-hidden rounded-xl border" aria-label="Карта событий">
+    <section className={cnMap(neon)} aria-label={neon ? "Карта заказов" : "Карта событий"}>
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <span className="text-sm font-bold">Карта</span>
+        <span className="text-sm font-bold">{neon ? "Карта заказов" : "Карта"}</span>
         {status ? <span className="text-muted-foreground text-xs">{status}</span> : null}
         <span className="flex-1" />
         {route ? (
@@ -385,7 +441,14 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
         </p>
       ) : null}
       {failed ? (
-        <p className="text-destructive p-4 text-sm">{failed}. Маршрут дня всё равно открывается в Google Maps.</p>
+        neon ? (
+          <div className="crm-cal-map-fallback px-4 py-6">
+            <p className="text-base font-bold">Карта временно недоступна</p>
+            <p className="mt-1 text-sm">Календарь и районы работают без карты.</p>
+          </div>
+        ) : (
+          <p className="text-destructive p-4 text-sm">{failed}. Маршрут дня всё равно открывается в Google Maps.</p>
+        )
       ) : (
         // The box is new for each kind of map; isolate keeps the free map's layers under the CRM's bars.
         <div key={provider} ref={rootRef} className="bg-muted isolate h-[260px] w-full sm:h-[360px] lg:h-[440px]" />

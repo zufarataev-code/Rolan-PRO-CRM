@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
-import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
+import type { CrmCalendar, CrmCalendarEvent, CrmDistricts } from "@/features/crm-shell/types";
+import { money } from "@/features/crm-shell/format";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useCrmRole } from "@/features/crm-shell/shell";
@@ -39,6 +40,7 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <b className="crm-cal-event-kind min-w-0 text-xs">
+          {event.mapNumber ? <span className="crm-cal-num mr-1">{event.mapNumber}</span> : null}
           {event.lead ? "Лид · " : ""}{event.title || event.service}
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
@@ -84,7 +86,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   return (
     <Link href={eventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
-      <span className="crm-cal-row-kind">{name}</span>
+      <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
           {people.slice(0, 3).map((person) => (
@@ -144,7 +146,7 @@ function WeekCard({ event }: { event: CrmCalendarEvent }) {
   const { bg, ink } = solidCardColors(calendarEventColor(event));
   const words = (event.client || "").split(/\s+/).filter(Boolean);
   const body = (<>
-    <b className="crm-cal-event-kind crm-wk-kind">{softHyphens(kind)}</b>
+    <b className="crm-cal-event-kind crm-wk-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{softHyphens(kind)}</b>
     {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
     {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
   </>);
@@ -230,6 +232,10 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [kind, setKind] = useState("all");
   // Owner, 2026-12-26: «один в один» — the installer gets the owner's calendar screen; the data stays his own installs.
   const ownInstalls = role === "installer";
+  const office = role === "owner" || role === "manager";
+  const [districtPeriod, setDistrictPeriod] = useState<"3" | "6" | "12" | "all">("12");
+  const [district, setDistrict] = useState("");
+  const districts = useCrmData<CrmDistricts>(`/api/v1/crm-ui/districts?period=${districtPeriod}`, { enabled: office });
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
@@ -252,8 +258,20 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const kindCount = (id: string) => visibleEvents.filter((event) => id === "all" || event.kind === id).length;
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
 
-  const periodEvents = useMemo(() => [...byDay.values()].flat(), [byDay]);
-  const dayEvents = useMemo(() => byDay.get(selectedDay) ?? [], [byDay, selectedDay]);
+  const numberedByDay = useMemo(() => {
+    if (!office) return byDay;
+    const next = new Map<string, CrmCalendarEvent[]>();
+    for (const [day, events] of byDay) next.set(day, events.map((event, index) => ({ ...event, mapNumber: index + 1 })));
+    return next;
+  }, [byDay, office]);
+  const periodEvents = useMemo(() => [...numberedByDay.values()].flat(), [numberedByDay]);
+  const dayEvents = useMemo(() => numberedByDay.get(selectedDay) ?? [], [numberedByDay, selectedDay]);
+  const districtIds = useMemo(() => new Set(districts.data?.rows.find((row) => row.name === district)?.projectIds ?? []), [districts.data, district]);
+  const mapEvents = useMemo(() => {
+    const source = mapScope === "day" || mode === "day" ? dayEvents : periodEvents;
+    if (!district) return source;
+    return source.filter((event) => event.projectId && districtIds.has(event.projectId));
+  }, [mapScope, mode, dayEvents, periodEvents, district, districtIds]);
   const toggleMap = () => {
     setShowMap(!showMap);
     try {
@@ -366,7 +384,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                 onClick={() => setMapScope(value)}
                 className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mapScope === value ? "bg-card shadow-xs" : "text-muted-foreground")}
               >
-                {value === "period" ? (mode === "week" ? "Вся неделя" : "Весь месяц") : dayParts(selectedDay).long}
+                {value === "period" ? (office ? (mode === "week" ? "Неделя" : "Месяц") : mode === "week" ? "Вся неделя" : "Весь месяц") : office ? dayParts(selectedDay).long : dayParts(selectedDay).long}
               </button>
             ))}
           </div>
@@ -378,11 +396,54 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           </div>
           {showMap ? (
             <CalendarMap
-              events={mapScope === "day" || mode === "day" ? dayEvents : periodEvents}
+              events={office ? mapEvents : mapScope === "day" || mode === "day" ? dayEvents : periodEvents}
               config={data.map}
               routeDayLabel={dayParts(selectedDay).long}
               routeEvents={dayEvents}
+              neon={office}
             />
+          ) : null}
+          {office && showMap ? (
+            <ol className="crm-cal-legend mt-2" aria-label="Цвет маркера">
+              {CALENDAR_KINDS.filter((chip) => chip.id !== "all").map((chip) => (
+                <li key={chip.id}><i style={{ background: chip.color }} />{chip.title}</li>
+              ))}
+            </ol>
+          ) : null}
+          {office ? (
+            <section className="crm-cal-districts mt-3" aria-label="Районы">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold">Районы</h2>
+                <div className="bg-muted ml-auto inline-flex rounded-lg p-0.5" role="group" aria-label="Период районов">
+                  {([["3", "3 мес"], ["6", "6 мес"], ["12", "12 мес"], ["all", "Всё"]] as const).map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={districtPeriod === id} onClick={() => { setDistrictPeriod(id); setDistrict(""); }} className={cn("min-h-8 rounded-md px-2 text-xs font-semibold", districtPeriod === id && "bg-card")}>{label}</button>
+                  ))}
+                </div>
+              </div>
+              {districts.error ? <p className="text-sm">{districts.error}</p> : null}
+              {!districts.data && districts.loading ? <p className="text-sm">Считаю районы…</p> : null}
+              {districts.data?.rows.length ? (
+                <ol className="grid gap-2">
+                  {districts.data.rows.map((row) => {
+                    const max = districts.data?.rows[0]?.orders || 1;
+                    return (
+                      <li key={row.name}>
+                        <button type="button" aria-pressed={district === row.name} onClick={() => setDistrict(district === row.name ? "" : row.name)} className="crm-cal-district w-full rounded-lg border px-3 py-2 text-left">
+                          <span className="flex items-baseline justify-between gap-2">
+                            <b className="min-w-0 wrap-anywhere">{row.name}</b>
+                            <span className="shrink-0 text-xs font-semibold tabular-nums">{row.orders} зак.</span>
+                          </span>
+                          {districts.data?.showMoney && row.revenue != null ? (
+                            <span className="mt-0.5 block text-xs">{money(row.revenue)} · средний {money(row.average || 0)}</span>
+                          ) : null}
+                          <span className="crm-cal-district-bar mt-1 block" style={{ width: `${Math.max(8, (row.orders / max) * 100)}%` }} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : districts.data ? <p className="text-sm">За этот период районов нет.</p> : null}
+            </section>
           ) : null}
         </div>
       ) : null}
@@ -459,12 +520,12 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
           {mode === "week" ? (
             <>
-            <PhoneWeek days={days} byDay={byDay} today={today} onOpenDay={openDay} />
+            <PhoneWeek days={days} byDay={numberedByDay} today={today} onOpenDay={openDay} />
             {/* On a computer the week stays seven columns of cards. */}
             <div className="crm-cal-board hidden lg:grid lg:grid-cols-7 lg:items-start lg:gap-1" aria-label="Неделя по дням">
               {days.map((day) => {
                 const parts = dayParts(day);
-                const events = byDay.get(day) ?? [];
+                const events = numberedByDay.get(day) ?? [];
                 return (
                   <section
                     key={day}

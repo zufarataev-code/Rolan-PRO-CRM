@@ -1834,7 +1834,6 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="inst
   }
 }
 
-
 /*
  * The week on a phone: the computer week of cards, seven day columns at once (Owner, 2026-12-20: «неделя то
  * 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26: «у нас дизайн карточный»). The columns
@@ -2036,3 +2035,49 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
     margin-bottom: 0.4rem;
   }
 }
+
+/* Owner and manager calendar: neon map fallback, numbered cards, district bars. */
+.rp-crm .crm-cal-map-fallback {
+  border-color: rgb(143 208 180 / .55);
+  background: linear-gradient(165deg, rgb(16 64 58 / .96), rgb(4 28 32 / .94));
+  color: #f4fffb;
+}
+.rp-crm .crm-cal-map-fallback p { color: #f4fffb; -webkit-text-fill-color: #f4fffb; }
+.rp-crm .crm-cal-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  background: #8fd0b4;
+  color: #04241c;
+  -webkit-text-fill-color: #04241c;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.rp-crm .crm-cal-district {
+  border-color: rgb(143 208 180 / .4);
+  background: rgb(4 28 32 / .88);
+  color: #f4fffb;
+}
+.rp-crm .crm-cal-district[aria-pressed="true"] {
+  border-color: #8fd0b4;
+  box-shadow: 0 0 0 1px #8fd0b4, 0 0 12px rgb(143 208 180 / .35);
+}
+.rp-crm .crm-cal-district-bar {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #8fd0b4;
+  box-shadow: 0 0 8px rgb(143 208 180 / .7);
+}
+.rp-crm .crm-cal-neon-map .gm-err-container { display: none !important; }
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-fallback {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #8fd0b4;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-fallback p,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e32; -webkit-text-fill-color: #002e32; }
+

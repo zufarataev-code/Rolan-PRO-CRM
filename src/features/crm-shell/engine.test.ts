@@ -141,7 +141,7 @@ test("calendar events carry the coordinates the working map already found, and t
   assert.deepEqual([booked?.lat, booked?.lon], [34.1425, -118.255]);
   const other = result.events.find((event) => event.client !== "Lead Ten" && event.address !== "Glendale, CA, 5 Lead St");
   if (other) assert.deepEqual([other.lat, other.lon], [null, null], "an address the map never found has no point yet");
-  assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA" });
+  assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA", mapId: "", styles: null });
 });
 
 test("clients are the working «Клиенты» list: own projects, money and addresses; a manager sees only clients of their projects", () => {
