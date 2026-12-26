@@ -1205,6 +1205,12 @@ ${EMERALD} .hist-list-tag:not(.draft, .costs) {
   color: #d7f3e8 !important;
   -webkit-text-fill-color: #d7f3e8 !important;
 }
+/* The per-service rows under «Статистика выполненных» (projects, sq ft, money) kept the light card's grey
+   #374151 on the dark emerald card, 1.18:1, once the statistics showed the current month (Owner, 2026-12-25). */
+${EMERALD} .hist-stat-svc :is(b, span) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
 ${EMERALD} .hist-card .btn-ghost,
 ${EMERALD} .order-clean-topbar .btn-ghost,
 ${EMERALD} .project-entry-bar .btn-ghost {

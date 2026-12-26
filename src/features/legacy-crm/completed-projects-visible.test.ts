@@ -139,4 +139,5 @@ test("the month picker of the list no longer moves the old analytics month", () 
 test("the «выполнен» tag stays readable on the dark emerald list", () => {
   const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
   assert.match(glass, /\$\{EMERALD\} \.hist-list-tag:not\(\.draft, \.costs\) \{\n  color: #d7f3e8 !important;/);
+  assert.match(glass, /\$\{EMERALD\} \.hist-stat-svc :is\(b, span\) \{\n  color: #d7f3e8 !important;/, "the per-service statistics rows are light on the dark card");
 });
