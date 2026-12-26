@@ -63,7 +63,7 @@ const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any)
     const frame = page.frames().find((item: any) => /legacy-crm/.test(item.url()));
     await frame.waitForFunction('typeof financialOrders === "function" && typeof render === "function" && Boolean(document.querySelector(".app-shell"))');
     await frame.evaluate(`(() => {
-      const debt = {id: 'qa-debt', number: 'R-TEST-1', status: 'active', clientId: null, createdAt: new Date().toISOString(), payments: []};
+      const debt = {id: 'qa-debt', number: 'R-TEST-1', status: 'installation_done', clientId: null, createdAt: new Date().toISOString(), payments: []};
       const revenue = orderRevenue, orders = financialOrders;
       window.orderRevenue = (order, ...rest) => order === debt ? 1200 : revenue(order, ...rest);
       window.financialOrders = (...args) => [...orders(...args), debt];
