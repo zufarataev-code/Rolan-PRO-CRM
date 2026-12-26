@@ -153,6 +153,20 @@ jobs:
           echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
 
+      - name: Projects board, coloured cards and solid neon strips, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/board-neon.browser.ts
+
+      - name: Projects board screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: board-neon-screenshots
+          path: test-results/board-neon/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Smart film general scheme for the client
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
