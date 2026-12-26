@@ -33,6 +33,8 @@ export const ROUTE_ROLE_RULES: Array<{
     prefix: "/api/v1/legacy-crm",
     roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT, ROLE_CODES.INSTALLER],
   },
+  // Гена for the installer: his own work only, the office's AI stays closed to him.
+  { prefix: "/api/v1/ai/installer", roles: [ROLE_CODES.INSTALLER] },
   {
     prefix: "/api/v1/ai",
     roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER],
