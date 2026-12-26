@@ -454,7 +454,7 @@ export default function CrmLeadsPage() {
   }, [showId, shownLeadClosed]);
   // Everything below the period filter (stage chips, source tiles, the list) counts only the chosen days.
   const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
-  const { period, day, rows } = periodState;
+  const { rows } = periodState;
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
   // The lead a task linked to stays on the list even when the saved period, source or search would hide it.
   const shown = useMemo(() => {
@@ -462,7 +462,7 @@ export default function CrmLeadsPage() {
     const linked = showId && !list.some((row) => row.id === showId) ? allRows.find((row) => row.id === showId) : undefined;
     return linked ? [linked, ...list] : list;
   }, [rows, allRows, filter, query, source, showId]);
-  const report = useMemo(() => sourceReport(allRows.map((row) => ({ code: row.sourceTag, createdAt: row.receivedAt, converted: row.converted }))), [allRows]);
+  const report = useMemo(() => sourceReport(rows.map((row) => ({ code: row.sourceTag, converted: row.converted }))), [rows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
   const periodTitle = periodState.title;
   const reload = () => {
@@ -496,7 +496,7 @@ export default function CrmLeadsPage() {
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (
         <>
-          <CrmPeriodFilter state={periodState} />
+          <CrmPeriodFilter state={periodState} label="Пришёл" />
           <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Этап лида">
             {chips.map((chip) => {
               const active = chip.id === filter;
@@ -520,7 +520,7 @@ export default function CrmLeadsPage() {
               <button type="button" aria-pressed={source === ""} className="crm-overview-stage crm-source-stage" style={sourceStyle("#8FD0B4")} onClick={() => setSource("")}>
                 <span className="crm-overview-stage-name">Все источники</span>
                 <b className="crm-overview-stage-count">{rows.length}</b>
-                <span className="crm-source-share">{period === "all" && !day ? "все лиды" : periodTitle.toLowerCase()}</span>
+                <span className="crm-source-share">{periodState.filtered ? periodTitle.toLowerCase() : "все лиды"}</span>
               </button>
             </li>
             {LEAD_SOURCE_FILTERS.map((key) => {
@@ -542,22 +542,15 @@ export default function CrmLeadsPage() {
           <LeadAnalyticsPanel rows={rows} links={links.data?.links} periodTitle={periodTitle} />
           {leads.data?.can_import_history ? <LeadHistoryImport onSaved={reload} /> : null}
           <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
-            <div className="mt-2 grid gap-3 md:grid-cols-3">
-              {([7, 30, 90] as const).map((days) => (
-                <div key={days}>
-                  <b>{days} дней</b>
-                  <ul className="mt-1 text-xs">
-                    {report[days].length ? report[days].map((item) => (
-                      <li key={item.code} className="flex justify-between gap-2 border-t py-1">
-                        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" aria-hidden="true" style={{ backgroundColor: item.color, boxShadow: `0 0 6px ${item.color}` }} />{item.label}</span>
-                        <span className="tabular-nums">{item.leads} лид. · {item.conversions} проект.</span>
-                      </li>
-                    )) : <li className="text-muted-foreground">Нет</li>}
-                  </ul>
-                </div>
-              ))}
-            </div>
+            <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · {periodTitle.toLowerCase()}</summary>
+            <ul className="mt-2 text-xs md:max-w-md">
+              {report.length ? report.map((item) => (
+                <li key={item.code} className="flex justify-between gap-2 border-t py-1">
+                <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" aria-hidden="true" style={{ backgroundColor: item.color, boxShadow: `0 0 6px ${item.color}` }} />{item.label}</span>
+                <span className="tabular-nums">{item.leads} лид. · {item.conversions} проект.</span>
+              </li>
+              )) : <li className="text-muted-foreground">Нет</li>}
+            </ul>
           </details>
           {sources.length ? (
             <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">

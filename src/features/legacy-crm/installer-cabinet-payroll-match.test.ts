@@ -17,7 +17,8 @@ function analyticsBlock() {
   const start = html.indexOf('function installerFirstName(');
   const end = html.indexOf('function renderInstallerTasks()');
   assert.ok(start > 0 && end > start, 'analytics block not found');
-  return html.slice(start, end);
+  // The week label comes from the shared period filter.
+  return html.slice(html.indexOf('const CRM_PERIOD_UNITS'), html.indexOf('function renderPaymentsDue()')) + html.slice(start, end);
 }
 
 // Test data only: two projects of one week, one closed and one waiting for its act.
