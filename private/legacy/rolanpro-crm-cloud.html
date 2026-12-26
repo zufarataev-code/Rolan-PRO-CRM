@@ -39555,7 +39555,10 @@ function managerQuickAddWindow(oid) {
   // The only line of the project still waits for its size from an earlier visit: the first size typed is its size.
   const kind = managerRoomAddKindValue(room.id);
   const [waiting, second] = o.measurements.rooms.flatMap(r => r.windows || []);
+  // A line of another direction or service is not the one on the screen: the size would land in the wrong list.
+  const service = managerActiveOffering(o);
   const fills = !second && waiting?.sizePlaceholder?.width && waiting.sizePlaceholder.height && waiting.id !== state._mmLastAdded
+    && (waiting.measureScope || orderMeasureScope(o)) === managerActiveMeasureScope(o) && (!service || !waiting.offeringId || waiting.offeringId === service.id)
     && (room.windows || []).includes(waiting) && managerObjectKindForWindow(waiting) === kind;
   const w = fills ? waiting : managerPushNewWindow(o, room);
   if (fills) {

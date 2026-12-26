@@ -66,7 +66,7 @@ test("every way into the measurement draws one window: the whole screen on a com
   assert.deepEqual([390, 932, 1280, 1366, 1920].map(desktop), [false, false, true, true, true], "a phone turned on its side is still a phone");
 });
 
-type Win = { id: string; width: number; height: number; qty?: number; sizePlaceholder?: unknown };
+type Win = { id: string; width: number; height: number; qty?: number; sizePlaceholder?: unknown; measureScope?: string; offeringId?: string };
 function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Record<string, string>) {
   const focused: string[] = [];
   const marked: string[] = [];
@@ -86,6 +86,7 @@ function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Re
     uid: () => `n${++next}`,
     measureInputToMm: (value: string) => Math.round((Number.parseFloat(value) || 0) * 25.4),
     managerActiveMeasureScope: () => "solar_film",
+    managerActiveOffering: () => null as { id: string } | null,
     managerActiveRoom: () => rooms[0] ?? null,
     managerRoomCatalogId: () => "",
     managerRoomScopeKey: () => "solar_film",
@@ -128,6 +129,19 @@ test("the empty line left from an earlier visit takes the first size; one just a
   now.ctx.state._mmLastAdded = "old";
   now.ctx.managerQuickAddWindow("o1");
   assert.equal(now.order.measurements.rooms[0].windows.length, 2);
+});
+
+test("an empty line of another direction or service is left alone: the size goes to what is on the screen", () => {
+  const add = (line: Partial<Win>, service: { id: string } | null) => {
+    const { ctx, order } = setup([{ id: "r1", name: "Кухня", windows: [{ id: "old", width: 1016, height: 1778, qty: 1, sizePlaceholder: { width: true, height: true }, ...line }] }], { width: "36", height: "60", qty: "1" });
+    ctx.managerActiveOffering = () => service;
+    ctx.managerQuickAddWindow("o1");
+    return order.measurements.rooms[0].windows.map((w) => w.width);
+  };
+  assert.deepEqual(add({ measureScope: "safety_film" }, null), [1016, 914], "another direction");
+  assert.deepEqual(add({ measureScope: "solar_film", offeringId: "ceramic" }, { id: "magnetron" }), [1016, 914], "another service");
+  assert.deepEqual(add({ measureScope: "solar_film", offeringId: "magnetron" }, { id: "magnetron" }), [914], "its own service");
+  assert.deepEqual(add({ measureScope: "solar_film" }, { id: "magnetron" }), [914], "a line with no service yet");
 });
 
 test("without a room the first one is made; without a size nothing is added and the empty field is shown", () => {
