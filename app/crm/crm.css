@@ -1836,165 +1836,121 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-role="inst
 
 
 /*
- * The week on a phone: all seven days at once by the hour, as a phone calendar's week view
- * (Owner, 2026-12-26: «Зачем ты сделал недельный календарь вид как у дневного?»). Light and dark each set
- * their own text and fill: never white on white, never dark on dark.
+ * The week on a phone: the computer week of cards, seven day columns at once (Owner, 2026-12-20: «неделя то
+ * 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26: «у нас дизайн карточный»). The columns
+ * and cards keep the computer's glass and neon; only the sizes shrink. Light and dark each set the head's ink.
  */
 .rp-crm .crm-wk {
-  --crm-wk-line: rgb(0 46 50 / 0.13);
   --crm-wk-ink: #002e32;
   --crm-wk-soft: #45615f;
-  --crm-wk-fill: #ffffff;
-  --crm-wk-today: rgb(11 107 78 / 0.07);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: start;
+  gap: 2px;
   margin-bottom: 0.5rem;
-  border: 1px solid var(--crm-wk-line);
-  border-radius: 6px;
-  background: var(--crm-wk-fill);
-  color: var(--crm-wk-ink);
-  overflow: hidden;
 }
 html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
-  --crm-wk-line: rgb(247 255 251 / 0.14);
   --crm-wk-ink: #f7fffb;
   --crm-wk-soft: #b9d8cc;
-  --crm-wk-fill: #062a22;
-  --crm-wk-today: rgb(94 234 172 / 0.08);
 }
-.rp-crm .crm-wk-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  border-bottom: 1px solid var(--crm-wk-line);
-  background: var(--crm-wk-fill);
+.rp-crm .crm-wk .crm-wk-col {
+  min-width: 0;
+  padding: 1px;
+  border-radius: 6px;
+}
+.rp-crm .crm-wk .crm-wk-col[data-today] {
+  box-shadow: inset 0 0 0 2px var(--primary, #0b6b4e);
 }
 .rp-crm .crm-wk .crm-wk-day {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  width: 100%;
   min-width: 0;
-  padding: 0.3rem 0 0.35rem;
+  padding: 0.2rem 0 0.3rem;
+  border-radius: 4px;
   background: transparent !important;
   color: var(--crm-wk-ink) !important;
   -webkit-text-fill-color: var(--crm-wk-ink) !important;
+  letter-spacing: 0;
 }
-.rp-crm .crm-wk-wd {
+.rp-crm .crm-wk .crm-wk-wd {
   font-size: 10px;
   font-weight: 600;
+  line-height: 1.2;
   text-transform: uppercase;
-  color: var(--crm-wk-soft);
-  -webkit-text-fill-color: var(--crm-wk-soft);
+  color: var(--crm-wk-soft) !important;
+  -webkit-text-fill-color: var(--crm-wk-soft) !important;
 }
-.rp-crm .crm-wk-num {
-  display: grid;
-  place-items: center;
-  min-width: 1.6rem;
-  height: 1.6rem;
-  border-radius: 999px;
+.rp-crm .crm-wk .crm-wk-num {
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
-}
-.rp-crm .crm-wk-day[aria-current="date"] .crm-wk-num {
-  background: #0b6b4e;
-  color: #f7fffb;
-  -webkit-text-fill-color: #f7fffb;
-}
-.rp-crm .crm-wk-allday {
-  border-bottom: 1px solid var(--crm-wk-line);
-}
-.rp-crm .crm-wk-allday-col {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding: 2px 1px;
-  border-left: 1px solid var(--crm-wk-line);
-}
-.rp-crm .crm-wk-allday-col .crm-wk-block {
-  position: static;
-  min-height: 18px;
-}
-.rp-crm .crm-wk .crm-wk-more {
-  font-size: 10px;
-  font-weight: 700;
-  background: transparent !important;
   color: var(--crm-wk-ink) !important;
   -webkit-text-fill-color: var(--crm-wk-ink) !important;
 }
-.rp-crm .crm-wk-body {
-  position: relative;
-}
-.rp-crm .crm-wk-gutter {
-  position: relative;
-}
-.rp-crm .crm-wk-hour {
-  position: absolute;
-  right: 3px;
-  transform: translateY(-1px);
+.rp-crm .crm-wk .crm-wk-count {
+  margin-top: 1px;
+  padding: 0 0.35rem;
+  border-radius: 999px;
   font-size: 10px;
-  line-height: 1.1;
+  font-weight: 600;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
-  color: var(--crm-wk-soft);
-  -webkit-text-fill-color: var(--crm-wk-soft);
+  background: color-mix(in srgb, var(--crm-wk-ink) 10%, transparent);
+  color: var(--crm-wk-ink) !important;
+  -webkit-text-fill-color: var(--crm-wk-ink) !important;
 }
-.rp-crm .crm-wk-allday .crm-wk-hour {
-  position: static;
-  align-self: center;
-  text-align: right;
-  padding-right: 3px;
-  font-size: 9px;
+.rp-crm .crm-wk-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
-.rp-crm .crm-wk-col {
-  position: relative;
-  min-width: 0;
-  border-left: 1px solid var(--crm-wk-line);
-  background-image: repeating-linear-gradient(to bottom, var(--crm-wk-line) 0 1px, transparent 1px 44px);
-}
-.rp-crm .crm-wk-col[data-today] {
-  background-color: var(--crm-wk-today);
-}
-.rp-crm .crm-wk-block {
-  position: absolute;
-  display: block;
-  margin-left: 1px;
-  padding: 2px 2px 2px 3px;
-  border-left: 3px solid var(--crm-cal);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--crm-cal) 22%, #ffffff) !important;
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.12;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+:root .rp-crm .crm-wk .crm-wk-card {
+  padding: 4px 2px 9px;
+  letter-spacing: 0;
+  line-height: 1.15;
   text-decoration: none;
 }
-html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk-block {
-  background: color-mix(in srgb, var(--crm-cal) 34%, #062a22) !important;
-  color: #f7fffb !important;
-  -webkit-text-fill-color: #f7fffb !important;
+/* The page spaces its letters wide; at a seventh of a phone that splits short words, so the card sets them tight. */
+.rp-crm .crm-wk .crm-wk-card,
+.rp-crm .crm-wk .crm-wk-card * {
+  letter-spacing: -0.03em !important;
 }
-.rp-crm .crm-wk-line {
+.rp-crm .crm-wk .crm-wk-card::after {
+  inset: auto 3px 3px;
+  height: 2px;
+}
+/* The dot stands at the start of the kind's first line, so a wrapped word keeps the card's whole width. */
+.rp-crm .crm-wk .crm-wk-kind {
   display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 9px;
+  font-weight: 700;
+  -webkit-hyphens: manual;
+  hyphens: manual;
 }
-/*
- * The light theme forces dark ink on every span of the page from the nested utilities layer, and a layered
- * !important beats an unlayered one; today's white number sits in the same layer with more weight.
- */
-@layer utilities {
-  @layer utilities {
-    html:not(#rp-wk-a):not(#rp-wk-b):not(#rp-wk-c) body .rp-crm .crm-wk .crm-wk-day[aria-current="date"] .crm-wk-num {
-      background: #0b6b4e !important;
-      color: #f7fffb !important;
-      -webkit-text-fill-color: #f7fffb !important;
-    }
-  }
+.rp-crm .crm-wk .crm-wk-kind::before {
+  display: inline-block;
+  width: 0.32rem;
+  height: 0.32rem;
+  margin-right: 1px;
+  vertical-align: 1px;
 }
-
+.rp-crm .crm-wk .crm-wk-time {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rp-crm .crm-wk .crm-wk-client {
+  display: block;
+  margin-top: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 /*
  * On a phone's week the kind tiles stand in one small row, so the seven-day grid shows at once under them
  * (the day and the month keep their tiles as they are).
@@ -2036,14 +1992,4 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk-block {
   .rp-crm .crm-cal-week .crm-cal-legend {
     margin-bottom: 0.4rem;
   }
-}
-/* Beside another visit a block is a sliver: smaller letters, no dots, so its two initials stay whole. */
-.rp-crm .crm-wk-block.crm-wk-narrow {
-  padding: 2px 0 2px 1px;
-  border-left-width: 2px;
-  font-size: 9px;
-  letter-spacing: -0.02em;
-}
-.rp-crm .crm-wk-narrow .crm-wk-line {
-  text-overflow: clip;
 }

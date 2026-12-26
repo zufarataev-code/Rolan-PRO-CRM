@@ -439,8 +439,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
           if (box.width < 2 || box.height < 2) continue;
           if (box.right > limit && !scrolls(el)) return (el.className && String(el.className).slice(0, 40)) + ' ' + Math.round(box.right);
         }
-        // The week on a phone shows all seven days at once by the hour (Owner, 2026-12-26): the grid fits the
-        // screen, nothing in it scrolls sideways, and each of the seven day columns is at least 30px wide.
+        // The week on a phone shows all seven day columns of cards at once (Owner, 2026-12-20 and 26): the week
+        // fits the screen, nothing in it scrolls sideways, and each of the seven day columns is at least 30px wide.
         if (location.pathname.startsWith('/crm/calendar')) {
           const week = document.querySelector('.crm-wk');
           if (week instanceof HTMLElement && week.checkVisibility({checkVisibilityCSS: true})) {

@@ -6,7 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, INSTALLER_WORK_LABELS, calendarDays, calendarEventColor, dayParts, eventMinutes, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, weekBlockLabel, weekGridHours, weekGridLanes, WEEK_GRID_BLOCK_MINUTES, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, INSTALLER_WORK_LABELS, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -143,109 +143,71 @@ function DayCards({ events, className, installer = false }: { events: CrmCalenda
   );
 }
 
-const HOUR_PX = 44;
-const WEEK_COLUMNS = "1.4rem repeat(7, minmax(0, 1fr))";
+/**
+ * A visit in the phone week: the same glowing card as on the computer week (kind dot and name, time, client,
+ * neon line in the kind's colour), only narrower. Long kind words wrap at a syllable, never cut. People and
+ * the address stay on the full card, which a tap opens.
+ */
+function WeekCard({ event }: { event: CrmCalendarEvent }) {
+  const kind = `${event.lead ? "Лид · " : ""}${event.title || event.service}`;
+  const tip = [event.time, kind, event.client, event.address].filter(Boolean).join(" · ");
+  const body = (
+    <>
+      <b className="crm-cal-event-kind crm-wk-kind">{softHyphens(kind)}</b>
+      {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
+      <span className="crm-wk-client">{event.client}</span>
+    </>
+  );
+  const className = "bg-card crm-cal-event crm-wk-card";
+  const style = kindStyle(calendarEventColor(event));
+  const href = eventHref(event);
+  return href ? (
+    <Link href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</Link>
+  ) : (
+    <div className={className} style={style} title={tip}>{body}</div>
+  );
+}
 
 /**
- * The week on a phone: all seven days at once, by the hour, as the week view of a phone's calendar.
- * Owner, 2026-12-26: «Зачем ты сделал недельный календарь вид как у дневного?» and, on day columns that
- * scroll sideways, «Ты прикалываешься?». Each visit is a block in its kind's colour; a tap opens it, a tap on
- * a day's head opens that day. Visits that overlap stand side by side; visits without a time stand on top.
+ * The week on a phone: the computer week of cards brought onto the phone, seven day columns at once.
+ * Owner, 2026-12-20: «неделя то 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26, on a
+ * week that read as one day: «Зачем ты сделал недельный календарь вид как у дневного?», and on a grid by the
+ * hour: «Это не тот дизайн у нас дизайн карточный». Each column has the day, its weekday and its count on top
+ * (a tap opens that day), and the day's cards under it; a tap on a card opens it.
  */
 function PhoneWeek({ days, byDay, today, onOpenDay }: { days: string[]; byDay: Map<string, CrmCalendarEvent[]>; today: string; onOpenDay: (day: string) => void }) {
-  const columns = days.map((day) => (byDay.get(day) ?? []).map((event) => ({ item: event, start: eventMinutes(event.time) })));
-  const { start, end } = weekGridHours(columns.flat().map((entry) => entry.start));
-  const hours = Array.from({ length: end - start }, (_, index) => start + index);
-  const untimed = columns.map((list) => list.filter((entry) => entry.start === null).map((entry) => entry.item));
-  const anyUntimed = untimed.some((list) => list.length);
   return (
-    <div className="crm-wk lg:hidden" aria-label="Неделя по часам">
-      <div className="crm-wk-head grid" style={{ gridTemplateColumns: WEEK_COLUMNS }}>
-        <span />
-        {days.map((day, index) => {
-          const parts = dayParts(day);
-          return (
+    <div className="crm-wk lg:hidden" aria-label="Неделя по дням">
+      {days.map((day) => {
+        const parts = dayParts(day);
+        const events = byDay.get(day) ?? [];
+        return (
+          <section key={day} data-day={day} data-today={day === today ? "true" : undefined} className="crm-cal-day bg-muted/60 crm-wk-col">
             <button
-              key={day}
               type="button"
               className="crm-wk-day"
               aria-current={day === today ? "date" : undefined}
-              aria-label={`${parts.long}, событий: ${columns[index].length}. Открыть день`}
+              aria-label={`${parts.long}, событий: ${events.length}. Открыть день`}
               onClick={() => onOpenDay(day)}
             >
               <span className="crm-wk-wd">{parts.weekday}</span>
               <span className="crm-wk-num">{parts.day}</span>
+              <span className="crm-wk-count">{events.length}</span>
             </button>
-          );
-        })}
-      </div>
-      {anyUntimed ? (
-        <div className="crm-wk-allday grid" style={{ gridTemplateColumns: WEEK_COLUMNS }}>
-          <span className="crm-wk-hour">без<br />вр.</span>
-          {untimed.map((list, index) => (
-            <div key={days[index]} className="crm-wk-allday-col">
-              {list.slice(0, 2).map((event) => (
-                <WeekBlock key={event.id} event={event} label={weekBlockLabel(event.client || event.title, 2)} />
+            <div className="crm-wk-cards">
+              {events.map((event) => (
+                <WeekCard key={event.id} event={event} />
               ))}
-              {list.length > 2 ? (
-                <button type="button" className="crm-wk-more" onClick={() => onOpenDay(days[index])}>+{list.length - 2}</button>
-              ) : null}
             </div>
-          ))}
-        </div>
-      ) : null}
-      <div className="crm-wk-body grid" style={{ gridTemplateColumns: WEEK_COLUMNS, height: hours.length * HOUR_PX }}>
-        <div className="crm-wk-gutter">
-          {hours.map((hour, index) => (
-            <span key={hour} className="crm-wk-hour" style={{ top: index * HOUR_PX }}>{hour}</span>
-          ))}
-        </div>
-        {days.map((day, index) => (
-          <div key={day} className="crm-wk-col" data-day={day} data-today={day === today ? "" : undefined}>
-            {weekGridLanes(columns[index].filter((entry): entry is { item: CrmCalendarEvent; start: number } => entry.start !== null)).map((block) => (
-              <WeekBlock
-                key={block.item.id}
-                event={block.item}
-                label={weekBlockLabel(block.item.client || block.item.title, block.lanes)}
-                narrow={block.lanes > 1}
-                style={{
-                  top: ((block.start - start * 60) / 60) * HOUR_PX,
-                  height: (WEEK_GRID_BLOCK_MINUTES / 60) * HOUR_PX - 2,
-                  left: `${(block.lane / block.lanes) * 100}%`,
-                  width: `calc(${100 / block.lanes}% - 2px)`,
-                }}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
+          </section>
+        );
+      })}
     </div>
-  );
-}
-
-/** One visit on the phone week: a block in its kind's colour, the same tap target as its card. */
-function WeekBlock({ event, label, style, narrow = false }: { event: CrmCalendarEvent; label: string; style?: CSSProperties; narrow?: boolean }) {
-  const name = event.service || (event.kind === "install" && event.note) || event.title;
-  const tip = [event.time, name, event.client, event.people, event.address].filter(Boolean).join(" · ");
-  const className = cn("crm-wk-block", narrow && "crm-wk-narrow");
-  const blockStyle = { ...kindStyle(calendarEventColor(event)), ...style };
-  const href = eventHref(event);
-  // A word a line, cut at the block's edge: a phone calendar's week view does the same.
-  const lines = label.split(/\s+/).filter(Boolean).slice(0, 3).map((word, index) => <span key={index} className="crm-wk-line">{word}</span>);
-  return href ? (
-    <Link href={href} className={className} style={blockStyle} title={tip} aria-label={tip}>{lines}</Link>
-  ) : (
-    <div className={className} style={blockStyle} title={tip} aria-label={tip}>{lines}</div>
   );
 }
 
 const MAP_PREF = "rp-crm-calendar-map";
 
-/**
- * The map is open on a computer and closed on a phone, unless this person chose before: the choice is kept.
- * Owner, 2026-12-21: «в мобильной версии нужна возможность скрыть карту» — on a phone the map pushed the cards
- * off the screen.
- */
 function readShowMap() {
   try {
     const saved = window.localStorage.getItem(MAP_PREF);

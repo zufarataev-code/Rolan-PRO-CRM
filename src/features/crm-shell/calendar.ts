@@ -181,60 +181,31 @@ export function serviceCountLabel(count: number) {
   return `${count} ${rule === "one" ? "услуга" : rule === "few" ? "услуги" : "услуг"}`;
 }
 
-/** Minutes from midnight of an event's «HH:MM», or null when the event has no time. */
-export function eventMinutes(time: string | null | undefined) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(time ?? "");
-  if (!match) return null;
-  const minutes = Number(match[1]) * 60 + Number(match[2]);
-  return minutes >= 0 && minutes < 24 * 60 ? minutes : null;
-}
-
-/** How long a block stands on the phone week grid: visits have no end time, so each takes an hour. */
-export const WEEK_GRID_BLOCK_MINUTES = 60;
+const RU_VOWELS = "аеёиоуыэюяАЕЁИОУЫЭЮЯ";
+const RU_LETTER = /[а-яёА-ЯЁ]/;
+const RU_STICKY = "ьъйЬЪЙ";
 
 /**
- * The hours the phone week grid shows (Owner, 2026-12-26: the week must look like a week, as the week view
- * of a phone's calendar). Always 8 to 18; an earlier or later visit widens it, so no visit falls off.
+ * Soft hyphens at Russian syllable breaks (V-CV, VC-CV, after ь/ъ/й), so a long word such as «Консультация»
+ * wraps in a narrow phone week card as «Консуль-тация» instead of being cut. Each side keeps two letters and
+ * a vowel; other words (names in Latin letters) are left as they are.
  */
-export function weekGridHours(starts: Array<number | null>) {
-  const times = starts.filter((value): value is number => value !== null);
-  const first = times.length ? Math.floor(Math.min(...times) / 60) : 8;
-  const last = times.length ? Math.ceil((Math.max(...times) + WEEK_GRID_BLOCK_MINUTES) / 60) : 18;
-  return { start: Math.max(0, Math.min(8, first)), end: Math.min(24, Math.max(18, last)) };
-}
-
-/**
- * Visits of one day that overlap in time stand side by side, as on a phone's calendar: each gets a lane,
- * and every visit of the same overlapping run knows how many lanes the run has.
- */
-export function weekGridLanes<T>(items: Array<{ item: T; start: number }>, length = WEEK_GRID_BLOCK_MINUTES) {
-  const sorted = [...items].sort((a, b) => a.start - b.start);
-  const placed: Array<{ item: T; start: number; lane: number; lanes: number }> = [];
-  let run: typeof placed = [];
-  let runEnd = -1;
-  const close = () => {
-    const lanes = run.reduce((max, block) => Math.max(max, block.lane + 1), 1);
-    for (const block of run) block.lanes = lanes;
-    run = [];
-  };
-  for (const { item, start } of sorted) {
-    if (run.length && start >= runEnd) close();
-    const busy = new Set(run.filter((block) => block.start + length > start).map((block) => block.lane));
-    let lane = 0;
-    while (busy.has(lane)) lane += 1;
-    const block = { item, start, lane, lanes: 1 };
-    run.push(block);
-    placed.push(block);
-    runEnd = Math.max(runEnd, start + length);
-  }
-  if (run.length) close();
-  return placed;
-}
-
-/** What fits on a narrow block: the whole name alone in its lane, the initials beside another visit. */
-export function weekBlockLabel(name: string, lanes: number) {
-  const clean = name.trim();
-  if (lanes <= 1) return clean;
-  const words = clean.split(/\s+/).filter(Boolean);
-  return words.length > 1 ? `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase() : clean.slice(0, 2);
+export function softHyphens(text: string) {
+  return text.replace(/[а-яёА-ЯЁ]{7,}/g, (word) => {
+    const isVowel = (ch: string | undefined) => !!ch && RU_VOWELS.includes(ch);
+    const isConsonant = (ch: string | undefined) => !!ch && RU_LETTER.test(ch) && !RU_VOWELS.includes(ch) && !RU_STICKY.includes(ch);
+    let out = "";
+    for (let i = 0; i < word.length; i += 1) {
+      const left = word.slice(0, i);
+      const right = word.slice(i);
+      const allowed =
+        i >= 2 && right.length >= 2 && [...left].some(isVowel) && [...right].some(isVowel) && isConsonant(word[i]) && (
+          (isVowel(word[i - 1]) && isVowel(word[i + 1])) ||
+          (isConsonant(word[i - 1]) && isVowel(word[i - 2]) && isVowel(word[i + 1])) ||
+          (RU_STICKY.includes(word[i - 1]) && isVowel(word[i + 1]))
+        );
+      out += (allowed ? "\u00ad" : "") + word[i];
+    }
+    return out;
+  });
 }

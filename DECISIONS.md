@@ -13,9 +13,9 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
-## 2026-12-26 — The phone week shows all seven days at once, by the hour
+## 2026-12-26 — The phone week is the computer week of cards, seven columns at once
 
-- Owner, 2026-12-26: «Зачем ты сделал недельный календарь вид как у дневного? Ты понимаешь что не правильно», then, about day columns that scroll sideways: «Ты прикалываешься?». On a phone the week view is a grid of seven narrow day columns, Mon–Sun, all on screen with no sideways scroll, like a phone calendar's week. Events are coloured blocks placed by time; overlapping ones sit side by side. It is never one long list of days, and never one day at a time. Every role gets the same grid; the computer week stays as it was.
+- Owner, 2026-12-20: «неделя то 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26 he turned down a week like the day view, day columns that scroll sideways, and a grid by the hour («у нас дизайн карточный»). On a phone the week is the computer week brought over: seven day columns Mon–Sun on screen at once, each with its day, weekday and count on top, holding the same glowing CRM cards (kind dot and name, time, client, neon line). Only sizes and the layout change; people and address stay on the full card. Every role gets the same week.
 
 ## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
 
