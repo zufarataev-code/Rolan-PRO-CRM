@@ -8325,6 +8325,7 @@
   .mm-cs-panel-head { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 -16px 10px; padding:8px 16px; border-bottom:1px solid var(--lg-divider,#e2e8f0); background:var(--lg-ground,#fff); color:var(--lg-text,#0f172a); }
   .mm-cs-panel-head button { min-height:40px; }
   .mm-cs-panel .manager-window-card-body { grid-template-columns:minmax(0,1fr); }
+  .mm-cs-panel .manager-window-card-area { color:inherit; }
   .mm-cs-panel .mm-size-source { justify-self:start; }
   .mm-cs-panel .manager-window-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .mm-cs-panel .manager-window-fields > :is(.wide,details,.manager-window-notes,.manager-window-services) { grid-column:1 / -1; }
@@ -8332,6 +8333,21 @@
   .mm-cs-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 16px; padding:6px 16px; border-top:1px solid var(--lg-divider,#e2e8f0); background:var(--lg-ground,#fff); color:var(--lg-text,#0f172a); }
   .mm-cs-foot > button { flex:0 1 460px !important; min-height:46px !important; }
   .mm-cs-foot .measure-finish-issues { flex:1 1 100%; max-height:30dvh; overflow-y:auto; }
+  /* A laptop: the same screen, closer together, so that ten lines and more stay in sight. */
+  @media (max-height:780px) {
+    .mm-cs-head { gap:0; padding-block:3px; }
+    .mm-cs-entry { gap:5px; padding-block:6px 8px; }
+    .mm-cs-kinds .manager-add-kind-btn { min-height:32px; padding-block:2px; }
+    .mm-client-sizes .mm-cs-fields :is(input,select):not(#_#_#_#_) { height:34px !important; }
+    .mm-cs-fields > button { min-height:34px; padding-block:2px; }
+    .mm-client-sizes .mm-cs-row :is(input,select):not(#_#_#_#_) { height:27px !important; }
+    .mm-cs-row { min-height:31px; padding-block:1px; }
+    .mm-cs-row-head { min-height:24px; }
+    .mm-cs-row .mm-link { min-height:27px; }
+    .mm-cs-row-del { height:27px; }
+    .mm-cs-foot { padding-block:4px; }
+    .mm-cs-foot > button { min-height:40px !important; }
+  }
 
   /* The surveyor uses one cloud workspace with two deliberate field layouts.
      Tablet keeps the input sheet visible beside project context; phone becomes
@@ -23027,6 +23043,8 @@ function captureRenderPosition() {
     focusPlaceholder: active && !active.id && active.tagName === 'INPUT' && active.getAttribute('placeholder') ? active.getAttribute('placeholder') : null,
     selectionStart: active && 'selectionStart' in active ? active.selectionStart : null,
     selectionEnd: active && 'selectionEnd' in active ? active.selectionEnd : null,
+    // A number half typed in a line of the sizes screen outlives a redraw that comes from elsewhere.
+    typed: active?.id && active.closest?.('.mm-cs-row') && active.tagName === 'INPUT' && active.value !== active.defaultValue ? active.value : null,
   };
 }
 
@@ -23050,6 +23068,15 @@ function restoreRenderPosition(snapshot) {
   if (!field || typeof field.focus !== 'function') return;
 
   field.focus({ preventScroll: true });
+
+  if (snapshot.typed != null && field.value !== snapshot.typed) {
+    field.value = snapshot.typed;
+    // The browser counts only what is typed after the redraw as a change, so leaving the field says it once.
+    let said = false;
+    field.addEventListener('change', () => { said = true; }, { once: true });
+    field.addEventListener('blur', () => { if (!said && field.isConnected) field.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true });
+  }
+  snapshot.typed = null;
 
   if (snapshot.selectionStart !== null && 'setSelectionRange' in field) {
     try {
@@ -39271,7 +39298,7 @@ function managerClientSizesHtml(oid, o) {
       <div class="mm-cs-body">
         ${managerNewWindowHtml(oid, o, managerActiveRoom(o), scopeKey)}
         ${windows.length ? `<section class="mm-cs-table" aria-label="Внесённые окна" data-scroll-key="mm-cs-windows">
-          <div class="mm-cs-row mm-cs-row-head"><span>№</span><span>${academyEsc(roomTermsForOrder(o).name)}</span><span>Название</span><span>Тип</span><span>Рама</span><span>Ширина</span><span>Высота</span><span>Шт.</span><span>Плёнка</span><span></span></div>
+          <div class="mm-cs-row mm-cs-row-head"><span>№</span><span>${academyEsc(roomTermsForOrder(o).defaultName)}</span><span>Название</span><span>Тип</span><span>Рама</span><span>Ширина</span><span>Высота</span><span>Шт.</span><span>Плёнка</span><span></span></div>
           ${rooms.map(r => inScope(r).map(w => managerWindowRowHtml(oid, o, r, w, ++number)).join('')).join('')}
         </section>` : '<div class="mm-cs-empty">Окон пока нет. Впишите ширину и высоту и нажмите Enter.</div>'}
         ${managerClientPanelHtml(oid, o, scopeKey)}
@@ -39300,7 +39327,7 @@ function managerNewWindowHtml(oid, o, room, scopeKey) {
   return `<section class="mm-cs-entry" aria-label="Новое окно">
           <div class="mm-cs-kinds">${groups.map(group => `<button type="button" class="manager-add-kind-btn ${kind === group.key ? 'active' : ''}" aria-pressed="${kind === group.key}" onclick="managerEntrySet('${oid}','kind','${group.key}')">${academyEsc(managerKindLabel(group))}</button>`).join('')}</div>
           <div class="mm-cs-fields">
-            <label for="${ownRoom ? 'mm-room-custom' : 'mm-new-room'}"><span>${academyEsc(roomTerms.name)}</span>${ownRoom ? `<input id="mm-room-custom" placeholder="Своё название" onkeydown="if(event.key==='Enter'){event.preventDefault();managerEntrySet('${oid}','room','own')}" onchange="managerEntrySet('${oid}','room','own')">` : `<select id="mm-new-room" onchange="managerEntrySet('${oid}','room',this.value)">${rooms.map(r => `<option value="id:${r.id}" ${r.id === rid ? 'selected' : ''}>${academyEsc(r.name || roomTerms.defaultName)}</option>`).join('') || `<option value="">${academyEsc(roomTerms.defaultName)} 1</option>`}<optgroup label="${academyEsc(roomTerms.add)}">${presets.map(name => `<option value="preset:${academyEsc(name)}">${academyEsc(name)}</option>`).join('')}<option value="ask">Своё название…</option></optgroup>${room ? `<option value="edit">Изменить «${academyEsc(room.name || roomTerms.defaultName)}»…</option>` : ''}</select>`}</label>
+            <label for="${ownRoom ? 'mm-room-custom' : 'mm-new-room'}"><span>${academyEsc(roomTerms.defaultName)}</span>${ownRoom ? `<input id="mm-room-custom" placeholder="Своё название" onkeydown="if(event.key==='Enter'){event.preventDefault();managerEntrySet('${oid}','room','own')}" onchange="managerEntrySet('${oid}','room','own')">` : `<select id="mm-new-room" onchange="managerEntrySet('${oid}','room',this.value)">${rooms.map(r => `<option value="id:${r.id}" ${r.id === rid ? 'selected' : ''}>${academyEsc(r.name || roomTerms.defaultName)}</option>`).join('') || `<option value="">${academyEsc(roomTerms.defaultName)} 1</option>`}<optgroup label="${academyEsc(roomTerms.add)}">${presets.map(name => `<option value="preset:${academyEsc(name)}">${academyEsc(name)}</option>`).join('')}<option value="ask">Своё название…</option></optgroup>${room ? `<option value="edit">Изменить «${academyEsc(room.name || roomTerms.defaultName)}»…</option>` : ''}</select>`}</label>
             <label for="mm-new-type"><span>Тип</span><select id="mm-new-type" onchange="managerEntrySet('${oid}','type',this.value)">${managerAllowedTypesForKind(kind, roomScope).map(t => `<option value="${t.key}" ${t.key === type ? 'selected' : ''}>${academyEsc(measureWindowTypeShortName(t))}</option>`).join('')}</select></label>
             <label for="mm-new-frame"><span>Рама</span><select id="mm-new-frame" onchange="managerEntrySet('${oid}','frame',this.value)">${managerFrameOptionsHtml(state._mmFrameType || '')}</select></label>
             ${size('width', `Ширина, ${inches ? 'дюймы' : 'мм'}`, 'height')}

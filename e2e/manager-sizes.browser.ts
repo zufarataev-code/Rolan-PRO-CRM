@@ -202,7 +202,7 @@ async function main() {
       check(look.box[0] > 0.99 && look.box[1] > 0.99, 'the window takes the whole screen', look.box);
       check(look.cards === 10 && look.drawings === 0 && look.tall === 0, 'ten windows, one line each, no drawings and no tall fields', look);
       check(look.fields === 3, 'the fields for the next window are in sight', look);
-      check(look.seen === 10, 'all ten windows are in sight without scrolling', look);
+      check(look.seen === 10 && !look.scrolls, 'all ten windows are in sight without scrolling', look);
       check(look.focus === 'mm-new-width', 'the cursor stands in the width', look.focus);
       check(!look.wide.length, 'nothing sticks out sideways', look.wide);
       check(!dim.some((item: any) => item.ratio < 4.5), 'every text reads', dim);
@@ -217,10 +217,21 @@ async function main() {
       await shot(page, `sketch-${label}`);
       check(sketch.drawings === 1 && sketch.order >= 10, '«Эскиз» shows one drawing, the work order all ten', sketch);
       await ten.locator('.mm-cs-row:not(.mm-cs-row-head) button', {hasText: 'Эскиз'}).nth(2).click();
+      await page.waitForTimeout(300);
 
       // A size is corrected in the line itself; the rest of one window opens beside the list.
       const width = ten.locator('.mm-cs-row [id^="mm-width-"]').nth(4);
-      await width.fill('40');
+      // A redraw from elsewhere while the number is being typed does not lose it.
+      await width.click();
+      await width.press('ControlOrMeta+a');
+      await page.keyboard.type('4');
+      await ten.evaluate("state._mmLastAdded = 'x'; refreshManagerMeasureModal('sizes-ten')");
+      await page.waitForTimeout(300);
+      await page.keyboard.press('End');
+      await page.keyboard.type('0');
+      await page.waitForTimeout(100);
+      await ten.evaluate("state._mmLastAdded = ''; refreshManagerMeasureModal('sizes-ten')");
+      await page.waitForTimeout(300);
       await width.blur();
       await page.waitForTimeout(400);
       const corrected = await ten.evaluate("Math.round(getOrder('sizes-ten').measurements.rooms[1].windows[0].width)");
