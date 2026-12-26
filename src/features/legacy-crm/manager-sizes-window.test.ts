@@ -83,6 +83,7 @@ function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Re
     syncSmartWindowPlan: () => undefined,
     save: () => { calls.push("save"); },
     refreshManagerMeasureModal: () => { calls.push(`draw after focus on ${focused.at(-1)}`); },
+    renderNow: () => { calls.push("drawn at once"); },
     managerClientShow: () => undefined,
   });
   vm.runInContext([fn("managerCreateRoom"), fn("managerPushNewWindow"), fn("managerQuickAddWindow")].join("\n"), ctx);
@@ -95,7 +96,7 @@ test("width and height add a window at once, and the cursor is back in the width
   const [added] = order.measurements.rooms[0].windows;
   assert.deepEqual([added.width, added.height, added.qty], [914, 1524, 2]);
   assert.equal(added.sizePlaceholder, undefined, "a typed size is not a placeholder");
-  assert.deepEqual(calls, ["save", "draw after focus on width"]);
+  assert.deepEqual(calls, ["save", "draw after focus on width", "drawn at once"], "a redraw a frame later would lose the next digits");
 });
 
 test("the empty line left from an earlier visit takes the first size; one just added stays beside it", () => {

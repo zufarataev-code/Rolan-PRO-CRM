@@ -134,7 +134,7 @@ async function main() {
         await page.goto(`${BASE}/crm/projects/${id}`, {waitUntil: 'domcontentloaded'});
         for (let attempt = 0; attempt < 60; attempt += 1) {
           const frame = page.frames().find((item: any) => item.url().includes('legacy-crm'));
-          if (frame && await frame.evaluate('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")').catch(() => false)) {
+          if (frame && await frame.evaluate('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot") && !document.getElementById("app").inert').catch(() => false)) {
             await page.waitForTimeout(2_000);
             await frame.evaluate(`${before} openManagerMeasureModal('${id}')`);
             await frame.locator('.manager-measure-modal').waitFor({state: 'visible', timeout: 15_000});
@@ -267,11 +267,11 @@ async function main() {
         await page.keyboard.press('Enter');
         await page.keyboard.type(height);
         await page.keyboard.press('Enter');
-        await page.waitForTimeout(300);
       }
       await page.keyboard.type('48');
       await page.keyboard.press('Enter');
       await page.keyboard.type('84');
+      await page.waitForTimeout(300);
       await shot(page, `typed-${label}`);
       const typed = await empty.evaluate(`({left: document.getElementById('mm-new-width').value, rooms: getOrder('sizes-empty').measurements.rooms.length, sizes: getOrder('sizes-empty').measurements.rooms[0]?.windows.map((w) => [Math.round(w.width), Math.round(w.height), w.sizePlaceholder ? 1 : 0])})`) as any;
       const after = await empty.evaluate(LAYOUT) as any;
@@ -279,6 +279,17 @@ async function main() {
       check(typed.rooms === 1 && typed.left === '48' && after.focus === 'mm-new-height', 'the next size is being typed', {typed, focus: after.focus});
       check(after.cards === 10 && after.seen === 10 && after.fields === 3, 'ten typed windows and the next fields are on one screen', after);
       check(JSON.stringify(typed.sizes?.slice(0, 2)) === JSON.stringify([[914, 1524, 0], [1232, 1829, 0]]), 'the typed sizes are kept', typed.sizes);
+      // Typed without a pause: a redraw a frame late lost digits (96 became 6) and whole windows.
+      const inches = () => empty.evaluate(`getOrder('sizes-empty').measurements.rooms.flatMap((room) => room.windows.map((w) => [w.width, w.height].map((side) => Math.round(side / 2.54) / 10).join('x')))`) as Promise<string[]>;
+      const all10 = ['36x60', '48.5x72', '30x30', '72x48', '24x36', '36x80', '60x48', '96x60', '30x54', '40x40'];
+      check(JSON.stringify(await inches()) === JSON.stringify(all10), 'ten sizes typed without a pause are there digit for digit', await inches());
+      await page.keyboard.press('Enter');
+      // A deleted window leaves the cursor in the width: the next size is typed at once.
+      await empty.locator('.mm-cs-row-del').nth(5).click();
+      await page.waitForTimeout(300);
+      for (const key of ['50', 'Enter', '51', 'Enter']) await (key === 'Enter' ? page.keyboard.press(key) : page.keyboard.type(key));
+      await page.waitForTimeout(300);
+      check(JSON.stringify(await inches()) === JSON.stringify([...all10.filter((_, index) => index !== 5), '48x84', '50x51']), 'after a deletion the next size is typed at once', await inches());
 
       // The manager's own path, by the service Magnetron: three windows from the keyboard, a door, close, open again.
       const manager = "currentUser = ((user) => () => ({...user, role: 'manager'}))(currentUser()); for (const o of db.orders) o.managerId = currentUser().id;";

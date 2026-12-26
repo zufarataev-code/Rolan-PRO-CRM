@@ -23097,7 +23097,13 @@ function preservePositionForNextRender(snapshot = captureRenderPosition()) {
 
 function restoreRenderPositionStable(snapshot) {
   restoreRenderPosition(snapshot);
-  requestAnimationFrame(() => restoreRenderPosition(snapshot));
+  const placed = document.activeElement;
+  requestAnimationFrame(() => {
+    // Whoever types fast is in the next field by now (Enter after the width): only the scroll is put back, the cursor stays.
+    const active = document.activeElement;
+    const moved = active && active !== placed && active !== document.body;
+    restoreRenderPosition(moved ? { ...snapshot, focusId: null, focusPlaceholder: null } : snapshot);
+  });
 }
 
 /**
@@ -25558,7 +25564,9 @@ function closeOrdersKanbanFullscreen() {
 function selectNumberFieldOnFocus(event) {
   const field = event.target;
   if (!(field instanceof HTMLInputElement) || field.type !== 'number' || field.readOnly || field.disabled || field.value === '') return;
-  setTimeout(() => { if (document.activeElement === field) { try { field.select(); } catch (_) {} } }, 0);
+  // A digit typed before the timer fires is already the new value: selecting it would let the next digit wipe it («96» became «6»).
+  const held = field.value;
+  setTimeout(() => { if (document.activeElement === field && field.value === held) { try { field.select(); } catch (_) {} } }, 0);
 }
 document.addEventListener('focusin', selectNumberFieldOnFocus);
 document.addEventListener('fullscreenchange', () => {
@@ -39553,6 +39561,8 @@ function managerQuickAddWindow(oid) {
   field('width').focus({ preventScroll: true });
   save();
   refreshManagerMeasureModal(oid);
+  // Redrawn at once, not in the next frame: the next digits must land in the new, empty fields.
+  renderNow();
   managerClientShow(`mm-cs-win-${w.id}`);
 }
 function managerClientSelectRoom(oid, rid) {
@@ -39759,6 +39769,8 @@ function refreshManagerMeasureModalAfterFieldChange(oid) {
     // one task lets the browser focus the next field before we capture and
     // restore the measurement workspace, preventing the mobile viewport jump.
     refreshManagerMeasureModal(orderId);
+    // On a computer the next field is typed at once: a redraw a frame later would drop its first digits.
+    if (typeof managerSizesDesktop === 'function' && managerSizesDesktop()) renderNow();
   }, 0);
 }
 function managerAddRoomFromForm(oid, presetName = '') {
@@ -39869,6 +39881,8 @@ function managerDeleteWin(oid, rid, wid) {
   if (!removed) return refreshManagerMeasureModal(oid);
   invalidateProjectEstimate(o, 'Удалён элемент из замера');
   save();
+  // The deleted line takes the focus with it; on the computer's sizes screen the cursor goes back to the next width.
+  document.getElementById('mm-new-width')?.focus({ preventScroll: true });
   refreshManagerMeasureModal(oid);
 }
 function managerToggleWindowRemoval(oid, rid, wid) {
