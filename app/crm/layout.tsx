@@ -10,6 +10,7 @@ import { CrmShell } from "@/features/crm-shell/shell";
 import { PERIOD_BAR_CSS } from "@/features/period-bar/period-bar-css";
 
 import "./crm.css";
+import "./fullscreen-workflow.css";
 
 export const metadata: Metadata = { title: "Rolan PRO CRM" };
 export const dynamic = "force-dynamic";

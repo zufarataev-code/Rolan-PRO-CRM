@@ -1,0 +1,16 @@
+/* The full-width state belongs to the visible working frame; the other views
+   and the person's remembered layout are never rewritten. */
+@media (min-width: 1024px) {
+  @layer utilities {
+    .rp-crm:has(> .rp-crm-working-section.is-shown.is-workspace-full) > :is(.rp-side-brand, .rp-crm-topbar) {
+      display: none !important;
+    }
+    .rp-crm:has(> .rp-crm-working-section.is-shown.is-workspace-full) > .rp-main-brand {
+      margin-inline-start: 0 !important;
+    }
+    .rp-crm > .rp-crm-working-section.is-shown.is-workspace-full {
+      position: fixed !important; inset: 0 !important; z-index: 60 !important;
+      width: 100% !important; height: 100dvh !important;
+    }
+  }
+}
