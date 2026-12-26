@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {PrismaClient} from '@prisma/client';
 import sharp from 'sharp';
 import {hashPassword} from '../src/lib/auth/password';
@@ -27,6 +27,8 @@ import {assertServerUsesTestDatabase} from './guard';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const OUT = process.env.CONTRAST_OUT || 'test-results/crm-contrast-crawl';
 const SHOTS = process.env.CONTRAST_SHOTS === '1';
+/** CONTRAST_PRINT=<parts of screen names>: those screenshots of the owner also go to the log (artifacts cannot always be fetched). */
+const PRINT = (process.env.CONTRAST_PRINT || '').split(',').map((part) => part.trim()).filter(Boolean);
 const ONLY = process.env.CONTRAST_ONLY || '';
 const THEMES = ['light', 'emerald'] as const;
 const WIDTHS = [1280, 390] as const;
@@ -494,7 +496,14 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
 
   const check = async (name: string) => {
     const key = `${combo} ${name}`;
-    if (SHOTS) await page.screenshot({path: `${OUT}/${key.replace(/[^\p{L}\p{N}]+/gu, '-')}.jpg`, type: 'jpeg', quality: 70});
+    const shotPath = `${OUT}/${key.replace(/[^\p{L}\p{N}]+/gu, '-')}.jpg`;
+    if (SHOTS) await page.screenshot({path: shotPath, type: 'jpeg', quality: 70});
+    if (SHOTS && /^\S+ \d+$/.test(combo) && PRINT.some((part) => name.includes(part))) {
+      const data = (await readFile(shotPath)).toString('base64');
+      const shotName = key.replace(/[^\p{L}\p{N}]+/gu, '-');
+      console.log(`@@SHOT ${shotName} ${data.length}`);
+      for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${shotName} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+    }
     // The window is made tall enough to hold the whole screen: what is below the first view counts too.
     const need = await Promise.all((await visibleFrames(page)).map(({frame, y}) => frame.evaluate(`(() => {
       let h = document.documentElement.scrollHeight;
