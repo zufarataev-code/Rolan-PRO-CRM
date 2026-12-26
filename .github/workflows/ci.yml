@@ -189,18 +189,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Claims are added in their own section, phone and desktop
+      - name: Leads screen, the list starts in the upper half
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
-        run: node --import tsx e2e/claims-place.browser.ts
+        run: node --import tsx e2e/lead-compact.browser.ts
 
-      - name: Claims screenshots
+      - name: Leads screen screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: claims-place-screenshots
-          path: test-results/claims-place/
+          name: lead-compact-screenshots
+          path: test-results/lead-compact/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -388,6 +388,21 @@ jobs:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-shell.browser.ts
+
+      - name: Claims are added in their own section, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/claims-place.browser.ts
+
+      - name: Claims screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: claims-place-screenshots
+          path: test-results/claims-place/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Payroll modal contrast
         env:
