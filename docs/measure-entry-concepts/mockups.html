@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Концепции ввода замера</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #d7e4de; font-family: Manrope, "Segoe UI", sans-serif; color: #002e32; }
+    .phone { width: 390px; min-height: 844px; margin: 0 auto; background: #f7f8f9; position: relative; overflow: hidden; }
+    .top { padding: 14px 16px 8px; }
+    .kicker { font-size: 12px; font-weight: 800; color: #004d4f; }
+    h1 { margin: 2px 0 0; font-size: 22px; }
+    .sub { margin: 2px 0 0; color: #004d4f; font-size: 13px; }
+    .card { margin: 10px 12px; background: #fff; border: 1px solid #d2e3da; border-radius: 16px; padding: 12px; }
+    .sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .size { border: 1px solid #d2e3da; border-radius: 12px; padding: 8px 10px; background: #fff; }
+    .size.on { background: #004d4f; color: #fff; border-color: #004d4f; }
+    .size span { display: block; font-size: 12px; font-weight: 700; }
+    .size b { font-size: 32px; line-height: 1.1; }
+    .pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+    .pad button, .chip, .big, .rowbtn { min-height: 44px; border: 1px solid #d2e3da; border-radius: 12px; background: #fff; color: #002e32; font-weight: 800; }
+    .pad button { font-size: 18px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip { padding: 0 10px; }
+    .chip.on, .big.on { background: #004d4f; color: #fff; border-color: #004d4f; }
+    .bigs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .big { min-height: 64px; font-size: 16px; }
+    .label { margin-top: 10px; font-size: 13px; font-weight: 800; color: #004d4f; }
+    .hint { margin: 8px 16px; color: #004d4f; font-size: 13px; }
+    .foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px 14px; background: #f7f8f9; }
+    .primary { width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: #004d4f; color: #fff; font-weight: 800; font-size: 16px; }
+    .room { margin: 8px 12px 0; }
+    .room h2 { margin: 0 0 6px; font-size: 15px; }
+    .win { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; background: #fff; border: 1px solid #d2e3da; border-radius: 12px; padding: 8px; margin-bottom: 6px; }
+    .win b { font-size: 16px; }
+    .win small { display: block; color: #004d4f; }
+    .icon { width: 28px; height: 28px; border-radius: 8px; background: #e4f3ed; display: grid; place-items: center; font-size: 14px; }
+    .bulk { margin: 8px 12px; padding: 10px; border-radius: 12px; background: #e4f3ed; }
+    .totals { position: absolute; left: 0; right: 0; bottom: 0; background: #002e32; color: #fff; padding: 12px 16px 16px; display: flex; justify-content: space-between; }
+    .totals b { display: block; font-size: 18px; }
+    .photo { margin: 8px 12px; height: 280px; border-radius: 16px; position: relative; background: linear-gradient(#9ec4d4, #d7e7c8 55%, #c8b48a); overflow: hidden; }
+    .glass { position: absolute; left: 58px; top: 36px; width: 250px; height: 190px; border: 3px solid #fff; background: rgba(255,255,255,.28); }
+    .corner { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #f4c430; border: 2px solid #002e32; }
+    .tag { position: absolute; background: #002e32; color: #fff; font-weight: 800; font-size: 13px; padding: 3px 6px; border-radius: 6px; }
+    .thumbs { display: flex; gap: 8px; margin: 8px 12px; }
+    .thumb { width: 84px; }
+    .thumb .pic { height: 64px; border-radius: 10px; background: linear-gradient(#9ec4d4, #d7e7c8); border: 2px solid #004d4f; }
+    .thumb span { display: block; font-size: 11px; font-weight: 800; margin-top: 3px; }
+    .note { margin: 8px 12px; font-size: 13px; color: #004d4f; }
+  </style>
+</head>
+<body>
+  <main class="phone" id="screen"></main>
+  <script>
+    const screens = {
+      "A-smart": `
+        <div class="top"><div class="kicker">Концепция А · мастер окна</div><h1>Гостиная</h1><p class="sub">Окно 2 из 4 · смарт-плёнка</p></div>
+        <div class="card">
+          <div class="sizes"><div class="size on"><span>Ширина, дюймы</span><b>36 1/2</b></div><div class="size"><span>Высота, дюймы</span><b>60</b></div></div>
+          <div class="chips"><button class="chip">1/8</button><button class="chip">1/4</button><button class="chip on">1/2</button><button class="chip">3/4</button><button class="chip">Как прошлое</button></div>
+          <div class="pad"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button>.</button><button>0</button><button>⌫</button></div>
+        </div>
+        <div class="card">
+          <div class="label">Куда вывести питание и шину</div>
+          <div class="bigs"><button class="big on">Сверху</button><button class="big">Слева</button></div>
+          <div class="label">Контроллер</div>
+          <div class="bigs"><button class="big on">Настенный выключатель</button><button class="big">Пульт</button></div>
+        </div>
+        <p class="hint">Смахните влево — следующее окно. Размер уже сохранён.</p>
+        <div class="foot"><button class="primary">Следующее окно</button></div>`,
+      "A-solar": `
+        <div class="top"><div class="kicker">Концепция А · мастер окна</div><h1>Спальня</h1><p class="sub">Окно 1 из 3 · солнцезащитная</p></div>
+        <div class="card">
+          <div class="sizes"><div class="size"><span>Ширина, дюймы</span><b>48</b></div><div class="size on"><span>Высота, дюймы</span><b>72 1/4</b></div></div>
+          <div class="chips"><button class="chip">1/8</button><button class="chip on">1/4</button><button class="chip">1/2</button><button class="chip">Как прошлое</button></div>
+          <div class="pad"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button>.</button><button>0</button><button>⌫</button></div>
+        </div>
+        <div class="card">
+          <div class="label">Куда смотрит окно</div>
+          <div class="bigs"><button class="big on">Юг</button><button class="big">Запад</button></div>
+          <div class="label">Стекло</div>
+          <div class="bigs"><button class="big on">Пакет, Low-E</button><button class="big">Одинарное</button></div>
+          <p class="sub">Подсказка: Rolan PRO Solar SP 50. Тёмную плёнку на это стекло не ставим.</p>
+        </div>
+        <div class="foot"><button class="primary">Следующее окно</button></div>`,
+      "B-smart": `
+        <div class="top"><div class="kicker">Концепция Б · список комнат</div><h1>Замер QA-SMART</h1><p class="sub">Смарт-плёнка · правка прямо в строке</p></div>
+        <div class="bulk"><b>На всю гостиную</b><div class="chips"><button class="chip on">Пакет</button><button class="chip">Сверху</button><button class="chip on">Настенный выключатель</button><button class="chip">Пульт</button></div></div>
+        <section class="room"><h2>Гостиная · 3 окна</h2>
+          <div class="win"><span class="icon">▣</span><div><b>36 × 60</b><small>1 шт · пакет · питание сверху</small></div><button class="rowbtn">Изменить</button></div>
+          <div class="win"><span class="icon">▣</span><div><b>36 × 60</b><small>1 шт · пакет · питание сверху</small></div><button class="rowbtn">Изменить</button></div>
+          <div class="win"><span class="icon">▣</span><div><b>48 × 72</b><small>1 шт · пакет · питание слева</small></div><button class="rowbtn">Изменить</button></div>
+        </section>
+        <section class="room"><h2>Кухня · 1 окно</h2>
+          <div class="win"><span class="icon">▢</span><div><b>30 × 36</b><small>1 шт · одинарное · контроллер не выбран</small></div><button class="rowbtn">Изменить</button></div>
+        </section>
+        <div class="totals"><div><b>62,4 кв. фута</b><span>стекло</span></div><div><b>2 рулона</b><span>смарт 60″</span></div></div>`,
+      "B-solar": `
+        <div class="top"><div class="kicker">Концепция Б · список комнат</div><h1>Замер QA-SOLAR</h1><p class="sub">Солнцезащитная · правка прямо в строке</p></div>
+        <div class="bulk"><b>На всю спальню</b><div class="chips"><button class="chip on">Пакет, Low-E</button><button class="chip on">Юг</button><button class="chip">Изнутри</button><button class="chip">Старая плёнка</button></div></div>
+        <section class="room"><h2>Спальня · 2 окна</h2>
+          <div class="win"><span class="icon">▣</span><div><b>48 × 72</b><small>1 шт · юг · изнутри · SP 50</small></div><button class="rowbtn">Изменить</button></div>
+          <div class="win"><span class="icon">▣</span><div><b>36 × 60</b><small>1 шт · юг · изнутри · SP 50</small></div><button class="rowbtn">Изменить</button></div>
+        </section>
+        <section class="room"><h2>Гостиная · 2 окна</h2>
+          <div class="win"><span class="icon">▣</span><div><b>60 × 72</b><small>2 шт · запад · Low-E</small></div><button class="rowbtn">Изменить</button></div>
+          <div class="win"><span class="icon">▢</span><div><b>— × —</b><small>нет размера</small></div><button class="rowbtn">Внести</button></div>
+        </section>
+        <div class="totals"><div><b>118,0 кв. фута</b><span>стекло</span></div><div><b>3 рулона</b><span>солнце 60″</span></div></div>`,
+      "C-smart": `
+        <div class="top"><div class="kicker">Концепция В · сначала фото</div><h1>Окно на фото</h1><p class="sub">Смарт-плёнка · отметьте углы, размер пишется поверх</p></div>
+        <div class="photo">
+          <div class="glass"></div>
+          <i class="corner" style="left:50px;top:28px"></i><i class="corner" style="left:300px;top:28px"></i>
+          <i class="corner" style="left:50px;top:218px"></i><i class="corner" style="left:300px;top:218px"></i>
+          <span class="tag" style="left:140px;top:18px">36 1/2″</span>
+          <span class="tag" style="left:312px;top:110px">60″</span>
+        </div>
+        <div class="chips" style="margin:0 12px"><button class="chip on">Пакет</button><button class="chip on">Питание сверху</button><button class="chip">Настенный выключатель</button><button class="chip">Пульт</button><button class="chip">Блок в шкафу</button></div>
+        <p class="note">Фото остаётся у этого окна. Размер вводит замерщик, камера его не угадывает.</p>
+        <div class="thumbs">
+          <div class="thumb"><div class="pic"></div><span>36 1/2 × 60</span></div>
+          <div class="thumb"><div class="pic"></div><span>36 × 60</span></div>
+          <div class="thumb"><div class="pic"></div><span>нет фото</span></div>
+        </div>
+        <div class="foot"><button class="primary">Следующее фото</button></div>`,
+      "C-solar": `
+        <div class="top"><div class="kicker">Концепция В · сначала фото</div><h1>Фасад на фото</h1><p class="sub">Солнцезащитная · углы и сторона света на снимке</p></div>
+        <div class="photo">
+          <div class="glass"></div>
+          <i class="corner" style="left:50px;top:28px"></i><i class="corner" style="left:300px;top:28px"></i>
+          <i class="corner" style="left:50px;top:218px"></i><i class="corner" style="left:300px;top:218px"></i>
+          <span class="tag" style="left:150px;top:18px">48″</span>
+          <span class="tag" style="left:312px;top:110px">72″</span>
+          <span class="tag" style="left:70px;top:190px">Юг</span>
+        </div>
+        <div class="chips" style="margin:0 12px"><button class="chip on">Пакет, Low-E</button><button class="chip on">Юг</button><button class="chip on">Изнутри</button><button class="chip">Старая плёнка</button></div>
+        <p class="note">Подсказка по стеклу и югу: Rolan PRO Solar SP 50. На снимке видно, какое это окно.</p>
+        <div class="thumbs">
+          <div class="thumb"><div class="pic"></div><span>48 × 72 · юг</span></div>
+          <div class="thumb"><div class="pic"></div><span>36 × 60 · юг</span></div>
+          <div class="thumb"><div class="pic"></div><span>60 × 72 · запад</span></div>
+        </div>
+        <div class="foot"><button class="primary">Следующее фото</button></div>`
+    };
+    const key = new URLSearchParams(location.search).get("screen") || "A-smart";
+    document.getElementById("screen").innerHTML = screens[key] || screens["A-smart"];
+  </script>
+</body>
+</html>
