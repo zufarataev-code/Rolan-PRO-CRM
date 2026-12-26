@@ -280,8 +280,10 @@ html:not([data-rp-style="classic"]) body:has(#app > .app-shell) {
   background: var(--rp-workspace-canvas) !important;
   background-attachment: fixed !important;
 }
+/* Owner, 2026-12-26: the light theme keeps its sea-view photograph behind the light cards, with a light veil. */
 html[data-rp-crm-theme="light"]:not([data-rp-style="classic"]) body:has(#app > .app-shell) {
-  --rp-workspace-canvas: #f7f8f9;
+  --rp-workspace-canvas: linear-gradient(125deg, rgba(229, 245, 232, .44), rgba(244,255,249,.14)),
+    url('/brand/crm-panoramic-reference.webp') center center / cover no-repeat;
 }
 html:not([data-rp-style="classic"]) .app-shell .app-topbar {
   background: var(--rp-single-chrome);
