@@ -12,6 +12,7 @@
 - Не решено владельцем: мили со склада до объекта (в кабинете об этом не сказано ничего). Расчёт сверхурочных и расчётный листок до января проверяет бухгалтер.
 - Проверки: тесты учёта дня и помощника, `e2e/installer-day.browser.ts` в CI снимает экраны монтажника и владельца. Общие тесты, типы, сборка и контраст идут в CI на PR.
 - Владелец, 26.12: «Да, оба тоже», сливать и выпускать. После выпуска владелец сам вписывает почасовые ставки в «Монтажники», в условиях работы; в коде и на экранах их нет.
+
 ## 2026-12-26 — «Новые лиды»: аналитика невысокой полосой, список лидов в верхней половине экрана (Claude)
 
 - Ветка `claude/leads-analytics-neon-charts-dxndux` от `main`. Владелец, 26.12: аналитика занимает почти весь экран, карточки огромные, надо компактнее. Слияние и выпуск только по его «сливай».
@@ -818,6 +819,7 @@
 - CRM следит за выбором: выбранный вариант становится КП проекта (оплата, аванс, «КП принято»), остальные — «Выбран другой вариант»; в журнал проекта пишется, какие комнаты не вошли.
 - Не сделано: новая версия основного КП не переносит старые варианты (их надо сделать заново); замер проекта не урезается под выбранный вариант (в журнале — список невошедших комнат). Аванс 50% («сумма не меняется на депозит») — уже исправлен в PR #810, ждёт «сливай».
 - Проверки: см. описание PR. Новые тесты `src/features/proposals/variants.test.ts` (5) и `src/features/legacy-crm/proposal-variants.test.ts` (5); обновлены `kp-payment-sync`, `deposit-wait`, `send-proposal` под новый статус. В браузере не смотрелось.
+
 ## 2026-12-18 — «Клиенты»: белый текст в поиске, зависший список результатов, карточка клиента открывается (Claude)
 
 - Ветка `claude/project-thread-9n0nfi` от `6d91ba1`. Владелец, 18.12 голосом: «в поиск набиваю имя, фамилия, на белом поле белые буквы» и «нажимаю на карточку, карточка не выбирается… сверху выпадающий список, и ничего с ним сделать не могу». Сливать только по его «сливай»; после слияния — номерной релиз. Миграций нет, откат безопасен.
@@ -1029,6 +1031,7 @@
 - В рабочей CRM: общий помощник `crmListPeriodBar` / `crmListPeriodRows` (тот же ключ хранения). «Ожидают оплаты» — по дате создания проекта, «Реестр КП» — по дате отправки (у черновика — создания). В «Деньгах» к месяцам добавлены Сегодня, Вчера, Эта и Прошлая неделя.
 - Не тронуто: календарь (там уже неделя/месяц), Зарплата (уже неделя/месяц), Отчёты, Холодные звонки, Почта. PR 658 (фильтр месяца у проектов, Codex) этим перекрыт.
 - Проверка: `npm test` 2051 зелёных, `npm run typecheck`, `npm run build` прошли; тесты периода прогнаны в поясах Лос-Анджелеса, Ташкента и UTC. Вид в браузере не проверен.
+
 ## 2026-12-17 — Умный поиск адреса, «Добавить услуги проекта», без «Смарт» по умолчанию, плёнка на весь проект, расстояние (Claude)
 
 - Ветка `claude/project-thread-3vyopc` от `00559d6`. PR #784, владелец сказал «Давай» 17.12; выкладка отдельным номерным релизом (docs/RELEASES.md). Миграций нет.
@@ -1199,6 +1202,7 @@
 - Владелец: «теги… квадратными и прозрачными цветными». Тег — квадратная плашка: заливка цветом тега на 22 %, рамка этим цветом, текст темнее. Список проектов, плитка проекта, рабочая CRM (`tag-colour.ts`). PR 747 (сплошная заливка) этим заменяется.
 - Не сделано: сама карточка всё ещё грузится ~5 с (разбор страницы рабочей CRM в 4 МБ) — отдельный шаг.
 - Проверка: `npm test` 1937/1937, `npm run typecheck`. В браузере после выкладки не проверено.
+
 ## 2026-12-13 — Сообщения и колокольчик сверху: цветные объёмные иконки, заметный счётчик (Claude)
 
 - Owner, 2026-12-13: «ты забыл про иконку сообщений сверху и уведомления». Branch `claude/project-thread-xls956`.
@@ -1321,12 +1325,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Исправление: `directProjectExitHtml` (`src/features/legacy-crm/single-entry.ts`), ставится в `<head>` только для прямой карточки у владельца и менеджера. Адрес карточки остаётся; любой другой адрес (`hashchange`) или экран меню без адреса (`history.replaceState` + `state.view`) уводит на тот же экран `/crm` по правилу `singleEntryTarget`. Перед уходом страница ждёт идущее сохранение (`cloudHasPendingChanges`, до 6 с) и скрыта (`data-rp-boot`).
 - Для Codex: пока эта ветка не слита, не трогать `single-entry.ts`, строку `headUi` в `app/legacy-crm/route.ts` и `working-ui-address.ts`. Следующий шаг по «одной CRM» — отдельной задачей, см. issue с меткой в заголовке «Одна CRM: кто что делает».
 - Тесты: `single-entry.test.ts` (+2). В браузере и на живой CRM не проверено.
+
 ## 2026-12-12 — «Клиент открыл КП» и «Клиент принял КП»: ещё и Telegram, и почта (Claude)
 
 - Owner, 2026-12-12: «после того как клиент посмотрел, менеджер получает уведомление в бот Telegram, на почту и пуш, что клиент посмотрел / дал апрув». Branch `claude/project-thread-yj6bpt` (PR #684: колокольчик и пуш на первое открытие уже были в ней).
 - Добавлено: `src/features/proposals/staff-notice.ts` (+ `staff-notice-core.ts`) — тем же людям (менеджер сделки или автор КП, все владельцы) уходит сообщение в Telegram-бот (`sendTelegramToUsers`, только тем, кто привязал чат) и письмо с ящика компании (`sendPrimaryGmail`) со ссылкой на карточку. Вызывается из `notifyProposalViewed` (первое открытие) и после `signPublicAgreement` (`notifyProposalSigned`). Ошибки канала не мешают клиенту открыть и подписать КП. Денег в текстах нет.
 - Условия на живой CRM: Telegram — нужен токен бота в настройках и привязанный чат сотрудника; почта — подключённый Gmail. Без них канал молча пропускается. На живой CRM не проверено.
 - Тест: `staff-notice.test.ts` (3).
+
 ## 2026-12-12 — КП: одна кнопка «Отправить клиенту», и в окне видно, ушло или нет (Claude)
 
 - Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … „Клиент согласен“ убери, эта логика устарела … просто кнопка „Отправить“ после проверки и пусть написано „Отправлено“». Branch `claude/kp-send-clear-20261212`.
@@ -1342,6 +1348,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Причина: в рабочей CRM (`private/legacy/rolanpro-crm-cloud.html`, блоки «REAL TEAM AUTO-RENAME» и `_teamCompensationModel20260916`) одноразовая миграция переименовывала встроенные карточки (`u_m1` → «Данилла», `u_z1` → «Зуфар» → «Алан», `u_i1` → «Ринат») и ставила оклады. Флаги «уже сделано» хранятся в состоянии, но `createFieldWorkspace` их замерщику и монтажнику не отдаёт, поэтому в их кабинетах миграция шла при каждой загрузке: замерщик `u_z1` там звался «Алан», и это имя писалось в историю проектов («Алан принял замер…», «Замерщик на объекте: Алан»). На живой базе найдено 18 таких записей (11 в проектах, 7 в архиве), последняя — 2026-12-11 04:54 UTC, все от `u_z1`. Карточки с этим именем в состоянии нет.
 - Исправление: оба блока работают только в офлайн-файле (`!ROLANPRO_CLOUD`); имя убрано из `CORE_LOGIN_ACCESS`; при загрузке записи истории с этим именем показывают имя карточки, которая сделала шаг (или «Замерщик», если карточки нет). В тестовых данных имя заменено.
 - Тест: `src/features/legacy-crm/former-employee-name.test.ts` (3; на прежней странице падают). На живой CRM не проверено. Записи истории исправляются в памяти при загрузке; в базе они перезапишутся при следующем сохранении проекта.
+
 ## 2026-12-11 — Прежний вид рабочей CRM больше нельзя включить (Claude)
 
 - Owner, 2026-12-11: «удали старый дизайн из кода». Branch `claude/remove-old-look-20261211`.
@@ -1390,6 +1397,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Рабочая CRM (`private/legacy/rolanpro-crm-cloud.html`): `sendTelegram()` шлёт через сервер; «бот подключён» берётся с сервера (`telegramConnected()`), а не из токена в браузере; панель «Настройки → Telegram»: статус, поле токена (не показывается обратно), «Подключить бота», «Отключить бота», подсказка для сотрудников со ссылкой на бота. Все прежние уведомления (статус проекта, «принял замер», напоминание о задаче, КП подтверждено) идут тем же путём.
 - Лиды: `notify()` в `src/features/sales/lead-first-touch.ts` дублирует уведомление в Telegram ответственному за первичку, всем менеджерам и владельцу (`notifyLeadTeamTelegram`).
 - Тесты: `src/features/telegram/core.test.ts` (6). На живом сервере не проверено: нужен токен бота от владельца.
+
 ## 2026-12-10 — Внутри /crm старый интерфейс больше не мелькает (Claude)
 
 - Owner, 2026-12-10 (звонок): «бывает подгружается старый … на всех периодически, на всех это выкидывает».
@@ -1501,6 +1509,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Понято так: Claude и ChatGPT через шлюз управляют работой команды задачами. Новые инструменты: `list_crm_team` (чтение), `list_crm_tasks` (чтение: открытые/просроченные/выполненные), `add_crm_task` (запись, только при «Разрешить запись»): задача в `db.tasks` рабочего пространства с проверкой `revision`, с пометкой «Поставил Claude/ChatGPT через шлюз CRM»; та же задача тому же человеку на то же время не дублируется; ключ одного менеджера ставит задачи только себе. Закрывать, менять и удалять задачи шлюз не умеет.
 - Встроенный агент CRM (панель с маскотом) — это чат в браузере, внешнего входа у него нет; шлюз даёт внешним ассистентам те же данные и постановку задач напрямую.
 - Проверка: operations-agent + mcp — 33 pass; типы — CI.
+
 ## 2026-12-07 — Без дублей: один колокольчик, в меню нет «Прежний интерфейс» и кнопки пушей (Claude)
 
 - Owner, 2026-12-07 16:14: «ты всё дублируешь… в настройках их теперь два [колокольчика]… зачем „Прежний интерфейс“, „Проверить пуш“ — эти иконки на CRM для чего, если они не имеют отношения к CRM как к функционалу… у нас две CRM живут, они наложены друг на друга, и это тормозит работу».
@@ -1509,6 +1518,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Исправление: `EMBED_FRAME_CSS` прячет 🔔 и 💬 рабочей CRM, когда она показана внутри `/crm` (открытая напрямую — без изменений). Из меню `/crm` (компьютер и телефон) убраны «Прежний интерфейс» и кнопка пушей; пуши на телефон включаются на экране «Уведомления» (карточка `renderPushCard`), прежний вид по-прежнему открывается адресом `/legacy-crm?classic=1`. Файл `push-toggle.tsx` оставлен, но больше нигде не используется.
 - НЕ решено (главная претензия владельца): в `/crm` по-прежнему живут две CRM — новая рамка и рабочая CRM во фрейме для неперерисованных разделов. Это отдельная большая работа: перерисовать оставшиеся разделы и убрать фрейм.
 - Проверка: single-entry, crm-shell, embed-frame — pass. e2e `crm-shell.browser.ts` обновлён (кнопки «Прежний интерфейс» быть не должно) — прогон на CI.
+
 ## 2026-12-07 — Шлюз ИИ: текст и разбор звонка Zadarma (Claude)
 
 - Owner, 2026-12-07 15:25: «подключи Zadarma, чтобы агент мог слушать записи… давай это сделаем».
@@ -1523,6 +1533,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Причина: блок «Оплаченные проекты за месяц» рисовал столбики по неделям с оплатой; при одной оплате за месяц это один столбик во всю ширину карточки.
 - Исправление: `/crm` → карточка «Деньги за месяц» сохраняет сумму месяца, а вместо графика — список «С кого получить деньги»: согласованные проекты (КП принято … акт подписан) с неоплаченным остатком, сначала те, где монтаж уже сделан, затем по размеру долга; до 6 строк, каждая открывает проект. Данные — `owed`, `owedTotal`, `owedCount` в `crmShellOverview`.
 - Проверка: crm-shell тесты — 38 pass. Живая CRM не проверена.
+
 ## 2026-12-07 — Шлюз ИИ читает сервисы компании: статусы, звонки, сообщения, банк (Claude)
 
 - Owner, 2026-12-07 (звонок): «ко всем сервисам, которые мы привлекаем в работе проекта, у тебя должен быть доступ — OpenAI, ключи, Twilio, карты BMO, Chase… я ехал в машине, а ты не могла получить доступ к Zadarma». Пароли и паспорта в CRM не храним (сказано владельцу): ключи остаются на сервере, ассистент читает данные через шлюз.
@@ -1801,6 +1812,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `openCatalogSpecModal` → «Изменить модель плёнки»: название, бренд, код, линейка, состав, VLT/TSER/UV/ИК/отражение/SHGC/толщина, гарантия, ширины рулона, описание. Закупки, ставки монтажнику и отхода там нет. Кнопка «✎ Изменить» на каждой карточке.
 - `renderFilmCategoryModels`: переключатель «▦ Карточки / ☰ Список» (`filmModelsView`, запоминается в браузере `rp.filmModelsView`); в списке — название, характеристики, цена, остаток и кнопки ✎ / Фото / + Рулон / →.
 - Тесты: `service-units.test.ts` (самопочинка вместо отказа), `rolanpro-approved-catalog.test.ts` 8/8; legacy-crm + crm-shell 935/936 (film-variants — только локально, как и раньше).
+
 ## 2026-11-28 — Теги клиента у проектов: в списке, на карточках, в фильтре (Claude)
 
 - Owner, 2026-11-27 21:33: «у проектов должны быть теги… в списке проектов напротив каждого — тег, и возможность менять, чтобы понимать, на какой стадии клиент»; 2026-11-28 09:40 «давай».
@@ -1831,12 +1843,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Codex review P1 исправлен: `crmUploadMedia` возвращает свой `kind` (image/video) — группа `photo`/`card` теперь ставится после него, исходный тип в `fileKind`.
 - Удалённые строки каталога целиком сохраняются в `db._rolanProApprovedCatalog20261128.removedItems` — автокопий базы нет, вернуть можно оттуда.
 - Тесты: `rolanpro-approved-catalog.test.ts` 7/7, `warehouse-procurement.test.ts` под новый текст; полный набор — 1221 из 1263, те же 42 падения, что и на `main` (Prisma client в облачном контейнере), новых нет. Экран и окно отрисованы в headless Chrome на тестовых данных (390 и 1280 px); на живых данных в CRM не проверено, шрифты брендбука в контейнере не грузились (виден запасной Inter).
+
 ## 2026-11-28 — Окно в замере: любая услуга своего направления, не только уже выбранная в проекте (Claude)
 
 - Owner, 2026-11-28 06:05, Zakaz #903 (Josh): в «Приватной» на объекте две плёнки на разных окнах; на первом окне выбрал Black Silver, на втором выбрать другую уже нельзя — в «Услуга / решение» одна строка.
 - Branch `claude/window-service-options`, based on `origin/main`.
 - `projectWindowSolutionHtml`: список — все услуги за sq ft направления из «Услуги и цены»; услуги проекта первыми, остальные с пометкой «· добавить в проект». `projectSetWindowSolution` больше не отклоняет услугу, которой ещё нет в проекте; она добавляется в проект (как и раньше при первом выборе).
 - Тесты: `window-any-service.test.ts`; `service-units.test.ts` под новое правило.
+
 ## 2026-11-28 — Проекты: ◀ ▶ по дню/неделе/месяцу/году; поиск не теряет фокус (Claude)
 
 - Owner, 2026-11-28 05:49: «стоит "День" — должна быть стрелка вперёд и назад, чтобы менять день: вчерашний, завтрашний, позавчерашний»; 05:52: «в поиск вбиваю имя — после каждой буквы меня выбрасывает».
@@ -1844,12 +1858,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `renderOrdersPeriodToggle`: ◀ ▶ (`shiftOrdersPeriod`, `ordersPeriodShifted`) сдвигают даты на день, неделю, целый месяц или год, режим остаётся; подпись периода показывает даты, если это уже не «этот».
 - Поиск проектов: `id="orders-search"`; `captureRenderPosition` возвращает фокус и курсор и полям без id — по placeholder.
 - Тест: `orders-period-arrows.test.ts`.
+
 ## 2026-11-28 — Канбан проектов: равные колонки, карточки одна под другой (Claude)
 
 - Owner, 2026-11-28 05:46–05:47: «архитектуру сделать нормальной… как у всех в мире CRM»; на скрине «Неделя» колонка «Новые» заняла пол-экрана, остальные стадии сжаты; «в разрезе дня смотрится приятно, дальше — пипец».
 - Branch `claude/kanban-columns`, based on `origin/main`.
 - Снято правило 2026-11-22 (`ordersKanbanCompactColumns`: занятая стадия забирает ширину, карточки внутри в несколько столбцов). Теперь компактный вид — семь равных колонок (`minmax(168px, 1fr)`, при узком экране — прокрутка вбок), карточки идут вниз, колонка прокручивается.
 - Тест: `kanban-compact-board.test.ts` обновлён.
+
 ## 2026-11-28 — Быстрый калькулятор в шаблоне CRM: смарт — зоны и блоки обязательно, защитная — силикон, доп. услуги (Claude)
 
 - Owner, 2026-11-28 05:45: «калькулятор я просил переделать в единый шаблон с CRM; по смарту нет зон и блока — это обязательно в расчёте; силикон в защитных плёнках; и доп. услуги».
@@ -1875,6 +1891,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `src/features/crm-shell/ai-agent.tsx`: кнопка-талисман справа внизу, панель с тем же агентом рабочей CRM (`/legacy-crm#/ai`); на разделах, показанных во фрейме, остаётся их собственная кнопка.
 - Рабочая CRM: `#/ai` открывает агента; во фрейме /crm (`embed-frame.ts`, `data-rp-embed-ai`) видна только панель агента.
 - Тест: `src/features/crm-shell/ai-agent.test.ts`.
+
 ## 2026-11-27 — Менеджер: склад — только плёнка в наличии, зарплата — только своя, без «Команды» (Claude)
 
 - Owner, 2026-11-27 21:30–21:31: «у менеджера доступ к складу частичный — плёнка, что в наличии; за закупку отвечаю я»; «к зарплате — только к своей»; «доступ к команде тоже не нужен».
@@ -1884,6 +1901,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - «Команда»: только владелец — в старом меню, в `crmSectionOpenAllowed` и в новом меню `/crm` (`nav.ts`, ownerOnly).
 - Пока только экран: данные зарплаты и склада менеджеру по-прежнему приходят с сервера; урезать их на сервере — отдельный шаг.
 - Тест: `manager-limited-access.test.ts`.
+
 ## 2026-11-27 — Ссылка клиенту в уведомлении о визите: кто приедет (фото, имя), когда, «Перенести» (Claude)
 
 - Owner, 2026-11-27 20:26: «клиент получает уведомление, переходит по ссылке — ничего не происходит; должен увидеть карточку сотрудника, кто к нему едет, с фото — Зуфар или Ринат, и если захочет поменять время — такая возможность».
@@ -1893,6 +1911,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `app/visit/[token]` + `app/api/public/visits/[token]`: тот же `PublicVisitCard`, что на странице КП, плюс блок «Кто к вам приедет» (`visitCrewFromPayload`: замерщик на замер, бригада на монтаж; только имя, роль и фото, доступное без входа). Перенос/отмена — существующий `applyVisitChange` (запрос менеджеру).
 - `notifyClientEventScheduled` берёт ссылку у `/api/v1/legacy-crm/visit-link` и ставит её в письмо и SMS.
 - Тест: `src/features/visits/visit-token.test.ts`.
+
 ## 2026-11-27 — Календарь монтажника: без цен в названиях услуг, один выезд — одна карточка (Claude)
 
 - Owner, 2026-11-27 20:41: у монтажника в календаре «Электромонтажа 300 · день 1» — «300 в день они не должны видеть»; монтаж R-261126-178 12.11 показан четыре раза (7 планов услуг на одно время и одну бригаду).
@@ -1989,12 +2008,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `app/api/public/files` (PUT/GET по подписи), `upload-url` и `files/view` переключаются на диск, `sendWhatsApp` отдаёт Twilio абсолютную подписанную ссылку (`TWILIO_WEBHOOK_BASE_URL`/`APP_URL`). Пульт владельца: «Файлы хранятся на диске сервера». Если ключи Spaces появятся — всё снова идёт в Spaces.
 - Отдельно: ручные WhatsApp 22.11 «привет» — Twilio 63016 (вне 24-часового окна клиента нужен утверждённый шаблон).
 - Тесты: `src/lib/storage/local.test.ts`; `whatsapp-files.test.ts` под новую строку.
+
 ## 2026-11-23 — Зарплата: стрелки ◀ ▶ по периодам (Claude)
 
 - Owner, 2026-11-23 07:22: «когда выбираем период в разделе зарплаты — день, неделя, месяц — нужна стрелка вперёд и назад, чтобы перемещала неделю назад либо вперёд».
 - Branch `claude/payroll-period-arrows`, based on `origin/main`.
 - `renderPayroll`: ◀ / ▶ вокруг выбора периода, `state.payrollShift`; `payrollShiftedRange` сдвигает на длину периода (день, 7 дней, целый месяц, длина своего периода). Новый пункт «День». Смена периода сбрасывает сдвиг, «↺ к текущему» возвращает.
 - Тест: `payroll-period-arrows.test.ts`.
+
 ## 2026-11-23 — Один «Итог проекта» в расчёте КП и в карточке; старые согласования не обнуляют сумму (Claude)
 
 - Owner, 2026-11-23 06:49/07:07, Zakaz #908: в «Расчёт проекта перед КП» нет возможности написать сумму и откорректировать; «сумма проекта равна нулю»; непонятно, как выйти — «Сохранить черновик».
@@ -2051,6 +2072,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - «✏️ Редактировать проект» (`projectEditStart`) открывает рабочую карточку (минуя «Кабинет», `state.projectCabinetBypass`), а не отдельное окно. У оконной услуги вместо «Замер · N окон» — кнопка «📐 N окон · изменить размеры».
 - Verification: `project-shared-windows.test.ts` 4/4; `project-editor-window.test.ts` обновлён; legacy-crm без Prisma — 858 зелёных (film-variants — Prisma, падает и на main); скрипты компилируются.
 - Not done: защита от затирания из старой вкладки (сохранение устаревших данных поверх новых) — следующий шаг.
+
 ## 2026-11-22 — WhatsApp: фото и PDF в обе стороны прямо в CRM (Claude)
 
 - Owner, 2026-11-22 19:31: «как сделать, чтобы можно было по WhatsApp в CRM обмениваться файлами». Прямое поручение; мердж владельцем.
@@ -2079,6 +2101,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - «✏️ Редактировать проект» (над рабочей карточкой у владельца и менеджера, и в кабинете) открывает окно: клиент (переход в карточку клиента), состав — у каждой услуги количество (для штучных и быстрых строк), сумма клиенту, «✕ удалить»; «+ Добавить услугу» — касса (`openServiceCashier(oid,'editor')`, возврат в окно). Владелец может править и закрытый проект (предупреждение: пересчитаются долг, зарплата, списание); менеджер — только открытый или с разрешением владельца, выполненную услугу не удаляет, цена — в коридоре мин–макс (ревью Codex). Услуга по площади после выбора окон возвращает в окно. Площадь окон меняется в замере (ссылка из окна).
 - Verification: `project-editor-window.test.ts` 3/3, `render-film-plan-cache.test.ts` 2/2, обновлены `direction-windows`, `project-cabinet`; все тесты legacy-crm/crm-shell без Prisma зелёные; полный прогон — CI. Окно в браузере не смотрел.
 - Next action: ревью Codex, мердж владельцем, замер карточки после выкладки.
+
 ## 2026-11-22 — Ответ новому WhatsApp-клиенту прямо из «Входящих» (Claude)
 
 - Owner, 2026-11-22 11:13–11:19: хочет вести 424 с телефона; приложение WhatsApp Business на API-номере невозможно (coexistence только для номеров из приложения, Twilio его не предлагает) → «делай как правильно»: CRM на телефоне как приложение. Прямое поручение; проверка Codex — в PR, мердж владельцем.
@@ -2273,6 +2296,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Не проверено: на реальных данных production; шрифт Cormorant Garamond и иконки в локальном просмотре не грузились. Известно и не тронуто: на ширине около 1280 px кнопка «+ проект» в верхней панели наезжает на поиск — так было и в прежнем стиле.
 - Внешняя проверка выкладки с GitHub падает четвёртую выкладку подряд при здоровом сервере (#558, #559, #561): доступность снаружи подтверждает владелец.
 - Next action: проверка Codex; владелец смотрит вкладки и присылает экраны, где слой лёг плохо; затем адаптация раскладок под телефон экран за экраном.
+
 ## 2026-11-17 — Deployment reachability and approved CAPI activation (Codex)
 
 - Owner approved production CAPI after deployment checks pass using the accepted single Test Events API receipt even if the Events Manager row remains absent, and explicitly included the two queued first deliveries plus future eligible events. No additional synthetic event or manual replay is authorized.
@@ -2294,6 +2318,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Verification: `owner-board.test.ts` 2/2 (вид только у владельца и «Пульс» без изменений; суммы, этапы и направления из рабочих функций, записей нет), вместе с `project-cabinet`, `visual-architecture`, `pulse-dashboard`, `order-visibility`, `production-ui` 34/34; собранный inline-скрипт legacy проходит `node --check`; вёрстка на подставных данных на 1280 и 390 px.
 - Не проверено: на реальных данных production пульт не открывался. Выкладка #558 закончилась ошибкой внешней проверки при здоровом сервере (см. запись «Зелёный стиль»); доступность снаружи подтверждает владелец.
 - Next action: проверка Codex; владелец включает пульт и сверяет цифры с «Пульсом бизнеса» и канбаном.
+
 ## 2026-11-17 — CRM CAPI vault, protected runtime sync and isolated provider QA (Codex, PR #560)
 
 - Branch `codex/capi-vault-runtime-20261117`, task worktree `/Volumes/Documents_SSDR0/CodexClaudeProjects/RolanPro/CRM-capi-onboarding-20261117`; current main #559 is merged into this branch. No lead-inbox/UI functions are changed here.
@@ -2347,6 +2372,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Не проверено: на реальных данных production кабинет не открывался.
 - Пересечение: `rolanpro-crm-cloud.html` правят #550, #544, #539 — здесь три строки в `renderOrderDetails()`.
 - Next action: проверка Codex, затем владелец включает вид на своём проекте и говорит, что переносить дальше (замерщик, касса, КП).
+
 ## 2026-11-17 — Первый React-экран на shadcn/ui: «Замеры» для замерщика, только просмотр (Claude)
 
 - Owner: интерфейс CRM должен стать простым и быстрым; после трёх примеров вне CRM владелец сказал «делай модуль». Первый модуль — экран замерщика, отдельной страницей, без правок legacy.
@@ -3293,6 +3319,7 @@ Historical snapshot: the 2026-10-26 handoff and current integration runbook supe
 - Project: `projectAddOfferingLine(oid, offeringId, serviceType)` and `projectOfferingLine(offering, qty, serviceType)` keep the direction the service was sold under (`offeringServiceTypeIn`); a package component follows its parent's direction (`projectOfferingServiceType`). Cashier passes the chosen direction from the card; the intake remembers it (`state._newOrderDirectionsByService`, `newOrderOfferingServiceType`) so `createOrder` builds `serviceTypes` and lines from the chosen direction, not the home.
 - Server: `directions` is validated (known directions, size-free only); a line may be sold under any direction the service is offered in.
 - Verification: `service-cashier.test.ts` +2, `service-units.test.ts` +1, pattern tests updated; full suite 758/758; single-definition guard passes; directory rendered with the real stylesheet. GitHub CI, merge (after hotfix #360), deploy and the Owner's check remain.
+
 ## 2026-10-22 hotfix — the server accepts «Общее по объекту»
 
 - Branch: `claude/general-server-fix`, based on `main` merge `6524b58`.
@@ -3307,6 +3334,7 @@ Historical snapshot: the 2026-10-26 handoff and current integration runbook supe
 - Cause: `.manager-window-card-body` is a two-column grid (solution | window type) with three children — the `.manager-window-fields` block fell into the first column (170–180 px) and split three fields across it; the global `overflow-wrap: anywhere` from PR #55 then broke label words. `.manager-window-card-head` had three tracks for four children, so the delete button wrapped onto a new row.
 - Fix (CSS only): the field block spans the card body and uses `repeat(auto-fit, minmax(150px, 1fr))` at every breakpoint (desktop 4–5 columns, iPad portrait 4, phone 2); labels wrap at spaces only; the head has four tracks and on ≤840 px becomes a wrapping flex row. First column on ≤1180 px is `minmax(200px, .9fr)`.
 - Verification: `measurement-ui.test.ts` +1 layout guard; full suite 752/752; single-definition guard passes; window card rendered with the real stylesheet at 1080, 820 and 390 px. GitHub CI, merge, deploy and a check on the Owner's iPad remain.
+
 ## 2026-10-22 handoff — «Общее по объекту»: works without a film in the cashier
 
 - Branch: `claude/general-services`, based on `main` merge `a7e3db1` after PR #356.
@@ -3329,6 +3357,7 @@ Historical snapshot: the 2026-10-26 handoff and current integration runbook supe
 - The «+ Услуга в проект» dropdown on the Project card and the estimate workspace is replaced by the cashier modal (Owner, 2026-10-19): direction → service → film → add-ons → «Добавить в проект». Cards take the direction colour from the shared entity tokens (`--svc-color`), inactive services and archived films are left out, a per-sq-ft service already in the project is shown as «уже в проекте», an included package component is listed in the summary and never offered twice.
 - No data-model change. The chosen service, film (`offeringCatalogIds` + windows without a film) and add-ons enter the project through the existing `projectAddOfferingLine`, so estimate, Proposal, included services, schedules and work orders are untouched. From the card the edit stays on the card (`projectCardEdit`); from the estimate workspace the cashier returns to it.
 - Verification: `service-cashier.test.ts` (6 tests: guards, flow, back-navigation, commit, return paths), `project-card.test.ts` updated for the button; full suite 744/744; single-definition guard passes; desktop and 390 px renders of all four steps checked with the real stylesheet. GitHub CI, merge, deploy and a production smoke check remain.
+
 ## 2026-10-21 handoff — employee ghosts
 
 - Branch / PR: `claude/employee-ghosts` / #353, merged to `main` as `d2a5bf0`; CI (tests/typecheck/build, clean-database gate) passed before merge.
@@ -4157,6 +4186,7 @@ Rebased `codex/service-solutions-live` onto main `199b0df` (Precision Workbench 
 ### 2026-10-04 UTC — PR #299 verified for release
 
 Code head `ecd973bad1ef023e9dd2247799c7da3e6d38bd29`, CI #824 / run 37177592497: 502 tests, TypeScript, production build, clean database migrations/drift and HTTP lifecycle checks passed. Chromium 390/1440 passed real pricing-screen solution creation, material/price persistence, distinct service crews/dates, workspace reload assertions, no JS errors and no schedule overflow. Screenshots artifact 11294070485 reviewed. The fixture uses a real authenticated session on disposable localhost, explicit resets between widths and acknowledged cloud saves; early browser-gate failures were resolved. Installer reads preserve only their assigned service pay snapshot; manager and other-service rates remain hidden. No schema migration or historical order import is included. Latest change after that code head is documentation only. Next: release PR #299 through main CI and protected production workflow, then verify active build. Do not independently merge overlapping #295/#298 unchanged.
+
 ## 2026-10-01 handoff — one login email per employee (PR #280)
 
 - Owner report (three days): employee «Ринат» showed one email in the card and another in «Доступ».
@@ -4165,6 +4195,7 @@ Code head `ecd973bad1ef023e9dd2247799c7da3e6d38bd29`, CI #824 / run 37177592497:
 - Verification: full unit suite and `tsc` green; `team-email-edit.test.ts`.
 - Production build: CI job «Test, typecheck, and build» (`npm run build`) runs on every push of PR #280 and is green.
 - Next action: Codex 👍, Owner «да», merge, deploy (no migration).
+
 ## 2026-10-01 handoff — manually written film → project → purchase request
 
 - Owner request: a manager writes in a film that is not in the warehouse list; it must be fixed in the project so it can be purchased and received and the project cost is correct. Solar films get subtypes.
@@ -4185,6 +4216,7 @@ Code head `ecd973bad1ef023e9dd2247799c7da3e6d38bd29`, CI #824 / run 37177592497:
 - Review fixes 2 (Codex, #291): each receipt form carries a hidden token (`ar-form`, `qf-form`, `mrf-form`); after the code is reserved the receipt completes only if the same form is still on screen (`rollReceiptFormStillOpen`) — a form closed or reopened meanwhile receives nothing and closes nothing.
 - Verification: full unit suite and `tsc` green; `roll-receipt.test.ts` (code sequence, $/sq ft, reuse vs add, required fields); local CRM: $650 × 30 m × 1.52 m → $1.32 / sq ft, code RP-2610-0001, new film added, project cost $1.32 / sq ft, table shows code and price. Production build: CI job «Test, typecheck, and build».
 - Next action: Codex 👍, Owner «да»; merge after #287.
+
 ## 2026-10-02 handoff — bank and card feeds through Plaid («Деньги → Счета и карты»)
 
 - Owner decision (2026-10-02): connect all business bank accounts and cards so the CRM tracks balances, recognises every operation and feeds reports; via Plaid (not QuickBooks). Plaid Trial plan: free, up to 10 Production Items (one bank login each), auto-approved, Chase/BoA/Wells via OAuth.
@@ -4207,6 +4239,7 @@ Code head `ecd973bad1ef023e9dd2247799c7da3e6d38bd29`, CI #824 / run 37177592497:
 - `orderPSS.marketing` = the project's share of the month's ad budget; `projectProfitability` splits fixed costs by revenue share and returns `revenueShare`, `monthRevenue`, `adBudget`, `adAllocation`.
 - Screens: project estimate shows «Реклама — доля бюджета месяца (X% от $budget)», the rule and the shares in «6. Чистая прибыль проекта», a «Бюджет рекламы месяца» card; order cost table says «Реклама (доля бюджета месяца)»; company cost model: «Бюджет рекламы, % от выручки прошлого месяца» with this month's budget and next month's budget from revenue so far.
 - Verification: full unit suite and `tsc` green; `overhead-by-revenue.test.ts` (budget from previous month, fallback, revenue shares cover the whole month, unpriced project, draft outside the list, cache reset). Local CRM: September $100 000, October $5 000 + $65 000 → the $5 000 project carries 7.1%: fixed $500 of $7 000 (was $3 500 with the equal split) and ads $714 of $10 000.
+
 ## 2026-10-02 handoff — project archive (owner only)
 
 - Owner request: delete projects only by the owner, into an archive, restorable. Decision recorded in DECISIONS.md (2026-10-02).
@@ -4318,6 +4351,7 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Server: `service-solutions.ts` — only the owner changes `settings.removalPricePerSqft`; it must be a positive number.
 - Verification: new `project-lines.test.ts` (lines, sums equal `orderRevenue` and reference pay, role-based table, card tile, proposal add-ons, removal price); updated `service-units.test.ts`. Legacy suite 351/351, `npm test` 606/606, TypeScript clean. Local browser check (port 3124, local test DB): a project with a per-sq-ft service on 2 windows, a zone service and an included silicone shows 3 lines, total $762 = revenue; the work order lists all three with specialist/date and no prices; the phone layout shows each line as a card.
 - Next: Codex review + CI; then the client-selectable optional services on the public proposal page with sync back into the project (needs a server→project path), and the public page deposit following unticked lines.
+
 ## 2026-10-09 handoff — voice runtime reloads protected secrets on every server start
 
 - Production symptom: the mobile voice UI was deployed, but `/api/v1/ai/realtime` still returned `voice_not_configured` even after the protected `OPENAI_API_KEY` had been synced to the canonical server environment.
