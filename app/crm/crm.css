@@ -419,6 +419,48 @@ html:has(.rp-crm-working-section.is-shown) body {
   outline-offset: 2px;
 }
 
+/*
+ * The sources on the leads screen (Owner, 2026-12-26: the figures above filled the screen, no lead was visible):
+ * the same tiles, low: the name, the count and the share on one line, the glowing bar under them.
+ */
+.rp-crm .crm-lead-sources {
+  grid-template-columns: repeat(auto-fill, minmax(10.25rem, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.rp-crm .crm-lead-sources .crm-source-stage {
+  flex-flow: row wrap;
+  align-items: baseline;
+  align-content: space-between;
+  gap: 0 0.4rem;
+  padding: 0.35rem 0.6rem 0.45rem;
+}
+
+.rp-crm .crm-lead-sources .crm-source-stage .crm-overview-stage-count {
+  font-size: 1.05rem;
+}
+
+.rp-crm .crm-lead-sources .crm-source-share {
+  margin-inline-start: auto;
+}
+
+.rp-crm .crm-lead-sources .crm-source-stage::after {
+  flex: 0 0 100%;
+  height: 3px;
+  margin-top: 0.3rem;
+}
+
+@media (max-width: 639px) {
+  .rp-crm .crm-lead-sources {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rp-crm .crm-lead-sources .crm-source-stage {
+    min-height: 2.75rem;
+  }
+}
+
 /* The tag on a lead card: the same square tile in small, with the source's 3D icon. */
 .rp-crm .crm-source-tag {
   position: relative;
