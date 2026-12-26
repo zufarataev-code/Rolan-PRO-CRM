@@ -83,3 +83,20 @@ test("each order belongs to one reporting category including mixed films and rem
   assert.equal(workCategory({ hint: "smart", lines: [] }), "Smart");
   assert.equal(bucket(), "Уточнить");
 });
+
+test("owner supplied private rates override legacy estimates without inventing electrical costs", () => {
+  const rates = {...initial, manager: 4, ownerProfile: {
+    effectiveDate: "2026-01-01", material: { smart: 333, solar: 111 },
+    labor: { smart: 444, solar: 222, removal: 123 }, dispatchMinimum: 12345, managerPercent: 4
+  }};
+  const o = {...project({...item("smart", 20, 2), roll: 3000}), history: reviewed};
+  const a = estimate(o, rates);
+  assert.deepEqual([a.film, a.piece, a.work, a.supplement, a.power, a.connection, a.direct, a.margin],
+    [9990, 8880, 12345, 3465, null, null, null, null]);
+  assert.equal(estimate({...o, history: {...reviewed, extrasCents: 3456}}, rates).direct, 25791);
+  assert.equal(estimate({...o, history: {...reviewed, hold: true}}, rates).work, null);
+  assert.equal(estimate({...o, lines:[item("smart",20)]},rates).film,null);
+  const justRemoval=estimate({...project(item("removal",100)),history:reviewed},rates);
+  assert.deepEqual([justRemoval.film,justRemoval.work,justRemoval.direct],[0,12345,null]);
+  assert.equal(estimate({...project({...item("s12",50),roll:6000}),history:reviewed},rates).work,null);
+});

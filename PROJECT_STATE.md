@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-26 — Owner-supplied historical costing profile and transfer reconciliation (Codex)
+
+- Stacked on PR #969, branch `codex/owner-history-rate-profile`. The existing owner-only history document accepts a validated, dated private rate profile, selected project period and duplicate-resistant historical recipient transfers. The report shows recipient transfers separately from confirmed salary/reimbursements/unclassified amounts; unknown extra costs never become zero. No workspace order/stock/payment/payroll writes or actual accounts are added.
+- Company-specific rates, source records and financial data are not in Git. Existing historical snapshots without a profile remain compatible. The focused tests and local production build passed; full macOS suite had three unrelated deploy-supervision failures (verify Linux CI before release). No deployment or live import has occurred.
+
 ## 2026-12-26 — Монтажи TintWiz в истории владельца (Codex)
 
 - Ветка `codex/repeat-client-history`, PR #969. Синхронизирована с `6d993ea0`. Сохранены общие границы периодов, ограничение выплат сегодняшним днём для «Всё», учёт поступлений по финансовому журналу и выручки по сдаче работы.

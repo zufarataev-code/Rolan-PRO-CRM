@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-26 — Private rates and historical recipient transfer evidence
+
+The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
+
 ## 2026-12-26 — Раскрой и смета по историческим монтажам
 
 В проверяемой истории за 2026 год площадь стекла определяет базовую оплату монтажа. Стоимость плёнки считается по расходу рулона с припуском по калькулятору CRM. Отсутствующую площадь рулона нельзя заменить площадью стекла. Владелец уточнил закупку 14 mil до $2,50 за ft². Бригадная сдельная сумма делится между двумя исполнителями. Для Smart сохраняется минимум $400 каждому. Расчёт, отметка в заметке, назначение бригады и фактическая выплата имеют разные значения. Снимок не меняет зарплату, суммы договора и склад.

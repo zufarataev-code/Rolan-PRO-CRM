@@ -114,3 +114,25 @@ test("reviewed work requires two distinct people, date, CRM evidence and consist
     assert(!isHistory({ ...h, rows: [{ ...o, history: { ...o.history, ...bad } }] }));
   }
 });
+
+test("owner rate profile is bounded and rejects arbitrary fields", () => {
+  const h = fixture();
+  h.ownerRates = {effectiveDate:"2026-01-01",material:{solar:111},labor:{solar:222},dispatchMinimum:12345,managerPercent:4};
+  assert(isHistory(h));
+  for (const bad of [{effectiveDate:"2026-02-30"},{material:{not_a_film:1}},{labor:{solar:-1}},{dispatchMinimum:1.5},{managerPercent:101},{extra:"no"}]) {
+    assert(!isHistory({...h,ownerRates:{...h.ownerRates,...bad}}));
+  }
+  const o=h.rows[0]; o.history={day:"2026-10-01",state:"done",basis:[],team:["A","B"],posted:false,assigned:false,protectedPay:false,hold:false,extrasCents:321};
+  Object.assign(o.lines[0],{roll:null,widths:"",sizes:[]});
+  assert(isHistory(h));
+  assert(!isHistory({...h,rows:[{...o,history:{...o.history,extrasCents:-1}}]}));
+});
+
+test("payroll transfer evidence preserves uncertainty, rejects duplicated refs and invalid money", () => {
+  const h = fixture();
+  const t={id:"ref-1",date:"2026-01-04",recipient:"Example",method:"BMO_ZELLE" as const,cents:12345,classification:"unclassified" as const,verifiedBank:true,sourceNote:"Recipient transfer"};
+  h.payrollTransfers=[t];assert(isHistory(h));
+  assert(!isHistory({...h,payrollTransfers:[t,t]}));
+  assert(!isHistory({...h,payrollTransfers:[{...t,classification:"paid_twice"}]}));
+  assert(!isHistory({...h,payrollTransfers:[{...t,cents:-1}]}));
+});

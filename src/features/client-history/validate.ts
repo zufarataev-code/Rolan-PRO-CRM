@@ -21,7 +21,7 @@ export const maxBytes = 4_000_000;
 export function isHistory(v: unknown): v is History {
   if (
     !object(v) ||
-    !only(v, "version asOf clients rows bank receipts") ||
+    !only(v, "version asOf clients rows bank receipts ownerRates payrollTransfers projectScope") ||
     v.version !== 1 ||
     !day(v.asOf) ||
     !object(v.clients) ||
@@ -30,6 +30,33 @@ export function isHistory(v: unknown): v is History {
     v.rows.length > 5000
   )
     return false;
+  if (v.projectScope !== undefined && (!object(v.projectScope) ||
+    !only(v.projectScope, "from to") || !day(v.projectScope.from) || !day(v.projectScope.to) ||
+    v.projectScope.from > v.projectScope.to || v.projectScope.to > v.asOf)) return false;
+  const profile = v.ownerRates;
+  if (profile !== undefined) {
+    if (!object(profile) || !only(profile, "effectiveDate material labor dispatchMinimum managerPercent") ||
+      !day(profile.effectiveDate) || !uint(profile.dispatchMinimum) ||
+      !(profile.managerPercent === null || (typeof profile.managerPercent === "number" &&
+        Number.isFinite(profile.managerPercent) && profile.managerPercent >= 0 && profile.managerPercent <= 100))) return false;
+    for (const map of [profile.material, profile.labor]) {
+      if (!object(map) || !Object.entries(map).every(([k, rate]) => film(k) && uint(rate) && rate <= 100000)) return false;
+    }
+  }
+  if (v.payrollTransfers !== undefined) {
+    if (!Array.isArray(v.payrollTransfers) || v.payrollTransfers.length > 5000) return false;
+    const references = new Set<string>();
+    for (const transfer of v.payrollTransfers) {
+      if (!object(transfer) || !only(transfer, "id date recipient method cents classification verifiedBank sourceNote") ||
+        !text(transfer.id) || !/^[a-z0-9_-]{1,128}$/i.test(transfer.id) || references.has(transfer.id) ||
+        !day(transfer.date) || !text(transfer.recipient) || !transfer.recipient ||
+        !["BMO_ZELLE", "CHASE_ZELLE", "PAYPAL"].includes(String(transfer.method)) ||
+        !uint(transfer.cents) || !transfer.cents ||
+        !["salary", "reimbursement", "unclassified"].includes(String(transfer.classification)) ||
+        typeof transfer.verifiedBank !== "boolean" || !text(transfer.sourceNote)) return false;
+      references.add(transfer.id);
+    }
+  }
   const clients = v.clients;
   for (const [key, p] of Object.entries(clients)) {
     if (
@@ -89,14 +116,15 @@ export function isHistory(v: unknown): v is History {
       return false;
     const h = o.history;
     if (h !== undefined) {
-      if (!object(h) || !only(h, "state day basis team posted assigned protectedPay hold") ||
+      if (!object(h) || !only(h, "state day basis team posted assigned protectedPay hold extrasCents") ||
         !text(h.state) || !Object.hasOwn(workLabels, h.state) ||
         !(h.day === "" || (day(h.day) && h.day.startsWith("2026-"))) ||
         (!h.day && ["done","sheet","crm"].includes(h.state)) ||
         !texts(h.basis) || !texts(h.team) || !Array.isArray(h.team) ||
         h.team.length !== 2 || !h.team[0] || !h.team[1] || h.team[0] === h.team[1] ||
         ![h.posted,h.assigned,h.protectedPay,h.hold].every(x => typeof x === "boolean") ||
-        ((h.posted || h.assigned) && !o.crm)) return false;
+        ((h.posted || h.assigned) && !o.crm) ||
+        (h.extrasCents !== undefined && h.extrasCents !== null && !uint(h.extrasCents))) return false;
       // The yearly totals use a common column per worker. Keep that mapping stable.
       if (team && (team[0] !== h.team[0] || team[1] !== h.team[1])) return false;
       team = h.team;

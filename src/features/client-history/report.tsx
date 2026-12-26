@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from "react";
 import { PeriodBar } from "../crm-shell/period-bar";
 import { inProjectPeriodRange, projectPeriodRange, type PeriodChoice } from "../crm-shell/project-period";
-import { estimate, labels, initial, installed, workLabels, workCategory, twoShares, type Rates, type History, type Order, type Entry } from "./economics";
+import { estimate, labels, initial, installed, workLabels, workCategory, twoShares, type Rates, type History, type Order, type Entry, type PayrollTransfer } from "./economics";
 
 const dollars = (n?: number | null) =>
   n == null ? "—" : (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -36,12 +36,16 @@ export function HistoryReport({
   const selected = Object.hasOwn(data.clients, contact) ? contact : "";
   const start = useMemo(() => data.rows.reduce((min, x) => (x.date < min ? x.date : min), data.asOf), [data]);
   const hasYear = data.rows.some((o) => o.history);
+  const hasPayroll = !!data.payrollTransfers?.length;
+  const payrollTab = hasYear ? 5 : 4;
+  const allTabs = [...tabs, ...(hasYear ? ["Монтажи 2026"] : []), ...(hasPayroll ? ["Переводы сотрудникам"] : [])];
+  const ownerInitial = data.ownerRates ? { ...initial, manager: data.ownerRates.managerPercent, ownerProfile: data.ownerRates } : initial;
   const [tab, setTab] = useState(selected ? 1 : hasYear ? 4 : 0),
     [query, search] = useState(""),
     [segment, setSegment] = useState("repeat"),
     [person, select] = useState(selected),
     [scope, filter] = useState(selected ? "all" : "area"),
-    [rates, change] = useState<Rates>(initial),
+    [rates, change] = useState<Rates>(ownerInitial),
     [sort, order] = useState("paid"),
     [platform, choose] = useState("");
   const [film, byFilm] = useState(""),
@@ -161,7 +165,7 @@ export function HistoryReport({
           <small>ROLAN PRO　/　АНАЛИТИКА ВЛАДЕЛЬЦА</small>
           <h1>Клиенты и экономика заказов</h1>
           <p>
-            TintWiz　·　{displayDay(start)} – {displayDay(data.asOf)}　·　USD
+            TintWiz　·　{data.projectScope ? `Проекты ${displayDay(data.projectScope.from)} – ${displayDay(data.projectScope.to)} · сверено ${displayDay(data.asOf)}` : `${displayDay(start)} – ${displayDay(data.asOf)}`}　·　USD
           </p>
         </div>
         <a href={crmRoot + clientsUrl} target="_blank" rel="noreferrer">
@@ -169,14 +173,16 @@ export function HistoryReport({
         </a>
       </header>
       <nav>
-        {(hasYear ? [...tabs, "Монтажи 2026"] : tabs).map((s, i) => (
+        {allTabs.map((s, i) => (
           <button key={s} aria-pressed={i === tab} onClick={() => go(i)}>
             {s}
           </button>
         ))}
       </nav>
-      {tab === 4 && <InstallYear data={data} rates={rates} root={crmRoot} />}
-      {tab !== 2 && tab !== 4 && (
+      {data.ownerRates && <details className="params"><summary>Ставки владельца · {displayDay(data.ownerRates.effectiveDate)}</summary><p>Сохранённый профиль. Плёнка — по проверенному расходу рулона, монтаж — сценарий одного выезда; неизвестные расходы не считаются нулём. Это не начисление и не окончательная прибыль.</p><div className="tools">{Object.entries(data.ownerRates.material).map(([k,v])=><span key={"m"+k}>{labels[k as keyof typeof labels]}: материал {dollars(v)}/sq ft</span>)}{Object.entries(data.ownerRates.labor).map(([k,v])=><span key={"l"+k}>{labels[k as keyof typeof labels]}: монтаж {dollars(v)}/sq ft</span>)}<span>Минимум бригады за выезд: {dollars(data.ownerRates.dispatchMinimum)}</span></div></details>}
+      {hasYear && tab === 4 && <InstallYear data={data} rates={rates} root={crmRoot} />}
+      {hasPayroll && tab === payrollTab && <PayrollHistory transfers={data.payrollTransfers!} />}
+      {tab !== 2 && tab !== 4 && tab !== 5 && (
         <details className="params" open={tab === 3}>
           <summary>
             Условия расчёта · Smart × {rates.crew} чел.
@@ -203,11 +209,11 @@ export function HistoryReport({
                 <option value="margin">Положительный остаток</option>
               </select>
             </label>
-            {rateField("mil8", "8 mil, $/sq ft")}
-            {rateField("mil14", "14 mil, $/sq ft")}
+            {!data.ownerRates && rateField("mil8", "8 mil, $/sq ft")}
+            {!data.ownerRates && rateField("mil14", "14 mil, $/sq ft")}
             <button
               onClick={() => {
-                change(initial);
+                change(ownerInitial);
                 setCrews({});
               }}
             >
@@ -519,6 +525,7 @@ export function HistoryReport({
             Для проектов без площади затраты не начисляются.
           </p>
           <h2>Ставки за sq ft</h2>
+          {data.ownerRates ? <p>Использован сохранённый профиль владельца. Дополнительные затраты должны быть проверены отдельно; число блоков и стоимость электрики не выводятся из числа окон.</p> : <>
           <p>
             Солнцезащитная и декоративная — материал $1, монтаж $2.50. Защитная — монтаж $3, материал 8 mil по
             выбранной ставке, 12 mil по $2, 14 mil по {dollars(rates.mil14)}. Остальные толщины требуют уточнения. На обычный заказ до 100 sq ft
@@ -530,7 +537,7 @@ export function HistoryReport({
             применяется к его части, обычная часть считается по ставке без второго минимума. Ориентир $2 000
             не меняет цену в счёте. При неизвестной численности сравните сценарии для одного и двух
             монтажников.
-          </p>
+          </p></>}
           <p>
             Если исполнители в карточке указаны общим именем, их точное количество неизвестно. Сравнение с CRM
             приведено по контакту и PO, без повторного сложения сумм.
@@ -682,7 +689,7 @@ function InstallYear({ data, root, rates }: { data: History; root: string; rates
   return <>
     <h2>Монтажи за 2026 год</h2>
     <p>Расчёт для владельца. Плёнка считается по расходу рулона, работа по площади стекла.
-      Суммы показывают стоимость монтажа по вашим ставкам. Из них ещё не вычтены выплаты.
+      Суммы показывают расчётный монтаж по ставкам; профиль владельца использует минимум одного выезда. Из них ещё не вычтены выплаты.
       Этот отчёт не создаёт задолженность перед сотрудниками.</p>
     <PeriodBar label="Дата монтажа" value={period} onChange={setPeriod} count={selected.length} />
     <div className="tools">
@@ -761,5 +768,30 @@ function InstallYear({ data, root, rates }: { data: History; root: string; rates
       <p>При наличии размеров калькулятор CRM выбирает раскрой на рулонах 60 и 72 дюйма с припуском 3 дюйма с каждой стороны. Это расчёт. Реальное складское списание может отличаться. Пустая стоимость означает, что нужен размер, модель, подходящая ширина рулона или ставка.</p>
       <p>Плёнка за ft² — Smart $7, защитная 8 mil {dollars(rates.mil8)}, 12 mil $2, 14 mil {dollars(rates.mil14)}, декоративная и солнцезащитная $1. Монтаж за ft² — Smart $5, защитная $3, остальные $2.50. Сдельная сумма делится пополам. Обычный заказ до 100 ft² имеет минимум $200 на двоих. Smart имеет минимум $400 на человека. Силикон, электрика, зоны, снятие, сложность и комиссии в колонки монтажников не включены.</p>
     </details>
+  </>;
+}
+
+/** Reconciliation evidence, never an instruction to pay, a payroll accrual,
+ * or a second expense for a funding transaction. */
+function PayrollHistory({ transfers }: { transfers: PayrollTransfer[] }) {
+  const [person, setPerson] = useState("");
+  const [kind, setKind] = useState("");
+  const people = [...new Set(transfers.map(t => t.recipient))].sort();
+  const selected = transfers.filter(t => (!person || t.recipient === person) && (!kind || t.classification === kind));
+  const captions = { salary: "Подтверждённая зарплата", reimbursement: "Компенсация / прочее", unclassified: "Назначение проверить" };
+  return <>
+    <h2>Фактические переводы сотрудникам</h2>
+    <p>Перевод подтверждает движение денег, но не обязательно зарплату. Суммы не являются новыми проводками, начислениями или задолженностью. PayPal и его банковское финансирование не складываются.</p>
+    <div className="tools">
+      <select aria-label="Получатель" value={person} onChange={e=>setPerson(e.target.value)}><option value="">Все сотрудники</option>{people.map(n=><option key={n}>{n}</option>)}</select>
+      <select aria-label="Назначение перевода" value={kind} onChange={e=>setKind(e.target.value)}><option value="">Все назначения</option>{Object.entries(captions).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select>
+    </div>
+    <section>
+      {metric("Всего получено", dollars(sumKnown(selected.map(t => t.cents))), selected.length + " переводов")}
+      {Object.entries(captions).map(([k,v])=><React.Fragment key={k}>{metric(v,dollars(sumKnown(selected.filter(t=>t.classification===k).map(t=>t.cents))),selected.filter(t=>t.classification===k).length+" переводов")}</React.Fragment>)}
+    </section>
+    <div className="scroll"><table><thead><tr><th>Дата</th><th>Получатель</th><th>Сумма</th><th>Источник</th><th>Назначение</th><th>Подтверждение</th></tr></thead>
+      <tbody>{selected.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(t=><tr key={t.id}><td>{displayDay(t.date)}</td><td>{t.recipient}</td><td>{dollars(t.cents)}</td><td>{t.method}</td><td>{captions[t.classification]}</td><td>{t.verifiedBank?"Банк сверён":"Источник получателя, банк проверить"}<small>{t.sourceNote}</small></td></tr>)}</tbody>
+    </table></div>
   </>;
 }
