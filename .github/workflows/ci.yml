@@ -428,11 +428,42 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Installer's cabinet, its helper and the owner's disputed days
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/installer-day.browser.ts
+
+      - name: Installer's cabinet screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-day-screenshots
+          path: test-results/installer-day/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: New /crm interface is the landing page (#578)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-shell.browser.ts
+
+      - name: Claims are added in their own section, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/claims-place.browser.ts
+
+      - name: Claims screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: claims-place-screenshots
+          path: test-results/claims-place/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Payroll modal contrast
         env:

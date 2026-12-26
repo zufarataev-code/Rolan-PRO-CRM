@@ -4,6 +4,7 @@ import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { point, sitePoint } from "@/features/installer-operations/site-point";
 import { applyGeofenceAction, geofenceSettings, outsideGeofence } from "@/features/installer-operations/geofence";
 import { loadDirectoryMembers } from "@/features/team/directory";
 
@@ -15,25 +16,6 @@ const ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER] as co
 
 function records(value: unknown): Row[] {
   return Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];
-}
-
-function point(lat: unknown, lon: unknown) {
-  const latitude = Number(lat);
-  const longitude = Number(lon);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  return { lat: latitude, lon: longitude };
-}
-
-async function sitePoint(order: Row, clients: Row[]) {
-  const saved = point(order.siteLat, order.siteLon);
-  if (saved) return saved;
-  const client = clients.find((item) => String(item.id ?? "") === String(order.clientId ?? ""));
-  const address = String(order.address || order.siteAddress || client?.address || client?.siteAddress || "").trim();
-  if (!address) return null;
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=${encodeURIComponent(address)}`;
-  const response = await fetch(url, { headers: { "User-Agent": "RolanPRO-CRM-geofence" } }).catch(() => null);
-  const rows = response?.ok ? ((await response.json().catch(() => null)) as { lat?: string; lon?: string }[] | null) : null;
-  return point(rows?.[0]?.lat, rows?.[0]?.lon);
 }
 
 /** Start or finish on site. The server repeats the one-mile check. */
