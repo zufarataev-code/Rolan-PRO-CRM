@@ -2,14 +2,17 @@
  * Readable Academy for the field roles. Owner, 2026-12-25: «опять тёмный текст на тёмном». The ink layer (ink.ts)
  * covers the office inside /crm; an installer, a measurer and a CRM opened by itself are outside it, and there the
  * Academy had dark letters on dark green and white ones on white. Same rule as in ink.ts, "the box decides": this
- * sheet gives every box of the Academy its ground and every text the ink of that ground. The installer's cabinet is
- * dark in both themes, so his Academy is too. Colours are those of the ink layer and of the cabinet.
+ * sheet gives every box of the Academy its ground and every text the ink of that ground. Owner, 2026-12-26: no dark
+ * screens in the light theme, so there every role's Academy is light, the installer's and the page header included.
+ * Colours are those of the ink layer and of the cabinet.
  */
 const WEIGHT = "html:not(#_#_#_#_#_)";
 /** Everything the ink layer does not cover. */
 const PAGE = `${WEIGHT}:is(:not([data-rp-embed="1"]), :has(.app-shell:is(.role-installer, .role-measurer))) .academy-ui`;
-/** Dark ground: the dark theme, and the installer's cabinet in any theme. */
-const DARK = `${WEIGHT}:is([data-rp-crm-theme="emerald"]:not([data-rp-embed="1"]), :has(.app-shell.role-installer), [data-rp-crm-theme="emerald"]:has(.app-shell.role-measurer)) .academy-ui`;
+/** Dark ground: the dark theme only. */
+const DARK = `${WEIGHT}:is([data-rp-crm-theme="emerald"]:not([data-rp-embed="1"]), [data-rp-crm-theme="emerald"]:has(.app-shell:is(.role-installer, .role-measurer))) .academy-ui`;
+/** The light theme for every role, the office inside /crm too. */
+const LIGHT = `${WEIGHT}:not([data-rp-crm-theme="emerald"]) .academy-ui`;
 const hue = (names: string) => names.split(" ").flatMap((name) => [600, 700, 800, 900].map((shade) => `.text-${name}-${shade}`)).join(", ");
 
 export const ACADEMY_READABLE_CSS = `
@@ -23,10 +26,10 @@ ${DARK} {
   --ac-on: #8fd0b4; --ac-on-ink: #06231d;
   --ac-ink: #f7fffb; --ac-muted: #d7f3e8; --ac-info: #acd9ff; --ac-ok: #9ff0c6; --ac-warn: #ffdc9f; --ac-danger: #ffc2c6;
 }
-/* Always dark, in both themes: the page header and the video frame. */
-${PAGE} :is(.ops-hero, .ops-video-box) {
-  --ac-ink: #f7fffb; --ac-muted: #d7f3e8; --ac-info: #acd9ff;
-}
+/* The page header and the empty video frame: their own dark ground in the dark theme, a light card in the light one. */
+${LIGHT} .ops-hero { background: #ffffff !important; border: 1px solid #9fc9b6 !important; }
+${LIGHT} :is(.ops-video-box, .ops-hero [class~="bg-white/10"]) { background: #eef7f2 !important; border: 1px solid #9fc9b6 !important; }
+${LIGHT} :is(.ops-hero, .ops-hero *, .ops-video-box, .ops-video-box *) { color: #10312b !important; -webkit-text-fill-color: currentcolor !important; }
 
 /* The boxes. */
 ${PAGE}.modal-content,
@@ -65,7 +68,7 @@ ${PAGE} :is(.ops-chip, .ops-tab).active {
   background: var(--ac-on) !important;
   border-color: var(--ac-on) !important;
 }
-/* The header stands on its own dark ground: no plate under its title, and its three figures stay in one row on a phone. */
+/* The header stands on its own ground: no plate under its title, and its three figures stay in one row on a phone. */
 ${PAGE} .ops-hero h2 { background: none !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
 ${WEIGHT} .academy-ui .ops-hero .grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 ${WEIGHT} .academy-ui .ops-card input:not([type="radio"], [type="checkbox"]) { padding-inline: 12px !important; }

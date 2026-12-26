@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { ACADEMY_READABLE_CSS } from "./academy-readable";
 
 // Owner, 2026-12-25: «академия у монтажников только про монтаж», каждой роли свой раздел.
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
@@ -125,4 +126,14 @@ test("the owner sees everything as before", () => {
   assert.equal(db.settings.academyProgress[ctx.ACADEMY_LESSONS[0].id], true);
   assert.equal(user.academyRecord, undefined);
   for (const tab of ALL_TABS) assert.ok(ctx.academyRenderContent(tab, "all", "all", "").length > 200, tab);
+});
+
+// Owner, 2026-12-26: «на светлой теме не должно быть тёмных экранов».
+test("dark ground of the Academy belongs to the dark theme only", () => {
+  for (const [, selector, body] of ACADEMY_READABLE_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/#(?:0f3d30|145a4c|06231d)/.test(body)) continue;
+    assert.match(selector, /\[data-rp-crm-theme="emerald"\]/);
+    assert.doesNotMatch(selector, /, :has\(\.app-shell\.role-installer\)/);
+  }
+  assert.match(ACADEMY_READABLE_CSS, /:not\(\[data-rp-crm-theme="emerald"\]\) \.academy-ui \.ops-hero \{ background: #ffffff/);
 });
