@@ -52,7 +52,7 @@ function legacy(flag: boolean) {
     openProposalWizard: () => undefined,
   });
   for (const name of [
-    "proposalCostLineDefs", "proposalCostLine", "proposalCostLineAuto", "proposalCostLinesMissing",
+    "proposalCostLineDefs", "proposalCostLine", "proposalCostLineAuto", "proposalCostExtraLines", "proposalCostExtraPresets",
     "kpCostAllocationOn", "smallConsumableWindowStart", "supplyCountsInSmallPool", "smallConsumablePurchasesTotal",
     "smallConsumableInstalledSqft", "smallConsumablesRateNow", "proposalKpConsumablesAmount", "proposalKpSiliconeCost",
     "proposalKpExtraRows", "proposalKpMargin", "proposalKpFilmRowHtml", "proposalKpAutoCostsHtml", "proposalCostLinesTotal", "proposalCostLinesHtml",
@@ -85,6 +85,19 @@ test("with the switch on film, payroll and the three-month consumables rate are 
   assert.doesNotMatch(html, /Расход КП: Расходники/);
   assert.match(html, /Чистая маржа/);
   assert.match(html, /Налог 25%/);
+});
+
+test("with the switch on the manager sees no film cost or crew pay", () => {
+  const { context, order } = legacy(true);
+  context.orderUserCanSeeInternalEconomics = () => false;
+  order.extraExpenses.push({ id: "e1", type: "other", label: "Электрик", amount: 250, kpCostLine: "extra" });
+  const html = context.proposalCostLinesHtml(order);
+  assert.match(html, /data-kp-auto-costs/);
+  assert.match(html, /Мелкие расходники/);
+  assert.match(html, /Электрик/);
+  assert.doesNotMatch(html, /Плёнка/);
+  assert.doesNotMatch(html, /Зарплата монтажа/);
+  assert.doesNotMatch(html, /Чистая маржа/);
 });
 
 test("smart film shows the owner's purchase, and the manager sees neither its sum nor the installers' pay", () => {

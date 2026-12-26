@@ -33,7 +33,10 @@ export function PublicProposalPackage({
   signatureRequired?: boolean;
   /** The page tells the CRM the client opened it; link previews never run this. */
   reportView?: boolean;
-  /** Signed-in staff see the client page, but cannot approve, sign or pay. */
+  /**
+   * Owner, 2026-12-20: «Как увидит клиент» in the CRM is a look, not the client's steps: a signed-in
+   * team member (or the CRM's preview frame) sees the page with approve, selection, visit and payment off.
+   */
   staffPreview?: boolean;
 }) {
   // Owner, 2026-12-17: everything the client sees is English only; the Russian
@@ -98,7 +101,7 @@ export function PublicProposalPackage({
           Предпросмотр — так увидит клиент
         </div>
       ) : null}
-      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} />}
+      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} viewOnly={staffPreview} />}
       <ClientProposalView
         key={language}
         initialProposal={proposal}
@@ -116,7 +119,7 @@ export function PublicProposalPackage({
       />
       {smartStory ? (
         <div className="proposal-screen-only">
-          <PublicVisitCard accessToken={accessToken} language={language} />
+          <PublicVisitCard accessToken={accessToken} language={language} viewOnly={staffPreview} />
         </div>
       ) : null}
       <div id="proposal-payment" className="proposal-screen-only">

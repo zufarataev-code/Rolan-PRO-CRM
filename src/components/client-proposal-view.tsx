@@ -44,9 +44,21 @@ type ClientProposalViewProps = {
    * «Approve» goes straight to the deposit. True brings the signature back.
    */
   signatureRequired?: boolean;
-  /** Staff preview: controls stay visible and do nothing. */
+  /**
+   * Owner, 2026-12-20: «Как увидит клиент» in the CRM is only a look at the КП. A signed-in team
+   * member sees the page as the client does, but approving, saving a selection and paying are off.
+   */
   staffPreview?: boolean;
 };
+
+/** One line under the approval and payment blocks while the team looks at the КП. */
+function TeamPreviewNote({ ru }: { ru: boolean }) {
+  return (
+    <div data-team-preview-note style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "rgba(37,99,235,.08)", color: "#0f172a" }}>
+      <strong>{ru ? "Просмотр из CRM: согласовать и оплатить КП может только клиент по своей ссылке." : "Team preview: only the client can approve and pay from their own link."}</strong>
+    </div>
+  );
+}
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("en-US", {
@@ -602,6 +614,7 @@ export function ClientProposalView({
   const roomGroups = groupItemsByRoom(proposal.items);
 
   async function saveSelection() {
+    // The team's preview may try the toggles, but the client's selection stays as the client left it.
     if (staffPreview) return null;
     setSaving(true);
     setMessage(ru ? "Сохраняем выбранные услуги..." : "Saving your selection...");
@@ -672,14 +685,16 @@ export function ClientProposalView({
   const isExpired = proposal.status === "expired";
   // Owner, 2026-12-18: one of several options of the project; the client approved another one.
   const isSuperseded = proposal.status === "superseded";
-  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded || staffPreview;
+  // Locked for the client (approved, expired, another КП won); the team's preview is locked on top of that.
+  const clientLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded;
+  const isLocked = clientLocked || staffPreview;
 
   // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
   // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
   // менеджер видел выбор и до подписи, а обновление страницы его не теряло.
   const [selectionDirty, setSelectionDirty] = useState(false);
   useEffect(() => {
-    if (!selectionDirty || saving || isLocked) return;
+    if (!selectionDirty || saving || isLocked || staffPreview) return;
     const timer = window.setTimeout(() => {
       setSelectionDirty(false);
       void saveSelection();
@@ -828,10 +843,11 @@ export function ClientProposalView({
       ) : null}
 
       <div className="proposal-builder-footer">
-        <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Согласовано другое КП" : "Another proposal was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+        <button type="button" className={`accent-button${isLocked || staffPreview ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving || staffPreview}>
+          {staffPreview && !clientLocked ? (ru ? "Согласует клиент" : "The client approves here") : isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Согласовано другое КП" : "Another proposal was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
+      {staffPreview ? <TeamPreviewNote ru={ru} /> : null}
 
       <div className="proposal-trust-note">
         <strong>Rolan PRO</strong>
@@ -1111,8 +1127,8 @@ export function ClientProposalView({
           actions: (
             <>
               <a href="#project-scope" className="pss-cover-link">{ru ? "Состав проекта" : "Review project scope"}</a>
-              <a href={isLocked ? "#proposal-payment" : "#proposal-approve"} className="pss-cover-link is-primary rp-cta-pulse">
-                {isLocked ? (ru ? "Перейти к оплате →" : "Go to payment →") : (ru ? "Согласовать КП →" : "Approve proposal →")}
+              <a href={clientLocked ? "#proposal-payment" : "#proposal-approve"} className="pss-cover-link is-primary rp-cta-pulse">
+                {clientLocked ? (ru ? "Перейти к оплате →" : "Go to payment →") : (ru ? "Согласовать КП →" : "Approve proposal →")}
               </a>
               <button type="button" className="pss-cover-link" onClick={() => window.print()}>
                 {ru ? "Скачать PDF" : "Download PDF"}
@@ -1365,7 +1381,7 @@ export function ClientProposalView({
             </label>
 
             <div className="proposal-builder-footer">
-              <button type="button" className="accent-button" onClick={saveSelection} disabled={isLocked || saving}>
+              <button type="button" className="accent-button" onClick={saveSelection} disabled={isLocked || saving || staffPreview}>
                 {ru ? "Сохранить выбор" : "Update Selection"}
               </button>
               <div className="row-meta">{message}</div>

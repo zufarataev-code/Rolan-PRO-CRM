@@ -499,7 +499,7 @@ test('merge review: the KP window\'s total and deposit agree with orderExpectedD
     fmtMoney: (n: number) => `$${Math.round(Number(n) || 0)}`, fmtMoneyCents: (n: number) => `$${(Number(n) || 0).toFixed(2)}`,
   });
   vm.runInContext([...['orderExpectedDeposit', 'premiumProposalCalc', 'premiumDepositFor', 'proposalDepositPercents', 'premiumPickedDepositPercent', 'premiumPercentDepositFor', 'premiumPaymentDue', 'premiumNum', 'premiumClamp'].map(name => fn(html, name)),
-    ...['projectScopePendingLines', 'projectScopeNewTotal', 'premiumProposalFormed', 'proposalWizardSteps', 'proposalWizardIssues', 'proposalWizardHtml', 'proposalWizardSummaryHtml', 'proposalWizardPreviewMode', 'proposalWizardPreviewHtml'].map(name => fn(stages, name))].join('\n'), ctx);
+    ...['projectScopePendingLines', 'projectScopeNewTotal', 'premiumProposalFormed', 'proposalWizardSteps', 'proposalWizardIssues', 'proposalWizardHtml', 'proposalWizardSummaryHtml', 'proposalWizardPreviewMode', 'proposalWizardTeamPreviewUrl', 'proposalWizardPreviewHtml'].map(name => fn(stages, name))].join('\n'), ctx);
   const depositOf = (out: string) => out.match(/Аванс при подписи[^<]*<\/span><b>\$([\d.]+)<\/b>/)?.[1];
   ctx.accept();
   line.qty = 40; line.price = 400; // the new calculation waits for the client
