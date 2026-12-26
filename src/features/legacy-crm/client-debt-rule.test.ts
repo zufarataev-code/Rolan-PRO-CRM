@@ -37,18 +37,35 @@ const orders = [
   order('WIZPART', 'completed', { _importSource: 'wiz', paid: 600 }),
   order('WIZNONE', 'installation_done', { _importSource: 'wiz', paid: null }),
   order('DRAFT', 'installation_done', { quickEntryDraft: true }),
+  // Old TintWiz orders finished before December 2026: paid before this CRM (Owner, 2026-12-26).
+  order('OLDNONE', 'installation_done', { _importSource: 'wiz', installationDoneAt: '2026-11-06T17:00:00.000Z' }),
+  order('OLDPART', 'completed', { _importSource: 'wiz', paid: 200, installationAt: '2026-01-15' }),
+  order('OLDMARKED', 'installation_done', { _importSource: 'wiz', installationDoneAt: '2026-10-30T17:00:00.000Z', oldOrderStillOwed: { at: '2026-12-26T10:00:00Z', by: 'owner' } }),
+  // November 30, 23:30 in Los Angeles; half an hour later is December.
+  order('LASTNIGHT', 'installation_done', { _importSource: 'wiz', installationDoneAt: '2026-12-01T07:30:00.000Z' }),
+  order('DECEMBER', 'installation_done', { _importSource: 'wiz', installationDoneAt: '2026-12-01T08:00:00.000Z' }),
+  // Not finished, or not an old TintWiz order: the usual rule.
+  order('OLDPLANNED', 'installation_scheduled', { _importSource: 'wiz', installationAt: '2026-11-19' }),
+  order('OWNOLD', 'installation_done', { installationDoneAt: '2026-11-06T17:00:00.000Z' }),
+  order('MOVED', 'installation_done', { importedFrom: 'tintwiz', installationDoneAt: '2026-11-06T17:00:00.000Z' }),
 ];
-const owing: Record<string, number> = { ACCEPTED: 1000, SIGNED: 1000, ADVANCE: 630, SCHEDULED: 1000, DONE: 1000, WIZPART: 400, WIZNONE: 1000 };
+const owing: Record<string, number> = { ACCEPTED: 1000, SIGNED: 1000, ADVANCE: 630, SCHEDULED: 1000, DONE: 1000, WIZPART: 400, WIZNONE: 1000,
+  OLDMARKED: 1000, DECEMBER: 1000, OLDPLANNED: 1000, OWNOLD: 1000, MOVED: 1000 };
+const settled = ['OLDNONE', 'OLDPART', 'LASTNIGHT'];
 
 const names = ['orderIsHistoricalDraft', 'orderIncludedInFinancialReports', 'financialOrders', 'orderPayments', 'orderPaidTotal', 'orderAmountDue',
-  'orderClientOwes', 'orderDebt', 'orderNoDebtText', 'orderKanbanRevenue', 'orderKanbanDebt', 'renderPaymentsDue'];
+  'orderClientOwes', 'orderPaidBeforeCrm', 'orderDebt', 'orderNoDebtText', 'orderKanbanRevenue', 'orderKanbanDebt', 'renderPaymentsDue', 'renderOldPaidOrders',
+  'setOldOrderStillOwed', 'getOrder', 'ensurePaidForStatus'];
+const calls: string[] = [];
 const context: any = vm.createContext({
   db: { orders: structuredClone(orders) },
   orderRevenue: (o: Row) => o.price, orderPrice: () => 0, currentUser: () => ({ role: 'owner' }), getClient: () => ({ name: 'Клиент' }),
   crmPeriodBar: (_section: string, opts: Row) => `<bar>${opts.count}</bar>`, crmPeriodRows: (_section: string, rows: Row[]) => rows,
   fmtMoney: (n: number) => `$${n}`, fmtDate: String, academyEsc: String, paymentMethodLabel: String,
+  state: { currentUserId: 'owner' }, save: () => calls.push('save'), render: () => calls.push('render'), alert: (text: string) => calls.push(text),
+  openPaymentModal: () => calls.push('payment window'),
 });
-vm.runInContext([html.match(/^const PROJECT_PROPOSAL_ACCEPTED_STATUSES = \[[\s\S]*?\];/m)![0], ...names.map(name => fn(html, name)), fn(stages, 'projectCardDebtLabel')].join('\n'), context);
+vm.runInContext([html.match(/^const PROJECT_PROPOSAL_ACCEPTED_STATUSES = \[[\s\S]*?\];/m)![0], html.match(/^const OLD_ORDERS_PAID_BEFORE = .*$/m)![0], html.match(/^const PAID_PROJECT_STATUSES = .*$/m)![0], ...names.map(name => fn(html, name)), fn(stages, 'projectCardDebtLabel')].join('\n'), context);
 const byId = (id: string) => context.db.orders.find((o: Row) => o.id === id);
 
 test('a project is a debt only after the client agreed, paid an advance or has an installation', () => {
@@ -60,12 +77,62 @@ test('a project is a debt only after the client agreed, paid an advance or has a
 });
 
 test('«Ожидают оплаты» lists exactly the projects the money totals count', () => {
-  const page: string = context.renderPaymentsDue();
+  const [page, old]: string[] = context.renderPaymentsDue().split('data-old-paid-orders');
   const listed = orders.map(o => o.id).filter(id => page.includes(`openOrder('${id}')`)).sort();
   assert.deepEqual(listed, Object.keys(owing).sort());
   assert.ok(page.includes(`$${Object.values(owing).reduce((sum, n) => sum + n, 0)}`), 'the total on top');
-  assert.ok(page.includes('<bar>7</bar>'), 'the period buttons count the same projects');
+  assert.ok(page.includes(`<bar>${Object.keys(owing).length}</bar>`), 'the period buttons count the same projects');
   assert.ok(page.includes('$600') && page.includes('$400'), 'money kept only in o.paid is shown as received');
+  assert.deepEqual(orders.map(o => o.id).filter(id => old.includes(`openOrder('${id}')`)), settled, 'the old paid orders stand apart, with nothing else');
+});
+
+test('an old TintWiz order is not a debt, and nothing about its money is written or recounted', () => {
+  for (const id of settled) {
+    const o = byId(id);
+    assert.equal(context.orderNoDebtText(o, 'Оплачено полностью'), 'оплачен до CRM', id);
+  }
+  calls.length = 0;
+  assert.equal(context.ensurePaidForStatus(byId('OLDNONE'), 'payment_received'), false, 'closing it would date the payment today');
+  assert.match(calls.join(), /^Старый заказ, оплачен до CRM/, 'and no payment window opens');
+  // The orders are exactly as they came: no payment, date, method or price was added.
+  // (Reading the payments gives an order without any an empty list; that was so before.)
+  const asSaved = (rows: Row[]) => JSON.parse(JSON.stringify(rows.map(o => ({ ...o, payments: o.payments?.length ? o.payments : undefined }))));
+  assert.deepEqual(asSaved(context.db.orders), asSaved(orders));
+  // Income, profit and payroll never ask this rule.
+  for (const name of ['orderRevenue', 'orderPaidTotal', 'orderPSS', 'orderMargin', 'payrollSalaryAccruals', 'payrollPaidForPeriod', 'buildCashDashboard', 'buildProductPnL', 'buildMarketingRoi']) assert.doesNotMatch(fn(html, name), /orderPaidBeforeCrm|oldOrderStillOwed/, name);
+  const users = [html, stages, models].flatMap(source => source.match(/orderPaidBeforeCrm\(/g) || []).length;
+  // Two of them only keep a bank Zelle from being recorded or asked about on such an order (bankIncomePlan).
+  assert.equal(users, 14, 'a new use of the rule needs a look: it may only touch debts');
+});
+
+test('the owner returns an old order to the debts and takes the mark off; others cannot', () => {
+  calls.length = 0;
+  const o = byId('OLDNONE');
+  const money = JSON.stringify([o.price, o.paid, o.payments, o.paidAt]);
+  context.setOldOrderStillOwed('OLDNONE', true);
+  assert.equal(context.orderDebt(o), 1000);
+  assert.deepEqual([o.oldOrderStillOwed.by, o.timeline.at(-1).key, calls.join()], ['owner', 'old_order_still_owed', 'save,render']);
+  assert.match(context.renderPaymentsDue().split('data-old-paid-orders')[0], /setOldOrderStillOwed\('OLDNONE',false\)/);
+  context.setOldOrderStillOwed('OLDNONE', false);
+  assert.equal(context.orderDebt(o), 0);
+  assert.equal(o.timeline.at(-1).key, 'old_order_paid_before');
+  assert.equal(JSON.stringify([o.price, o.paid, o.payments, o.paidAt]), money);
+  // Only an old TintWiz order takes the mark, and only from the owner.
+  context.setOldOrderStillOwed('DONE', true);
+  assert.equal(byId('DONE').oldOrderStillOwed, undefined);
+  const owner = context.currentUser;
+  context.currentUser = () => ({ role: 'manager' });
+  context.setOldOrderStillOwed('OLDPART', true);
+  assert.equal(byId('OLDPART').oldOrderStillOwed, undefined);
+  assert.equal(context.renderOldPaidOrders(), '');
+  context.currentUser = owner;
+});
+
+test('with no debts left the old paid orders are still there for the owner', () => {
+  const all = context.db.orders;
+  context.db.orders = all.filter((o: Row) => settled.includes(o.id));
+  assert.match(context.renderPaymentsDue(), /долгов нет[\s\S]*data-old-paid-orders/);
+  context.db.orders = all;
 });
 
 test('a payment may still be taken before the client agrees, and the project is not called paid', () => {
@@ -78,7 +145,7 @@ test('a payment may still be taken before the client agrees, and the project is 
 });
 
 test('the shell card, the home list and «Деньги» use the same rule', () => {
-  assert.match(models, /debt: orderClientOwes\(o\) \? Math\.max\(0, revenue - paid\) : 0/);
+  assert.match(models, /debt: orderClientOwes\(o\) && !orderPaidBeforeCrm\(o\) \? Math\.max\(0, revenue - paid\) : 0/);
   assert.match(fn(html, 'renderAccounting'), /financialOrders\(\)\.reduce\(\(sum,order\) => sum \+ orderDebt\(order\), 0\)/);
   assert.match(fn(html, 'orderCommunicationVars'), /orderClientOwes\(o\)/);
 });

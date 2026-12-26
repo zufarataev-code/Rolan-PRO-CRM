@@ -55,9 +55,10 @@ function world(orders: any[], proposals: any[] = [], selected = "") {
   for (const name of [
     "orderPayments", "orderPaidTotal", "syncOrderPaid", "addOrderPayment", "orderAmountDue", "markOrderDepositReceived", "paymentCoversDeposit",
     "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeApply", "bankIncomeKeep", "bankIncomeRecord",
-    "bankIncomeLoad", "bankNameWords", "bankPayerWords", "bankIncomePayerIs", "bankIncomeNameMentioned", "bankIncomePlan", "bankHintOf", "bankHintRow", "bankHintAccept", "bankHintDismiss",
+    "bankIncomeLoad", "bankNameWords", "bankPayerWords", "bankIncomePayerIs", "bankIncomeNameMentioned", "orderPaidBeforeCrm", "bankIncomePlan", "bankHintOf", "bankHintRow", "bankHintAccept", "bankHintDismiss",
   ]) vm.runInContext(fn(name), ctx);
   vm.runInContext(html.match(/\nconst BANK_NAME_NOISE = .*;/)![0], ctx);
+  vm.runInContext(html.match(/\nconst OLD_ORDERS_PAID_BEFORE = .*;/)![0], ctx);
   vm.runInContext(html.match(/\nconst BANK_HINT_DAYS = .*;/)![0], ctx);
   return ctx;
 }
@@ -157,6 +158,13 @@ test("two payments or two projects that fit equally are left to the owner", () =
   assert.deepEqual(planOf([project()], [zelle(), zelle({ transactionId: "z2" })]).sure, [], "the same sum twice from the same person");
   const debt = project({ id: "o2", number: "R-2", status: "completed", total: 1000, depositReceived: true });
   assert.deepEqual(planOf([project(), debt], [zelle()]).sure, [], "the same client owes the same sum on another project");
+});
+
+test("an old TintWiz order paid before the CRM is never recorded or asked about; one that still owes is", () => {
+  const old = (over: Record<string, unknown> = {}) => project({ _importSource: "wiz", status: "installation_done", installationDoneAt: "2026-11-20", ...over });
+  assert.deepEqual(planOf([old()], [zelle()]), { sure: [], maybe: [] });
+  assert.deepEqual(planOf([old()], [zelle({ amount: 10_000 })], []), { sure: [], maybe: [] }, "the exact balance is not a debt either");
+  assert.equal(planOf([old({ oldOrderStillOwed: { at: "2026-12-26" } })], [zelle({ amount: 10_000 })], []).maybe.length, 1);
 });
 
 test("a matched Zelle is a payment of the project with the bank's date, marked as found by the CRM, and moves the deposit once", () => {

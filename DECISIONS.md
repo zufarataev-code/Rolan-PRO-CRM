@@ -7,6 +7,13 @@
 - Money counts when the bank shows it, not when the client says how he will pay. Without a person it is recorded only when the client approved the latest КП himself, the sum is its exact deposit, the sender's first and last name match (a name in the memo proves nothing) and one project fits. Anything less is a question to the owner on the project card, and his «да» asks the bank again before anything is counted.
 - One path records it: the same functions as «Записать оплату». Nobody on our side accepts a КП for the client through a payment.
 - While the bank feed is over a day late or a question is open, the client is not reminded and the КП is not annulled.
+- An old order paid before the CRM waits for no money, so no Zelle is recorded or asked about on it; the owner can still tie one by hand.
+
+## 2026-12-26 — An old TintWiz order is paid before this CRM
+
+- Owner, 2026-12-26: the November orders are paid in full and the money of the older ones was received, except one client. A TintWiz import (`_importSource: 'wiz'`) finished before December 1, 2026 (Los Angeles) owes nothing, with or without an advance on record. One rule, `orderPaidBeforeCrm`; `orderDebt` and the server's receivables use it, a test keeps the two copies equal.
+- No payment, date or method is invented and the orders are not rewritten, so income, profit and payroll of past months stay as they were. Such an order is not closed as «Оплачен».
+- The owner returns a client who still owes with «Ещё должен» in «Ожидают оплаты» (`oldOrderStillOwed`). Client names never go into the code.
 
 ## 2026-12-26 — One period filter in every section, except the funnel
 
