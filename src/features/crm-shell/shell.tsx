@@ -129,9 +129,9 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
 function dockFor(role: Role) {
   return role === "installer" ? [
     { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
-    { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
-    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
     { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
+    { title: "Аналитика", href: "/legacy-crm#/analytics", icon: BarChart3Icon, image: "reports" },
   ] : role === "measurer" ? [
     // The measurer's own dock, the same as in his working screens: only the calendar lives here.
     // Owner, 2026-12-24 «сделай такой же»: every dock button wears the same colour icon as the owner's dock.

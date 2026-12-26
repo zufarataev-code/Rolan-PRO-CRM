@@ -11,6 +11,7 @@ test("manager can use the dedicated pricing API without gaining other settings a
 
 test("server AI gateway is limited to owner and manager", () => {
   assert.deepEqual(getRolesForPath("/api/v1/ai/claude"), [ROLE_CODES.OWNER, ROLE_CODES.MANAGER]);
+  assert.deepEqual(getRolesForPath("/api/v1/ai/installer"), [ROLE_CODES.INSTALLER]);
 });
 
 test("every employee opens the same legacy-crm route", () => {

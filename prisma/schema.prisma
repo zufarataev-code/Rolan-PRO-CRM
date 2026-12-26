@@ -27,6 +27,10 @@ model User {
   installer_jobs          InstallerJob[]   @relation("installer_job_user")
   installer_work_sessions InstallerWorkSession[] @relation("installer_work_session_user")
   installer_payroll_accruals InstallerPayrollAccrual[] @relation("installer_payroll_user")
+  installer_day_events    InstallerDayEvent[] @relation("installer_day_event_user")
+  installer_day_reviews   InstallerDayReview[] @relation("installer_day_review_user")
+  installer_pay_terms     InstallerPayTerm[] @relation("installer_pay_term_user")
+  installer_paper_marks   InstallerPaperMark[] @relation("installer_paper_mark_user")
   uploaded_files          AttachmentFile[] @relation("attachment_uploaded_by")
   created_documents       Document[]       @relation("document_created_by")
   activity_logs           ActivityLog[]    @relation("activity_actor")
@@ -1012,6 +1016,86 @@ model InstallerPayrollAccrual {
   @@index([project_id])
   @@index([status])
   @@map("installer_payroll_accruals")
+}
+
+/// What the installer pressed during the day. Rows are only added; a mistaken start is marked voided.
+model InstallerDayEvent {
+  day_event_id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  work_date                    DateTime       @db.Date
+  kind                         String         @db.VarChar(16)
+  activity                     String?        @db.VarChar(16)
+  occurred_at                  DateTime       @default(now()) @db.Timestamptz(6)
+  legacy_order_id              String?        @db.VarChar(120)
+  order_label                  String?        @db.VarChar(200)
+  latitude                     Decimal?       @db.Decimal(10, 7)
+  longitude                    Decimal?       @db.Decimal(10, 7)
+  accuracy_meters              Decimal?       @db.Decimal(10, 2)
+  away_miles                   Decimal?       @db.Decimal(8, 2)
+  trip_miles                   Decimal?       @db.Decimal(8, 1)
+  trip_purpose                 String?        @db.VarChar(60)
+  note                         String?        @db.VarChar(300)
+  windows_done                 Int?
+  meal_free                    Boolean?
+  voided_at                    DateTime?      @db.Timestamptz(6)
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_day_event_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@index([user_id, work_date])
+  @@index([work_date])
+  @@map("installer_day_events")
+}
+
+/// A correction or a confirmation of a day. The old time stays in the row, and both sides see it.
+model InstallerDayReview {
+  day_review_id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  work_date                    DateTime       @db.Date
+  kind                         String         @db.VarChar(16)
+  status                       String         @default("pending") @db.VarChar(16)
+  old_at                       DateTime?      @db.Timestamptz(6)
+  new_at                       DateTime?      @db.Timestamptz(6)
+  new_until                    DateTime?      @db.Timestamptz(6)
+  reason                       String?        @db.VarChar(300)
+  created_by                   String         @db.Uuid
+  decided_by                   String?        @db.Uuid
+  decided_at                   DateTime?      @db.Timestamptz(6)
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_day_review_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@index([user_id, work_date])
+  @@index([status])
+  @@map("installer_day_reviews")
+}
+
+/// The promised hourly pay. Only the owner writes it; the last row that has started is in force.
+model InstallerPayTerm {
+  pay_term_id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  hourly_rate                  Decimal        @db.Decimal(8, 2)
+  weekly_hours                 Decimal        @default(40) @db.Decimal(5, 2)
+  starts_on                    DateTime       @db.Date
+  created_by                   String         @db.Uuid
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_pay_term_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@unique([user_id, starts_on])
+  @@map("installer_pay_terms")
+}
+
+/// Only a mark that a paper was handed in. No SSN, no form and no ID photo is stored here.
+model InstallerPaperMark {
+  paper_mark_id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  paper                        String         @db.VarChar(16)
+  tax_year                     Int            @default(0)
+  status                       String         @default("done") @db.VarChar(16)
+  marked_by                    String         @db.Uuid
+  marked_at                    DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_paper_mark_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@unique([user_id, paper, tax_year])
+  @@map("installer_paper_marks")
 }
 
 model Consultation {
