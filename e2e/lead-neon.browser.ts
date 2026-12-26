@@ -137,7 +137,8 @@ async function main() {
 
       const {texts, bars} = await page.evaluate(COLLECT) as {texts: any[]; bars: any[]};
       assert.ok(texts.length > 60, `${label}: only ${texts.length} texts found`);
-      await page.addStyleTag({content: '[data-qa-panel]:not(#_#_#_#_) *{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;transition:none!important}'});
+// Inline and important: the only way above every layer of the theme rules.
+      await page.evaluate(`document.querySelectorAll('[data-qa-panel], [data-qa-panel] *').forEach((el) => { for (const name of ['color', '-webkit-text-fill-color']) el.style.setProperty(name, 'transparent', 'important'); el.style.setProperty('text-shadow', 'none', 'important'); el.style.setProperty('transition', 'none', 'important'); })`);
       await page.waitForTimeout(200);
       const {data, info} = await sharp(await panel.screenshot({type: 'png'})).removeAlpha().raw().toBuffer({resolveWithObject: true});
       const pixel = (x: number, y: number): Rgb => {
