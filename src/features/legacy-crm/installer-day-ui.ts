@@ -39,11 +39,11 @@ function themeCss(theme: keyof typeof THEMES) {
     // Words that stand on the photo, not on a card, get a plate of their own.
     `${scope} :is(.iday-head h2,.iday-title,.iday-over){background:${c.card}!important;border:1px solid ${c.line}!important}`,
     `${scope} .iday-line+.iday-line{border-top:1px solid ${c.separator}!important}`,
-    `${scope} :is(.iday-gh,.iday-seg,input:not([type=checkbox]),textarea){background:${c.control}!important;border:1px solid ${c.line}!important;${text(c.ink)}}`,
+    `${scope} :is(.iday-gh,input:not([type=checkbox]),textarea){background:${c.control}!important;border:1px solid ${c.line}!important;${text(c.ink)}}`,
     `${scope} :is(input,textarea)::placeholder{${text(c.muted)};opacity:1!important}`,
     `${scope} .iday-gh.iday-on{background:${c.on}!important;border-color:${DAY_COLOURS.film}!important}`,
     `${scope} .iday-gh.iday-alarm{border-color:${DAY_COLOURS.bad}!important}`,
-    `${scope} :is(.iday-btn,.iday-btn small,.iday-seg .iday-on){background:${c.button}!important;${text(c.buttonText)}}`,
+    `${scope} :is(.iday-btn,.iday-btn small){background:${c.button}!important;${text(c.buttonText)}}`,
     `${scope} .iday-btn{border:2px solid ${c.buttonLine}!important}`,
     `${scope} :is(.iday-ring-track){stroke:${c.track}!important}`,
     `${scope} .iday-bar{background:${c.track}!important}`,
@@ -117,12 +117,6 @@ export const INSTALLER_DAY_CSS = `
 #iday .iday-bars>div>span{display:flex!important;flex-direction:column!important;gap:2px!important}
 #iday .iday-bars i{display:block!important;border-radius:2px!important}
 #iday .iday-bars small{margin-top:4px!important;font-size:12px!important;white-space:nowrap!important}
-#iday .iday-seg{display:flex!important;gap:4px!important;margin:0 0 14px!important;padding:4px!important;border-radius:6px!important}
-#iday .iday-seg button{flex:1 1 0!important;min-height:44px!important;padding:9px 0!important;border:0!important;border-radius:4px!important;background:transparent;font-size:14px!important;font-weight:600!important;text-align:center!important}
-#iday .iday-week{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:6px!important}
-#iday .iday-week h3{margin:0!important;text-align:center!important}
-#iday .iday-week button{flex:0 0 44px!important;height:44px!important;border:0!important;background:transparent!important;font-size:26px!important;text-align:center!important}
-#iday .iday-week button:disabled{opacity:.35!important}
 #iday .iday-head{display:flex!important;align-items:center!important;gap:12px!important;margin:0 0 14px!important}
 #iday .iday-back{flex:0 0 48px!important;width:48px!important;font-size:24px!important;padding:0!important}
 #iday .iday-field{display:block!important;font-size:14px!important;font-weight:600!important;margin-top:10px!important}

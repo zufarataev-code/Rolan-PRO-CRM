@@ -4,7 +4,7 @@ import { serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutio
 import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
 import { applyEmployeeDirectory, loadDirectoryMembers, type DirectoryMember } from "@/features/team/directory";
 import { ROLE_CODES } from "@/lib/auth/constants";
-import { DAY_ACTIVITIES, addDays, dateInZone, summarizeDay, weekStartOf, zonedInstant, type DaySummary } from "./ledger";
+import { DAY_ACTIVITIES, addDays, dateInZone, summarizeDay, weekStartOf, zonedInstant, type DaySummary, rangeDates, type DayRange } from "./ledger";
 import type { PressPlaces } from "./press";
 import { DAY_ZONE, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate, type StoredDay } from "./store";
 
@@ -54,17 +54,6 @@ export type CabinetMoney = {
   lessons: { title: string; outcome: string; checklist: string[] }[];
 };
 
-export type CabinetRange = "week" | "month" | "year";
-
-/** Monday to Sunday of the week, or the whole month or year that the week's Monday is in. */
-export function rangeDates(range: CabinetRange, week: string) {
-  if (range === "week") return { from: week, to: addDays(week, 6) };
-  const year = week.slice(0, 4);
-  if (range === "year") return { from: `${year}-01-01`, to: `${year}-12-31` };
-  const month = week.slice(0, 7);
-  return { from: `${month}-01`, to: addDays(`${addDays(`${month}-28`, 7).slice(0, 7)}-01`, -1) };
-}
-
 function border(date: string, clock: string) {
   const instant = zonedInstant(date, clock, DAY_ZONE);
   if (!instant) throw new Error(`Not a day: ${date} ${clock}`);
@@ -72,10 +61,10 @@ function border(date: string, clock: string) {
 }
 const lastMoment = (date: string) => new Date(Date.parse(border(addDays(date, 1), "00:00")) - 1).toISOString();
 
-export function countMoney(own: OwnWorkspace, week: string, period: { from: string; to: string }): CabinetMoney | { error: string } {
+export function countMoney(own: OwnWorkspace, week: string, period: { from: string; to: string }, all = false): CabinetMoney | { error: string } {
   return runCrmEngine<CabinetMoney | { error: string }>(own.payload, { legacyUserIds: own.legacyUserIds, role: "installer", timeZone: DAY_ZONE }, {
     model: "installerCabinet", week, from: border(week, "00:00"), to: lastMoment(addDays(week, 6)),
-    historyFrom: border(period.from, "00:00"), historyTo: lastMoment(period.to),
+    historyFrom: border(period.from, "00:00"), historyTo: lastMoment(period.to), historyAll: all,
   });
 }
 
@@ -114,18 +103,18 @@ export const dayRow = (day: DaySummary) => ({
   date: day.date, startedAt: day.startedAt, endedAt: day.endedAt, open: day.open, paidMinutes: day.paidMinutes, minutes: day.minutes, tripMiles: day.tripMiles, trips: day.trips, confirmed: day.confirmed,
 });
 
-export async function cabinetPart(own: OwnWorkspace, userId: string, options: { week?: string | null; range?: CabinetRange; now?: Date }) {
+export async function cabinetPart(own: OwnWorkspace, userId: string, options: { week?: string | null; range?: DayRange; offset?: number; now?: Date }) {
   const now = options.now ?? new Date();
   const today = dateInZone(now, DAY_ZONE);
   const week = weekStartOf(options.week && /^\d{4}-\d{2}-\d{2}$/.test(options.week) && options.week <= today ? options.week : today);
   const range = options.range ?? "week";
-  const period = rangeDates(range, week);
+  const period = rangeDates(range, options.offset ?? 0, today);
   const [daysByUser, termsByUser, papersByUser] = await Promise.all([
     loadDays([userId], period.from < week ? period.from : week, period.to > addDays(week, 6) ? period.to : addDays(week, 6), now),
     loadTerms([userId]), loadPapers([userId], now),
   ]);
   const days = [...daysByUser.get(userId)!.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, item]) => ({ date, ...item }));
-  const money = countMoney(own, week, period);
+  const money = countMoney(own, week, period, range === "all");
   if ("error" in money) return money;
   const weekDays = days.filter((day) => day.date >= week && day.date <= addDays(week, 6));
   // The share of the week includes objects that still wait for the client's act: the work itself is done.

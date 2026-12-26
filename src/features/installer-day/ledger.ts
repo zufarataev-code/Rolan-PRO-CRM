@@ -304,3 +304,21 @@ export function weekPay(hours: WeekHours, share: number, terms: PayTerms): WeekP
 export function termsOn<T extends { startsOn: string }>(terms: T[], date: string): T | null {
   return [...terms].filter((item) => item.startsOn <= date).sort((a, b) => a.startsOn.localeCompare(b.startsOn)).at(-1) ?? null;
 }
+
+export type DayRange = "day" | "week" | "month" | "year" | "all";
+
+/**
+ * The dates of the CRM's one period filter, `offset` steps away from the period that has today in it. The year that is
+ * going on and «Всё» end today: a guarantee of the months ahead is not earned yet.
+ */
+export function rangeDates(range: DayRange, offset: number, today: string) {
+  if (range === "day") { const day = addDays(today, offset); return { from: day, to: day }; }
+  if (range === "week") { const monday = addDays(weekStartOf(today), offset * 7); return { from: monday, to: addDays(monday, 6) }; }
+  const [year, month] = today.split("-").map(Number);
+  if (range === "month") {
+    const first = (step: number) => new Date(Date.UTC(year, month - 1 + step, 1)).toISOString().slice(0, 10);
+    return { from: first(offset), to: addDays(first(offset + 1), -1) };
+  }
+  if (range === "year") return { from: `${year + offset}-01-01`, to: offset === 0 ? today : `${year + offset}-12-31` };
+  return { from: "2000-01-01", to: today };
+}

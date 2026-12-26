@@ -58,6 +58,9 @@ const payload = {
     { id: "o13", clientId: "c2", status: "completed", projectEstimateSnapshot: { revenue: 300 }, paid: 300, paidAt: iso(-2) },
     // Accepted proposal with a draft plan: not a confirmed install yet.
     { id: "o12", clientId: "c1", status: "proposal_accepted", serviceSchedules: [{ id: "s3", installationAt: iso(1) }] },
+    // Owner, 2026-12-26: a sent КП the client has not accepted is not money owed; a paid advance is their yes.
+    { id: "o17", clientId: "c1", status: "proposal_sent", projectEstimateSnapshot: { revenue: 52894 } },
+    { id: "o18", clientId: "c2", status: "measurement_done", projectEstimateSnapshot: { revenue: 1000 }, paid: 250 },
     // Stripe confirmed automatically: CRM bumps o.paid, no payments line.
     {
       id: "o11", clientId: "c1", status: "installation_scheduled", projectEstimateSnapshot: { revenue: 1000 },
@@ -68,17 +71,18 @@ const payload = {
 
 test("ops summary counts active projects by stage from the working CRM", () => {
   const ops = summarizeLegacyOrders(payload, now);
-  assert.equal(ops.active, 11); // o1–o4, o9–o12, o14–o16
+  assert.equal(ops.active, 13); // o1–o4, o9–o12, o14–o18
   const counts = Object.fromEntries(ops.stages.map((stage) => [stage.key, stage.count]));
-  assert.deepEqual(counts, { lead: 1, survey: 1, proposal: 2, install: 7, closing: 0 });
+  assert.deepEqual(counts, { lead: 1, survey: 2, proposal: 3, install: 7, closing: 0 });
   assert.equal(ops.stages[0].cards[0].client, "Ortiz");
   assert.equal(ops.stages[0].cards[0].link, "/crm/projects/o1");
 });
 
 test("receivables use only the approved estimate and skip cancelled or draft work", () => {
   const ops = summarizeLegacyOrders(payload, now);
-  assert.equal(ops.receivable, 4000 + 500 + 600 + 600 + 300);
-  assert.equal(ops.receivableCount, 5);
+  assert.equal(ops.receivable, 4000 + 500 + 600 + 600 + 300 + 750); // the last one is o18
+  assert.equal(ops.receivableCount, 6);
+  assert.ok(!ops.debtors.some((card) => card.id === "o17"));
   assert.equal(ops.debtors[0].id, "o3");
   assert.equal(ops.withoutEstimate, 4); // o4, o9, o10, o12
   assert.equal(ops.received30, 1000 + 400 + 300 + 200 + 200 + 500 + 300 + 300); // o3, o11 Stripe, o13 legacy, o14 line + Stripe, o15 once, o16 line + Stripe

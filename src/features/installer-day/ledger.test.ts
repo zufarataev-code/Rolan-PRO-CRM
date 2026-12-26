@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clockInZone, disputedDay, pressProblem, summarizeDay, termsOn, weekHours, weekPay, weekStartOf, zonedInstant, type DayEvent, type DaySummary } from "./ledger";
+import { clockInZone, disputedDay, pressProblem, summarizeDay, termsOn, weekHours, weekPay, weekStartOf, zonedInstant, type DayEvent, type DaySummary, rangeDates } from "./ledger";
 
 const D = "2027-01-07";
 const at = (clock: string, date = D) => zonedInstant(date, clock)!;
@@ -139,4 +139,18 @@ test("terms and weeks", () => {
   assert.equal(termsOn(terms, "2027-03-01")!.rate, 2);
   assert.equal(weekStartOf("2027-01-10"), "2027-01-04");
   assert.equal(zonedInstant("2027-07-01", "8:00"), "2027-07-01T15:00:00.000Z");
+});
+
+test("the period filter of the cabinet: day, week, month, year and all, step by step", () => {
+  const today = "2026-12-26";
+  assert.deepEqual(rangeDates("day", -1, today), { from: "2026-12-25", to: "2026-12-25" });
+  assert.deepEqual(rangeDates("week", 0, today), { from: "2026-12-21", to: "2026-12-27" });
+  assert.deepEqual(rangeDates("week", -1, today), { from: "2026-12-14", to: "2026-12-20" });
+  assert.deepEqual(rangeDates("month", 0, today), { from: "2026-12-01", to: "2026-12-31" });
+  assert.deepEqual(rangeDates("month", -10, today), { from: "2026-02-01", to: "2026-02-28" });
+  assert.deepEqual(rangeDates("month", 1, today), { from: "2027-01-01", to: "2027-01-31" });
+  // The year that is going on ends today: the months ahead are not earned yet.
+  assert.deepEqual(rangeDates("year", 0, today), { from: "2026-01-01", to: today });
+  assert.deepEqual(rangeDates("year", -1, today), { from: "2025-01-01", to: "2025-12-31" });
+  assert.equal(rangeDates("all", 0, today).to, today);
 });

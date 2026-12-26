@@ -130,6 +130,10 @@ async function main() {
     const api = `${base}/api/v1/installer-day`;
     const own = await context.request.get(`${api}?range=month`);
     assert.equal(own.status(), 200, await own.text());
+    for (const query of ['range=day', 'range=week&offset=-1', 'range=year', 'range=year&offset=-1', 'range=all', 'range=month&offset=1', 'range=nonsense&offset=x']) {
+      const answer = await context.request.get(`${api}?${query}`);
+      assert.equal(answer.status(), 200, `${query}: ${await answer.text()}`);
+    }
     const given = await own.text();
     for (const secret of [String(CLIENT_PRICE), 'pricePerSqft', 'Артём', 'Образцов', '555018', '"margin"', '"cost"']) need(!given.includes(secret), `the installer is sent «${secret}»`);
     const mine = JSON.parse(given).data.cabinet;
@@ -174,9 +178,27 @@ async function main() {
     await page.evaluate("installerDayGo('');selectAppView('payroll')");
     await seen(page, /К выплате/, 'pay');
     await shot(page, '08-zarplata');
+    const payBar = page.locator('#iday [data-rp-period="installer-week"]');
+    const thisWeek = await payBar.locator('[data-period-label]').innerText();
+    need(await payBar.getByRole('button', {name: 'Вперёд'}).isDisabled(), 'pay opens a week that has not begun');
+    await payBar.getByRole('button', {name: 'Назад'}).click();
+    await page.waitForFunction((label) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent !== label, thisWeek);
+    await payBar.getByRole('button', {name: 'Сегодня', exact: true}).click();
+    await page.waitForFunction((label) => document.querySelector('#iday [data-rp-period="installer-week"] [data-period-label]')?.textContent === label, thisWeek);
     await page.evaluate("selectAppView('analytics')");
     await seen(page, 'История заказов', 'stats');
-    await page.evaluate("installerDayRange('month')");
+    // The CRM's one period filter: every unit opens, the arrow goes back, the hours chart follows.
+    const statsBar = page.locator('#iday [data-rp-period="installer-stats"]');
+    for (const [unit, chart] of [['День', 'Часы за день'], ['Год', 'Часы по месяцам'], ['Всё', 'Часы по годам'], ['Неделя', 'Часы по дням'], ['Месяц', 'Часы по неделям']]) {
+      await statsBar.getByRole('button', {name: unit, exact: true}).click();
+      await seen(page, chart, `stats ${unit}`);
+      need(await statsBar.getByRole('button', {name: unit, exact: true}).getAttribute('aria-pressed') === 'true', `«${unit}» is not marked as chosen`);
+    }
+    const thisMonth = await statsBar.locator('[data-period-label]').innerText();
+    await statsBar.getByRole('button', {name: 'Назад'}).click();
+    await seen(page, 'Часы по неделям', 'stats month before');
+    need(await statsBar.locator('[data-period-label]').innerText() !== thisMonth, 'the arrow does not change the period');
+    await statsBar.getByRole('button', {name: 'Сегодня', exact: true}).click();
     await seen(page, 'История заказов', 'stats month');
     await shot(page, '09-analitika');
     await page.evaluate("selectAppView('installerMore')");

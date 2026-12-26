@@ -429,6 +429,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       ref={setRoot}
       className="rp-crm min-h-dvh font-sans text-sm antialiased"
       data-rp-crm-role={role}
+      // Owner, 2026-12-26: the installer's calendar is the owner's calendar «один в один», so on /crm/calendar
+      // his screen takes the office look; everywhere else he keeps the installer look of #977.
+      data-rp-crm-look={role === "installer" && pathname.startsWith("/crm/calendar") ? "office" : role}
       data-holiday={holidayOn ? logoSeason : "off"}
     >
       <aside className="rp-side-brand fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">

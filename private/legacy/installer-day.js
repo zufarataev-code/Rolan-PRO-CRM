@@ -5,7 +5,7 @@
  * Only functions live here: the file is glued into the CRM page and into the server engine.
  */
 function installerDayBox() {
-  if (!state.installerDay) state.installerDay = { day: null, now: 0, cabinet: null, cabinetKey: '', loading: '', error: '', busy: false, sub: '', week: '', range: 'week', form: {}, chat: [], asking: false };
+  if (!state.installerDay) state.installerDay = { day: null, now: 0, cabinet: null, cabinetKey: '', loading: '', error: '', busy: false, sub: '', week: '', form: {}, chat: [], asking: false };
   return state.installerDay;
 }
 function installerDayActivity(key) {
@@ -35,18 +35,21 @@ async function installerDayFetch(path, body) {
   if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Нет связи. Нажми ещё раз.');
   return payload.data;
 }
+/** The chosen period of «Аналитика»: the same filter and the same memory as in every other section. */
+function installerDayPeriod() { return crmPeriodChoice('installer-stats', 'week'); }
+function installerDayKey() { const period = installerDayPeriod(); return `${installerDayBox().week}|${period.unit}:${period.offset}`; }
 async function installerDayLoad(what) {
   const box = installerDayBox();
-  const key = what === 'day' ? 'day' : `${box.week}|${box.range}`;
+  const period = installerDayPeriod(), key = what === 'day' ? 'day' : installerDayKey();
   if (box.loading === key) return;
   box.loading = key;
   try {
-    const query = what === 'day' ? 'part=day' : `week=${encodeURIComponent(box.week)}&range=${encodeURIComponent(box.range)}`;
+    const query = what === 'day' ? 'part=day' : `week=${encodeURIComponent(box.week)}&range=${period.unit}&offset=${period.offset}`;
     const data = await installerDayFetch(`/api/v1/installer-day?${query}`);
     // A slower answer for a week he has already left is not shown over the newer one.
     if (box.loading !== key) return;
     installerDayTake(data);
-    if (what !== 'day') { box.cabinetKey = key; if (!box.week) { box.week = data.cabinet.week; box.cabinetKey = `${box.week}|${box.range}`; } }
+    if (what !== 'day') { box.cabinetKey = key; if (!box.week) { box.week = data.cabinet.week; box.cabinetKey = `${box.week}|${period.unit}:${period.offset}`; } }
   } catch (error) {
     if (box.loading === key) box.error = error?.message || 'Нет связи. Нажми ещё раз.';
   }
@@ -62,7 +65,7 @@ function installerDayRetry() {
 function installerDayNeed(what) {
   const box = installerDayBox();
   installerDayStartClock();
-  const ready = what === 'day' ? Boolean(box.day) : Boolean(box.cabinet && box.cabinetKey === `${box.week}|${box.range}`);
+  const ready = what === 'day' ? Boolean(box.day) : Boolean(box.cabinet && box.cabinetKey === installerDayKey());
   if (ready) return '';
   if (box.error) return `<div class="iday-card"><h3>${academyEsc(box.error)}</h3><button type="button" class="iday-gh" onclick="installerDayRetry()">Попробовать ещё раз</button></div>`;
   if (!box.loading) setTimeout(() => installerDayLoad(what), 0);
@@ -511,9 +514,15 @@ async function installerDayReview(body, answer) {
 }
 
 /* ---------- Зарплата ---------- */
-function installerDayWeekPicker(cabinet) {
-  const last = cabinet.week >= installerDayMoveDate(cabinet.today, -6);
-  return `<div class="iday-card iday-week"><button type="button" onclick="installerDayWeek(-7)" aria-label="Неделя раньше">‹</button><h3>${installerDayDate(cabinet.week)} – ${installerDayDate(installerDayMoveDate(cabinet.week, 6))}</h3><button type="button" onclick="installerDayWeek(7)" aria-label="Неделя позже"${last ? ' disabled' : ''}>›</button></div>`;
+/** Pay is counted by the week, so its filter has the arrows of the CRM's one period filter and no units. */
+function installerDayWeekBar(week, today, label, call) {
+  const monday = installerDayMoveDate(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const shift = Math.round((Date.parse(week) - Date.parse(monday)) / 604800000);
+  const [year, month, day] = today.split('-').map(Number);
+  const arrow = (name, path, days, off) => `<button type="button" class="rp-period-arrow" aria-label="${name}"${off ? ' disabled' : ''} onclick="${call}(${days})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"></path></svg></button>`;
+  return `<div class="rp-period" data-rp-period="installer-week" role="group" aria-label="${label}"><span class="rp-period-label">${label}</span>
+    <div class="rp-period-step">${arrow('Назад', 'M15 5l-7 7 7 7', -7)}<span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel('week', shift, new Date(year, month - 1, day, 12))}</b></span>${arrow('Вперёд', 'M9 5l7 7-7 7', 7, shift >= 0)}</div>
+    <button type="button" class="rp-period-today"${shift ? '' : ' data-off'} onclick="${call}(${-shift * 7})">Сегодня</button></div>`;
 }
 function installerDayWeek(days) {
   const box = installerDayBox();
@@ -538,7 +547,7 @@ function renderInstallerDayPay() {
   if (box.sub === 'question') return installerDayPage(`${installerDayBack('Не согласен с суммой')}<div class="iday-card"><label class="iday-field">Что не так<textarea rows="4" maxlength="280" oninput="installerDayForm('note', this.value)">${academyEsc(box.form.note || '')}</textarea></label></div>${installerDayButton('Отправить Зуфару', 'installerDayAskPay()')}`);
   const soon = (date) => `${installerDayDate(date, 'short')}`;
   const second = (week.piece?.topUp || 0) + (week.trips?.total || 0);
-  return installerDayPage(`${installerDayWeekPicker(cabinet)}
+  return installerDayPage(`${installerDayWeekBar(cabinet.week, cabinet.today, 'Неделя выплаты', 'installerDayWeek')}
     ${hourly ? `<div class="iday-k iday-over">К выплате${pay.running ? ', неделя ещё идёт' : ''}</div><div class="iday-row">${installerDayTile('money', `<div class="iday-k">${soon(pay.hourlyPaidOn)}</div><div class="iday-mid">${installerDayMoney(hourly.total)}</div><div>за часы</div>`)}${installerDayTile('money', `<div class="iday-k">${soon(pay.piecePaidOn)}</div><div class="iday-mid">${installerDayMoney(second)}</div><div>сделка и поездки</div>`)}</div>
       <div class="iday-card"><h3>За часы</h3>${installerDayLine(`${hourly.paidHours} ч × ${installerDayMoney(hourly.rate)}`, installerDayMoney(hourly.plain), pay.running ? `Гарантия за неделю ${hourly.guaranteeHours} ч` : 'Гарантия за неделю', 'hours')}${hourly.overtime ? installerDayLine('Сверхурочные', installerDayMoney(hourly.overtime), `${pay.hours.overtime} ч × 1.5${pay.hours.double ? ` и ${pay.hours.double} ч × 2` : ''}`, 'hours') : ''}</div>
       <div class="iday-card"><h3>Сделка</h3>${installerDayLine('Твоя доля за неделю', installerDayMoney(week.piece.share), 'Строки по каждому объекту ниже', 'film')}${week.piece.alreadyByHours ? installerDayLine('Уже оплачено часами', installerDayMoney(-week.piece.alreadyByHours), `${pay.hours.film} ч на плёнке × ${installerDayMoney(hourly.rate)}`) : ''}${week.piece.rest ? installerDayLine('Доплата за отдых', installerDayMoney(week.piece.rest), `${installerDayShort(pay.hours.rest * 60)} по средней ставке`, 'rest') : ''}${installerDayLine('<b>Сверху к часам</b>', installerDayMoney(week.piece.topUp), '', 'money')}</div>`
@@ -557,31 +566,45 @@ async function installerDayAskPay() {
 }
 
 /* ---------- Аналитика ---------- */
-function installerDayRange(range) {
-  const box = installerDayBox();
-  box.range = range; box.error = '';
+function installerDayPeriodSet(screen, unit, offset) {
+  crmPeriodKeep(screen, unit, offset);
+  installerDayBox().error = '';
   render();
 }
 function installerDayBars(cabinet) {
   const days = cabinet.stats.days;
-  let columns;
-  if (cabinet.range === 'week') {
-    columns = Array.from({ length: 7 }, (_, index) => { const date = installerDayMoveDate(cabinet.week, index); return { label: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][index], minutes: days.find(day => day.date === date)?.minutes }; });
-  } else {
+  const sums = (keyOf) => {
     const groups = new Map();
     days.forEach(day => {
-      const key = cabinet.range === 'year' ? day.date.slice(0, 7) : `${Math.floor((Number(day.date.slice(8)) - 1) / 7)}`;
-      const sum = groups.get(key) || {};
+      const key = keyOf(day.date), sum = groups.get(key) || {};
       Object.entries(day.minutes).forEach(([name, value]) => { sum[name] = (sum[name] || 0) + value; });
       groups.set(key, sum);
     });
-    columns = cabinet.range === 'year'
-      ? ['Я', 'Ф', 'М', 'А', 'М', 'И', 'И', 'А', 'С', 'О', 'Н', 'Д'].map((label, index) => ({ label, minutes: groups.get(`${cabinet.period.from.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`) }))
-      : ['1–7', '8–14', '15–21', '22–28', '29–31'].map((label, index) => ({ label, minutes: groups.get(String(index)) }));
+    return groups;
+  };
+  let columns;
+  if (cabinet.range === 'week') {
+    const groups = sums(date => date);
+    columns = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((label, index) => ({ label, minutes: groups.get(installerDayMoveDate(cabinet.period.from, index)) }));
+  } else if (cabinet.range === 'month') {
+    const groups = sums(date => Math.floor((Number(date.slice(8)) - 1) / 7));
+    columns = ['1–7', '8–14', '15–21', '22–28', '29–31'].slice(0, cabinet.period.to.endsWith('-28') ? 4 : 5).map((label, index) => ({ label, minutes: groups.get(index) }));
+  } else if (cabinet.range === 'year') {
+    const groups = sums(date => Number(date.slice(5, 7)));
+    columns = ['Я', 'Ф', 'М', 'А', 'М', 'И', 'И', 'А', 'С', 'О', 'Н', 'Д'].map((label, index) => ({ label, minutes: groups.get(index + 1) }));
+  } else if (cabinet.range === 'all') {
+    const groups = sums(date => date.slice(0, 4));
+    if (!groups.size) groups.set(cabinet.today.slice(0, 4), {});
+    columns = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, minutes]) => ({ label, minutes }));
+  } else {
+    // One day has nothing to compare with: its hours by the kind of work.
+    const minutes = sums(() => 'day').get('day') || {};
+    const rows = [['film', minutes.film], ['other', minutes.other], ['drive', (minutes.drive || 0) + (minutes.trip || 0)], ['rest', minutes.rest]].filter(([, value]) => value > 0);
+    return rows.map(([tone, value]) => installerDayLine(installerDayActivity(tone).name, `${Math.round(value / 6) / 10} ч`, '', tone)).join('') || '<div class="iday-muted">В этот день часов нет.</div>';
   }
   const parts = (minutes = {}) => [['rest', minutes.rest], ['drive', (minutes.drive || 0) + (minutes.trip || 0)], ['other', minutes.other], ['film', minutes.film]].filter(([, value]) => value > 0);
   const top = Math.max(60, ...columns.map(column => parts(column.minutes).reduce((sum, [, value]) => sum + value, 0)));
-  return `<div class="iday-bars" role="img" aria-label="Часы по дням">${columns.map(column => `<div><span>${parts(column.minutes).map(([tone, value]) => `<i class="iday-${tone}" style="height:${Math.max(3, Math.round(value / top * 84))}px"></i>`).join('')}</span><small>${column.label}</small></div>`).join('')}</div>
+  return `<div class="iday-bars" role="img" aria-label="Часы">${columns.map(column => `<div><span>${parts(column.minutes).map(([tone, value]) => `<i class="iday-${tone}" style="height:${Math.max(3, Math.round(value / top * 84))}px"></i>`).join('')}</span><small>${column.label}</small></div>`).join('')}</div>
     <div class="iday-chips">${['film', 'other', 'drive', 'rest'].map(tone => `<span><i class="iday-dot iday-${tone}"></i>${installerDayActivity(tone).name.toLowerCase()}</span>`).join('')}</div>`;
 }
 function renderInstallerDayStats() {
@@ -591,11 +614,10 @@ function renderInstallerDayStats() {
   const guarantee = cabinet.pay.pay.hourly?.guaranteeHours;
   const hours = Math.round(stats.paidMinutes / 6) / 10;
   const cell = (tone, name, value, sub) => installerDayTile(tone, `<div class="iday-k">${name}</div><div class="iday-mid">${value}</div><div>${sub}</div>`);
-  return installerDayPage(`<div class="iday-seg" role="tablist">${[['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год']].map(([key, label]) => `<button type="button" role="tab" aria-selected="${cabinet.range === key}" class="${cabinet.range === key ? 'iday-on' : ''}" onclick="installerDayRange('${key}')">${label}</button>`).join('')}</div>
-    ${cabinet.range === 'week' ? installerDayWeekPicker(cabinet) : `<div class="iday-card iday-muted">${installerDayDate(cabinet.period.from)} – ${installerDayDate(cabinet.period.to)}, ${cabinet.period.from.slice(0, 4)}</div>`}
-    <div class="iday-row">${cell('hours', 'Часы', `${hours} ч`, cabinet.range === 'week' && guarantee ? `из ${guarantee} по гарантии` : installerDayCount(stats.days.filter(day => day.paidMinutes > 0).length, 'день', 'дня', 'дней'))}${cell('money', 'Сделка', installerDayMoney(stats.earned), stats.perHour ? `${installerDayMoney(stats.perHour)} за час` : 'до налогов')}</div>
+  return installerDayPage(`${crmPeriodBar('installer-stats', { label: 'Аналитика за', fallback: 'week', call: 'installerDayPeriodSet', now: payrollLaToday() })}
+    <div class="iday-row">${cell('hours', 'Часы', `${hours} ч`, cabinet.range === 'week' && cabinet.period.from === cabinet.week && guarantee ? `из ${guarantee} по гарантии` : installerDayCount(stats.days.filter(day => day.paidMinutes > 0).length, 'день', 'дня', 'дней'))}${cell('money', 'Сделка', installerDayMoney(stats.earned), stats.perHour ? `${installerDayMoney(stats.perHour)} за час` : 'до налогов')}</div>
     <div class="iday-row">${cell('film', 'Объекты', String(stats.objects), `${stats.sqft.toLocaleString('en-US')} ft² плёнки`)}${cell('rating', 'Рейтинг', rating.count ? `${Number(rating.average).toFixed(1)} ★` : '—', rating.count ? `${installerDayCount(rating.count, 'отзыв', 'отзыва', 'отзывов')}, переделок ${rating.redone || 0}` : 'Отзывов пока нет')}</div>
-    <div class="iday-card"><h3>${cabinet.range === 'week' ? 'Часы по дням' : cabinet.range === 'month' ? 'Часы по неделям' : 'Часы по месяцам'}</h3>${installerDayBars(cabinet)}</div>
+    <div class="iday-card"><h3>${{ day: 'Часы за день', week: 'Часы по дням', month: 'Часы по неделям', year: 'Часы по месяцам' }[cabinet.range] || 'Часы по годам'}</h3>${installerDayBars(cabinet)}</div>
     <div class="iday-card"><h3>История заказов</h3>${cabinet.history.map(item => installerDayLine(`${academyEsc(item.client)}, ${academyEsc(item.services[0] || 'монтаж')}`, installerDayMoney(item.amount), [item.doneAt ? installerDayDate(localDateKey(item.doneAt)) : '', item.sqft ? `${item.sqft} ft²` : '', item.services.length > 1 ? `услуг ${item.services.length}` : '', item.closed ? '' : 'ждём закрытия объекта'].filter(Boolean).join(', '), item.closed ? 'film' : 'warn', `openOrder('${item.id}')`)).join('') || '<div class="iday-muted">За это время заказов нет.</div>'}</div>
     <div class="iday-card iday-muted">Рейтинг не меняет зарплату.</div>`);
 }
@@ -855,11 +877,10 @@ function renderInstallerDayTeam() {
   if (sub === 'terms' && man) return installerDayPage(installerDayTeamTermsHtml(man));
   if (sub === 'papers' && man) return installerDayPage(installerDayTeamPapersHtml(man));
   const disputed = data.installers.flatMap(item => item.disputed.map(one => ({ man: item, day: one }))).sort((a, b) => b.day.date.localeCompare(a.day.date));
-  const last = data.week >= installerDayMoveDate(data.today, -6);
   return wide(`${now}
     ${disputed.length ? `<h2 class="iday-title">Спорные дни: ${disputed.length}</h2><div class="iday-grid">${disputed.map(item => `<div class="iday-card" data-iday-disputed><button type="button" class="iday-line" onclick="installerDayTeamGo('day|${item.man.userId}|${item.day.date}')"><i class="iday-dot iday-warn"></i><span class="iday-line-main"><span><b>${academyEsc(installerFirstName({ name: item.man.name }))}, ${installerDayDate(item.day.date, 'short')}</b></span><small>${installerDayTeamReasons(item.day).join('. ')}</small></span><b>маршрут ›</b></button>${installerDayTeamButtons(item.man, item.day)}</div>`).join('')}</div><div class="iday-card iday-muted">Остальные дни в порядке. CRM сама часы не убирает.</div>`
       : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Дни монтажников</div><h2>Всё в порядке</h2><div>Спорных дней нет.</div>')}
-    <div class="iday-card iday-week"><button type="button" onclick="installerDayTeamWeek(-7)" aria-label="Неделя раньше">‹</button><h3>${installerDayDate(data.week)} – ${installerDayDate(installerDayMoveDate(data.week, 6))}</h3><button type="button" onclick="installerDayTeamWeek(7)" aria-label="Неделя позже"${last ? ' disabled' : ''}>›</button></div>
+    ${installerDayWeekBar(data.week, data.today, 'Дни и выплаты за неделю', 'installerDayTeamWeek')}
     <div class="iday-grid">${data.installers.map(installerDayTeamManHtml).join('')}</div>
     <button type="button" class="iday-gh" onclick="installerDayTeamCsv()">Часы для бухгалтера, файл</button>
     <div class="iday-card iday-muted">Суммы до налогов. Перед первой выплатой расчёт сверяет бухгалтер.</div>`);

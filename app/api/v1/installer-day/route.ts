@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { cabinetPart, dayPart, ownWorkspace, placesOf, readTeamWorkspace, type CabinetRange } from "@/features/installer-day/cabinet";
+import { cabinetPart, dayPart, ownWorkspace, placesOf, readTeamWorkspace } from "@/features/installer-day/cabinet";
+import type { DayRange } from "@/features/installer-day/ledger";
 import { pressDay, reviewDay } from "@/features/installer-day/press";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -25,10 +26,12 @@ export async function GET(request: NextRequest) {
   if (query.get("part") === "day") return privateAnswer({ day });
   const team = await readTeamWorkspace(Boolean(auth.session.preview));
   if (!team) return apiError(404, "workspace_not_initialized", "CRM ещё не готова.");
-  const range = (["week", "month", "year"].includes(query.get("range") ?? "") ? query.get("range") : "week") as CabinetRange;
+  const range = (["day", "week", "month", "year", "all"].includes(query.get("range") ?? "") ? query.get("range") : "week") as DayRange;
+  const step = Math.trunc(Number(query.get("offset")));
+  const offset = Number.isFinite(step) ? Math.max(-240, Math.min(240, step)) : 0;
   let cabinet;
   try {
-    cabinet = await cabinetPart(ownWorkspace(team.payload, team.members, userId), userId, { week: query.get("week"), range });
+    cabinet = await cabinetPart(ownWorkspace(team.payload, team.members, userId), userId, { week: query.get("week"), range, offset });
   } catch (error) {
     console.error("[installer-day] cabinet calculation failed", error);
     return apiError(500, "calculation_failed", "Не удалось посчитать зарплату.");
