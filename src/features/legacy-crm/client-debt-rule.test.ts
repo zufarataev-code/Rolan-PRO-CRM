@@ -45,7 +45,7 @@ const names = ['orderIsHistoricalDraft', 'orderIncludedInFinancialReports', 'fin
 const context: any = vm.createContext({
   db: { orders: structuredClone(orders) },
   orderRevenue: (o: Row) => o.price, orderPrice: () => 0, currentUser: () => ({ role: 'owner' }), getClient: () => ({ name: 'Клиент' }),
-  crmListPeriodBar: (_section: string, rows: Row[]) => `<bar>${rows.length}</bar>`, crmListPeriodRows: (_section: string, rows: Row[]) => rows,
+  crmPeriodBar: (_section: string, opts: Row) => `<bar>${opts.count}</bar>`, crmPeriodRows: (_section: string, rows: Row[]) => rows,
   fmtMoney: (n: number) => `$${n}`, fmtDate: String, academyEsc: String, paymentMethodLabel: String,
 });
 vm.runInContext([html.match(/^const PROJECT_PROPOSAL_ACCEPTED_STATUSES = \[[\s\S]*?\];/m)![0], ...names.map(name => fn(html, name)), fn(stages, 'projectCardDebtLabel')].join('\n'), context);
