@@ -61,6 +61,15 @@ function themeCss(theme: keyof typeof THEMES) {
   ].join("\n");
 }
 
+/** «Привет, …» above the day belongs to the older layer, which paints it dark in both themes. On the light theme it is light. */
+function greetingCss() {
+  const c = THEMES.light;
+  const hello = 'html:not([data-rp-crm-theme="emerald"]):not(#_#_#_#_) body .installer-today-hello';
+  return `${hello} :is(h1,.installer-role-chip,.staff-hello-photo){background:${c.card}!important;border:1px solid ${c.line}!important;box-shadow:none!important;text-shadow:none!important}
+${hello} :is(h1,h1 *,.installer-role-chip,.staff-hello-photo,.staff-hello-photo *){color:${c.ink}!important;-webkit-text-fill-color:${c.ink}!important}
+`;
+}
+
 /** The older installer layer (installer-cabinet.ts) paints every b and span light through two ids, so these rules weigh more. */
 const HEAVY = "#iday:not(#_#_#_)";
 
@@ -143,6 +152,6 @@ ${(Object.entries(DAY_COLOURS)).map(([tone, colour]) => `#iday :is(.iday-dot,.id
 ${themeCss("light")}
 ${themeCss("dark")}
 .app-shell.role-installer .app-content:not(#_#_#_):has(#iday){padding-bottom:16px!important}
-`.replaceAll("#iday", HEAVY);
+`.replaceAll("#iday", HEAVY) + greetingCss();
 
 export const INSTALLER_DAY_HTML = `<style id="rolanpro-installer-day">${INSTALLER_DAY_CSS}</style>`;

@@ -237,6 +237,7 @@ async function main() {
     await page.goto(`${base}/legacy-crm`, {waitUntil: 'networkidle'});
     await page.evaluate("installerDayGo('');selectAppView('dashboard')");
     await seen(page, /День начат в/, 'light day');
+    need(await page.evaluate("getComputedStyle(document.querySelector('.installer-today-hello h1')).backgroundColor") === 'rgb(255, 255, 255)', 'the greeting stays dark on the light theme');
     await shot(page, 'svetlaya-segodnya');
     await page.evaluate("selectAppView('payroll')");
     await seen(page, /К выплате/, 'light pay');
