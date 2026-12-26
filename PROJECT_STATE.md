@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-26 — Период только на Канбане «Проекты» (Codex)
+
+- Ветка `codex/kanban-period` от `adc01fc1`. На доске: День / Неделя / Месяц / Всё, диапазон и стрелки, по умолчанию «Всё время». Полный доступный набор карточек и суммы фильтруются на сервере. Учитывается создание, замер или монтаж по времени Лос-Анджелеса, одна карточка считается один раз.
+- Период Канбана хранится отдельно; фильтры «Списка», его URL, календарь, этапы и воронка лидов не менялись. Это альтернатива #998 (где период общий со «Списком» и менялось правило дат); не сливать оба. Аналитика #1010 не затронута.
+- Проверка браузера: `e2e/kanban-period.browser.ts` на локальной одноразовой базе; регрессии дат и сумм в `project-filter.test.ts`. Draft и CI не означают рабочий выпуск. Следующий шаг: ревью и отдельное согласование слияния и выпуска.
+
 ## 2026-12-26 — Owner-supplied historical costing profile and transfer reconciliation (Codex)
 
 - Stacked on PR #969, branch `codex/owner-history-rate-profile`. The existing owner-only history document accepts a validated, dated private rate profile, selected project period and duplicate-resistant historical recipient transfers. The report shows recipient transfers separately from confirmed salary/reimbursements/unclassified amounts; unknown extra costs never become zero. No workspace order/stock/payment/payroll writes or actual accounts are added.
