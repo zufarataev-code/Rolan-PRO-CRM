@@ -8181,9 +8181,18 @@
   .mm-full .film-steps-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
   .mm-full .film-steps-group > span { font-size:12px; color:var(--lg-muted,#475569); }
   .mm-full .film-steps button { min-height:34px; padding:4px 11px; font-size:13px; }
+  /* The chosen kind, brand and film: a ring and a tick, the same height as the rest. The ink layer paints every button
+     of the dark theme alike, so these rules carry the weight of ids. */
+  .mm-full .film-steps button:not(#_#_#_#_) { min-height:34px !important; padding:4px 11px !important; }
+  .mm-full .film-steps button[aria-pressed="true"]:not(#_#_#_#_) { border-color:var(--lg-accent,#14675d) !important; box-shadow:0 0 0 2px var(--lg-accent,#14675d) !important; font-weight:800; }
+  .mm-full .film-steps button[aria-pressed="true"]::before { content:"✓"; margin-right:5px; }
+  .mm-client-sizes .project-film-bar:not(#_#_#_#_) { background:transparent !important; }
+  .mm-full:not(.mm-client-sizes) .project-film-bar { padding:6px 12px; }
   .mm-full .film-steps button small { font-size:11px; font-weight:600; opacity:.85; }
   .mm-full .film-steps input { width:130px; min-height:34px; padding:4px 8px; }
   .mm-full .mm-room-film { display:grid; gap:2px; margin:8px 0; font-size:12px; font-weight:600; color:var(--lg-text,#0f172a); }
+  .mm-full .manager-measure-main .mm-room-film { margin:8px .85rem; }
+  .mm-full :is(.manager-room-focus-head,.manager-window-card-title,.manager-window-field) input:not([type="checkbox"]), .mm-full :is(.mm-cs-panel,.manager-window-field) select { padding-left:10px !important; padding-right:8px !important; }
   .mm-full .mm-room-film > span { color:var(--lg-muted,#475569); }
   .mm-link { min-height:32px; padding:0 2px; border:0; background:transparent; font-size:13px; font-weight:600; text-decoration:underline; color:var(--lg-accent,#14675d); cursor:pointer; }
   .mm-dirs { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
@@ -8217,7 +8226,7 @@
   .mm-cs-entry-head span { font-size:14px; font-weight:700; color:var(--lg-accent,#14675d); overflow-wrap:anywhere; }
   .mm-cs-entry .manager-add-kind-row { gap:6px; }
   .mm-cs-entry .manager-add-kind-btn { min-height:36px; padding:2px 9px; }
-  .mm-cs-entry > .mm-cs-preview { position:relative; flex:1 1 64px; display:grid; place-items:center; min-height:64px; max-height:190px; border:1px dashed var(--lg-line,#cbd5e1); border-radius:10px; text-align:center; }
+  .mm-cs-entry > .mm-cs-preview { position:relative; flex:1 1 48px; display:grid; place-items:center; min-height:48px; max-height:190px; border:1px dashed var(--lg-line,#cbd5e1); border-radius:10px; text-align:center; }
   .mm-cs-preview .mm-cs-pic { position:absolute; inset:6px; width:auto !important; height:auto !important; }
   .mm-cs-sizes { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:end; }
   .mm-cs-sizes i { padding-bottom:16px; font-size:20px; font-style:normal; font-weight:800; }
@@ -8267,8 +8276,12 @@
   .mm-cs-panel-head { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 -14px 10px; padding:8px 14px; border-bottom:1px solid var(--lg-divider,#e2e8f0); background:var(--lg-ground,#fff); color:var(--lg-text,#0f172a); }
   .mm-cs-panel-head button { min-height:40px; }
   .mm-cs-panel .manager-window-card-body { grid-template-columns:minmax(0,1fr); }
-  .mm-cs-panel .manager-window-card-head { flex-wrap:wrap; }
-  .mm-cs-panel .manager-window-card-title { flex:1 1 100%; }
+  /* The name takes the whole first row: beside the area, the source and the delete button it had one letter. */
+  .mm-cs-panel .manager-window-card-head { grid-template-columns:auto minmax(0,1fr) auto; }
+  .mm-cs-panel .manager-window-card-title { grid-column:1 / -1; }
+  .mm-cs-panel .manager-window-card-title input { flex:1 1 auto; max-width:none; }
+  .mm-cs-panel .mm-size-source { justify-self:start; }
+  .has-panel .mm-cs-add button { padding:4px 8px; font-size:14px; white-space:nowrap; }
   .mm-cs-panel .manager-window-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .mm-cs-panel .manager-window-fields > :is(.wide,details,.manager-window-notes,.manager-window-services) { grid-column:1 / -1; }
   .mm-cs-panel .manager-room-focus-head { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }

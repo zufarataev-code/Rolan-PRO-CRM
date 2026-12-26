@@ -168,6 +168,8 @@ async function main() {
       await press('Rolan PRO');
       const mirrors = await steps();
       check(mirrors[2]?.[0] === 'Плёнка' && mirrors[2][1].length > 3 && mirrors[2][1].every((name: string) => /Prime Silver/.test(name) && !/Rolan PRO/.test(name)), 'the mirror films of Rolan PRO', mirrors);
+      const pressed = await ten.evaluate(`[...document.querySelectorAll('.mm-cs-setup .film-steps button')].map((node) => [node.getAttribute('aria-pressed'), getComputedStyle(node).boxShadow.includes('0px 0px 0px 2px'), Math.round(node.getBoundingClientRect().height)])`) as any[];
+      check(pressed.filter((item) => item[0] === 'true').length === 2 && pressed.every((item) => (item[0] === 'true') === item[1] && item[2] === pressed[0][2]), 'the chosen kind and brand are ringed, all buttons one height', pressed);
       await shot(page, `film-${label}`);
       const picking = await ten.evaluate(LAYOUT) as any;
       const pickingDim = await dimTexts(ten, '.mm-cs-head');
@@ -205,6 +207,8 @@ async function main() {
       await shot(page, `edit-${label}`);
       const editDim = await dimTexts(ten, '.mm-cs-panel');
       const beside = await ten.evaluate(LAYOUT) as any;
+      const nameWidth = await ten.evaluate(`document.querySelector('.mm-cs-panel [id^="mm-window-name-"]').getBoundingClientRect().width`) as number;
+      check(nameWidth > 200, 'the name of the window is readable', nameWidth);
       report[`edit ${label}`] = {editDim, beside};
       check(beside.seen === 10 && beside.fields === 3, 'ten windows stay in sight beside the open one', beside);
       check(!editDim.some((item: any) => item.ratio < 4.5), 'every text of one window reads', editDim);
