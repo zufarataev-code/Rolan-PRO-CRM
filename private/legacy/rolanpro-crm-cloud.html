@@ -11877,6 +11877,8 @@ function lowStockItems() {
   return Object.entries(summary).map(([catId, data]) => {
     const cat = getCatalogItem(catId);
     if (!cat) return null;
+    // Smart film is ordered from the factory for each project, so its leftovers are never topped up (Owner, 2026-12-26).
+    if (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(cat)) return null;
     const reorderBelow = Number(cat.reorderThresholdM ?? db.settings.inventoryAlerts?.reorderBelowM ?? 5);
     const criticalBelow = Math.min(reorderBelow, Number(cat.criticalThresholdM ?? db.settings.inventoryAlerts?.criticalBelowM ?? 2));
     const status = data.lengthM < criticalBelow ? 'critical' : data.lengthM < reorderBelow ? 'reorder' : 'ok';
@@ -12329,7 +12331,7 @@ function filmCutExactWidthInventory(catalogId, widthMm) {
   };
 }
 function filmCutVariantPlansByCatalog(o) {
-  const pieces = filmCutCreatePiecesForOrder(o);
+  const pieces = filmCutCreatePiecesForOrder(typeof rollFilmOrder === 'function' ? rollFilmOrder(o) : o);
   const byCatalog = {};
   pieces.forEach(piece => {
     const key = piece.catalogId || '__no_catalog';
@@ -14251,6 +14253,7 @@ function measureRecommendationHtml(win = {}) {
     </div>`;
 }
 function measureStudioCutPreviewHtml(win = {}) {
+  if (windowIsSmartFilm(null, win)) return '<div class="film-cut-live text-slate-500">Смарт-плёнка: заказ на завод по размерам, раскроя с рулона нет.</div>';
   const tempOrder = { measurements: { rooms: [{ id: 'current', name: 'Текущее окно', windows: [win] }] } };
   const plan = calcFilmPlan(tempOrder);
   if (!plan.pieces.length) {
@@ -15847,11 +15850,55 @@ function windowIsSmartFilm(order, win) {
   const film = windowCatalog(win);
   return film ? catalogIsSmartFilm(film) : (win.measureScope || orderMeasureScope(order)) === 'smart_film';
 }
-/** The cut of the roll films only. calcFilmPlan stays as it is: the warehouse and purchasing count on it. */
-function rollFilmCutPlan(order) {
+/** The same project without its smart windows: everything that is cut from a roll and lies in the warehouse. */
+function rollFilmOrder(order) {
   const rooms = order?.measurements?.rooms || [];
-  if (!rooms.some(room => (room.windows || []).some(win => windowIsSmartFilm(order, win)))) return calcFilmPlan(order);
-  return calcFilmPlan({ ...order, measurements: { ...order.measurements, rooms: rooms.map(room => ({ ...room, windows: (room.windows || []).filter(win => !windowIsSmartFilm(order, win)) })) } });
+  if (!rooms.some(room => (room.windows || []).some(win => windowIsSmartFilm(order, win)))) return order;
+  return { ...order, measurements: { ...order.measurements, rooms: rooms.map(room => ({ ...room, windows: (room.windows || []).filter(win => !windowIsSmartFilm(order, win)) })) } };
+}
+/** The cut of the roll films only: what the warehouse, purchasing and the cut sheet count on. */
+function rollFilmCutPlan(order) {
+  return calcFilmPlan(rollFilmOrder(order));
+}
+/**
+ * Smart films of a project the way they are ordered: from the factory, by size, never from a roll or the
+ * warehouse (Owner, 2026-12-26). `panes` counts measured panes; a window split into panels only by its type
+ * is one sheet, nobody measured those panels. `unchosen` — smart windows whose film is not chosen yet.
+ */
+function orderSmartFactoryFilms(o) {
+  const films = {};
+  let unchosen = 0;
+  measureAllWindows(o).forEach(({ win }) => {
+    if (!windowIsSmartFilm(o, win)) return;
+    if (typeof projectDirectionExcluded === 'function' && projectDirectionExcluded(o, projectDirectionKeyFromScope(win.measureScope || o.serviceType, win.offeringId))) return;
+    const sqft = windowActualAreaSqft(win) || 0;
+    if (!(sqft > 0)) return;
+    const catalogId = windowCatalog(win)?.id;
+    if (!catalogId) { unchosen += 1; return; }
+    const film = films[catalogId] ||= { catalogId, panes: 0, sqft: 0 };
+    film.panes += measurementPanelSourcesForWindow(win).manual
+      ? measurementCutPiecesForWindow(win).length
+      : Math.max(1, Math.round(Number(win.actualQty) || Number(win.qty) || 1));
+    film.sqft += sqft;
+  });
+  return { films: Object.values(films).map(film => ({ ...film, sqft: Math.round(film.sqft * 100) / 100 })), unchosen };
+}
+/** A smart film bought for a project comes by size: it is marked as arrived, never received as a roll. */
+function purchaseIsSmartFactoryOrder(p) {
+  return !!p && p.kind === 'film' && !!p.orderId && catalogIsSmartFilm(p.itemId);
+}
+function smartFactorySizeText(film) {
+  const panes = Number(film?.panes) || 0;
+  const word = panes % 10 === 1 && panes % 100 !== 11 ? 'стекло' : [2, 3, 4].includes(panes % 10) && ![12, 13, 14].includes(panes % 100) ? 'стекла' : 'стёкол';
+  return `${panes} ${word}, ${(Number(film?.sqft) || 0).toFixed(2)} sq ft`;
+}
+/** Where the factory order of a smart film stands; the warehouse is never asked. */
+function smartFactoryFilmState(o, catalogId) {
+  const request = activeProjectFilmPurchaseRequest(o.id, catalogId) || null;
+  if (request) return { tone: 'warn', label: `заявка ${request.number || ''} · ${(PURCHASE_STATUS[request.status] || [request.status])[0]}`, request };
+  if ((db.purchaseRequests || []).some(p => p.kind === 'film' && p.itemId === catalogId && p.orderId === o.id && p.status === 'received')) return { tone: 'good', label: 'плёнка пришла', request: null };
+  if (orderSmartFilmPurchase(o)) return { tone: 'good', label: 'закупка внесена', request: null };
+  return { tone: 'bad', label: 'нужно заказать', request: null, missing: true };
 }
 
 /** Размеры без денежных полей: специалисту по установке цены не показываем. Строки и площади те же, что в «Все размеры». */
@@ -19624,7 +19671,9 @@ function projectProductionReadiness(o, { requireReady = true } = {}) {
     : [];
   issues.push(...blockingTechnical);
 
-  const plan = calcFilmPlan(o);
+  // Smart film goes past the warehouse and the cut (Owner, 2026-12-26): only the roll films are checked here.
+  const plan = typeof rollFilmCutPlan === 'function' ? rollFilmCutPlan(o) : calcFilmPlan(o);
+  if (typeof orderSmartFactoryFilms === 'function' && orderSmartFactoryFilms(o).unchosen) issues.push('не для всех окон выбрана плёнка');
   if (plan.unfit?.length) issues.push('есть детали, которые не помещаются на доступный рулон');
   const usage = filmPlanUsageByCatalog(o, plan);
   Object.entries(usage).forEach(([catalogId, material]) => {
@@ -35538,7 +35587,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
   const category = primaryServiceInfo(serviceType)?.catalogCategory;
   const offering = serviceOffering(offeringId);
   return (db.settings.catalog || []).filter(item => catalogCanBeSelected(item, selectedCatalogId) && (offering ? projectOfferingAllowsFilm(offering, item, selectedCatalogId) : serviceDirectionAllowsFilm(category, item)) && (
-    allowOutOfStock || item.id === selectedCatalogId || warehouseCatalogStockStats(item.id).availableSqft > 0
+    allowOutOfStock || item.id === selectedCatalogId || (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(item)) || warehouseCatalogStockStats(item.id).availableSqft > 0
   ));
 }
 
@@ -35738,7 +35787,7 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
     const requiredCategory = primaryServiceInfo(line.serviceType)?.catalogCategory;
     const offering = serviceOffering(line.offeringId);
     const directionAllows = catalog && (offering ? projectOfferingAllowsFilm(offering, catalog, line.catalogId) : serviceDirectionAllowsFilm(requiredCategory, catalog));
-    if (catalog && (!catalogCanBeSelected(catalog, line.catalogId) || !directionAllows || (!o.quickEntryDraft && warehouseCatalogStockStats(catalog.id).availableSqft <= 0 && !catalog.pendingPurchase))) return;
+    if (catalog && (!catalogCanBeSelected(catalog, line.catalogId) || !directionAllows || (!o.quickEntryDraft && warehouseCatalogStockStats(catalog.id).availableSqft <= 0 && !catalog.pendingPurchase && !manualFilmIsSmart(catalog)))) return;
     if (catalog && line.offeringId && !serviceOfferingAllowedFilmIds(serviceOffering(line.offeringId)).includes(catalog.id) && catalog.id !== line.catalogId) return alert('Эта плёнка не подходит выбранной услуге.');
     line.catalogId = catalog?.id || '';
     line.filmFrom = catalog ? 'manual' : '';
@@ -36088,18 +36137,24 @@ function manualFilmRequestNote(o, sqft, note) {
   return `Плёнка вписана вручную в проект ${o.number || ''}: ${Number(sqft)} sqft.${note ? ' ' + note : ''}`;
 }
 
+/** Smart film is ordered by area and size, not by metres of a roll (Owner, 2026-12-26). */
+function manualFilmIsSmart(catalogOrId) {
+  return typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(catalogOrId);
+}
+
 function createManualFilmDraft(o, catalog, sqft, { widthMm, vendorId, note } = {}) {
   const now = new Date().toISOString();
   const width = Number(widthMm) || Number(catalog.manualRollWidthMm) || 1524;
   const metres = manualFilmMetres(sqft, width);
+  const smart = manualFilmIsSmart(catalog);
   const request = {
     id: 'pr_' + uid(), number: purchaseRequestNumber(), kind: 'film', itemId: catalog.id,
-    itemNameSnapshot: catalogLabel(catalog), qty: metres, unit: 'м', orderId: o.id,
+    itemNameSnapshot: catalogLabel(catalog), qty: smart ? Number(sqft) : metres, unit: smart ? 'sq ft' : 'м', orderId: o.id,
     vendorId: vendorId || catalog.vendorId || null, responsibleId: null, neededBy: manualFilmNeededBy(o, catalog.id),
     note: manualFilmRequestNote(o, sqft, note), manualNote: note || '',
-    requirements: [{ widthMm: width, requiredM: metres, availableM: 0, shortageM: metres }],
+    requirements: smart ? [] : [{ widthMm: width, requiredM: metres, availableM: 0, shortageM: metres }],
     status: 'draft', source: 'manual_project_film', requestedBy: currentUser()?.id || null,
-    sqftSnapshot: Number(sqft), widthMm: width, createdAt: now, updatedAt: now,
+    sqftSnapshot: Number(sqft), widthMm: smart ? null : width, createdAt: now, updatedAt: now,
   };
   db.purchaseRequests = db.purchaseRequests || [];
   db.purchaseRequests.push(request);
@@ -36122,7 +36177,7 @@ function reconcileManualFilmPurchase(o, catalogId, reason, draft = {}) {
   const request = manualFilmPurchaseRequest(o.id, catalogId);
   if (!request) {
     const catalog = getCatalogItem(catalogId);
-    if (!catalog?.pendingPurchase || warehouseCatalogStockStats(catalogId).availableSqft > 0 || activeProjectFilmPurchaseRequest(o.id, catalogId)) return null;
+    if (!catalog?.pendingPurchase || (!manualFilmIsSmart(catalog) && warehouseCatalogStockStats(catalogId).availableSqft > 0) || activeProjectFilmPurchaseRequest(o.id, catalogId)) return null;
     return createManualFilmDraft(o, catalog, sqft, draft);
   }
   if (request.status !== 'draft') return request;
@@ -36130,19 +36185,21 @@ function reconcileManualFilmPurchase(o, catalogId, reason, draft = {}) {
   const metres = manualFilmMetres(sqft, widthMm);
   if (draft.note) request.manualNote = draft.note;
   if (draft.vendorId && !request.vendorId) request.vendorId = draft.vendorId;
-  request.qty = metres;
-  request.widthMm = widthMm;
+  const smart = manualFilmIsSmart(catalogId);
+  request.qty = smart ? sqft : metres;
+  if (smart) request.unit = 'sq ft';
+  request.widthMm = smart ? null : widthMm;
   request.sqftSnapshot = sqft;
   request.neededBy = manualFilmNeededBy(o, catalogId) || request.neededBy || null;
   request.note = manualFilmRequestNote(o, sqft, request.manualNote);
-  request.requirements = [{ widthMm, requiredM: metres, availableM: 0, shortageM: metres }];
+  request.requirements = smart ? [] : [{ widthMm, requiredM: metres, availableM: 0, shortageM: metres }];
   request.updatedAt = new Date().toISOString();
   return request;
 }
 
 function manualFilmPurchaseStatusHtml(o, line) {
   const catalog = line.catalogId ? getCatalogItem(line.catalogId) : null;
-  if (catalog?.pendingPurchase && warehouseCatalogStockStats(catalog.id).availableSqft <= 0) {
+  if (catalog?.pendingPurchase && (manualFilmIsSmart(catalog) || warehouseCatalogStockStats(catalog.id).availableSqft <= 0)) {
     const request = manualFilmPurchaseRequest(o.id, catalog.id);
     return `<div class="text-xs text-amber-700">Вписана вручную · ожидает закупки${request ? ` · заявка ${academyEsc(request.number)} · ${academyEsc((PURCHASE_STATUS[request.status] || [request.status])[0])}` : ''} <button type="button" class="btn-ghost text-xs" onclick="openProjectPurchaseRequests()">Закупки →</button></div>`;
   }
@@ -36783,7 +36840,8 @@ function renderProjectEstimateWorkspace(o) {
   const marginPct = orderMarginPct(o) * 100;
   const issues = projectEstimateReadiness(o);
   const unverifiedMeasurements = orderMeasurementVerificationIssues(o);
-  const filmPlan = calcFilmPlan(o);
+  const filmPlan = rollFilmCutPlan(o);
+  const onlySmartFilm = !filmPlan.pieces.length && orderSmartFactoryFilms(o).films.length > 0;
   const installerPay = orderInstallerPayoutBreakdown(o);
   const profitability = canSeeInternalEconomics ? projectProfitability(o) : null;
   const selectedFilms = [...new Set([...measureAllWindows(o).map(({ win }) => {
@@ -36853,8 +36911,8 @@ function renderProjectEstimateWorkspace(o) {
         <div class="project-estimate-quick-card"><span>Услуги проекта</span><strong>${academyEsc(orderServiceSummaryLabel(o))}</strong></div>
         <div class="project-estimate-quick-card"><span>Плёнка</span><strong>${selectedFilms.length ? selectedFilms.map(academyEsc).join(', ') : 'не выбрана'}</strong></div>
         <div class="project-estimate-quick-card"><span>Метраж проекта</span><strong>${totalScopeArea.toFixed(2)} sqft</strong><small>${quickArea > 0 ? `${quickArea.toFixed(2)} быстро` : 'только подробный замер'}</small></div>
-        <div class="project-estimate-quick-card"><span>Расход плёнки</span><strong>${Number(filmPlan.consumedSqft || 0).toFixed(2)} sqft</strong></div>
-        <div class="project-estimate-quick-card"><span>Отход раскроя</span><strong>${Number(filmPlan.wastePct || 0).toFixed(1)}% · ${Number(filmPlan.rollWasteSqft || 0).toFixed(2)} sqft</strong></div>
+        <div class="project-estimate-quick-card"><span>Расход плёнки</span><strong>${onlySmartFilm ? 'на завод по размерам' : `${Number(filmPlan.consumedSqft || 0).toFixed(2)} sqft`}</strong></div>
+        <div class="project-estimate-quick-card"><span>Отход раскроя</span><strong>${onlySmartFilm ? 'раскроя нет' : `${Number(filmPlan.wastePct || 0).toFixed(1)}% · ${Number(filmPlan.rollWasteSqft || 0).toFixed(2)} sqft`}</strong></div>
         <div class="project-estimate-quick-card"><span>Доступ / сложность</span><strong>${T('complexity'+(o.complexity||'standard').charAt(0).toUpperCase()+(o.complexity||'standard').slice(1))} · ×${Number(db.settings.complexityCoefs?.[o.complexity||'standard'] || 1).toFixed(2)}</strong></div>
         <div class="project-estimate-quick-card"><span>Окна / двери</span><strong>${measureAllWindows(o).length} · ${fmtMoney(orderRevenue(o))}</strong></div>
         <div class="project-estimate-quick-card"><span>Исполнители</span><strong>${installerPay.byInstaller.length ? installerPay.byInstaller.map(row => academyEsc(row.name)).join(', ') : 'ставка категории · команда не назначена'}</strong></div>
@@ -36988,7 +37046,8 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ? { icon: '✅', title: 'Замер передан менеджеру', sub: 'Менеджер рассчитает услуги, расходы и подготовит КП.', variant: 'success', onclick: `openOrder('${o.id}')` }
       : orderPrimaryNextAction(o);
   const service = ORDER_PRIMARY_SERVICES.find(s => s.id === o.serviceType);
-  const plan = calcFilmPlan(o);
+  const plan = rollFilmCutPlan(o);
+  const cutSheetEmpty = orderSmartFactoryFilms(o).films.length ? 'смарт: заказ на завод по размерам' : 'нужны ширина и высота каждого стекла';
   const installers = (o.installerIds || []).map(id => getUser(id)?.name).filter(Boolean);
   const recentTimeline = (visibleTimeline || []).slice(-5).reverse();
   const filmSummary = {};
@@ -37063,13 +37122,13 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${isInstaller ? `
       ${renderOrderActionCard({ icon: '🧰', title: 'Открыть технический лист', sub: hasMeasurements ? 'схема, размеры и материалы' : hasWorkScope ? 'услуги без размеров' : 'ожидает замера', onclick: `openTechnicalSheet('${o.id}')`, disabled: !hasWorkScope, variant: 'primary' })}
       ${renderOrderActionCard({ icon: '📋', title: 'Заказ-наряд', sub: hasMeasurements ? 'задача, адрес, размеры и фото' : hasWorkScope ? 'услуги, количество, адрес' : 'ожидает замера', onclick: `openWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
-      ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.pieces.length} деталей` : 'нужны ширина и высота каждого стекла', onclick: `openCutSheet('${o.id}')` })}
+      ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.pieces.length} деталей` : cutSheetEmpty, onclick: `openCutSheet('${o.id}')` })}
       ${renderOrderActionCard({ icon: '🖨', title: 'Распечатать наряд', sub: 'рабочий лист и подписи', onclick: `printWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
       ` : `
       ${renderOrderActionCard({ icon: '📐', title: measureActionTitle, sub: hasMeasurements ? `${rooms.length} комн. · ${windows.length} окон` : 'добавить комнаты и окна', onclick: measureAction, variant: 'primary' })}
       ${renderOrderActionCard({ icon: '🧭', title: 'Полевой замер', sub: 'телефон и планшет: комнаты, окна, компас и фото', onclick: `openMeasurerV25ForOrder('${o.id}')`, variant: canMeasure ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '📋', title: 'Заказ-наряд', sub: hasMeasurements ? 'размеры, раскрой, адрес, фото' : hasWorkScope ? 'услуги, количество, адрес' : 'после замера', onclick: `openWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
-      ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.consumedSqft.toFixed(1)} sqft расход` : 'нужны ширина и высота каждого стекла', onclick: `openCutSheet('${o.id}')` })}
+      ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.consumedSqft.toFixed(1)} sqft расход` : cutSheetEmpty, onclick: `openCutSheet('${o.id}')` })}
       ${renderOrderActionCard({ icon: '🖨', title: 'Печать наряда', sub: 'рабочий лист', onclick: `printWorkOrder('${o.id}')` })}
       `}
     </div>`;
@@ -37079,7 +37138,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     <div class="order-clean-actions mt-3">
       ${renderOrderActionCard({ icon: '🧰', title: 'Технический лист', sub: hasWorkScope ? 'готов к работе' : 'ожидает замера', onclick: `openTechnicalSheet('${o.id}')`, disabled: !hasWorkScope, variant: 'primary' })}
       ${renderOrderActionCard({ icon: '📋', title: 'Заказ-наряд', sub: hasMeasurements ? 'размеры, материалы и фото без цен' : 'услуги и количество без цен', onclick: `openWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
-      ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.pieces.length} деталей` : 'нужны ширина и высота каждого стекла', onclick: `openCutSheet('${o.id}')` })}
+      ${renderOrderActionCard({ icon: '🎞', title: 'Лист раскроя', sub: plan.pieces?.length ? `${plan.pieces.length} деталей` : cutSheetEmpty, onclick: `openCutSheet('${o.id}')` })}
     </div>` : `
     <div class="order-clean-mini-grid">
       ${renderOrderCleanMini('КП', proposal ? 'создано' : 'нет')}
@@ -37614,7 +37673,8 @@ function renderOrderDetails(id) {
         <h3 class="font-semibold mb-1">🎞 План раскроя плёнки</h3>
         <p class="text-xs text-gray-500 mb-3">CRM считает листы для резки по каждой панели: размер стекла + 3" с каждой стороны. Затем выбирает выгодный раскрой на рулонах 60" и 72" и группирует панели рядом, если это экономит пленку.</p>
         ${(() => {
-          const plan = calcFilmPlan(o);
+          const plan = rollFilmCutPlan(o);
+          if (!plan.combinations.length && !plan.unfit?.length && orderSmartFactoryFilms(o).films.length) return '<div class="text-sm text-gray-600">Смарт-плёнка заказывается на завод по размерам, раскроя с рулона нет.</div>';
           if (!plan.combinations.length) {
             return plan.unfit?.length
               ? `<div class="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 p-3 font-semibold">Есть ${plan.unfit.length} лист(а), которые не помещаются на 60"/72". Проверьте размер панели, деление или наличие спец-рулона.</div>`
@@ -38559,13 +38619,36 @@ function openManagerWindowTypeModal(oid, rid, wid) {
     </div>`;
   render();
 }
+/** Smart films in «Проверка материала»: sizes for the factory and the state of the order. */
+function managerSmartFactoryHtml(o) {
+  const { films, unchosen } = orderSmartFactoryFilms(o);
+  if (!films.length && !unchosen) return '';
+  const tag = { good: 'bg-emerald-100 text-emerald-800', warn: 'bg-amber-100 text-amber-800', bad: 'bg-red-100 text-red-800' };
+  return `
+    <div class="rounded-lg border bg-white p-3 mb-3" data-smart-factory-plan>
+      <div class="font-black mb-1">🏭 Смарт-плёнка: заказ на завод по размерам</div>
+      <div class="text-xs text-gray-500 mb-2">Без раскроя и без склада. Список стёкол для завода: кнопка «Все размеры» в проекте.</div>
+      ${films.map(film => {
+        const status = smartFactoryFilmState(o, film.catalogId);
+        return `<div class="flex items-center justify-between gap-3 flex-wrap border-t py-2">
+          <div><div class="font-semibold">${academyEsc(catalogLabel(getCatalogItem(film.catalogId)))}</div><div class="text-xs text-gray-500">${smartFactorySizeText(film)}</div></div>
+          <div class="flex items-center gap-2 flex-wrap"><span class="tag ${tag[status.tone]}">${academyEsc(status.label)}</span>${status.request
+            ? '<button class="btn-ghost text-xs" onclick="openProjectPurchaseRequests()">🧾 Открыть заявку</button>'
+            : status.missing ? `<button class="btn-primary text-xs" onclick="openProjectFilmPurchaseRequest('${o.id}','${film.catalogId}')">Создать заявку на закупку</button>` : ''}</div>
+        </div>`;
+      }).join('')}
+      ${unchosen ? `<div class="border-t py-2 text-sm font-semibold text-red-700">Смарт-плёнка не выбрана: ${unchosen} ок.</div>` : ''}
+    </div>`;
+}
 function renderManagerMaterialPlan(o) {
-  const plan = calcFilmPlan(o);
+  const smartHtml = managerSmartFactoryHtml(o);
+  const plan = rollFilmCutPlan(o);
   const usage = filmPlanUsageByCatalog(o, plan);
   const rows = Object.entries(usage);
   if (!rows.length) {
+    if (smartHtml && !plan.unfit?.length) return smartHtml;
     if (plan.unfit?.length) {
-      return `<div class="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 p-3 font-semibold">Есть ${plan.unfit.length} лист(а), которые не помещаются на 60"/72". Проверьте размер панели, деление или наличие спец-рулона.</div>`;
+      return `${smartHtml}<div class="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 p-3 font-semibold">Есть ${plan.unfit.length} лист(а), которые не помещаются на 60"/72". Проверьте размер панели, деление или наличие спец-рулона.</div>`;
     }
     return `<div class="text-sm text-gray-500">Добавьте окна и размеры — CRM покажет, сколько пленки нужно с учетом раскроя.</div>`;
   }
@@ -38573,7 +38656,7 @@ function renderManagerMaterialPlan(o) {
   const hiddenCuts = (plan.combinations || []).length > 2
     ? `<div class="text-xs text-gray-500 mt-2">Показаны первые 2 отреза. Полный план откройте кнопкой «Лист раскроя».</div>`
     : '';
-  return `
+  return `${smartHtml}
     <div class="rounded-lg border bg-white p-3">
       <div class="font-black mb-1">🎞 Материал по раскрою и склад</div>
       <div class="text-xs text-gray-500 mb-2">Раскрой считает каждую панель отдельно: стекло + 3" с каждой стороны, затем оптимальный отрез с рулона 60"/72".</div>
@@ -38799,7 +38882,8 @@ function renderManagerMeasureModal(oid) {
   const projectScopes = orderMeasureScopes(o);
   const activeScopeKey = managerActiveMeasureScope(o);
   const scope = measureScopeInfo(activeScopeKey);
-  const plan = calcFilmPlan(o);
+  const plan = rollFilmCutPlan(o);
+  const smartFactory = orderSmartFactoryFilms(o);
   const preferredCategory = scope.catalogCategory;
   const rooms = o.measurements.rooms || [];
   const allWindows = rooms.flatMap(r => r.windows || []);
@@ -38947,7 +39031,7 @@ function renderManagerMeasureModal(oid) {
               </div>`;
             })() : `<div class="rounded-lg border bg-white p-8 text-center"><div class="font-black text-slate-900">${academyEsc(roomTerms.add)}</div><div class="text-sm text-gray-500 mt-1">Затем добавьте окно или дверь и внесите размеры.</div></div>`}
 
-            ${windows.length ? `<details class="manager-results-panel" ${state._managerMeasureDetails?.[oid]?.results ? 'open' : ''} ontoggle="managerMeasureDetailsToggle('${oid}','results',this.open)"><summary><span>4. Проверка материала и результат</span><span class="text-xs text-gray-500">Расход ${plan.consumedSqft.toFixed(1)} sqft</span></summary><div class="manager-results-body">${renderManagerMaterialPlan(o)}</div></details>` : ''}
+            ${windows.length ? `<details class="manager-results-panel" ${state._managerMeasureDetails?.[oid]?.results ? 'open' : ''} ontoggle="managerMeasureDetailsToggle('${oid}','results',this.open)"><summary><span>4. Проверка материала и результат</span><span class="text-xs text-gray-500">${!plan.pieces.length && (smartFactory.films.length || smartFactory.unchosen) ? 'Смарт: на завод по размерам' : `Расход ${plan.consumedSqft.toFixed(1)} sqft`}</span></summary><div class="manager-results-body">${renderManagerMaterialPlan(o)}</div></details>` : ''}
           </section>
         </div>
       </div>
@@ -40035,9 +40119,15 @@ function openProjectProductionWorkspace(oid) {
   // «Подтвердить расчёт» appears only after that, with the recalculated total.
   const scopePending = typeof projectScopePendingLines === 'function' ? projectScopePendingLines(o) : [];
   const scopePendingHtml = scopePending.length ? `<div class="order-clean-note mt-3" data-production-scope-pending style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Ждёт подтверждения клиента:</b> ${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}${scopePending.map(line => `<div class="mt-2"><b>${academyEsc(line.name)}</b> · ${fmtMoney(Number(line.price) || 0)}${typeof projectScopePendingHtml === 'function' ? projectScopePendingHtml(o, line.key, 'production') : ''}</div>`).join('')}</div>` : '';
-  const plan = calcFilmPlan(o);
+  const plan = rollFilmCutPlan(o);
   const usage = filmPlanUsageByCatalog(o, plan);
-  const materialRows = Object.entries(usage).map(([catalogId, material]) => {
+  const smartFilms = orderSmartFactoryFilms(o).films;
+  const smartRows = smartFilms.map(film => {
+    const status = smartFactoryFilmState(o, film.catalogId);
+    const action = status.missing ? ` <button type="button" class="btn-primary text-xs" onclick="projectOrderShortFilm('${o.id}','${film.catalogId}')">Заказать плёнку под проект</button>` : '';
+    return `<div class="order-clean-list-row" data-smart-factory-row><span>${academyEsc(catalogLabel(getCatalogItem(film.catalogId)))}</span><b class="${{ good: 'text-emerald-700', warn: 'text-amber-700', bad: 'text-red-600' }[status.tone]}">на завод по размерам: ${smartFactorySizeText(film)} · ${academyEsc(status.label)}</b>${action}</div>`;
+  }).join('');
+  const materialRows = smartRows + Object.entries(usage).map(([catalogId, material]) => {
     const catalog = catalogId === '__no_catalog' ? null : getCatalogItem(catalogId);
     const stock = catalog ? filmPlanInventoryStatus(catalogId, material) : null;
     const request = catalog && !stock?.enough ? activeProjectFilmPurchaseRequest(o.id, catalogId) : null;
@@ -40056,16 +40146,16 @@ function openProjectProductionWorkspace(oid) {
           <button type="button" class="order-workspace-close" onclick="closeModal()" aria-label="Закрыть подготовку производства">×</button>
         </header>
         <div class="order-workspace-modal-body">
-          <div class="order-clean-note"><b>Этап перед монтажом.</b> Здесь проверяются принятое КП, аванс, размеры, раскрой и наличие материала.</div>
+          <div class="order-clean-note"><b>Этап перед монтажом.</b> Здесь проверяются принятое КП, аванс, размеры${smartFilms.length && !plan.combinations?.length ? ' и заказ материала' : ', раскрой и наличие материала'}.</div>
           ${orderClientSizesSettledNoteHtml(o)}
           ${materialRows ? `<div class="order-clean-list mt-3">${materialRows}</div>` : projectLines(o).length ? '' : '<div class="order-clean-note mt-3">Сначала внесите помещения, окна, размеры и материал.</div>'}
           ${projectLines(o).length ? `<div class="mt-3"><div class="text-xs font-black uppercase text-gray-500 mb-2">Услуги проекта</div><div class="space-y-2">${projectLineScopeRows(o)}</div></div>` : ''}
           ${scopePendingHtml}
-          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) && !scopePending.length ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`}
+          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) && !scopePending.length ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough) || smartFilms.some(film => activeProjectFilmPurchaseRequest(o.id, film.catalogId)) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`}
           <div class="order-clean-actions mt-3">
             ${orderMeasurementBlockingIssues(o).length ? renderOrderActionCard({ icon: '✅', title: 'Продолжить по размерам клиента', sub: 'замерщик уточнит позже — не блокирует', onclick: `projectAcceptClientSizes('${o.id}')` }) : ''}
             ${renderOrderActionCard({ icon: '📐', title: 'Размеры окон', sub: `${measureAllWindows(o).length} окон`, onclick: `openManagerMeasureModal('${o.id}')` })}
-            ${renderOrderActionCard({ icon: '🎞', title: 'Открыть лист раскроя', sub: `${plan.pieces?.length || 0} деталей`, onclick: `openCutSheet('${o.id}')`, disabled: !plan.pieces?.length })}
+            ${smartFilms.length && !plan.pieces?.length ? '' : renderOrderActionCard({ icon: '🎞', title: 'Открыть лист раскроя', sub: `${plan.pieces?.length || 0} деталей`, onclick: `openCutSheet('${o.id}')`, disabled: !plan.pieces?.length })}
             ${renderOrderActionCard({ icon: '📋', title: 'Открыть заказ-наряд', sub: 'материалы и задача бригады', onclick: `openWorkOrder('${o.id}')`, disabled: !measureAllWindows(o).length && !projectLines(o).length })}
           </div>
           <div class="project-estimate-footer">
@@ -40087,7 +40177,7 @@ function confirmProjectProductionReady(oid) {
   o.productionReadyBy = state.currentUserId;
   o.productionFingerprint = projectProductionFingerprint(o);
   o.timeline = o.timeline || [];
-  o.timeline.push({ at: o.productionReadyAt, key: 'production_ready', by: state.currentUserId, note: 'Раскрой, материал и склад проверены' });
+  o.timeline.push({ at: o.productionReadyAt, key: 'production_ready', by: state.currentUserId, note: orderSmartFactoryFilms(o).films.length ? 'Размеры и заказ материала проверены' : 'Раскрой, материал и склад проверены' });
   save();
   closeModal();
   scheduleInstallationPrompt(oid);
@@ -51014,7 +51104,7 @@ function ensureAutoDraftPurchaseRequests() {
 function projectFilmShortageSnapshot(orderId, catalogId) {
   const order = getOrder(orderId);
   if (!order) return null;
-  const usage = filmPlanUsageByCatalog(order);
+  const usage = filmPlanUsageByCatalog(order, rollFilmCutPlan(order));
   const material = usage[catalogId];
   if (!material) return null;
   const status = filmPlanInventoryStatus(catalogId, material);
@@ -51033,6 +51123,14 @@ function projectFilmShortageSnapshot(orderId, catalogId) {
 function openProjectFilmPurchaseRequest(orderId, catalogId) {
   const existing = activeProjectFilmPurchaseRequest(orderId, catalogId);
   if (existing) return alert(`Для этой плёнки уже создана заявка ${existing.number}.`);
+  if (catalogIsSmartFilm(catalogId)) {
+    // By size from the factory: nothing to compare with the warehouse, no roll widths (Owner, 2026-12-26).
+    const o = getOrder(orderId);
+    if (!o || !orderUserCanManage(currentUser()) || !projectShortFilmRequest(o, catalogId)) return;
+    projectFilmOrderSync(o);
+    save();
+    return refreshManagerMeasureModal(orderId);
+  }
   const snapshot = projectFilmShortageSnapshot(orderId, catalogId);
   if (!snapshot || snapshot.qty <= 0) return alert('Недостаток плёнки не найден. Обновите размеры проекта и проверьте склад.');
   openPurchaseRequestModal('film', catalogId, orderId, snapshot.qty, snapshot.note, snapshot.requirements);
@@ -51177,7 +51275,7 @@ function savePurchaseRequest() {
   const duplicate=kind==='film'&&orderId?activeProjectFilmPurchaseRequest(orderId,itemId):(!orderId?activeReorderPurchaseRequest(kind,itemId,vendorId):null);
   if(duplicate) return alert(`Для этой плёнки уже создана заявка ${duplicate.number}.`);
   let requirements=[];try{requirements=JSON.parse(document.getElementById('pr-requirements')?.value||'[]')}catch(e){}
-  const request={id:'pr_'+uid(),number:purchaseRequestNumber(),kind,itemId,itemNameSnapshot:kind==='film'?catalogLabel(item):item.name,qty,unit:kind==='film'?'м':supplyUnitLabel(item.unit),orderId,vendorId,responsibleId,neededBy:document.getElementById('pr-date')?.value||null,note:document.getElementById('pr-note')?.value||'',requirements,status:'draft',source:'manual',requestedBy:state.currentUserId,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+  const request={id:'pr_'+uid(),number:purchaseRequestNumber(),kind,itemId,itemNameSnapshot:kind==='film'?catalogLabel(item):item.name,qty,unit:kind==='film'?(orderId&&catalogIsSmartFilm(item)?'sq ft':'м'):supplyUnitLabel(item.unit),orderId,vendorId,responsibleId,neededBy:document.getElementById('pr-date')?.value||null,note:document.getElementById('pr-note')?.value||'',requirements,status:'draft',source:'manual',requestedBy:state.currentUserId,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
   db.purchaseRequests.push(request);
   const order=orderId?getOrder(orderId):null;
   if(order){order.purchaseRequestIds=Array.from(new Set([...(order.purchaseRequestIds||[]),request.id]));order.timeline=order.timeline||[];order.timeline.push({at:new Date().toISOString(),key:'purchase_requested',by:state.currentUserId,note:`Черновик закупки ${request.number}: ${request.itemNameSnapshot}, ${request.qty} ${request.unit}`});}
@@ -51213,9 +51311,20 @@ function openPurchaseRequestVendorModal(id){if(!['owner','manager'].includes(cur
 function savePurchaseRequestVendor(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);const vendorId=document.getElementById('pr-edit-vendor')?.value||'';if(!p||p.status!=='draft'||!vendorId)return alert('Выберите поставщика.');p.vendorId=vendorId;if(p.source==='auto_reorder'){const item=p.kind==='film'?getCatalogItem(p.itemId):ensureSupplies().find(x=>x.id===p.itemId);if(item)item.vendorId=vendorId;}p.updatedAt=new Date().toISOString();save();closeModal();render();}
 function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;if(typeof filmOrderCloseTask==='function')filmOrderCloseTask(p,'purchase_cancelled');save();render();}
 function setPurchaseRequestStatus(id,status) { const p=(db.purchaseRequests||[]).find(x=>x.id===id);if(!p)return;if(!['owner','manager'].includes(currentUser()?.role)&&!(typeof purchaseUserCanWork==='function'&&purchaseUserCanWork(p)))return alert('Закупки доступны владельцу и менеджеру.');p.status=status;p.updatedAt=new Date().toISOString();if(['ordered','received'].includes(status)&&typeof filmOrderCloseTask==='function')filmOrderCloseTask(p);save();render(); }
+/** Smart film came from the factory cut to size: the order is closed, no roll appears in the warehouse. */
+function receiveSmartFactoryOrder(p) {
+  if (p.status === 'received' || !confirm(`Смарт-плёнка по заявке ${p.number} пришла? На склад она не ставится: это готовые листы для проекта.`)) return;
+  const at = new Date().toISOString();
+  p.status = 'received'; p.receivedAt = at; p.receivedBy = state.currentUserId || null; p.updatedAt = at;
+  if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(p);
+  const o = getOrder(p.orderId);
+  if (o) { o.timeline = o.timeline || []; o.timeline.push({ at, key: 'purchase_received', by: state.currentUserId, note: `Смарт-плёнка пришла с завода: ${p.itemNameSnapshot || 'плёнка'}, заявка ${p.number}` }); }
+  save(); render();
+}
 function receivePurchaseRequest(id) {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');
   const p=db.purchaseRequests.find(x=>x.id===id);if(!p)return;
+  if(purchaseIsSmartFactoryOrder(p)) return receiveSmartFactoryOrder(p);
   if(p.kind==='film') return openAddRollModal(p.itemId,p.id);
   const s=ensureSupplies().find(x=>x.id===p.itemId);if(!s)return alert('Расходник не найден.');
   const actual=parseFloat(prompt(`Сколько получено (${supplyUnitLabel(s.unit)})?`,String(p.qty))||'0');if(actual<=0)return;
