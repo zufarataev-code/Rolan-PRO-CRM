@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { leadAnalytics, leadOutcome, type LeadAnalyticsRow } from "./lead-analytics";
+import { LEAD_CHART_COLORS, LEAD_CHART_NEON, LEAD_FUNNEL_STEPS, leadAnalytics, leadOutcome, type LeadAnalyticsRow } from "./lead-analytics";
 import type { CrmLeadLink } from "./types";
 
 const lead = (id: string, receivedAt: string, extra: Partial<LeadAnalyticsRow> = {}): LeadAnalyticsRow => ({
@@ -91,4 +92,20 @@ test("verified wins come from canonical outcome, not a planned installation, raw
   assert.equal(result.totals.verifiedWon, 2);
   assert.equal(result.totals.reachedTagged, 0);
   assert.equal(result.dynamics.buckets.reduce((n, day) => n + day.verifiedWon, 0), 2);
+});
+
+test("a funnel step has the colour of its column on the projects board, and no two steps share one", () => {
+  const board = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8").match(/const ORDER_KANBAN_FUNNEL = \[[\s\S]*?\n\];/)?.[0] ?? "";
+  const column = (id: string) => board.match(new RegExp(`id: '${id}'.*? color: '(#[0-9a-f]{6})'`))?.[1];
+  const step = (key: string) => LEAD_FUNNEL_STEPS.find((item) => item.key === key)?.color;
+  for (const [key, id] of [["leads", "lead"], ["reached", "consult"], ["measure", "measure"], ["proposal", "proposal"], ["ordered", "install"], ["paid", "payment"]]) {
+    assert.ok(column(id), id);
+    assert.equal(step(key), column(id), key);
+  }
+  for (const tone of ["color", "neon"] as const) assert.equal(new Set(LEAD_FUNNEL_STEPS.map((item) => item[tone])).size, LEAD_FUNNEL_STEPS.length);
+  // The chart speaks the funnel's language: the same blue for leads, the same green for orders.
+  assert.deepEqual(LEAD_CHART_COLORS, { leads: step("leads"), verifiedWon: step("ordered") });
+  const neon = (key: string) => LEAD_FUNNEL_STEPS.find((item) => item.key === key)?.neon;
+  assert.deepEqual(LEAD_CHART_NEON, { leads: neon("leads"), verifiedWon: neon("ordered") });
+  assert.deepEqual(leadAnalytics([lead("a", "2026-12-01")]).funnel.map((item) => item.neon), LEAD_FUNNEL_STEPS.map((item) => item.neon));
 });
