@@ -494,7 +494,7 @@ html:has(.rp-crm-working-section.is-shown) body {
     --neon-top: color-mix(in srgb, var(--crm-neon) 66%, #fff);
     --neon-core: var(--crm-neon);
     min-width: 0.5rem;
-    min-height: 0.25rem;
+    min-height: 0.1875rem;
     background: linear-gradient(var(--neon-way), var(--neon-top) 0%, var(--neon-core) 55%, var(--neon-core) 100%) !important;
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--crm-neon) 55%, #fff),
@@ -502,8 +502,18 @@ html:has(.rp-crm-working-section.is-shown) body {
       0 0 11px color-mix(in srgb, var(--crm-neon) 85%, transparent) !important;
   }
 
+  /* An upright bar glows upwards: the date under it stays readable. */
   .rp-crm .crm-neon-bar-up {
     --neon-way: 90deg;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--crm-neon) 55%, #fff),
+      0 -1px 3px var(--crm-neon),
+      0 -4px 9px color-mix(in srgb, var(--crm-neon) 85%, transparent) !important;
+  }
+
+  /* The sales stand on the leads: a brighter light, or a low green bar drowns in the blue one. */
+  .rp-crm .crm-neon-bar-over {
+    filter: brightness(1.45);
   }
 
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-bar {
@@ -517,8 +527,8 @@ html:has(.rp-crm-working-section.is-shown) body {
 
   /* The caption of a neon colour: deepened on the light panel, lightened on the dark one, 4.5:1 or more. */
   .rp-crm .crm-neon-ink {
-    color: color-mix(in srgb, var(--crm-neon) 74%, #06231d) !important;
-    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 74%, #06231d) !important;
+    color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
+    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
   }
 
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-ink {

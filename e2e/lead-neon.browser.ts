@@ -137,7 +137,7 @@ async function main() {
 
       const {texts, bars} = await page.evaluate(COLLECT) as {texts: any[]; bars: any[]};
       assert.ok(texts.length > 60, `${label}: only ${texts.length} texts found`);
-// Inline and important: the only way above every layer of the theme rules.
+      // Inline and important: the only way above every layer of the theme rules.
       await page.evaluate(`document.querySelectorAll('[data-qa-panel], [data-qa-panel] *').forEach((el) => { for (const name of ['color', '-webkit-text-fill-color']) el.style.setProperty(name, 'transparent', 'important'); el.style.setProperty('text-shadow', 'none', 'important'); el.style.setProperty('transition', 'none', 'important'); })`);
       await page.waitForTimeout(200);
       const {data, info} = await sharp(await panel.screenshot({type: 'png'})).removeAlpha().raw().toBuffer({resolveWithObject: true});
@@ -159,7 +159,13 @@ async function main() {
         const own = pixel(bar.x + Math.min(bar.w / 2, bar.w - 1), bar.y + bar.h / 2);
         const empty = bar.chart ? pixel(bar.track.x + bar.track.w / 2, bar.track.y + 2) : pixel(bar.track.x + bar.track.w - 6, bar.track.y + bar.track.h / 2);
         bar.against = Math.round(ratio(own, empty) * 100) / 100;
+        const under = bars[bars.indexOf(bar) - 1];
+        if (bar.chart && under?.chart && under.track.x === bar.track.x && under.h > bar.h + 12) {
+          bar.onLeads = Math.round(ratio(own, pixel(bar.x + bar.w / 2, under.y + 4)) * 100) / 100;
+          if (bar.onLeads < 2) failures.push(`${label}: a sales bar is only ${bar.onLeads}:1 against the leads under it`);
+        }
       }
+      console.log(`@@SALES ${label} on leads: ${drawn.filter((bar) => bar.onLeads).map((bar) => bar.onLeads).join(' ')}`);
       console.log(`@@BARS ${label} ${drawn.map((bar) => `${bar.chart ? 'chart' : 'funnel'} ${bar.color || 'plain'} ${bar.against}`).join(' | ')}`);
       const funnel = drawn.filter((bar) => !bar.chart);
       if (funnel.length !== 7) failures.push(`${label}: ${funnel.length} funnel bars`);

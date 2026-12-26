@@ -115,7 +115,7 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
                   <b className="tabular-nums">{bucket.leads || ""}</b>
                   <span className="crm-neon-track relative flex h-20 w-6 items-end rounded-md" style={neon(LEAD_CHART_COLORS.leads)} aria-hidden="true">
                     {bucket.leads ? <span className="crm-neon-bar crm-neon-bar-up absolute inset-x-0 bottom-0 rounded-md" style={{ height: `${(bucket.leads / peak) * 100}%` }} /> : null}
-                    {bucket.verifiedWon ? <span className="crm-neon-bar crm-neon-bar-up absolute inset-x-0 bottom-0 rounded-md" style={{ ...neon(LEAD_CHART_COLORS.verifiedWon), height: `${(bucket.verifiedWon / peak) * 100}%` }} /> : null}
+                    {bucket.verifiedWon ? <span className="crm-neon-bar crm-neon-bar-up crm-neon-bar-over absolute inset-x-0 bottom-0 rounded-md" style={{ ...neon(LEAD_CHART_COLORS.verifiedWon), height: `${(bucket.verifiedWon / peak) * 100}%` }} /> : null}
                   </span>
                   <span className="text-muted-foreground whitespace-nowrap">{bucket.title}</span>
                   <span className="crm-neon-ink tabular-nums" style={neon(LEAD_CHART_COLORS.verifiedWon)}>{bucket.verifiedWon || ""}</span>
