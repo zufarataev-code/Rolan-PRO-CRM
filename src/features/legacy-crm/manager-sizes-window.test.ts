@@ -16,7 +16,7 @@ const fn = (name: string) => {
 
 test("the manager's form is its own screen; the measurer keeps the measurement module", () => {
   const modal = fn("renderManagerMeasureModal");
-  assert.match(modal, /\$\{clientSizes \? managerClientSizesHtml\(oid, o\) : `<div class="manager-measure-header">/);
+  assert.match(modal, /\$\{wide && clientSizes \? managerClientSizesHtml\(oid, o\) : `<div class="manager-measure-header">/);
   const screen = fn("managerClientSizesHtml");
   for (const part of ["managerMeasureDirectionsHtml(oid, o,", "projectFilmBarHtml(o, scopeKey", "returnToProjectDirectionWindow()", "closeModal()",
     "managerRoomPresetChipsHtml(oid, o)", "managerNewWindowHtml(oid, o, room", "managerWindowServicesBarHtml(oid, o)", "managerMeasureFooterActionHtml(o)", "Всё сохраняется само"]) {
@@ -25,6 +25,25 @@ test("the manager's form is its own screen; the measurer keeps the measurement m
   // One window opens with the same card the measurer has, so nothing a window can do was lost.
   assert.match(fn("managerClientPanelHtml"), /managerWindowCardHtml\(oid, o, r, list\[index\], index, managerRoomScopeKey\(o, r\.id\), true\)/);
   assert.match(fn("managerClientPanelHtml"), /managerRoomHeadHtml\(oid, o, r, scopeKey\)/);
+});
+
+// Owner, 2026-12-26: «когда я открываю внести замер, оно должно открываться на весь экран… это касается компьютерной
+// версии. Телефон пока не трогай».
+test("every way into the measurement draws one window: the whole screen on a computer, the old window on a phone", () => {
+  const modal = fn("renderManagerMeasureModal");
+  assert.match(modal, /const wide = typeof managerSizesDesktop === 'function' && managerSizesDesktop\(\);/);
+  assert.match(modal, /manager-measure-backdrop \$\{wide \? 'mm-full-backdrop' : ''\}/, "the role does not decide it");
+  assert.match(modal, /manager-measure-modal \$\{wide \? 'mm-full' : ''\} \$\{wide && clientSizes \? 'mm-client-sizes' : ''\}/);
+  assert.match(fn("openMeasurerV25ForOrder"), /openManagerMeasureModal\(oid\);/, "the measurer's button opens the same window");
+  const pages = [html, ...["production-stages.js", "project-cabinet.js"].map((name) => readFileSync(`private/legacy/${name}`, "utf8"))].join("\n");
+  assert.equal(pages.match(/class="[^"]*manager-measure-backdrop/g)?.length, 1, "one renderer draws the window for every button and every redraw");
+
+  const desktop = (width: number) => {
+    const ctx = vm.createContext({ window: { matchMedia: (query: string) => ({ matches: width >= Number(/min-width: (\d+)px/.exec(query)![1]) }) } });
+    vm.runInContext(`${/const MANAGER_SIZES_DESKTOP = .*;/.exec(html)![0]}\n${fn("managerSizesDesktop")}`, ctx);
+    return vm.runInContext("managerSizesDesktop()", ctx) as boolean;
+  };
+  assert.deepEqual([390, 932, 1280, 1366, 1920].map(desktop), [false, false, true, true, true], "a phone turned on its side is still a phone");
 });
 
 type Win = { id: string; width: number; height: number; qty?: number; sizePlaceholder?: unknown };
@@ -90,18 +109,20 @@ test("without a room the first one is made; without a size nothing is added and 
   assert.deepEqual([half.marked, half.focused, half.calls], [["height"], ["height"], []]);
 });
 
-test("the drawings keep the proportions of the windows and share one scale", () => {
+test("the drawings fill their cards: the largest whole, a small one smaller but still seen", () => {
   const ctx = vm.createContext({ windowSVG: () => "<svg></svg>" });
   vm.runInContext(fn("managerWindowPictures"), ctx);
   const large = { id: "a", width: 2000, height: 1000 };
-  const small = { id: "b", width: 700, height: 1000 };
-  const draw = ctx.managerWindowPictures([large, small], 128, 62) as (w: unknown) => string;
-  const box = (w: unknown) => draw(w).match(/width:(\d+)px;height:(\d+)px/)!.slice(1).map(Number);
-  assert.deepEqual(box(large), [124, 62]);
-  assert.deepEqual(box(small), [43, 62], "the same height is drawn the same");
-  const [width, height] = box({ id: "c", width: 300, height: 300 });
-  assert.equal(width, height);
-  assert.ok(height >= 30, "a tiny window is still seen");
+  const small = { id: "b", width: 500, height: 1000 };
+  const part = (list: unknown[], w: unknown) => {
+    const [width, height] = (ctx.managerWindowPictures(list)(w) as string).match(/width:(\d+)%;height:(\d+)%/)!.slice(1).map(Number);
+    assert.equal(width, height, "the drawing itself keeps the proportions");
+    return width;
+  };
+  assert.equal(part([large, small], large), 100);
+  assert.equal(part([large, small], small), 81);
+  assert.ok(part([large, { id: "c", width: 100, height: 100 }], { id: "c", width: 100, height: 100 }) >= 62);
+  assert.equal(part([], small), 100, "the window being typed fills its box");
 });
 
 test("inside the shell the open window covers the menu and the bars, and gives them back when it closes", () => {
@@ -115,7 +136,7 @@ test("inside the shell the open window covers the menu and the bars, and gives t
   window.parent = { location: { pathname: "/crm/projects/1" } };
   const context = vm.createContext({
     window,
-    document: { documentElement: { setAttribute: () => undefined }, body: {}, querySelector: (query: string) => (open && query === ".mm-cs-backdrop" ? {} : null), addEventListener: () => undefined },
+    document: { documentElement: { setAttribute: () => undefined }, body: {}, querySelector: (query: string) => (open && query === ".mm-full-backdrop" ? {} : null), addEventListener: () => undefined },
     MutationObserver: class { constructor(callback: () => void) { changed = callback; } observe() { return undefined; } },
   });
   try { vm.runInContext(EMBED_FRAME_SCRIPT.replace(/<\/?script[^>]*>/g, ""), context); } catch { /* the rest of the bridge needs a real page */ }

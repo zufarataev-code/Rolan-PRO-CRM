@@ -10,7 +10,8 @@ import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-26: the window where the manager types the sizes himself opens on the whole screen, the next size is
 // typed at once, and ten and more windows are seen together, each with its own small drawing.
-// Checked on a computer and a phone, in both themes. The client, the address and the sizes here are invented.
+// The same day: ten windows and the fields for the next one on one laptop screen; the phone «пока не трогай».
+// Checked on a large screen, a laptop and a phone, in both themes. The client, the address and the sizes here are invented.
 const OUT = 'test-results/manager-sizes';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 
@@ -63,11 +64,12 @@ const LAYOUT = `(() => {
     return at(box.left + box.width / 2, box.top + 6) && at(box.left + box.width / 2, box.bottom - 6);
   };
   const cards = [...document.querySelectorAll('.mm-cs-win')];
-  const wide = root ? [root, ...root.querySelectorAll('.mm-cs-head,.mm-cs-rooms,.mm-cs-entry,.mm-cs-windows,.mm-cs-foot')].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => String(node.className)) : [];
+  const wide = root ? [root, ...root.querySelectorAll('.mm-cs-head,.mm-cs-rooms,.mm-cs-entry,.mm-cs-windows,.mm-cs-cards,.mm-cs-foot')].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => String(node.className)) : [];
   return {
     cards: cards.length, seen: cards.filter(seen).length,
     fields: ['mm-new-width', 'mm-new-height', 'mm-new-add'].filter((id) => { const node = document.getElementById(id); return node && seen(node); }).length,
     drawings: cards.filter((card) => card.querySelector('svg')).length,
+    paper: ['mm-new-width', 'mm-new-height', 'mm-new-qty'].filter((id) => document.getElementById(id)).map((id) => getComputedStyle(document.getElementById(id)).backgroundColor),
     focus: document.activeElement ? document.activeElement.id : '', wide,
     box: root ? [root.getBoundingClientRect().width / innerWidth, root.getBoundingClientRect().height / innerHeight] : [],
   };
@@ -95,7 +97,7 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     const payload = structuredClone(original.payload) as any;
     payload.clients = [{id: 'sizes-client', name: 'Orchid Studio', phone: '+13105551700', email: '', createdAt: new Date().toISOString()}];
-    payload.orders = [order('sizes-ten', 'QA-010', TEN), order('sizes-many', 'QA-024', MANY), order('sizes-empty', 'QA-000', {})];
+    payload.orders = [order('sizes-ten', 'QA-010', TEN), order('sizes-many', 'QA-026', MANY), order('sizes-empty', 'QA-000', {})];
     if (payload.settings) payload.settings.inputUnits = 'inches';
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
 
@@ -103,6 +105,8 @@ async function main() {
     await mkdir(OUT, {recursive: true});
     const screens = [
       {device: 'desktop', viewport: {width: 1440, height: 900}},
+      // A 1366 × 768 laptop, less the browser's own bars.
+      {device: 'laptop', viewport: {width: 1366, height: 650}},
       {device: 'phone', viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, deviceScaleFactor: 2},
     ];
     for (const {device, ...screen} of screens) for (const theme of ['light', 'emerald']) {
@@ -118,13 +122,13 @@ async function main() {
       const page = await context.newPage();
       const errors: string[] = [];
       page.on('pageerror', (error: Error) => errors.push(error.message));
-      const open = async (id: string) => {
+      const open = async (id: string, before = '') => {
         await page.goto(`${BASE}/crm/projects/${id}`, {waitUntil: 'domcontentloaded'});
         for (let attempt = 0; attempt < 60; attempt += 1) {
           const frame = page.frames().find((item: any) => item.url().includes('legacy-crm'));
           if (frame && await frame.evaluate('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")').catch(() => false)) {
             await page.waitForTimeout(2_000);
-            await frame.evaluate(`openManagerMeasureModal('${id}')`);
+            await frame.evaluate(`${before} openManagerMeasureModal('${id}')`);
             await frame.locator('.manager-measure-modal').waitFor({state: 'visible', timeout: 15_000});
             await page.waitForTimeout(700);
             return frame;
@@ -135,10 +139,21 @@ async function main() {
       };
 
       const check = (ok: boolean, text: string, seen: unknown) => { if (!ok) failures.push(`${label}: ${text} ${JSON.stringify(seen)}`); };
-      const desktop = device === 'desktop';
 
       const ten = await open('sizes-ten');
       await shot(page, `ten-${label}`);
+      if (device === 'phone') {
+        // The phone keeps the window it had.
+        const old = await ten.evaluate(`({full: document.querySelectorAll('.mm-full,.mm-full-backdrop,.mm-client-sizes').length, header: document.querySelectorAll('.manager-measure-modal .manager-measure-header').length, rooms: document.querySelectorAll('.manager-room-tab').length})`) as any;
+        const bars = await page.evaluate(COVER) as any;
+        report[`ten ${label}`] = {old, bars};
+        check(old.full === 0 && old.header === 1 && old.rooms === 3 && !bars?.full, 'the phone keeps the window it had', {old, bars});
+        await open('sizes-many');
+        await shot(page, `many-${label}`);
+        if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
+        await context.close();
+        continue;
+      }
       const look = await ten.evaluate(LAYOUT) as any;
       const cover = await page.evaluate(COVER) as any;
       const dim = await dimTexts(ten, '.manager-measure-modal');
@@ -147,17 +162,21 @@ async function main() {
       check(look.box[0] > 0.99 && look.box[1] > 0.99, 'the window takes the whole screen', look.box);
       check(look.cards === 10 && look.drawings === 10, 'ten windows, each with a drawing', look);
       check(look.fields === 3, 'the fields for the next window are in sight', look);
-      check(!desktop || look.seen === 10, 'all ten windows are in sight without scrolling', look);
-      check(!desktop || look.focus === 'mm-new-width', 'the cursor stands in the width', look.focus);
+      check(look.seen === 10, 'all ten windows are in sight without scrolling', look);
+      check(look.focus === 'mm-new-width', 'the cursor stands in the width', look.focus);
       check(!look.wide.length, 'nothing sticks out sideways', look.wide);
       check(!dim.some((item: any) => item.ratio < 4.5), 'every text reads', dim);
 
-      // One window with all its fields: beside the list on a computer, over it on a phone.
+      check(look.paper.every((colour: string) => colour === 'rgb(255, 255, 255)'), 'the size fields are light in both themes', look.paper);
+
+      // One window with all its fields, beside the list: the ten are still there.
       await ten.locator('.mm-cs-win-open').nth(4).click();
       await page.waitForTimeout(500);
       await shot(page, `edit-${label}`);
       const editDim = await dimTexts(ten, '.mm-cs-panel');
-      report[`edit ${label}`] = editDim;
+      const beside = await ten.evaluate(LAYOUT) as any;
+      report[`edit ${label}`] = {editDim, beside};
+      check(beside.seen === 10 && beside.fields === 3, 'ten windows stay in sight beside the open one', beside);
       check(!editDim.some((item: any) => item.ratio < 4.5), 'every text of one window reads', editDim);
       await ten.locator('.mm-cs-panel [id^="mm-width-"]').fill('40');
       await ten.locator('.mm-cs-panel [id^="mm-width-"]').blur();
@@ -178,23 +197,36 @@ async function main() {
       await shot(page, `many-${label}`);
       const all = await many.evaluate(LAYOUT) as any;
       report[`many ${label}`] = all;
-      check(all.cards === 24 && all.fields === 3 && (!desktop || all.seen >= 20), 'a large project is seen at once', all);
+      check(all.cards === 26 && all.fields === 3 && all.seen === 26 && !all.wide.length, 'a large project is seen at once', all);
 
-      // Width, Enter, height, Enter: the window is in the list and the cursor is back in the width.
+      // Width, Enter, height, Enter: the window is in the list and the cursor is back in the width. Ten times in a
+      // row, and all ten with the fields for the eleventh are on one screen.
       const empty = await open('sizes-empty');
-      if (!desktop) await empty.locator('#mm-new-width').focus();
-      else await page.waitForTimeout(200);
-      for (const [width, height] of [['36', '60'], ['48.5', '72']]) {
+      for (const [width, height] of [['36', '60'], ['48.5', '72'], ['30', '30'], ['72', '48'], ['24', '36'], ['36', '80'], ['60', '48'], ['96', '60'], ['30', '54'], ['40', '40']]) {
         await page.keyboard.type(width);
         await page.keyboard.press('Enter');
         await page.keyboard.type(height);
         await page.keyboard.press('Enter');
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(300);
       }
-      const typed = await empty.evaluate(`({text: [...document.querySelectorAll('.mm-cs-win-open b')].map((node) => node.textContent), focus: document.activeElement.id, left: document.getElementById('mm-new-width').value, rooms: getOrder('sizes-empty').measurements.rooms.length, sizes: getOrder('sizes-empty').measurements.rooms[0]?.windows.map((w) => [Math.round(w.width), Math.round(w.height), w.sizePlaceholder ? 1 : 0])})`) as any;
-      report[`typed ${label}`] = typed;
-      check(typed.text.length === 2 && typed.focus === 'mm-new-width' && typed.left === '' && typed.rooms === 1, 'two windows typed from the keyboard', typed);
-      check(JSON.stringify(typed.sizes) === JSON.stringify([[914, 1524, 0], [1232, 1829, 0]]), 'the typed sizes are kept', typed.sizes);
+      await page.keyboard.type('48');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('84');
+      await shot(page, `typed-${label}`);
+      const typed = await empty.evaluate(`({left: document.getElementById('mm-new-width').value, rooms: getOrder('sizes-empty').measurements.rooms.length, sizes: getOrder('sizes-empty').measurements.rooms[0]?.windows.map((w) => [Math.round(w.width), Math.round(w.height), w.sizePlaceholder ? 1 : 0])})`) as any;
+      const after = await empty.evaluate(LAYOUT) as any;
+      report[`typed ${label}`] = {typed, after};
+      check(typed.rooms === 1 && typed.left === '48' && after.focus === 'mm-new-height', 'the next size is being typed', {typed, focus: after.focus});
+      check(after.cards === 10 && after.seen === 10 && after.fields === 3, 'ten typed windows and the next fields are on one screen', after);
+      check(JSON.stringify(typed.sizes?.slice(0, 2)) === JSON.stringify([[914, 1524, 0], [1232, 1829, 0]]), 'the typed sizes are kept', typed.sizes);
+
+      // The measurer's own module takes the whole screen of the computer too.
+      const survey = await open('sizes-ten', "currentUser = ((user) => () => ({...user, role: 'measurer'}))(currentUser());");
+      await shot(page, `survey-${label}`);
+      const module = await survey.evaluate(`(() => { const box = document.querySelector('.manager-measure-modal').getBoundingClientRect(); return {face: document.querySelector('.manager-measure-modal').dataset.measureFace, box: [box.width / innerWidth, box.height / innerHeight]}; })()`) as any;
+      const moduleCover = await page.evaluate(COVER) as any;
+      report[`survey ${label}`] = {module, moduleCover};
+      check(module.face === 'survey' && module.box[0] > 0.99 && module.box[1] > 0.99 && moduleCover?.covered, "the measurer's window takes the whole screen", {module, moduleCover});
       if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
       await context.close();
     }

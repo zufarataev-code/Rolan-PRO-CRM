@@ -355,7 +355,7 @@ export const EMBED_FRAME_SCRIPT = `
           const cover = () => {
             try {
               const box = window.frameElement && window.frameElement.parentElement;
-              const full = Boolean(document.querySelector('.mm-cs-backdrop'));
+              const full = Boolean(document.querySelector('.mm-full-backdrop'));
               if (box && box.hasAttribute('data-rp-full') !== full) box.toggleAttribute('data-rp-full', full);
             } catch (error) { /* the frame is leaving */ }
           };

@@ -83,7 +83,7 @@ test('one measurement window: no separate quick window; the measurer picks the e
   for (const label of ['Направление плёнки', 'Стекло и доступ', 'Примечания и фото', 'Smart: зона и подключение']) assert.ok(fn(stages, 'measureFieldGroups').includes(label), label);
   assert.match(fn(stages, 'measureFieldPrefs'), /currentUser\(\)\?\.role === 'measurer' \? measureFieldGroups\(\)\.map/);
   assert.match(html, /\.mm-hide-tech \.manager-window-technical/);
-  assert.match(html, /manager-measure-modal \$\{clientSizes \? 'mm-client-sizes' : ''\} \$\{typeof measureHiddenClasses === 'function' \? measureHiddenClasses\(\) : ''\}/);
+  assert.match(html, /manager-measure-modal \$\{wide \? 'mm-full' : ''\} \$\{wide && clientSizes \? 'mm-client-sizes' : ''\} \$\{typeof measureHiddenClasses === 'function' \? measureHiddenClasses\(\) : ''\}/);
 });
 
 test('import mode: old projects go to any stage without checks or client messages', () => {
