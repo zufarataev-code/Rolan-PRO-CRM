@@ -1889,6 +1889,83 @@
   .project-feed-docs { padding:2px 2px 0; }
   /* The document buttons are the project's one button (projectFeedBtn), at the size the document chips had, so the card still fits one screen. */
   .project-feed-docs .project-feed-btn { flex:0 0 auto; min-width:auto; min-height:40px; padding:8px 12px; font-size:13px; }
+  /* Все размеры проекта одним списком (Owner, 2026-12-26). The window takes its ground and ink from the theme: lines and fills are made of the ink itself. */
+  /* The total stays right after the heading in the markup; on screen the size buttons stand next to the title. */
+  .project-feed-head:has(> .project-sizes-bar) > h3 { order:-2; }
+  .project-sizes-bar { order:-1; margin-right:auto; }
+  .project-sizes-bar .project-feed-btn { flex:0 0 auto; min-width:0; padding:9px 14px; }
+  .project-sizes-modal { display:flex; flex-direction:column; width:min(96vw,72rem); max-width:72rem; max-height:92vh; overflow:hidden; }
+  .project-sizes-head { flex:0 0 auto; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:10px 12px; padding:14px 18px; border-bottom:1px solid color-mix(in srgb,currentColor 22%,transparent); }
+  .project-sizes-title h3 { margin:0; font-size:19px; line-height:1.2; font-weight:800; }
+  .project-sizes-title p { margin:3px 0 0; font-size:13px; overflow-wrap:anywhere; }
+  .project-sizes-actions { display:flex; gap:8px; grid-column:2; grid-row:1; }
+  .project-sizes-actions > button { min-height:44px; padding:9px 16px; }
+  .project-sizes-close { grid-column:3; grid-row:1; width:44px; min-height:44px; padding:0; justify-content:center; }
+  .project-sizes-hint { grid-column:1 / -1; margin:0; font-size:13px; line-height:1.4; }
+  .project-sizes-part { display:flex; justify-content:space-between; gap:12px; padding:9px 18px; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+  .project-sizes-part b { font-weight:600; overflow-wrap:anywhere; }
+  .project-sizes-part span { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .project-sizes-list { flex:1 1 auto; min-height:0; overflow:auto; font-size:14px; }
+  .project-sizes-row { display:grid; grid-template-columns:36px minmax(150px,1.5fr) 92px 92px 64px 112px minmax(150px,1.4fr); gap:0 12px; align-items:center; padding:9px 18px; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+  .project-sizes-row.head { font-size:12px; font-weight:700; }
+  .project-sizes-row.off .ps-num, .project-sizes-row.off .ps-phone { text-decoration:line-through; }
+  .project-sizes-row b { font-weight:700; overflow-wrap:anywhere; }
+  .project-sizes-row small, .project-sizes-total small { display:block; font-size:12px; line-height:1.35; }
+  .project-sizes-row .ps-num { text-align:right; font-variant-numeric:tabular-nums; }
+  .project-sizes-row .ps-area { font-weight:700; }
+  .project-sizes-row .ps-area i { display:none; font-style:normal; }
+  .project-sizes-row .ps-phone { display:none; }
+  .project-sizes-row .ps-film { overflow-wrap:anywhere; }
+  .project-sizes-room { display:flex; justify-content:space-between; gap:12px; padding:9px 18px; font-size:14px; background:color-mix(in srgb,currentColor 9%,transparent); }
+  .project-sizes-room b { font-weight:800; overflow-wrap:anywhere; }
+  .project-sizes-room span { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .project-sizes-total { flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 18px; border-top:1px solid color-mix(in srgb,currentColor 30%,transparent); font-size:16px; font-weight:700; }
+  .project-sizes-total b { font-size:19px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .project-sizes-modal.work-order-modal { width:min(97vw,112rem) !important; max-width:112rem !important; height:94svh; max-height:94svh; }
+  .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
+  .work-order-screen > * + * { margin-top:14px; }
+  .work-order-screen .wo-block-title { font-size:12px; font-weight:800; margin-bottom:4px; }
+  .work-order-screen .wo-address-value { font-size:16px; font-weight:800; line-height:1.3; }
+  .work-order-screen .wo-contact, .work-order-screen .wo-notes { font-size:14px; line-height:1.4; }
+  .work-order-screen .wo-work-row { padding:2px 0 2px 8px; margin-bottom:4px; font-size:13px; }
+  .work-order-screen .wo-work-name { font-weight:700; }
+  .work-order-screen .wo-fold > summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:700; }
+  .work-order-screen .wo-fold > summary::before { content:'▸'; margin-right:8px; }
+  .work-order-screen .wo-fold[open] > summary::before { content:'▾'; }
+  .work-order-screen .smart-room-diagrams { grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); }
+  .work-order-screen .wo-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; }
+  .work-order-screen .wo-photos img { width:100%; height:100px; object-fit:cover; border-radius:4px; }
+  .work-order-screen .wo-checklist { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:2px 18px; font-size:14px; }
+  .work-order-screen .wo-checklist input { flex:none; width:20px !important; height:20px !important; min-height:0 !important; margin:0; }
+  html body .modal-content .work-order-screen :is(.wo-checklist label, .wo-services span, .wo-services b) { color:inherit !important; }
+  .work-order-screen .wo-checklist .wo-block-title { grid-column:1 / -1; }
+  .work-order-screen .wo-checklist label { display:flex; gap:8px; align-items:flex-start; min-height:32px; margin:0; }
+  .work-order-screen .wo-sign { display:none; }
+  @media (max-width:760px) {
+    .project-sizes-modal.work-order-modal { width:100vw !important; max-width:100vw !important; height:calc(100dvh - 24px); }
+    .work-order-screen { padding:12px 14px 20px; }
+    .work-order-screen .wo-size { grid-template-columns:20px minmax(0,1fr) 50px 50px 22px 46px; gap:0 6px; padding:5px 10px; }
+    .work-order-screen .wo-name { overflow-wrap:break-word; }
+    .work-order-screen .wo-name small { display:block; }
+    .work-order-screen .wo-room-head { flex-wrap:wrap; gap:0 10px; }
+    .project-feed-head:has(> .project-sizes-bar) { flex-wrap:wrap; }
+    .project-feed-head > .project-sizes-bar { order:1; flex:1 0 100%; margin:0; }
+    .project-sizes-bar { gap:6px; }
+    .project-sizes-bar .project-feed-btn { flex:1 1 auto; padding:9px 4px; font-size:13px; }
+    .modal-content.workspace-modal.project-sizes-modal { max-height:calc(100dvh - 24px) !important; }
+    .project-sizes-head { grid-template-columns:minmax(0,1fr) auto; padding:12px 14px; }
+    .project-sizes-close { grid-column:2; }
+    .project-sizes-actions { grid-column:1 / -1; grid-row:2; }
+    .project-sizes-actions > button { flex:1 1 0; justify-content:center; padding:9px 8px; }
+    .project-sizes-row { grid-template-columns:26px minmax(0,1fr) auto; gap:2px 8px; align-items:start; padding:10px 14px; }
+    .project-sizes-hint { grid-row:3; }
+    .project-sizes-row.head, .project-sizes-row .ps-num:not(.ps-area) { display:none; }
+    .project-sizes-row .ps-n { grid-row:1 / 3; }
+    .project-sizes-row .ps-phone { display:block; font-size:15px; font-variant-numeric:tabular-nums; }
+    .project-sizes-row .ps-area i { display:inline; font-weight:400; }
+    .project-sizes-row .ps-film { grid-column:2 / -1; font-size:13px; }
+    .project-sizes-room, .project-sizes-part, .project-sizes-total { padding-left:14px; padding-right:14px; }
+  }
   .project-feed-doc { border:1px solid #D9DEE6; background:#fff; border-radius:6px; padding:8px 12px; font-size:13px; font-weight:600; min-height:40px; }
   .project-feed-doc.muted { border-style:dashed; color:#8A94A6; font-weight:500; }
   /* Касса проекта (Owner, 2026-10-26): four direction tiles, room tiles, bottom receipt */
@@ -4475,7 +4552,7 @@
   .cut-continuous-end {
     padding: .3rem .55rem;
     border-radius: 6px 6px 0 0;
-    background: #059669;
+    background: #047857;
     color: #fff;
     font-size: .72rem;
     font-weight: 950;
@@ -15829,13 +15906,15 @@ function renderWorkOrderHtml(order, printMode = false) {
   const workPlan = orderWorkPlanRows(order);
   const smart = technicalSheetSmartSummary(order);
   const technicalWarnings = orderInstallationTechnicalWarnings(order);
+  const smartPlans = smart.zones ? renderSmartRoomInstallationPlans(order) : '';
+  const cut = renderWorkOrderCut(order);
 
-  const totalWindows = rows.reduce((s, x) => s + (Number(x.win.qty) || 1), 0);
-
+  // Owner, 2026-12-26: «он очень большой, нужно сделать компактнее, чтобы листать, и адаптация под комп».
+  // Where to go and what to do come first in one short row, then every size, then the cut of the roll films.
   return `
-    <div class="work-order pdf-document ${printMode ? '' : 'p-5'}">
+    <div class="work-order ${printMode ? '' : 'work-order-screen'}">
 
-      <div class="wo-head">
+      ${printMode ? `<div class="wo-head">
         <div>
           <div class="wo-label">ЗАКАЗ-НАРЯД</div>
           <h1 class="wo-number">${academyEsc(order.number)}</h1>
@@ -15845,7 +15924,13 @@ function renderWorkOrderHtml(order, printMode = false) {
           <div class="wo-when-label">Выезд</div>
           <div class="wo-when-value">${order.installationAt ? fmtDateTime(order.installationAt) : 'не назначен'}</div>
         </div>
-      </div>
+      </div>` : ''}
+
+      <div class="wo-info">
+      ${printMode ? '' : `<div class="wo-block wo-visit">
+        <div class="wo-block-title">Выезд</div>
+        <div class="wo-address-value">${order.installationAt ? fmtDateTime(order.installationAt) : 'не назначен'}</div>
+      </div>`}
 
       <div class="wo-block wo-address">
         <div class="wo-block-title">Куда ехать</div>
@@ -15866,7 +15951,7 @@ function renderWorkOrderHtml(order, printMode = false) {
       ${projectLines(order).length ? `
       <div class="wo-block">
         <div class="wo-block-title">Услуги проекта</div>
-        <div class="grid gap-2">${projectLineScopeRows(order)}</div>
+        <div class="grid gap-2 wo-services">${projectLineScopeRows(order)}</div>
       </div>` : ''}
 
       ${workPlan ? `
@@ -15881,24 +15966,23 @@ function renderWorkOrderHtml(order, printMode = false) {
         <div>${academyEsc(notes)}</div>
       </div>` : ''}
 
+      </div>
+
       ${technicalWarnings.length ? `
-      <div class="wo-block wo-technical-warning" style="padding:10px 12px;background:#fff7ed;border:2px solid #f97316;border-radius:4px;">
-        <div class="wo-block-title" style="color:#c2410c;">⚠ ОБЯЗАТЕЛЬНО УТОЧНИТЬ НА ОБЪЕКТЕ ДО НАЧАЛА РАБОТ</div>
-        <ul style="margin:6px 0 0 18px;padding:0;">${technicalWarnings.map(item => `<li>${academyEsc(item)}</li>`).join('')}</ul>
-        <div style="margin-top:7px;font-weight:700;color:#9a3412;">Замерщик или бригадир должен зафиксировать эти данные в CRM до монтажа плёнки.</div>
+      <div class="wo-block wo-technical-warning">
+        <div class="wo-block-title">⚠ ОБЯЗАТЕЛЬНО УТОЧНИТЬ НА ОБЪЕКТЕ ДО НАЧАЛА РАБОТ</div>
+        <ul>${workOrderWarningGroups(technicalWarnings, order).map(item => `<li><b>${academyEsc(item.fact)}:</b> ${academyEsc(item.where)}</li>`).join('')}</ul>
+        <div class="wo-warning-foot">Замерщик или бригадир должен зафиксировать эти данные в CRM до монтажа плёнки.</div>
       </div>` : ''}
 
-      <div class="wo-block">
-        <div class="wo-block-title">Объём: ${totalWindows} проёмов · ${orderPlannedAreaSqft(order).toFixed(2)} sqft</div>
-        ${renderWorkOrderWindows(order, rows)}
-      </div>
+      ${renderWorkOrderWindows(order, rows)}
 
-      ${smart.zones ? `${renderSmartWorkOrderKit(order)}${renderSmartRoomInstallationPlans(order)}` : ''}
+      ${cut ? `<div class="wo-block wo-cut">
+        <div class="wo-block-title">Раскрой плёнки из рулона</div>
+        ${cut}
+      </div>` : ''}
 
-      <div class="wo-block">
-        <div class="wo-block-title">Раскрой</div>
-        ${renderCutSheetHtml(order, true)}
-      </div>
+      ${smart.zones ? `${renderSmartWorkOrderKit(order)}${printMode || !smartPlans ? smartPlans : `<details class="wo-fold"><summary>Монтажные схемы смарт-плёнки · зон: ${smart.zones}</summary>${smartPlans}</details>`}` : ''}
 
       ${photos.length ? `
       <div class="wo-block">
@@ -15926,22 +16010,46 @@ function renderWorkOrderHtml(order, printMode = false) {
     </div>`;
 }
 
-/** Список проёмов без денежных полей — специалисту по установке цены не показываем. */
-/** Размер проёма в тех единицах, которые выбраны в настройках. */
-function workOrderSizeLabel(w) {
-  const width = Number(w?.width) || 0;
-  const height = Number(w?.height) || 0;
-  if (!width || !height) return 'размер не снят';
-  if (db.settings.inputUnits === 'inches') {
-    return `${mm_to_inches(width).toFixed(1)} × ${mm_to_inches(height).toFixed(1)} in`;
-  }
-  return `${Math.round(width)} × ${Math.round(height)} мм`;
+/** «Комната · Окно: чего нет» for every window and fact made a screen of its own; one line per fact now. */
+function workOrderWarningGroups(warnings, order) {
+  const facts = new Map();
+  const inRoom = {};
+  projectSizesRows(order).forEach(row => { inRoom[row.room] = (inRoom[row.room] || 0) + 1; });
+  warnings.forEach(text => {
+    const at = text.lastIndexOf(': ');
+    const place = at > 0 ? text.slice(0, at) : '';
+    const fact = at > 0 ? text.slice(at + 2) : text;
+    const dot = place.indexOf(' · ');
+    const room = dot > 0 ? place.slice(0, dot) : place;
+    if (!facts.has(fact)) facts.set(fact, new Map());
+    const rooms = facts.get(fact);
+    if (!rooms.has(room)) rooms.set(room, []);
+    if (dot > 0) rooms.get(room).push(place.slice(dot + 3));
+  });
+  return [...facts].map(([fact, rooms]) => ({
+    fact: fact.charAt(0).toUpperCase() + fact.slice(1),
+    where: [...rooms].map(([room, windows]) => windows.length > 1 && windows.length === inRoom[room] ? `${room} (все окна)` : windows.length ? `${room} (${windows.join(', ')})` : room).filter(Boolean).join('; '),
+  }));
 }
 
+/** Smart film is ordered from the factory by size: it is never cut from a roll (Owner, 2026-12-26). */
+function windowIsSmartFilm(order, win) {
+  const film = windowCatalog(win);
+  return film ? catalogIsSmartFilm(film) : (win.measureScope || orderMeasureScope(order)) === 'smart_film';
+}
+/** The cut of the roll films only. calcFilmPlan stays as it is: the warehouse and purchasing count on it. */
+function rollFilmCutPlan(order) {
+  const rooms = order?.measurements?.rooms || [];
+  if (!rooms.some(room => (room.windows || []).some(win => windowIsSmartFilm(order, win)))) return calcFilmPlan(order);
+  return calcFilmPlan({ ...order, measurements: { ...order.measurements, rooms: rooms.map(room => ({ ...room, windows: (room.windows || []).filter(win => !windowIsSmartFilm(order, win)) })) } });
+}
+
+/** Размеры без денежных полей: специалисту по установке цены не показываем. Строки и площади те же, что в «Все размеры». */
 function renderWorkOrderWindows(order, rows) {
-  return rows.map((r, idx) => {
+  const sizes = projectSizesRows(order);
+  const unit = db.settings.inputUnits === 'inches' ? 'in' : 'мм';
+  const items = rows.map((r, idx) => {
     const w = r.win;
-    const cat = windowCatalog(w);
     const solar = (w.measureScope || orderMeasureScope(order)) === 'solar_film';
     const orientation = measureCompassLabel(w.orientation || '');
     const side = w.side === 'in' ? 'изнутри' : w.side === 'out' ? 'снаружи' : '';
@@ -15951,22 +16059,76 @@ function renderWorkOrderWindows(order, rows) {
       `Сторона монтажа: ${side || 'НЕ УКАЗАНО'}`,
       `Доступ: ${managerSolarAccessOption(w.access)?.label || 'НЕ УКАЗАНО'}`,
     ] : [];
+    return { ...sizes[idx], technical, smart: windowIsSmartFilm(order, w), type: measureWindowTypeShortName(winTypeInfo(w.winType)) };
+  });
+  const facts = technical => technical.length ? `<div class="wo-facts">${technical.map(item => `<span class="${item.includes('НЕ УКАЗАНО') ? 'wo-missing' : ''}">${academyEsc(item)}</span>`).join('')}</div>` : '';
+  const total = list => {
+    const counted = list.filter(item => !item.excluded);
+    return { windows: list.length, qty: counted.reduce((sum, item) => sum + item.qty, 0), area: counted.reduce((sum, item) => sum + item.area, 0) };
+  };
+  const film = item => item.film === 'плёнка не выбрана' ? `<small class="wo-missing">${item.film}</small>` : `<small>${academyEsc(item.film)}</small>`;
+  const group = (list, title) => {
+    if (!list.length) return '';
+    const rooms = [];
+    list.forEach(item => {
+      if (!rooms.length || rooms[rooms.length - 1].id !== item.roomId) rooms.push({ id: item.roomId, name: item.room, items: [] });
+      rooms[rooms.length - 1].items.push(item);
+    });
+    const sum = total(list);
     return `
-      <div class="wo-window">
-        <div class="wo-window-head">
-          <span class="wo-window-num">${idx + 1}</span>
-          <span class="wo-window-name">${academyEsc(r.room?.name || '')} · ${academyEsc(w.name || '')}</span>
-          <span class="wo-window-area">${windowActualAreaSqft(w).toFixed(2)} sqft</span>
-        </div>
-        <div class="wo-window-body">
-          <span>${workOrderSizeLabel(w)}</span>
-          <span>${academyEsc(measureWindowTypeShortName(winTypeInfo(w.winType)))}</span>
-          ${w.qty > 1 ? `<span>×${w.qty}</span>` : ''}
-          ${cat ? `<span class="wo-window-film">${academyEsc(cat.brand + ' ' + cat.model)}</span>` : '<span class="wo-window-film wo-missing">плёнка не выбрана</span>'}
-          ${technical.map(item => `<span class="${item.includes('НЕ УКАЗАНО') ? 'wo-missing' : ''}">${academyEsc(item)}</span>`).join('')}
-        </div>
+      <div class="wo-block wo-sizes">
+        <div class="wo-sizes-head"><div class="wo-block-title">${title}</div><b>Итого: ${sum.windows} ${projectWindowsWord(sum.windows)}, ${sum.qty} шт · ${sum.area.toFixed(2)} sq ft</b></div>
+        <div class="wo-rooms">${rooms.map(room => {
+          const one = key => new Set(room.items.map(key)).size === 1;
+          const sameFilm = one(item => item.film);
+          const sameFacts = one(item => item.technical.join('|'));
+          return `
+          <div class="wo-room">
+            <div class="wo-room-head"><b>${academyEsc(room.name)}</b><span>${sameFilm ? film(room.items[0]) : ''}</span><b class="wo-num">${total(room.items).area.toFixed(2)} sq ft</b></div>
+            <div class="wo-size wo-size-head"><span>№</span><span>Окно</span><span class="wo-num">Ширина, ${unit}</span><span class="wo-num">Высота, ${unit}</span><span class="wo-num">Шт</span><span class="wo-num">sq ft</span></div>
+            ${room.items.map(item => `<div class="wo-size${item.excluded ? ' off' : ''}"><span>${item.n}</span><span class="wo-name"><b>${academyEsc(item.name)}</b> <small>${academyEsc([item.type, item.note].filter(Boolean).join('; '))}</small>${sameFilm ? '' : ` ${film(item)}`}</span><b class="wo-num">${item.missing ? '—' : item.width}</b><b class="wo-num">${item.missing ? '—' : item.height}</b><span class="wo-num">${item.qty}</span><span class="wo-num">${item.area.toFixed(2)}</span>${sameFacts ? '' : facts(item.technical)}</div>`).join('')}
+            ${sameFacts ? facts(room.items[0].technical) : ''}
+          </div>`;
+        }).join('')}</div>
       </div>`;
+  };
+  const smart = items.filter(item => item.smart);
+  const roll = items.filter(item => !item.smart);
+  return `${group(roll, smart.length ? 'Размеры: плёнка из рулона' : 'Размеры')}${group(smart, 'Размеры: смарт-плёнка, заказ на завод. Раскрой не нужен')}`;
+}
+
+/** The roll cut as a sheet of small strips: every cut keeps its place on the roll's width, many are seen at once. */
+function renderWorkOrderCut(order) {
+  const plan = rollFilmCutPlan(order);
+  if (!plan.pieces.length) return '';
+  const allowance = filmCutAllowanceMm() ? ` Запас ${filmCutInLabel(filmCutAllowanceMm(), 1)} с каждой стороны уже в размерах.` : '';
+  const pct = value => Math.max(0, Math.min(100, value)).toFixed(3);
+  const rolls = filmCutRollRuns(plan).map(run => {
+    const catalog = run.catalogId && run.catalogId !== '__no_catalog' ? getCatalogItem(run.catalogId) : null;
+    const width = Math.max(Number(run.rollWidth) || 1, 1);
+    let cursor = 0;
+    const strips = run.combos.map(combo => {
+      const length = Math.max(Number(combo.cutLengthMm) || 1, 1);
+      cursor += length;
+      // Size, window and room must fit the shortest piece of the cut too.
+      const shareOf = item => (Number(item.lengthMm || item.cutHeightMm) || length) / length;
+      const height = Math.round(Math.max(48, Math.min(100, 50 / Math.max(.1, Math.min(1, ...(combo.items || []).map(shareOf))))));
+      const pieces = (combo.items || []).map((item, index) => {
+        const no = `${combo.planIndex + 1}.${index + 1}`;
+        const size = `${filmCutSheetLabel(item)}${item.rotated ? ' · ↻' : ''}`;
+        const left = (Number(item.xMm) || 0) / width * 100;
+        const name = filmCutPieceWindowLabel(item);
+        const share = shareOf(item);
+        const place = [name, item.room].filter(Boolean).map(academyEsc);
+        const text = `<b>${no} · ${size}</b>${(share * height >= 46 ? place : [place.join(' · ')]).map(line => `<span>${line}</span>`).join('')}`;
+        return `<div class="wo-piece" title="${academyEsc(`${no} · ${item.room || ''} · ${name} · ${size}`)}" style="left:${pct(left)}%;width:${pct(Math.min(100 - left, (Number(item.acrossMm || item.cutWidthMm) || 0) / width * 100))}%;height:${pct(share * 100)}%">${text}</div>`;
+      }).join('');
+      return `<div class="wo-strip"><div class="wo-strip-head"><b>Отрез ${combo.planIndex + 1} · ${filmCutInLabel(length, 1)}</b><span>до ${(cursor / 1000).toFixed(2)} м</span></div><div class="wo-strip-roll" style="height:${height}px">${pieces}</div></div>`;
+    }).join('');
+    return `<div class="wo-roll"><div class="wo-roll-head"><b>Рулон ${filmCutInLabel(width, 0)} · ${academyEsc(catalog ? `${catalog.brand} ${catalog.model}` : 'плёнка не выбрана')}</b><span>отмотать ${(run.totalLengthMm / 1000).toFixed(2)} м / ${filmCutInLabel(run.totalLengthMm, 1)} · отрезов: ${run.combos.length}</span></div><div class="wo-strips">${strips}</div></div>`;
   }).join('');
+  return `<div class="wo-cut-help">Режьте по порядку номеров. Ширина полосы равна ширине рулона, штриховка — отход, «до … м» — метры от начала рулона.${allowance}</div>${rolls}
+    ${plan.unfit?.length ? `<div class="wo-missing"><b>Не помещаются на рулон 60"/72": ${plan.unfit.length} лист(а). Нужно деление панели или спец-рулон.</b></div>` : ''}`;
 }
 
 function openWorkOrder(orderId) {
@@ -15974,18 +16136,16 @@ function openWorkOrder(orderId) {
   if (!order) return;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content measure-modal">
-      <div class="measure-head flex items-center justify-between gap-3 p-4 border-b bg-white">
-        <div>
-          <div class="text-xs font-bold text-blue-700">ЗАКАЗ-НАРЯД</div>
-          <h3 class="text-xl font-black">${academyEsc(order.number)}</h3>
-        </div>
-        <div class="flex gap-2 flex-wrap justify-end">
-          <button class="btn-ghost" onclick="printWorkOrder('${order.id}')">Печать</button>
-          <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
+    <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-rp-keep-layout>
+      <style>${workOrderBodyCss()}</style>
+      <div class="project-sizes-head">
+        <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(orderServiceSummaryLabel(order))}</p></div>
+        <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
+        <div class="project-sizes-actions">
+          <button type="button" class="btn-primary" onclick="printWorkOrder('${order.id}')">Печать</button>
         </div>
       </div>
-      <div data-scroll-key="work-order" style="max-height:80vh;overflow:auto;">
+      <div class="project-sizes-list" data-scroll-key="work-order">
         ${renderWorkOrderHtml(order)}
       </div>
     </div>
@@ -16046,25 +16206,14 @@ function workOrderPrintCss() {
     .wo-address-value { font-size: 16px; font-weight: 800; }
     .wo-contact { font-size: 13px; color: #475569; margin-top: 2px; }
     .wo-notes { padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; }
-    .wo-technical-warning { padding: 10px 12px; background: #fff7ed; border: 2px solid #f97316; border-radius: 4px; }
-    .wo-technical-warning ul { margin: 6px 0 0 18px; padding: 0; font-size: 12px; }
     .wo-work-row { padding: 6px 10px; margin-bottom: 4px; background: #f8fafc; }
     .wo-work-name { font-weight: 800; font-size: 13px; }
     .wo-work-meta { font-size: 11px; color: #64748b; }
-    .wo-window { border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 9px; margin-bottom: 5px; break-inside: avoid; }
-    .wo-window-head { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; }
-    .wo-window-num { display: inline-flex; align-items: center; justify-content: center;
-                     width: 20px; height: 20px; border-radius: 5px; background: #0f172a; color: #fff; font-size: 11px; }
-    .wo-window-name { flex: 1; min-width: 0; }
-    .wo-window-area { color: #2563eb; }
-    .wo-window-body { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #475569; margin-top: 3px; }
-    .wo-window-film { font-weight: 700; color: #0f172a; }
-    .wo-missing { color: #dc2626; }
     .smart-work-order-kit { padding: 10px; border: 1px solid #bfdbfe; border-radius: 4px; background: #eff6ff; }
     .smart-install-plan { margin: 14px 0; break-inside: auto; }
     .smart-install-plan-head, .smart-room-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .smart-install-plan-head h2 { margin: 2px 0; font-size: 16px; }
-    .smart-room-plan { margin-top: 10px; break-inside: avoid; }
+    .smart-room-plan { margin-top: 10px; }
     .smart-room-title { padding: 5px 8px; border-radius: 6px; background: #dbeafe; }
     .smart-room-title span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; background: #1d4ed8; color: #fff; }
     .smart-room-title small { margin-left: auto; color: #475569; }
@@ -16078,7 +16227,52 @@ function workOrderPrintCss() {
     .wo-sign { display: flex; gap: 40px; margin-top: 26px; font-size: 11px; color: #64748b; }
     .wo-sign > div { flex: 1; }
     .wo-sign-line { border-bottom: 1px solid #0f172a; height: 34px; margin-bottom: 4px; }
-    @media print { body { padding: 10mm; } }
+    ${workOrderBodyCss()}
+    .wo-block.wo-sizes, .wo-block.wo-cut { break-inside: auto; }
+    .wo-block-title, .wo-sizes-head, .wo-cut-help, .wo-roll-head, .smart-install-plan-head, .smart-room-title { break-after: avoid; }
+    .wo-services > div { display: flex; justify-content: space-between; gap: 12px; padding: 0 0 4px !important; }
+    .wo-services > div > span:first-child > span { display: block; font-size: 11px; color: #475569; }
+    .smart-work-order-kit .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 6px; }
+    @page { margin: 10mm; }
+    @media print { body { padding: 0; } }
+  `;
+}
+/** One look for the sizes and the cut, on the screen and on paper: colours come from the text, so both themes read. */
+function workOrderBodyCss() {
+  const line = part => `color-mix(in srgb, currentColor ${part}%, transparent)`;
+  return `
+    .wo-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px 22px; align-items: start; }
+    .wo-services > div { padding: 4px 8px !important; border: 0 !important; background: transparent !important; font-size: 13px; }
+    .wo-services > div > span:first-child { min-width: 0; }
+    .wo-services > div > span:last-child { white-space: nowrap; font-weight: 700; }
+    .wo-technical-warning { padding: 9px 12px; border: 1px solid ${line(22)}; border-left: 4px solid #f97316; border-radius: 4px; font-size: 13px; line-height: 1.4; }
+    .wo-technical-warning ul { margin: 0; padding: 0; list-style: none; }
+    .wo-warning-foot { margin-top: 4px; }
+    .wo-sizes-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; margin-bottom: 6px; font-size: 14px; }
+    .wo-sizes-head .wo-block-title { margin: 0; }
+    .wo-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: 10px 14px; align-items: start; }
+    .wo-room { min-width: 0; border: 1px solid ${line(24)}; border-radius: 4px; overflow: hidden; break-inside: avoid; }
+    .wo-room-head { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; background: ${line(9)}; font-size: 14px; }
+    .wo-room-head > span { flex: 1; min-width: 0; }
+    .wo-size { display: grid; grid-template-columns: 24px minmax(0, 1fr) 70px 70px 28px 58px; gap: 0 8px; align-items: baseline; padding: 3px 10px; border-top: 1px solid ${line(12)}; font-size: 14px; line-height: 1.35; }
+    .wo-size-head { font-size: 11px; align-items: end; }
+    .wo-size.off > .wo-num { text-decoration: line-through; }
+    .wo-size small, .wo-room small { font-size: 12px; }
+    .wo-name { min-width: 0; overflow-wrap: anywhere; }
+    .wo-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .wo-size-head .wo-num { white-space: normal; }
+    .wo-facts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 12px; line-height: 1.4; }
+    .wo-room > .wo-facts { padding: 4px 10px 5px; border-top: 1px solid ${line(12)}; }
+    .wo-missing { color: var(--lg-danger-text, #b91c1c); font-weight: 700; }
+    .wo-cut-help { font-size: 12px; line-height: 1.4; margin-bottom: 6px; }
+    .wo-roll { margin-bottom: 10px; }
+    .wo-roll-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; font-size: 13px; margin-bottom: 5px; }
+    .wo-strips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 7px 14px; }
+    .wo-strip { min-width: 0; break-inside: avoid; }
+    .wo-strip-head { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 1.35; }
+    .wo-strip-roll { position: relative; border: 1px solid ${line(45)}; border-radius: 2px; overflow: hidden; background: repeating-linear-gradient(45deg, ${line(14)} 0 1px, transparent 1px 6px); }
+    .wo-piece { position: absolute; top: 0; box-sizing: border-box; overflow: hidden; padding: 1px 5px; border-right: 1px solid ${line(60)}; border-bottom: 1px solid ${line(60)}; background: var(--wo-paper, #fff); font-size: 11px; line-height: 15px; }
+    .wo-piece b, .wo-piece span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   `;
 }
 
@@ -16306,7 +16500,8 @@ function renderCutSheetHtml(order, printMode = false, embedded = false) {
   // no KPI tiles, no 60"/72" comparison and no duplicate table (those stay in the project workspace).
   const client = getClient(order.clientId) || {};
   const address = orderAddress(order, client);
-  const plan = calcFilmPlan(order);
+  const plan = rollFilmCutPlan(order);
+  const smart = measureAllWindows(order).some(({ win }) => windowIsSmartFilm(order, win));
   const unfit = plan.unfit?.length ? `<div class="mt-3 p-3 rounded-lg border border-red-200 bg-red-50 text-red-700 font-semibold">Есть ${plan.unfit.length} лист(а), которые не помещаются на стандартный рулон 60"/72". Нужно деление панели или спец-рулон.</div>` : '';
   const empty = !plan.pieces.length;
   const allowance = filmCutAllowanceMm() ? ` · запас ${filmCutInLabel(filmCutAllowanceMm(), 1)} с каждой стороны уже в размерах` : '';
@@ -16317,7 +16512,8 @@ function renderCutSheetHtml(order, printMode = false, embedded = false) {
         <h1 class="text-2xl font-black">${academyEsc(order.number)} · ${academyEsc(client.name || '')}</h1>
         <div class="text-sm text-gray-600 mt-1">${academyEsc(address || 'адрес не указан')}</div>
       </div>`}
-      ${empty ? `<div class="p-5 rounded-lg bg-slate-50 border text-center text-gray-500">Добавьте размеры окон/дверей — CRM нарисует схему раскроя.</div>` : `
+      ${smart ? `<div class="cut-sheet-help mb-3">Смарт-плёнку раскраивать не нужно: завод режет её по размерам окон.</div>` : ''}
+      ${empty ? smart ? '' : `<div class="p-5 rounded-lg bg-slate-50 border text-center text-gray-500">Добавьте размеры окон/дверей — CRM нарисует схему раскроя.</div>` : `
         <div class="cut-sheet-help mb-3">Отматывайте рулон от <b>СТАРТА</b> вниз. Толстая линия — поперечный рез, слева метры от старта. В каждом прямоугольнике: номер, окно и размер листа${allowance}. Штриховка — отход.</div>
         ${filmCutRollRuns(plan).map((run, idx) => filmCutContinuousRollHtml(run, idx, printMode)).join('')}
         ${unfit}
