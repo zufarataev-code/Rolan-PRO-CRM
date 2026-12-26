@@ -129,6 +129,8 @@ ${ANY} :where(label:not([class*="chip"], [class*="card"], [class*="option"]), th
   .rp-dirwin-pick span, .rp-dirwin-who span, .hist-list-row small, small, .hist-stat span, .service-direction-card p, .settings-hub p, .project-command-hero span:not([class]),
   .rp-dirwin-toggle, .catalog-roll-widths label, .install-travel-edit,
   ${HUES(NEUTRAL, "700 600 500 400")})${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+/* On a phone each table cell writes its column name itself (td::before): one grey for both themes was dark on dark. */
+${ANY} :where(td:is([data-label], [data-mobile-label]))${NOT_DOCUMENT}::before { color: var(--ink-muted) !important; }
 ${ANY} :where(${HUES("blue sky cyan indigo", "500 600 700 800 900")}, .rp-cashier-kicker, .rpe-measure)${NOT_DOCUMENT} { color: var(--ink-info) !important; }
 ${ANY} :where(${HUES("emerald green teal", "500 600 700 800 900")}, .hist-ok, .hist-sec-sum, .hist-left, .hist-pill.ok, .rpe-link)${NOT_DOCUMENT} { color: var(--ink-ok) !important; }
 ${ANY} :where(${HUES("amber orange yellow", "500 600 700 800 900")}, .hist-warn, .hist-left.due, .hist-pill.man, .project-feed-next-kicker)${NOT_DOCUMENT} { color: var(--ink-warn) !important; }
