@@ -72,7 +72,7 @@ async function main() {
           // The CRM keeps polling, so the page never goes quiet: wait for the project itself.
           await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'domcontentloaded', timeout: 60_000});
           await page.reload({waitUntil: 'domcontentloaded', timeout: 60_000});
-          await page.waitForFunction((orderId: string) => { const w = window as any; return typeof w.getOrder === 'function' && !!w.getOrder(orderId) && document.readyState === 'complete' && !document.documentElement.hasAttribute('data-rp-boot'); }, id, {timeout: 60_000});
+          await page.waitForFunction((orderId: string) => { const w = window as any; return typeof w.getOrder === 'function' && Array.isArray(w.db?.orders) && w.db.orders.some((o: any) => o.id === orderId) && document.readyState === 'complete' && !document.documentElement.hasAttribute('data-rp-boot'); }, id, {timeout: 60_000});
           await page.waitForTimeout(1_500);
         };
 
