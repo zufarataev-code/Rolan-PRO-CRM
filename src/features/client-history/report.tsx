@@ -1,5 +1,7 @@
 "use client";
 import React, { useMemo, useState } from "react";
+import { PeriodBar } from "../crm-shell/period-bar";
+import { inProjectPeriodRange, projectPeriodRange, type PeriodChoice } from "../crm-shell/project-period";
 import { estimate, labels, initial, installed, workLabels, workCategory, twoShares, type Rates, type History, type Order, type Entry } from "./economics";
 
 const dollars = (n?: number | null) =>
@@ -519,7 +521,7 @@ export function HistoryReport({
           <h2>Ставки за sq ft</h2>
           <p>
             Солнцезащитная и декоративная — материал $1, монтаж $2.50. Защитная — монтаж $3, материал 8 mil по
-            выбранной ставке, 12 mil по $2. Остальные толщины требуют уточнения. На обычный заказ до 100 sq ft
+            выбранной ставке, 12 mil по $2, 14 mil по {dollars(rates.mil14)}. Остальные толщины требуют уточнения. На обычный заказ до 100 sq ft
             минимум за монтаж $200 на всю бригаду.
           </p>
           <p>
@@ -636,7 +638,7 @@ function Advertising({
 }
 
 function InstallYear({ data, root, rates }: { data: History; root: string; rates: Rates }) {
-  const [period, setPeriod] = useState("");
+  const [period, setPeriod] = useState<PeriodChoice>({ unit: "all", offset: 0 });
   const [view, setView] = useState("done");
   const [searchTerm, setQuery] = useState("");
   const [direction, setDirection] = useState("");
@@ -663,7 +665,8 @@ function InstallYear({ data, root, rates }: { data: History; root: string; rates
     (view === "without" && installed(o.h) && !o.crm) ||
     (view === "open" && installed(o.h) && o.pay == null) ||
     (view === "assigned" && installed(o.h) && o.h.assigned) || (view === "notes" && o.h.posted) || (view === "protected" && o.h.protectedPay);
-  const selected = all.filter(o => group(o) && (!period || o.h.day.slice(5,7) === period) &&
+  const range = projectPeriodRange(period.unit, period.offset);
+  const selected = all.filter(o => group(o) && inProjectPeriodRange(o.h.day, range) &&
     (!direction || o.lines.some(l=>l.k===direction) || !o.lines.length && (o.hint || "?").split(", ").includes(direction)) &&
     [o.customer,o.po,o.id,o.loc,o.crm,o.installers,directionName(o),...o.h.basis].join(" ").toLowerCase().includes(searchTerm.trim().toLowerCase()));
   const done = selected.filter(o=>installed(o.h));
@@ -681,6 +684,7 @@ function InstallYear({ data, root, rates }: { data: History; root: string; rates
     <p>Расчёт для владельца. Плёнка считается по расходу рулона, работа по площади стекла.
       Суммы показывают стоимость монтажа по вашим ставкам. Из них ещё не вычтены выплаты.
       Этот отчёт не создаёт задолженность перед сотрудниками.</p>
+    <PeriodBar label="Дата монтажа" value={period} onChange={setPeriod} count={selected.length} />
     <div className="tools">
       <input type="search" aria-label="Поиск монтажа" placeholder="Номер, компания, адрес" value={searchTerm} onChange={e=>setQuery(e.target.value)} />
       <select aria-label="Состояние работы" value={view} onChange={e=>setView(e.target.value)}>
@@ -692,10 +696,6 @@ function InstallYear({ data, root, rates }: { data: History; root: string; rates
         <option value="notes">Заметка внесена</option>
         <option value="protected">Проверить выплаты и бригаду</option>
         <option value="all">Все отобранные записи</option>
-      </select>
-      <select aria-label="Месяц работ" value={period} onChange={e=>setPeriod(e.target.value)}>
-        <option value="">Весь год</option>
-        {Array.from({length:12},(_,i)=><option key={i} value={String(i+1).padStart(2,"0")}>{new Date(2026,i,1).toLocaleString("ru-RU",{month:"long"})}</option>)}
       </select>
       <select aria-label="Направление монтажа" value={direction} onChange={e=>setDirection(e.target.value)}>
         <option value="">Все направления</option>

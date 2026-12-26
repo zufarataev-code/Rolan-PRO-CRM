@@ -24,6 +24,8 @@ test("the ordinary crew gets one minimum and a commission requires terms", () =>
   assert.equal(estimate(order, { ...initial, manager: 5, base: "margin" }).margin, 23750);
   assert.equal(estimate(project(item("s8", 80)), initial).film, 6400);
   assert.equal(estimate(project(item("s12", 80)), initial).work, 24000);
+  const safety = estimate({ ...project({ ...item("s14", 80), roll: 12000 }), history: reviewed }, initial);
+  assert.deepEqual([safety.film, safety.work], [30000, 24000]);
 });
 test("Smart minimum per installer, one power unit, per-pane zones and silicone", () => {
   const job = project(item("smart", 100, 4));
@@ -42,7 +44,7 @@ test("area is not counted twice for mixed work and proposals are not actuals", (
   assert.deepEqual([a.film, a.zones, a.power, a.work], [55500, 3, 30000, 87500]);
   assert.equal(estimate({ ...order, status: "Proposal Sent" }, initial).ready, false);
   assert.equal(estimate({ ...order, flags: ["review"] }, initial).ready, false);
-  for (const f of ["s14", "sx", "?", "removal"] as const)
+  for (const f of ["sx", "?", "removal"] as const)
     assert.equal(estimate(project(item(f, 70)), initial).direct, null);
   assert.equal(estimate(project(), initial).work, null);
 });

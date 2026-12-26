@@ -105,7 +105,7 @@ export type Rates = {
   mil14: number | null;
   mil8: number;
 };
-export const initial: Rates = { crew: 2, manager: null, base: "sale", mil14: null, mil8: 80 };
+export const initial: Rates = { crew: 2, manager: null, base: "sale", mil14: 250, mil8: 80 };
 export function estimate(
   o: Pick<Order, "lines" | "area" | "flags" | "paid" | "status" | "bill" | "price" | "history">,
   rates: Rates,
