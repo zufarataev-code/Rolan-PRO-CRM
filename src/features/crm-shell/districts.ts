@@ -64,21 +64,32 @@ function cleanCity(value: string) {
   return value.replace(/\b\d{5}(?:-\d{4})?\b/g, "").replace(/\b(CA|California)\b/gi, "").replace(/\s+/g, " ").trim();
 }
 
-/** City or neighbourhood: saved city first, then the address, then a cached geocode locality. */
+/** City or neighbourhood of the project. The client card is used only when the project has no address of its own. */
 export function districtName(order: DistrictOrder, client?: DistrictClient | null, geocache?: Record<string, { city?: string; locality?: string } | null>) {
-  const hood = String(order.addressNeighborhood || order.neighborhood || client?.addressNeighborhood || "").trim();
-  const city = String(order.addressCity || client?.addressCity || "").trim();
+  const hood = String(order.addressNeighborhood || order.neighborhood || "").trim();
+  const city = String(order.addressCity || "").trim();
   if (hood && city) return `${hood}, ${city}`;
   if (city) return city;
   if (hood) return hood;
-  const address = String(order.address || client?.address || "").trim();
+  const address = String(order.address || "").trim();
   const cached = address ? geocache?.[address.toLowerCase()] : null;
   const cachedCity = String(cached?.city || cached?.locality || "").trim();
   if (cachedCity) return cachedCity;
+  const fromAddress = cityFromAddress(address);
+  if (fromAddress) return fromAddress;
+  const clientHood = String(client?.addressNeighborhood || "").trim();
+  const clientCity = String(client?.addressCity || "").trim();
+  if (clientHood && clientCity) return `${clientHood}, ${clientCity}`;
+  if (clientCity) return clientCity;
+  if (clientHood) return clientHood;
+  return cityFromAddress(String(client?.address || "")) || "Без района";
+}
+
+function cityFromAddress(address: string) {
   const parts = address.split(",").map((part) => part.trim()).filter(Boolean);
-  if (parts.length >= 3) return cleanCity(parts[parts.length - 2]) || "Без района";
-  if (parts.length === 2) return cleanCity(parts[1]) || cleanCity(parts[0]) || "Без района";
-  return address || "Без района";
+  if (parts.length >= 3) return cleanCity(parts[parts.length - 2]);
+  if (parts.length === 2) return cleanCity(parts[1]) || cleanCity(parts[0]);
+  return "";
 }
 
 function orderTime(order: DistrictOrder) {

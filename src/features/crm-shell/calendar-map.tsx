@@ -411,8 +411,19 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
   if (neon && provider === "unavailable") {
     return (
       <section className="crm-cal-map-fallback mb-4 rounded-xl border px-4 py-6" aria-label="Карта заказов">
-        <p className="text-base font-bold">Карта временно недоступна</p>
-        <p className="mt-1 text-sm">Календарь и районы работают без карты.</p>
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 sm:flex-1">
+            <p className="text-base font-bold">Карта временно недоступна</p>
+            <p className="mt-1 text-sm">Календарь и районы работают без карты.</p>
+          </div>
+          {route ? (
+            <Button asChild size="sm" variant="outline" className="max-w-full">
+              <a href={route} target="_blank" rel="noreferrer" className="max-w-full whitespace-normal">
+                <NavigationIcon /> Маршрут: {routeDayLabel}
+              </a>
+            </Button>
+          ) : null}
+        </div>
       </section>
     );
   }

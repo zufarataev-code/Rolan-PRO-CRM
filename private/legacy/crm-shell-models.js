@@ -704,19 +704,29 @@ function crmShellDistricts(user, period) {
   const excludedMark = /\bqa\b|meta[\s_-]*test|contrast test/i;
   const cleanCity = value => String(value || '').replace(/\b\d{5}(?:-\d{4})?\b/g, '').replace(/\b(CA|California)\b/gi, '').replace(/\s+/g, ' ').trim();
   const districtOf = (order, client) => {
-    const hood = String(order.addressNeighborhood || order.neighborhood || client?.addressNeighborhood || '').trim();
-    const city = String(order.addressCity || client?.addressCity || '').trim();
+    const cityFromAddress = address => {
+      const parts = String(address || '').split(',').map(part => part.trim()).filter(Boolean);
+      if (parts.length >= 3) return cleanCity(parts[parts.length - 2]);
+      if (parts.length === 2) return cleanCity(parts[1]) || cleanCity(parts[0]);
+      return '';
+    };
+    const hood = String(order.addressNeighborhood || order.neighborhood || '').trim();
+    const city = String(order.addressCity || '').trim();
     if (hood && city) return `${hood}, ${city}`;
     if (city) return city;
     if (hood) return hood;
-    const address = String(order.address || client?.address || '').trim();
+    const address = String(order.address || '').trim();
     const cached = address && db.geocache ? db.geocache[address.toLowerCase()] : null;
     const cachedCity = String(cached?.city || cached?.locality || '').trim();
     if (cachedCity) return cachedCity;
-    const parts = address.split(',').map(part => part.trim()).filter(Boolean);
-    if (parts.length >= 3) return cleanCity(parts[parts.length - 2]) || 'Без района';
-    if (parts.length === 2) return cleanCity(parts[1]) || cleanCity(parts[0]) || 'Без района';
-    return address || 'Без района';
+    const parsed = cityFromAddress(address);
+    if (parsed) return parsed;
+    const clientHood = String(client?.addressNeighborhood || '').trim();
+    const clientCity = String(client?.addressCity || '').trim();
+    if (clientHood && clientCity) return `${clientHood}, ${clientCity}`;
+    if (clientCity) return clientCity;
+    if (clientHood) return clientHood;
+    return cityFromAddress(client?.address) || 'Без района';
   };
   visibleOrdersForUser(user).forEach(order => {
     const client = order.clientId ? clients.get(order.clientId) : null;

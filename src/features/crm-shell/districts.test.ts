@@ -10,6 +10,7 @@ test("a district is the city, or the neighbourhood with the city", () => {
   assert.equal(districtName({ id: "2", addressNeighborhood: "Downtown", addressCity: "Los Angeles" }), "Downtown, Los Angeles");
   assert.equal(districtName({ id: "3", address: "100 Main St, Pasadena, CA 91101" }), "Pasadena");
   assert.equal(districtName({ id: "4", address: "9 Oak Ave" }, null, { "9 oak ave": { city: "Burbank" } }), "Burbank");
+  assert.equal(districtName({ id: "5", address: "100 Main St, Pasadena, CA 91101" }, { id: "c", addressCity: "Los Angeles" }), "Pasadena");
 });
 
 test("QA, META TEST, and the owner's and Galina's client cards stay out of district stats", () => {
