@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { DEFAULT_CLIENT_HOURS } from "./core";
-import { clientMessageDedupeKey, runClientQueueCycle, type QueueRow, type QueueStore } from "./worker";
+import { clientMessageDedupeKey, queueRowHeldByCallback, runClientQueueCycle, type QueueRow, type QueueStore } from "./worker";
 
 // Stand-in queue and senders: no database, Twilio or Gmail, so nothing can reach a real client.
 const la = (iso: string) => new Date(`${iso}-08:00`);
@@ -29,6 +29,7 @@ function memoryStore(rows: Array<QueueRow & { status?: string; claimedAt?: Date 
     async markSent(id, result) { const row = rows.find((item) => item.id === id)!; row.status = "sent"; log.push(`sent ${id} ${result.channel}`); },
     async markRetry(id, result) { const row = rows.find((item) => item.id === id)!; row.status = "queued"; row.attempts += 1; row.sendAfter = result.retryAt; log.push(`retry ${id}`); },
     async markFailed(id) { const row = rows.find((item) => item.id === id)!; row.status = "failed"; log.push(`failed ${id}`); },
+    async markCancelled(id) { const row = rows.find((item) => item.id === id)!; row.status = "cancelled"; log.push(`cancelled ${id}`); },
   };
   return { store, log, rows };
 }
@@ -151,4 +152,31 @@ test("two different photos with the same caption are two messages, not a double 
   const photo = (url: string) => ({ channel: "whatsapp" as const, to: "+18185550100", body: "", meta: { media: [{ url }] } });
   assert.notEqual(clientMessageDedupeKey(photo("https://x/1.jpg"), at), clientMessageDedupeKey(photo("https://x/2.jpg"), at));
   assert.equal(clientMessageDedupeKey(photo("https://x/1.jpg"), at), clientMessageDedupeKey(photo("https://x/1.jpg"), at));
+});
+
+test("«Перезвонить»: a deposit reminder queued before the pause is cancelled, manual messages still go", async () => {
+  const payload = { orders: [{ id: "o1", clientId: "c1", callbackPause: { until: "2027-01-02T17:00:00.000Z" } }], clients: [{ id: "c1" }] };
+  const world = memoryStore([
+    row("dep", { kind: "deposit_reminder", legacyOrderId: "o1" }),
+    row("man", { kind: "manual_sms", legacyOrderId: "o1" }),
+    row("other", { kind: "deposit_reminder", legacyOrderId: "o2" }),
+  ]);
+  const sent: string[] = [];
+  const senders = { sms: async (item: QueueRow) => { sent.push(item.id); return "SM"; }, whatsapp: async () => "WA", email: async () => "gm" };
+  const now = la("2026-12-28T09:00:00");
+  const result = await runClientQueueCycle({ now, settings: DEFAULT_CLIENT_HOURS, store: world.store, senders, holdBack: async (item) => queueRowHeldByCallback(item, payload, now) });
+  assert.deepEqual(sent, ["man", "other"]);
+  assert.equal(result.cancelled, 1);
+  assert.equal(world.rows.find((item) => item.id === "dep")!.status, "cancelled");
+});
+
+test("«Перезвонить»: a finished or past pause holds nothing", () => {
+  const now = la("2026-12-28T09:00:00");
+  const done = { orders: [{ id: "o1", clientId: "c1", callbackPause: { until: "2027-01-02T17:00:00.000Z", doneAt: "2026-12-27T18:00:00.000Z" } }], clients: [{ id: "c1" }] };
+  const past = { orders: [{ id: "o1", clientId: "c1", callbackPause: { until: "2026-12-27T17:00:00.000Z" } }], clients: [{ id: "c1" }] };
+  const client = { orders: [{ id: "o1", clientId: "c1" }], clients: [{ id: "c1", callbackPause: { until: "2027-01-02T17:00:00.000Z" } }] };
+  assert.equal(queueRowHeldByCallback({ kind: "deposit_reminder", legacyOrderId: "o1" }, done, now), null);
+  assert.equal(queueRowHeldByCallback({ kind: "deposit_reminder", legacyOrderId: "o1" }, past, now), null);
+  assert.match(queueRowHeldByCallback({ kind: "deposit_reminder", legacyOrderId: "o1" }, client, now) ?? "", /2 января/);
+  assert.equal(queueRowHeldByCallback({ kind: "proposal", legacyOrderId: "o1" }, client, now), null);
 });
