@@ -153,6 +153,35 @@ jobs:
           echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
 
+      - name: Projects board, coloured cards and solid neon strips, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/board-neon.browser.ts
+
+      - name: Projects board screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: board-neon-screenshots
+          path: test-results/board-neon/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Neon bars and chart of the leads analytics, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-neon.browser.ts
+
+      - name: Leads analytics screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-neon-screenshots
+          path: test-results/lead-neon/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Smart film general scheme for the client
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -478,6 +507,36 @@ jobs:
         with:
           name: client-debt-screenshots
           path: test-results/client-debt/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Only the client accepts a funnel KP, phone and desktop, both themes
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/client-accepts-proposal.browser.ts
+
+      - name: Client accepts KP screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-accepts-proposal-screenshots
+          path: test-results/client-accepts-proposal/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: All sizes of a project in one list, with the file and the client sheet
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/project-sizes.browser.ts
+
+      - name: Project sizes screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-sizes-screenshots
+          path: test-results/project-sizes/
           if-no-files-found: ignore
           retention-days: 7
 
