@@ -11860,7 +11860,7 @@ function addInventoryRoll(data) {
   return roll;
 }
 function inventoryByCatalogId(catalogId) {
-  return db.inventory.filter(r => r.catalogId === catalogId).sort((a,b) => b.remainingLengthM - a.remainingLengthM);
+  return (db.inventory || []).filter(r => r.catalogId === catalogId).sort((a,b) => b.remainingLengthM - a.remainingLengthM);
 }
 function inventorySummary() {
   // Per catalog item: total length, value, # rolls
@@ -23036,7 +23036,9 @@ function parseHash() {
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
   if (/^#\/more\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'installerMore'; state.openOrderId = null; }
-  if (/^#\/(analytics|payroll)\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'payroll'; state.openOrderId = null; }
+  // The installer's cabinet (2026-12-26): his pay and his analytics are two sections now.
+  const installerView = h.match(/^#\/(analytics|payroll)\/?$/);
+  if (installerView && currentUser()?.role === 'installer') { state.view = installerView[1]; state.openOrderId = null; }
   if (/^#\/analytics\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'analytics'; state.openOrderId = null; }
   // The measurer's dock on the shared calendar (/crm/calendar) comes back to his own sections by these addresses.
   const measurerView = h.match(/^#\/(payroll|tasks|measurements)\/?$/);
@@ -23437,6 +23439,7 @@ function openFieldCalendar() {
 
 function selectAppView(key) {
   const user = currentUser();
+  if (state.installerDay) { state.installerDay.sub = ''; state.installerDay.form = {}; }
   // Owner, 2026-12-23/24: one calendar for everyone. Installers and measurers open the unified CRM calendar.
   if (key === 'calendar' && (user?.role === 'installer' || user?.role === 'measurer')) { openFieldCalendar(); return; }
   if (key === 'workday' && user?.role === 'installer') { state.view = 'dashboard'; location.hash = '#/dashboard'; render(); return; }
@@ -23652,6 +23655,7 @@ function renderAppShell() {
     ['installations', 'Работы', '🔧'],
     ['payroll', 'Зарплата', '💰'],
     ['calendar', T('calendar'), '📅'],
+    ['analytics', 'Аналитика', '📈'],
     ['installerMore', 'Ещё', '•••'],
     ['academy', 'Академия', '🎓'],
     ['tasks', 'Мои задачи', '✅'],
@@ -23664,7 +23668,7 @@ function renderAppShell() {
   ] : (role === 'measurer') ? [
     ['dashboard', '⌂'], ['calendar', '□'], ['analytics', '▥'], ['payroll', '$'], ['tasks', '✓'],
   ] : (role === 'installer') ? [
-    ['dashboard', '⌂'], ['installations', '▣'], ['payroll', '$'], ['calendar', '□'],
+    ['dashboard', '⌂'], ['calendar', '□'], ['payroll', '$'], ['analytics', '▥'],
   ] : [];
   const mobileNavItems = mobileNavShortcuts
     .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
@@ -23804,7 +23808,7 @@ function headerTitle() {
     case 'ratesCosts': return '🧾 Ставки и расходы';
     case 'installerOps': return '📍 Специалисты по установке сейчас';
     case 'workday': return '⏱ Рабочий день';
-    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Зарплата' : '📈 Аналитика по объектам';
+    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Аналитика' : '📈 Аналитика по объектам';
     case 'payroll': return u?.role === 'installer' ? 'Зарплата' : '💰 Зарплата';
     case 'calendar': return T('calendar');
     case 'clients': return T('clients');
@@ -23901,13 +23905,14 @@ function renderView() {
     }
   } else if (u.role === 'installer') {
     switch (state.view) {
-      case 'dashboard': return renderInstallerDashboard();
-      case 'workday': return renderInstallerDashboard();
+      // The installer's cabinet lives in private/legacy/installer-day.js (owner, 2026-12-26 «делай»).
+      case 'dashboard': return renderInstallerDayToday();
+      case 'workday': return renderInstallerDayToday();
       case 'installations': return renderInstallerTasks();
-      case 'analytics':
-      case 'payroll': return renderInstallerAnalytics();
+      case 'analytics': return renderInstallerDayStats();
+      case 'payroll': return renderInstallerDayPay();
       case 'calendar': return openFieldCalendar();
-      case 'installerMore': return renderInstallerMore();
+      case 'installerMore': return renderInstallerDayMore();
       case 'installerProfile': return renderInstallerProfile();
       case 'academy': return renderAcademy();
       case 'tasks': return renderTasksView();
@@ -24668,21 +24673,23 @@ async function loadCanonicalInstallerOperations(force = false) {
 }
 
 function renderCanonicalInstallerOperations() {
+  // The days, hours and pay of the crew stand first; the list of shifts with the map stays under them.
+  return `${renderInstallerDayTeam()}${state.installerDayTeam?.sub ? '' : renderCanonicalInstallerShifts()}`;
+}
+function renderCanonicalInstallerShifts() {
   const installers = state.installerOperationsData;
   if (!installers && !state.installerOperationsLoading && !state.installerOperationsError) setTimeout(() => loadCanonicalInstallerOperations(), 0);
-  if (state.installerOperationsLoading || !installers && !state.installerOperationsError) return `<div class="card text-center py-12">⏳ Загружаем статус бригады…</div>`;
-  if (state.installerOperationsError) return `<div class="card border border-red-200 bg-red-50"><b>${academyEsc(state.installerOperationsError)}</b><button class="btn-primary mt-3" onclick="state.installerOperationsError='';loadCanonicalInstallerOperations(true)">Повторить</button></div>`;
-  const activeCount = installers.filter(item => item.active_session).length;
+  // The crew's days live above. This list is only for a shift opened before them and still not closed.
+  const open = (installers || []).filter(item => item.active_session);
+  if (!open.length) return '';
   return `<div class="space-y-4">
-    <div class="grid grid-cols-2 gap-3"><div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="text-xs text-slate-500">На смене</div><div class="text-3xl font-black text-emerald-700">${activeCount}</div></div><div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="text-xs text-slate-500">Всего специалистов по установке</div><div class="text-3xl font-black">${installers.length}</div></div></div>
-    <div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="flex items-center justify-between"><div><h2 class="text-xl font-black">Бригада сейчас</h2><p class="text-sm text-slate-500">Обновляется по данным приложения специалиста по установке.</p></div><button class="btn-ghost" onclick="loadCanonicalInstallerOperations(true)">Обновить</button></div><div class="space-y-3 mt-4">${installers.map(item => {
+    <div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="flex items-center justify-between"><div><h2 class="text-xl font-black">Старые смены не закрыты</h2><p class="text-sm text-slate-500">Начаты до учёта дня. Закрывает сам специалист: «Ещё», «Завершить смену».</p></div><button class="btn-ghost" onclick="loadCanonicalInstallerOperations(true)">Обновить</button></div><div class="space-y-3 mt-4">${open.map(item => {
       const active = item.active_session;
       const job = active?.installer_job;
       const hours = active ? (Number(active.work_minutes || 0) / 60).toFixed(1) : '0.0';
       const hasLocation = active?.last_location_at && active?.last_latitude != null && active?.last_longitude != null;
-      return `<div class="border border-slate-200 bg-slate-50 p-4 grid grid-cols-1 md:grid-cols-[140px_1fr_auto] gap-3 items-center" style="border-radius:3px"><span class="tag ${active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${active ? 'На смене' : 'Не на смене'}</span><div><div class="font-black">${academyEsc(item.full_name)}</div><div class="text-sm text-slate-600">${academyEsc(job?.position?.title || job?.project?.title || 'Объект не выбран')}</div><div class="text-xs text-slate-500">${active ? `${hours} ч · ${academyEsc(job?.project?.address || 'без адреса')}` : academyEsc(item.email || '')}</div></div><div>${hasLocation ? `<a class="btn-primary" target="_blank" rel="noreferrer" href="https://www.google.com/maps?q=${active.last_latitude},${active.last_longitude}">Открыть на карте</a><div class="text-xs text-slate-500 mt-1">${new Date(active.last_location_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</div>` : '<span class="text-xs text-slate-500">Геолокация не передаётся</span>'}</div></div>`;
-    }).join('') || '<div class="text-slate-500">Специалисты по установке пока не добавлены.</div>'}</div></div>
-    <div class="card border border-blue-200 bg-blue-50 text-blue-900" style="border-radius:4px"><b>Рабочая геолокация:</b> специалист по установке включает её сам при начале смены. После завершения смены передача прекращается; скрытого круглосуточного отслеживания нет.</div>
+      return `<div class="border border-slate-200 bg-slate-50 p-4 grid grid-cols-1 md:grid-cols-[140px_1fr_auto] gap-3 items-center" style="border-radius:3px"><b style="white-space:nowrap">На смене</b><div><div class="font-black">${academyEsc(item.full_name)}</div><div class="text-sm text-slate-600">${academyEsc(job?.position?.title || job?.project?.title || 'Объект не выбран')}</div><div class="text-xs text-slate-500">${active ? `${hours} ч · ${academyEsc(job?.project?.address || 'без адреса')}` : academyEsc(item.email || '')}</div></div><div>${hasLocation ? `<a class="btn-primary" target="_blank" rel="noreferrer" href="https://www.google.com/maps?q=${active.last_latitude},${active.last_longitude}">Открыть на карте</a><div class="text-xs text-slate-500 mt-1">${new Date(active.last_location_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</div>` : '<span class="text-xs text-slate-500">Геолокация не передаётся</span>'}</div></div>`;
+    }).join('')}</div></div>
   </div>`;
 }
 
@@ -31206,7 +31213,7 @@ function renderInstallerProfile() {
     </div>
     <div class="card">
       <h3>Документы</h3>
-      <label>Тип<select id="staff-doc-type"><option>ID</option><option>W-9</option><option>Страховка</option><option>Сертификат</option><option>Справка</option></select></label>
+      <label>Тип<select id="staff-doc-type"><option>Страховка</option><option>Сертификат</option><option>Справка</option></select></label>
       <label>Срок действия<input id="staff-doc-expiry" type="date"></label>
       <input id="staff-doc-file" type="file" accept="image/*,application/pdf">
       <button type="button" class="btn-primary" onclick="installerUploadDocument()">Загрузить документ</button>
