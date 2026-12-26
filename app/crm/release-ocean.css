@@ -805,6 +805,15 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     overflow-x: hidden;
   }
   .rp-crm .rp-phone-view { display: flex; width: 100%; gap: 4px; background: rgb(214 236 226 / .92); }
+  /* The switch stays light in every theme, so it keeps the light theme's ink (owner, 2026-12-20:
+     «Список» light on light in the dark theme). */
+  .rp-crm .rp-phone-view {
+    --foreground: #153339;
+    --muted-foreground: #405f65;
+    --card: #ffffff;
+    color: #153339;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 .rp-search-toggle { display: none; }

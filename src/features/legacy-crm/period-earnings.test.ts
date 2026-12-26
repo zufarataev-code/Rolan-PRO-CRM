@@ -74,22 +74,20 @@ test("the company sums the projects done in the period, the money in and out, an
   assert.deepEqual(mine.people.map((p: { user: { name: string } }) => p.user.name), ["Нурик"], "an employee sees only their own line");
 });
 
-test("payroll has a year that moves by a year, and both screens show the period block", () => {
-  const pctx: Record<string, any> = { state: {}, render: () => {} };
-  vm.createContext(pctx);
-  vm.runInContext(fn(html, "payrollShiftedRange"), pctx);
-  const r = pctx.payrollShiftedRange("this_year", new Date(2026, 0, 1), new Date(2026, 11, 31, 23, 59), -1);
-  assert.deepEqual([day(r.start), day(r.end)], ["2025-1-1", "2025-12-31"]);
+test("«Всё» runs from the first payroll week to today", () => {
+  ctx.payrollCarryStart = () => new Date(2026, 8, 7);
+  const all = ctx.earningsPeriodRange("all", 0, new Date(2026, 11, 20, 15, 0));
+  assert.deepEqual([day(all.start), day(all.end)], ["2026-9-7", "2026-12-20"]);
+});
+
+test("payroll and reports have the one period filter and show the period block", () => {
   const payroll = fn(html, "renderPayroll");
-  assert.match(payroll, /<option value="week"/);
-  assert.match(payroll, /<option value="month"/);
-  assert.match(payroll, /<option value="custom"/);
+  assert.match(payroll, /crmPeriodBar\('payroll'/);
   assert.match(payroll, /earningsPeriodHtml\(start, end\)/);
   assert.match(fn(html, "renderReports"), /renderReportsEarningsPeriod\(\)/);
-  const controls = fn(stages, "earningsPeriodControls");
-  assert.match(controls, /onclick="\$\{setter\}\(null,-1\)">◀<\/button>/);
-  assert.match(controls, /onclick="\$\{setter\}\(null,1\)">▶<\/button>/);
-  assert.match(stages, /\['day', 'День'\], \['week', 'Неделя'\], \['month', 'Месяц'\], \['year', 'Год'\]/);
+  const reports = fn(stages, "renderReportsEarningsPeriod");
+  assert.match(reports, /crmPeriodBar\('reports'/);
+  assert.doesNotMatch(reports, /◀|▶|<select/);
 });
 
 test("a deposit, a scheduled visit and a cancelled installation never close an open estimate", () => {
