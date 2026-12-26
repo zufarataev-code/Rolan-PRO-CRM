@@ -479,6 +479,49 @@ html:has(.rp-crm-working-section.is-shown) body {
 }
 
 /*
+ * Neon bars of the leads analytics (Owner, 2026-12-26: «цветные, неоновые»), in the look he approved the same day
+ * for the bars of the projects board: one solid bright colour from edge to edge («литые») and a glow of that colour.
+ * The track does not cut the glow off. The base layer: an important rule there outranks the important utilities and
+ * theme rules.
+ */
+@layer base {
+  .rp-crm .crm-neon-track {
+    background: color-mix(in srgb, var(--crm-neon) 9%, var(--muted)) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-neon) 26%, transparent) !important;
+  }
+
+  .rp-crm .crm-neon-bar {
+    --neon-lift: 0px;
+    min-width: 0.5rem;
+    min-height: 0.1875rem;
+    background: var(--crm-neon) !important;
+    box-shadow:
+      0 calc(var(--neon-lift) / 4) 4px var(--crm-neon),
+      0 var(--neon-lift) 11px color-mix(in srgb, var(--crm-neon) 85%, transparent) !important;
+  }
+
+  /* An upright bar glows upwards: the date under it stays readable. */
+  .rp-crm .crm-neon-bar-up {
+    --neon-lift: -4px;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-bar {
+    background: color-mix(in srgb, var(--crm-neon) 82%, #fff) !important;
+  }
+
+  /* The caption of a neon colour: deepened on the light panel, lightened on the dark one, 4.5:1 or more. */
+  .rp-crm .crm-neon-ink {
+    color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
+    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-ink {
+    color: color-mix(in srgb, var(--crm-neon) 42%, #fff) !important;
+    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 42%, #fff) !important;
+  }
+}
+
+/*
  * The lead's stage scale beside its name: five square steps in the funnel's colours, the done ones with a
  * glowing bar, the current one filled. --crm-step comes from LEAD_SCALE in crm-shell/leads.ts.
  */
