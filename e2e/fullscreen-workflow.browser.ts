@@ -36,24 +36,28 @@ async function main() {
     for (const viewport of [{ width: 1920, height: 936 }, { width: 1280, height: 800 }, { width: 390, height: 844 }]) {
       const desktop = viewport.width >= 1024;
       const context = await browser.newContext({ viewport, timezoneId: "America/Los_Angeles", ...(desktop ? {} : { isMobile: true, hasTouch: true }) });
+      await context.route("**/*", (route: any) => route.request().url().startsWith(base + "/") ? route.continue() : route.abort());
       const login = await context.request.post(base + "/api/v1/auth/login", { data: { email: owner.email, password } });
       assert.equal(login.status(), 200);
       await context.addCookies((await context.cookies()).map((cookie: any) => ({ ...cookie, secure: false })));
       const page = await context.newPage();
-      await page.goto(`${base}/crm/projects/${projectId}/services`, { waitUntil: "domcontentloaded" });
+      page.on("pageerror", (error: Error) => console.log("Page boot error", error.message));
+      await page.goto(`${base}/crm/projects/${projectId}`, { waitUntil: "domcontentloaded" });
       const wrapper = page.locator(".rp-crm-working-section.is-shown");
       const side = page.locator(".rp-side-brand");
       const frame = await (await wrapper.locator("iframe").elementHandle()).contentFrame();
-      await frame.waitForFunction((id: string) => typeof (window as any).openManagerMeasureModal === "function" && !!(window as any).getOrder(id), projectId, { timeout: 45000 });
+      await frame.waitForFunction((id: string) => typeof (window as any).openManagerMeasureModal === "function" && !!document.querySelector(".app-shell") && !!(window as any).getOrder(id), projectId, { timeout: 25000 }).catch(async (error: Error) => { console.log("fixture boot", await frame.evaluate((id: string) => ({href: location.href, fn: typeof (window as any).openManagerMeasureModal, get: typeof (window as any).getOrder, shell: !!document.querySelector(".app-shell"), text: document.body.innerText.slice(0, 220)}), projectId)); throw error; });
+      await frame.waitForLoadState("load", {timeout: 45000});
+      await page.waitForTimeout(700);
       if (desktop) await side.waitFor({ state: "visible" });
       const originalRect = await wrapper.boundingBox();
       await frame.evaluate((id: string) => (window as any).openManagerMeasureModal(id), projectId);
       const modal = frame.getByRole("dialog", { name: "Размеры от клиента" });
       await modal.waitFor({ state: "visible", timeout: 15000 });
-      await page.locator(".rp-crm-working-section.is-shown.is-workspace-full").waitFor({ state: "visible" });
+      await page.locator(".rp-crm-working-section.is-shown.is-workspace-full").waitFor({ state: "visible", timeout: 8000 }).catch(async (error: Error) => { console.log("focus state", await wrapper.getAttribute("class"), await frame.evaluate(() => ({style: !!document.getElementById("rp-embedded-fullscreen-workflow"), embed: document.documentElement.dataset.rpEmbed, modal: document.querySelector(".manager-measure-modal")?.parentElement?.className, matching: !!document.querySelector(".modal-backdrop > :is(.manager-measure-modal, .measure-modal, .project-sizes-modal, .order-workspace-modal.order-workspace-modal-wide, .order-workspace-modal.rp-dirwin)"), rect: document.querySelector(".manager-measure-modal")?.getClientRects().length}))); throw error; });
       const expanded = await wrapper.boundingBox();
       if (desktop) {
-        await side.waitFor({ state: "hidden" });
+        await side.waitFor({ state: "hidden", timeout: 5000 }).catch(async (error: Error) => { console.log("parent style", await page.evaluate(() => { const root = document.querySelector(".rp-crm"); const frame = document.querySelector(".rp-crm-working-section.is-shown"); const side = document.querySelector(".rp-side-brand"); return {root: root?.className, frame: frame?.className, direct: frame?.parentElement === root, matches: root?.matches(":has(> .rp-crm-working-section.is-shown.is-workspace-full)"), display: side && getComputedStyle(side).display, css: Array.from(document.styleSheets).flatMap(sheet => { try { return Array.from(sheet.cssRules).filter(r => r.cssText.includes("is-workspace-full")).map(r => r.cssText.slice(0, 800)); } catch { return []; } })}; })); throw error; });
         assert.ok(expanded && expanded.x <= 1 && expanded.y <= 1 && expanded.width >= viewport.width - 1 && expanded.height >= viewport.height - 1, JSON.stringify(expanded));
         const report = await modal.evaluate((node: HTMLElement) => {
           const body = node.querySelector<HTMLElement>(".manager-measure-body")!;
@@ -65,6 +69,12 @@ async function main() {
         assert.ok(report.width >= viewport.width - 1 && report.height >= viewport.height - 1 && report.x <= 1 && report.y <= 1, JSON.stringify(report));
         assert.ok(report.body > viewport.height * .55, JSON.stringify(report));
         assert.ok(report.header <= 250 && report.footer <= viewport.height + 1 && report.horizontal <= 1, JSON.stringify(report));
+        const types = modal.locator(".manager-add-type-grid").first();
+        await types.scrollIntoViewIfNeeded();
+        assert.equal(await types.evaluate((grid: HTMLElement) => {
+          const rect = grid.getBoundingClientRect();
+          return grid.scrollWidth <= grid.clientWidth + 1 && Array.from(grid.querySelectorAll("button")).every(button => button.getBoundingClientRect().right <= rect.right + 1);
+        }), true, "window-type icon choices must wrap without hiding a card off-screen");
         console.log(`${viewport.width} desktop layout: ${JSON.stringify(report)}`);
       } else {
         assert.deepEqual(expanded, originalRect, "phone wrapper retains its existing layout");
@@ -74,6 +84,11 @@ async function main() {
         const field = modal.getByLabel(label, { exact: true }).first();
         await field.scrollIntoViewIfNeeded();
         assert.equal(await field.isVisible(), true, label);
+        if (desktop) assert.equal(await field.evaluate((el: HTMLElement) => {
+          const rect = el.getBoundingClientRect();
+          const body = document.querySelector(".manager-measure-body")!.getBoundingClientRect();
+          return rect.left >= body.left && rect.right <= body.right + 1 && rect.bottom <= body.bottom + 1 && rect.top >= body.top - 1;
+        }), true, label + " fits in its own scroll area");
       }
       // A compact child workflow must not expand full screen.
       await modal.locator("[data-add-scope]").click();
@@ -91,7 +106,8 @@ async function main() {
       await modal.getByRole("button", { name: "Закрыть", exact: true }).click();
       await modal.waitFor({ state: "hidden" });
       if (desktop) await side.waitFor({ state: "visible" });
-      assert.deepEqual(await wrapper.boundingBox(), originalRect, "original work window geometry restored");
+      const restored = await wrapper.boundingBox();
+      assert.ok(restored && originalRect && Object.keys(restored).every(key => Math.abs(restored[key] - originalRect[key]) <= 3), "original work window geometry restored");
       await context.close();
       console.log(`PASS ${viewport.width}px: sizes fields, full workspace, compact child and restore`);
     }

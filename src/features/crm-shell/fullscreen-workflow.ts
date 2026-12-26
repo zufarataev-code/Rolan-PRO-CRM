@@ -67,7 +67,7 @@ export const FULLSCREEN_WORKFLOW_CSS = `
   html[data-rp-embed="1"] body .manager-measure-modal .manager-measure-workspace {
     grid-template-columns: clamp(190px, 17vw, 250px) minmax(0, 1fr) !important;
   }
-  html[data-rp-embed="1"] body .manager-measure-modal .manager-window-type-grid {
+  html[data-rp-embed="1"] body .manager-measure-modal :is(.manager-window-type-grid, .manager-add-type-grid) {
     flex-wrap: wrap !important;
     overflow-x: visible !important;
   }
@@ -115,7 +115,17 @@ export function observeFullscreenWorkflow(frame: HTMLIFrameElement, changed: (ac
   };
   frame.addEventListener("load", attach);
   attach();
+  // As in WorkingSections, do not wait for every remote picture to finish:
+  // the iframe may replace about:blank long before its full load event.
+  const documentWatch = window.setInterval(() => {
+    try {
+      if (frame.contentDocument !== documentInFrame) attach();
+    } catch {
+      if (documentInFrame) attach();
+    }
+  }, 250);
   return () => {
+    window.clearInterval(documentWatch);
     observer?.disconnect();
     frame.removeEventListener("load", attach);
     if (raf) window.cancelAnimationFrame(raf);
