@@ -945,6 +945,13 @@ function crmShellBankMatch(user, request) {
   financeData();
   const before = crmShellRecords();
   const owners = (db.users || []).filter(u => u.role === 'owner' && u.active !== false).map(u => u.id);
+  // A question about money that the bank has since removed or corrected leaves the card.
+  (db.orders || []).forEach(o => {
+    if (!o.bankHint || !request.since || String(o.bankHint.date) < request.since) return;
+    const tx = bankHintRow(o.bankHint, request.transactions);
+    if (!tx) o.bankHint = null;
+    else if (tx.transactionId !== o.bankHint.transactionId) o.bankHint = { ...o.bankHint, transactionId: tx.transactionId };
+  });
   const plan = bankIncomePlan(request.transactions, proposals);
   const recorded = [];
   plan.sure.forEach(({ tx, orderId, proposalId, depositId }) => {

@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { dropRepeatedConnections, isClientIncome, isIncomingZelle, isOwnMoney } from "@/features/bank/income-rows";
 import { composeEngineSource, runCrmEngine } from "@/features/crm-shell/engine";
 import { applyWorkspaceChanges, type WorkspaceChange } from "@/features/payments/zelle-changes";
-import { recordedOnProjects } from "@/features/payments/zelle-match";
+import { hasLostHint, recordedOnProjects } from "@/features/payments/zelle-match";
 import { addZellePickedToWorkspace } from "@/features/payments/zelle-picked";
 
 // Owner, 2026-12-26: «когда клиент оплачивает Zelle, нужно как-то это переплетать и менять статус».
@@ -29,6 +29,9 @@ test("one bank connected twice shows a payment once; two equal payments of one c
   assert.deepEqual(dropRepeatedConnections([row("a", "c1"), row("b", "c2")]).map((x) => x.transactionId), ["a"]);
   assert.deepEqual(dropRepeatedConnections([row("a", "c1"), row("b", "c2")], new Set(["b"])).map((x) => x.transactionId), ["b"], "the recorded copy wins");
   assert.deepEqual(dropRepeatedConnections([row("a", "c1"), row("a2", "c1"), row("b", "c2")]).map((x) => x.transactionId), ["a", "a2"]);
+  const uneven = [row("a", "c1"), row("a2", "c1"), row("b", "c2")];
+  assert.deepEqual(dropRepeatedConnections(uneven, new Set(["b"])).map((x) => x.transactionId), ["a", "b"], "the recorded one stays even from the shorter connection, one is new");
+  assert.deepEqual(dropRepeatedConnections(uneven, new Set(["a2"])).map((x) => x.transactionId), ["a", "a2"]);
   assert.equal(dropRepeatedConnections([row("a", "c1"), row("b", "c2", { institution: "Chase" })]).length, 2);
 });
 
@@ -118,6 +121,23 @@ test("the client has not signed: his money is a question to the owner, the КП 
   const again = match(payload, [zelle()], [proposal]);
   assert.equal(again.changes.length, 0, "the owner is asked once");
   assert.equal(payload.notifications.length, count);
+});
+
+test("the bank removed the money: the question leaves the card; the same operation under a new id keeps it without asking twice", () => {
+  const { payload, proposal } = waiting();
+  Object.assign(proposal, { signedOn: "", server: null });
+  assert.equal(applyWorkspaceChanges(payload, match(payload, [zelle()], [proposal]).changes), true);
+  const order = payload.orders.find((o: Row) => o.id === "o1");
+  const rerun = (rows: Row[], since = "2020-01-01") => runCrmEngine<Answer>(payload, owner, { model: "bankMatch", transactions: rows, proposals: [proposal], since }, script);
+  assert.equal(hasLostHint(payload, new Set(["z1"]), "2020-01-01"), false);
+  assert.equal(hasLostHint(payload, new Set(), "2020-01-01"), true);
+  assert.equal(hasLostHint(payload, new Set(), "2099-01-01"), false, "older than the loaded days: nothing is known about it");
+  assert.equal(rerun([], "2099-01-01").changes.length, 0);
+  const told = payload.notifications.length;
+  assert.equal(applyWorkspaceChanges(payload, rerun([zelle({ transactionId: "z2" })]).changes), true);
+  assert.deepEqual([order.bankHint.transactionId, payload.notifications.length], ["z2", told]);
+  assert.equal(applyWorkspaceChanges(payload, rerun([]).changes), true);
+  assert.deepEqual([order.bankHint, order.payments.length], [null, 0]);
 });
 
 test("only the owner's answer of the engine may touch money", () => {

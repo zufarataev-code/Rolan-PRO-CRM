@@ -183,6 +183,12 @@ async function main() {
       const question = await card(ASKED);
       await expectCard(question.frame, ASKED, {typed: false, cash: true, question: true, advance: false});
       await show(question.page, question.frame.locator('[data-project-feed="bank-hint"]'), `zelle-question-${name}`);
+      // «Да, записать» asks the bank first and records what it shows now. The save itself is answered above.
+      await question.frame.getByText('Да, записать', {exact: true}).first().click();
+      const answered = `(() => { const o = getOrder('${ASKED}'); return [o.payments.length, o.payments[0]?.amount, !!o.payments[0]?.bankTransactionId, !!o.bankHint].join(); })()`;
+      let yes = '';
+      for (let attempt = 0; attempt < 40 && !yes.startsWith('1'); attempt += 1) { await question.page.waitForTimeout(250); yes = await question.frame.evaluate(answered); }
+      if (yes !== '1,1000,true,false') failures.push(`${name}: «Да, записать» gave ${yes}`);
       await question.page.close();
 
       const cash = await card(CASH);

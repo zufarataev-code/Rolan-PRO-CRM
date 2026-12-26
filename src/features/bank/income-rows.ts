@@ -46,8 +46,9 @@ export function isClientIncome(row: Pick<IncomeRow, "name" | "category">) {
 /**
  * The same bank connected twice shows every operation twice, each time under a new
  * id. Equal operations of one connection are different payments and stay; the
- * repeats that another connection brings are dropped. The copy that is already
- * recorded on a project (`keepFirst`) wins, so the other does not come back as new.
+ * repeats that another connection brings are dropped: as many stay as the fullest
+ * connection has. The operations already recorded (`keepFirst`) take these places
+ * first, whichever connection they came from, so none of them comes back as new.
  */
 export function dropRepeatedConnections<T extends IncomeRow & { connectionId: string }>(
   rows: T[],
@@ -62,12 +63,12 @@ export function dropRepeatedConnections<T extends IncomeRow & { connectionId: st
   }
   const kept = new Set<string>();
   for (const byConnection of groups.values()) {
-    const best = [...byConnection.values()].sort((a, b) =>
+    const connections = [...byConnection.values()].sort((a, b) =>
       b.length - a.length
-      || b.filter((row) => keepFirst.has(row.transactionId)).length - a.filter((row) => keepFirst.has(row.transactionId)).length
       || Number(a.every((row) => row.pending)) - Number(b.every((row) => row.pending))
-      || a[0].connectionId.localeCompare(b[0].connectionId))[0];
-    best.forEach((row) => kept.add(row.transactionId));
+      || a[0].connectionId.localeCompare(b[0].connectionId));
+    const recorded = connections.flat().filter((row) => keepFirst.has(row.transactionId));
+    [...new Set([...recorded, ...connections[0]])].slice(0, connections[0].length).forEach((row) => kept.add(row.transactionId));
   }
   return rows.filter((row) => kept.has(row.transactionId));
 }

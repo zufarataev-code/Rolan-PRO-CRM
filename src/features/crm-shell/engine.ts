@@ -165,7 +165,7 @@ export type EngineRequest =
   | { model: "project"; projectId: string }
   | { model: "margin"; projectId: string }
   /** The server's own match of Zelle payments to projects; the answer is a list of changes (payments/zelle-match.ts). */
-  | { model: "bankMatch"; transactions: unknown[]; proposals: unknown[] };
+  | { model: "bankMatch"; transactions: unknown[]; proposals: unknown[]; since?: string };
 
 /**
  * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are

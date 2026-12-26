@@ -7,8 +7,8 @@
 //
 // - A client who pressed «Zelle» on the КП page has only said how he will pay. Nothing is counted until the bank
 //   shows the money.
-// - Only a full match is recorded without a person: signed КП, its exact deposit, the client's or the signer's first
-//   and last name, one project. Anything less becomes a question to the owner on the project card.
+// - Only a full match is recorded without a person: signed КП, its exact deposit, sent by the client or the signer
+//   (first and last name of the sender, not of the memo), one project. Anything less becomes a question to the owner on the project card.
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { prisma } from "@/lib/db";
 import { isIncomingZelle } from "@/features/bank/income-rows";
@@ -54,6 +54,14 @@ export function recordedOnProjects(payload: Row) {
     }
   }
   return { transactions, deposits };
+}
+
+/** Is there a question on a card about money that is no longer among the bank's operations of these days? */
+export function hasLostHint(payload: Row, transactionIds: ReadonlySet<string>, since: string) {
+  return (Array.isArray(payload.orders) ? (payload.orders as Row[]) : []).some((order) => {
+    const hint = order?.bankHint as Row | null | undefined;
+    return Boolean(hint?.transactionId) && String(hint?.date) >= since && !transactionIds.has(String(hint?.transactionId));
+  });
 }
 
 /** The newest КП of every project whose deposit is not paid. */
@@ -102,7 +110,9 @@ async function unpaidProposals() {
 
 export async function runZelleMatch() {
   const income = (await bankIncomeToPost({ days: LOOK_BACK_DAYS })).transactions.filter((row) => !row.pending && isIncomingZelle(row.name));
-  if (!income.length) return { recorded: 0, asked: 0 };
+  const bankIds = new Set(income.map((row) => row.transactionId));
+  // One day less than was loaded: an operation at the very edge must not look removed.
+  const since = dayInLosAngeles(new Date(Date.now() - (LOOK_BACK_DAYS - 1) * 24 * 60 * 60 * 1000));
   const owners = await prisma.user.findMany({
     where: { is_active: true, user_accesses: { some: { is_active: true, role: { code: ROLE_CODES.OWNER, is_active: true } } } },
     orderBy: { created_at: "asc" },
@@ -124,11 +134,11 @@ export async function runZelleMatch() {
     answers.length = 0;
     const known = recordedOnProjects(payload);
     const fresh = income.filter((row) => !known.transactions.has(row.transactionId));
-    if (!fresh.length && !unpaid.some((item) => known.deposits.has(item.depositId))) return false;
+    if (!fresh.length && !unpaid.some((item) => known.deposits.has(item.depositId)) && !hasLostHint(payload, bankIds, since)) return false;
     const answer = runCrmEngine<BankMatchAnswer>(
       payload,
       { legacyUserIds: owner.legacy_user_ids, role: "owner", timeZone: TIME_ZONE },
-      { model: "bankMatch", transactions: fresh, proposals },
+      { model: "bankMatch", transactions: fresh, proposals, since },
     );
     if (answer.error) {
       console.error("[zelle] the CRM did not answer:", answer.error);
