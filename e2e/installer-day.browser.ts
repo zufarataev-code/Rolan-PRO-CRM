@@ -232,7 +232,7 @@ async function main() {
     need(await prisma.installerDayReview.count({where: {user_id: ids[0], kind: 'end', status: 'pending'}}) === 1, 'the correction is not saved');
     await page.locator('.crm-notice-card').getByRole('button', {name: 'Понятно'}).click();
 
-    // Light theme, two screens.
+    // Light theme, every section.
     await page.evaluate("localStorage.removeItem('rolanpro.crm.theme.v1')");
     await page.goto(`${base}/legacy-crm`, {waitUntil: 'networkidle'});
     await page.evaluate("installerDayGo('');selectAppView('dashboard')");
@@ -241,6 +241,19 @@ async function main() {
     await page.evaluate("selectAppView('payroll')");
     await seen(page, /К выплате/, 'light pay');
     await shot(page, 'svetlaya-zarplata');
+    await page.evaluate("selectAppView('analytics')");
+    await seen(page, 'История заказов', 'light stats');
+    await shot(page, 'svetlaya-analitika');
+    await page.evaluate("selectAppView('installerMore')");
+    await page.locator('.installer-more-row', {hasText: 'Документы и налоги'}).click();
+    await seen(page, 'Форма W-4', 'light papers');
+    await shot(page, 'svetlaya-dokumenty');
+    await page.evaluate("installerDayGo('academy')");
+    await seen(page, 'Все материалы академии', 'light academy');
+    await shot(page, 'svetlaya-akademiya');
+    await page.evaluate("installerDayGo('gena')");
+    await seen(page, 'Помогу с работой', 'light gena');
+    await shot(page, 'svetlaya-gena');
     await context.close();
 
     // ---- the owner's screen ----
@@ -253,6 +266,16 @@ async function main() {
       await view.page.locator('[data-iday-disputed] button').first().click();
       await seen(view.page, 'Маршрут дня', `route ${label}`);
       await shot(view.page, `21-zufar-marshrut-${label}`);
+      if (!phone) {
+        await view.page.evaluate("localStorage.removeItem('rolanpro.crm.theme.v1')");
+        await view.page.reload({waitUntil: 'networkidle'});
+        await view.page.evaluate("selectAppView('installerOps')");
+        await seen(view.page, /Спорные дни/, 'owner light');
+        await shot(view.page, 'svetlaya-zufar-dni');
+        await view.page.locator('[data-iday-disputed] button').first().click();
+        await seen(view.page, 'Маршрут дня', 'route light');
+        await shot(view.page, 'svetlaya-zufar-marshrut');
+      }
       if (phone) {
         const before = await prisma.installerDayReview.count({where: {user_id: ids[0], status: 'pending'}});
         await view.page.evaluate("installerDayTeamGo('')");
