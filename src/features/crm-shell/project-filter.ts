@@ -1,7 +1,7 @@
 /**
  * Period, stage and tag filter for the projects «Список»
- * (Owner, 2026-12-24). The kanban board and the calendar do not read this
- * filter (Owner, 2026-12-25).
+ * (Owner, 2026-12-24). The kanban board reuses only the server period calculation with independent state;
+ * neither it nor the calendar reads the list filters.
  */
 
 import type { CrmProjectCard, CrmProjectsBoard } from "./types";
