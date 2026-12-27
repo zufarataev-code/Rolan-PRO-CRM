@@ -14,6 +14,21 @@ import {assertServerUsesTestDatabase} from './guard';
 const OUT = 'test-results/academy-by-role';
 const THEME_KEY = 'rolanpro.crm.theme.v1';
 const FOREIGN = /продаж|маржа|налог|P&L|воронк|бонус|зарплат|CAC|Маркетинг/i;
+// Owner, 2026-12-26: no dark screens in the light theme. Everything bigger than a button, painted dark, is named.
+const DARK_BLOCKS = `(selector) => {
+  const root = document.querySelector(selector), out = [];
+  if (!root) return out;
+  const light = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    const box = el.getBoundingClientRect(), look = getComputedStyle(el);
+    if (box.width * box.height < 2500 || el.matches('.btn-primary, .ops-tab.active, .ops-chip.active, .ops-progress > div, iframe')) continue;
+    for (const paint of (look.backgroundColor + ' ' + look.backgroundImage).match(/rgba?\\([^)]+\\)/g) || []) {
+      const [r, g, b, a = 1] = paint.match(/[\\d.]+/g).map(Number);
+      if (a > 0.5 && light(r, g, b) < 0.3) { out.push(el.tagName.toLowerCase() + '.' + el.className + ' ' + paint); break; }
+    }
+  }
+  return out;
+}`;
 const PEOPLE = [
   {role: 'installer', code: 'INSTALLER', email: 'qa-academy-installer@example.com', tabs: ['install', 'training']},
   {role: 'measurer', code: 'CONSULTANT', email: 'qa-academy-measurer@example.com', tabs: ['measure', 'training', 'knowledge']},
@@ -91,18 +106,29 @@ async function main() {
           };
           const readable = async (scope: string, where: string) => {
             for (const item of (await dimTexts(frame, scope)).filter(text => text.ratio < 3)) failures.push(`unreadable ${where}@${at}: "${item.text}" ${item.ink} on ${item.ground} = ${item.ratio} (${item.where})`);
+            if (theme === 'light') for (const item of await frame.evaluate(`(${DARK_BLOCKS})(${JSON.stringify(scope)})`) as string[]) failures.push(`dark block ${where}@${at}: ${item}`);
           };
           need(await frame.evaluate('currentUser().role') === person.role, `${at}: opened as ${await frame.evaluate('currentUser().role')}`);
           // A field role goes there by its own menu item, not only by a direct call.
           if (!office) {
             need(await frame.evaluate(`[...document.querySelectorAll('.app-sidebar [onclick], .app-sidebar button')].some(item => /Академия/.test(item.textContent || ''))`), `${at}: no Академия in the menu`);
-            await frame.evaluate(`state.view = 'academy'; renderNow();`);
+            if (person.role === 'installer') {
+              // His cabinet has lessons of its own: they speak only of the installation too and lead on to his whole section.
+              await frame.evaluate(`selectAppView('installerMore'); installerDayGo('academy');`);
+              const all = frame.getByRole('button', {name: 'Все материалы академии'});
+              await all.waitFor({state: 'visible', timeout: 20_000});
+              const lessons = await frame.evaluate(`document.querySelector('#iday').textContent`) as string;
+              need(!FOREIGN.test(lessons), `${at}: the cabinet's lessons speak of «${(lessons.match(FOREIGN) || [])[0]}»`);
+              await all.click();
+            } else await frame.evaluate(`state.view = 'academy'; renderNow();`);
           }
           await frame.locator('[data-academy]').waitFor({state: 'visible', timeout: 20_000}).catch(() => {});
           if (!await frame.locator('[data-academy]').count()) { failures.push(`${at}: the Academy did not open`); await shot('failed'); await context.close(); continue; }
           need(await frame.locator('[data-academy]').getAttribute('data-academy') === person.role, `${at}: another role's Academy`);
           const tabs = await frame.locator('[data-academy] .ops-tab').evaluateAll((items: Element[]) => items.map(item => (item.getAttribute('onclick') || '').replace(/.*'(\w+)'.*/, '$1')));
           assert.deepEqual(tabs, person.tabs, `tabs ${at}`);
+          // The search field over the Academy was dark with dark letters in the installer's light theme.
+          if (theme === 'light') for (const item of await frame.evaluate(`(${DARK_BLOCKS})('.topbar-search')`) as string[]) failures.push(`dark block search@${at}: ${item}`);
           await shot('first');
 
           for (const tab of PEOPLE[3].tabs) {
