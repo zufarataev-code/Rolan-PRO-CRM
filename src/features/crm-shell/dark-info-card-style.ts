@@ -127,17 +127,24 @@ ${SHELL_SCOPE} ${SHELL_CARD} :is(.text-muted-foreground, .crm-m-note, .crm-m-til
 ${SHELL_SCOPE} .rp-info-label{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:${DARK_INFO_INK.label}}
 ${SHELL_SCOPE} .rp-info-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--rp-info-tone, ${DARK_INFO_TONES.ok});flex:0 0 9px}
 ${SHELL_SCOPE} .rp-info-title{margin:0;font-size:1.25rem;font-weight:700;line-height:1.25;color:${DARK_INFO_INK.title}}
+${SHELL_SCOPE} ${SHELL_CARD}[data-today],
+${SHELL_SCOPE} ${SHELL_CARD}.ring-2{
+  box-shadow:inset 0 0 0 2px ${DARK_INFO_INK.title}, 0 0 16px color-mix(in srgb, ${DARK_INFO_TONES.ok} 38%, transparent), 0 10px 22px rgb(0 20 12 / .32)!important;
+}
 }
 `;
 
 const LIGHT_BOX_NOT = LIGHT_BOXES.map((name) => `:not(.${name})`).join("");
 const LEGACY_CARD = `:is(.card, .pulse-metric, .orders-kpi-card, .pw-panel, .pw-funnel, .orders-command-panel, .pulse-revenue, .project-command-card, .project-command-hero, .erp-intake-card, .kanban-column, .calendar-month-workspace, .dispatch-workspace):not(.rp-kpwin):not(.rp-kpwin *):not(#iday):not(#iday *):not(.iday-tile):not(.iday-card)${LIGHT_BOX_NOT}`;
 
-const LEGACY_SCOPE = `${OFFICE} body .app-shell:is(.role-owner, .role-manager)`;
+/** `:not(#_#_)` matches the ink layer, which otherwise stays the last word on card fill. */
+const LEGACY_SCOPE = `${OFFICE}:not(#_#_) body .app-shell:is(.role-owner, .role-manager)`;
 
 /** Working CRM inside /crm and /legacy-crm. Office roles only. */
 export const DARK_INFO_CARD_LEGACY_CSS = `
 ${toneBlock(LEGACY_SCOPE, LEGACY_CARD, "ok")}
+${toneBlock(LEGACY_SCOPE, `${LEGACY_CARD}:is(.border-amber-500, .border-amber-300, .border-amber-200, [class*="border-amber"], [class*="border-warning"])`, "warn")}
+${toneBlock(LEGACY_SCOPE, `${LEGACY_CARD}:is(.border-red-500, .border-red-200, [class*="border-red"], [class*="border-destructive"])`, "bad")}
 ${LEGACY_SCOPE} ${LEGACY_CARD}{
   position:relative;
 }
@@ -149,7 +156,7 @@ ${LEGACY_SCOPE} ${LEGACY_CARD}::after{
   bottom:6px;
   height:4px;
   border-radius:2px;
-  background:${DARK_INFO_TONES.ok};
+  background:var(--rp-info-tone, ${DARK_INFO_TONES.ok});
   pointer-events:none;
 }
 `;

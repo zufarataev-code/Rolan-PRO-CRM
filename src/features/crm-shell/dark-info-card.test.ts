@@ -32,6 +32,12 @@ test("warnings and errors keep the same card structure in amber and red", () => 
   assert.match(DARK_INFO_CARD_SHELL_CSS, new RegExp(`border:1px solid ${bad.edge}`));
   assert.match(DARK_INFO_CARD_SHELL_CSS, /\.is-warn/);
   assert.match(DARK_INFO_CARD_SHELL_CSS, /border-destructive/);
+  assert.match(DARK_INFO_CARD_SHELL_CSS, /\[data-today\]/);
+  assert.match(DARK_INFO_CARD_SHELL_CSS, /\[data-project-tags-editor\]\)\.ring-2/);
+  assert.match(DARK_INFO_CARD_LEGACY_CSS, /border-red-500/);
+  assert.match(DARK_INFO_CARD_LEGACY_CSS, /border-amber-500/);
+  assert.match(DARK_INFO_CARD_LEGACY_CSS, new RegExp(`border:1px solid ${warn.edge}`));
+  assert.match(DARK_INFO_CARD_LEGACY_CSS, new RegExp(`border:1px solid ${bad.edge}`));
 });
 
 test("the KP window, installer cabinet and installerOps reference stay out of the restyle", () => {
@@ -39,6 +45,9 @@ test("the KP window, installer cabinet and installerOps reference stay out of th
   assert.match(DARK_INFO_CARD_LEGACY_CSS, /\.rp-kpwin/);
   assert.match(DARK_INFO_CARD_LEGACY_CSS, /#iday/);
   assert.match(DARK_INFO_CARD_LEGACY_CSS, /\.role-owner, \.role-manager/);
+  assert.match(DARK_INFO_CARD_LEGACY_CSS, /:not\(#_#_\)/);
+  const layerHtml = readFileSync("src/features/legacy-crm/interface-layer.ts", "utf8");
+  assert.match(layerHtml, /\$\{INK_HTML\}\$\{DARK_INFO_CARD_LEGACY_HTML\}/);
   assert.doesNotMatch(DARK_INFO_CARD_LEGACY_CSS, /\.role-installer/);
   const card = readFileSync("src/components/ui/card.tsx", "utf8");
   assert.match(card, /rp-info-card/);

@@ -221,4 +221,44 @@ html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):no
 html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) .rp-info-label{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:#b7e6d6}
 html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) .rp-info-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--rp-info-tone, #22c55e);flex:0 0 9px}
 html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) .rp-info-title{margin:0;font-size:1.25rem;font-weight:700;line-height:1.25;color:#f4fff9}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor])[data-today],
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]).ring-2{
+  box-shadow:inset 0 0 0 2px #f4fff9, 0 0 16px color-mix(in srgb, #22c55e 38%, transparent), 0 10px 22px rgb(0 20 12 / .32)!important;
+}
 }
