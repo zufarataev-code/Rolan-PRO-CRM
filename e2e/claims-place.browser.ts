@@ -106,6 +106,17 @@ async function main() {
       assert.ok(box && box.height >= 43 && box.height <= 60 && box.x >= 0 && box.x + box.width <= width + 1, `${look}: the claim is not one line ${JSON.stringify(box)}`);
       await shot('2-project-with-open-claim');
 
+      // The client's own card: his window from the clients list and «Клиент и связь» inside a project.
+      for (const [name, open, sign] of [
+        ['7-client-window', `openClientContactProfile('claims-c2', '${CLAIMED}')`, '#client-contact-phone'],
+        ['8-client-in-project', `projectCardOpenWorkspace('client')`, '.modal-backdrop .client-passport'],
+      ] as const) {
+        const page = await project(CLAIMED);
+        await page.evaluate(open);
+        await page.locator(sign).first().waitFor({state: 'visible', timeout: 10_000});
+        await shot(name);
+      }
+
       const card = await project(DONE, '[data-history-card]');
       await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
       const spill = await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth);
