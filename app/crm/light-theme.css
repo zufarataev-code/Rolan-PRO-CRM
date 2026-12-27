@@ -349,3 +349,75 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-owner-tile span {
     -webkit-text-fill-color: #f7f8f9 !important;
   }
 }
+
+/* The new-project sheet is drawn on document.body, outside .rp-crm, and
+   release-ocean.css paints it for the dark theme. In the light theme it uses
+   the same light surfaces and dark letters as the rest of the app. The dark
+   theme keeps the green sheet. */
+html:not([data-rp-crm-theme="emerald"]) .rp-intake {
+  background: rgb(226 241 235 / .72);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-sheet {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+  border-color: #d2e3da;
+  box-shadow: 0 18px 48px rgb(0 46 50 / .16);
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-scroll h2, .rp-intake-scroll label, .rp-intake-b2b label, .rp-intake-picked, .rp-intake-summary, .rp-intake-summary-body, .rp-intake-link, .rp-intake-link p, .rp-intake-link b) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-step, .rp-intake-summary summary, .rp-intake-summary-body b, .rp-addr-note, .rp-addr-box button small) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake input, .rp-intake select, .rp-intake textarea) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+  border-color: #b7cfc4;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake input, .rp-intake select, .rp-intake textarea)::placeholder {
+  color: #004d4f;
+  -webkit-text-fill-color: #004d4f;
+  opacity: 1;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-hits button, .rp-addr-box button) {
+  background: #ffffff;
+  color: #002e32;
+  -webkit-text-fill-color: #002e32;
+  border-color: #b7cfc4;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake .rp-addr-box {
+  background: #ffffff;
+  border-color: #b7cfc4;
+  box-shadow: 0 10px 28px rgb(0 46 50 / .12);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-addr-box button:hover, .rp-addr-box button.is-active) {
+  background: #e7f3ee;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-addr-card, .rp-intake-link) {
+  border-color: #d2e3da;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-summary {
+  background: #f4f8f6;
+  color: #002e32;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-error {
+  color: #9b273d !important;
+  -webkit-text-fill-color: #9b273d;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-actions {
+  background: #ffffff;
+  border-top-color: #d2e3da;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-actions button[type="button"] {
+  border-color: #b7cfc4 !important;
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+}
+@media (max-width: 800px) {
+  html:not([data-rp-crm-theme="emerald"]) .rp-intake { background: #ffffff; }
+}

@@ -860,12 +860,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   }
   .rp-crm header.rp-crm-topbar .rp-living-logo__decoration { display: block !important; }
   .rp-crm header.rp-crm-topbar .rp-living-logo__snow {
-    inset: 0 !important;
-    overflow: hidden !important;
+    inset: -4px 0 -2px !important;
+    overflow: visible !important;
   }
   .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
-    animation: none !important;
-    transform: translateY(6px) !important;
+    animation: rp-living-logo-snow 4.8s linear infinite !important;
   }
   .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
     width: 3px !important;
@@ -1392,9 +1391,14 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
   .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo img {
     content: url("/brand/rolan-pro-logo-dark.svg") !important;
   }
-  /* The logo itself is never changed: no holiday snow falls over its letters on the cell. */
+  /* New Year snow falls over the real logo. The logo drawing itself stays unchanged, and there is no hat. */
   .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__snow {
-    display: none !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__flake {
+    background: #004d4f;
+    box-shadow: 0 0 0 1px #8eb8c6;
   }
 }
 

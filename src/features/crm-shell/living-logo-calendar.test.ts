@@ -10,6 +10,9 @@ test("new year is falling snow on the letters, with no cap, and the holiday swit
   assert.doesNotMatch(logo, /rp-living-logo__cap/);
   assert.match(logo, /rp-living-logo__snow/);
   assert.match(logo, /HOLIDAY_KEY = "rp-holiday-logo"/);
+  const ocean = readFileSync("app/crm/release-ocean.css", "utf8");
+  assert.doesNotMatch(ocean, /no holiday snow falls/);
+  assert.match(ocean, /\.rp-logo-link \.rp-living-logo__snow \{\s*display: block !important;/);
 });
 
 test("Easter 2026 is 5 April, and the logo uses that week", () => {
