@@ -8321,6 +8321,196 @@
     .installer-pay-breakdown { margin-top: 0.4rem; padding: 0.45rem 0.55rem; border-radius: 0.6rem; background: #0f3d30; color: #f7fffb; }
     .installer-pay-breakdown, .installer-pay-breakdown * { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
 
+  /* Manager «Размеры от клиента»: desktop table. Phone layout stays the card list. */
+  .mm-desk { display: none; }
+  @media (min-width: 1024px) {
+    .modal-backdrop.manager-measure-backdrop:has(.mm-client-sizes) {
+      padding: 0;
+      align-items: stretch;
+      justify-content: stretch;
+      background: transparent;
+    }
+    .modal-content.workspace-modal.manager-measure-modal.mm-client-sizes {
+      width: 100vw;
+      max-width: none;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .mm-client-sizes .manager-measure-header {
+      padding: 4px 10px 2px;
+      flex: 0 0 auto;
+    }
+    .mm-client-sizes .manager-measure-titlebar { align-items: center; }
+    .mm-client-sizes .manager-measure-title { font-size: 15px; line-height: 18px; }
+    .mm-client-sizes .manager-measure-title-suffix { font-size: 12px; font-weight: 700; }
+    .mm-client-sizes .manager-measure-address { margin-top: 0; font-size: 11px; }
+    .mm-client-sizes .manager-measure-titlebar button { min-height: 28px; padding: 2px 10px; }
+    .mm-client-sizes .manager-measure-overview { display: none; }
+    .mm-client-sizes .manager-measure-kpis { display: none; }
+    .mm-client-sizes .manager-measure-services { margin-top: 2px; gap: 4px; }
+    .mm-client-sizes .manager-measure-services button { min-height: 24px; padding: 1px 8px; font-size: 12px; }
+    .mm-client-sizes .project-film-bar {
+      margin-top: 2px;
+      padding: 2px 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mm-client-sizes .project-film-pick { display: flex; align-items: center; gap: 8px; }
+    .mm-client-sizes .project-film-bar .btn-ghost { min-height: 24px; padding: 1px 8px; }
+    .mm-client-sizes .project-film-help { display: none; }
+    .mm-client-sizes .manager-window-service-bar { display: none; }
+    .mm-client-sizes .manager-measure-body,
+    .mm-client-sizes > .manager-measure-footer { display: none; }
+    .mm-client-sizes .mm-desk {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1 1 auto;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .mm-desk-work {
+      display: grid;
+      grid-template-columns: 148px minmax(0, 1fr);
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+    .mm-desk-rail {
+      overflow: auto;
+      border-right: 1px solid #dbe4ef;
+      background: #fff;
+      color: #0f172a;
+      padding: 6px;
+    }
+    .mm-desk-rail .manager-room-tab { padding: 6px; }
+    .mm-desk-rail .manager-room-tab-meta { display: none; }
+    .mm-desk-rail input { min-height: 28px; font-size: 12px; }
+    .mm-desk-main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    .mm-desk-toolbar {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-bottom: 1px solid #dbe4ef;
+      background: #fff;
+      color: #0f172a;
+      overflow-x: auto;
+    }
+    .mm-desk-toolbar input,
+    .mm-desk-toolbar select,
+    .mm-desk-toolbar button { min-height: 24px !important; height: 24px; font-size: 12px; padding: 1px 8px; }
+    .mm-desk-toolbar input { width: 140px; flex: 0 0 140px; }
+    .mm-desk-toolbar select { width: 160px; flex: 0 0 160px; }
+    .mm-desk-scroll { overflow: auto; min-height: 0; flex: 1 1 auto; }
+    .mm-client-sizes-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 12px;
+      background: #fff;
+      color: #0f172a;
+    }
+    .mm-client-sizes-table th,
+    .mm-client-sizes-table td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 1px 3px;
+      vertical-align: middle;
+      overflow: hidden;
+      height: 28px;
+    }
+    .mm-client-sizes-table th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 10px;
+      text-align: left;
+      font-weight: 800;
+    }
+    .mm-client-sizes-table input,
+    .mm-client-sizes-table select,
+    .mm-client-sizes-table button {
+      width: 100%;
+      min-height: 24px !important;
+      height: 24px;
+      font-size: 12px;
+      padding: 0 4px;
+    }
+    .mm-desk-film-row .btn-ghost { width: auto; flex: 0 0 auto; }
+    .mm-client-sizes-table .mm-desk-num { width: 28px; text-align: center; }
+    .mm-client-sizes-table .mm-desk-icon { width: 36px; text-align: center; }
+    .mm-client-sizes-table .mm-desk-qty { width: 48px; }
+    .mm-client-sizes-table .mm-desk-dim { width: 72px; }
+    .mm-client-sizes-table .mm-desk-area { width: 64px; }
+    .mm-client-sizes-table .mm-desk-src { width: 92px; font-size: 10px; }
+    .mm-client-sizes-table .mm-desk-del { width: 36px; }
+    .mm-desk-film { position: relative; }
+    .mm-desk-film-row { display: flex; gap: 4px; align-items: center; }
+    .mm-desk-film-pop {
+      position: absolute;
+      z-index: 8;
+      right: 0;
+      top: 30px;
+      width: min(420px, 70vw);
+      max-height: 280px;
+      overflow: auto;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      color: #0f172a;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, .16);
+    }
+    .mm-desk-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex: 0 0 auto;
+      padding: 4px 10px;
+      border-top: 1px solid #dbe4ef;
+      background: #fff;
+      color: #0f172a;
+    }
+    .mm-desk-foot .btn-primary {
+      min-height: 32px !important;
+      height: 32px;
+      flex: 0 0 auto !important;
+      width: auto !important;
+      font-size: 13px;
+      padding: 4px 12px;
+    }
+    html[data-rp-crm-theme="emerald"] .mm-client-sizes .mm-desk,
+    html[data-rp-crm-theme="emerald"] .mm-desk-rail,
+    html[data-rp-crm-theme="emerald"] .mm-desk-toolbar,
+    html[data-rp-crm-theme="emerald"] .mm-client-sizes-table,
+    html[data-rp-crm-theme="emerald"] .mm-desk-film-pop,
+    html[data-rp-crm-theme="emerald"] .mm-desk-foot {
+      background: #0c322b;
+      color: #e8f5ef;
+      border-color: #3f7566;
+    }
+    html[data-rp-crm-theme="emerald"] .mm-client-sizes-table th {
+      background: #0a2c24;
+      color: #d5f3e6;
+    }
+    html[data-rp-crm-theme="emerald"] .mm-client-sizes-table td { border-color: #3f7566; }
+  }
+  @media (max-width: 1023px) {
+    .mm-desk { display: none !important; }
+  }
+
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500&amp;family=Wix+Madefor+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -39003,6 +39193,181 @@ function managerSetRoomFilmFilter(oid, rid, field, value) {
   state._managerRoomFilmDrafts[key] = draft;
   refreshManagerMeasureModal(oid);
 }
+
+function managerClientSizesDesktopOn() {
+  return typeof window !== 'undefined' && window.innerWidth >= 1024
+    && typeof measureClientSizesForm === 'function' && measureClientSizesForm();
+}
+function managerClientSizesFilmChoices(win) {
+  const offering = typeof serviceOffering === 'function' ? serviceOffering(win.offeringId) : null;
+  return (db.settings.catalog || []).filter(film => !film.archived && (
+    (typeof serviceOfferingAllowedFilmIds === 'function' && serviceOfferingAllowedFilmIds(offering).includes(film.id))
+    || (typeof projectOfferingAllowsFilm === 'function' && projectOfferingAllowsFilm(offering, film, win.catalogId))
+    || film.id === win.catalogId
+  ));
+}
+function managerClientSizesFilmCellHtml(o, room, win) {
+  if (!orderUserCanSeeMoney(o, currentUser())) return '<span>—</span>';
+  if (!win.offeringId) return '<span class="text-xs">Сначала услуга</span>';
+  if (typeof serviceOfferingNoFilm === 'function' && serviceOfferingNoFilm(serviceOffering(win.offeringId))) {
+    return '<span class="text-xs">Без плёнки</span>';
+  }
+  const films = managerClientSizesFilmChoices(win);
+  const film = win.catalogId ? getCatalogItem(win.catalogId) : null;
+  const key = `win:${win.id}`;
+  const open = typeof projectFilmPickerIsOpen === 'function' && projectFilmPickerIsOpen(o.id, key);
+  const draft = typeof projectFilmDraft === 'function' ? projectFilmDraft(o.id, key, film) : { category: '', brand: '', query: '' };
+  return `<div class="mm-desk-film">
+    <div class="mm-desk-film-row">
+      <select aria-label="Плёнка окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,true)">
+        <option value="">${films.length ? 'Плёнка' : 'Нет плёнки услуги'}</option>
+        ${films.map(item => `<option value="${academyEsc(item.id)}" ${win.catalogId === item.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(item))}</option>`).join('')}
+      </select>
+      <button type="button" class="btn-ghost text-xs" data-film-change aria-expanded="${open ? 'true' : 'false'}" onclick="projectFilmPickerToggle('${o.id}','${key}')">${open ? '×' : 'Ещё'}</button>
+    </div>
+    ${open ? `<div class="mm-desk-film-pop">${filmBrandPickerHtml(films, win.catalogId || '', draft, {
+      category: `projectSetFilmDraft('${o.id}','${key}','category'`,
+      brand: `projectSetFilmDraft('${o.id}','${key}','brand'`,
+      query: `projectSetFilmDraft('${o.id}','${key}','query',this.value)`,
+      pick: `projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId'`,
+    })}</div>` : ''}
+  </div>`;
+}
+function managerClientSizesServiceCellHtml(o, room, win) {
+  if (!orderUserCanSeeMoney(o, currentUser())) return '<span>—</span>';
+  const direction = serviceOfferingDirection(win.measureScope || o.serviceType);
+  const selectedOfferings = projectSelectedSizedOfferings(o, win.measureScope || o.serviceType);
+  const selectedIds = new Set(selectedOfferings.map(item => item.id));
+  const offerings = serviceOfferingsFor(direction, { includeId: win.offeringId }).filter(item => serviceOfferingNeedsSizes(item) || item.id === win.offeringId)
+    .sort((a, b) => Number(selectedIds.has(b.id)) - Number(selectedIds.has(a.id)));
+  return `<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,true)">
+    <option value="">Услуга</option>
+    ${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}</option>`).join('')}
+  </select>`;
+}
+function managerClientSizesTypeIconHtml(oid, room, win, scopeKey) {
+  const type = winTypeInfo(win.winType || measureDefaultWinTypeForScope(scopeKey));
+  const preview = windowSVG({
+    id: `desk_${win.id}_${type.key}`,
+    width: Number(win.width) || Math.round(inches_to_mm(40)),
+    height: Number(win.height) || Math.round(inches_to_mm(70)),
+    winType: type.key,
+    panelCount: win.panelCount || type.defaultPanels || 1,
+  }, { maxPx: 22, showDims: false });
+  return `<button type="button" class="btn-ghost" title="${academyEsc(measureWindowTypeShortName(type))}" aria-label="Тип элемента" onclick="openManagerWindowTypeModal('${oid}','${room.id}','${win.id}')">${preview}</button>`;
+}
+function managerClientSizesDeskKey(event, field) {
+  if (event.key !== 'Enter' && event.key !== 'Tab') return;
+  if (event.key === 'Tab' && event.shiftKey) return;
+  const row = event.target.closest('tr');
+  if (!row) return;
+  event.preventDefault();
+  if (field === 'width') {
+    state._mmDeskFocus = { id: row.getAttribute('data-wid'), field: 'height' };
+    row.querySelector('[data-mm-desk-height]')?.focus();
+    return;
+  }
+  const next = row.nextElementSibling;
+  const nextWidth = next && next.querySelector('[data-mm-desk-width]');
+  if (nextWidth) {
+    state._mmDeskFocus = { id: next.getAttribute('data-wid'), field: 'width' };
+    nextWidth.focus();
+  }
+}
+function managerClientSizesRestoreFocus() {
+  const want = state._mmDeskFocus;
+  if (!want || !managerClientSizesDesktopOn()) return;
+  const field = document.querySelector(`[data-mm-desk-${want.field}="${want.id}"]`);
+  if (!field) return;
+  field.focus({ preventScroll: true });
+  if (typeof field.select === 'function') try { field.select(); } catch (e) {}
+}
+function managerClientSizesDesktopHtml(oid) {
+  const o = getOrder(oid);
+  if (!o) return '';
+  const rooms = o.measurements?.rooms || [];
+  const activeScopeKey = managerActiveMeasureScope(o);
+  const scope = measureScopeInfo(activeScopeKey);
+  const activeRoom = managerActiveRoom(o);
+  const roomTerms = roomTermsForOrder(o);
+  const inUnits = db.settings.inputUnits === 'inches';
+  const unit = inUnits ? 'in' : 'мм';
+  const allWindows = rooms.flatMap(r => (r.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey));
+  const roomWindows = activeRoom ? (activeRoom.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey) : [];
+  const area = allWindows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0);
+  const groups = managerObjectGroupsForOrder(o);
+  const kind = activeRoom ? (groups.some(g => g.key === managerRoomAddKindValue(activeRoom.id)) ? managerRoomAddKindValue(activeRoom.id) : groups[0].key) : 'window';
+  const roomScopeKey = activeRoom ? managerRoomScopeKey(o, activeRoom.id) : activeScopeKey;
+  const types = activeRoom ? managerAllowedTypesForKind(kind, roomScopeKey) : [];
+  const selectedType = activeRoom ? managerRoomAddTypeValue(activeRoom.id, kind, roomScopeKey) : '';
+  return `<div class="mm-desk" data-mm-desk>
+    <div class="mm-desk-work">
+      <aside class="mm-desk-rail" data-scroll-key="measure-desk-rooms">
+        <div class="text-xs font-black">${academyEsc(roomTerms.plural)}</div>
+        <div class="manager-room-list mt-2">
+          ${rooms.map((room, index) => {
+            const count = (room.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey).length;
+            return `<button type="button" class="manager-room-tab ${activeRoom?.id === room.id ? 'active' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')">
+              <span class="manager-room-tab-name">${index + 1}. ${academyEsc(room.name || (roomTerms.defaultName + ' ' + (index + 1)))}</span>
+              <span class="manager-room-tab-count">${count}</span>
+            </button>`;
+          }).join('') || `<div class="text-xs">${academyEsc(roomTerms.empty)}</div>`}
+        </div>
+        <input id="mm-desk-room-custom" class="mt-2" placeholder="Своё название" onkeydown="if(event.key==='Enter'){const el=document.getElementById('mm-room-custom'); if(el) el.value=this.value; managerAddRoomFromForm('${oid}');}">
+        <button type="button" class="btn-ghost w-full mt-1" onclick="const el=document.getElementById('mm-room-custom'); const desk=document.getElementById('mm-desk-room-custom'); if(el&&desk) el.value=desk.value; managerAddRoomFromForm('${oid}')">${academyEsc(roomTerms.add)}</button>
+      </aside>
+      <section class="mm-desk-main">
+        ${activeRoom ? `<div class="mm-desk-toolbar">
+          <input id="mm-desk-room-name" value="${academyEsc(activeRoom.name || '')}" aria-label="${academyEsc(roomTerms.name)}" onchange="managerUpdateRoomName('${oid}','${activeRoom.id}',this.value)">
+          ${groups.map(g => `<button type="button" class="btn-ghost ${kind === g.key ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom.id}','${g.key}')">${g.icon} ${academyEsc(g.label)}</button>`).join('')}
+          <select aria-label="Тип элемента" onchange="managerSetRoomAddType('${oid}','${activeRoom.id}',this.value)">${types.map(t => `<option value="${academyEsc(t.key)}" ${selectedType === t.key ? 'selected' : ''}>${academyEsc(measureWindowTypeShortName(t))}</option>`).join('')}</select>
+          <button type="button" class="btn-primary mm-desk-add" onclick="managerAddWindow('${oid}','${activeRoom.id}')">+ ${academyEsc(managerObjectKindInfo(kind).addLabel)}</button>
+          <button type="button" class="btn-ghost text-red-600" onclick="managerDeleteRoom('${oid}','${activeRoom.id}')">${academyEsc(roomTerms.deleteLabel)}</button>
+        </div>
+        <div class="mm-desk-scroll" data-scroll-key="measure-desk-table">
+          <table class="mm-client-sizes-table">
+            <thead><tr>
+              <th class="mm-desk-num">№</th>
+              <th>Название</th>
+              <th class="mm-desk-icon">Тип</th>
+              <th>Услуга</th>
+              <th>Плёнка</th>
+              <th class="mm-desk-qty">Кол.</th>
+              <th class="mm-desk-dim">Ширина (${unit})</th>
+              <th class="mm-desk-dim">Высота (${unit})</th>
+              <th class="mm-desk-area">sq ft</th>
+              <th class="mm-desk-src">Источник</th>
+              <th class="mm-desk-del"></th>
+            </tr></thead>
+            <tbody>
+              ${roomWindows.length ? roomWindows.map((w, wi) => {
+                const scopeKey = w.measureScope || activeScopeKey;
+                return `<tr data-wid="${academyEsc(w.id)}">
+                  <td class="mm-desk-num">${wi + 1}</td>
+                  <td><input aria-label="Название элемента" value="${academyEsc(w.name || ('Окно ' + (wi + 1)))}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${w.id}','name',this.value)"></td>
+                  <td class="mm-desk-icon">${managerClientSizesTypeIconHtml(oid, activeRoom, w, scopeKey)}</td>
+                  <td>${managerClientSizesServiceCellHtml(o, activeRoom, w)}</td>
+                  <td>${managerClientSizesFilmCellHtml(o, activeRoom, w)}</td>
+                  <td class="mm-desk-qty"><input aria-label="Количество панелей" type="number" min="1" step="1" value="${w.qty || 1}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${w.id}','qty',this.value)"></td>
+                  <td class="mm-desk-dim"><input data-mm-desk-width="${academyEsc(w.id)}" aria-label="Ширина" type="number" inputmode="decimal" step="${inUnits ? '0.25' : '1'}" ${w.sizePlaceholder?.width ? `value="" placeholder="${measureMmToInput(w.width || 0)}"` : `value="${measureMmToInput(w.width || 0)}"`} onkeydown="managerClientSizesDeskKey(event,'width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${w.id}','width',this.value)"></td>
+                  <td class="mm-desk-dim"><input data-mm-desk-height="${academyEsc(w.id)}" aria-label="Высота" type="number" inputmode="decimal" step="${inUnits ? '0.25' : '1'}" ${w.sizePlaceholder?.height ? `value="" placeholder="${measureMmToInput(w.height || 0)}"` : `value="${measureMmToInput(w.height || 0)}"`} onkeydown="managerClientSizesDeskKey(event,'height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${w.id}','height',this.value)"></td>
+                  <td class="mm-desk-area">${windowSizeEntered(w) ? windowActualAreaSqft(w).toFixed(2) : '—'}</td>
+                  <td class="mm-desk-src" data-size-source="${windowMeasurementIsVerified(w) ? 'survey' : 'client'}">${windowMeasurementIsVerified(w) ? '✓ Замерил замерщик' : 'От клиента'}</td>
+                  <td class="mm-desk-del"><button type="button" class="btn-ghost text-red-600" aria-label="Удалить элемент" onclick="managerDeleteWin('${oid}','${activeRoom.id}','${w.id}')">✕</button></td>
+                </tr>`;
+              }).join('') : `<tr><td colspan="11">Для услуги ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите тип и нажмите «Добавить».</td></tr>`}
+            </tbody>
+          </table>
+        </div>` : `<div class="p-6 text-sm">${academyEsc(roomTerms.add)}</div>`}
+      </section>
+    </div>
+    <div class="mm-desk-foot">
+      <div class="text-sm"><b>${allWindows.length}</b> окон · <b>${area.toFixed(2)}</b> sq ft · всё сохраняется само</div>
+      ${managerMeasureFooterActionHtml(o)}
+    </div>
+  </div>`;
+}
+
 function renderManagerMeasureModal(oid) {
   const o = getOrder(oid);
   if (!o) return '';
@@ -39163,6 +39528,7 @@ function renderManagerMeasureModal(oid) {
           </section>
         </div>
       </div>
+      ${clientSizes ? managerClientSizesDesktopHtml(oid) : ''}
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
         <div class="text-xs text-gray-500">Всё сохраняется само.${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
         ${managerMeasureFooterActionHtml(o)}
@@ -39324,6 +39690,10 @@ function refreshManagerMeasureModal(oid) {
   preservePositionForNextRender();
   state.modal = renderManagerMeasureModal(oid);
   render();
+  // render() paints on the next frame, so the width field is focused after that paint.
+  if (typeof managerClientSizesRestoreFocus === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(() => managerClientSizesRestoreFocus()));
+  }
 }
 let __managerMeasureFieldRefreshTimer = null;
 function refreshManagerMeasureModalAfterFieldChange(oid) {
@@ -39413,9 +39783,11 @@ function managerAddWindow(oid, rid) {
   const objectKind = managerRoomAddKindValue(rid);
   const winType = managerRoomAddTypeValue(rid, objectKind, scopeKey);
   r.windows = r.windows || [];
-  r.windows.push(managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || '' }));
+  const added = managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || '' });
+  r.windows.push(added);
   invalidateProjectEstimate(o, 'Добавлен элемент в замер');
   save();
+  if (typeof managerClientSizesDesktopOn === 'function' && managerClientSizesDesktopOn()) state._mmDeskFocus = { id: added.id, field: 'width' };
   refreshManagerMeasureModal(oid);
 }
 function managerDeleteWin(oid, rid, wid) {
@@ -39593,7 +39965,8 @@ function managerOpenWindowFromConfirm(oid, rid, wid) {
   state._managerActiveRoomByOrder[oid] = rid;
   refreshManagerMeasureModal(oid);
   setTimeout(() => {
-    const input = document.getElementById(`mm-width-${wid}`);
+    const desk = document.querySelector(`[data-mm-desk-width="${wid}"]`);
+    const input = (desk && desk.offsetParent !== null) ? desk : document.getElementById(`mm-width-${wid}`);
     if (!input) return;
     input.scrollIntoView({ block: 'center' });
     input.focus();
