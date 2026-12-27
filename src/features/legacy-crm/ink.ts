@@ -172,6 +172,30 @@ ${ANY} :where(.project-tag:not(.is-on)) { color: color-mix(in srgb, var(--tag) 4
 ${EMERALD} :where(.project-tag:not(.is-on)) { color: color-mix(in srgb, var(--tag) 30%, #fff) !important; }
 ${ANY} :where(button.project-tag.is-on) { background: color-mix(in srgb, var(--tag) 60%, #06120f) !important; color: #fff !important; }
 
+/* The KP window is theme-aware (DESIGN.md). In the dark theme its body is dark, so its letters are light.
+   The shared rule that keeps workspace bodies pale would otherwise put dark ink on that dark sheet. */
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin,
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin :where(.order-workspace-modal-body, .rp-dirwin-body, .rp-dirwin-steps, .rp-dirwin-foot, .rp-dirwin-hint, .rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-options, .rp-kpwin-option, .rp-kpwin-options-head, .rp-kpwin-line, .rp-kpwin-to, .rp-dirwin-empty) {
+  ${LIGHT_INK} ${ALIASES}
+}
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin :where(.rp-dirwin-hint, .rp-kpwin-options-head, .order-workspace-modal-kicker, small) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin :where(.btn-primary, .rp-dirwin-next) {
+  background: #0b6b4e !important;
+  background-color: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #0b6b4e !important;
+}
+${LIGHT}:not(#_#_) .modal-content.rp-kpwin :where(.btn-primary, .rp-dirwin-next) {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+
 /* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
 html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {
   width: fit-content;

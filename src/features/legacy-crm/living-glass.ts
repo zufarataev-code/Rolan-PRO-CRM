@@ -1474,6 +1474,187 @@ ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer:not(#_#_) [
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
 }
+
+/* KP window follows DESIGN.md: theme header, brand-green tabs and primary, no leftover blue. */
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin {
+  --workspace-color: #004d4f;
+  --dir-color: #004d4f;
+  --dir-tint: #d2e3da;
+  --dir-deep: #002e32;
+  border-top-color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head,
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-steps,
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot {
+  background: #f7f8f9 !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+  border-color: #d2e3da !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .workspace-back {
+  background: #ffffff !important;
+  border: 1px solid #d2e3da !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-kicker {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-icon {
+  background: #d2e3da !important;
+  color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step.current {
+  background: #004d4f !important;
+  border-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step:not(.current) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step.done {
+  background: #d2e3da !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-next,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .btn-primary.rp-dirwin-next {
+  background: #004d4f !important;
+  border-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-total > div, .rp-kpwin-costs, .rp-kpwin-to, .rp-dirwin-empty) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total > div {
+  background: #d2e3da !important;
+  color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total b {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin {
+  --workspace-color: #0b6b4e;
+  --dir-color: #0b6b4e;
+  --dir-tint: #1c4236;
+  --dir-deep: #a0ecd0;
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb;
+  border-top-color: #8fd0b4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-steps,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot {
+  background: #1c4236 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb;
+  border-color: rgb(179 235 215 / .38) !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-kicker {
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-icon {
+  background: #204d40 !important;
+  color: #a0ecd0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body,
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body {
+  --lg-text: #f7fffb;
+  --lg-muted: #bad8ce;
+  --text: #f7fffb;
+  --text-muted: #bad8ce;
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step.current {
+  background: #0b6b4e !important;
+  border-color: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step:not(.current) {
+  background: #204d40 !important;
+  color: #effbf5 !important;
+  -webkit-text-fill-color: #effbf5 !important;
+  border-color: rgb(179 235 215 / .38) !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-next,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .btn-primary.rp-dirwin-next,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin button.btn-primary.rp-dirwin-next {
+  background: #0b6b4e !important;
+  background-color: #0b6b4e !important;
+  background-image: none !important;
+  border-color: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .workspace-back {
+  background: #204d40 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-line, .rp-dirwin-hint, .rp-dirwin-empty, .rp-kpwin-options, .rp-kpwin-option, .rp-kpwin-options-head) {
+  background: #145a4c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total > div {
+  background: #1c4236 !important;
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total b,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(b, strong, label, span, p, small, input, select, h3, h4) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-line, .rp-kpwin-costs-head small) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(input, select, textarea) {
+  background: #1c4236 !important;
+  border-color: rgb(179 235 215 / .38) !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-edit,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-more button,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-variant-actions button {
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;

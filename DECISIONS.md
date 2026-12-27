@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — DESIGN.md is the visual canon for every agent
+
+- Owner asked for one written design rule that every AI working on this repo must follow. `DESIGN.md` records the already approved live look: light theme from PR #963 / release `v2026.12.25-2`, the existing dark `emerald` theme, solid neon strips, coloured status marks and cards, brand-green primary buttons, theme-aware modals, and the New Year logo snow without a hat.
+- A new screen or modal follows `DESIGN.md` in both themes and uses the theme tokens. The KP window is the first modal brought onto that rule; other leftover blue or mint windows stay listed until their own change.
+- `AGENTS.md`, `CLAUDE.md`, and `.cursor/rules/design.mdc` point every agent at `DESIGN.md`.
+
 ## 2026-12-26 — Private rates and historical recipient transfer evidence
 
 The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
