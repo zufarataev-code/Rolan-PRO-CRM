@@ -935,7 +935,7 @@ function crmShellInstallerCabinet(user, request) {
     .sort((a, b) => String(a.installationAt).localeCompare(String(b.installationAt))).slice(0, 12)
     .map(order => ({ ...crmShellInstallerObject(order, user), take: installerDayTakeRows(order) }));
   return {
-    pay: { due: pay.due, paid: pay.paid, pending: pay.pending, balance: pay.balance, carry: pay.carry, extras: pay.extras.map(item => ({ label: item.label, amount: item.amount })), waiting: pay.pendingObjects },
+    pay: { due: pay.due, paid: pay.paid, pending: pay.pending, balance: pay.balance, carry: pay.carry, extras: summary.extras.map(item => ({ label: item.label, amount: Number(item.amount.toFixed(2)), waits: item.waits })), waiting: pay.pendingObjects },
     objects, history, historyTotal: Number(((past && past.total) || 0).toFixed(2)), upcoming,
     lessons: ACADEMY_LESSONS.filter(item => item.role === 'installer').map(item => ({ title: item.title, outcome: item.outcome, checklist: item.checklist })),
   };

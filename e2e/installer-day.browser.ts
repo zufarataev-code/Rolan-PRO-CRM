@@ -105,7 +105,7 @@ async function main() {
     const done = (id: string, client: string, date: string) => order(id, client, 'completed', date, {installationDoneAt: at(date, '15:30'), actSignedAt: at(date, '15:40')});
     // Five days back, whatever weekday the run is on; the week's figures then fill in as the week goes.
     const past = [1, 2, 3, 4, 5].map((back) => addDays(today, -back));
-    payload.orders = [...keep(payload.orders), order('101', 'mark', 'installation_scheduled', today, {installerAdjustments: [{id: 'e2e-iday-extra', userId: crew[0], amount: EXTRA_PAY, reason: 'Комментарий только для владельца', date: today, createdAt: now.toISOString()}]}), order('102', 'liza', 'installation_scheduled', addDays(today, 1)), done('97', 'roma', past[0]), done('96', 'nina', past[2]), done('95', 'liza', past[3])];
+    payload.orders = [...keep(payload.orders), order('101', 'mark', 'installation_scheduled', today, {installerAdjustments: [{id: 'e2e-iday-extra', userId: crew[0], amount: EXTRA_PAY, reason: 'Поднимали плёнку на третий этаж', date: today, createdAt: now.toISOString()}]}), order('102', 'liza', 'installation_scheduled', addDays(today, 1)), done('97', 'roma', past[0]), done('96', 'nina', past[2]), done('95', 'liza', past[3])];
     const saved = await boss.context.request.put(stateUrl, {data: state});
     assert.equal(saved.status(), 200, await saved.text());
 
@@ -186,7 +186,7 @@ async function main() {
     await seen(page, /Спроси, куда поставить инструменты/, 'site floor');
     await seen(page, /Гостиная, окно 2: царапина снизу/, 'site glass note');
     await next.click();
-    await seen(page, 'До работы всё сделано', 'site steps finished');
+    await seen(page, 'Дальше окна', 'site steps finished');
     const steps = await prisma.installerSiteStep.findMany({where: {user_id: ids[0], voided_at: null}, orderBy: {occurred_at: 'asc'}});
     need(JSON.stringify(steps.map((step) => [step.step, step.answer, step.legacy_order_id])) === JSON.stringify([['call', null], ['shoes', null], ['walk', 'owner'], ['glass', 'marked'], ['floor', null]].map((item) => [...item, 'e2e-iday-101'])), `site steps: ${JSON.stringify(steps)}`);
     const site = (body: object) => context.request.post(api, {data: {action: 'site', order_id: 'e2e-iday-101', ...body}});

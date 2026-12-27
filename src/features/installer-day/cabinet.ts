@@ -4,7 +4,7 @@ import { serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutio
 import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
 import { applyEmployeeDirectory, loadDirectoryMembers, type DirectoryMember } from "@/features/team/directory";
 import { ROLE_CODES } from "@/lib/auth/constants";
-import { DAY_ACTIVITIES, addDays, dateInZone, summarizeDay, weekStartOf, zonedInstant, type DaySummary, rangeDates, type DayRange } from "./ledger";
+import { DAY_ACTIVITIES, addDays, dateInZone, summarizeDay, weekEarned, weekStartOf, zonedInstant, type DaySummary, rangeDates, type DayRange } from "./ledger";
 import type { PressPlaces } from "./press";
 import { loadSiteSteps } from "./site-store";
 import { DAY_ZONE, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate, type StoredDay } from "./store";
@@ -51,7 +51,7 @@ export type CabinetObject = {
   take?: { name: string; rollInches: number; feet: number; windows: number; sqft: number; ok: boolean; other: boolean }[];
 };
 export type CabinetMoney = {
-  pay: { due: number; paid: number; pending: number; balance: number; carry: number; extras: { label: string; amount: number }[]; waiting: unknown };
+  pay: { due: number; paid: number; pending: number; balance: number; carry: number; extras: { label: string; amount: number; waits?: boolean }[]; waiting: unknown };
   objects: CabinetObject[]; history: CabinetObject[]; historyTotal: number; upcoming: CabinetObject[];
   lessons: { title: string; outcome: string; checklist: string[] }[];
 };
@@ -122,8 +122,8 @@ export async function cabinetPart(own: OwnWorkspace, userId: string, options: { 
   if ("error" in money) return money;
   const weekDays = days.filter((day) => day.date >= week && day.date <= addDays(week, 6));
   // The share of the week includes objects that still wait for the client's act: the work itself is done.
-  const share = Math.round((money.pay.due + money.pay.paid + money.pay.pending) * 100) / 100;
-  const counted = weekMoney(weekDays.map((day) => day.summary), money.objects.reduce((sum, item) => sum + (item.amount ?? 0), 0), termsByUser.get(userId)!, week, today);
+  const { total: share, objects: ownObjects } = weekEarned(money.objects, money.pay.extras);
+  const counted = weekMoney(weekDays.map((day) => day.summary), ownObjects, termsByUser.get(userId)!, week, today);
   const past = days.filter((day) => day.date >= period.from && day.date <= period.to).map((day) => day.summary);
   const minutes = Object.fromEntries(DAY_ACTIVITIES.map((key) => [key, past.reduce((sum, day) => sum + day.minutes[key], 0)])) as DaySummary["minutes"];
   const paidMinutes = past.reduce((sum, day) => sum + day.paidMinutes, 0);
