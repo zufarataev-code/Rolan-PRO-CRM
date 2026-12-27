@@ -63,7 +63,7 @@ final class CameraModel: NSObject, ObservableObject, ARSessionDelegate {
         let slow: Bool
         if case .limited(.excessiveMotion) = frame.camera.trackingState { slow = true } else { slow = false }
         work.async { [weak self] in
-            let found = WindowFinder.find(in: f, reference: kind)
+            let found = WindowFinder.find(in: f, reference: kind, quick: true)
             let w = Double(f.gray.width), h = Double(f.gray.height)
             func view(_ q: Quad) -> [CGPoint] { q.points.map { CGPoint(x: $0.x / w, y: $0.y / h).applying(toView) } }
             let panes = found.panes.map(view), ref = found.reference.map(view)
@@ -80,7 +80,7 @@ final class CameraModel: NSObject, ObservableObject, ARSessionDelegate {
     private static func advice(panes: Int, reference: Bool, kind: Reference?, slow: Bool) -> String {
         if slow { return "Держи телефон спокойнее" }
         if panes == 0 { return "Встань напротив окна, чтобы оно вошло целиком" }
-        if let kind, !reference { return kind == .card ? "Стекло вижу, карту пока нет" : "Стекло вижу, лист пока нет" }
+        if let kind, !reference { return kind == .card ? "Стекло вижу. Карту найду на снимке или обведёшь сам" : "Стекло вижу. Лист найду на снимке или обведёшь сам" }
         return "Вижу стёкол: \(panes). Можно снимать"
     }
 

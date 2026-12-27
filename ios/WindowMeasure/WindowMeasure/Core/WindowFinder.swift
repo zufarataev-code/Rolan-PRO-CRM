@@ -6,8 +6,9 @@ import Vision
 /// Поиск стёкол и карты на самом телефоне (Apple Vision). Интернет не нужен.
 public enum WindowFinder {
     /// Сначала весь кадр и его части. Карта издалека мала, поэтому её отдельно ищем крупным планом внутри стёкол.
-    public static func find(in f: Frame, reference kind: Reference?) -> PaneSelector.Selection {
-        let all = candidates(in: f)
+    /// `quick` для живой картинки: части кадра пропускаем, чтобы рамки не отставали. Снимок всегда разбирается полностью.
+    public static func find(in f: Frame, reference kind: Reference?, quick: Bool = false) -> PaneSelector.Selection {
+        let all = quick ? rectangles(in: f.gray, up: f.upInImage, minSize: 0.05) : candidates(in: f)
         var s = PaneSelector.select(all, image: f.gray, k: f.k, reference: kind)
         guard let kind, s.reference == nil, !s.panes.isEmpty else { return s }
         let near = PaneSelector.tiles(over: s.panes, width: f.gray.width, height: f.gray.height).flatMap { closeUp($0, f, minSize: 0.1) }
@@ -40,7 +41,8 @@ public enum WindowFinder {
         do { try VNImageRequestHandler(cgImage: image, options: [:]).perform([request]) } catch { return [] }
         let w = Double(gray.width), h = Double(gray.height)
         return (request.results ?? []).map { r in
-            let p = [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft].map { Pt($0.x * w, (1 - $0.y) * h) }
+            let corners: [CGPoint] = [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft]
+            let p: [Pt] = corners.map { c in Pt(Double(c.x) * w, (1.0 - Double(c.y)) * h) }
             return MeasureEngine.orderQuad(p, up: up)
         }
     }

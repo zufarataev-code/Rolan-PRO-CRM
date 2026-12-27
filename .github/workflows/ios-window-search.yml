@@ -13,3 +13,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test -c release -Xswiftc -enable-testing --filter WindowFinderTests
         working-directory: ios/WindowMeasure
+      # Самый старый Xcode из инструкции: приложение должно собираться и на нём.
+      - name: App on older Xcode
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project WindowMeasure.xcodeproj -scheme WindowMeasure -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build | grep -E "error:|warning:|BUILD" | sort -u
+        working-directory: ios/WindowMeasure
