@@ -42,6 +42,7 @@ test("KP review variants are a query switch, not a saved setting", () => {
   assert.match(stages, /rp-kp-invoice/);
   assert.match(stages, /rp-kp-sticky-total/);
   assert.match(stages, /rp-kp-split/);
+  assert.match(LIVING_GLASS_CSS, /grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(stages, /proposalWizardSetPrice/);
   assert.doesNotMatch(stages, /wizardIssues\.length \? '!'/);
   assert.match(readFileSync("DESIGN.md", "utf8"), /не ниже \*\*7:1\*\*/);

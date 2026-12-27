@@ -1999,6 +1999,13 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-split {
   grid-template-columns: minmax(0, 1.6fr) minmax(240px, .8fr);
   gap: 14px;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-split-lines,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-receipt {
+  min-width: 0;
+  max-width: 100%;
 }
 ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-receipt {
   border: 2px solid #002e32;
@@ -2020,7 +2027,7 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-receipt-row b {
   font-weight: 700;
 }
 @media (max-width: 700px) {
-  ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-split { grid-template-columns: 1fr; }
+  ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-split { grid-template-columns: minmax(0, 1fr); }
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-line, .rp-kpwin-line span, .rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-option, .rp-kpwin-option span, .rp-kpwin-dir-head b, .rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-price small, .rp-kpwin-costs, .rp-kpwin-costs label, .rp-kp-receipt) {
   color: #002e32 !important;
