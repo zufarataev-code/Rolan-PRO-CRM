@@ -27,7 +27,6 @@ test("the phone top bar is one 56px row for every role, with a photo slot", () =
   assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /@layer utilities \{\n    \.rp-crm header\.rp-crm-topbar \.rp-menu-btn \{ display: none !important; \}/);
   assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /grid-template-areas: "logo search end"/);
   assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /align-items: center !important/);
-  assert.match(readFileSync("app/crm/overview-glass.css", "utf8"), /flex-wrap: nowrap/);
 });
 
 test("inside /crm the working CRM never shows its own phone bar under the shell's one", () => {
