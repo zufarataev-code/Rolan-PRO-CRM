@@ -5,7 +5,8 @@ import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { historySameOrigin } from "@/lib/http/history-origin";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
-import { historicalProject } from "@/features/client-history/project-match";
+import { buildHistoricalAnalytics } from "@/features/client-history/analytics";
+import { historicalProject, historicalSourceProject } from "@/features/client-history/project-match";
 import { isHistory, maxBytes, clientSummary } from "@/features/client-history/validate";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,8 @@ export async function GET(request: NextRequest) {
     where: { workspace_id },
     select: { payload: true, revision: true },
   });
-  if (!record && request.nextUrl.searchParams.get("view") === "project") return result({ project: null });
+  if (!record && request.nextUrl.searchParams.get("view") === "analytics") return result({ history: null });
+  if (!record && ["project","source_project"].includes(request.nextUrl.searchParams.get("view")??"")) return result({ project: null });
   if (!record)
     return result(
       request.nextUrl.searchParams.get("view") === "summary"
@@ -41,9 +43,12 @@ export async function GET(request: NextRequest) {
     );
   if (!isHistory(record.payload))
     return apiError(409, "invalid_history", "Не удалось проверить сохранённую историю.");
-  if (request.nextUrl.searchParams.get("view") === "project") {
+  if (request.nextUrl.searchParams.get("view") === "analytics") return result({ history: buildHistoricalAnalytics(record.payload) });
+  if (["project","source_project"].includes(request.nextUrl.searchParams.get("view")??"")) {
     const primary = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
-    return result({ project: historicalProject(record.payload, primary?.payload, request.nextUrl.searchParams.get("project_id") || "") });
+    return result({ project: request.nextUrl.searchParams.get("view")==="source_project"
+      ? historicalSourceProject(record.payload,primary?.payload,request.nextUrl.searchParams.get("source_id")||"")
+      : historicalProject(record.payload, primary?.payload, request.nextUrl.searchParams.get("project_id") || "") });
   }
   if (request.nextUrl.searchParams.get("view") === "summary")
     return result({ clients: clientSummary(record.payload) });
