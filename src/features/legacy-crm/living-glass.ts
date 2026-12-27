@@ -938,6 +938,18 @@ ${LIGHT_OFFICE} :is(
   color: #002e32 !important;
   border-block-end: 1px solid #c4dbd8;
 }
+/* On a phone the title runs across the whole photo, so the veil is even and strong there. */
+@media (max-width: 760px) {
+  ${LIGHT_OFFICE} :is(
+    .card:has(> div > [data-client-projects]) > .flex:first-child,
+    .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+    .workspace-modal:has(#client-contact-phone) > .flex:first-child,
+    .orders-command-head
+  ) {
+    background: linear-gradient(180deg, rgb(255 255 255 / .93) 0%, rgb(255 255 255 / .86) 100%),
+      url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee !important;
+  }
+}
 ${LIGHT_OFFICE} :is(
   .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
   .workspace-modal:has(#client-contact-phone) > .flex:first-child
@@ -981,6 +993,39 @@ ${LIGHT_OFFICE} :is(
   color: #004d4f !important;
   -webkit-text-fill-color: #004d4f !important;
   border: 1px solid #a8c7c8 !important;
+}
+/* «Клиент и связь»: the phone, email and address tiles keep the client-card ink in both themes (the working CRM gave
+   them slate letters, too pale on the light tile and dark on the dark one). */
+${UI}.order-workspace-modal:has(.client-passport) .client-passport-detail span {
+  color: var(--client-card-muted) !important;
+  -webkit-text-fill-color: var(--client-card-muted) !important;
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-passport-detail strong {
+  color: var(--client-card-text) !important;
+  -webkit-text-fill-color: var(--client-card-text) !important;
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-passport-detail strong a {
+  color: var(--client-card-action) !important;
+  -webkit-text-fill-color: var(--client-card-action) !important;
+}
+/* In the dark theme its sheet is the dark client-card sheet: the working CRM's white sheet was a white box there,
+   under light grey letters. The name and the channel buttons follow it. */
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .order-workspace-modal-body {
+  background: var(--client-card-surface) !important;
+  color: var(--client-card-text) !important;
+}
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-passport-name {
+  color: var(--client-card-text) !important;
+  -webkit-text-fill-color: var(--client-card-text) !important;
+}
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) :is(.client-passport-details, .client-passport-detail) {
+  border-color: var(--client-card-rule) !important;
+}
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link {
+  background: var(--client-card-tile) !important;
+  border-color: var(--client-card-rule) !important;
+  color: var(--client-card-text) !important;
+  -webkit-text-fill-color: var(--client-card-text) !important;
 }
 ${UI} .card:has(> div > [data-client-projects]) { border-block-start: 3px solid #0aac7c; }
 ${UI} .card:has(> div > [data-client-projects]) [data-client-projects] .client-project-row {

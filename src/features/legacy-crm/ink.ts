@@ -87,6 +87,8 @@ const DARK_ONLY_IN_EMERALD = [
   ".modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+  // «Клиент и связь»: its sheet is the dark client-card sheet in the dark theme (living-glass.ts).
+  ".order-workspace-modal:has(.client-passport) .order-workspace-modal-body",
 ];
 /** Tailwind's own colours, for a dark tint of a pale utility box in the dark theme. */
 const TINTS: Record<string, string> = {

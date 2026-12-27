@@ -38,3 +38,16 @@ test("in the light theme the sea headers use the daylight photo under a white ve
   assert.match(block, /color: #002e32 !important;/);
   assert.match(block, /\.order-workspace-close/);
 });
+
+test("on a phone the sea headers take an even, strong veil, so the subtitle stays readable over the photo", () => {
+  assert.match(glass, /@media \(max-width: 760px\) \{\n  \$\{LIGHT_OFFICE\} :is\([\s\S]*?rgb\(255 255 255 \/ \.93\) 0%, rgb\(255 255 255 \/ \.86\) 100%\)/);
+});
+
+test("«Клиент и связь» keeps client-card ink on its tiles, and a dark sheet in the dark theme", () => {
+  assert.ok(glass.includes("${UI}.order-workspace-modal:has(.client-passport) .client-passport-detail span {\n  color: var(--client-card-muted) !important;"));
+  assert.ok(glass.includes("${UI}.order-workspace-modal:has(.client-passport) .client-passport-detail strong {\n  color: var(--client-card-text) !important;"));
+  assert.ok(glass.includes("${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .order-workspace-modal-body {\n  background: var(--client-card-surface) !important;"));
+  assert.doesNotMatch(glass, /\$\{UI\}\.order-workspace-modal:has\(\.client-passport\) \.order-workspace-modal-body \{/);
+  const emeraldOnly = ink.slice(ink.indexOf("const DARK_ONLY_IN_EMERALD"), ink.indexOf("];", ink.indexOf("const DARK_ONLY_IN_EMERALD")));
+  assert.ok(emeraldOnly.includes(".client-passport) .order-workspace-modal-body"));
+});
