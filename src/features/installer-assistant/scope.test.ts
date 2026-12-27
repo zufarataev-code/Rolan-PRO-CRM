@@ -93,3 +93,11 @@ test("without the model he still gets plain answers", () => {
   assert.match(plainInstallerAnswer("Куда ехать завтра?", context), /12 Test Street, 28 декабря/);
   assert.match(plainInstallerAnswer("Расскажи анекдот", context), /Спроси Зуфара/);
 });
+
+test("extra pay is in what Гена says about the week, and its sum is his own money", () => {
+  const cabinet = structuredClone(own.cabinet) as unknown as { pay: Record<string, unknown> };
+  Object.assign(cabinet.pay, { share: 1047.5, extras: [{ label: "Доплата", amount: 37.5 }], pay: { hourly: null, piece: { share: 1010, alreadyByHours: 0, rest: 0, topUp: 1010 }, trips: null } });
+  const week = installerHelperContext({ name: "Тимур Тестов", day: own.day, cabinet: cabinet as unknown as typeof own.cabinet });
+  assert.match(plainInstallerAnswer("Какая у меня зарплата?", week), /начислено \$1,047\.50, из них доплаты \$37\.50/);
+  assert.equal(safeInstallerAnswer("Начислено $1,047.50, доплата $37.50.", week), "Начислено $1,047.50, доплата $37.50.");
+});

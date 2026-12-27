@@ -15,6 +15,7 @@ import {assertServerUsesTestDatabase} from './guard';
 const OUT = 'test-results/installer-day';
 const PEOPLE = [{email: 'timur.e2e@example.test', name: 'Тимур Тестов', rate: 22}, {email: 'artem.e2e@example.test', name: 'Артём Пробный', rate: 21}];
 const CLIENT_PRICE = 47.31; // per square foot: a figure that cannot come from anywhere else
+const EXTRA_PAY = 37.5;
 
 async function main() {
   const prisma = new PrismaClient();
@@ -104,7 +105,7 @@ async function main() {
     const done = (id: string, client: string, date: string) => order(id, client, 'completed', date, {installationDoneAt: at(date, '15:30'), actSignedAt: at(date, '15:40')});
     // Five days back, whatever weekday the run is on; the week's figures then fill in as the week goes.
     const past = [1, 2, 3, 4, 5].map((back) => addDays(today, -back));
-    payload.orders = [...keep(payload.orders), order('101', 'mark', 'installation_scheduled', today), order('102', 'liza', 'installation_scheduled', addDays(today, 1)), done('97', 'roma', past[0]), done('96', 'nina', past[2]), done('95', 'liza', past[3])];
+    payload.orders = [...keep(payload.orders), order('101', 'mark', 'installation_scheduled', today, {installerAdjustments: [{id: 'e2e-iday-extra', userId: crew[0], amount: EXTRA_PAY, reason: 'Комментарий только для владельца', date: today, createdAt: now.toISOString()}]}), order('102', 'liza', 'installation_scheduled', addDays(today, 1)), done('97', 'roma', past[0]), done('96', 'nina', past[2]), done('95', 'liza', past[3])];
     const saved = await boss.context.request.put(stateUrl, {data: state});
     assert.equal(saved.status(), 200, await saved.text());
 
@@ -185,6 +186,7 @@ async function main() {
     await seen(page, /Спроси, куда поставить инструменты/, 'site floor');
     await seen(page, /Гостиная, окно 2: царапина снизу/, 'site glass note');
     await next.click();
+    await seen(page, 'До работы всё сделано', 'site steps finished');
     const steps = await prisma.installerSiteStep.findMany({where: {user_id: ids[0], voided_at: null}, orderBy: {occurred_at: 'asc'}});
     need(JSON.stringify(steps.map((step) => [step.step, step.answer, step.legacy_order_id])) === JSON.stringify([['call', null], ['shoes', null], ['walk', 'owner'], ['glass', 'marked'], ['floor', null]].map((item) => [...item, 'e2e-iday-101'])), `site steps: ${JSON.stringify(steps)}`);
     const site = (body: object) => context.request.post(api, {data: {action: 'site', order_id: 'e2e-iday-101', ...body}});
@@ -299,12 +301,16 @@ async function main() {
     await context.close();
 
     // ---- the owner's screen ----
+    // «+ Доплата монтажнику» is part of the week here too, as in «Зарплата».
+    const crewWeek = (await (await boss.context.request.get(team)).json()).data.installers.find((man: any) => man.userId === ids[0]);
+    need(crewWeek.extras === EXTRA_PAY && Math.abs(crewWeek.share - crewWeek.money.pay.piece.share - EXTRA_PAY) < 0.005, `extra pay on the owner's screen: ${JSON.stringify([crewWeek.extras, crewWeek.share, crewWeek.money.pay.piece])}`);
     for (const phone of [false, true]) {
       const view = phone ? await signIn(owner.email, true) : boss, label = phone ? 'telefon' : 'komp';
       await view.page.goto(`${base}/legacy-crm?workspace=project&check=1#/installer-operations`, {waitUntil: 'networkidle'});
       await view.page.evaluate("selectAppView('installerOps')");
       await seen(view.page, /Спорные дни/, `owner ${label}`);
       await seen(view.page, /царапина снизу/, `owner site ${label}`);
+      await seen(view.page, 'Доплаты', `owner extra pay ${label}`);
       await shot(view.page, `20-zufar-dni-${label}`);
       await view.page.locator('[data-iday-disputed] button').first().click();
       await seen(view.page, 'Маршрут дня', `route ${label}`);

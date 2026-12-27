@@ -279,6 +279,16 @@ export type WeekPay = {
 };
 
 /**
+ * What one week brought him: the objects and, apart from them, the extra pay (a bonus, the road, «+ Доплата монтажнику»).
+ * Together they are the sum «Зарплата» shows for the same week. Only the objects are compared with his film hours.
+ */
+export function weekEarned(objects: { amount?: number }[], extras: { amount?: number }[]) {
+  const sum = (items: { amount?: number }[]) => round2(items.reduce((total, item) => total + (item.amount ?? 0), 0));
+  const own = { objects: sum(objects), extras: sum(extras) };
+  return { ...own, total: round2(own.objects + own.extras) };
+}
+
+/**
  * Hours are paid every week and are never less than the promised ones. The piece work is counted beside them:
  * what the film hours already paid is taken from his share, the rest breaks get the average of what is left,
  * and only the extra goes on top. When the share is smaller than the hours, nothing is taken back.

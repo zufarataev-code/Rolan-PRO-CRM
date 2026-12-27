@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clockInZone, disputedDay, pressProblem, summarizeDay, termsOn, weekHours, weekPay, weekStartOf, zonedInstant, type DayEvent, type DaySummary, rangeDates } from "./ledger";
+import { clockInZone, disputedDay, pressProblem, summarizeDay, termsOn, weekEarned, weekHours, weekPay, weekStartOf, zonedInstant, type DayEvent, type DaySummary, rangeDates } from "./ledger";
 
 const D = "2027-01-07";
 const at = (clock: string, date = D) => zonedInstant(date, clock)!;
@@ -130,6 +130,12 @@ test("a short week still pays the promised forty hours and a small share takes n
   const before = weekPay(weekHours([]), 300, null);
   assert.equal(before.hourly, null);
   assert.equal(before.piece.topUp, 300);
+});
+
+test("the owner's screen adds the extra pay, so the week is the same sum as in «Зарплата»", () => {
+  assert.deepEqual(weekEarned([{ amount: 1431.39 }], [{ amount: 300 }, { amount: 116.86 }]), { objects: 1431.39, extras: 416.86, total: 1848.25 });
+  assert.deepEqual(weekEarned([], [{ amount: 1150 }]), { objects: 0, extras: 1150, total: 1150 });
+  assert.deepEqual(weekEarned([{}], []), { objects: 0, extras: 0, total: 0 });
 });
 
 test("terms and weeks", () => {
