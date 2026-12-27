@@ -48,7 +48,7 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
       })),
       weekDays: inWeek.map(([, day]) => dayRow(day.summary)),
       money: weekMoney(inWeek.map(([, day]) => day.summary), earned.objects, terms.get(member.userId)!, week, today),
-      share: earned.total, extras: earned.extras, rating: workspace.ratings, papers: papers.get(member.userId)!, terms: terms.get(member.userId)!,
+      share: earned.total, extras: earned.extras, extrasWait: earned.waits, rating: workspace.ratings, papers: papers.get(member.userId)!, terms: terms.get(member.userId)!,
     };
   });
   const names = new Map(team.members.map((member) => [member.userId, member.fullName]));

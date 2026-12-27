@@ -281,10 +281,11 @@ export type WeekPay = {
 /**
  * What one week brought him: the objects and, apart from them, the extra pay (a bonus, the road, «+ Доплата монтажнику»).
  * Together they are the sum «Зарплата» shows for the same week. Only the objects are compared with his film hours.
+ * `waits` is the part of the extra pay whose object is not closed yet: earned, but with no payday to promise.
  */
-export function weekEarned(objects: { amount?: number }[], extras: { amount?: number }[]) {
+export function weekEarned(objects: { amount?: number }[], extras: { amount?: number; waits?: boolean }[]) {
   const sum = (items: { amount?: number }[]) => round2(items.reduce((total, item) => total + (item.amount ?? 0), 0));
-  const own = { objects: sum(objects), extras: sum(extras) };
+  const own = { objects: sum(objects), extras: sum(extras), waits: sum(extras.filter((item) => item.waits)) };
   return { ...own, total: round2(own.objects + own.extras) };
 }
 

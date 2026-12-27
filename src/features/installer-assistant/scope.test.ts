@@ -101,3 +101,10 @@ test("extra pay is in what Гена says about the week, and its sum is his own 
   assert.match(plainInstallerAnswer("Какая у меня зарплата?", week), /начислено \$1,047\.50, из них доплаты \$37\.50/);
   assert.equal(safeInstallerAnswer("Начислено $1,047.50, доплата $37.50.", week), "Начислено $1,047.50, доплата $37.50.");
 });
+
+test("extra pay on an object that is not closed is never promised with a payday", () => {
+  const cabinet = structuredClone(own.cabinet) as unknown as { pay: Record<string, unknown> };
+  Object.assign(cabinet.pay, { extras: [{ label: "Доплата", amount: 60 }, { label: "Доплата", amount: 37.5, waits: true }] });
+  const week = installerHelperContext({ name: "Тимур Тестов", day: own.day, cabinet: cabinet as unknown as typeof own.cabinet });
+  assert.match(plainInstallerAnswer("Какая у меня зарплата?", week), /Доплаты \$60\.00\. Ещё \$37\.50 доплаты ждёт закрытия объекта\./);
+});

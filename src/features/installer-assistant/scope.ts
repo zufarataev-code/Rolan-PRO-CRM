@@ -39,7 +39,7 @@ export function installerHelperContext(input: { name: string; day: Day; cabinet:
       from: cabinet.week, workedHours: pay.hours.paid, filmHours: pay.hours.film, overtimeHours: money(pay.hours.overtime + pay.hours.double),
       hourlyPay: hourly ? { rate: hourly.rate, guaranteeHours: hourly.guaranteeHours, total: hourly.total, paidOn: pay.hourlyPaidOn } : null,
       pieceShare: money(piece?.share ?? pay.share), pieceOnTop: hourly ? money(piece?.topUp ?? 0) : null, piecePaidOn: hourly ? pay.piecePaidOn : null,
-      earned: money(pay.share), extras: (pay.extras ?? []).map((item) => ({ name: item.label, amount: money(item.amount) })),
+      earned: money(pay.share), extras: (pay.extras ?? []).map((item) => ({ name: item.label, amount: money(item.amount), waitsForClose: Boolean(item.waits) })),
       companyTripMiles: trips?.miles ?? 0, companyTripMoney: money(trips?.total ?? 0),
       waitingForClose: money(pay.pending), alreadyPaid: money(pay.paid),
       objects: pay.objects.map((item) => ({ number: item.number, client: item.client, services: item.services, myShare: money(item.amount ?? 0), closed: Boolean(item.closed) })),
@@ -91,8 +91,9 @@ function ownNumbers(context: InstallerHelperContext) {
   };
   const { week, done } = context;
   collect([week.hourlyPay && [week.hourlyPay.rate, week.hourlyPay.total], week.pieceShare, week.pieceOnTop, week.earned, week.companyTripMoney, week.waitingForClose, week.alreadyPaid]);
-  const extras = week.extras.reduce((sum, item) => sum + item.amount, 0);
-  collect([week.extras.map((item) => item.amount), extras]);
+  const waits = week.extras.reduce((sum, item) => sum + (item.waitsForClose ? item.amount : 0), 0);
+  const extras = week.extras.reduce((sum, item) => sum + item.amount, 0) - waits;
+  collect([week.extras.map((item) => item.amount), extras, waits, extras + waits]);
   collect([(week.hourlyPay?.total ?? 0) + (week.pieceOnTop ?? week.pieceShare) + week.companyTripMoney, (week.hourlyPay?.total ?? 0) + (week.pieceOnTop ?? week.pieceShare) + week.companyTripMoney + extras, 0]);
   collect([...week.objects, ...done].map((item) => item.myShare));
   return numbers;
@@ -145,9 +146,10 @@ export function plainInstallerAnswer(question: string, context: InstallerHelperC
   if (/час|сколько (?:я )?(?:от)?работал/.test(text)) return `На этой неделе у тебя ${context.week.workedHours} ч, из них на плёнке ${context.week.filmHours} ч. Сегодня ${context.day.paidHours} ч.`;
   if (/зарплат|заработ|выплат|получу|сделк|деньг/.test(text)) {
     const { hourlyPay, pieceOnTop, piecePaidOn, earned } = context.week;
-    const extras = context.week.extras.reduce((sum, item) => sum + item.amount, 0);
+    const waits = context.week.extras.reduce((sum, item) => sum + (item.waitsForClose ? item.amount : 0), 0);
+    const extras = context.week.extras.reduce((sum, item) => sum + item.amount, 0), ready = extras - waits;
     return hourlyPay
-      ? `За часы ${dollars(hourlyPay.total)}, выплата ${dateName(hourlyPay.paidOn)}. Сделка сверху ${dollars(pieceOnTop ?? 0)}${piecePaidOn ? `, выплата ${dateName(piecePaidOn)}` : ""}.${extras ? ` Доплаты ${dollars(extras)}.` : ""} Это до налогов.`
+      ? `За часы ${dollars(hourlyPay.total)}, выплата ${dateName(hourlyPay.paidOn)}. Сделка сверху ${dollars(pieceOnTop ?? 0)}${piecePaidOn ? `, выплата ${dateName(piecePaidOn)}` : ""}.${ready > 0.004 ? ` Доплаты ${dollars(ready)}.` : ""}${waits ? ` Ещё ${dollars(waits)} доплаты ждёт закрытия объекта.` : ""} Это до налогов.`
       : `За эту неделю тебе начислено ${dollars(earned)}${extras ? `, из них доплаты ${dollars(extras)}` : ""}. Подробно по объектам в разделе «Зарплата».`;
   }
   const craft = craftAnswer(text);

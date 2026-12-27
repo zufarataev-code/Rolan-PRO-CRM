@@ -216,6 +216,9 @@ async function main() {
 
     await page.evaluate("installerDayGo('');selectAppView('payroll')");
     await seen(page, /К выплате/, 'pay');
+    // The extra pay of an object that is not closed is shown as waiting, not promised on the payday tile.
+    const payday = await page.evaluate("(() => { const pay = installerDayBox().cabinet.pay; return { extras: pay.extras, right: installerDayMoney((pay.pay.piece?.topUp || 0) + (pay.pay.trips?.total || 0)), tiles: [...document.querySelectorAll('.iday-mid')].map(tile => tile.textContent) }; })()") as any;
+    need(payday.extras.some((item: any) => item.waits && item.amount === EXTRA_PAY) && payday.tiles[1] === payday.right, `payday tile: ${JSON.stringify(payday)}`);
     await shot(page, '08-zarplata');
     const payBar = page.locator('#iday [data-rp-period="installer-week"]');
     const thisWeek = await payBar.locator('[data-period-label]').innerText();
@@ -303,14 +306,14 @@ async function main() {
     // ---- the owner's screen ----
     // «+ Доплата монтажнику» is part of the week here too, as in «Зарплата».
     const crewWeek = (await (await boss.context.request.get(team)).json()).data.installers.find((man: any) => man.userId === ids[0]);
-    need(crewWeek.extras === EXTRA_PAY && Math.abs(crewWeek.share - crewWeek.money.pay.piece.share - EXTRA_PAY) < 0.005, `extra pay on the owner's screen: ${JSON.stringify([crewWeek.extras, crewWeek.share, crewWeek.money.pay.piece])}`);
+    need(crewWeek.extras === EXTRA_PAY && crewWeek.extrasWait === EXTRA_PAY && Math.abs(crewWeek.share - crewWeek.money.pay.piece.share - EXTRA_PAY) < 0.005, `extra pay on the owner's screen: ${JSON.stringify([crewWeek.extras, crewWeek.share, crewWeek.money.pay.piece])}`);
     for (const phone of [false, true]) {
       const view = phone ? await signIn(owner.email, true) : boss, label = phone ? 'telefon' : 'komp';
       await view.page.goto(`${base}/legacy-crm?workspace=project&check=1#/installer-operations`, {waitUntil: 'networkidle'});
       await view.page.evaluate("selectAppView('installerOps')");
       await seen(view.page, /Спорные дни/, `owner ${label}`);
       await seen(view.page, /царапина снизу/, `owner site ${label}`);
-      await seen(view.page, 'Доплаты', `owner extra pay ${label}`);
+      await seen(view.page, 'Ждёт закрытия объекта', `owner extra pay ${label}`);
       await shot(view.page, `20-zufar-dni-${label}`);
       await view.page.locator('[data-iday-disputed] button').first().click();
       await seen(view.page, 'Маршрут дня', `route ${label}`);

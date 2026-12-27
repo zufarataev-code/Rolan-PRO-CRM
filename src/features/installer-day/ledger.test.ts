@@ -133,9 +133,9 @@ test("a short week still pays the promised forty hours and a small share takes n
 });
 
 test("the owner's screen adds the extra pay, so the week is the same sum as in «Зарплата»", () => {
-  assert.deepEqual(weekEarned([{ amount: 1431.39 }], [{ amount: 300 }, { amount: 116.86 }]), { objects: 1431.39, extras: 416.86, total: 1848.25 });
-  assert.deepEqual(weekEarned([], [{ amount: 1150 }]), { objects: 0, extras: 1150, total: 1150 });
-  assert.deepEqual(weekEarned([{}], []), { objects: 0, extras: 0, total: 0 });
+  assert.deepEqual(weekEarned([{ amount: 1431.39 }], [{ amount: 300 }, { amount: 116.86, waits: true }]), { objects: 1431.39, extras: 416.86, waits: 116.86, total: 1848.25 });
+  assert.deepEqual(weekEarned([], [{ amount: 1150 }]), { objects: 0, extras: 1150, waits: 0, total: 1150 });
+  assert.deepEqual(weekEarned([{}], []), { objects: 0, extras: 0, waits: 0, total: 0 });
 });
 
 test("terms and weeks", () => {

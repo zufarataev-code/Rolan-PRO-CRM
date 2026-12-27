@@ -641,7 +641,8 @@ function renderInstallerDayPay() {
   const cabinet = box.cabinet, pay = cabinet.pay, week = pay.pay, hourly = week.hourly;
   if (box.sub === 'question') return installerDayPage(`${installerDayBack('Не согласен с суммой')}<div class="iday-card"><label class="iday-field">Что не так<textarea rows="4" maxlength="280" oninput="installerDayForm('note', this.value)">${academyEsc(box.form.note || '')}</textarea></label></div>${installerDayButton('Отправить Зуфару', 'installerDayAskPay()')}`);
   const soon = (date) => `${installerDayDate(date, 'short')}`;
-  const extras = pay.extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  // The tile names a payday, so extra pay that still waits for its object stays out of it.
+  const extras = pay.extras.filter(item => !item.waits).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const second = (week.piece?.topUp || 0) + (week.trips?.total || 0) + extras;
   return installerDayPage(`${bar}
     ${hourly ? `<div class="iday-k iday-over">К выплате${pay.running ? ', неделя ещё идёт' : ''}</div><div class="iday-row">${installerDayTile('money', `<div class="iday-k">${soon(pay.hourlyPaidOn)}</div><div class="iday-mid">${installerDayMoney(hourly.total)}</div><div>за часы</div>`)}${installerDayTile('money', `<div class="iday-k">${soon(pay.piecePaidOn)}</div><div class="iday-mid">${installerDayMoney(second)}</div><div>${extras ? 'сделка, доплаты и поездки' : 'сделка и поездки'}</div>`)}</div>
@@ -953,14 +954,15 @@ function installerDayTeamStatus(man) {
   return installerDayTile(now.open ? activity?.tone || 'other' : 'rest', `<div class="iday-k">${academyEsc(man.name)}</div><div class="iday-mid">${now.startedAt ? installerDayHours(now.minutes) : 'Не на смене'}</div><div>${text}</div>${now.startedAt ? `<small>С ${installerDayClock(now.startedAt)}${now.windows ? `, готово: ${installerDayCount(now.windows, 'окно', 'окна', 'окон')}` : ''}</small>` : ''}`, { lit: now.open });
 }
 function installerDayTeamManHtml(man) {
-  const money = man.money, hourly = money.pay.hourly, extras = Number(man.extras) || 0, second = (money.pay.piece?.topUp || 0) + (money.pay.trips?.total || 0);
+  const money = man.money, hourly = money.pay.hourly, extras = Number(man.extras) || 0, waits = Number(man.extrasWait) || 0, second = (money.pay.piece?.topUp || 0) + (money.pay.trips?.total || 0);
   const minutes = man.weekDays.reduce((sum, day) => { Object.keys(day.minutes).forEach((key) => { sum[key] = (sum[key] || 0) + day.minutes[key]; }); return sum; }, { film: 0, other: 0, drive: 0, trip: 0, rest: 0, meal: 0 });
   const missing = man.papers.filter(paper => paper.status === 'missing' && paper.code !== 'w2').length;
   return `<div class="iday-card"><h3>${academyEsc(man.name)}</h3>
     <div class="iday-side">${installerDayRing('hours', hourly?.guaranteeHours ? money.hours.paid / hourly.guaranteeHours : money.hours.paid / 40, `${money.hours.paid} ч`)}<span><b>Неделя: ${money.hours.paid} ч</b><small>${money.hours.overtime || money.hours.double ? `Сверхурочных ${money.hours.overtime + money.hours.double} ч` : 'Без сверхурочных'}. ${man.rating.count ? `Оценка клиентов ${man.rating.average} из 5, отзывов: ${man.rating.count}` : 'Оценок пока нет'}</small></span></div>
     ${installerDayBar(minutes)}
     ${hourly ? installerDayLine('За часы', installerDayMoney(hourly.total), `К выплате ${installerDayDate(money.hourlyPaidOn, 'short')}`, 'hours') + installerDayLine('Сделка сверху и поездки', installerDayMoney(second), `К выплате ${installerDayDate(money.piecePaidOn, 'short')}`, 'money') : installerDayLine('Начислено за неделю', installerDayMoney(man.share), extras ? `Объекты ${installerDayMoney(man.share - extras)}, доплаты ${installerDayMoney(extras)}. Ставка за час не задана` : 'Ставка за час ещё не задана', 'money')}
-    ${hourly && extras ? installerDayLine('Доплаты', installerDayMoney(extras), `К выплате ${installerDayDate(money.piecePaidOn, 'short')}`, 'money') : ''}
+    ${hourly && extras - waits > 0.004 ? installerDayLine('Доплаты', installerDayMoney(extras - waits), `К выплате ${installerDayDate(money.piecePaidOn, 'short')}`, 'money') : ''}
+    ${hourly && waits ? installerDayLine('Доплаты', installerDayMoney(waits), 'Ждёт закрытия объекта', 'warn') : ''}
     ${installerDayLine('Условия', hourly ? `${installerDayMoney(hourly.rate)} в час` : 'задать ›', '', '', `installerDayTeamGo('terms|${man.userId}')`)}
     ${installerDayLine('Документы', missing ? `не хватает: ${missing}` : 'всё есть', '', missing ? 'warn' : 'film', `installerDayTeamGo('papers|${man.userId}')`)}</div>`;
 }
