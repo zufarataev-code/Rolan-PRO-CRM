@@ -52,8 +52,12 @@ jobs:
           xcrun simctl launch "$ID" com.rolanpro.zamer-trial; sleep 8
           xcrun simctl io "$ID" screenshot shots/1-journal.png
           xcrun simctl terminate "$ID" com.rolanpro.zamer-trial
-          xcrun simctl launch "$ID" com.rolanpro.zamer-trial -demo; sleep 45
-          xcrun simctl io "$ID" screenshot shots/2-result.png
+          n=2
+          for mode in "-demo" "-demo -demo-low" "-demo -demo-save"; do
+            xcrun simctl launch "$ID" com.rolanpro.zamer-trial $mode; sleep 40
+            xcrun simctl io "$ID" screenshot "shots/$n.png"; n=$((n+1))
+            xcrun simctl terminate "$ID" com.rolanpro.zamer-trial
+          done
       # Снимки экранов кладём прямо в журнал сборки, отдельное хранилище не нужно.
       - name: Screens
         if: always()

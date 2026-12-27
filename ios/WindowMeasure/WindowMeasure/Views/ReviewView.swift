@@ -93,6 +93,9 @@ struct ReviewView: View {
             }
             .background(Theme.page)
             .scrollDismissesKeyboard(.interactively)
+            #if targetEnvironment(simulator)
+            .defaultScrollAnchor(ProcessInfo.processInfo.arguments.contains("-demo-low") ? .bottom : .top)
+            #endif
             .navigationTitle("Окно \(window), снимок \(shot)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
@@ -168,6 +171,15 @@ struct ReviewView: View {
         }
         if name.isEmpty { name = last?.name ?? "" }
         record = n
+        #if targetEnvironment(simulator)
+        // Снимок экрана журнала в облачной сборке: рулетка вписана, окно сохранено.
+        if ProcessInfo.processInfo.arguments.contains("-demo-save"), !saved {
+            for (i, t) in [(34.5, 22.25), (34.5, 28.75)].enumerated() where i < n.panes.count { n.panes[i].tapeWidth = t.0; n.panes[i].tapeHeight = t.1 }
+            record = n; name = "Кухня"
+            save()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dismiss() }
+        }
+        #endif
     }
     private func save() {
         guard var r = record else { return }
