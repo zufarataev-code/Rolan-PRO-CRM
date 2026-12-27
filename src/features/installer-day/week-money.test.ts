@@ -23,7 +23,9 @@ test("the week holds every extra payment, also on an object that still waits, an
     payrollPayments: [{ id: "p1", userId: "i1", amount: 20, date: "2026-12-24", weekStart: "2026-12-21", createdAt: "2026-12-24T18:00:00.000Z" }],
   };
   const money = count(payload), earned = weekEarned(money.objects, money.pay.extras);
-  assert.equal(earned.total, 97.5);
+  assert.equal(earned.extras, 97.5);
+  assert.ok(earned.objects > 0, "the two jobs themselves are paid too");
+  assert.equal(earned.total, earned.objects + 97.5);
   assert.equal(earned.total, money.pay.due + money.pay.pending, "the same sum as «Зарплата»: ready to pay and waiting");
   assert.deepEqual(money.pay.extras.map((item) => [item.amount, item.waits]).sort(), [[37.5, true], [60, false]]);
   assert.equal(money.pay.paid, 20);
