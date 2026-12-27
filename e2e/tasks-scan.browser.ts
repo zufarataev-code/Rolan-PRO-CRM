@@ -106,6 +106,8 @@ async function main() {
         const squeezed = await page.locator('.crm-tasks-table td').nth(1).evaluate((node: HTMLElement) => node.getBoundingClientRect().width);
         check(squeezed > 80, `the client column is squeezed to ${Math.round(squeezed)} px`);
         check(!(await page.locator('.crm-tasks-phone-cards').first().isVisible()), 'the phone cards of variant A stay hidden on a computer');
+        const leadLink = page.locator('.crm-tasks-table a[href*="/crm/leads#show=lead-demo-1"]');
+        check(await leadLink.count() > 0 && await leadLink.first().isVisible(), 'the desktop table keeps the lead link on a call task');
       }
       await context.close();
     }

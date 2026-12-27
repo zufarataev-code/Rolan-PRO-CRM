@@ -290,6 +290,11 @@ export function TasksBoard({
                           </div>
                           <div className="crm-tasks-meta">
                             <KindChip kind={kind} />
+                            {task.leadId ? (
+                              <Link href={leadHref(task.leadId)} title="Открыть лида">
+                                Лид
+                              </Link>
+                            ) : null}
                             <DirectionChips directions={task.directions || []} />
                           </div>
                           <TaskNotes task={task} open={Boolean(openNotes[task.id])} onToggle={() => toggle(task.id)} />
