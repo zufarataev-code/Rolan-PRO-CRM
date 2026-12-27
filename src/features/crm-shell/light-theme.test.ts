@@ -35,5 +35,7 @@ test("the light theme paints the new-project sheet light, and the dark sheet sta
   assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) \.rp-intake-actions \{[\s\S]*?background: #ffffff;/);
   assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) :is\(\.rp-intake input, \.rp-intake select, \.rp-intake textarea\) \{[\s\S]*?color: #002e32 !important;/);
   assert.doesNotMatch(css, /html\[data-rp-crm-theme="emerald"\] \.rp-intake/);
+  assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) \.rp-intake :is\(\.rp-addr-note, \.rp-addr-box button small\)/);
+  assert.doesNotMatch(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) :is\([^)]*\.rp-addr-note/);
   assert.match(ocean, /\.rp-intake-sheet \{[\s\S]*?background: linear-gradient\(180deg, #06352f 0%, #021816 100%\) !important;/);
 });

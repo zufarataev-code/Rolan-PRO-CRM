@@ -368,7 +368,11 @@ html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-scroll h2, .rp-intake-scr
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32;
 }
-html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-step, .rp-intake-summary summary, .rp-intake-summary-body b, .rp-addr-note, .rp-addr-box button small) {
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-step, .rp-intake-summary summary, .rp-intake-summary-body b) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(.rp-addr-note, .rp-addr-box button small) {
   color: #004d4f !important;
   -webkit-text-fill-color: #004d4f;
 }
@@ -383,7 +387,7 @@ html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake input, .rp-intake select,
   -webkit-text-fill-color: #004d4f;
   opacity: 1;
 }
-html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-hits button, .rp-addr-box button) {
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-intake-hits button, .rp-intake .rp-addr-box button) {
   background: #ffffff;
   color: #002e32;
   -webkit-text-fill-color: #002e32;

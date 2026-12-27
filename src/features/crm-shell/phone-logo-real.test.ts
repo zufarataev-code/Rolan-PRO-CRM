@@ -11,7 +11,8 @@ test("the phone top bar shows the real dark logo in its off-white cell, in both 
   assert.match(phone, /\.rp-logo-link \.rp-living-logo img \{\s*content: url\("\/brand\/rolan-pro-logo-dark\.svg"\) !important;/);
   assert.match(phone, /\.rp-logo-link \.rp-living-logo__snow \{\s*display: block !important;/);
   assert.doesNotMatch(phone, /\.rp-logo-link \.rp-living-logo__snow \{\s*display: none !important;/);
-  assert.match(css, /\.rp-crm header\.rp-crm-topbar \.rp-living-logo__flake \{\s*animation: rp-living-logo-snow 4\.8s linear infinite !important;/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.rp-crm header\.rp-crm-topbar \.rp-living-logo__flake \{\s*animation: rp-living-logo-snow 4\.8s linear infinite !important;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.rp-crm header\.rp-crm-topbar \.rp-living-logo__flake \{\s*animation: none !important;/);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   const link = shell.slice(shell.indexOf('className="rp-logo-link'), shell.indexOf("</Link>", shell.indexOf('className="rp-logo-link')));
   assert.match(link, /variant="on-light"/);

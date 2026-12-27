@@ -863,8 +863,16 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     inset: -4px 0 -2px !important;
     overflow: visible !important;
   }
-  .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
-    animation: rp-living-logo-snow 4.8s linear infinite !important;
+  @media (prefers-reduced-motion: no-preference) {
+    .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
+      animation: rp-living-logo-snow 4.8s linear infinite !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
+      animation: none !important;
+      transform: translateY(6px) !important;
+    }
   }
   .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
     width: 3px !important;
