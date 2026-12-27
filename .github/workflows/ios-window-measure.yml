@@ -54,10 +54,11 @@ jobs:
           xcrun simctl terminate "$ID" com.rolanpro.zamer-trial
           xcrun simctl launch "$ID" com.rolanpro.zamer-trial -demo; sleep 45
           xcrun simctl io "$ID" screenshot shots/2-result.png
-      - uses: actions/upload-artifact@v4
+      # Снимки экранов кладём прямо в журнал сборки, отдельное хранилище не нужно.
+      - name: Screens
         if: always()
-        with:
-          name: ios-window-measure-shots
-          path: ios/WindowMeasure/shots
-          retention-days: 7
-          if-no-files-found: ignore
+        run: |
+          for f in shots/*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 560 "$f" --out "$f.jpg" >/dev/null
+            echo "SCREEN $(basename "$f")"; base64 -i "$f.jpg" | fold -w 2000; echo "SCREEN END"
+          done
