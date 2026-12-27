@@ -2693,7 +2693,7 @@
   .rp-kpwin-costs [data-kp-add-cost] { margin-top: .5rem; color: #10213b; border: 1px solid #94a3b8; background: #fff; }
   .rp-kpwin-add input, .rp-kpwin-add select { color: #10213b; background: #fff; border: 1px solid #94a3b8; border-radius: 4px; min-height: 2.2rem; padding: .25rem .4rem; }
   .rp-kpwin-flag { color: #b91c1c; font-weight: 700; }
-  .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
+  .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #d2e3da; color: #004d4f; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
   .rp-kpwin-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
@@ -2732,7 +2732,7 @@
   .rp-kpwin-send { width: 100%; padding: 1rem; border: 0; border-radius: 4px; background: #15803d !important; color: #fff !important; font-weight: 800; font-size: 1.05rem; cursor: pointer; }
   .rp-kpwin-send[disabled] { opacity: .65; cursor: progress; }
   .rp-kpwin-more { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
-  .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #1d4ed8 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #004d4f !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
   /* Owner, 2026-12-18: several КП options of one project (whole house / without the facade). */
   .rp-kpwin-variants { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; display: grid; gap: .6rem; }
   .rp-kpwin-variants-head { display: grid; gap: .15rem; }
@@ -2741,9 +2741,9 @@
   .rp-kpwin-variant > div { display: grid; }
   .rp-kpwin-variant small { color: #64748b; }
   .rp-kpwin-variant-actions { grid-column: 1 / -1; display: flex; gap: 1rem; }
-  .rp-kpwin-variant-actions button { background: none; border: 0; padding: 0; color: #1d4ed8; font-weight: 700; text-decoration: underline; cursor: pointer; }
-  .rp-kpwin-variant-add { justify-self: start; padding: .55rem .9rem; border: 1px dashed #2563eb; border-radius: .75rem; background: #eef4ff; color: #1d4ed8; font-weight: 800; cursor: pointer; }
-  .rp-kpwin-variant-editor { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #bfd3f5; border-radius: .9rem; background: #f6f9ff; color: #0f172a; }
+  .rp-kpwin-variant-actions button { background: none; border: 0; padding: 0; color: #004d4f; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .rp-kpwin-variant-add { justify-self: start; padding: .55rem .9rem; border: 1px dashed #004d4f; border-radius: .75rem; background: #d2e3da; color: #002e32; font-weight: 800; cursor: pointer; }
+  .rp-kpwin-variant-editor { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #d2e3da; border-radius: .9rem; background: #f7f8f9; color: #002e32; }
   .rp-kpwin-variant-field { display: grid; gap: .3rem; font-size: .85rem; color: #334155; }
   .rp-kpwin-variant-field input, .rp-kpwin-variant-field select { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; background: #fff; color: #0f172a; }
   .rp-kpwin-variant-pair { display: grid; grid-template-columns: minmax(0, 12rem) 1fr; gap: .6rem; }
@@ -8289,6 +8289,9 @@
   /* Ordinary low fields, the same in the entry and in the lines. The CRM's forms make a field 44 px high with the
      weight of a class and !important, so these rules carry more. */
   .mm-client-sizes :is(.mm-cs-fields,.mm-cs-row) :is(input,select):not(#_#_#_#_) { width:100%; min-width:0; min-height:0 !important; height:38px !important; margin:0; padding:4px 9px !important; border-radius:8px !important; font-size:15px !important; font-weight:600; line-height:1.3; }
+  /* DESIGN.md: the line of a field is seen, dark in the light theme and light in the dark one. */
+  .mm-client-sizes :is(.mm-cs-fields,.mm-cs-row) :is(input,select):not(#_#_#_#_) { border:1px solid #3f4f4b !important; }
+  [data-rp-crm-theme="emerald"] .mm-client-sizes :is(.mm-cs-fields,.mm-cs-row) :is(input,select):not(#_#_#_#_) { border-color:#d5efe4 !important; }
   .mm-client-sizes .mm-cs-row :is(input,select):not(#_#_#_#_) { height:30px !important; padding:2px 7px !important; border-radius:6px !important; font-size:14px !important; text-overflow:ellipsis; }
   .mm-client-sizes :is(.mm-cs-fields,.mm-cs-row) input[type="number"] { appearance:textfield; -moz-appearance:textfield; }
   .mm-client-sizes :is(.mm-cs-fields,.mm-cs-row) input[type="number"]::-webkit-inner-spin-button { appearance:none; -webkit-appearance:none; margin:0; }
