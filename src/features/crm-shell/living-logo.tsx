@@ -8,6 +8,7 @@ const HOLIDAY_KEY = "rp-holiday-logo";
 const HOLIDAY_EVENT = "rp-holiday-logo-change";
 
 const snowflakes = [8, 22, 36, 51, 66, 80, 93];
+const drift = [10, 28, 47, 66, 84];
 
 function subscribeToCaliforniaDate(refresh: () => void) {
   const timer = window.setInterval(refresh, 60_000);
@@ -69,35 +70,45 @@ function Flakes() {
 
 function Hearts() {
   return (
-    <svg className="rp-living-logo__badge" viewBox="0 0 28 24" focusable="false">
-      <path d="M8 4c-3 0-5 2.4-5 5 0 5 5 8 11 12 6-4 11-7 11-12 0-2.6-2-5-5-5-2 0-3.4 1-4.2 2.2C15 5 13.6 4 11.6 4 10.2 4 9 4.6 8 4Z" fill="#e25b78" />
+    <span className="rp-living-logo__drift is-hearts">
+      {drift.map((position, index) => (
+        <svg key={position} className="rp-living-logo__bit" viewBox="0 0 16 14" style={{ insetInlineStart: `${position}%`, animationDelay: `${-index * 0.7}s`, top: `${(index % 3) * 8}px` }}>
+          <path d="M8 13S1 8.4 1 4.6 3.4 1 5.4 1C6.6 1 7.5 1.7 8 2.6 8.5 1.7 9.4 1 10.6 1 12.6 1 15 2.4 15 4.6 15 8.4 8 13 8 13Z" fill="#e25b78" />
+        </svg>
+      ))}
+    </span>
+  );
+}
+
+function Navruz() {
+  return (
+    <svg className="rp-living-logo__badge is-navruz" viewBox="0 0 28 28" focusable="false" width="32" height="32">
+      <circle className="rp-living-logo__sun" cx="20" cy="8" r="4.2" fill="#f0c14a" />
+      <path className="rp-living-logo__sprout" d="M13 24c0-7 1-11 1-14" stroke="#2f8a4a" strokeWidth="1.8" fill="none" />
+      <path className="rp-living-logo__sprout" d="M14 16c-5-1-7-5-6-8 4 1 6 4 6 8Z" fill="#3dae6a" />
+      <path className="rp-living-logo__sprout" d="M14 15c5-1 7-5 6-8-4 1-6 4-6 8Z" fill="#46c07a" />
     </svg>
   );
 }
 
-function Clover() {
+function Eggs() {
   return (
-    <svg className="rp-living-logo__badge" viewBox="0 0 28 28" focusable="false">
-      <circle cx="14" cy="8" r="5" fill="#3dae6a" />
-      <circle cx="8" cy="15" r="5" fill="#2f9a5c" />
-      <circle cx="20" cy="15" r="5" fill="#46c07a" />
-      <path d="M14 14v10" stroke="#1f7a45" strokeWidth="2" />
-    </svg>
+    <span className="rp-living-logo__eggs">
+      <svg className="rp-living-logo__egg" viewBox="0 0 16 20" focusable="false">
+        <path d="M8 1.4c3.4 0 6.2 4.6 6.2 9.1A6.2 6.2 0 0 1 1.8 10.5C1.8 6 4.6 1.4 8 1.4Z" fill="#f4d27a" />
+        <path d="M4.2 10h7.6M4.8 13h6.4" stroke="#d98b3a" strokeWidth="1.2" />
+      </svg>
+      <svg className="rp-living-logo__egg is-late" viewBox="0 0 16 20" focusable="false">
+        <path d="M8 1.4c3.4 0 6.2 4.6 6.2 9.1A6.2 6.2 0 0 1 1.8 10.5C1.8 6 4.6 1.4 8 1.4Z" fill="#f7e3a4" />
+        <path d="M4.2 10h7.6" stroke="#c97a32" strokeWidth="1.2" />
+      </svg>
+    </span>
   );
 }
 
-function Egg() {
+function Flag({ wave }: { wave?: boolean }) {
   return (
-    <svg className="rp-living-logo__badge" viewBox="0 0 24 28" focusable="false">
-      <path d="M12 2c5 0 9 7 9 13a9 9 0 0 1-18 0C3 9 7 2 12 2Z" fill="#f4d27a" />
-      <path d="M7 14h10M8 18h8" stroke="#d98b3a" strokeWidth="1.6" />
-    </svg>
-  );
-}
-
-function Flag() {
-  return (
-    <svg className="rp-living-logo__badge" viewBox="0 0 33 24" focusable="false">
+    <svg className={`rp-living-logo__badge is-flag${wave ? " is-wave" : ""}`} viewBox="0 0 33 24" focusable="false">
       <rect x="1" y="2" width="31" height="20" rx="2" fill="#fff8f0" />
       <path d="M4 4h25M1 7h31M1 10h31M1 13h31M1 16h31M1 19h31" fill="none" stroke="#d83b49" strokeWidth="1.4" />
       <path d="M1 2h14v10H1Z" fill="#263f75" />
@@ -105,34 +116,61 @@ function Flag() {
   );
 }
 
+function Fireworks() {
+  return (
+    <span className="rp-living-logo__sparks">
+      <svg className="rp-living-logo__burst" viewBox="0 0 28 28" focusable="false">
+        <circle cx="14" cy="14" r="2.2" fill="#f0c14a" />
+        <path d="M14 3v5M14 20v5M3 14h5M20 14h5M6.2 6.2l3.4 3.4M18.4 18.4l3.4 3.4M21.8 6.2l-3.4 3.4M9.6 18.4l-3.4 3.4" stroke="#f0c14a" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+      {[0, 1, 2, 3, 4, 5].map((index) => (
+        <i key={index} className="rp-living-logo__spark" style={{ animationDelay: `${-index * 0.28}s`, ["--spark" as string]: `${index * 60}deg` }} />
+      ))}
+    </span>
+  );
+}
+
 function Pumpkin() {
   return (
-    <svg className="rp-living-logo__badge" viewBox="0 0 28 24" focusable="false">
+    <svg className="rp-living-logo__badge is-pumpkin" viewBox="0 0 28 24" focusable="false">
       <path d="M14 6c-1-4 3-5 4-4 0 2-1 3-2 4" stroke="#6ea85a" strokeWidth="1.6" fill="none" />
       <path d="M14 7C6 3 2 9 3 15c1 6 7 7 11 6 4 1 10 0 11-6 1-6-4-12-11-8Z" fill="#ff9c46" />
     </svg>
   );
 }
 
-function Leaf() {
+function Leaves() {
   return (
-    <svg className="rp-living-logo__badge" viewBox="0 0 28 24" focusable="false">
-      <path d="M4 16c8-14 20-12 20-12S22 16 10 20c-2-2-4-3-6-4Z" fill="#d4722c" />
-      <path d="M8 18c4-4 8-6 12-8" stroke="#8a3e12" strokeWidth="1.2" fill="none" />
-    </svg>
+    <span className="rp-living-logo__drift is-leaves">
+      {drift.map((position, index) => (
+        <svg key={position} className="rp-living-logo__bit" viewBox="0 0 16 14" style={{ insetInlineStart: `${position}%`, animationDelay: `${-index * 0.65}s`, top: `${(index % 3) * 8}px` }}>
+          <path d="M2 10c5-9 12-8 12-8S13 10 5 13c-1-1-2-2-3-3Z" fill={index % 2 ? "#d4722c" : "#c45a1c"} />
+        </svg>
+      ))}
+    </span>
+  );
+}
+
+function Lights() {
+  return (
+    <span className="rp-living-logo__lights">
+      {["#e24b4b", "#f0c14a", "#3dae6a", "#4d8fe0", "#e24b4b", "#f0c14a"].map((color, index) => (
+        <i key={`${color}-${index}`} className="rp-living-logo__light" style={{ insetInlineStart: `${8 + index * 16}%`, background: color, animationDelay: `${-index * 0.22}s` }} />
+      ))}
+    </span>
   );
 }
 
 const MARK: Record<HolidaySeason, () => JSX.Element> = {
   newyear: Flakes,
+  christmas: Lights,
   valentine: Hearts,
-  patrick: Clover,
-  easter: Egg,
-  memorial: Flag,
-  independence: Flag,
-  labor: Flag,
+  navruz: Navruz,
+  easter: Eggs,
+  memorial: () => <Flag wave />,
+  independence: Fireworks,
   halloween: Pumpkin,
-  thanksgiving: Leaf,
+  thanksgiving: Leaves,
 };
 
 export function LivingLogo({ season, variant = "on-light", enabled = true }: { season: LivingLogoSeason; variant?: "on-light" | "on-dark"; enabled?: boolean }) {
@@ -140,7 +178,7 @@ export function LivingLogo({ season, variant = "on-light", enabled = true }: { s
   const holiday = enabled && season !== "regular" ? season : null;
   const Mark = holiday ? MARK[holiday] : null;
   return (
-    <span className={variant === "on-dark" ? "rp-living-logo rp-living-logo--on-dark" : "rp-living-logo"}>
+    <span className={variant === "on-dark" ? "rp-living-logo rp-living-logo--on-dark" : "rp-living-logo"} data-season={holiday ?? "regular"}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="ROLAN PRO" width={122} height={36} />
       {Mark ? (

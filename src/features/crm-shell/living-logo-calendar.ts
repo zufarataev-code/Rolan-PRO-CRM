@@ -1,49 +1,56 @@
 /**
- * The logo follows the nearest company holiday on the Los Angeles calendar.
+ * The header logo follows the Los Angeles calendar.
  *
- * Inside a holiday's window, that theme is shown. Otherwise the next holiday
- * wins, so the mark is never bare. Windows (inclusive): New Year 15 Dec–7 Jan,
- * Valentine 7–14 Feb, St Patrick 10–17 Mar, Easter −7…+1, Memorial Day −6…0
- * (last Monday of May), Independence 27 Jun–4 Jul, Labor Day −6…0 (first Monday
- * of September), Halloween 20–31 Oct, Thanksgiving −6…+1 (fourth Thursday of
- * November).
+ * A holiday shows only inside its own window. Outside every window the logo
+ * stays plain. Add a holiday by appending one row to LIVING_LOGO_HOLIDAYS
+ * and a matching mark in living-logo.tsx.
+ *
+ * New Year keeps the existing snow window: 15 Dec–23 Dec and 27 Dec–7 Jan.
+ * Christmas is 24–26 Dec, so the two winter marks do not overlap.
  */
 export type LivingLogoSeason =
   | "regular"
   | "newyear"
+  | "christmas"
   | "valentine"
-  | "patrick"
+  | "navruz"
   | "easter"
   | "memorial"
   | "independence"
-  | "labor"
   | "halloween"
   | "thanksgiving";
 
 export type HolidaySeason = Exclude<LivingLogoSeason, "regular">;
 
-type Day = { y: number; m: number; d: number };
+export type LogoDay = { y: number; m: number; d: number };
 type Span = { season: HolidaySeason; start: number; end: number };
 
-const keyOf = (day: Day) => day.y * 10000 + day.m * 100 + day.d;
+export type LivingLogoHoliday = {
+  id: HolidaySeason;
+  labelRu: string;
+  /** Inclusive Los Angeles windows for the given year. */
+  windows: (year: number) => Array<{ from: LogoDay; to: LogoDay }>;
+};
 
-function shift(day: Day, delta: number): Day {
+const keyOf = (day: LogoDay) => day.y * 10000 + day.m * 100 + day.d;
+
+function shift(day: LogoDay, delta: number): LogoDay {
   const date = new Date(Date.UTC(day.y, day.m - 1, day.d));
   date.setUTCDate(date.getUTCDate() + delta);
   return { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() };
 }
 
-function weekday(day: Day) {
+function weekday(day: LogoDay) {
   return new Date(Date.UTC(day.y, day.m - 1, day.d)).getUTCDay();
 }
 
 /** The nth weekday (0 = Sunday) of a month. */
-function nthWeekday(year: number, month: number, weekDay: number, n: number): Day {
+function nthWeekday(year: number, month: number, weekDay: number, n: number): LogoDay {
   const first = weekday({ y: year, m: month, d: 1 });
   return { y: year, m: month, d: 1 + ((weekDay - first + 7) % 7) + (n - 1) * 7 };
 }
 
-function lastWeekday(year: number, month: number, weekDay: number): Day {
+function lastWeekday(year: number, month: number, weekDay: number): LogoDay {
   const last = new Date(Date.UTC(year, month, 0));
   const day = last.getUTCDate();
   const found = last.getUTCDay();
@@ -51,7 +58,7 @@ function lastWeekday(year: number, month: number, weekDay: number): Day {
 }
 
 /** Anonymous Gregorian computus. Easter 2026 is 5 April. */
-export function easterSunday(year: number): Day {
+export function easterSunday(year: number): LogoDay {
   const a = year % 19;
   const b = Math.floor(year / 100);
   const c = year % 100;
@@ -69,29 +76,80 @@ export function easterSunday(year: number): Day {
   return { y: year, m: month, d: day };
 }
 
-function span(season: HolidaySeason, start: Day, end: Day): Span {
-  return { season, start: keyOf(start), end: keyOf(end) };
-}
+const day = (y: number, m: number, d: number): LogoDay => ({ y, m, d });
+
+/** Date ranges for the header logo. A new holiday is one more row here. */
+export const LIVING_LOGO_HOLIDAYS: LivingLogoHoliday[] = [
+  {
+    id: "newyear",
+    labelRu: "Новый год",
+    windows: (year) => [
+      { from: day(year, 12, 15), to: day(year, 12, 23) },
+      { from: day(year, 12, 27), to: day(year + 1, 1, 7) },
+    ],
+  },
+  {
+    id: "christmas",
+    labelRu: "Рождество",
+    windows: (year) => [{ from: day(year, 12, 24), to: day(year, 12, 26) }],
+  },
+  {
+    id: "valentine",
+    labelRu: "День святого Валентина",
+    windows: (year) => [{ from: day(year, 2, 7), to: day(year, 2, 14) }],
+  },
+  {
+    id: "navruz",
+    labelRu: "Навруз",
+    windows: (year) => [{ from: day(year, 3, 19), to: day(year, 3, 22) }],
+  },
+  {
+    id: "easter",
+    labelRu: "Пасха",
+    windows: (year) => {
+      const easter = easterSunday(year);
+      return [{ from: shift(easter, -7), to: shift(easter, 1) }];
+    },
+  },
+  {
+    id: "memorial",
+    labelRu: "День памяти",
+    windows: (year) => {
+      const memorial = lastWeekday(year, 5, 1);
+      return [{ from: shift(memorial, -6), to: memorial }];
+    },
+  },
+  {
+    id: "independence",
+    labelRu: "4 июля",
+    windows: (year) => [{ from: day(year, 6, 27), to: day(year, 7, 4) }],
+  },
+  {
+    id: "halloween",
+    labelRu: "Хэллоуин",
+    windows: (year) => [{ from: day(year, 10, 20), to: day(year, 10, 31) }],
+  },
+  {
+    id: "thanksgiving",
+    labelRu: "День благодарения",
+    windows: (year) => {
+      const thanks = nthWeekday(year, 11, 4, 4);
+      return [{ from: shift(thanks, -6), to: shift(thanks, 1) }];
+    },
+  },
+];
 
 function spansForYear(year: number): Span[] {
-  const easter = easterSunday(year);
-  const memorial = lastWeekday(year, 5, 1);
-  const labor = nthWeekday(year, 9, 1, 1);
-  const thanks = nthWeekday(year, 11, 4, 4);
-  return [
-    span("newyear", { y: year, m: 12, d: 15 }, { y: year + 1, m: 1, d: 7 }),
-    span("valentine", { y: year, m: 2, d: 7 }, { y: year, m: 2, d: 14 }),
-    span("patrick", { y: year, m: 3, d: 10 }, { y: year, m: 3, d: 17 }),
-    span("easter", shift(easter, -7), shift(easter, 1)),
-    span("memorial", shift(memorial, -6), memorial),
-    span("independence", { y: year, m: 6, d: 27 }, { y: year, m: 7, d: 4 }),
-    span("labor", shift(labor, -6), labor),
-    span("halloween", { y: year, m: 10, d: 20 }, { y: year, m: 10, d: 31 }),
-    span("thanksgiving", shift(thanks, -6), shift(thanks, 1)),
-  ];
+  return LIVING_LOGO_HOLIDAYS.flatMap((holiday) =>
+    holiday.windows(year).map((range) => ({
+      season: holiday.id,
+      start: keyOf(range.from),
+      end: keyOf(range.to),
+    })),
+  );
 }
 
-export function losAngelesDay(now = new Date()): Day {
+export function losAngelesDay(now = new Date()): LogoDay {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
     year: "numeric",
@@ -102,13 +160,11 @@ export function losAngelesDay(now = new Date()): Day {
   return { y: num("year"), m: num("month"), d: num("day") };
 }
 
-/** The holiday on this Los Angeles day: the open window, or the next one. */
-export function livingLogoSeason(now = new Date()): HolidaySeason {
+/** The holiday whose window is open on this Los Angeles day, otherwise plain. */
+export function livingLogoSeason(now = new Date()): LivingLogoSeason {
   const today = keyOf(losAngelesDay(now));
   const year = Math.floor(today / 10000);
   const spans = [year - 1, year, year + 1].flatMap(spansForYear);
   const open = spans.filter((item) => item.start <= today && today <= item.end).sort((a, b) => b.start - a.start)[0];
-  if (open) return open.season;
-  const upcoming = spans.filter((item) => item.start > today).sort((a, b) => a.start - b.start)[0];
-  return upcoming?.season ?? "newyear";
+  return open?.season ?? "regular";
 }
