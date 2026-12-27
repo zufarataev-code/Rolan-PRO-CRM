@@ -37,10 +37,10 @@ test("the project total on the dark overview cards: amber marks keep dark ink, t
 });
 
 // The ink layer (ink.ts) is the last word on letters: it has to know the boxes of this release too.
-test("the ink layer knows the pale sheet of the workspace windows and the dark fields of the overview", () => {
+test("the ink layer knows the pale sheet of the workspace windows and the dark fields of the extra-payment window", () => {
   const box = (selector: string) => INK_CSS.split("}").find((rule) => rule.includes(selector) && rule.includes("--ink:")) ?? "";
   assert.match(box(".order-workspace-modal-body:not(.hist-page)"), /--ink: #10312b;/, "dark letters on the pale sheet in both themes");
-  const fields = INK_CSS.indexOf(":where(.rpc, .installer-adjust-modal) :where(:is(input");
+  const fields = INK_CSS.indexOf(":where(.installer-adjust-modal) :where(:is(input");
   assert.ok(fields > INK_CSS.indexOf("/* 2. Fields"), "after the general rule for fields, which has the same weight");
   assert.match(INK_CSS.slice(fields, fields + 400), /--ink: #f7fffb;/, "light letters in the dark fields");
   const claimFields = INK_CSS.indexOf(":where(.claim-dialog) :where(:is(input");

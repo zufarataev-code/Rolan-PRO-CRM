@@ -20,7 +20,7 @@ import {
   LIVE_CONVERSATION_MINUTES,
   type ClientHoursSettings,
 } from "./core";
-import { QUEUE_UNRECORDED_ERROR, clientMessageDedupeKey, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
+import { CALLBACK_HELD_KINDS, QUEUE_UNRECORDED_ERROR, clientMessageDedupeKey, queueRowHeldByCallback, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
 
 const WORKSPACE_ID = "primary";
 type Row = Record<string, unknown>;
@@ -225,7 +225,20 @@ const store: QueueStore = {
   async markFailed(id, result) {
     await prisma.clientMessageQueue.update({ where: { client_message_queue_id: id }, data: { status: "failed", last_error: result.error } });
   },
+  async markCancelled(id, result) {
+    await prisma.clientMessageQueue.updateMany({ where: { client_message_queue_id: id, status: "queued" }, data: { status: "cancelled", last_error: result.error } });
+  },
 };
+
+/** One read of the working CRM per pass, only if an automatic message is due. */
+function callbackHoldBack(now: Date) {
+  let payload: Promise<Row | null> | null = null;
+  return async (row: QueueRow) => {
+    if (!CALLBACK_HELD_KINDS.includes(row.kind) || !row.legacyOrderId) return null;
+    payload ??= workspacePayload();
+    return queueRowHeldByCallback(row, await payload, now);
+  };
+}
 
 function metaString(row: QueueRow, key: string) {
   const value = row.meta?.[key];
@@ -291,7 +304,7 @@ export async function runClientMessageQueueCycle(now = new Date()) {
   if (running) return null;
   running = true;
   try {
-    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders, clock: () => new Date() });
+    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders, clock: () => new Date(), holdBack: callbackHoldBack(now) });
   } finally {
     running = false;
   }

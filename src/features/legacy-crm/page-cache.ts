@@ -28,6 +28,7 @@ export const LEGACY_PAGE_FILES = [
   "project-cabinet.js",
   "owner-board.js",
   "project-claims.js",
+  "installer-day.js",
   "installer-onboarding.js",
 ] as const;
 

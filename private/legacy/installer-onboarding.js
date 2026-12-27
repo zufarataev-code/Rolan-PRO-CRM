@@ -101,6 +101,21 @@ function installerOnboardingAcademyHtml() {
     <button type="button" class="btn-primary mt-3" style="min-height:48px" onclick="onboardingOpen()">${onboardingButtonWords(data.step)}</button>
   </section>`;
 }
+/** The same way in the cabinet's own Academy, in the cabinet's colours. */
+function installerOnboardingDayHtml() {
+  const data = onboardingWant().data;
+  if (!data) return '';
+  return `<div class="iday-card" data-onboarding-academy><h3>Полный курс монтажника</h3><div>${data.course.total} уроков и экзамен. ${onboardingNextWords(data)}.</div><button type="button" class="iday-gh" onclick="onboardingOpen()">${onboardingButtonWords(data.step)}</button></div>`;
+}
+/** «Договор» in the cabinet's papers: the text to sign, or the signed copy. False when there is neither yet. */
+function onboardingContractOpen() {
+  const data = onboardingState().data;
+  if (data?.step === 'contract_sign') { onboardingOpen(); return true; }
+  const signed = (data?.contracts || []).find(contract => contract.signedAt);
+  if (!signed) return false;
+  window.open(`/api/v1/installer-onboarding/contract?id=${encodeURIComponent(signed.id)}`, '_blank', 'noopener');
+  return true;
+}
 function onboardingContractLinkHtml(contract) {
   return `<a class="btn-ghost" style="display:inline-flex;align-items:center;min-height:48px;margin-top:8px" href="/api/v1/installer-onboarding/contract?id=${encodeURIComponent(contract.id)}" target="_blank" rel="noopener">${academyEsc(contract.title)}${contract.signedAt ? `, подписан ${academyEsc(fmtDateTime(contract.signedAt))}` : ', ждёт подписи'}</a>`;
 }

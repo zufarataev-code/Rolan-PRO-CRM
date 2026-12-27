@@ -221,7 +221,7 @@ async function main() {
         await page.evaluate(`selectAppView('installerProfile')`);
         await page.locator(`a[href*="${contract.contract_id}"]`).first().waitFor({state: 'visible', timeout: 10_000}).catch(() => failures.push(`profile@${at}: no copy of the contract`));
         await page.evaluate(`selectAppView('dashboard')`);
-        await page.locator('.installer-today').first().waitFor({state: 'visible', timeout: 10_000});
+        await page.locator('#iday').first().waitFor({state: 'visible', timeout: 10_000});
         need(await page.locator('[data-onboarding-marks]').count() === 0, `done@${at}: the marks are still there`);
         await office.reload({waitUntil: 'domcontentloaded'});
         const done = office.frameLocator('iframe').locator(`[data-onboarding-person="${userId}"][data-step="done"]`);

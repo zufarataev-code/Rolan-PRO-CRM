@@ -17,6 +17,7 @@ import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
 import { guardFieldContrast } from "@/features/crm-shell/field-contrast";
 import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
+import { CallbackReminder } from "@/features/crm-shell/callback-reminder";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
@@ -128,9 +129,9 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
 function dockFor(role: Role) {
   return role === "installer" ? [
     { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
-    { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
-    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
     { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
+    { title: "Аналитика", href: "/legacy-crm#/analytics", icon: BarChart3Icon, image: "reports" },
   ] : role === "measurer" ? [
     // The measurer's own dock, the same as in his working screens: only the calendar lives here.
     // Owner, 2026-12-24 «сделай такой же»: every dock button wears the same colour icon as the owner's dock.
@@ -467,6 +468,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           </div>
         </div>
       </header>
+
+      {role === "owner" || role === "manager" ? <CallbackReminder /> : null}
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" container={root} className="w-[86%] max-w-xs gap-0 p-0">

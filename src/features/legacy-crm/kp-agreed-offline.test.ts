@@ -13,8 +13,9 @@ const fn = (src: string, name: string) => { const a = src.indexOf(`function ${na
 const asyncFn = (src: string, name: string) => { const a = src.indexOf(`async function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
 
 type Approve = { ok: boolean; code?: string };
-function world({ canonical = 'p1', refuse = false, approve = { ok: true } as Approve, swapTo = '', yes = true, depositExpected = true, propPatch = {} as Record<string, unknown>, noProp = false, orderStatus = 'measurement_done' } = {}) {
-  const order: any = { id: 'o', status: orderStatus, timeline: [] };
+function world({ canonical = 'p1', refuse = false, approve = { ok: true } as Approve, swapTo = '', yes = true, depositExpected = true, propPatch = {} as Record<string, unknown>, noProp = false, orderStatus = 'measurement_done', funnel = false } = {}) {
+  // Owner, 2026-12-26: the manual consent is for a project entered after the fact; a funnel project's KP is the client's.
+  const order: any = { id: 'o', status: orderStatus, timeline: [], ...(funnel ? {} : { historyMode: true }) };
   const prop: any = { orderId: 'o', status: 'Draft', publishedAt: '2026-12-06', canonicalProposalId: canonical || undefined, ...propPatch };
   const calls: string[] = [];
   let release: (value: Approve) => void = () => {};
@@ -45,20 +46,36 @@ function world({ canonical = 'p1', refuse = false, approve = { ok: true } as App
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(asyncFn(stages, 'projectAcceptProposalOffline') + fn(stages, 'premiumProposalFormed') + fn(stages, 'projectDepositFormOpen'), ctx);
+  vm.runInContext(asyncFn(stages, 'projectAcceptProposalOffline') + fn(stages, 'premiumProposalFormed') + fn(stages, 'projectDepositFormOpen') + fn(stages, 'projectEnteredRetroactively') + fn(stages, 'projectManualProposalAcceptAllowed') + fn(stages, 'projectClientAcceptsText'), ctx);
   return { ctx, order, prop, calls, answer: () => release(approve) };
 }
 
 test('the manual consent stays on the card only; the KP send step is one send button (Owner, 2026-12-12)', () => {
   assert.doesNotMatch(fn(stages, 'proposalWizardHtml'), /projectAcceptProposalOffline|Клиент уже согласен|whatsappLink|smsLink/);
   assert.match(fn(stages, 'proposalWizardHtml'), /class="rp-kpwin-send" \$\{run\?\.sending \? 'disabled' : ''\} onclick="proposalWizardSendNow\('\$\{o\.id\}'\)"/);
-  assert.match(fn(html, 'orderPrimaryNextAction'), /title: 'Отметить КП принятым'[^\n]*onclick: `projectAcceptProposalOffline\('\$\{o\.id\}'\)`/);
+  // Owner, 2026-12-26: «Отметить КП принятым» stays for a project entered after the fact; a funnel project waits for the client.
+  assert.match(fn(html, 'orderPrimaryNextAction'), /title: 'Отметить КП принятым', sub: 'Проект внесён задним числом[^\n]*onclick: `projectAcceptProposalOffline\('\$\{o\.id\}'\)`/);
+  assert.match(fn(html, 'orderPrimaryNextAction'), /!projectManualProposalAcceptAllowed\(o\)\) \{[\s\S]*?title: 'Ждём ответа клиента по КП'[^\n]*onclick: `openProposalWizard\('\$\{o\.id\}','send'\)`/);
   assert.match(fn(html, 'projectProposalNextAction'), /одна кнопка «Отправить клиенту»/);
   // changeStatus runs the caller's marks after its checks; the manual /approve run is handed to the button.
   const status = fn(html, 'changeStatus');
   assert.ok(status.indexOf('ensurePaidForStatus(o, newStatus') < status.indexOf('opts.beforeCommit(o)'));
   assert.ok(status.indexOf('opts.beforeCommit(o)') < status.indexOf('o.status = newStatus;'));
   assert.match(fn(html, 'premiumMarkLatestProposalAccepted'), /premiumManualApprovalRuns\.set\(order\.id, \{ proposalId: prop\.canonicalProposalId, run \}\)/);
+});
+
+test('a funnel project: nobody marks the client\'s KP accepted by hand (Owner, 2026-12-26)', async () => {
+  for (const orderStatus of ['proposal_sent', 'measurement_done']) {
+    const { ctx, order, prop, calls } = world({ funnel: true, orderStatus, propPatch: { status: 'Sent' } });
+    assert.equal(await vm.runInContext("projectAcceptProposalOffline('o')", ctx), false);
+    assert.equal(order.status, orderStatus);
+    assert.equal(prop.status, 'Sent');
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /^alert:КП, отправленное клиенту, принимает только сам клиент/);
+  }
+  const none = world({ funnel: true, noProp: true, orderStatus: 'proposal_sent' });
+  assert.equal(await vm.runInContext("projectAcceptProposalOffline('o')", none.ctx), false);
+  assert.equal(none.order.status, 'proposal_sent');
 });
 
 test('after the server confirms the current KP, the deposit form opens once', async () => {
@@ -243,8 +260,8 @@ test('«Клиент уже согласен» on a new version of an accepted p
 
 // UI stage 1, Codex review r2 (b4): an old local KP «Draft» + publishedAt (no server link) passes the
 // real changeStatus check the KP window already accepted; history is written only after the checks.
-function realStatusWorld({ approved = true } = {}) {
-  const order: any = { id: 'o', status: 'proposal_sent', timeline: [] };
+function realStatusWorld({ approved = true, funnel = false } = {}) {
+  const order: any = { id: 'o', status: 'proposal_sent', timeline: [], ...(funnel ? {} : { historyMode: true }) };
   const prop: any = { orderId: 'o', status: 'Draft', publishedAt: '2026-12-01T10:00:00Z' };
   const calls: string[] = [];
   const ctx: any = {
@@ -262,6 +279,7 @@ function realStatusWorld({ approved = true } = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(asyncFn(stages, 'projectAcceptProposalOffline') + fn(stages, 'premiumProposalFormed')
+    + ['projectEnteredRetroactively', 'projectManualProposalAcceptAllowed', 'projectClientAgreed', 'projectClientAcceptanceRequired', 'projectClientAcceptsText'].map(n => fn(stages, n)).join('')
     + ['publishedPremiumProposalForOrder', 'orderWorkflowTransitionIssues', 'ensureOrderWorkflowTransition', 'changeStatus'].map(n => fn(html, n)).join(''), ctx);
   return { ctx, order, prop, calls };
 }
@@ -285,4 +303,32 @@ test('an old local «Draft» KP with publishedAt is accepted by the real changeS
   assert.equal(refused.prop.status, 'Draft');
   assert.equal(refused.prop.sentAt, undefined);
   assert.deepEqual(refused.order.timeline, []);
+});
+
+// Owner, 2026-12-26: «когда КП на стадии у клиента, мы за него не можем принять — только клиент». No role and no
+// mode moves a funnel project to «КП принято» or later by hand; the client's signature or payment does.
+test('the real changeStatus: a funnel project is accepted only by the client\'s signature or payment', () => {
+  const w = realStatusWorld({ funnel: true });
+  const move = (status: string, opts = '{}') => vm.runInContext(`changeStatus('o', '${status}', 'm', ${opts})`, w.ctx);
+  for (const status of ['proposal_accepted', 'installation_scheduled', 'completed']) {
+    assert.equal(move(status), false, status);
+    assert.equal(w.order.status, 'proposal_sent');
+  }
+  assert.match(w.calls.at(-1) || '', /^alert:КП, отправленное клиенту, принимает только сам клиент/);
+  w.ctx.currentUser = () => ({ role: 'owner' });
+  w.ctx.crmImportMode = () => true;
+  assert.equal(move('proposal_accepted'), false, 'the owner and «Режим наладки» too');
+  w.ctx.crmImportMode = () => false;
+  assert.equal(vm.runInContext("projectClientAcceptanceRequired({ status: 'proposal_sent' }, 'measurement_done')", w.ctx), false, 'a step back is not an acceptance');
+  assert.equal(move('proposal_accepted', '{ proposalSignedOnline: true }'), true, 'the client\'s online signature');
+  const signed = realStatusWorld({ funnel: true });
+  signed.order.kpOnline = { signedAt: '2026-12-26T10:00:00Z' };
+  assert.equal(vm.runInContext("changeStatus('o', 'proposal_accepted', 'm', {})", signed.ctx), true, 'signed on the server');
+  const paid = realStatusWorld({ funnel: true });
+  paid.order.payments = [{ amount: 500 }];
+  assert.equal(vm.runInContext("changeStatus('o', 'proposal_accepted', 'm', {})", paid.ctx), true, 'the client paid');
+  assert.equal(vm.runInContext("projectClientAcceptanceRequired({ status: 'proposal_sent' }, 'cancelled')", paid.ctx), false, 'a cancel is not an acceptance');
+  // A project entered after the fact keeps the manual step.
+  const backfill = realStatusWorld();
+  assert.equal(vm.runInContext("changeStatus('o', 'proposal_accepted', 'm', {})", backfill.ctx), true);
 });
