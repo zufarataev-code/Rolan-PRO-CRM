@@ -1,45 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { PeriodBar } from "./period-bar";
-import {
-  EMPTY_PROJECT_FILTER,
-  PROJECT_STAGE_FILTERS,
-  projectFilterActiveParts,
-  projectFilterIsActive,
-  projectPeriodOnly,
-  type ProjectBoardFilter,
-  type ProjectStageFilterId,
-} from "./project-filter";
-import { projectPeriodLabel } from "./project-period";
+import { PROJECT_STAGE_FILTERS, type ProjectBoardFilter, type ProjectStageFilterId } from "./project-filter";
 import type { CrmProjectsBoard, CrmProjectTag } from "./types";
 import { tagChipStyle } from "./tag-colour";
 
 type Counts = NonNullable<CrmProjectsBoard["filter"]>;
 
-/**
- * The filter of «Проекты». On the board it is the period alone; «Список» adds stages and tags. While it hides
- * anything it says so in words, with one button that shows everything again.
- */
 export function ProjectFilterBar({
   filter,
   onChange,
   counts,
   tags,
-  label = "Монтаж, до него замер и создание",
-  periodOnly = false,
+  label = "Создан, замер или монтаж",
 }: {
   filter: ProjectBoardFilter;
   onChange: (next: ProjectBoardFilter) => void;
   counts?: Counts | null;
   tags?: CrmProjectTag[];
   label?: string;
-  /** The board: no stages and tags, and those chosen on «Список» are left as they are. */
-  periodOnly?: boolean;
 }) {
-  const shown = periodOnly ? projectPeriodOnly(filter) : filter;
-  const rangeLabel = projectPeriodLabel(filter.unit, filter.offset);
   const toggleStage = (id: ProjectStageFilterId) => {
     const stages = filter.stages.includes(id) ? filter.stages.filter((item) => item !== id) : [...filter.stages, id];
     onChange({ ...filter, stages });
@@ -49,39 +31,18 @@ export function ProjectFilterBar({
     onChange({ ...filter, tags: next });
   };
   const [tagsOpen, setTagsOpen] = useState(filter.tags.length > 0);
-  // The saved filter arrives after the first render: a chosen tag is never hidden behind the folded row.
-  const activeTagCount = filter.tags.length;
-  useEffect(() => {
-    if (activeTagCount > 0) setTagsOpen(true);
-  }, [activeTagCount]);
 
   return (
     <div className="crm-project-filter" data-project-filter>
-      {projectFilterIsActive(shown) ? (
-        <div className="crm-project-filter-active" role="status" data-project-filter-active>
-          <span>
-            Включён фильтр: <b>{projectFilterActiveParts(shown, tags ?? [], rangeLabel).join(" · ")}</b>
-          </span>
-          <button
-            type="button"
-            className="crm-project-filter-reset"
-            data-project-filter-reset
-            onClick={() => onChange(periodOnly ? { ...filter, unit: "all", offset: 0 } : EMPTY_PROJECT_FILTER)}
-          >
-            Сбросить фильтр
-          </button>
-        </div>
-      ) : null}
       <PeriodBar
         value={filter}
         onChange={({ unit, offset }) => onChange({ ...filter, unit, offset })}
         label={label}
-        // The words follow the press at once; the number waits for the answer of the server.
-        range={rangeLabel}
-        count={counts?.unit === filter.unit && counts.offset === filter.offset ? counts.periodCounts?.[filter.unit] : null}
+        range={counts?.label}
+        count={counts?.periodCounts?.[filter.unit]}
       />
 
-      {periodOnly ? null : <div className="crm-project-filter-stages" role="group" aria-label="Этап">
+      <div className="crm-project-filter-stages" role="group" aria-label="Этап">
         {PROJECT_STAGE_FILTERS.map((item) => {
           const on = filter.stages.includes(item.id);
           return (
@@ -97,9 +58,9 @@ export function ProjectFilterBar({
             <i>{counts?.withoutMeasureCount ?? 0}</i>
           </button>
         ) : null}
-      </div>}
+      </div>
 
-      {!periodOnly && tags?.length ? (
+      {tags?.length ? (
         <div className="crm-project-filter-tags-wrap">
           <button
             type="button"

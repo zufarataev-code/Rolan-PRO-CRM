@@ -6,12 +6,11 @@ import {
   applyProjectBoardFilter,
   EMPTY_PROJECT_FILTER,
   parseProjectFilter,
-  projectDates,
-  projectFilterActiveParts,
   projectFilterQuery,
-  projectPeriodOnly,
   serializeProjectFilter,
 } from "./project-filter";
+import { KANBAN_PERIOD_STORAGE, KANBAN_PERIOD_UNITS, kanbanPeriodQuery, parseKanbanPeriod, storedKanbanPeriod } from "./kanban-period";
+import { PROJECT_PERIOD_UNITS } from "./project-period";
 import type { CrmProjectsBoard } from "./types";
 
 const now = new Date(2026, 11, 24, 12, 0, 0);
@@ -58,7 +57,7 @@ test("the URL keeps the unit, the step, the stages and the tags", () => {
   assert.equal(serializeProjectFilter({ unit: "all", offset: 0, stages: [], tags: [], withoutMeasure: false }).toString(), "");
 });
 
-test("yesterday keeps only the projects of that day", () => {
+test("yesterday keeps only projects made, measured or installed that day", () => {
   const filtered = applyProjectBoardFilter(board(), parseProjectFilter(new URLSearchParams("unit=day&offset=-1")), now);
   const ids = filtered.columns.flatMap((column) => column.cards.map((item) => item.id));
   assert.deepEqual(ids, ["p1"]);
@@ -75,51 +74,7 @@ test("stage chips keep КП, замер, монтаж and завершение, 
   assert.deepEqual(closed.columns.flatMap((column) => column.cards.map((item) => item.id)), ["d1"]);
 });
 
-// Owner, 2026-12-26, about the board: «я также тут просил фильтр, как в календаре».
-test("an installed project counts by its install days, the others by the day made and the day measured", () => {
-  assert.deepEqual(projectDates(card("a", { installDays: ["2026-12-20T17:00:00Z", "2026-12-21T17:00:00Z"], measurementAt: "2026-12-10T17:00:00Z" })), ["2026-12-20T17:00:00Z", "2026-12-21T17:00:00Z"]);
-  assert.deepEqual(projectDates(card("b", { installDays: [], measurementAt: "2026-12-10T17:00:00Z" })), ["2026-12-24T10:00:00", "2026-12-10T17:00:00Z"]);
-  const dated = board();
-  dated.columns[2].cards = [
-    // Made in October, installed on two days over the turn of the month: it stands in both months, once in each.
-    card("i-old", { createdAt: "2026-10-02T10:00:00", installDays: ["2026-11-30T10:00:00", "2026-12-01T10:00:00"], sum: 700 }),
-    // Made this month, installed in January: not a project of December.
-    card("i-next", { installDays: ["2027-01-06T10:00:00"], sum: 90 }),
-  ];
-  const month = (offset: number) => applyProjectBoardFilter(dated, { ...EMPTY_PROJECT_FILTER, unit: "month", offset }, now);
-  const install = (offset: number) => month(offset).columns.find((column) => column.id === "install")!;
-  assert.deepEqual(install(0).cards.map((item) => item.id), ["i-old"]);
-  assert.deepEqual([install(0).count, install(0).sum], [1, 700]);
-  assert.deepEqual(install(-1).cards.map((item) => item.id), ["i-old"]);
-  assert.deepEqual(install(-2).cards, []);
-  assert.deepEqual(install(1).cards.map((item) => item.id), ["i-next"]);
-  assert.equal(month(0).columns.length, 4, "an empty stage keeps its column");
-});
-
-test("«Всё» shows every project, a dateless one too", () => {
-  const dated = board();
-  dated.columns[0].cards.push(card("no-date", { createdAt: "" }));
-  const all = applyProjectBoardFilter(dated, EMPTY_PROJECT_FILTER, now);
-  assert.equal(all.columns.flatMap((column) => column.cards).length, 5);
-});
-
-test("the board takes only the period: stages and tags of «Список» never hide its cards", () => {
-  const chosen = parseProjectFilter(new URLSearchParams("unit=month&offset=-1&stages=install&tags=hot&bez=1"));
-  assert.equal(serializeProjectFilter(projectPeriodOnly(chosen)).toString(), "unit=month&offset=-1");
-  assert.equal(serializeProjectFilter(projectPeriodOnly({ ...chosen, unit: "all", offset: 0 })).toString(), "");
-});
-
-test("a filter that hides something is told in words", () => {
-  const tags = [{ id: "hot", label: "Горячий" }, { id: "vip", label: "VIP" }];
-  assert.deepEqual(projectFilterActiveParts(EMPTY_PROJECT_FILTER, tags), []);
-  assert.deepEqual(
-    projectFilterActiveParts({ unit: "month", offset: 0, stages: ["proposal"], tags: ["hot", "vip"], withoutMeasure: true }, tags, "Декабрь 2026"),
-    ["Период: Декабрь 2026", "Этап: КП", "Теги: Горячий, VIP", "Закрыт без замера"],
-  );
-  assert.deepEqual(projectFilterActiveParts({ ...EMPTY_PROJECT_FILTER, tags: ["gone"] }, tags), ["Тег: gone"], "a deleted tag still shows, so it can be cleared");
-});
-
-test("the board and the list share one period; the calendar does not inherit it", () => {
+test("the projects list keeps the period and stage filter; the board and calendar do not inherit it", () => {
   const projects = readFileSync("app/api/v1/crm-ui/projects/route.ts", "utf8");
   const calendar = readFileSync("app/api/v1/crm-ui/calendar/route.ts", "utf8");
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
@@ -129,9 +84,10 @@ test("the board and the list share one period; the calendar does not inherit it"
   assert.doesNotMatch(calendar, /parseProjectFilter/);
   assert.match(page, /ProjectFilterBar/);
   assert.match(page, /useProjectFilter/);
-  assert.match(page, /<ProjectFilterBar periodOnly=\{view === "board"\}/);
-  assert.match(page, /const sent = view === "list" \? filterQuery : boardQuery;/);
-  assert.match(page, /enabled: ready \}/, "no unfiltered answer flashes before the saved period is read");
+  assert.match(page, /view === "list" \? <ProjectFilterBar/);
+  assert.match(page, /listFilter \? filterQuery : kanbanPeriodQuery/);
+  assert.match(page, /enabled: viewReady && \(!listFilter \|\| ready\)/);
+  assert.match(projects, /kanban \? KANBAN_PERIOD_TIME_ZONE/);
   assert.doesNotMatch(cal, /ProjectFilterBar/);
   assert.doesNotMatch(cal, /useProjectFilter/);
   assert.doesNotMatch(cal, /calendarStageNote/);
@@ -142,7 +98,6 @@ test("the board and the list share one period; the calendar does not inherit it"
   const bar = readFileSync("src/features/crm-shell/project-filter-bar.tsx", "utf8");
   assert.match(bar, /Теги/);
   assert.match(bar, /crm-project-filter-tags-toggle/);
-  assert.match(bar, /data-project-filter-reset/);
   const css = readFileSync("app/crm/crm.css", "utf8");
   assert.match(css, /@layer utilities \{[\s\S]*\.rp-crm:has\(\.crm-projects-skin\) header\.rp-crm-topbar \.rp-reload-desk \{\s*display: none !important;/);
   assert.match(css, /@layer utilities \{[\s\S]*\.rp-crm:has\(\.crm-projects-skin\) header\.rp-crm-topbar \.rp-menu-btn \{\s*display: none !important;/);
@@ -156,4 +111,64 @@ test("the board and the list share one period; the calendar does not inherit it"
   assert.doesNotMatch(page, /CrmPeriodFilter/);
   const hook = readFileSync("src/features/crm-shell/use-crm-data.ts", "utf8");
   assert.match(hook, /ticket !== seq\.current/);
+});
+
+
+test("kanban parameters and storage are independent; all resets step and ignores list filters", () => {
+  const params = new URLSearchParams("unit=year&offset=88&stages=proposal&tags=hot&bez=1&kanbanUnit=week&kanbanOffset=-1");
+  assert.deepEqual(parseKanbanPeriod(params), { unit: "week", offset: -1 });
+  assert.deepEqual(parseProjectFilter(params).stages, ["proposal"]);
+  assert.notEqual(KANBAN_PERIOD_STORAGE, "rp-crm-period:projects");
+  assert.equal(kanbanPeriodQuery({ unit: "month", offset: 1 }), "view=kanban&kanbanUnit=month&kanbanOffset=1");
+  assert.deepEqual(storedKanbanPeriod("year:-2"), { unit: "year", offset: -2 });
+  assert.deepEqual(parseKanbanPeriod(new URLSearchParams("kanbanUnit=year&kanbanOffset=-1")), { unit: "year", offset: -1 });
+  assert.deepEqual(parseKanbanPeriod(new URLSearchParams("kanbanUnit=quarter&kanbanOffset=-1")), { unit: "all", offset: 0 });
+  assert.deepEqual([...KANBAN_PERIOD_UNITS], PROJECT_PERIOD_UNITS.map((item) => item.id), "the board has the standard units");
+  assert.deepEqual(storedKanbanPeriod("all:19"), { unit: "all", offset: 0 });
+  params.set("kanbanUnit", "all");
+  assert.deepEqual(parseKanbanPeriod(params), { unit: "all", offset: 0 });
+});
+
+test("kanban period filters complete columns, counts all matching dates once and recomputes money", () => {
+  const source = board();
+  const install = source.columns[2];
+  install.cards = Array.from({ length: 30 }, (_, i) => card("old-" + i, { createdAt: "2026-11-10" }));
+  install.cards.push(card("scheduled", { createdAt: "2026-11-11", measurementAt: "2026-12-24", installationAt: "2026-12-24", sum: 250 }));
+  const day = applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit: "day" }, now);
+  assert.deepEqual(day.columns.map(col => [col.id, col.count, col.sum]), [
+    ["measure", 1, 10], ["proposal", 0, 0], ["install", 1, 250], ["done", 1, 10],
+  ]);
+  assert.equal(day.filter.periodCounts.day, 3);
+  const all = applyProjectBoardFilter(source, EMPTY_PROJECT_FILTER, now);
+  assert.equal(all.columns[2].count, 31);
+  assert.equal(all.columns[2].sum, 550);
+});
+
+test("the year and every day of a long install find the project once", () => {
+  const source = board();
+  source.columns[2].cards = [card("long", { createdAt: "2025-11-11", installationAt: "2026-12-22T18:00:00", installDays: ["2026-12-22T18:00:00", "2026-12-23T18:00:00", "2026-12-24T18:00:00"], sum: 250 })];
+  const at = (unit: "day" | "year", offset: number) => applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit, offset }, now).columns[2];
+  assert.deepEqual([0, -1, -2, -3].map((offset) => at("day", offset).count), [1, 1, 1, 0]);
+  assert.deepEqual([0, -1, -2].map((offset) => at("year", offset).count), [1, 1, 0]);
+  assert.equal(at("year", 0).sum, 250);
+});
+
+test("the Los Angeles day starts at local midnight, not the UTC day boundary", () => {
+  const previous = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const source = board();
+    const lead = source.columns[0];
+    lead.cards = [
+      card("before-midnight", { createdAt: "2026-12-24T07:59:59Z" }),
+      card("at-midnight", { createdAt: "2026-12-24T08:00:00Z" }),
+      card("late-local", { createdAt: "2026-12-25T07:59:59Z" }),
+      card("tomorrow", { createdAt: "2026-12-25T08:00:00Z" }),
+    ];
+    const day = applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit: "day" }, new Date("2026-12-24T18:00:00Z"));
+    assert.deepEqual(day.columns[0].cards.map((item) => item.id), ["at-midnight", "late-local"]);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
 });

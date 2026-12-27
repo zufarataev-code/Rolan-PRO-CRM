@@ -25,7 +25,7 @@ const BOARD: {id: string; title: string; color: string; status: string; next: st
     ['Глеб Макетов', 2080, 1, 0, {missing: ['почта', 'адрес']}], ['Sample Studio', 0, 0, 0, {missing: ['почта'], next: 'Добавить услуги проекта'}]]},
   {id: 'measure', title: 'Замер', color: '#7c3aed', status: 'Замер выполнен', next: 'Расчёт готов → КП', cards: [
     ['Дина Пробная', 1120, 1, 0, {tags: [HOT], missing: ['адрес']}], ['Егор Черновик', 5400, 3, 1, {missing: ['адрес']}], ['Demo House', 1080, 1, 0], ['Жанна Тест', 240, 2, 0, {missing: ['адрес']}]]},
-  {id: 'proposal', title: 'КП / согласование', color: '#d97706', status: 'КП отправлено', next: 'Ждём ответа клиента по КП', cards: [
+  {id: 'proposal', title: 'КП / согласование', color: '#d97706', status: 'КП отправлено', next: 'Отметить КП принятым', cards: [
     ['Захар Примеров', 3060, 3, 0, {missing: ['почта']}], ['Example Plaza', 22600, 5, 0], ['Ирина Макет', 2630, 4, 2, {missing: ['адрес']}], ['Кирилл Тестов', 690, 1, 0]]},
   {id: 'install', title: 'Монтаж', color: '#059669', status: 'Монтаж назначен', next: 'Монтаж назначен', cards: [
     ['Лев Пробный', 6050, 1, 0, {urgency: 'Просрочен монтаж', missing: ['адрес'], installationAt: '2026-11-19T16:00:00.000Z'}],
@@ -95,6 +95,12 @@ const COLLECT = `(() => {
   return {texts, strips, cards, sideways: document.documentElement.scrollWidth - innerWidth};
 })()`;
 
+/** Marks of the cards («Консультация назначена») that run over the edge of their card. */
+const OUTSIDE = `[...document.querySelectorAll('.rp-kanban-card')].flatMap((card) => {
+  const edge = card.getBoundingClientRect();
+  return [...card.querySelectorAll('.crm-pill')].filter((pill) => { const box = pill.getBoundingClientRect(); return box.width > 0 && (box.right > edge.right - 4 || pill.scrollWidth > pill.clientWidth + 1); }).map((pill) => pill.textContent);
+})`;
+
 async function main() {
   const prisma = new PrismaClient();
   const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -137,6 +143,14 @@ async function main() {
         const name = phone ? `${label}-${stage}` : label;
         await save(name, await page.screenshot({type: 'png'}));
 
+        // The columns are narrower on a usual laptop: every mark still stays inside its card.
+        for (const wide of phone ? [width] : [1440, width]) {
+          await page.setViewportSize({width: wide, height: phone ? 844 : 960});
+          await page.waitForTimeout(200);
+          const outside = await page.evaluate(OUTSIDE) as string[];
+          if (outside.length) failures.push(`${name}: at ${wide}px a mark runs out of its card: ${outside.join(', ')}`);
+        }
+
         // Tall enough for every card, so that neither the top bar nor the phone dock lies over one.
         await page.setViewportSize({width, height: 2400});
         await page.waitForTimeout(300);
@@ -175,6 +189,8 @@ async function main() {
         await page.setViewportSize({width, height: phone ? 844 : 960});
         if (phone) await page.evaluate(`document.querySelectorAll('.rp-kanban-card, .rp-kanban-card *').forEach((el) => { for (const name of ['color', '-webkit-text-fill-color', 'transition']) el.style.removeProperty(name); })`);
       }
+      // A list the page refreshes by itself can still be on its way: let it go instead of failing the finished run.
+      await context.unrouteAll({behavior: 'ignoreErrors'});
       await context.close();
     }));
   } finally {

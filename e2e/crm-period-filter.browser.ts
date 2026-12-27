@@ -9,7 +9,7 @@ import {projectPeriodLabel} from '../src/features/crm-shell/project-period';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все, через стрелки, и такая логика на всех
-// уровнях кроме воронки». The funnel of leads alone has none. Every list has the same period bar: ‹ range ›, День / Неделя / Месяц / Год / Всё.
+// уровнях кроме воронки». Every list has the same period bar: ‹ range ›, День / Неделя / Месяц / Год / Всё.
 // Screens open at the phone and the desktop width in both themes; made-up proposals only, nothing is written.
 // Run with TZ=America/Los_Angeles, the time zone of the browser below: the labels are compared with the model.
 const OUT = 'test-results/crm-period-filter';

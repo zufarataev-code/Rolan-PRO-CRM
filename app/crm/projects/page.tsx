@@ -8,8 +8,10 @@ import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
+import { DEFAULT_KANBAN_PERIOD, KANBAN_PERIOD_STORAGE, KANBAN_PERIOD_UNITS, kanbanPeriodQuery, normalizeKanbanPeriod, storedKanbanPeriod, type KanbanPeriod } from "@/features/crm-shell/kanban-period";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { periodChoiceKey, type PeriodChoice } from "@/features/crm-shell/project-period";
 import { ProjectFilterBar } from "@/features/crm-shell/project-filter-bar";
-import { projectPeriodOnly, serializeProjectFilter } from "@/features/crm-shell/project-filter";
 import { useProjectFilter } from "@/features/crm-shell/use-project-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { ProjectCard } from "@/features/crm-shell/project-card";
@@ -39,8 +41,8 @@ function ColumnHead({ column }: { column: Column }) {
   );
 }
 
-function ColumnCards({ column, inPeriod }: { column: Column; inPeriod: boolean }) {
-  if (!column.cards.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">{inPeriod ? "За период пусто" : "Пусто"}</p>;
+function ColumnCards({ column }: { column: Column }) {
+  if (!column.cards.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">Пусто</p>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {column.cards.map((card) => (
@@ -314,12 +316,28 @@ export default function CrmProjectsPage() {
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
-  // Owner, 2026-12-26: «я также тут просил фильтр, как в календаре». The period is one choice for the board and
-  // «Список». Stages and tags stay on «Список» only, so that they never hide cards on the board (2026-12-25).
-  const boardQuery = serializeProjectFilter(projectPeriodOnly(filter)).toString();
-  const sent = view === "list" ? filterQuery : boardQuery;
-  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${sent ? `?${sent}` : ""}`, { enabled: ready });
-  const inPeriod = filter.unit !== "all";
+  const [kanbanPeriod, setKanbanPeriod] = useState<KanbanPeriod>(DEFAULT_KANBAN_PERIOD);
+  const [viewReady, setViewReady] = useState(false);
+  const listFilter = view === "list";
+  const apiQuery = listFilter ? filterQuery : kanbanPeriodQuery(kanbanPeriod);
+  const { data: result, error, loading, reload } = useCrmData<CrmProjectsBoard & { kanbanPeriod?: true }>(
+    `/api/v1/crm-ui/projects${apiQuery ? `?${apiQuery}` : ""}`,
+    { enabled: viewReady && (!listFilter || ready) },
+  );
+  // Never put the old range's totals under a newly selected range or reuse the
+  // List's stage/tag-filtered response when switching back to the board.
+  const data = listFilter
+    ? result?.kanbanPeriod ? null : result
+    : result?.kanbanPeriod && result.filter?.unit === kanbanPeriod.unit && result.filter?.offset === kanbanPeriod.offset ? result : null;
+  const chooseKanbanPeriod = (next: PeriodChoice) => {
+    const choice = normalizeKanbanPeriod(next);
+    setKanbanPeriod(choice);
+    try {
+      window.localStorage.setItem(KANBAN_PERIOD_STORAGE, periodChoiceKey(choice));
+    } catch {
+      /* private mode */
+    }
+  };
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const router = useRouter();
   // Tags just set here, shown at once; the next answer of the server carries the same.
@@ -330,9 +348,11 @@ export default function CrmProjectsPage() {
     try {
       const saved = window.localStorage.getItem("crm.projects.view");
       if (saved === "list" || saved === "board") setView(saved);
+      setKanbanPeriod(storedKanbanPeriod(window.localStorage.getItem(KANBAN_PERIOD_STORAGE)));
     } catch {
       /* private mode */
     }
+    setViewReady(true);
   }, []);
   const chooseView = (next: "board" | "list") => {
     setView(next);
@@ -400,8 +420,7 @@ export default function CrmProjectsPage() {
     setStage(fromHash === "complete" ? "done" : fromHash);
   }, [ready, setFilter, view]);
 
-  // The period (and on «Список» the stages and tags) is applied on the server, so the counts and sums of the
-  // column heads are of the period. Search stays on this screen.
+  // Period, stage and tags are applied on the server. Search stays on this screen.
   const columns = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!data) return [];
@@ -437,19 +456,31 @@ export default function CrmProjectsPage() {
         <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
+      <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
+        <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
+        <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
+      </div>
+      {view === "board" && viewReady ? (
+        <div className="mb-3">
+          <PeriodBar
+            value={kanbanPeriod}
+            onChange={chooseKanbanPeriod}
+            units={KANBAN_PERIOD_UNITS}
+            label="Создание, замер или монтаж • Лос-Анджелес"
+            range={data?.filter?.label ?? (kanbanPeriod.unit === "all" ? "Всё время" : "Загрузка…")}
+            count={data?.filter?.periodCounts[kanbanPeriod.unit]}
+          />
+        </div>
+      ) : null}
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <ProjectFilterBar periodOnly={view === "board"} filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} />
+          {view === "list" ? <ProjectFilterBar filter={filter} onChange={setFilter} counts={data.filter} tags={tagList ?? data.tagList ?? []} /> : null}
           <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
-          <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
-            <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
-            <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
-          </div>
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
           <div className={cn("lg:hidden", view === "list" && "hidden")}>
             <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1" role="tablist" aria-label="Этапы воронки">
@@ -477,7 +508,7 @@ export default function CrmProjectsPage() {
             {selected ? (
               <section className="rp-crm-surface rp-kanban-col rounded-xl border p-3" style={{ "--col": selected.color } as CSSProperties}>
                 <ColumnHead column={selected} />
-                <ColumnCards column={selected} inPeriod={inPeriod} />
+                <ColumnCards column={selected} />
               </section>
             ) : null}
           </div>
@@ -487,7 +518,7 @@ export default function CrmProjectsPage() {
             {columns.map((column) => (
               <section key={column.id} id={column.id} className="rp-crm-surface rp-kanban-col min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ "--col": column.color } as CSSProperties}>
                 <ColumnHead column={column} />
-                <ColumnCards column={column} inPeriod={inPeriod} />
+                <ColumnCards column={column} />
               </section>
             ))}
           </div>

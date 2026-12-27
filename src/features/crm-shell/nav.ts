@@ -59,7 +59,7 @@ const NAV_IMAGES: Record<string, string> = {
 };
 
 /** The colour icon of a menu item, or null when it has none (the line glyph is drawn then). */
-const INSTALLER_DOCK_IMAGES: Record<string, string> = { "Сегодня": "home", "Работы": "installers", "Зарплата": "payroll", "Календарь": "calendar" };
+const INSTALLER_DOCK_IMAGES: Record<string, string> = { "Сегодня": "home", "Работы": "installers", "Зарплата": "payroll", "Календарь": "calendar", "Аналитика": "reports" };
 
 export function crmNavImage(item: Pick<CrmNavItem, "title" | "image">) {
   const installer = INSTALLER_DOCK_IMAGES[item.title];
@@ -123,6 +123,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       { title: "Счета и карты", href: "/crm/bank", icon: LandmarkIcon, ownerOnly: true },
       section("Зарплата", "payroll", BanknoteIcon),
       section("Отчёты", "reports", BarChart3Icon),
+      { title: "Аналитика · Динамика", href: "/crm/analytics/dynamics", icon: BarChart3Icon, image: "dynamics", ownerOnly: true },
     ],
   },
   {
