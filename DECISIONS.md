@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — Owner board «Менеджеры сейчас»
+
+- Owner asked for the same kind of live board as «Монтажники сейчас», for managers. The menu item sits next to the installer board and is owner-only.
+- This board’s period is Неделя / Месяц / Квартал / Год / Свой with arrows. Other sections keep the CRM-wide День / Неделя / Месяц / Год / Всё filter.
+- Counts use existing CRM rows only. Phone, SMS and email touches and call recordings stay «нет данных» until those ledgers exist.
+- In the dark theme every info card on this board is a solid deep-green plate, not see-through, with a soft glow, a thin bright-green border, a white bold title and a small light label with a coloured dot.
+
 ## 2026-12-26 — Private rates and historical recipient transfer evidence
 
 The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.

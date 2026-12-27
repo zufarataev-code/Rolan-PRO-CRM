@@ -53,7 +53,7 @@ const NAV_IMAGES: Record<string, string> = {
   "Рекламации": "claims",
   "Главная": "home", "Проекты": "projects", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
-  "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
+  "Монтажники сейчас": "installers", "Менеджеры сейчас": "managers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
   "Ожидают оплаты": "due", "Деньги": "money", "Зарплата": "payroll", "Отчёты": "reports", "Аналитика": "reports", "Команда": "team",
   "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
 };
@@ -69,7 +69,7 @@ export function crmNavImage(item: Pick<CrmNavItem, "title" | "image">) {
 }
 
 /** Sections the working CRM opens by an address of their own rather than #/section/<key>. */
-const OWN_ADDRESS: Record<string, string> = { reportsFull: "#/section/reports", servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project", notifications: "#/notifications", inbox: "#/inbox" };
+const OWN_ADDRESS: Record<string, string> = { reportsFull: "#/section/reports", servicePricing: "#/service-pricing", installerOps: "#/installer-operations", managerOps: "#/manager-operations", newProject: "#/new-project", notifications: "#/notifications", inbox: "#/inbox" };
 
 /** One menu for every screen — the same sections the working CRM has, in the same order. */
 export const CRM_NAV: CrmNavGroup[] = [
@@ -104,6 +104,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       section("Рекламации", "claims", CheckSquareIcon),
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
+      section("Менеджеры сейчас", "managerOps", UsersRoundIcon, true),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
       { title: "Подрядчики", href: "/crm/contractors", icon: HardHatIcon },
     ],

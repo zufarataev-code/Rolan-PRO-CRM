@@ -21,7 +21,7 @@
 const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks" };
 
 /** Addresses the working CRM opens without #/section/. */
-const OWN: Record<string, string> = { "#/service-pricing": "/crm/section/servicePricing", "#/installer-operations": "/crm/section/installerOps" };
+const OWN: Record<string, string> = { "#/service-pricing": "/crm/section/servicePricing", "#/installer-operations": "/crm/section/installerOps", "#/manager-operations": "/crm/section/managerOps" };
 
 /** The /crm address for a working-CRM address; null when the new frame has no such screen. */
 export function singleEntryTarget(hash: string, sections: readonly string[]): string | null {

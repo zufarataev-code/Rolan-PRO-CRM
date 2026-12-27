@@ -271,6 +271,8 @@ test("every old section in the new menu is one the working CRM agrees to open by
   assert.equal(crmSectionSrc("calendar", "manager")?.src, "/legacy-crm#/section/calendar");
   assert.equal(crmSectionSrc("servicePricing", "manager")?.src, "/legacy-crm#/service-pricing");
   assert.equal(crmSectionSrc("installerOps", "owner")?.src, "/legacy-crm#/installer-operations");
+  assert.equal(crmSectionSrc("managerOps", "owner")?.src, "/legacy-crm#/manager-operations");
+  assert.equal(crmSectionSrc("managerOps", "manager"), null);
   assert.equal(crmSectionSrc("accounting", "manager"), null);
   assert.equal(crmSectionSrc("anything", "owner"), null);
 });
