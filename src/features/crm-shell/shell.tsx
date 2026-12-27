@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { BanknoteIcon, BarChart3Icon, CalendarDaysIcon, CircleCheckBigIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon, WalletIcon } from "lucide-react";
 
@@ -349,6 +349,7 @@ function SideSnow() {
  */
 export function CrmShell({ role, userName, children }: { role: Role; userName: string; children: ReactNode }) {
   const pathname = usePathname() ?? "/crm";
+  const searchParams = useSearchParams();
   const logoSeason = useLivingLogoSeason();
   const holidayOn = useHolidayLogoEnabled();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -428,6 +429,10 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   // The short form lives on this address. The old intake window is not opened here.
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
   const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff) ?? crmMoneyFrame(pathname, role, moneyTab));
+  const warehouseAction = embedKey === "inventory" ? searchParams.get("wh") : null;
+  const sectionSrc = section && warehouseAction && ["receipt", "issue", "request"].includes(warehouseAction)
+    ? { ...section, src: `${section.src}?wh=${encodeURIComponent(warehouseAction)}` }
+    : section;
 
   const dock = dockFor(role);
 
@@ -526,7 +531,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         </SheetContent>
       </Sheet>
 
-      <WorkingSections src={section?.src ?? null} title={section?.title ?? "Раздел CRM"} visible={Boolean(section)} />
+      <WorkingSections src={sectionSrc?.src ?? null} title={sectionSrc?.title ?? "Раздел CRM"} visible={Boolean(section)} />
       <CrmAiAgent hidden={Boolean(section)} />
 
       <div className="rp-main-brand">

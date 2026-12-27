@@ -386,19 +386,58 @@ export type CrmPurchaseRow = {
   neededBy: string;
 };
 
-export type CrmFilmStock = { id: string; name: string; category: string; categoryLabel: string; rolls: number; lengthM: number; sqft: number; status: "ok" | "reorder" | "critical"; vendor: string };
+export type CrmFilmRoll = { id: string; code: string; widthMm: number; remainingLengthM: number; originalLengthM: number; sqft: number; value: number; location: string };
 
-export type CrmSupplyStock = { id: string; name: string; qty: number; min: number | null; unit: string; location: string; status: "ok" | "low" | "critical" };
+export type CrmLastMove = { at: string; receipt: boolean; qty: number; unit: string } | null;
+
+export type CrmFilmStock = {
+  id: string;
+  name: string;
+  brand: string;
+  series: string;
+  sku: string;
+  rollWidths: string;
+  category: string;
+  categoryLabel: string;
+  rolls: number;
+  lengthM: number;
+  sqft: number;
+  reservedM: number;
+  reservedSqft: number;
+  availableM: number;
+  availableSqft: number;
+  minM: number;
+  value: number;
+  status: "ok" | "reorder" | "critical";
+  vendor: string;
+  lastMove: CrmLastMove;
+  rollRows: CrmFilmRoll[];
+};
+
+export type CrmSupplyStock = {
+  id: string;
+  name: string;
+  qty: number;
+  reserved: number;
+  available: number;
+  min: number | null;
+  unit: string;
+  location: string;
+  value: number;
+  status: "ok" | "low" | "critical";
+  lastMove: CrmLastMove;
+};
 
 export type CrmToolRow = { id: string; name: string; number: string; condition: string; problem: boolean; tone: "ok" | "warn" | "danger"; holder: string };
 
-export type CrmMovementRow = { id: string; at: string; receipt: boolean; item: string; qty: number; unit: string; project: CrmProjectRef; who: string };
+export type CrmMovementRow = { id: string; at: string; receipt: boolean; item: string; itemId: string; catalogId: string; qty: number; unit: string; project: CrmProjectRef; who: string };
 
 export type CrmInventory = {
   user: CrmShellUser;
   kpi: { stockValue: number; needs: number; out: number; active: number };
   needs: CrmInventoryNeed[];
   active: CrmPurchaseRow[];
+  purchases: CrmPurchaseRow[];
   purchasesTotal: number;
   film: CrmFilmStock[];
   supplies: CrmSupplyStock[];
