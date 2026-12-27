@@ -158,7 +158,9 @@ async function main() {
       if (!(home.owed > 0) || home.owed !== money.owed) failures.push(`${label}: clients owe ${home.owed} on «Главная» and ${money.owed} in «Деньги»`);
       if (home.income !== 6300 || home.income !== money.income) failures.push(`${label}: came in ${home.income} on «Главная» and ${money.income} in «Деньги», expected 6300`);
       if (home.payroll !== money.payroll) failures.push(`${label}: payroll ${home.payroll} on «Главная» and ${money.payroll} in «Деньги»`);
-      if (await page.getByRole('region', {name: 'Срочно сегодня'}).getByText('QA Old Client').count()) failures.push(`${label}: the main screen asks to remind the client of an old closed project`);
+      if (await page.getByRole('region', {name: 'Срочно сегодня'}).count()) failures.push(`${label}: the owner home still opens with the manager's urgent list`);
+      if (!(await page.getByRole('region', {name: 'Упущено менеджерами'}).count())) failures.push(`${label}: the owner home has no missed-work report`);
+      if (!(await page.getByRole('region', {name: 'Главные цифры'}).getByText('В работе').count())) failures.push(`${label}: the owner home has no jobs-in-work figure`);
 
       await open('/crm/money?tab=accounts', '.crm-m-seg');
       await page.getByText('подключён второй раз').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${label}: the second BMO is not explained`));
@@ -220,6 +222,8 @@ async function main() {
       await page.locator('.crm-m-tile').first().waitFor({state: 'visible', timeout: 45_000});
       await page.waitForTimeout(500);
       await save(page, `manager-home`);
+      if (!(await page.getByRole('region', {name: 'Срочно сегодня'}).count())) failures.push('the manager home has no urgent list');
+      if (await page.getByRole('region', {name: 'Упущено менеджерами'}).count()) failures.push('a manager sees the owner missed-work report');
       for (const hidden of ['На счетах', 'Зарплата к выплате']) if (await page.getByText(hidden).count()) failures.push(`a manager sees «${hidden}»`);
       for (const path of ['money', 'analytics']) {
         const status = (await context.request.get(`${BASE}/api/v1/crm-ui/${path}?period=week&shift=0`)).status();

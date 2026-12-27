@@ -164,8 +164,9 @@ async function main() {
       const homeText = (await debtors.innerText().catch(() => '')).replace(/\s+/g, ' ');
       report[`home ${name}`] = homeText;
       if (!sums(`${homeText} `).includes(`$${total} `)) failures.push(`home ${name}: «Клиенты должны» is not $${total}: ${homeText}`);
-      const urgent = await home.getByRole('region', {name: 'Срочно сегодня', exact: true}).innerText().catch(() => '');
-      if (urgent.includes(CLIENTS[0])) failures.push(`home ${name}: a client who has not agreed is in «Срочно сегодня»`);
+      if (await home.getByRole('region', {name: 'Срочно сегодня', exact: true}).count()) failures.push(`home ${name}: the owner home still shows the manager's urgent list`);
+      const missed = await home.getByRole('region', {name: 'Упущено менеджерами', exact: true}).innerText().catch(() => '');
+      if (missed.includes(CLIENTS[0])) failures.push(`home ${name}: a client who has not agreed is in «Упущено менеджерами»`);
       await debtors.scrollIntoViewIfNeeded().catch(() => {});
       await home.waitForTimeout(400);
       await shot(home, `home-${name}`);

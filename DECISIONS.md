@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — Owner home is the finance dashboard; the urgent list is the manager home
+
+The owner asked that «Главная» for the owner show the figures he watches: jobs in work, bank balance, receivables, leads, payroll, revenue, profit and open КП. «Срочно сегодня» stays on the manager home. The owner instead sees «Упущено менеджерами»: a lead with no call mark after 24 hours, and a sent КП with no answer after 3 days. Each row can later carry phone, SMS, email and recording matches; those feeds are not built yet.
+
 ## 2026-12-26 — Private rates and historical recipient transfer evidence
 
 The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.

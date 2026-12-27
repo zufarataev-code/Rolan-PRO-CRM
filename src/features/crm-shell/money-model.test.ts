@@ -155,6 +155,8 @@ test("a manager gets no company money from any of these models", () => {
   const overview = run<CrmOverview>(data, { model: "overview" }, manager);
   assert.equal(overview.payrollDue, null);
   assert.equal(overview.periodPulse, null);
+  assert.equal(overview.monthPulse, null);
+  assert.deepEqual(overview.missedKp, []);
 });
 
 test("the owner's own spending is what the owner took, not a cost of the company", () => {
