@@ -38,6 +38,7 @@ export const LIGHT_BOXES = [
   "manager-smart-cashier-item", "manager-smart-control", "manager-smart-zone", "manager-window-card",
   "manager-window-card-head", "manager-window-service-bar", "manager-window-type-btn", "map-area-stat",
   "measure-mini-row", "measure-panel", "measure-photo-thumb", "measure-scope-btn", "measure-scope-icon",
+  "mm-window-navigator", "mm-window-photos", "mm-compact-row", "mm-compact-room-bar",
   "measure-smart-template", "measure-type-card", "ops-lane", "ops-stage-card", "order-addon-card",
   "order-builder-preview", "order-clean-card", "order-clean-card-body", "order-clean-mini", "order-command-section",
   "order-command-section-head", "order-passport-action", "order-passport-fact", "order-passport-side",

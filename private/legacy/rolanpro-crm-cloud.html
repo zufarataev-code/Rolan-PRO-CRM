@@ -4005,6 +4005,75 @@
     height: 15px;
     accent-color: #e11d48;
   }
+  .manager-measure-modal[data-measure-face="client-sizes"] .manager-measure-workspace { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .mm-compact-room-bar { display:grid; grid-template-columns:minmax(130px,1fr) minmax(120px,1fr) minmax(120px,1fr) auto; align-items:end; gap:8px; padding:8px 12px; border:1px solid #cdded5;border-radius:8px;background:#fff;color:#153339; }
+  .mm-compact-room-bar label { display:grid; gap:3px; font-size:12px; min-width:0; }
+  .mm-compact-room-bar select,.mm-compact-room-bar input { min-width:0;width:100%;min-height:40px; }
+  .mm-compact-room-bar button { min-height:40px; }
+  .mm-compact-film summary,.mm-room-options summary { cursor:pointer;padding:8px 12px;font-size:13px;font-weight:700; }
+  @media(max-width:768px) {
+    .mm-compact-room-bar { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+    .mm-compact-room-bar select,.mm-compact-room-bar input { font-size:16px;min-height:44px; }
+  }
+  @media(min-width:1101px) { .mm-compact-row+.mm-compact-row .mm-row-field > span { display:none; } }
+  .mm-compact-rows { display:grid; gap:8px; margin:10px 12px; min-width:0; }
+  .mm-row-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:16px; }
+  .mm-row-add,.mm-compact-row { display:grid; gap:8px; align-items:end; min-width:0; }
+  .mm-row-add { grid-template-columns:minmax(100px,1fr) minmax(120px,1.5fr) auto; }
+  .mm-compact-row { grid-template-columns:minmax(80px,1fr) minmax(95px,1.1fr) minmax(68px,.65fr) minmax(68px,.65fr) minmax(50px,.45fr) minmax(115px,1.3fr) minmax(90px,auto); padding:8px; border:1px solid #cdded5; border-radius:8px; background:#fff;color:#153339; }
+  .mm-row-field { display:grid; grid-template-rows:auto auto; gap:3px; min-width:0; font-size:11px; font-weight:700; }
+  .mm-row-field input,.mm-row-field select { min-width:0;width:100%;min-height:38px;font-size:13px; }
+  .mm-row-photo { display:flex; gap:4px;align-items:center;flex-wrap:nowrap; }
+  .mm-row-photo button { min-height:38px;white-space:nowrap;font-size:12px;padding:5px 8px; }
+  .mm-row-empty { padding:12px;font-size:13px; }
+  @media(max-width:1100px) {
+    .mm-compact-row { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .mm-compact-row > :nth-child(1),.mm-compact-row > :nth-child(2),.mm-compact-row > :nth-child(6),.mm-row-photo { grid-column:span 2; }
+    .mm-compact-row > :nth-child(3),.mm-compact-row > :nth-child(4) { grid-column:span 1; }
+    .mm-compact-row > :nth-child(5) { grid-column:span 2; }
+  }
+  @media(max-width:768px) {
+    .mm-row-add { grid-template-columns:1fr 1fr; }
+    .mm-row-add button { grid-column:1/-1;min-height:44px; }
+    .mm-compact-row { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .mm-row-field input,.mm-row-field select { font-size:16px;min-height:44px; }
+  }
+  .mm-window-navigator,.mm-window-next,.mm-window-type-label { display:none; }
+  .mm-window-photos { grid-column:1/-1; padding:12px; background:#fff; color:#153339; border:1px solid #cdded5; border-radius:12px; min-width:0; }
+  .mm-photo-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; align-items:center; font-size:14px; }
+  .mm-photo-head span,.mm-window-photos small { font-size:12px; color:inherit; }
+  .mm-photo-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+  .mm-photo-actions button { flex:1 1 120px; min-height:44px; font-size:14px; }
+  .mm-photo-thumbs { display:flex; gap:8px; overflow-x:auto; padding:3px; }
+  .mm-photo-thumbs button { flex:0 0 80px; height:72px; border:1px solid #cdded5; border-radius:8px; overflow:hidden; }
+  .mm-photo-thumbs img { width:100%;height:100%;object-fit:cover; }
+  @media(max-width:768px) {
+    .manager-measure-modal .mm-window-navigator { display:grid; gap:8px; margin:10px 12px 0; padding:10px; border:1px solid #cdded5; border-radius:12px; background:#fff; color:#153339; }
+    .mm-nav-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px; font-size:13px; }
+    .mm-nav-heading b { font-size:16px; }
+    .mm-nav-controls { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:6px; }
+    .mm-nav-controls button,.mm-nav-controls select { min-height:44px; min-width:0; }
+    .manager-measure-modal[data-measure-face="survey"] .manager-window-card:not(.mm-window-active) { display:none!important; }
+    .manager-measure-modal .manager-window-card { scroll-margin-top:10px; }
+    .manager-measure-modal .manager-window-card-body { display:flex; flex-direction:column; gap:12px; }
+    .manager-measure-modal .mm-window-photos { order:-3; }
+    .manager-measure-modal .mm-window-type { order:-2; }
+    .mm-window-type-label { display:block; font-size:13px; font-weight:800; margin-bottom:5px; }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields { order:-1; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field:has(input[id^="mm-width-"]) { order:-4; }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field:has(input[id^="mm-height-"]) { order:-3; }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field:has(input[id^="mm-qty-"]) { order:-2; }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field.readonly { order:-1; }
+    .manager-measure-modal .manager-window-field label { font-size:13px; }
+    .manager-measure-modal .manager-window-field input,.manager-measure-modal .manager-window-field select { min-width:0; width:100%; min-height:44px; }
+    .manager-measure-modal .manager-window-technical,.manager-measure-modal .manager-window-notes { grid-column:1/-1; }
+    .manager-measure-modal .mm-desktop-photo-ai { display:none; }
+    .manager-measure-modal[data-measure-face="survey"] .mm-window-next { display:block; padding:10px 12px; }
+    .mm-window-next button { width:100%; min-height:48px; }
+    .mm-visit-actions { margin:4px 0 8px; color:#153339; }
+    .mm-visit-actions summary { min-height:32px; padding:5px 0; font-size:13px; font-weight:700; cursor:pointer; }
+    .mm-window-type .manager-window-change-btn { min-height:44px; padding:6px 12px; }
+  }
   .manager-window-cards {
     display: grid;
     gap: .65rem;
@@ -38838,6 +38907,105 @@ function managerSelectRoom(oid, rid) {
   state._managerActiveRoomByOrder[oid] = rid;
   refreshManagerMeasureModal(oid);
 }
+function managerCompactTypeOptions(o, w) {
+  const current = normalizeWinTypeKey(w.winType);
+  const kind = managerObjectKindForWindow(w);
+  const scope = w.measureScope || orderMeasureScope(o);
+  let found = false;
+  const groups = managerObjectGroupsForOrder(o).map(group => `<optgroup label="${academyEsc(group.label)}">${managerAllowedTypesForKind(group.key, scope).filter(t=>group.typeKeys.includes(t.key)).map(t=>{
+    const on = group.key===kind && t.key===current;
+    found = found || on;
+    return `<option value="${group.key}:${t.key}" ${on?'selected':''}>${academyEsc(measureWindowTypeShortName(t))}</option>`;
+  }).join('')}</optgroup>`).join('');
+  return (found ? '' : `<option value="" selected>${academyEsc(measureWindowTypeShortName(winTypeInfo(w.winType)))}</option>`) + groups;
+}
+function managerCompactSetType(oid,rid,wid,value) {
+  const [kind,type] = String(value).split(':');
+  if (type) managerSetExistingWindowType(oid,rid,wid,kind,type);
+}
+function managerCompactFilmOptions(o,w) {
+  const offering = serviceOffering(w.offeringId);
+  if (offering && serviceOfferingNoFilm(offering)) return '<option value="">Без плёнки</option>';
+  const saved = windowCatalog(w);
+  const scope = measureScopeInfo(w.measureScope || o.serviceType);
+  const films = offering ? serviceCashierFilms(offering) : (db.settings.catalog||[]).filter(f=>f && !f.archived && serviceDirectionAllowsFilm(scope.catalogCategory,f));
+  const list = saved && !films.some(f=>f.id===saved.id) ? [saved,...films] : films;
+  return `<option value="" ${!saved&&!w.filmOnSite?'selected':''}>Выберите плёнку</option><option value="${windowFilmOnSiteValue()}" ${w.filmOnSite?'selected':''}>Выбор на замере</option>${list.map(f=>`<option value="${academyEsc(f.id)}" ${!w.filmOnSite&&saved?.id===f.id?'selected':''}>${academyEsc(catalogShortLabel(f))}</option>`).join('')}`;
+}
+function managerCompactSetFilm(oid,rid,wid,value) {
+  const o=getOrder(oid);
+  const w=o?.measurements?.rooms?.find(r=>r.id===rid)?.windows?.find(w=>w.id===wid);
+  if(!w || !value) return refreshManagerMeasureModal(oid);
+  if(value===windowFilmOnSiteValue()) return projectSetWindowFilm(oid,rid,wid,value,true);
+  if(w.offeringId && orderUserCanSeeMoney(o,currentUser())) return projectSetWindowSolution(oid,rid,wid,'catalogId',value,true);
+  return projectSetWindowFilm(oid,rid,wid,value,true);
+}
+function managerCompactRoomBarHtml(oid,o,activeRoom) {
+  const rooms=o.measurements?.rooms||[];
+  const terms=roomTermsForOrder(o);
+  const presets=roomPresetsForOrder(o).filter(name=>!isCustomRoomPreset(name)&&!managerFindRoomByName(o,name));
+  return `<div class="mm-compact-room-bar"><label><span>${academyEsc(terms.name)}</span><select aria-label="Выбрать комнату" onchange="if(this.value)managerSelectRoom('${oid}',this.value)"><option value="">Выберите</option>${rooms.map(r=>`<option value="${academyEsc(r.id)}" ${activeRoom?.id===r.id?'selected':''}>${academyEsc(r.name||terms.defaultName)} · ${(r.windows||[]).length}</option>`).join('')}</select></label>
+    <label><span>Добавить</span><select aria-label="Типовая комната" onchange="if(this.value)managerAddRoomFromForm('${oid}',this.value)"><option value="">Из списка</option>${presets.map(name=>`<option value="${academyEsc(name)}">${academyEsc(name)}</option>`).join('')}</select></label>
+    <label><span>Новое помещение</span><input id="mm-room-custom" aria-label="Название новой комнаты" placeholder="Название" onkeydown="if(event.key==='Enter')managerAddRoomFromForm('${oid}')"></label><button type="button" class="btn-ghost" onclick="managerAddRoomFromForm('${oid}')">+ Комната</button></div>`;
+}
+function managerCompactRowsHtml(oid,o,r,scope,windows) {
+  const unit=db.settings.inputUnits==='inches'?'in':'мм';
+  const kind=managerRoomAddKindValue(r.id);
+  const types=managerAllowedTypesForKind(kind,scope);
+  const type=managerRoomAddTypeValue(r.id,kind,scope);
+  const field=(label,html)=>`<label class="mm-row-field"><span>${label}</span>${html}</label>`;
+  const quickAdd = `<div class="mm-row-add">${field('Элемент',`<select aria-label="Элемент" onchange="managerSetRoomAddKind('${oid}','${r.id}',this.value)">${managerObjectGroupsForOrder(o).map(g=>`<option value="${g.key}" ${g.key===kind?'selected':''}>${academyEsc(g.label)}</option>`).join('')}</select>`)}${field('Тип',`<select aria-label="Тип нового окна" onchange="managerSetRoomAddType('${oid}','${r.id}',this.value)">${types.map(t=>`<option value="${t.key}" ${t.key===type?'selected':''}>${academyEsc(measureWindowTypeShortName(t))}</option>`).join('')}</select>`)}<button type="button" class="btn-primary" onclick="managerAddWindow('${oid}','${r.id}')">+ Строка</button></div>`;
+  return `<section class="mm-compact-rows" aria-label="Окна комнаты">
+    <div class="mm-row-heading"><b>${academyEsc(r.name||'Комната')}</b><span>${windows.length} строк</span></div>
+    ${quickAdd}
+    ${windows.length ? windows.map((w,i)=>{
+      const ids=`'${oid}','${r.id}','${w.id}'`;
+      const size=(key,label)=>field(label,`<input id="mm-${key}-${w.id}" type="number" inputmode="decimal" aria-label="${label}" min="0" step="${unit==='in'?'0.25':'1'}" value="${w.sizePlaceholder?.[key]?'':measureMmToInput(w[key]||0)}" placeholder="—" onchange="managerUpdateWinDim(${ids},'${key}',this.value)">`);
+      const films = managerCompactFilmOptions(o,w);
+      return `<div class="mm-compact-row" data-mm-row-id="${academyEsc(w.id)}">
+        ${field('Окно',`<input id="mm-window-name-${w.id}" aria-label="Название окна" value="${academyEsc(w.name||('Окно '+(i+1)))}" onchange="managerUpdateWin(${ids},'name',this.value)">`)}
+        ${field('Тип',`<select aria-label="Тип окна" onchange="managerCompactSetType(${ids},this.value)">${managerCompactTypeOptions(o,w)}</select>`)}
+        ${size('width','Ширина '+unit)}${size('height','Высота '+unit)}
+        ${field('Шт.',`<input id="mm-qty-${w.id}" aria-label="Количество" inputmode="numeric" type="number" min="1" step="1" value="${Number(w.qty)||1}" onchange="managerUpdateWin(${ids},'qty',parseFloat(this.value)||1)">`)}
+        ${field('Плёнка',`<select aria-label="Плёнка окна" ${projectUserCanPickFilm(o)?'':'disabled'} onchange="managerCompactSetFilm(${ids},this.value)">${films}</select>`)}
+        <div class="mm-row-photo"><button type="button" class="btn-ghost" onclick="managerOpenWindowMedia(${ids})">📷 Фото (${managerWindowPhotoCount(o,r.id,w.id)})</button><button type="button" title="Удалить строку" class="btn-ghost text-red-600" onclick="if(confirm('Удалить это окно?'))managerDeleteWin(${ids})">×</button></div>
+      </div>`;
+    }).join('') : '<p class="mm-row-empty">Добавьте строку для первого окна.</p>'}
+    <button type="button" class="btn-ghost" onclick="managerToggleCompactDetails('${oid}','${r.id}')">Дополнительные поля</button>
+  </section>`;
+}
+function managerToggleCompactDetails(oid,rid) {
+  state._managerCompactDetails=state._managerCompactDetails||{};
+  const key=oid+':'+rid;
+  state._managerCompactDetails[key]=!state._managerCompactDetails[key];
+  refreshManagerMeasureModal(oid);
+}
+function managerMobileWindowKey(oid, rid, scope) { return oid + ':' + rid + ':' + scope; }
+function managerMobileActiveWindow(oid, rid, scope, windows) {
+  const key = managerMobileWindowKey(oid, rid, scope);
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  return windows.find(w => w.id === state._managerMobileWindow[key]) || windows[0] || null;
+}
+function managerMobileSelectWindow(oid, rid, scope, wid) {
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, scope)] = wid;
+  refreshManagerMeasureModal(oid);
+  requestAnimationFrame(() => document.querySelector('.manager-window-card.mm-window-active')?.scrollIntoView({block:'start', behavior:'auto'}));
+}
+function managerMobileWindowNavHtml(oid, room, scope, windows, active) {
+  if (!active) return '';
+  const i = windows.findIndex(w => w.id === active.id);
+  const hasSize = w => windowSizeEntered(w) && Number(w.width) > 0 && Number(w.height) > 0;
+  const sizes = windows.filter(hasSize).length;
+  const photographed = windows.filter(w => managerWindowPhotoCount(getOrder(oid), room.id, w.id) > 0).length;
+  const select = (w) => `managerMobileSelectWindow('${oid}','${room.id}','${scope}','${w.id}')`;
+  return `<nav class="mm-window-navigator" aria-label="Выбор окна">
+    <div class="mm-nav-heading"><b>Окно ${i+1} из ${windows.length}</b><span>Размеры ${sizes}/${windows.length} · Фото ${photographed}/${windows.length}</span></div>
+    <div class="mm-nav-controls"><button type="button" class="btn-ghost" aria-label="Предыдущее окно" ${i===0?'disabled':''} onclick="${i>0?select(windows[i-1]):''}">←</button>
+      <select aria-label="Выбрать окно" onchange="managerMobileSelectWindow('${oid}','${room.id}','${scope}',this.value)">${windows.map((w,n)=>`<option value="${academyEsc(w.id)}" ${w.id===active.id?'selected':''}>${academyEsc(w.name||('Окно '+(n+1)))} · ${hasSize(w)?'✓':'—'}${managerWindowPhotoCount(getOrder(oid),room.id,w.id)?' · 📷':''}</option>`).join('')}</select>
+      <button type="button" class="btn-ghost" aria-label="Следующее окно" ${i===windows.length-1?'disabled':''} onclick="${i<windows.length-1?select(windows[i+1]):''}">→</button></div>
+  </nav>`;
+}
 function managerMeasureProgressHtml(order, scopeKey = '') {
   const rooms = order?.measurements?.rooms || [];
   const roomTerms = roomTermsForOrder(order);
@@ -39040,14 +39208,14 @@ function renderManagerMeasureModal(oid) {
         ${clientSizes ? '' : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
-        ${projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()))}
+        ${clientSizes ? `<details class="mm-compact-film"><summary>Плёнка на весь проект (необязательно)</summary>${projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()))}</details>` : projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()))}
         ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
         ${clientSizes ? '' : typeof measureCaptureHtml === 'function' ? measureCaptureHtml(o) : ''}
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
         <div class="manager-measure-workspace">
-          <aside class="manager-measure-sidebar">
+          ${clientSizes ? managerCompactRoomBarHtml(oid,o,activeRoom) : `<aside class="manager-measure-sidebar">
             <div class="rounded-lg border bg-white p-3">
               <div class="font-black text-sm text-slate-900">1. ${academyEsc(roomTerms.choose)}</div>
               <div class="manager-room-list mt-3" data-scroll-key="measure-rooms">
@@ -39063,7 +39231,7 @@ function renderManagerMeasureModal(oid) {
               <input id="mm-room-custom" aria-label="${academyEsc(roomTerms.name)}" class="mt-2" placeholder="Своё название" onkeydown="if(event.key==='Enter')managerAddRoomFromForm('${oid}')">
               <button class="btn-ghost w-full mt-2" onclick="managerAddRoomFromForm('${oid}')">${academyEsc(roomTerms.add)}</button>
             </div>
-          </aside>
+          </aside>`}
 
           <section class="manager-measure-main">
             ${activeRoom ? (() => {
@@ -39074,11 +39242,14 @@ function renderManagerMeasureModal(oid) {
               const showSolarFields = roomScopeKey === 'solar_film';
               const inUnits = db.settings.inputUnits === 'inches';
               const serviceWindows = (r.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey);
+              const compactManager = clientSizes && !state._managerCompactDetails?.[oid+':'+r.id];
+              const activeMobileWindow = managerMobileActiveWindow(oid, r.id, activeScopeKey, serviceWindows);
               const removalWindows = serviceWindows.filter(w => windowRemovalRequired(w));
               const allRoomRemoval = serviceWindows.length > 0 && removalWindows.length === serviceWindows.length;
               const someRoomRemoval = removalWindows.length > 0 && !allRoomRemoval;
               const roomRemovalArea = removalWindows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0);
               return `<div class="manager-room-focus">
+                ${compactManager ? '<details class="mm-room-options"><summary>Настройки комнаты</summary>' : ''}
                 <div class="manager-room-focus-head">
                   <div>
                     <label class="text-xs">${academyEsc(roomTerms.name)}</label>
@@ -39098,28 +39269,32 @@ function renderManagerMeasureModal(oid) {
                     ${managerRoomFilmPickerHtml(oid, r, selectedRoomCatalog, preferredCategory)}
                   </div>
                 </details>
+                ${compactManager ? '</details>' : ''}
 
+                ${compactManager ? managerCompactRowsHtml(oid,o,r,roomScopeKey,serviceWindows) : `
+                ${clientSizes ? `<button type="button" class="btn-ghost" onclick="managerToggleCompactDetails('${oid}','${r.id}')">← К строкам</button>` : ''}
                 ${managerRoomAddChooserHtml(oid, r, roomScopeKey)}
-
+                ${clientSizes ? '' : managerMobileWindowNavHtml(oid, r, activeScopeKey, serviceWindows, activeMobileWindow)}
                 <div class="manager-window-cards">
                   ${serviceWindows.length ? serviceWindows.map((w, wi) => {
                     const cat = windowCatalog(w);
                     const scopeKey = w.measureScope || (cat ? measureScopeByCatalog(cat) : orderMeasureScope(o));
                     const needsSolar = showSolarFields && managerWindowNeedsSolarFields(o, w, roomScopeKey);
-                    return `<article class="manager-window-card">
+                    return `<article class="manager-window-card ${activeMobileWindow?.id===w.id?'mm-window-active':''}" data-mm-window-id="${academyEsc(w.id)}">
                       <div class="manager-window-card-head">
                         <div class="manager-window-card-title">
                           <span class="manager-room-tab-count">${wi + 1}</span>
                           <input id="mm-window-name-${w.id}" aria-label="Название элемента" value="${academyEsc(w.name || ('Окно ' + (wi + 1)))}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','name',this.value)">
                         </div>
                         <div class="manager-window-card-area">${windowActualAreaSqft(w).toFixed(2)} sqft</div>
-                        ${clientSizes ? `<span class="mm-size-source text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" data-size-source="${windowMeasurementIsVerified(w) ? 'survey' : 'client'}">${windowMeasurementIsVerified(w) ? '✓ Замерил замерщик' : 'От клиента'}</span>` : `<button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Точные размеры' : 'От клиента · подтвердить точные'}</button>`}
+                        ${clientSizes ? `<span class="mm-size-source text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" data-size-source="${windowMeasurementIsVerified(w) ? 'survey' : 'client'}">${windowMeasurementIsVerified(w) ? '✓ Замерил замерщик' : 'От клиента'}</span>` : `<button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Замер подтверждён' : 'Подтвердить замер'}</button>`}
                         <button class="btn-ghost text-red-600 text-xs" aria-label="Удалить элемент" onclick="managerDeleteWin('${oid}','${r.id}','${w.id}')">Удалить окно</button>
                       </div>
                       <div class="manager-window-card-body">
+                        ${managerWindowPhotosHtml(o, r, w)}
                         ${projectWindowSolutionHtml(o, r, w, true)}
                         ${!orderUserCanSeeMoney(o, currentUser()) && typeof windowFilmQuickSelectHtml === 'function' ? windowFilmQuickSelectHtml(o, r, w) : ''}
-                        <div>${managerWindowTypeCompactHtml(oid, r.id, w, scopeKey)}</div>
+                        <div class="mm-window-type"><div class="mm-window-type-label">Тип окна / двери</div>${managerWindowTypeCompactHtml(oid, r.id, w, scopeKey)}</div>
                         <div class="manager-window-fields">
                           <div class="manager-window-field mm-opt-direction"><label>Направление плёнки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','filmDirection',this.value)">${managerFilmDirectionOptionsHtml(w.filmDirection || '')}</select></div>
                           <div class="manager-window-field"><label>Количество</label><input id="mm-qty-${w.id}" aria-label="Количество панелей" type="number" min="1" step="1" value="${w.qty || 1}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','qty',parseFloat(this.value)||1)"></div>
@@ -39137,16 +39312,16 @@ function renderManagerMeasureModal(oid) {
                           </details>
                           <div class="manager-window-notes">
                             <div class="manager-window-field"><label>Внутренние примечания</label><textarea aria-label="Внутренние примечания" placeholder="Особенности стекла, доступа или монтажа" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','internalNotes',this.value)">${academyEsc(w.internalNotes || w.notes || '')}</textarea></div>
-                            <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${oid}','${r.id}','${w.id}')">📷 Фото ${managerWindowPhotoCount(o, r.id, w.id) ? `(${managerWindowPhotoCount(o, r.id, w.id)})` : ''}</button>
-                            <button type="button" id="mm-photo-ai-${w.id}" class="btn-ghost" onclick="managerWindowPhotoAI('${oid}','${r.id}','${w.id}')">✨ Тип по фото</button>
+                            <button type="button" id="mm-photo-ai-${w.id}" class="btn-ghost mm-desktop-photo-ai" onclick="managerWindowPhotoAI('${oid}','${r.id}','${w.id}')">✨ Тип по фото</button>
                           </div>
                         </div>
                       </div>
                       ${scopeKey === 'smart_film' ? managerSmartWindowFieldsHtml(oid, r, w) : ''}
+                      <div class="mm-window-next"><button type="button" class="btn-primary" onclick="${wi+1<serviceWindows.length?`managerMobileSelectWindow('${oid}','${r.id}','${activeScopeKey}','${serviceWindows[wi+1].id}')`:`managerMeasureNextWindow('${oid}','${r.id}')`}">${wi+1<serviceWindows.length?'Следующее окно →':'+ Добавить следующее окно'}</button></div>
                     </article>`;
                   }).join('') : `<div class="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">Для услуги ${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите окно, дверь или skylight и нажмите «Добавить».</div>`}
-                </div>
-                ${activeScopeKey === 'smart_film' && serviceWindows.length ? managerSmartRoomFieldsHtml(oid, r) : ''}
+                </div>`}
+                ${activeScopeKey === 'smart_film' && serviceWindows.length && !compactManager ? managerSmartRoomFieldsHtml(oid, r) : ''}
                 <div class="manager-room-summary">
                   <span>${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)}: <b>${serviceWindows.length} элементов · ${serviceWindows.reduce((sum,w)=>sum+windowActualAreaSqft(w),0).toFixed(2)} sqft</b></span>
                   <span>Все изменения сохраняются автоматически.</span>
@@ -39278,7 +39453,7 @@ function projectSyncServicesFromWindows(oid) {
 /** «Сохранить и следующее окно»: fields save as they change; a new window in the same room, scrolled into view. */
 function managerMeasureNextWindow(oid, rid) {
   managerAddWindow(oid, rid);
-  requestAnimationFrame(() => { const cards = document.querySelectorAll('.manager-window-card'); cards[cards.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  requestAnimationFrame(() => { const cards = document.querySelectorAll('.manager-window-card'); (document.querySelector('.manager-window-card.mm-window-active') || cards[cards.length - 1])?.scrollIntoView({ behavior: 'auto', block: 'start' }); });
 }
 /**
  * Owner, 2026-10-24: «снова тысяча кнопок: сохранить, назад и сохранить — можно
@@ -39297,7 +39472,10 @@ function managerMeasureFooterActionHtml(o) {
     const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
     const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
-    return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
+    const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 768px)').matches;
+    const visitStatus = o.measureVisit?.startedAt ? 'На объекте' : o.measureVisit?.enRouteAt ? 'В пути' : 'Не отмечено';
+    const visitControls = visit && phone ? `<details class="mm-visit-actions" ${state._managerMeasureDetails?.[oid]?.visit ? 'open' : ''} ontoggle="managerMeasureDetailsToggle('${oid}','visit',this.open)"><summary>Выезд и прибытие · ${visitStatus}</summary><div>${visit}</div></details>` : visit;
+    return `${visitControls}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
 }
@@ -39408,7 +39586,10 @@ function managerAddWindow(oid, rid) {
   const objectKind = managerRoomAddKindValue(rid);
   const winType = managerRoomAddTypeValue(rid, objectKind, scopeKey);
   r.windows = r.windows || [];
-  r.windows.push(managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || '' }));
+  const addedWindow = managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || '' });
+  r.windows.push(addedWindow);
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, activeScope)] = addedWindow.id;
   invalidateProjectEstimate(o, 'Добавлен элемент в замер');
   save();
   refreshManagerMeasureModal(oid);
@@ -43003,40 +43184,70 @@ async function crmAddMediaFiles(files, scope, makeEntry) {
 }
 
 // ---------- PHOTO UPLOADS ----------
-function managerWindowPhotoCount(order, roomId, windowId) {
-  return (order?.photos || []).filter(photo => photo.roomId === roomId && photo.windowId === windowId).length;
+function managerWindowPhotos(order, roomId, windowId) {
+  return (order?.photos || []).filter(photo => photo.roomId === roomId && photo.windowId === windowId);
 }
-function addWindowMeasurementPhoto(oid, roomId, windowId) {
+function managerWindowPhotoCount(order, roomId, windowId) {
+  return managerWindowPhotos(order, roomId, windowId).length;
+}
+function managerWindowPhotosHtml(order, room, win) {
+  const photos = managerWindowPhotos(order, room.id, win.id);
+  return `<section class="mm-window-photos" aria-label="Фото окна">
+    <div class="mm-photo-head"><b>Фото этого окна</b><span>${photos.length ? photos.length + ' прикреплено' : 'Нет фото'}</span></div>
+    <div class="mm-photo-actions">
+      <button type="button" class="btn-primary" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}',true)">📷 Снять фото</button>
+      <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}')">Из галереи</button>
+    </div>
+    ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => `<button type="button" aria-label="Открыть фото ${academyEsc(photo.name||'окна')}" onclick="managerOpenWindowPhoto('${order.id}','${room.id}','${win.id}','${photo.id}')">${photo.dataUrl && photo.kind !== 'video' ? `<img loading="lazy" src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото / видео</span>'}</button>`).join('')}</div>` : '<small>Фото окна или маркировки стекла. Размеры и состав стекла внесите вручную.</small>'}
+  </section>`;
+}
+function managerOpenWindowMedia(oid, roomId, windowId) {
+  const o=getOrder(oid);
+  const r=o?.measurements?.rooms?.find(r=>r.id===roomId);
+  const w=r?.windows?.find(w=>w.id===windowId);
+  if (!w) return;
+  state.modal=`<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-4" role="dialog" aria-label="Фото окна" data-mm-photo-order="${academyEsc(oid)}" data-mm-photo-room="${academyEsc(roomId)}" data-mm-photo-window="${academyEsc(windowId)}" style="max-width:40rem"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">← К строкам</button><h3>${academyEsc(r.name)} · ${academyEsc(w.name)}</h3>${managerWindowPhotosHtml(o,r,w)}</div></div>`;
+  render();
+}
+function managerOpenWindowPhoto(oid, roomId, windowId, photoId) {
+  const photo = managerWindowPhotos(getOrder(oid), roomId, windowId).find(item => item.id === photoId);
+  if (!photo) return;
+  const src = academyEsc(photo.url || photo.dataUrl || '');
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-3" role="dialog" aria-label="Фото окна" style="max-width:90vw"><button type="button" class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">← Назад к окну</button>${photo.kind==='video'?`<video src="${src}" controls playsinline></video>`:`<img src="${src}" alt="Фото окна" style="max-height:70vh;object-fit:contain;margin:auto">`}<p>${academyEsc(photo.name||'Фото окна')}</p></div></div>`;
+  render();
+}
+function addWindowMeasurementPhoto(oid, roomId, windowId, camera = false) {
+  const target = () => getOrder(oid)?.measurements?.rooms?.find(room => room.id === roomId)?.windows?.find(win => win.id === windowId);
+  if (!target()) return;
+  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return;
   const inp = document.createElement('input');
   inp.type = 'file';
-  inp.accept = 'image/*,video/*';
-  inp.multiple = true;
+  inp.id = 'mm-window-photo-input';
+  inp.hidden = true;
+  document.getElementById(inp.id)?.remove();
+  document.body.appendChild(inp);
+  inp.oncancel = () => inp.remove();
+  inp.accept = camera ? 'image/*' : 'image/*,video/*';
+  inp.multiple = !camera;
+  if (camera) inp.setAttribute('capture','environment');
   inp.onchange = async () => {
+    const files = Array.from(inp.files || []);
+    inp.remove();
+    if (!files.length || !target()) return;
+    const base = file => ({ id: uid(), name: file.name, category: 'measurement', roomId, windowId, uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId });
+    const added = await crmStorageReady()
+      ? await crmAddMediaFiles(files, 'order-' + oid, (file, media) => ({ ...base(file), ...media }))
+      : await crmPhotoEntriesWithoutStorage(files, (file, dataUrl) => ({ ...base(file), dataUrl }));
+    // Uploads can finish after navigating to another window. Attach only to the original window, never the currently selected card.
     const o = getOrder(oid);
-    if (!o) return;
+    if (!o || !target() || !added.length) return;
     o.photos = o.photos || [];
-    if (await crmStorageReady()) {
-      const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
-        id: uid(), name: file.name, category: 'measurement', roomId, windowId, ...media,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
-      }));
-      o.photos.push(...added);
-      save();
-      refreshManagerMeasureModal(oid);
-      return;
-    }
-    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (file, dataUrl) => ({
-      id: uid(),
-      name: file.name,
-      category: 'measurement',
-      roomId,
-      windowId,
-      dataUrl,
-      uploadedAt: new Date().toISOString(),
-      uploadedBy: state.currentUserId,
-    })));
+    o.photos.push(...added);
     save();
-    refreshManagerMeasureModal(oid);
+    const modal = document.querySelector('.manager-measure-modal[data-measure-order-id]');
+    const photoModal = document.querySelector('[data-mm-photo-order]');
+    if (modal?.dataset.measureOrderId === oid) refreshManagerMeasureModal(oid);
+    else if (photoModal?.dataset.mmPhotoOrder === oid && photoModal.dataset.mmPhotoRoom === roomId && photoModal.dataset.mmPhotoWindow === windowId) managerOpenWindowMedia(oid,roomId,windowId);
   };
   inp.click();
 }
