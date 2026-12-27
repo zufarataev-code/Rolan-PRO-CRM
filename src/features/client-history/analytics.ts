@@ -26,7 +26,7 @@ export type HistoricalEstimate = {
 function compatibleDirection(row:Order, source:HistoricalSource){
   const k=source.direction, group=historicalDirection(k);
   if(group==="Уточнить"||group==="Прочие"||group==="Антивандальная"||group==="Перфорированная"||group.startsWith("Приватность"))return false;
-  const kinds=new Set(row.lines.map(l=>l.k==="smart"?"smart":l.k==="solar"?"solar":l.k==="decor"?"decorative":l.k==="removal"?"removal":/^s[0-9]+$/.test(l.k)?"security":"unknown"));
+  const kinds=new Set<string>(row.lines.map(l=>l.k==="smart"?"smart":l.k==="solar"?"solar":l.k==="decor"?"decorative":l.k==="removal"?"removal":/^s[0-9]+$/.test(l.k)?"security":"unknown"));
   if(kinds.has("unknown"))return false;
   const expected=["solar","smart","decorative","security","removal"].filter(x=>new RegExp("(?:^|_)"+x+"(?:$|_)").test(k));
   if(k==="blackout")expected.push("decorative");
