@@ -1,5 +1,47 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-26 — Период только на Канбане «Проекты» (Codex)
+
+- Ветка `codex/kanban-period` от `adc01fc1`. На доске: День / Неделя / Месяц / Всё, диапазон и стрелки, по умолчанию «Всё время». Полный доступный набор карточек и суммы фильтруются на сервере. Учитывается создание, замер или монтаж по времени Лос-Анджелеса, одна карточка считается один раз.
+- Период Канбана хранится отдельно; фильтры «Списка», его URL, календарь, этапы и воронка лидов не менялись. Это альтернатива #998 (где период общий со «Списком» и менялось правило дат); не сливать оба. Аналитика #1010 не затронута.
+- Проверка браузера: `e2e/kanban-period.browser.ts` на локальной одноразовой базе; регрессии дат и сумм в `project-filter.test.ts`. Draft и CI не означают рабочий выпуск. Следующий шаг: ревью и отдельное согласование слияния и выпуска.
+
+## 2026-12-26 — Owner-supplied historical costing profile and transfer reconciliation (Codex)
+
+- Stacked on PR #969, branch `codex/owner-history-rate-profile`. The existing owner-only history document accepts a validated, dated private rate profile, selected project period and duplicate-resistant historical recipient transfers. The report shows recipient transfers separately from confirmed salary/reimbursements/unclassified amounts; unknown extra costs never become zero. No workspace order/stock/payment/payroll writes or actual accounts are added.
+- Company-specific rates, source records and financial data are not in Git. Existing historical snapshots without a profile remain compatible. The focused tests and local production build passed; full macOS suite had three unrelated deploy-supervision failures (verify Linux CI before release). No deployment or live import has occurred.
+- Integration with current main retains both append-only history sections and follows main’s newer debt rule for imported completed orders; the older instruction to leave all no-payment records in debt is superseded. The newer light-theme decision also supersedes the earlier one.
+
+## 2026-12-26 — Монтажи TintWiz в истории владельца (Codex)
+
+- Ветка `codex/repeat-client-history`, PR #969. Синхронизирована с `6d993ea0`. Сохранены общие границы периодов, ограничение выплат сегодняшним днём для «Всё», учёт поступлений по финансовому журналу и выручки по сдаче работы.
+- Вкладка «Монтажи 2026» использует PeriodBar. Владелец видит источник сдачи, привязку к карточке, размеры, раскрой, сверку бригады, смету по каждому из двух исполнителей, сумму по каждому направлению и покрытие расчёта. Смешанные заказы в сводке идут по одному разу. Неполный раскрой оставляет цену плёнки пустой. Снимки и персональные данные в репозиторий не входят.
+- Локально прошли 60 тестов раздела, расчётов и периодов, TypeScript, рендер и проверка записи, чтения и конфликта версий на изолированном хранилище. Это результат ветки. На рабочей CRM шлюз подтверждает дополнения к заметкам, но не разрешает операции зарплаты и замену бригады сданных объектов. Снимок в рабочее хранилище не загружен.
+- Дальше нужны CI, ревью Claude, штатный релиз и проверка предварительного просмотра в сессии владельца. Сверить оплату с уже проведёнными выплатами перед начислениями.
+
+## 2026-12-26 — Готовность архива TintWiz к проверке (Codex)
+
+- Ветка `codex/repeat-client-history`, PR #969. CI на `d7e8347` прошёл. После обновления `main` до `09b7953` совмещены обе версии журнала. Скрипт проверил сохранение каждой строки обеих версий. Заказов, контактов и иных данных компании в коммите нет.
+- После синхронизации прошли 42 профильных теста, `tsc --noEmit --incremental false` и проверка импорта в изолированное хранилище с контролем повторной записи. Результат относится к ветке. На рабочей CRM прошлый предпросмотр архива остановился до записи. Дальше нужны проверка обновлённой ветки, независимое ревью и релиз через `main`. После релиза повторить предпросмотр с проверкой актуальных дублей и сверить сохранённые записи. Архив не проводить как новые оплаты.
+
+## 2026-12-25 — Сверка выручки и поступлений при переносе истории (Codex)
+
+- Ветка `codex/repeat-client-history`, PR #969. На предыдущем коммите `363953c` все три проверки CI прошли, включая E2E с мобильной вёрсткой. В рабочем окне владельца предпросмотр TintWiz дважды вернул `origin_not_allowed` до записи. Проверка для обоих импортов теперь принимает также точный HTTPS origin настроенного `APP_URL` при совпадении Host. Роли, проверка сессии, предпросмотр и защита от дублей сохранены.
+- Сверка выявила учёт аванса как сдачи работ и пропуски поступлений на главной. Расчёт на главной и в разделе отчётов использует единые даты выполнения и единый журнал поступлений. Суммы в карточках, проводки, начисления и цены не менялись. Рабочие данные в Git отсутствуют.
+- Проверены 42 профильных теста, TypeScript, запись и повторное чтение со временным хранилищем и контроль версии. Дальше нужны CI, проверка Claude и штатный релиз. При приёмке сверить публичный APP_URL и Host за прокси, суммы за один месяц в двух разделах и предпросмотр архива с актуальной проверкой дублей. Историю загружать в отдельный архив после предпросмотра. В рабочую базу она не записана.
+
+## 2026-12-25 — История в разделе клиентов на телефоне (Codex)
+
+- Ветка `codex/repeat-client-history`, PR #969. Объединена с `origin/main` на `ac0ba7a` с сохранением обеих записей в журнале. В CI на `0303af6` прошли тесты, типы, сборка и контраст. Проверка интерфейса нашла обрезанную кнопку отчёта на ширинах 375 и 390. Ссылка владельца перенесена из шапки в содержимое страницы над фильтром.
+- Профильные тесты 22/22, включая проверку положения ссылки. Дальше нужны повторный CI и независимая проверка до релиза. Исторический отчёт и архив закрытых проектов не создают бухгалтерских операций. Пользовательские данные в Git не добавлены.
+
+## 2026-12-24 — История клиентов и расчёт прямых затрат (Codex)
+
+- Ветка `codex/repeat-client-history`, черновик PR #969 от `c594543`, связано с #635. Код отчёта для владельца, ссылки с карточек, сверка счетов, замеров и платежей, отдельные данные банка и рекламных квитанций. Настройка бригады для всех заказов Smart и для отдельного объекта. В Git отсутствуют рабочие данные.
+- Владелец видит предварительный просмотр JSON и отдельно сохраняет снимок в `owner-client-history-v1` с проверкой ревизии. Доступ по ключу API и в режиме предпросмотра роли закрыт. Этот экран не меняет проекты, начисления, фактические расходы и архив `tintwiz-history`. Подготовленный снимок в рабочую базу не загружен. Карточки клиентов сверялись отдельно через рабочий интерфейс.
+- Проверено локально. 21 профильный тест и TypeScript прошли. Проверены чтение, запись, конфликт версий и доступ API на имитации хранилища. В браузере проверены поиск, история, пересчёт одного и нескольких исполнителей и раздел рекламы на автономной сборке отчёта. В полном прогоне 2936 из 2944, после повтора с локальными портами остаются три проверки вывода wc на macOS (пробелы в MIN, KEPT, TREE). Скрипты релиза не менялись.
+- До объединения нужны Linux CI, production build, проверка на тестовой CRM и ревью. Локальный production build не запускался из-за нехватки места. После штатного релиза владелец сможет загрузить частный снимок в «Клиенты → История и затраты». Неопределённые плёнки и состав бригад требуют проверки. Оклады, комиссии без условий, рекламная атрибуция и проводки не добавлялись.
+
 ## 2026-12-26 — Кабинет монтажника: день, зарплата, аналитика, документы, академия и помощник Гена (Claude)
 
 - Ветка `claude/project-thread-p02q8h` от `main` (`09b7953`), PR #982. Владелец, 25.12: «как убер такси понимаешь?», 26.12: «делай» и «нашего ИИ агента для помощи, но он не должен говорить о вопросах, которые их не касаются: компания, цены». Слияние и выпуск только по его «сливай».
@@ -4526,3 +4568,9 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Not in this PR: mascot tools with «Да» confirmation (next PR); Prisma-table Operations Agent actions are not exposed to the connector.
 - Deploy only after the Owner's «сливай»; then the Owner creates the connector address in the CRM and pastes it into Claude/ChatGPT.
 - Dec 18 2026: gateway writes `create_crm_project` and `add_stock_receipt` (Owner, 2026-12-17/18: «он создаёт проект в CRM», «включая склад»). Project: shell form's `buildQuickProject` + new shared `withQuickProject` (route `app/api/v1/crm-ui/projects` now saves through it too), same field rules, `createdVia: ai_gateway_*`, same client + address within 24 h = one project. Stock receipt: `src/lib/operations-agent/stock-receipts.ts` mirrors `confirmAddRoll` (catalog match/add, roll codes from `reserveRollCode`, `db.inventory` + `db.inventoryMovements` + `db.warehouseReceipts`), tax/fee/shipping spread over rolls by price, idempotent on supplier + invoice number, owner key only. Waits for «сливай».
+
+## 2026-12-26 — Owner analytics timeline (Codex)
+- Branch `codex/analytics-full-history-dashboard`, base 181c10b (#1008). Independent owner-only screen `/crm/analytics/dynamics` and read-only authenticated model; legacy reports and PR #996 remain intact, but coordinate rebasing/merging on the shared read model and menu.
+- Current year, prior year, all known history and exact custom date ranges; monthly graphs for CRM business journal, project milestones, archived TintWiz invoice and recorded paid amounts (installation date), and posted bank inflows/outflows. Ambiguous duplicate bank accounts excluded. Sources never added; no net-profit assertion or recalculation of historical payroll. On explicit click «Объяснить динамику» sends only aggregate monthly figures to the existing configured CRM AI endpoint (no CRM records, contacts, raw bank transactions or automatic transfer); copy fallback remains.
+- Local focused engine and timeline tests passed, typecheck passed. Production unchanged; draft PR and CI pending, release only after owner approval. Verify owner desktop/mobile, bank coverage, and historical snapshot in the deployed CRM before relying on results.
+- Coverage hardening (same draft #1010): ambiguous account groups are entirely excluded without choosing or changing a bank account. Per-institution status, latest synchronization and latest posted date in the selected period remain visible even for excluded accounts (no excluded amounts or combined duplicate counts). Empty archive/bank months show «н/д». Suppress percentage comparisons if the window is incomplete, archive coverage has a gap, or bank coverage is not confirmed. The explicit AI request then receives only source-separated totals and limitations, not month pairs. Synthetic duplicate and partial-coverage fixtures added.

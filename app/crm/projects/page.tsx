@@ -8,6 +8,9 @@ import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
+import { DEFAULT_KANBAN_PERIOD, KANBAN_PERIOD_STORAGE, KANBAN_PERIOD_UNITS, kanbanPeriodQuery, normalizeKanbanPeriod, storedKanbanPeriod, type KanbanPeriod } from "@/features/crm-shell/kanban-period";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { periodChoiceKey, type PeriodChoice } from "@/features/crm-shell/project-period";
 import { ProjectFilterBar } from "@/features/crm-shell/project-filter-bar";
 import { useProjectFilter } from "@/features/crm-shell/use-project-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
@@ -313,13 +316,28 @@ export default function CrmProjectsPage() {
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
-  // Owner, 2026-12-25: the board is the standard funnel. Period, stage and tag
-  // filters stay on «Список» only, and leftover board query values must not hide cards.
+  const [kanbanPeriod, setKanbanPeriod] = useState<KanbanPeriod>(DEFAULT_KANBAN_PERIOD);
+  const [viewReady, setViewReady] = useState(false);
   const listFilter = view === "list";
-  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(
-    `/api/v1/crm-ui/projects${listFilter && filterQuery ? `?${filterQuery}` : ""}`,
-    { enabled: listFilter ? ready : true },
+  const apiQuery = listFilter ? filterQuery : kanbanPeriodQuery(kanbanPeriod);
+  const { data: result, error, loading, reload } = useCrmData<CrmProjectsBoard & { kanbanPeriod?: true }>(
+    `/api/v1/crm-ui/projects${apiQuery ? `?${apiQuery}` : ""}`,
+    { enabled: viewReady && (!listFilter || ready) },
   );
+  // Never put the old range's totals under a newly selected range or reuse the
+  // List's stage/tag-filtered response when switching back to the board.
+  const data = listFilter
+    ? result?.kanbanPeriod ? null : result
+    : result?.kanbanPeriod && result.filter?.unit === kanbanPeriod.unit && result.filter?.offset === kanbanPeriod.offset ? result : null;
+  const chooseKanbanPeriod = (next: PeriodChoice) => {
+    const choice = normalizeKanbanPeriod(next);
+    setKanbanPeriod(choice);
+    try {
+      window.localStorage.setItem(KANBAN_PERIOD_STORAGE, periodChoiceKey(choice));
+    } catch {
+      /* private mode */
+    }
+  };
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const router = useRouter();
   // Tags just set here, shown at once; the next answer of the server carries the same.
@@ -330,9 +348,11 @@ export default function CrmProjectsPage() {
     try {
       const saved = window.localStorage.getItem("crm.projects.view");
       if (saved === "list" || saved === "board") setView(saved);
+      setKanbanPeriod(storedKanbanPeriod(window.localStorage.getItem(KANBAN_PERIOD_STORAGE)));
     } catch {
       /* private mode */
     }
+    setViewReady(true);
   }, []);
   const chooseView = (next: "board" | "list") => {
     setView(next);
@@ -436,6 +456,22 @@ export default function CrmProjectsPage() {
         <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
+      <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
+        <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
+        <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
+      </div>
+      {view === "board" && viewReady ? (
+        <div className="mb-3">
+          <PeriodBar
+            value={kanbanPeriod}
+            onChange={chooseKanbanPeriod}
+            units={KANBAN_PERIOD_UNITS}
+            label="Создание, замер или монтаж • Лос-Анджелес"
+            range={data?.filter?.label ?? (kanbanPeriod.unit === "all" ? "Всё время" : "Загрузка…")}
+            count={data?.filter?.periodCounts[kanbanPeriod.unit]}
+          />
+        </div>
+      ) : null}
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
@@ -445,10 +481,6 @@ export default function CrmProjectsPage() {
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
-          <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
-            <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
-            <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
-          </div>
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
           <div className={cn("lg:hidden", view === "list" && "hidden")}>
             <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1" role="tablist" aria-label="Этапы воронки">
