@@ -89,6 +89,7 @@ const WINDOWS: Array<[string, string]> = [
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
+  ['client contacts', `openClientContactProfile('${CLIENT}', '${P}')`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
@@ -442,7 +443,7 @@ function withFixtures(payload: any) {
     {id: 'contrast-smart', name: 'Smart Prime', direction: 'smart', pricePerSqft: 60, installerRatePerSqft: 5, filmIds: [FILM, 'contrast-film-prime80', 'contrast-film-other'], active: true},
     {id: 'contrast-solar', name: 'Solar Control', direction: 'solar', pricePerSqft: 14, installerRatePerSqft: 2.5, filmIds: ['contrast-film-solar'], active: true}];
   payload.inventory = [...keep(payload.inventory), {id: 'contrast-roll', catalogId: FILM, lotNumber: 'QA-95', widthMm: 1524, originalLengthM: 75, remainingLengthM: 75, costTotal: 9000, dateReceived: created}];
-  payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
+  payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', telegramUsername: '@contrastclient', instagramUsername: '@contrast.client', facebookProfile: 'contrast.client', preferredChannel: 'phone', smsConsent: true, source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
   payload.orders = [...keep(payload.orders),
     order(P, 'QA-CONTRAST-1', 'measurement_done'),
     order(VISIT, 'QA-CONTRAST-2', 'installation_scheduled', {installationAt: day(1), installerIds: crew}),

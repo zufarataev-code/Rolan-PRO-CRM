@@ -675,18 +675,47 @@ ${EMERALD} ${WORKSPACE} :is(.card:has(> div > [data-client-projects]), .workspac
   --client-card-muted: #b8d8cd;
   --client-card-action: #aaeace;
 }
-/* The contacts editor body stays dark emerald, with light labels on the fields. */
-${UI}.workspace-modal:has(#client-contact-phone) {
+/* The contacts editor body is dark emerald in the dark theme only, with light labels on the fields. */
+${EMERALD} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) {
   background: #0b2c28 !important;
   color: #f4fff9 !important;
 }
-${UI}.workspace-modal:has(#client-contact-phone) :is(label, p, .text-gray-500, .text-sm) {
+${EMERALD} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) :is(label, p, .text-gray-500, .text-sm) {
   color: #d5f3e6 !important;
 }
-${UI}.workspace-modal:has(#client-contact-phone) :is(input, select, textarea) {
+${EMERALD} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea) {
   background: #123832 !important;
   color: #f4fff9 !important;
   border-color: #43766f !important;
+}
+/* Owner, 2026-12-26: no dark screens in the light theme. There the editor is the pale client-card sheet, with dark
+   letters, white fields and a readable hint; only its ocean photo header stays dark with a light title. */
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) {
+  background: var(--client-card-surface) !important;
+  color: var(--client-card-text) !important;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > :not(.flex:first-child) :is(label, p, span, .text-gray-500, .text-sm) {
+  color: var(--client-card-text) !important;
+  -webkit-text-fill-color: var(--client-card-text) !important;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > :not(.flex:first-child) p {
+  color: var(--client-card-muted) !important;
+  -webkit-text-fill-color: var(--client-card-muted) !important;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea) {
+  background: #ffffff !important;
+  color: var(--client-card-text) !important;
+  -webkit-text-fill-color: var(--client-card-text) !important;
+  border-color: var(--client-card-rule) !important;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) :is(input, textarea)::placeholder {
+  color: #5c777b !important;
+  -webkit-text-fill-color: #5c777b !important;
+  opacity: 1;
+}
+${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) label.rounded-lg.border {
+  background: #ffffff !important;
+  border-color: var(--client-card-rule) !important;
 }
 
 ${UI} .grid:has(> .card > div > [data-client-projects]) {
