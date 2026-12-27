@@ -12,7 +12,8 @@ import { GET as readConsultations } from "../../../app/api/v1/consultations/rout
 import { prisma } from "@/lib/db";
 import { withAnalyticsMoney, withBankMoney, withOverviewMoney } from "@/features/crm-shell/money-server";
 import { fillLeadPhones, leadIdsWithoutPhone } from "@/features/crm-shell/task-links";
-import type { CrmTaskRow } from "@/features/crm-shell/types";
+import { paintCalendar } from "@/features/crm-shell/calendar-paint";
+import type { CrmCalendar, CrmTaskRow } from "@/features/crm-shell/types";
 
 /** The new interface opens for the office first; field roles keep their working screens. */
 export const CRM_SHELL_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] as const;
@@ -74,6 +75,12 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   // The calendar map uses the same browser key the working CRM page already receives.
   if (model.model === "calendar" && result.map && typeof result.map === "object") {
     result.map = { ...(result.map as Record<string, unknown>), key: getEnv().googleMapsApiKey };
+  }
+  if (model.model === "calendar") {
+    const offerings = Array.isArray((payload.settings as { serviceOfferings?: unknown } | undefined)?.serviceOfferings)
+      ? ((payload.settings as { serviceOfferings: unknown[] }).serviceOfferings)
+      : [];
+    result = paintCalendar(result as unknown as CrmCalendar, offerings as Array<{ id?: unknown; name?: unknown; direction?: unknown; active?: unknown }>) as unknown as Record<string, unknown>;
   }
   // A lead's task keeps the lead, not always its phone; the lead itself has it, so «Позвонить» works on old tasks too.
   if (model.model === "tasks") result = await withLeadPhones(result);

@@ -70,17 +70,15 @@ export function dayParts(key: string) {
   };
 }
 
+import { EVENT_KIND_COLORS, WORK_CHIP_COLORS, serviceColor } from "@/features/legacy-crm/service-colors";
+
 /**
  * One colour per kind of calendar event (Owner, 2026-12-17: «у каждого своё — консультации, замеры,
  * монтажи, рекламации»). The working CRM's calendarEventPalette uses the same colours, so a measure is
  * the same amber on the map, in the old calendar and here; монтаж and рекламация match the funnel.
+ * Service and direction colours live in `service-colors.ts`.
  */
-export const CALENDAR_KIND_COLORS = {
-  consultation: "#3b82f6",
-  measure: "#f5b82e",
-  install: "#22c55e",
-  complaint: "#ef4444",
-} as const;
+export const CALENDAR_KIND_COLORS = EVENT_KIND_COLORS;
 
 export type CalendarKind = keyof typeof CALENDAR_KIND_COLORS;
 
@@ -98,13 +96,7 @@ export function calendarKindColor(kind: string, fallback = "#64748b") {
 }
 
 /** Default colours for one service card. Settings may replace any of them. */
-export const CALENDAR_WORK_COLORS = {
-  film: "#22c55e",
-  electric: "#38bdf8",
-  finish: "#c084fc",
-  silicone: "#94a3b8",
-  other: "#f59e0b",
-} as const;
+export const CALENDAR_WORK_COLORS = WORK_CHIP_COLORS;
 
 export const CALENDAR_WORK_LEGEND = [
   { id: "electric", title: "Электрика", color: CALENDAR_WORK_COLORS.electric },
@@ -148,9 +140,29 @@ export function installerJobWorkCounts(events: Array<{ id: string; kind: string;
   return { all: count("all"), silicone: count("silicone"), electric: count("electric"), film: count("film") };
 }
 
-/** A service card uses its work colour. Other events keep the kind colour. */
-export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
-  if (event.kind === "install" && event.color) return event.color;
+/** A service card uses its service colour. Other events keep the kind colour. */
+export function calendarEventColor(event: {
+  kind: string;
+  color?: string;
+  workKind?: string;
+  service?: string;
+  offeringId?: string;
+  direction?: string;
+  marks?: Array<{ color: string }>;
+}) {
+  if (event.marks?.[0]?.color) return event.marks[0].color;
+  if (event.kind === "install") {
+    if (event.service || event.offeringId || event.direction) {
+      return serviceColor({
+        offeringId: event.offeringId,
+        name: event.service,
+        direction: event.direction,
+        workKind: event.workKind,
+        kind: "install",
+      }).color;
+    }
+    if (event.color) return event.color;
+  }
   return calendarKindColor(event.kind, event.color);
 }
 

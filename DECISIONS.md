@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — Calendar colours follow the service, not only the visit kind
+
+- Owner, 2026-12-27: each service and each direction has its own colour, so a look at the calendar shows which work is booked. Smart film, electrical work, smart-film installation and protective-film installation are different colours.
+- One table, `src/features/legacy-crm/service-colors.ts`, owns those colours. Direction hues stay the entity-token values (solar `#D97706`, smart `#6D28D9`). Consultation, measurement, installation and warranty claim keep their kind colours. A visit with several services shows several marks.
+- The installer cabinet screens are unchanged. Calendar day / week / month filters stay the calendar's own.
+
 ## 2026-12-26 — Private rates and historical recipient transfer evidence
 
 The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.

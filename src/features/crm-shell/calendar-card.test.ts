@@ -34,6 +34,12 @@ test("the day, the week and the list under the month draw the same cards", () =>
   assert.doesNotMatch(page, /installer \? \(/);
 });
 
+test("in the dark theme count cards and day panels are solid deep-green plates", () => {
+  assert.match(css, /html\[data-rp-crm-theme="emerald"\] body \.rp-crm:not\(\[data-rp-crm-look="installer"\]\)[\s\S]*:is\(\.crm-cal-kinds \.crm-source-stage, \.crm-cal-day\) \{\s*background: #0d3a32 !important;/);
+  assert.match(css, /border: 1px solid #22c55e !important;/);
+  assert.match(css, /box-shadow: 0 0 12px rgb\(34 197 94 \/ \.38\)/);
+});
+
 test("a tap opens the project, the installer's order, or the lead", () => {
   const href = part("eventHref");
   assert.match(href, /crmProjectOpenHref\(event\.projectId/);
