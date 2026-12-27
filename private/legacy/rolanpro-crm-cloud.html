@@ -4005,6 +4005,24 @@
     height: 15px;
     accent-color: #e11d48;
   }
+  .mm-measure-kicker { color:#0f5c4c; }
+  .mm-scope-on { background:#d7efe6 !important; color:#04241c !important; }
+  .mm-running-total { display:block; font-size:15px; color:#04241c; }
+  .mm-size-hint { display:block; margin-top:4px; color:#31564c; font-size:12px; }
+  .mm-window-navigator, .mm-window-next { display:none; }
+  .mm-window-navigator { gap:8px; margin:10px 12px 0; padding:10px; border:1px solid #8fd0b4; border-radius:12px; background:#f4fffb; color:#04241c; }
+  .mm-nav-heading { display:flex; justify-content:space-between; gap:8px; font-weight:800; }
+  .mm-nav-controls { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:6px; }
+  .mm-nav-controls button, .mm-nav-controls select { min-height:44px; }
+  .mm-window-photos { grid-column:1 / -1; padding:10px; border:1px solid #8fd0b4; border-radius:12px; background:#f4fffb; color:#04241c; }
+  .mm-photo-head, .mm-photo-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .mm-photo-actions button { flex:1 1 120px; min-height:44px; }
+  .mm-photo-thumbs { display:flex; gap:8px; overflow-x:auto; margin-top:8px; }
+  .mm-photo-thumbs img { width:72px; height:64px; object-fit:cover; border-radius:8px; }
+  .mm-window-next { padding:10px 12px 12px; }
+  .mm-window-next button { width:100%; min-height:48px; }
+  .mm-dup-row { display:flex; flex-wrap:wrap; gap:8px; grid-column:1 / -1; }
+  .mm-dup-row button { flex:1 1 140px; min-height:44px; }
   .manager-window-cards {
     display: grid;
     gap: .65rem;
@@ -8229,6 +8247,13 @@
     .manager-measure-footer > div:first-child { margin-bottom:8px; }
     .manager-measure-footer > div:last-child { display:flex; flex-wrap:wrap; }
     .manager-measure-modal .manager-measure-footer button { min-height:44px; flex:1 1 auto; font-size:14px; padding:10px; }
+    .manager-measure-modal .mm-window-navigator { display:grid; }
+    .manager-measure-modal .manager-window-card:not(.mm-window-active) { display:none !important; }
+    .manager-measure-modal .mm-window-next { display:block; }
+    .manager-measure-modal .manager-window-field input[aria-label="Ширина"],
+    .manager-measure-modal .manager-window-field input[aria-label="Высота"] { min-height:52px; font-size:22px; font-weight:800; }
+    .manager-measure-modal .manager-measure-sidebar { order:2; }
+    .manager-measure-modal .manager-measure-main { order:1; }
   }
 
   /* The surveyor uses one cloud workspace with two deliberate field layouts.
@@ -13475,9 +13500,31 @@ function measureWindowByIds(order, rid, wid) {
   return { room, win };
 }
 function measureInputToMm(value) {
-  const n = parseFloat(String(value || '').replace(',', '.')) || 0;
+  const parsed = measureParseSize(value);
+  const n = parsed.ok ? parsed.amount : (parseFloat(String(value || '').replace(',', '.')) || 0);
   // Hundredths of a millimetre: 72 in is 1828.8 mm and reads back as 72, not 72.01 (Owner, 2026-10-23).
   return db.settings.inputUnits === 'inches' ? Math.round(inches_to_mm(n) * 100) / 100 : Math.round(n);
+}
+/** Inches or millimetres, including 36 1/2, 36-1/2, 1/2 and 3' 6". Empty or unreadable text is not a size. */
+function measureParseSize(value) {
+  const raw = String(value || '').trim().toLowerCase().replace(/,/g, '.').replace(/[″"]/g, '').replace(/′/g, "'");
+  if (!raw) return { ok: false, empty: true, amount: 0 };
+  const inchesMode = db.settings.inputUnits === 'inches';
+  const feet = raw.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|фут(?:а|ов)?)\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inch|inches|дюйм(?:а|ов)?)?)?$/);
+  if (feet) {
+    const inches = Number(feet[1]) * 12 + Number(feet[2] || 0);
+    if (!(inches > 0)) return { ok: false, amount: 0 };
+    return db.settings.inputUnits === 'inches' ? { ok: true, amount: inches } : { ok: true, amount: inches_to_mm(inches) };
+  }
+  const mixed = inchesMode ? raw.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/) : null;
+  if (mixed && Number(mixed[3])) return { ok: true, amount: Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]), unit: 'in' };
+  const dashed = inchesMode ? raw.match(/^(\d+)\s*-\s*(\d+)\s*\/\s*(\d+)$/) : null;
+  if (dashed && Number(dashed[3])) return { ok: true, amount: Number(dashed[1]) + Number(dashed[2]) / Number(dashed[3]), unit: 'in' };
+  const fraction = inchesMode ? raw.match(/^(\d+)\s*\/\s*(\d+)$/) : null;
+  if (fraction && Number(fraction[2])) return { ok: true, amount: Number(fraction[1]) / Number(fraction[2]), unit: 'in' };
+  if (!/^\d+(?:\.\d+)?$/.test(raw)) return { ok: false, amount: 0 };
+  const amount = Number(raw);
+  return amount > 0 ? { ok: true, amount, unit: db.settings.inputUnits === 'inches' ? 'in' : 'mm' } : { ok: false, amount: 0 };
 }
 /** Width and height were typed by a person (not the typical size a new window starts with). */
 function windowSizeEntered(w) {
@@ -29658,7 +29705,7 @@ function renderSettings() {
         <option value="mm" ${s.inputUnits==='mm'?'selected':''}>${T('unitMm')}</option>
         <option value="inches" ${s.inputUnits==='inches'?'selected':''}>${T('unitInches')}</option>
       </select>
-      <p class="text-xs text-gray-500 mt-2">Площади всегда хранятся и считаются в sqft. Конвертация автоматическая.</p>
+      <p class="text-xs text-gray-500 mt-2">Площади всегда хранятся и считаются в sqft. Конвертация автоматическая. В дюймах можно вписать дробь и футы: 36 1/2 или 3' 6". Незаконченный ввод остаётся черновиком и не мешает сохранить остальное.</p>
     </div>
 
     <div ${settingsPanelAttrs('office')}>
@@ -39022,7 +39069,7 @@ function renderManagerMeasureModal(oid) {
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
-            <div class="text-xs font-black text-blue-700">${clientSizes ? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'}</div>
+            <div class="text-xs font-black mm-measure-kicker">${clientSizes ? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'}</div>
             <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix">${clientSizes ? ' · размеры со слов клиента' : ' · замер проекта'}</span></div>
             <div class="manager-measure-address text-sm text-gray-500 mt-1">${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>
           </div>
@@ -39035,8 +39082,8 @@ function renderManagerMeasureModal(oid) {
           <div class="manager-measure-kpi"><div>Площадь стекла</div><div>${orderActualAreaSqft(o).toFixed(2)} sqft</div></div>
         </div>
         </details>
-        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>
-        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
+        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'mm-scope-on':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>
+        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'mm-scope-on' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${clientSizes ? '' : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
@@ -39074,6 +39121,7 @@ function renderManagerMeasureModal(oid) {
               const showSolarFields = roomScopeKey === 'solar_film';
               const inUnits = db.settings.inputUnits === 'inches';
               const serviceWindows = (r.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey);
+              const activeMobileWindow = managerMobileActiveWindow(oid, r.id, activeScopeKey, serviceWindows);
               const removalWindows = serviceWindows.filter(w => windowRemovalRequired(w));
               const allRoomRemoval = serviceWindows.length > 0 && removalWindows.length === serviceWindows.length;
               const someRoomRemoval = removalWindows.length > 0 && !allRoomRemoval;
@@ -39101,12 +39149,13 @@ function renderManagerMeasureModal(oid) {
 
                 ${managerRoomAddChooserHtml(oid, r, roomScopeKey)}
 
+                ${managerMobileWindowNavHtml(oid, r, activeScopeKey, serviceWindows, activeMobileWindow)}
                 <div class="manager-window-cards">
                   ${serviceWindows.length ? serviceWindows.map((w, wi) => {
                     const cat = windowCatalog(w);
                     const scopeKey = w.measureScope || (cat ? measureScopeByCatalog(cat) : orderMeasureScope(o));
                     const needsSolar = showSolarFields && managerWindowNeedsSolarFields(o, w, roomScopeKey);
-                    return `<article class="manager-window-card">
+                    return `<article class="manager-window-card ${activeMobileWindow?.id === w.id ? 'mm-window-active' : ''}" data-mm-window-id="${academyEsc(w.id)}">
                       <div class="manager-window-card-head">
                         <div class="manager-window-card-title">
                           <span class="manager-room-tab-count">${wi + 1}</span>
@@ -39117,15 +39166,17 @@ function renderManagerMeasureModal(oid) {
                         <button class="btn-ghost text-red-600 text-xs" aria-label="Удалить элемент" onclick="managerDeleteWin('${oid}','${r.id}','${w.id}')">Удалить окно</button>
                       </div>
                       <div class="manager-window-card-body">
+                        ${managerWindowPhotosHtml(o, r, w)}
                         ${projectWindowSolutionHtml(o, r, w, true)}
                         ${!orderUserCanSeeMoney(o, currentUser()) && typeof windowFilmQuickSelectHtml === 'function' ? windowFilmQuickSelectHtml(o, r, w) : ''}
                         <div>${managerWindowTypeCompactHtml(oid, r.id, w, scopeKey)}</div>
                         <div class="manager-window-fields">
                           <div class="manager-window-field mm-opt-direction"><label>Направление плёнки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','filmDirection',this.value)">${managerFilmDirectionOptionsHtml(w.filmDirection || '')}</select></div>
                           <div class="manager-window-field"><label>Количество</label><input id="mm-qty-${w.id}" aria-label="Количество панелей" type="number" min="1" step="1" value="${w.qty || 1}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','qty',parseFloat(this.value)||1)"></div>
-                          <div class="manager-window-field"><label>Ширина (${inUnits ? 'in' : 'мм'})</label><input id="mm-width-${w.id}" aria-label="Ширина" type="number" inputmode="decimal" step="${inUnits ? '0.25' : '1'}" ${w.sizePlaceholder?.width ? `value="" placeholder="${measureMmToInput(w.width || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.width || 0)}"`} onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','width',this.value)"></div>
-                          <div class="manager-window-field"><label>Высота (${inUnits ? 'in' : 'мм'})</label><input id="mm-height-${w.id}" aria-label="Высота" type="number" inputmode="decimal" step="${inUnits ? '0.25' : '1'}" ${w.sizePlaceholder?.height ? `value="" placeholder="${measureMmToInput(w.height || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.height || 0)}"`} onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','height',this.value)"></div>
+                          <div class="manager-window-field"><label>Ширина (${inUnits ? 'in' : 'мм'})</label><input id="mm-width-${w.id}" aria-label="Ширина" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" ${w.sizePlaceholder?.width ? `value="" placeholder="${measureMmToInput(w.width || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.width || 0)}"`} oninput="managerSizeDraft('${oid}','${r.id}','${w.id}','width',this.value)" onkeydown="managerSizeKey(event,'${oid}','${r.id}','${w.id}','width')" onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','width',this.value)"><small class="mm-size-hint">36 1/2 или 3' 6"</small></div>
+                          <div class="manager-window-field"><label>Высота (${inUnits ? 'in' : 'мм'})</label><input id="mm-height-${w.id}" aria-label="Высота" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" ${w.sizePlaceholder?.height ? `value="" placeholder="${measureMmToInput(w.height || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.height || 0)}"`} oninput="managerSizeDraft('${oid}','${r.id}','${w.id}','height',this.value)" onkeydown="managerSizeKey(event,'${oid}','${r.id}','${w.id}','height')" onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','height',this.value)"><small class="mm-size-hint">Дробь и футы можно</small></div>
                           <div class="manager-window-field readonly"><label>Площадь, sqft</label><input aria-label="Площадь" value="${windowSizeEntered(w) ? windowActualAreaSqft(w).toFixed(2) : '—'}" readonly></div>
+                          <div class="manager-window-field wide mm-dup-row"><button type="button" class="btn-ghost" onclick="managerDuplicateWin('${oid}','${r.id}','${w.id}',1)">Дублировать ×2</button><button type="button" class="btn-ghost" onclick="managerDuplicateWin('${oid}','${r.id}','${w.id}',2)">Дублировать ×3</button></div>
                           ${managerWindowServiceChipsHtml(oid, r.id, w, o)}
                           <details class="manager-window-technical">
                             <summary>Стекло, доступ и технические характеристики${windowRemovalRequired(w) ? ' · требуется демонтаж' : ''}</summary>
@@ -39137,12 +39188,12 @@ function renderManagerMeasureModal(oid) {
                           </details>
                           <div class="manager-window-notes">
                             <div class="manager-window-field"><label>Внутренние примечания</label><textarea aria-label="Внутренние примечания" placeholder="Особенности стекла, доступа или монтажа" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','internalNotes',this.value)">${academyEsc(w.internalNotes || w.notes || '')}</textarea></div>
-                            <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${oid}','${r.id}','${w.id}')">📷 Фото ${managerWindowPhotoCount(o, r.id, w.id) ? `(${managerWindowPhotoCount(o, r.id, w.id)})` : ''}</button>
                             <button type="button" id="mm-photo-ai-${w.id}" class="btn-ghost" onclick="managerWindowPhotoAI('${oid}','${r.id}','${w.id}')">✨ Тип по фото</button>
                           </div>
                         </div>
                       </div>
                       ${scopeKey === 'smart_film' ? managerSmartWindowFieldsHtml(oid, r, w) : ''}
+                      <div class="mm-window-next"><button type="button" class="btn-primary" onclick="${wi + 1 < serviceWindows.length ? `managerMobileSelectWindow('${oid}','${r.id}','${activeScopeKey}','${serviceWindows[wi + 1].id}')` : `managerMeasureNextWindow('${oid}','${r.id}')`}">${wi + 1 < serviceWindows.length ? 'Следующее окно' : 'Добавить следующее окно'}</button></div>
                     </article>`;
                   }).join('') : `<div class="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">Для услуги ${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите окно, дверь или skylight и нажмите «Добавить».</div>`}
                 </div>
@@ -39159,7 +39210,7 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs text-gray-500">Всё сохраняется само.${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} окон · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft</b><span>Всё сохраняется само.</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -39184,6 +39235,7 @@ function openManagerMeasureModal(oid, opts = {}) {
   if (orderIsHistoricalDraft(o) && !opts.historyEntry) { alert('Замер не назначается из черновика переноса. Продолжите перенос старого проекта.'); openQuickProjectEntry(oid); return; }
   state.modal = renderManagerMeasureModal(oid);
   render();
+  managerRestoreSizeDrafts(oid);
   if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 function managerSolarMeasurementIssues(order) {
@@ -39319,6 +39371,7 @@ function refreshManagerMeasureModal(oid) {
   preservePositionForNextRender();
   state.modal = renderManagerMeasureModal(oid);
   render();
+  managerRestoreSizeDrafts(oid);
 }
 let __managerMeasureFieldRefreshTimer = null;
 function refreshManagerMeasureModalAfterFieldChange(oid) {
@@ -39754,11 +39807,107 @@ function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey) {
   save();
   refreshManagerMeasureModal(oid);
 }
+function managerSizeDraftKey(oid, wid, field) {
+  return `rp-measure-draft:${oid}:${wid}:${field}`;
+}
+function managerSizeDraft(oid, rid, wid, field, val) {
+  try { localStorage.setItem(managerSizeDraftKey(oid, wid, field), String(val || '')); } catch (_) { /* private mode */ }
+  const hint = document.getElementById(`mm-${field}-${wid}`)?.parentElement?.querySelector('.mm-size-hint');
+  const parsed = measureParseSize(val);
+  if (hint) hint.textContent = !String(val || '').trim() || parsed.ok ? (db.settings.inputUnits === 'inches' ? '36 1/2 или 3\' 6"' : 'Размер в мм') : 'Черновик сохранён. Размер пока не записан.';
+}
+function managerRestoreSizeDrafts(oid) {
+  document.querySelectorAll('.manager-measure-modal input[id^="mm-width-"], .manager-measure-modal input[id^="mm-height-"]').forEach(input => {
+    const field = input.id.startsWith('mm-width-') ? 'width' : 'height';
+    const wid = input.id.slice(field === 'width' ? 9 : 10);
+    let draft = '';
+    try { draft = localStorage.getItem(managerSizeDraftKey(oid, wid, field)) || ''; } catch (_) { draft = ''; }
+    if (draft) input.value = draft;
+  });
+}
+function managerSizeKey(event, oid, rid, wid, field) {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  managerUpdateWinDim(oid, rid, wid, field, event.target.value);
+  if (field === 'width') document.getElementById(`mm-height-${wid}`)?.focus();
+  else {
+    const cards = [...document.querySelectorAll('.manager-window-card')];
+    const index = cards.findIndex(card => card.dataset.mmWindowId === wid);
+    const next = cards[index + 1];
+    if (next) managerMobileSelectWindow(oid, rid, managerActiveMeasureScope(getOrder(oid)), next.dataset.mmWindowId);
+    else managerMeasureNextWindow(oid, rid);
+  }
+}
+function managerMobileWindowKey(oid, rid, scope) { return oid + ':' + rid + ':' + scope; }
+function managerMobileActiveWindow(oid, rid, scope, windows) {
+  const key = managerMobileWindowKey(oid, rid, scope);
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  return windows.find(w => w.id === state._managerMobileWindow[key]) || windows[0] || null;
+}
+function managerMobileSelectWindow(oid, rid, scope, wid) {
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, scope)] = wid;
+  refreshManagerMeasureModal(oid);
+  requestAnimationFrame(() => document.querySelector('.manager-window-card.mm-window-active')?.scrollIntoView({ block: 'start', behavior: 'auto' }));
+}
+function managerMobileWindowNavHtml(oid, room, scope, windows, active) {
+  if (!active || !windows.length) return '';
+  const i = windows.findIndex(w => w.id === active.id);
+  const select = w => `managerMobileSelectWindow('${oid}','${room.id}','${scope}','${w.id}')`;
+  return `<nav class="mm-window-navigator" aria-label="Выбор окна">
+    <div class="mm-nav-heading"><b>Окно ${i + 1} из ${windows.length}</b><span>${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft</span></div>
+    <div class="mm-nav-controls">
+      <button type="button" class="btn-ghost" aria-label="Предыдущее окно" ${i === 0 ? 'disabled' : ''} onclick="${i > 0 ? select(windows[i - 1]) : ''}">←</button>
+      <select aria-label="Выбрать окно" onchange="managerMobileSelectWindow('${oid}','${room.id}','${scope}',this.value)">${windows.map((w, n) => `<option value="${academyEsc(w.id)}" ${w.id === active.id ? 'selected' : ''}>${academyEsc(w.name || ('Окно ' + (n + 1)))}</option>`).join('')}</select>
+      <button type="button" class="btn-ghost" aria-label="Следующее окно" ${i === windows.length - 1 ? 'disabled' : ''} onclick="${i < windows.length - 1 ? select(windows[i + 1]) : ''}">→</button>
+    </div>
+  </nav>`;
+}
+function managerDuplicateWin(oid, rid, wid, extra = 1) {
+  const o = getOrder(oid);
+  const r = o?.measurements?.rooms?.find(x => x.id === rid);
+  const w = r?.windows?.find(x => x.id === wid);
+  if (!o || !r || !w) return;
+  const copies = Math.min(8, Math.max(1, Number(extra) || 1));
+  let lastId = w.id;
+  for (let i = 0; i < copies; i++) {
+    const copy = JSON.parse(JSON.stringify(w));
+    copy.id = uid();
+    copy.name = `${w.name || 'Окно'} · копия${copies > 1 ? ' ' + (i + 1) : ''}`;
+    r.windows.push(copy);
+    lastId = copy.id;
+  }
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, managerActiveMeasureScope(o))] = lastId;
+  invalidateProjectEstimate(o, 'Скопирован элемент замера');
+  save();
+  refreshManagerMeasureModal(oid);
+}
+function managerWindowPhotos(order, roomId, windowId) {
+  return (order?.photos || []).filter(photo => photo.roomId === roomId && photo.windowId === windowId);
+}
+function managerWindowPhotosHtml(order, room, win) {
+  const photos = managerWindowPhotos(order, room.id, win.id);
+  return `<section class="mm-window-photos" aria-label="Фото окна">
+    <div class="mm-photo-head"><b>Фото этого окна</b><span>${photos.length ? photos.length + ' прикреплено' : 'Нет фото'}</span></div>
+    <div class="mm-photo-actions">
+      <button type="button" class="btn-primary" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}',true)">Снять фото</button>
+      <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}')">Из галереи</button>
+    </div>
+    ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => photo.dataUrl && photo.kind !== 'video' ? `<img loading="lazy" src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото</span>').join('')}</div>` : ''}
+  </section>`;
+}
 function managerUpdateWinDim(oid, rid, wid, field, val) {
   const o = getOrder(oid);
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
   if (!w) return;
+  const parsed = measureParseSize(val);
+  if (!parsed.ok) {
+    managerSizeDraft(oid, rid, wid, field, val);
+    return;
+  }
+  try { localStorage.removeItem(managerSizeDraftKey(oid, wid, field)); } catch (_) { /* private mode */ }
   const previous = Number(w[field]) || 0;
   const next = measureInputToMm(val);
   w[field] = next;
@@ -43006,11 +43155,12 @@ async function crmAddMediaFiles(files, scope, makeEntry) {
 function managerWindowPhotoCount(order, roomId, windowId) {
   return (order?.photos || []).filter(photo => photo.roomId === roomId && photo.windowId === windowId).length;
 }
-function addWindowMeasurementPhoto(oid, roomId, windowId) {
+function addWindowMeasurementPhoto(oid, roomId, windowId, camera = false) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  inp.accept = 'image/*,video/*';
-  inp.multiple = true;
+  inp.accept = camera ? 'image/*' : 'image/*,video/*';
+  inp.multiple = !camera;
+  if (camera) inp.setAttribute('capture', 'environment');
   inp.onchange = async () => {
     const o = getOrder(oid);
     if (!o) return;

@@ -85,7 +85,8 @@ test("measurement opening follows a compact field sequence inspired by the prove
   assert.match(managerMeasurement, /Стекло, доступ и технические характеристики/);
   assert.match(managerMeasurement, /Требуется демонтаж старой плёнки/);
   assert.match(managerMeasurement, /Внутренние примечания/);
-  assert.match(managerMeasurement, /addWindowMeasurementPhoto/);
+  assert.match(managerMeasurement, /managerWindowPhotosHtml\(o, r, w\)/);
+  assert.match(legacyCrm, /addWindowMeasurementPhoto/);
   assert.match(managerMeasurement, /manager-room-film-disclosure/);
   assert.match(legacyCrm, /function managerWindowPhotoCount/);
   assert.match(legacyCrm, /roomId,/);
