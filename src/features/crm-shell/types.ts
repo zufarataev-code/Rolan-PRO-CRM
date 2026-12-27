@@ -362,6 +362,12 @@ export type CrmTaskRow = {
   agent: boolean;
   done: boolean;
   doneAt: string;
+  /** Where the task came from (`lead_callback`, `rolan_agent`, …); empty for a hand-written task. */
+  source: string;
+  /** Project sum the viewer may see; `null` when there is no project or money is hidden. */
+  amount: number | null;
+  /** Canonical film directions of the linked project: solar, smart, protective, decorative, privacy. */
+  directions: string[];
 };
 
 export type CrmTasks = { user: CrmShellUser; open: CrmTaskRow[]; done: CrmTaskRow[]; doneTotal: number };

@@ -465,6 +465,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Tasks page stays scannable in three review layouts
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/tasks-scan.browser.ts
+
+      - name: Tasks scan screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tasks-scan-screenshots
+          path: test-results/tasks-scan/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Payroll modal contrast
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

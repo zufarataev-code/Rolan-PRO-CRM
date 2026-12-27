@@ -10,6 +10,7 @@
 @import "./living-logo.css";
 @import "./release-ocean.css";
 @import "./light-theme.css";
+@import "./tasks.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
