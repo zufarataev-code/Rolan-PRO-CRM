@@ -33992,12 +33992,10 @@ function projectWindowSolutionHtml(o, room, win, inMeasurement = false) {
   const offerings = serviceOfferingsFor(direction, { includeId: win.offeringId }).filter(item => serviceOfferingNeedsSizes(item) || item.id === win.offeringId)
     .sort((a, b) => Number(selectedIds.has(b.id)) - Number(selectedIds.has(a.id)));
   const windowOffering = serviceOffering(win.offeringId);
-  const films = (db.settings.catalog || []).filter(film => !film.archived && (serviceOfferingAllowedFilmIds(windowOffering).includes(film.id) || projectOfferingAllowsFilm(windowOffering, film, win.catalogId)));
-  // A service without linked films used to leave an empty list and a measurement
-  // that could not be finished (Owner's user test, 2026-10-23). The owner picks
-  // a film of the direction right here; it is linked to the service at once.
-  const linkable = currentUser()?.role === 'owner' && win.offeringId ? projectWindowLinkableFilms(o, win, films) : [];
-  const filmChoices = [...films, ...linkable.filter(film => !films.some(item => item.id === film.id))];
+  // Same list the cashier already uses: linked films, or the family named by the
+  // service (Magnetron → Magnitronic). A service with neither keeps every film of its direction.
+  const films = windowOffering ? serviceCashierFilms(windowOffering) : [];
+  const filmChoices = films;
   const filmDraft = projectFilmDraft(o.id, `win:${win.id}`, win.catalogId ? getCatalogItem(win.catalogId) : null);
   const filmPicker = win.offeringId && !serviceOfferingNoFilm(serviceOffering(win.offeringId))
     ? `<div class="window-film">Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key: `win:${win.id}`, film: win.catalogId ? getCatalogItem(win.catalogId) : null, note: projectFilmWindowNote(o, win), picker: () => `${filmBrandPickerHtml(filmChoices, win.catalogId || '', filmDraft, {
@@ -34023,8 +34021,9 @@ function applyWindowOffering(win, offering) {
     if (currentUser()?.role === 'owner') win.offeringInstallerRate = Number(offering?.installerRatePerSqft) || 0;
     win.pricePerSqft = offering ? Number(offering.pricePerSqft) || 0 : null;
     const preserveLegacySelection = offering && previousOfferingId === offering.id && projectOfferingAllowsFilm(offering, getCatalogItem(previousCatalogId), previousCatalogId);
-    if (offering && !serviceOfferingAllowedFilmIds(offering).includes(win.catalogId) && !preserveLegacySelection) {
-      win.catalogId = ''; win.filmType = '';
+    const allowedIds = offering ? (typeof serviceCashierFilms === 'function' && typeof getCatalogItem === 'function' ? serviceCashierFilms(offering).map(film => film.id) : serviceOfferingAllowedFilmIds(offering)) : [];
+    if (offering && !allowedIds.includes(win.catalogId) && !preserveLegacySelection) {
+      win.catalogId = ''; win.filmType = ''; win.filmFrom = '';
     }
   return win;
 }
@@ -34054,7 +34053,7 @@ function projectServicesFilmId(o, scope) {
 function projectFilmFits(scope, offeringId, film) {
   if (!film || film.archived) return false;
   const offering = serviceOffering(offeringId);
-  if (offering) return !serviceOfferingNoFilm(offering) && serviceOfferingAllowedFilmIds(offering).includes(film.id);
+  if (offering) return !serviceOfferingNoFilm(offering) && (typeof serviceCashierFilms === 'function' ? serviceCashierFilms(offering).some(item => item.id === film.id) : serviceOfferingAllowedFilmIds(offering).includes(film.id));
   return serviceDirectionAllowsFilm(primaryServiceInfo(scope)?.catalogCategory, film);
 }
 /** The project's film for a window or line of this direction and service, '' when none is set or it does not fit. */
@@ -34070,9 +34069,11 @@ function projectFilmScopes(o) {
   ].filter(scope => scope && primaryServiceInfo(scope)?.catalogCategory);
   return [...new Set(scopes)];
 }
-function projectFilmChoices(scope, selectedId = '') {
+function projectFilmChoices(scope, selectedId = '', order = null) {
   const category = primaryServiceInfo(scope)?.catalogCategory;
-  return (db.settings.catalog || []).filter(film => (!film.archived || film.id === selectedId) && serviceDirectionAllowsFilm(category, film))
+  const offerings = order ? projectFilmOfferings(order, scope) : [];
+  const allowed = offerings.length && typeof serviceCashierFilms === 'function' ? new Set(offerings.flatMap(offering => serviceCashierFilms(offering).map(film => film.id))) : null;
+  return (db.settings.catalog || []).filter(film => (!film.archived || film.id === selectedId) && serviceDirectionAllowsFilm(category, film) && (!allowed || allowed.has(film.id)))
     .sort((a, b) => catalogLabel(a).localeCompare(catalogLabel(b)));
 }
 function projectFilmDraft(oid, scope, selected) {
@@ -34157,7 +34158,7 @@ function projectFilmBarHtml(o, scopes, editable = true) {
   return `<div class="project-film-bar" data-project-film>${list.map(scope => {
     const selectedId = projectFilmId(o, scope);
     const selected = selectedId ? getCatalogItem(selectedId) : null;
-    const films = projectFilmChoices(scope, selectedId);
+    const films = projectFilmChoices(scope, selectedId, o);
     const title = primaryServiceInfo(scope)?.title || '';
     const draft = projectFilmDraft(o.id, scope, selected);
     const notes = projectFilmServiceNotes(o, scope, selectedId);
@@ -34271,9 +34272,13 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
     const offering = serviceOffering(value);
     if (value && (!offering || offering.active === false || !serviceOfferingNeedsSizes(offering) || canonicalServiceDirection(offering.direction) !== serviceOfferingDirection(win.measureScope || o.serviceType))) return;
     applyWindowOffering(win, offering);
+    if (typeof state !== 'undefined' && state?._projectFilmDrafts) delete state._projectFilmDrafts[`${oid}:win:${win.id}`];
+    const serviceFilms = offering && typeof serviceCashierFilms === 'function' ? serviceCashierFilms(offering) : [];
     const catalogId = projectOfferingCatalogId(o, offering?.id);
-    const projectFilm = !catalogId && (!win.catalogId || win.filmFrom === 'project') ? projectFilmFor(o, win.measureScope || o.serviceType, offering?.id) : '';
+    const onlyFilm = !catalogId && !win.catalogId && serviceFilms.length === 1 ? serviceFilms[0].id : '';
+    const projectFilm = !catalogId && !onlyFilm && (!win.catalogId || win.filmFrom === 'project') ? projectFilmFor(o, win.measureScope || o.serviceType, offering?.id) : '';
     if (catalogId) { win.catalogId = catalogId; win.filmType = catalogLabel(getCatalogItem(catalogId)); win.filmFrom = catalogId === projectFilmId(o, win.measureScope || o.serviceType) ? 'project' : ''; }
+    else if (onlyFilm) { win.catalogId = onlyFilm; win.filmType = catalogLabel(getCatalogItem(onlyFilm)); win.filmFrom = 'manual'; }
     else if (projectFilm) { win.catalogId = projectFilm; win.filmType = catalogLabel(getCatalogItem(projectFilm)); win.filmFrom = 'project'; }
     if (offering) {
       o.offeringIds = [...new Set([...(o.offeringIds || []), offering.id])];
@@ -34283,10 +34288,11 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
   } else if (field === 'catalogId') {
     const film = getCatalogItem(value);
     const offering = serviceOffering(win.offeringId);
-    if (!film || film.archived || !offering || !projectOfferingAllowsFilm(offering, film, win.catalogId)) return;
-    if (!serviceOfferingAllowedFilmIds(offering).includes(film.id) && film.id !== win.catalogId) {
-      // Only the owner edits «Услуги и цены»; the film joins the service for every project.
-      if (currentUser()?.role !== 'owner') return;
+    if (!film || film.archived || !offering) return;
+    const serviceFilmIds = typeof serviceCashierFilms === 'function' ? serviceCashierFilms(offering).map(item => item.id) : serviceOfferingAllowedFilmIds(offering);
+    if (!serviceFilmIds.includes(film.id)) {
+      // The picker no longer offers another family. The owner can still link one film on purpose.
+      if (currentUser()?.role !== 'owner' || !serviceDirectionAllowsFilm(offering.direction, film)) return;
       if (!confirm(`Привязать «${catalogLabel(film)}» к услуге «${offering.name}»? Плёнка станет доступна для этой услуги во всех проектах.`)) { if (inMeasurement) refreshManagerMeasureModal(oid); else refreshProjectEstimateWorkspace(oid); return; }
       offering.filmIds = [...new Set([...serviceOfferingFilmIds(offering), film.id])];
     }
