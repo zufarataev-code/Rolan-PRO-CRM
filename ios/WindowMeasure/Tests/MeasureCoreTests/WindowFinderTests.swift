@@ -10,8 +10,10 @@ final class WindowFinderTests: XCTestCase {
         var s = DemoScene(panes: panes, reference: (kind: ref.0, x: ref.1, y: ref.2, angle: ref.3))
         s.distance = dist; s.yaw = yaw; s.pitch = pitch
         let f = s.render(depth: false)
+        let began = Date()
         let found = WindowFinder.find(in: f, reference: ref.0)
-        var line = "ПОИСК \(name): стёкол \(found.panes.count) из \(panes.count), \(found.reference == nil ? "масштаб НЕ найден" : "масштаб найден")"
+        let took = Date().timeIntervalSince(began)
+        var line = "ПОИСК \(name): стёкол \(found.panes.count) из \(panes.count), \(found.reference == nil ? "масштаб НЕ найден" : "масштаб найден"), \(String(format: "%.1f", took)) с"
         defer {
             print(line)
             if found.panes.count != panes.count { // что именно увидел Vision, в дюймах окна
