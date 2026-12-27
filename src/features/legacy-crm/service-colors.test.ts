@@ -36,6 +36,7 @@ test("smart film, electrical, smart installation and protective installation eac
   assert.equal(electric, NAMED_SERVICE_COLORS.electrical.color);
   assert.equal(smartInstall, NAMED_SERVICE_COLORS.smart_install.color);
   assert.equal(protectiveInstall, NAMED_SERVICE_COLORS.protective_install.color);
+  assert.equal(serviceColor({ name: "Блок питания", workKind: "electric", kind: "install" }).color, NAMED_SERVICE_COLORS.power_block.color);
 });
 
 test("every named service, direction, work chip and event kind has a distinct colour", () => {
@@ -71,6 +72,8 @@ test("the legend lists kinds, directions, named services and active catalog rows
   assert.ok(legend.some((row) => row.title === "Монтаж смарт-плёнки"));
   assert.ok(legend.some((row) => row.title === "Монтаж защиты"));
   assert.ok(legend.some((row) => row.id === "svc_extra"));
+  const smartPrime = calendarColorLegend([{ id: "svc_smart", name: "Smart Prime", direction: "smart", active: true }]).find((row) => row.id === "svc_smart");
+  assert.equal(smartPrime?.color, NAMED_SERVICE_COLORS.smart_install.color);
   assert.equal(legend.some((row) => row.id === "svc_off"), false);
 });
 

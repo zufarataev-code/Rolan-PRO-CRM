@@ -1241,6 +1241,12 @@ html:has(.rp-crm-working-section.is-shown) body {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
   }
+  /* Phone-week cards keep the ink that solidCardColors chose, even on the installer calendar. */
+  .rp-crm[data-rp-crm-look="installer"] .crm-wk .crm-wk-card,
+  .rp-crm[data-rp-crm-look="installer"] .crm-wk .crm-wk-card * {
+    color: var(--crm-wk-card-ink) !important;
+    -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
+  }
   .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-crm-dock img {
     display: block !important;
     width: 26px !important;
@@ -2195,7 +2201,6 @@ html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"
 html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-kinds .crm-source-stage .crm-overview-stage-name {
   color: #d7f3e8 !important;
   -webkit-text-fill-color: #d7f3e8 !important;
-  font-size: 0.75rem;
   font-weight: 600;
 }
 html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-kinds .crm-source-stage .crm-overview-stage-count,

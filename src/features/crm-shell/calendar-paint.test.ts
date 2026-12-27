@@ -59,5 +59,5 @@ test("the calendar payload includes a legend built from the catalog", () => {
     { user: { id: "u", name: "Owner", role: "owner", roleLabel: "Владелец" }, from: "2026-12-27", to: "2026-12-27", today: "2026-12-27", events: [] },
     [{ id: "svc_smart", name: "Smart Prime", direction: "smart", active: true }],
   );
-  assert.ok(painted.legend?.some((row) => row.title === "Smart Prime" || row.title === "Монтаж смарт-плёнки"));
+  assert.equal(painted.legend?.find((row) => row.title === "Smart Prime")?.color, "#a21caf");
 });

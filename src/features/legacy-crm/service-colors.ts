@@ -141,7 +141,9 @@ const FILM_INSTALL: Partial<Record<NamedServiceKey, NamedServiceKey>> = {
 };
 
 function namedKeyFor(input: ServiceColorInput): NamedServiceKey | "" {
-  const text = `${input.name || ""} ${input.offeringId || ""} ${input.workKind || ""}`;
+  // Match the service name first. A coarse workKind such as "electric" must not
+  // hide a more specific name like «Блок питания».
+  const text = `${input.name || ""} ${input.offeringId || ""}`;
   const install = input.kind === "install" || input.workKind === "film" || /монтаж|install/i.test(input.name || "");
   for (const rule of NAME_RULES) {
     if (!rule.test.test(text)) continue;
@@ -208,7 +210,9 @@ export function calendarColorLegend(offerings: CatalogOffering[] = []): ColorMar
     const id = String(offering.id || "").trim();
     const name = String(offering.name || "").trim();
     if (!id || !name || seen.has(name.toLowerCase())) continue;
-    const mark = serviceColor({ offeringId: id, name, direction: String(offering.direction || "") });
+    const direction = String(offering.direction || "");
+    const film = ["smart", "solar", "protective", "decorative", "privacy"].includes(canonicalDirection(direction));
+    const mark = serviceColor({ offeringId: id, name, direction, kind: film ? "install" : undefined, workKind: film ? "film" : undefined });
     rows.push({ id, title: name, color: mark.color });
     seen.add(name.toLowerCase());
   }
