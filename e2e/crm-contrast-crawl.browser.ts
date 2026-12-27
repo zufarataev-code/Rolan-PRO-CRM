@@ -43,7 +43,7 @@ const FILM = 'contrast-film-prime95';
 const ROUTES = [
   '/crm', '/crm/leads', '/crm/projects', '/crm/money', '/crm/money?tab=accounts', '/crm/money?tab=operations', '/crm/analytics', '/crm/system', '/crm/calls', '/crm/section/coldcalls',
   '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks', '/crm/section/claims',
-  '/crm/section/installerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
+  '/crm/section/installerOps', '/crm/section/managerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
   '/crm/section/ratesCosts', '/crm/section/paymentsdue',
   '/crm/section/payroll', '/crm/team', '/crm/section/academy', '/crm/section/referrals',
   '/crm/section/reviews', '/crm/materials', '/crm/section/settings', '/crm/agent', `/crm/projects/${P}`, `/crm/projects/${P}/services`,

@@ -20,6 +20,7 @@ import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
 import { INSTALLER_CABINET_HTML } from "@/features/legacy-crm/installer-cabinet";
 import { INSTALLER_DAY_HTML } from "@/features/legacy-crm/installer-day-ui";
+import { MANAGER_OPS_HTML } from "@/features/legacy-crm/manager-ops-ui";
 import { CLIENT_ENGLISH_HTML } from "@/features/legacy-crm/client-english-script";
 import { PHONE_TOPBAR_HTML } from "@/features/legacy-crm/phone-topbar";
 import { PERIOD_BAR_CSS } from "@/features/period-bar/period-bar-css";
@@ -578,7 +579,7 @@ ${BEFORE_PAINT_SCRIPT}
   const privilegedWorkspace = session.roles.includes(ROLE_CODES.OWNER) || session.roles.includes(ROLE_CODES.MANAGER);
   const privilegedUi = privilegedWorkspace ? `${teamAccessPatch}${calculatorPatch}` : "";
   // The owner's design canvas as one visual layer for every role (2026-10-04).
-  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}${INSTALLER_CABINET_HTML}${INSTALLER_DAY_HTML}${PHONE_TOPBAR_HTML}${CLIENT_ENGLISH_HTML}<style id="rp-period-bar-css">${PERIOD_BAR_CSS}</style>`;
+  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}${INSTALLER_CABINET_HTML}${INSTALLER_DAY_HTML}${MANAGER_OPS_HTML}${PHONE_TOPBAR_HTML}${CLIENT_ENGLISH_HTML}<style id="rp-period-bar-css">${PERIOD_BAR_CSS}</style>`;
   // A direct project is already the working card. Other office entrances keep
   // the existing dedicated views, including leads and their contact labels.
   const directProject = directCrmWorkspaceEnabled() && request.nextUrl.searchParams.get("workspace") === "project";
@@ -586,7 +587,7 @@ ${BEFORE_PAINT_SCRIPT}
   // project opened as its own page, goes to the same screen of /crm.
   const directCheck = directProject && request.nextUrl.searchParams.get("check") === "1";
   const singleEntry = privilegedWorkspace && !session.preview && !directCheck
-    ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
+    ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps", "managerOps"])
     : "";
   // Read by the CRM as it starts (the additions above run after it started):
   // which sign-in may see the workspace copy kept on this device.
@@ -594,7 +595,7 @@ ${BEFORE_PAINT_SCRIPT}
   // Owner, 2026-12-12: leaving the directly opened card returns to /crm, not to the working CRM's own menu.
   // `&check=1` keeps the page in place for the browser checks in e2e/, which drive the working CRM itself.
   const directProjectExit = privilegedWorkspace && !session.preview && directProject && request.nextUrl.searchParams.get("check") !== "1"
-    ? directProjectExitHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
+    ? directProjectExitHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps", "managerOps"])
     : "";
   // Owner, 2026-12-13: the directly opened card shows the /crm menu, not the working CRM's old one.
   const directProjectMenu = privilegedWorkspace && !session.preview && directProject

@@ -22993,6 +22993,7 @@ function parseHash() {
   else if (/^#\/projects\/?$/.test(h)) { state.view = 'canonicalProjects'; state.canonicalProjectId = null; }
   if (/^#\/service-pricing\/?$/.test(h)) { state.view = 'servicePricing'; }
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
+  if (/^#\/manager-operations\/?$/.test(h) && currentUser()?.role === 'owner') { state.view = 'managerOps'; }
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
   if (/^#\/more\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'installerMore'; state.openOrderId = null; }
   // The installer's cabinet (2026-12-26): his pay and his analytics are two sections now.
@@ -23034,7 +23035,7 @@ function parseHash() {
 function crmSectionOpenAllowed(key) {
   const role = currentUser()?.role;
   if (!['owner', 'manager'].includes(role)) return false;
-  if (['ratesCosts', 'paymentsdue', 'accounting', 'settings', 'team'].includes(key)) return role === 'owner';
+  if (['ratesCosts', 'paymentsdue', 'accounting', 'settings', 'team', 'managerOps'].includes(key)) return role === 'owner';
   return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews', 'claims'].includes(key);
 }
 window.addEventListener('hashchange', () => { parseHash(); render(); });
@@ -23407,6 +23408,10 @@ function selectAppView(key) {
     location.hash = '#/installer-operations';
     return;
   }
+  if (key === 'managerOps' && user?.role === 'owner') {
+    location.hash = '#/manager-operations';
+    return;
+  }
   if (key === 'servicePricing' && (user?.role === 'owner' || user?.role === 'manager')) {
     // Open the directory immediately as well as keeping the canonical hash.
     // A standalone local file and a repeated click on the same hash do not
@@ -23588,6 +23593,7 @@ function renderAppShell() {
     ['calendar', T('calendar'), '📅'],
     ['claims', 'Рекламации', '⚠️'],
     ['installerOps', 'Специалисты по установке сейчас', '📍'],
+    ...(role === 'owner' ? [['managerOps', 'Менеджеры сейчас', '👔']] : []),
     ['tasks', 'Задачи', '✅'],
     ['academy', 'Академия', '🧭'],
     ['clients', T('clients'), '👥'],
@@ -23766,6 +23772,7 @@ function headerTitle() {
     case 'servicePricing': return '💲 Услуги и цены';
     case 'ratesCosts': return '🧾 Ставки и расходы';
     case 'installerOps': return '📍 Специалисты по установке сейчас';
+    case 'managerOps': return '👔 Менеджеры сейчас';
     case 'workday': return '⏱ Рабочий день';
     case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Аналитика' : '📈 Аналитика по объектам';
     case 'payroll': return u?.role === 'installer' ? 'Зарплата' : '💰 Зарплата';
@@ -23802,6 +23809,7 @@ function headerSubtitle() {
     case 'servicePricing': return 'Единый прайс, ставки специалистов по установке и план продаж — внутри основной CRM';
     case 'ratesCosts': return 'Одно место для зарплат, ставок за работу, постоянных и переменных расходов';
     case 'installerOps': return 'Активные смены, объекты и последнее добровольно переданное местоположение';
+    case 'managerOps': return 'Кто на связи сегодня и цифры каждого менеджера за выбранный период';
     case 'workday': return 'Смена, часы, пробег и личные начисления в одной истории';
     case 'analytics': return u.role === 'measurer' ? 'Мои сданные замеры: окна, метраж, сдано в свой день' : u.role === 'installer' ? 'Ваши начисления за неделю, без цен клиента' : 'Сданные объекты, метраж и заработок — без цен клиента';
     case 'orderDetails': return 'Единая карточка проекта: объект, услуги, замер, КП, монтаж, оплата и история';
@@ -23834,6 +23842,7 @@ function renderView() {
       case 'servicePricing': return renderCanonicalServicePricing();
       case 'ratesCosts': return u.role === 'owner' ? renderRatesCosts() : `<div class="card">Доступ только владельцу</div>`;
       case 'installerOps': return renderCanonicalInstallerOperations();
+      case 'managerOps': return u.role === 'owner' && typeof renderManagerOps === 'function' ? renderManagerOps() : `<div class="card">Доступ только владельцу</div>`;
       case 'calendar': return renderCalendar();
       case 'claims': return typeof renderClaims === 'function' ? renderClaims() : `<div class="card">Рекламации</div>`;
       case 'academy': return renderAcademy();

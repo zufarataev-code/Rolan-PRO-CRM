@@ -16,7 +16,7 @@ import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 const LEGACY_DIR = path.join(process.cwd(), "private", "legacy");
 // The modules the working CRM is composed from, plus the read models of the new interface.
-const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "crm-shell-models.js", "owner-dynamics-model.js"];
+const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "crm-shell-models.js", "owner-dynamics-model.js", "manager-ops-model.js"];
 export const DEFAULT_TIME_ZONE = "America/Los_Angeles";
 
 let compiled: vm.Script | null = null;
@@ -167,7 +167,8 @@ export type EngineRequest =
   | { model: "myPay"; from: string; to: string }
   | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string; historyAll?: boolean }
   | { model: "project"; projectId: string }
-  | { model: "margin"; projectId: string };
+  | { model: "margin"; projectId: string }
+  | { model: "managerOpsMoney"; from: string; to: string };
 
 /**
  * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are

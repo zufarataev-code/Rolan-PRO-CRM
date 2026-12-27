@@ -33,6 +33,7 @@ test("the full sidebar still exposes every owner and manager function", () => {
     "servicePricing",
     "calendar",
     "installerOps",
+    "managerOps",
     "tasks",
     "academy",
     "clients",

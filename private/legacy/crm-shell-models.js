@@ -1200,5 +1200,6 @@ function crmShellRun(input) {
   if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
   if (request.model === 'installerCabinet') return JSON.stringify(crmShellInstallerCabinet(user, request));
   if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));
+  if (request.model === 'managerOpsMoney') return JSON.stringify(crmShellManagerOpsMoney(user, request));
   return JSON.stringify({ error: 'unknown_model' });
 }
