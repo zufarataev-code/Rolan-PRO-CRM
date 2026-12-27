@@ -9,7 +9,8 @@ import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-26: the claims bar on top of every project is in the way, a claim is added in its own section.
 // A project without an open claim shows nothing; with one it shows a single line that leads to the claim. The
-// section has «+ Рекламация» with a search by client, address and number. Made-up projects; a save is answered
+// section has «+ Рекламация» with a search by client, address and number. The client's card has no claims buttons
+// (owner, 2026-12-27). Made-up projects; a save is answered
 // here and never reaches the database, and the workspace is restored after.
 const OUT = 'test-results/claims-place';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -114,6 +115,7 @@ async function main() {
         const page = await project(CLAIMED);
         await page.evaluate(open);
         await page.locator(sign).first().waitFor({state: 'visible', timeout: 10_000});
+        assert.equal(await page.locator('.modal-backdrop').getByText('Рекламация', {exact: false}).count(), 0, `${look}: ${name} still has claims buttons`);
         await shot(name);
       }
 

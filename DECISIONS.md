@@ -19,6 +19,7 @@ The owner-only historical report can accept a private rate profile from the auth
 ## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
 
 - Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
+- Owner, 2026-12-27 («Да, убери»): the client's card has no «+ Рекламация» buttons either, neither in the client's window nor in «Клиент и связь» of a project.
 - The claim itself (statuses, act, SLA, roles, pay for the rework) is handled only in its card in the section. The claim data stays on the project as before.
 
 

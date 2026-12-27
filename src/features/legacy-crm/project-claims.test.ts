@@ -87,11 +87,10 @@ test("the claim card offers the next status, and the create form is titled in Ru
   assert.doesNotMatch(String(context.state.modal), /Choose Files/);
 });
 
-test("a visit keeps the office clock and the client passport can open a claim", () => {
+test("a visit keeps the office clock", () => {
   const { context } = load();
   assert.equal(context.claimWallClock("2026-12-28T10:00"), "2026-12-28T10:00:00");
   assert.equal(context.claimDayKey("2026-12-28T10:00:00"), "2026-12-28");
-  assert.match(html, /claimClientBarHtml\(clientId\)/);
   assert.match(claims, /calendarEventPeople/);
   assert.doesNotMatch(claims, /scheduledAt = new Date\(local\)\.toISOString/);
 });
@@ -115,6 +114,16 @@ test("a project shows one line for an open claim and nothing without one", () =>
   assert.doesNotMatch(context.claimProjectBarHtml(order), /Пузыри|Скол/, "with several claims the line does not speak for one of them");
   context.currentUser = () => ({ id: "i1", role: "installer" });
   assert.equal(context.claimProjectBarHtml(order), "");
+});
+
+// Owner, 2026-12-27: the same buttons left the client's card. They only added claims, so no open claim lost its way.
+test("the client's card has no claims buttons, an open claim is still reached from the project and the section", () => {
+  assert.doesNotMatch(html + claims, /claimClientBarHtml|data-claim-client|Рекламация по проекту клиента/);
+  assert.doesNotMatch(html, /claimOpenCreate/);
+  const { context, order } = load();
+  order.complaints.push({ id: "claim_1", status: "new", createdAt: new Date().toISOString(), description: "Пузыри" });
+  assert.match(context.claimProjectBarHtml(order), /claimOpenInSection\('o1'\)/);
+  assert.match(context.renderClaims(), /data-claim-id="claim_1"[\s\S]*Клиент/);
 });
 
 test("the line opens the claim in the section, in the shell by its address", () => {

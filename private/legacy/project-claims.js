@@ -117,6 +117,7 @@ function claimEnsureCss() {
   document.head.appendChild(style);
 }
 // Owner, 2026-12-26: the permanent claims bar on top of a project is gone, a claim is added in its own section.
+// Owner, 2026-12-27: the «+ Рекламация» buttons left the client's card too. They only added claims and never listed them.
 // A project with an open claim shows one line that leads to it; without one it shows nothing.
 function claimProjectBarHtml(order) {
   if (!order || !claimCanManage()) return '';
@@ -153,13 +154,6 @@ function claimShowFocused() {
     state.claimFocus = null;
     card.scrollIntoView({ block: 'center' });
   }, 60);
-}
-function claimClientBarHtml(clientId) {
-  if (!clientId || !claimCanManage()) return '';
-  const orders = (db.orders || []).filter(order => order.clientId === clientId);
-  if (!orders.length) return '';
-  claimEnsureCss();
-  return `<div class="claim-card" data-claim-client="${academyEsc(clientId)}" style="margin-top:8px"><b>Рекламация по проекту клиента</b><div class="claim-actions">${orders.map(order => `<button type="button" class="btn-ghost text-sm" onclick="claimOpenCreate('${order.id}')">+ Рекламация · ${academyEsc(order.number || 'проект')}</button>`).join('')}</div></div>`;
 }
 function claimWallClock(local) {
   const text = String(local || '').trim();
