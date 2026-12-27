@@ -52,11 +52,11 @@ test("the working CRM opens notices (marking them read) and client messages by t
 });
 
 // Owner, 2026-12-07: «зелёная чёрточка большая на пол-экрана — замени на что-нибудь полезное».
-test("the main screen shows who owes money instead of the one-bar chart", () => {
-  const page = readFileSync("app/crm/page.tsx", "utf8");
+test("the money screen shows who owes, one row per client, and no one-bar chart", () => {
+  const page = readFileSync("app/crm/money/page.tsx", "utf8");
   assert.doesNotMatch(page, /MonthBars|bg-primary w-full rounded-md/);
-  assert.match(page, /<Owed rows=\{data\.owed \?\? \[\]\} total=\{data\.owedTotal \?\? 0\} count=\{data\.owedCount \?\? 0\} \/>/);
-  assert.match(page, /С кого получить деньги/);
+  assert.match(page, /<Debts debt=\{data\.debt\}/);
+  assert.match(page, /Нам должны/);
 });
 
 // Owner, 2026-12-07: «в настройках их теперь два… ты всё дублируешь».
