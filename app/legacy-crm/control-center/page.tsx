@@ -2,9 +2,8 @@ import { ArrowLeftIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { OWNER_ONLY_ROLES } from "@/features/owner/api";
-import { getControlCenterOps, getControlCenterSnapshot } from "@/features/owner/control-center";
+import { getControlCenterSnapshot } from "@/features/owner/control-center";
 import { getAgentBoard, type AgentName, type AgentPr } from "@/features/owner/control-center-agents";
-import { money, type OpsCard } from "@/features/owner/control-center-ops";
 import {
   GROUP_TITLES,
   PROJECTS,
@@ -21,7 +20,7 @@ import "../../../styles/living-glass.css";
 import "./control-center.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Центр управления — RolanPRO" };
+export const metadata = { title: "Сервисы и агенты — RolanPRO" };
 
 const STATUS_LABEL: Record<ServiceStatus, string> = {
   ok: "Работает",
@@ -34,31 +33,7 @@ const PROJECT_STATE: Record<string, string> = { active: "В работе", plann
 
 const color = (status: ServiceStatus) => ({ "--c": `var(--${status})` }) as React.CSSProperties;
 
-const STAGE_COLOR: Record<string, string> = { lead: "#8a97a6", survey: "#5b6fd8", proposal: "#d9822b", install: "#8b5cf6", closing: "#1f9d6b" };
 const AGENT_COLOR: Record<AgentName, string> = { Claude: "#d97757", Codex: "#10a37f", Другие: "#8a97a6" };
-
-const shortDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("ru-RU", { timeZone: "America/Los_Angeles", day: "numeric", month: "short" }) : "";
-const installLabel = (iso: string) =>
-  new Date(iso).toLocaleString("ru-RU", { timeZone: "America/Los_Angeles", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-function ProjectCard({ card, color: c }: { card: OpsCard; color: string }) {
-  return (
-    <a className="cc-pc" href={card.link} target="_top" style={{ "--c": c } as React.CSSProperties}>
-      <b>{card.client}</b>
-      <small>{card.number ? `№${card.number} · ` : ""}{card.title}</small>
-      <small>
-        {card.statusRu}
-        {card.installAt ? ` · монтаж ${shortDate(card.installAt)}` : ""}
-      </small>
-      {card.total !== null && (
-        <em style={{ color: card.balance ? "var(--down)" : "var(--ok)" }}>
-          {money(card.total)}{card.balance ? ` · к оплате ${money(card.balance)}` : " · оплачено"}
-        </em>
-      )}
-    </a>
-  );
-}
 
 function AgentColumn({ name, prs }: { name: AgentName; prs: AgentPr[] }) {
   const fresh = prs.filter((pr) => !pr.stale);
@@ -84,17 +59,15 @@ function AgentColumn({ name, prs }: { name: AgentName; prs: AgentPr[] }) {
 
 export default async function ControlCenterPage({ searchParams }: { searchParams?: Promise<{ embed?: string }> }) {
   const embed = searchParams ? (await searchParams).embed : undefined;
-  if (embed !== "1") redirect("/crm/control-center");
+  if (embed !== "1") redirect("/crm/system");
 
   const session = await requireAppSession(OWNER_ONLY_ROLES);
   if (!session) redirect("/");
 
-  const [{ checkedAt, services }, opsResult, agents] = await Promise.all([
+  const [{ checkedAt, services }, agents] = await Promise.all([
     getControlCenterSnapshot(),
-    getControlCenterOps(),
     getAgentBoard(),
   ]);
-  const ops = opsResult.ok ? opsResult.ops : null;
   const { counts } = summarizeStatuses(services.map((service) => service.result.status));
   const problems = sortByUrgency(services).filter((service) => service.result.status === "down" || service.result.status === "warn");
   const groups = Object.keys(GROUP_TITLES) as ServiceGroup[];
@@ -105,105 +78,13 @@ export default async function ControlCenterPage({ searchParams }: { searchParams
       <div className="cc-wrap">
         <header className="cc-top rp-coastal-page-header">
           <div className="rp-coastal-page-header-copy">
-            <h1>Центр управления RolanPRO</h1>
+            <h1>Сервисы и агенты</h1>
             <div className="cc-sub">
               Проверено {checkedAt.toLocaleTimeString("ru-RU", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit" })} (Лос-Анджелес) · обновляется каждую минуту
             </div>
           </div>
-          <a className="cc-back" href="/crm" target="_top"><ArrowLeftIcon aria-hidden="true" /> В CRM</a>
+          <a className="cc-back" href="/crm/section/settings" target="_top"><ArrowLeftIcon aria-hidden="true" /> В настройки</a>
         </header>
-
-        {ops ? (
-          <>
-            {opsResult.ok && opsResult.staleError && (
-              <section className="cc-alert" style={{ borderLeftColor: "var(--warn)" }}>
-                <h2>Цифры по проектам не живые</h2>
-                <p className="cc-note">
-                  {opsResult.staleError}. Показано состояние на{" "}
-                  {opsResult.asOf.toLocaleString("ru-RU", { timeZone: "America/Los_Angeles", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} — проверь в CRM.
-                </p>
-              </section>
-            )}
-            <section className="cc-money" aria-label="Проекты и платежи">
-              <div>
-                <b>{ops.active}</b>
-                <span>Проектов в работе</span>
-              </div>
-              <div>
-                <b>{ops.installsNext7.length}</b>
-                <span>Монтажей на 7 дней</span>
-              </div>
-              <div className={ops.receivable > 0 ? "cc-hot" : undefined}>
-                <b>{money(ops.receivable)}</b>
-                <span>Нам должны · {ops.receivableCount} клиент(ов)</span>
-              </div>
-              <div>
-                <b>{money(ops.received30)}</b>
-                <span>Получено за 30 дней</span>
-              </div>
-            </section>
-
-            <section className="cc-group cc-panel">
-              <h2>Проекты по этапам</h2>
-              <div className="cc-board">
-                {ops.stages.map((stage) => (
-                  <div className="cc-col" key={stage.key}>
-                    <h3>
-                      <span>{stage.title}</span>
-                      <b>{stage.count}</b>
-                    </h3>
-                    {stage.cards.map((card) => (
-                      <ProjectCard key={card.id} card={card} color={STAGE_COLOR[stage.key]} />
-                    ))}
-                    {stage.count > stage.cards.length && (
-                      <p className="cc-more">
-                        и ещё {stage.count - stage.cards.length} — <a href="/crm/projects" target="_top">все в CRM</a>
-                      </p>
-                    )}
-                    {stage.count === 0 && <p className="cc-more">Пусто</p>}
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <div className="cc-two">
-              <section className="cc-panel">
-                <h2>Монтажи на неделю</h2>
-                <div className="cc-list">
-                  {ops.installsNext7.length === 0 && <p>На ближайшие 7 дней монтажей нет</p>}
-                  {ops.installsNext7.map((card) => (
-                    <a key={card.id} href={card.link} target="_top">
-                      <span>{card.client} · {card.title}</span>
-                      <b>{card.installAt ? installLabel(card.installAt) : ""}</b>
-                    </a>
-                  ))}
-                </div>
-              </section>
-              <section className="cc-panel">
-                <h2>Кто должен</h2>
-                <div className="cc-list">
-                  {ops.debtors.length === 0 && <p>Долгов по принятым КП нет</p>}
-                  {ops.debtors.map((card) => (
-                    <a key={card.id} href={card.link} target="_top">
-                      <span>{card.client} · {card.statusRu}</span>
-                      <b style={{ color: "var(--down)" }}>{money(card.balance ?? 0)}</b>
-                    </a>
-                  ))}
-                </div>
-                {ops.withoutEstimate > 0 && (
-                  <p className="cc-note">
-                    Ещё {ops.withoutEstimate} принятых проектов без утверждённой сметы — их долг не посчитан. Сумма фиксируется при принятии КП.
-                  </p>
-                )}
-              </section>
-            </div>
-          </>
-        ) : (
-          <section className="cc-alert">
-            <h2>Проекты не загрузились</h2>
-            <p className="cc-note">{opsResult.ok ? "" : opsResult.error}. Статусы сервисов ниже работают отдельно.</p>
-          </section>
-        )}
 
         <section className="cc-sum" aria-label="Состояние сервисов">
           {(["ok", "warn", "down", "unknown"] as ServiceStatus[]).map((status) => (
