@@ -223,6 +223,7 @@ test('a service without linked films takes any film of its direction; linked fil
     confirm: () => true,
   });
   vm.runInContext(slice('function serviceOfferingFilmIds(offering)', '\n\n// How a service is priced'), context);
+  vm.runInContext(slice('function serviceCashierFilmFamilyKey(value)', '/** Size-free services of the same direction'), context);
   vm.runInContext(slice('function projectWindowLinkableFilms(o, win, linked = [])', '// Services are projections of the existing commercial scope'), context);
   // Owner, 2026-10-24: direction → category → film, no linking needed.
   assert.deepEqual([...context.serviceOfferingAllowedFilmIds(offering)], ['f1', 'f2']);
@@ -243,6 +244,49 @@ test('a service without linked films takes any film of its direction; linked fil
   assert.deepEqual([...offering.filmIds], ['f1', 'f2'], 'the owner links one more film after a confirm');
 
   const picker = slice('function projectWindowSolutionHtml(o, room, win, inMeasurement = false)', 'function projectWindowLinkableFilms(');
-  assert.match(picker, /projectWindowLinkableFilms\(o, win, films\)/);
+  assert.match(picker, /serviceCashierFilms\(windowOffering\)/);
   assert.match(picker, /filmBrandPickerHtml\(filmChoices/);
+});
+
+test('Magnetron on a window offers only Magnitronic films, and one film is preselected', () => {
+  const offering: Row = { id: 'magnetron', name: 'Magnetron', direction: 'solar', filmIds: [] };
+  const catalog = [
+    { id: 'sp15', brand: 'Rolan PRO', series: 'Magnitronic Solar Prime', productName: 'Magnitronic Solar Prime', model: 'SP-15%', filmCategory: 'Solar Prime Magnitronic', category: 'solar' },
+    { id: 'cer15', brand: 'Other', series: 'Ceramic', productName: 'Ceramic', model: 'Ceramic 15', filmCategory: 'Ceramic', category: 'solar' },
+    { id: 'mirror', brand: 'Other', productName: 'Mirror', model: 'Mirror 20', filmCategory: 'Зеркальная', category: 'solar' },
+  ];
+  const win: Row = { id: 'w', offeringId: '', catalogId: 'mirror', filmType: 'Mirror', measureScope: 'solar_film' };
+  const order: Row = { id: 'o', serviceType: 'solar_film', measurements: { rooms: [{ id: 'r', windows: [win] }] } };
+  const context: any = vm.createContext({
+    db: { settings: { catalog } },
+    state: {},
+    currentUser: () => ({ role: 'manager' }),
+    getOrder: () => order,
+    getCatalogItem: (id: string) => catalog.find(film => film.id === id),
+    serviceOffering: (id: string) => (id === 'magnetron' ? offering : null),
+    serviceOfferingNeedsSizes: () => true,
+    serviceOfferingUnit: () => 'sqft',
+    serviceOfferingDirection: () => 'solar',
+    canonicalServiceDirection: (value: string) => value,
+    serviceDirectionAllowsFilm: (direction: string, film: Row) => film.category === direction,
+    catalogLabel: (film: Row) => film.model,
+    orderUserCanSeeMoney: () => true,
+    projectOfferingCatalogId: () => '',
+    projectFilmFor: () => '',
+    projectFilmId: () => '',
+    syncProjectIncludedServices: () => {},
+    invalidateProjectEstimate: () => {},
+    save: () => {},
+    refreshManagerMeasureModal: () => {},
+    refreshProjectEstimateWorkspace: () => {},
+  });
+  vm.runInContext(slice('function serviceOfferingFilmIds(offering)', '\n\n// How a service is priced'), context);
+  vm.runInContext(slice('function serviceCashierFilmFamilyKey(value)', '/** Size-free services of the same direction'), context);
+  vm.runInContext(slice('function applyWindowOffering(win, offering)', '// Owner, 2026-12-17:'), context);
+  vm.runInContext(slice('function projectSetWindowSolution(', '// Services are projections of the existing commercial scope'), context);
+  assert.deepEqual(context.serviceCashierFilms(offering).map((film: Row) => film.id), ['sp15']);
+  context.projectSetWindowSolution('o', 'r', 'w', 'offeringId', 'magnetron', true);
+  assert.equal(win.catalogId, 'sp15', 'the only Magnetron film is preselected');
+  context.projectSetWindowSolution('o', 'r', 'w', 'catalogId', 'cer15', true);
+  assert.equal(win.catalogId, 'sp15', 'a ceramic film is not a Magnetron film');
 });
