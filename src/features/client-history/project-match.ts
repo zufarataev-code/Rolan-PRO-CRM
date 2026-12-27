@@ -14,5 +14,19 @@ export function historicalProject(data:History, workspace:unknown, projectId:str
   if(rows.length!==1)return null;
   const row=rows[0],matchesSource=(data.sourceEvidence??[]).filter(e=>e.code===row.id&&e.internal===actual);
   if(matchesSource.length!==1)return null;
-  return {row,source:matchesSource[0],person:data.clients[row.c],asOf:data.asOf,projectScope:data.projectScope};
+  return {row,source:matchesSource[0],person:data.clients[row.c],asOf:data.asOf,projectScope:data.projectScope,ownerRates:data.ownerRates};
+}
+
+/** Exact archive identity, available even when there is no operational card.
+ * Stale CRM links are suppressed by the same current source-ID verification. */
+export function historicalSourceProject(data:History, workspace:unknown, sourceId:string) {
+  if(!/^\d{1,22}$/.test(sourceId))return null;
+  const sources=(data.sourceEvidence??[]).filter(e=>e.code===sourceId);
+  if(sources.length!==1)return null;
+  const source=sources[0], rows=data.rows.filter(r=>r.id===sourceId&&r.internal===source.internal);
+  if(rows.length!==1)return null;
+  const row=rows[0],person=data.clients[row.c];
+  if(!person)return null;
+  const live=row.crm ? historicalProject(data,workspace,row.crm) : null;
+  return {row:{...row,crm:live?.source.code===sourceId?row.crm:""},source,person,asOf:data.asOf,projectScope:data.projectScope,ownerRates:data.ownerRates};
 }
