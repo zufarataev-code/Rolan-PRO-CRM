@@ -298,6 +298,13 @@ async function main() {
       for (const key of ['50', 'Enter', '51', 'Enter']) await (key === 'Enter' ? page.keyboard.press(key) : page.keyboard.type(key));
       await page.waitForTimeout(300);
       check(JSON.stringify(await inches()) === JSON.stringify([...all10.filter((_, index) => index !== 5), '48x84', '50x51']), 'after a deletion the next size is typed at once', await inches());
+      // The save badge or a new lead redraws the page between two digits: nothing typed is lost.
+      const redraw = async () => { await empty.evaluate("__lastRenderedHtml = ''; renderNow()"); await page.waitForTimeout(60); };
+      for (const [width, height] of [['96', '72'], ['72', '31']]) {
+        for (const digits of [width, height]) { await page.keyboard.type(digits[0]); await redraw(); await page.keyboard.type(digits[1]); await redraw(); await page.keyboard.press('Enter'); }
+      }
+      await page.waitForTimeout(300);
+      check(JSON.stringify((await inches()).slice(-2)) === JSON.stringify(['96x72', '72x31']), 'a redraw between two digits loses none', await inches());
 
       // The manager's own path, by the service Magnetron: three windows from the keyboard, a door, close, open again.
       const manager = "currentUser = ((user) => () => ({...user, role: 'manager'}))(currentUser()); for (const o of db.orders) o.managerId = currentUser().id;";
@@ -371,6 +378,10 @@ async function main() {
       }; })()`;
       const fields = await survey.evaluate(FIELDS) as any;
       check(fields.glass && fields.selects === 3 && fields.removal && fields.notes && fields.photo === 2 && fields.exact && !fields.wide, 'the on-site fields of a window are on «Ещё»', fields);
+      await survey.evaluate("getOrder('sizes-ten').measureVisit = {enRouteAt: new Date().toISOString()}; refreshManagerMeasureModal('sizes-ten')");
+      await page.waitForTimeout(400);
+      const surveyDim = [...await dimTexts(survey, '.mm-cs-panel'), ...(await dimTexts(survey, '.mm-cs-visit')).filter((item: any) => /chip/.test(item.where))];
+      check(await survey.locator('.mm-cs-visit .measure-visit-chip').count() === 1 && !surveyDim.some((item: any) => item.ratio < 4.5), "every text of the measurer's window and of the visit reads", surveyDim);
       await survey.locator('.mm-cs-panel .manager-window-technical select').nth(0).selectOption('S');
       await page.waitForTimeout(600);
       const left = await survey.locator('.mm-cs-row').nth(1).locator('[title*="Осталось"]').innerText();

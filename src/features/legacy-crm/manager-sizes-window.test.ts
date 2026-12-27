@@ -258,3 +258,18 @@ test("on a computer «Выехал» and «Я на объекте» stand on top
   assert.match(footer(true), /^<button class="btn-primary manager-measure-finish"/);
   assert.match(fn("managerClientSizesHtml"), /\$\{!clientSizes && managerMeasureIsOpen\(o\) && !orderIsHistoricalDraft\(o\) \? `<div class="mm-cs-visit">\$\{measureVisitBarHtml\(o\)\}<\/div>` : ''\}/, "only the measurer's open visit has them");
 });
+
+test("a redraw that comes from elsewhere gives the size being typed back to the entry fields", () => {
+  const fields: Record<string, { value: string }> = { "mm-new-width": { value: "" }, "mm-new-height": { value: "" }, "mm-new-qty": { value: "1" } };
+  const ctx = vm.createContext({
+    state: { _mmNewWindow: { oid: "o1", width: "9", height: "", qty: "1" } },
+    document: { getElementById: (id: string) => fields[id], querySelector: () => ({ dataset: { measureOrderId: "o1" } }) },
+  });
+  vm.runInContext(`${fn("restoreNewWindowDraft")}; restoreNewWindowDraft();`, ctx);
+  assert.deepEqual(Object.values(fields).map((field) => field.value), ["9", "", "1"]);
+  fields["mm-new-width"].value = "";
+  ctx.state._mmNewWindow.oid = "another";
+  vm.runInContext("restoreNewWindowDraft()", ctx);
+  assert.equal(fields["mm-new-width"].value, "", "the draft of another project stays out");
+  assert.match(fn("renderNow"), /restoreNewWindowDraft\(\);\s*restoreRenderPositionStable\(snapshot\);/);
+});
