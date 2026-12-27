@@ -144,6 +144,9 @@ async function main() {
 
       await open('/crm', '.crm-m-tile');
       const home = {bank: await tile('На счетах'), owed: await tile('Клиенты должны'), income: await tile('Пришло за неделю'), payroll: await tile('Зарплата к выплате')};
+      if (await page.getByRole('region', {name: 'Срочно сегодня'}).count()) failures.push(`${label}: the owner home still opens with the manager's urgent list`);
+      if (!(await page.getByRole('region', {name: 'Упущено менеджерами'}).count())) failures.push(`${label}: the owner home has no missed-work report`);
+      if (!(await page.getByRole('region', {name: 'Главные цифры'}).getByText('В работе').count())) failures.push(`${label}: the owner home has no jobs-in-work figure`);
       await shot('home');
 
       await open('/crm/money', '.crm-m-sum');
@@ -158,9 +161,6 @@ async function main() {
       if (!(home.owed > 0) || home.owed !== money.owed) failures.push(`${label}: clients owe ${home.owed} on «Главная» and ${money.owed} in «Деньги»`);
       if (home.income !== 6300 || home.income !== money.income) failures.push(`${label}: came in ${home.income} on «Главная» and ${money.income} in «Деньги», expected 6300`);
       if (home.payroll !== money.payroll) failures.push(`${label}: payroll ${home.payroll} on «Главная» and ${money.payroll} in «Деньги»`);
-      if (await page.getByRole('region', {name: 'Срочно сегодня'}).count()) failures.push(`${label}: the owner home still opens with the manager's urgent list`);
-      if (!(await page.getByRole('region', {name: 'Упущено менеджерами'}).count())) failures.push(`${label}: the owner home has no missed-work report`);
-      if (!(await page.getByRole('region', {name: 'Главные цифры'}).getByText('В работе').count())) failures.push(`${label}: the owner home has no jobs-in-work figure`);
 
       await open('/crm/money?tab=accounts', '.crm-m-seg');
       await page.getByText('подключён второй раз').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${label}: the second BMO is not explained`));
