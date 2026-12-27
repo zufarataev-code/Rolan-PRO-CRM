@@ -50,7 +50,7 @@ const MORE_LIGHT_BOXES = [
 /** Dark in both themes: their own rules paint them so. */
 const ALWAYS_DARK = [
   ".rates-hero", ".ops-hero", ".rp-cashier-crumb.current",
-  ".rpc", ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
+  ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
@@ -83,6 +83,10 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
+   (living-glass.ts), so its letters take the dark ink of that theme, and its heading needs no plate. */
+${EMERALD} :where(.rpc) { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} .rpc .rpc-top h1 { background: transparent !important; padding: 0 !important; }
 /* Claim cards stay dark only in the dark theme. In the light theme they are white, so their letters stay dark. */
 ${EMERALD} :where(.claim-card, .claim-dialog) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${PLATES.join(", ")}) {
@@ -104,10 +108,10 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
-/* The project overview and the window of an extra payment stay dark in both themes, and so do their fields.
+/* The window of an extra payment stays dark in both themes, and so do its fields.
    The claim window is white in the light theme, so its fields keep the dark letters of that theme.
    The document exception stays here too: it adds weight, without it the general rule above wins. */
-${LIGHT} :where(.rpc, .installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
 ${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
@@ -122,7 +126,7 @@ ${ANY} :where(h1, h2, h3, h4, td, .kpi-value, .rates-tile-title, .erp-intake-car
   .project-command-fact strong, .project-command-metric strong, .manager-measure-title, .rp-dirwin-sum, .rp-kpwin-options-head,
   .hist-stat b, .rates-tile b, .rpe b, .project-command-hero b, .modal-content [style*="color:#0F2440" i],
   ${HUES(NEUTRAL, "950 900 800")})${NOT_DOCUMENT} { color: var(--ink) !important; }
-${ANY} :where(label:not([class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
+${ANY} :where(label:not(.claim-file-btn, [class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
   .settings-hub-description, .rp-dirwin-hint, .rp-dirwin-sub, .rp-dirwin-step.locked, .project-feed-deposit-label, .project-service-meta,
   .project-feed-doc.muted, .project-feed-gate-cnt, .manager-room-tab-meta, .order-workspace-modal-kicker, .order-clean-progress-summary-step, .rpe small, .rpe h4,
   .rpe-field, .rpe-field > span, .project-command-meta, .project-command-fact span, .rp-kpwin-price small, .rp-kpwin-sizes small,

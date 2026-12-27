@@ -79,8 +79,8 @@ async function loadService(client: unknown) {
 
 const owner = { user: { user_id: "u1" }, roles: ["owner"] };
 
-test("send mode: approved stays locked (409), signed resends the link, others are sent", () => {
-  assert.equal(proposalSendMode("approved"), "locked");
+test("send mode: approved and signed resend the link, others are sent", () => {
+  assert.equal(proposalSendMode("approved"), "resend_link");
   assert.equal(proposalSendMode("agreement_signed"), "resend_link");
   for (const status of ["draft", "sent", "client_updated"]) assert.equal(proposalSendMode(status), "send");
 });
@@ -100,15 +100,16 @@ test("/send on a signed KP resends the link and keeps agreement_signed, the sign
   assert.ok(["agreement_signed", "approved"].includes(world.row.status));
 });
 
-test("/send on an approved KP still answers locked and sends nothing", async () => {
+test("/send on an approved KP resends the link and keeps approved (owner, 2026-12-18)", async () => {
   const world = fakeWorld("approved");
-  let sent = false;
-  world.delivery.sendPrimaryGmail = async () => { sent = true; return { id: "x" }; };
   const service = await loadService(world.client);
-  const result = await service.sendProposal(owner, "p1", world.delivery as any);
-  assert.equal(result, "locked");
-  assert.equal(sent, false);
+  const result: any = await service.sendProposal(owner, "p1", world.delivery as any);
+  assert.notEqual(result, "locked");
   assert.equal(world.row.status, "approved");
+  assert.ok(!world.calls.some((c) => c.model === "proposal" && (c.method === "update" || c.method === "updateMany")), "no status write");
+  assert.ok(!world.calls.some((c) => c.model === "deal" || c.model === "followUp"), "no pipeline downgrade or follow-up");
+  const event = world.calls.find((c) => c.model === "proposalEvent" && c.method === "create");
+  assert.equal(event?.args.data.event_key, "proposal.link_resent");
 });
 
 test("a client signing while the message goes out keeps agreement_signed (conditional update)", async () => {

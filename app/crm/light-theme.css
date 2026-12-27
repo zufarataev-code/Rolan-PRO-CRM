@@ -2,8 +2,11 @@
  * Light theme only. The dark theme is html[data-rp-crm-theme="emerald"] and
  * none of these selectors match it, so its colours stay as they are.
  *
- * Owner: light mode has to read as light — white ground, light cards, dark
- * letters, and a light sidebar. Brand greens stay as accents.
+ * Owner: light mode has to read as light — light cards, dark letters, and a
+ * light sidebar. Brand greens stay as accents.
+ * Owner, 2026-12-26: «убрал фон со светлой темы, а должен быть мой вид окна,
+ * который был». Behind the light cards the page shows the same sea-view
+ * photograph as before 25 Dec, with no dark veil over it.
  */
 
 html:not([data-rp-crm-theme="emerald"]) .rp-crm {
@@ -11,7 +14,7 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm {
   --lg-text: #002e32;
   --lg-muted: #004d4f;
   --lg-accent: #004d4f;
-  --lg-canvas: #f7f8f9;
+  --lg-canvas: url("/brand/bg-ocean-1280.webp") center / cover no-repeat;
   --background: #f7f8f9;
   --foreground: #002e32;
   --card: #ffffff;
@@ -20,17 +23,18 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm {
   --sidebar: #ffffff;
   color: #002e32;
   color-scheme: light;
-  background: #f7f8f9;
 }
 
-html:not([data-rp-crm-theme="emerald"]) .rp-crm::before {
-  background: #f7f8f9 !important;
-  background-image: none !important;
+@media (min-width: 1024px) {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm {
+    --lg-canvas: url("/brand/bg-ocean-2560.webp") center / cover no-repeat;
+  }
 }
 
+/* The phone used to lay a dark veil over the photograph (release-ocean.css). The light theme keeps it clear. */
 @media (max-width: 1023px) {
   html:not([data-rp-crm-theme="emerald"]) .rp-crm {
-    --lg-canvas: #f7f8f9 !important;
+    --lg-canvas: url("/brand/bg-ocean-1280.webp") center / cover no-repeat !important;
   }
 }
 
