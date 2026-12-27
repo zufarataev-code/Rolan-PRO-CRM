@@ -4005,7 +4005,7 @@
     height: 15px;
     accent-color: #e11d48;
   }
-  .mm-window-navigator,.mm-window-next { display:none; }
+  .mm-window-navigator,.mm-window-next,.mm-window-type-label { display:none; }
   .mm-window-photos { grid-column:1/-1; padding:12px; background:#fff; color:#153339; border:1px solid #cdded5; border-radius:12px; min-width:0; }
   .mm-photo-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; align-items:center; font-size:14px; }
   .mm-photo-head span,.mm-window-photos small { font-size:12px; color:inherit; }
@@ -4025,13 +4025,21 @@
     .manager-measure-modal .manager-window-card-body { display:flex; flex-direction:column; gap:12px; }
     .manager-measure-modal .mm-window-photos { order:-3; }
     .manager-measure-modal .mm-window-type { order:-2; }
+    .mm-window-type-label { display:block; font-size:13px; font-weight:800; margin-bottom:5px; }
     .manager-measure-modal .manager-window-card-body > .manager-window-fields { order:-1; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field:has(input[id^="mm-width-"]) { order:-4; }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field:has(input[id^="mm-height-"]) { order:-3; }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field:has(input[id^="mm-qty-"]) { order:-2; }
+    .manager-measure-modal .manager-window-card-body > .manager-window-fields > .manager-window-field.readonly { order:-1; }
     .manager-measure-modal .manager-window-field label { font-size:13px; }
     .manager-measure-modal .manager-window-field input,.manager-measure-modal .manager-window-field select { min-width:0; width:100%; min-height:44px; }
     .manager-measure-modal .manager-window-technical,.manager-measure-modal .manager-window-notes { grid-column:1/-1; }
     .manager-measure-modal .mm-desktop-photo-ai { display:none; }
     .manager-measure-modal .mm-window-next { display:block; padding:10px 12px; }
     .mm-window-next button { width:100%; min-height:48px; }
+    .mm-visit-actions { margin:4px 0 8px; color:#153339; }
+    .mm-visit-actions summary { min-height:32px; padding:5px 0; font-size:13px; font-weight:700; cursor:pointer; }
+    .mm-window-type .manager-window-change-btn { min-height:44px; padding:6px 12px; }
   }
   .manager-window-cards {
     display: grid;
@@ -38888,7 +38896,7 @@ function managerMobileWindowNavHtml(oid, room, scope, windows, active) {
   return `<nav class="mm-window-navigator" aria-label="Выбор окна">
     <div class="mm-nav-heading"><b>Окно ${i+1} из ${windows.length}</b><span>Размеры ${sizes}/${windows.length} · Фото ${photographed}/${windows.length}</span></div>
     <div class="mm-nav-controls"><button type="button" class="btn-ghost" aria-label="Предыдущее окно" ${i===0?'disabled':''} onclick="${i>0?select(windows[i-1]):''}">←</button>
-      <select aria-label="Выбрать окно" onchange="managerMobileSelectWindow('${oid}','${room.id}','${scope}',this.value)">${windows.map((w,n)=>`<option value="${academyEsc(w.id)}" ${w.id===active.id?'selected':''}>${n+1}. ${academyEsc(w.name||'Окно')} · ${hasSize(w)?'✓ размеры':'без размеров'}${managerWindowPhotoCount(getOrder(oid),room.id,w.id)?' · фото':''}</option>`).join('')}</select>
+      <select aria-label="Выбрать окно" onchange="managerMobileSelectWindow('${oid}','${room.id}','${scope}',this.value)">${windows.map((w,n)=>`<option value="${academyEsc(w.id)}" ${w.id===active.id?'selected':''}>${academyEsc(w.name||('Окно '+(n+1)))} · ${hasSize(w)?'✓':'—'}${managerWindowPhotoCount(getOrder(oid),room.id,w.id)?' · 📷':''}</option>`).join('')}</select>
       <button type="button" class="btn-ghost" aria-label="Следующее окно" ${i===windows.length-1?'disabled':''} onclick="${i<windows.length-1?select(windows[i+1]):''}">→</button></div>
   </nav>`;
 }
@@ -39176,7 +39184,7 @@ function renderManagerMeasureModal(oid) {
                         ${managerWindowPhotosHtml(o, r, w)}
                         ${projectWindowSolutionHtml(o, r, w, true)}
                         ${!orderUserCanSeeMoney(o, currentUser()) && typeof windowFilmQuickSelectHtml === 'function' ? windowFilmQuickSelectHtml(o, r, w) : ''}
-                        <div class="mm-window-type">${managerWindowTypeCompactHtml(oid, r.id, w, scopeKey)}</div>
+                        <div class="mm-window-type"><div class="mm-window-type-label">Тип окна / двери</div>${managerWindowTypeCompactHtml(oid, r.id, w, scopeKey)}</div>
                         <div class="manager-window-fields">
                           <div class="manager-window-field mm-opt-direction"><label>Направление плёнки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','filmDirection',this.value)">${managerFilmDirectionOptionsHtml(w.filmDirection || '')}</select></div>
                           <div class="manager-window-field"><label>Количество</label><input id="mm-qty-${w.id}" aria-label="Количество панелей" type="number" min="1" step="1" value="${w.qty || 1}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','qty',parseFloat(this.value)||1)"></div>
@@ -39354,7 +39362,10 @@ function managerMeasureFooterActionHtml(o) {
     const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
     const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
-    return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
+    const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 768px)').matches;
+    const visitStatus = o.measureVisit?.startedAt ? 'На объекте' : o.measureVisit?.enRouteAt ? 'В пути' : 'Не отмечено';
+    const visitControls = visit && phone ? `<details class="mm-visit-actions" ${state._managerMeasureDetails?.[oid]?.visit ? 'open' : ''} ontoggle="managerMeasureDetailsToggle('${oid}','visit',this.open)"><summary>Выезд и прибытие · ${visitStatus}</summary><div>${visit}</div></details>` : visit;
+    return `${visitControls}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
 }

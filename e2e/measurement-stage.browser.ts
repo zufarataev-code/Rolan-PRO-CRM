@@ -102,8 +102,10 @@ async function main() {
             const first=await cards.first().getAttribute('data-mm-window-id');
             assert.equal(first,'stage-booked-win');
             await page.getByRole('button',{name:'Следующее окно',exact:true}).click();
+            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win-2"]').waitFor({state:'visible'});
             assert.equal(await cards.first().getAttribute('data-mm-window-id'),'stage-booked-win-2');
             await page.getByRole('button',{name:'Предыдущее окно',exact:true}).click();
+            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win"]').waitFor({state:'visible'});
             // Exercise the actual input and fallback JPEG persistence with a synthetic image, never the real camera.
             await page.evaluate('crmStorageReady=async()=>false');
             const chooserPromise=page.waitForEvent('filechooser');
@@ -114,8 +116,10 @@ async function main() {
             await page.waitForFunction(`getOrder('${id}').photos.length===1`);
             assert.equal(await page.evaluate(`getOrder('${id}').photos[0].windowId`),'stage-booked-win');
             await page.getByRole('button',{name:'Следующее окно',exact:true}).click();
+            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win-2"]').waitFor({state:'visible'});
             assert.equal(await cards.first().locator('.mm-photo-thumbs').count(),0,'photo never follows next card');
             await page.getByRole('button',{name:'Предыдущее окно',exact:true}).click();
+            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win"]').waitFor({state:'visible'});
             assert.equal(await cards.first().locator('.mm-photo-thumbs img').count(),1);
             await cards.first().locator('.mm-window-photos').scrollIntoViewIfNeeded();
             await shot(page,'measurement-window-camera-phone');
