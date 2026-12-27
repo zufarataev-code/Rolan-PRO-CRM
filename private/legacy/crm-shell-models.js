@@ -80,9 +80,14 @@ function crmShellAddress(o, client) {
  * long one), or the project's own date. A finished project with no booked day counts on the day it was finished.
  */
 function crmShellInstallDays(o) {
+  // A bare day (`2026-12-16`) is that day here; read as UTC it would add the day before in Los Angeles.
+  const { installationAt, installationDoneAt, serviceSchedules, projectStages } = o;
+  const plan = JSON.parse(JSON.stringify({ installationAt, installationDoneAt, serviceSchedules, projectStages }),
+    (key, value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? `${value.trim()}T12:00:00` : value);
   let days = [];
-  try { days = calendarEventsForOrder(o, 'install').map(ev => ev.dt.toISOString()); } catch (error) { days = []; }
-  if (!days.length && o.installationDoneAt && !Number.isNaN(new Date(o.installationDoneAt).getTime())) days = [new Date(o.installationDoneAt).toISOString()];
+  try { days = calendarEventsForOrder({ ...o, ...plan }, 'install').map(ev => ev.dt.toISOString()); } catch (error) { days = []; }
+  const done = new Date(plan.installationDoneAt || NaN);
+  if (!days.length && !Number.isNaN(done.getTime())) days = [done.toISOString()];
   return [...new Set(days)];
 }
 

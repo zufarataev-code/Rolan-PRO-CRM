@@ -65,3 +65,9 @@ test("a finished project with no booked day counts on the day it was finished", 
   const { card } = days((order) => { order.status = "closed"; order.installationDoneAt = "2026-11-19T20:00:00.000Z"; });
   assert.deepEqual(card, ["2026-11-19T20:00:00.000Z"]);
 });
+
+test("a bare day stays that day in Los Angeles and does not add the day before", () => {
+  assert.deepEqual(days((order) => { order.installationAt = "2026-12-11"; }).card, ["2026-12-11T20:00:00.000Z"]);
+  const done = days((order) => { order.status = "closed"; order.installationDoneAt = "2026-11-19"; });
+  assert.deepEqual(done.card, ["2026-11-19T20:00:00.000Z"]);
+});
