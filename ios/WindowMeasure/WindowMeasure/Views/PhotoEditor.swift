@@ -61,7 +61,10 @@ struct PhotoEditor: View {
     }
 
     private func loupe(at p: CGPoint, size: CGSize) -> some View {
-        let z = 4.0, d = 120.0
+        let z: CGFloat = 4, d: CGFloat = 120
+        let side: CGFloat = d / 2 + 8
+        let x: CGFloat = p.x < size.width / 2 ? size.width - side : side
+        let y: CGFloat = p.y < size.height / 2 ? size.height - side : side
         return Image(uiImage: model.shoot.photo).resizable()
             .frame(width: size.width * z, height: size.height * z)
             .offset(x: d / 2 - p.x * z, y: d / 2 - p.y * z)
@@ -70,7 +73,7 @@ struct PhotoEditor: View {
             .overlay(Circle().stroke(.white, lineWidth: 3))
             .overlay { Path { q in q.move(to: CGPoint(x: d / 2, y: 0)); q.addLine(to: CGPoint(x: d / 2, y: d)); q.move(to: CGPoint(x: 0, y: d / 2)); q.addLine(to: CGPoint(x: d, y: d / 2)) }.stroke(Theme.reference, lineWidth: 1) }
             // Лупа уходит в другой угол, чтобы палец её не закрывал.
-            .position(x: p.x < size.width / 2 ? size.width - d / 2 - 8 : d / 2 + 8, y: p.y < size.height / 2 ? size.height - d / 2 - 8 : d / 2 + 8)
+            .position(x: x, y: y)
             .allowsHitTesting(false)
     }
 }
