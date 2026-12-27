@@ -70,7 +70,7 @@ final class MeasureCoreTests: XCTestCase {
             XCTAssertEqual(r.panes.count, s.panes.count)
             for (p, t) in zip(r.panes, s.panes) {
                 let ew = p.size.width - t.w, eh = p.size.height - t.h
-                report += String(format: "%@ | %.3f x %.3f | %.3f x %.3f | %+.3f %+.3f | %.3f | %.2f\n", name, t.w, t.h, p.size.width, p.size.height, ew, eh, p.spread, p.uncertainty)
+                report += name + String(format: " | %.3f x %.3f | %.3f x %.3f | %+.3f %+.3f | %.3f | %.2f\n", t.w, t.h, p.size.width, p.size.height, ew, eh, p.spread, p.uncertainty)
                 XCTAssertGreaterThanOrEqual(p.framesUsed, 6, name)
                 XCTAssertLessThan(max(abs(ew), abs(eh)), kind == nil ? 0.5 : 0.25, name)
                 XCTAssertLessThan(max(abs(ew), abs(eh)), p.uncertainty, "\(name): ошибка больше обещанной")
