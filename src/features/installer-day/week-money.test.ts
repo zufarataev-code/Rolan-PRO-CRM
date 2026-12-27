@@ -20,7 +20,7 @@ test("the week holds every extra payment, also on an object that still waits, an
     users: [{ id: "i1", name: "Тимур Тестов", role: "installer", roles: ["installer"], active: true, payConfig: { type: "per_sqft", ratePerSqft: 3 } }],
     clients: [{ id: "c1", name: "Марк Тестовый" }], settings: {},
     orders: [order("open", 37.5, {}), order("closed", 60, { actSignedAt: "2026-12-23T23:10:00.000Z" })],
-    payrollPayments: [{ id: "p1", userId: "i1", amount: 20, date: "2026-12-24", weekStart: "2026-12-21", createdAt: "2026-12-24T18:00:00.000Z" }],
+    payrollPayments: [{ id: "p1", userId: "i1", amount: 20, paidAt: "2026-12-24T18:00:00.000Z", periodStart: FROM, periodEnd: TO, allocations: [{ kind: "adjustment", amount: 20, date: "2026-12-23" }] }],
   };
   const money = count(payload), earned = weekEarned(money.objects, money.pay.extras);
   assert.equal(earned.extras, 97.5);
