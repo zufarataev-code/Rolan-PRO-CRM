@@ -89,3 +89,15 @@ test("payroll and reports have the one period filter and show the period block",
   assert.match(reports, /crmPeriodBar\('reports'/);
   assert.doesNotMatch(reports, /◀|▶|<select/);
 });
+
+test("a deposit, a scheduled visit and a cancelled installation never close an open estimate", () => {
+  const at = "2026-12-21T20:00:00.000Z";
+  for (const status of ["new", "measurement_done", "proposal_accepted", "installation_scheduled"]) {
+    assert.equal(ctx.earningsOrderDoneAt({ status, paidAt: at, installationAt: at }), "");
+  }
+  assert.equal(ctx.earningsOrderDoneAt({ status: "cancelled", installationDoneAt: at }), "");
+  assert.equal(ctx.earningsOrderDoneAt({ status: "completed", paidAt: at, quickEntryDraft: true }), "");
+  assert.equal(ctx.earningsOrderDoneAt({ status: "completed", paidAt: at }), at);
+  assert.equal(ctx.earningsOrderDoneAt({ status: "measurement_done", installationDoneAt: at }), at);
+  assert.equal(ctx.earningsOrderDoneAt({ status: "act_signed", installationDoneAt: "broken", actSignedAt: at }), at);
+});

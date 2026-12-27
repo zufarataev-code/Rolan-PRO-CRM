@@ -14884,9 +14884,14 @@ function earningsPeriodRange(mode = 'week', shift = 0, today = new Date()) {
   }
   return employeeCardRange(['week', 'month', 'year', 'all'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
 }
-/** The day a project's work counts as done: installed, act signed, or paid — the first real date. */
+/** A payment on an open quote is cash only. Closed legacy jobs may only have a payment date. */
 function earningsOrderDoneAt(o) {
-  return [o?.installationDoneAt, o?.actSignedAt, o?.paidAt].find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
+  if (!o || ['cancelled', 'canceled', 'lost', 'archived'].includes(o.status) ||
+      (o.quickEntryDraft === true && o.quickProjectImportedCompleted !== true)) return '';
+  const closed = ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status)
+    || o.quickProjectImportedCompleted === true;
+  return [o.installationDoneAt, o.actSignedAt, closed && o.paidAt]
+    .find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
 }
 function companyPeriodEarnings(start, end, { orders = db.orders || [], users = db.users || [], rows = null, onlyUserId = null } = {}) {
   const inRange = value => {
@@ -14895,7 +14900,7 @@ function companyPeriodEarnings(start, end, { orders = db.orders || [], users = d
     return !Number.isNaN(date.getTime()) && date >= start && date <= end;
   };
   const done = (typeof financialOrders === 'function' ? financialOrders(orders) : orders)
-    .filter(o => o && !['cancelled', 'lost'].includes(o.status) && inRange(earningsOrderDoneAt(o)));
+    .filter(o => inRange(earningsOrderDoneAt(o)));
   const money = rows || (typeof financeAllRows === 'function' ? financeAllRows() : []);
   const sum = (list, pick) => Number(list.reduce((total, item) => total + (Number(pick(item)) || 0), 0).toFixed(2));
   const people = users
