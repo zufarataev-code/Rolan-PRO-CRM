@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
 import { MoneyCard, MoneyChip, MoneyTile, projectLink, weekText } from "@/features/crm-shell/money-ui";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import type { CrmOverview, CrmUrgentRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -14,9 +16,12 @@ import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import "./three-sections.css";
 
 const HOME = "/crm";
+const NO_ROWS: never[] = [];
 const pad = (value: number) => String(value).padStart(2, "0");
 const dayKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const days = (count: number) => `${count} ${plural(count, "день", "дня", "дней")}`;
+/** What one row of the owner's table is, by the chosen period. */
+const PULSE_ROW_TITLE: Record<string, string> = { day: "День", week: "День", month: "Неделя", year: "Месяц", all: "Год" };
 
 /** «Сегодня, 10:00», «Завтра, 09:00», «сб, 26 дек., 10:00». */
 function installTime(iso: string, today: string) {
@@ -152,8 +157,124 @@ function Figures({ data }: { data: CrmOverview }) {
 }
 
 /**
- * «Главная»: what to do today and the four figures. The board and the orders without a measurement are in «Проекты»,
- * the money in «Деньги», the tables in «Аналитика» (owner, 2026-12-25).
+ * Owner analytics on «Главная»: the period table, coloured figures and break-even that lived here
+ * until #996 moved them to «Аналитика». The figures still come from the one overview pulse.
+ */
+function OwnerAnalytics() {
+  const { choice, setChoice } = useCrmPeriod("home-analytics", NO_ROWS, () => null, { unit: "week", offset: 0 });
+  const { data, error, loading } = useCrmData<CrmOverview>(`/api/v1/crm-ui/overview?period=${choice.unit}&shift=${choice.offset}`);
+  const pulse = data?.periodPulse;
+  const desk = data?.ownerDesk;
+  return (
+    <MoneyCard
+      className="is-wide is-analytics"
+      title="Аналитика"
+      label="Аналитика"
+      aside={<Link className="crm-m-more" href="/crm/analytics">Полная аналитика</Link>}
+    >
+      <PeriodBar value={choice} onChange={setChoice} label="Выручка и оплаты" />
+      <LoadError message={error} />
+      {!data && loading ? <LoadingBlock /> : null}
+      {data ? (
+        <>
+          <div className="crm-m-tiles is-analytics">
+            <MoneyTile title="Выручка" value={money(pulse?.totals.revenue ?? data.activeRevenue)} note="за выбранный период" href="/crm/analytics" />
+            <MoneyTile title="Получено" value={money(pulse?.totals.received ?? data.activePaid)} note="оплаты за период" href="/crm/money" />
+            <MoneyTile
+              title="Маржа"
+              value={pulse ? `${pulse.totals.marginPct}%` : desk?.marginPct == null ? "—" : `${desk.marginPct}%`}
+              note="за выбранный период"
+              href="/crm/analytics"
+            />
+            <MoneyTile
+              title="Зарплата"
+              value={pulse ? money(pulse.totals.payrollToPay) : "нет данных"}
+              note="к выплате за период"
+              href="/crm/section/payroll"
+            />
+          </div>
+          {pulse ? (
+            <div className="crm-m-scroll crm-home-pulse" data-owner-period-table>
+              <table className="crm-m-table is-days">
+                <thead>
+                  <tr>
+                    <th>{PULSE_ROW_TITLE[pulse.period] ?? "Период"}</th>
+                    <th>Выручка</th>
+                    <th>Получено</th>
+                    <th>Монтажи</th>
+                    <th>Зарплата</th>
+                    <th>Расходы</th>
+                    <th>Маржа</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pulse.rows.map((row) => (
+                    <tr key={row.key}>
+                      <th scope="row">{row.label}</th>
+                      <td>{money(row.revenue)}</td>
+                      <td>{money(row.received)}</td>
+                      <td>{row.installs}</td>
+                      <td>{money(row.payroll)}</td>
+                      <td>{money(row.costs)}</td>
+                      <td>{row.marginPct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="is-total">
+                    <th scope="row">Итого</th>
+                    <td>{money(pulse.totals.revenue)}</td>
+                    <td>{money(pulse.totals.received)}</td>
+                    <td>{pulse.totals.installs}</td>
+                    <td>{money(pulse.totals.payrollToPay)}</td>
+                    <td>{money(pulse.totals.costs)}</td>
+                    <td>{pulse.totals.marginPct}%</td>
+                  </tr>
+                </tfoot>
+              </table>
+              <ul className="crm-home-pulse-cards">
+                {pulse.rows.map((row) => (
+                  <li key={row.key}>
+                    <b>{row.label}</b>
+                    <span>Выручка {money(row.revenue)}</span>
+                    <span>Получено {money(row.received)}</span>
+                    <span>Монтажи {row.installs}</span>
+                    <span>Зарплата {money(row.payroll)}</span>
+                    <span>Расходы {money(row.costs)}</span>
+                    <span>Маржа {row.marginPct}%</span>
+                  </li>
+                ))}
+                <li className="is-total">
+                  <b>Итого</b>
+                  <span>Выручка {money(pulse.totals.revenue)}</span>
+                  <span>Получено {money(pulse.totals.received)}</span>
+                  <span>Монтажи {pulse.totals.installs}</span>
+                  <span>Зарплата {money(pulse.totals.payrollToPay)}</span>
+                  <span>Расходы {money(pulse.totals.costs)}</span>
+                  <span>Маржа {pulse.totals.marginPct}%</span>
+                </li>
+              </ul>
+            </div>
+          ) : <p className="crm-m-note">За это время цифр нет.</p>}
+          {data.fixedPulse ? (
+            <div className="crm-home-breakeven" data-break-even>
+              <span className="crm-m-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, data.fixedPulse.pct))}%` }} /></span>
+              <p className="crm-m-note">
+                {data.fixedPulse.reached
+                  ? `Постоянные расходы закрыты. Всё что выше — прибыль: ${money(data.fixedPulse.above)}`
+                  : `Постоянные расходы закрыты ${money(data.fixedPulse.covered)} из ${money(data.fixedPulse.monthly)} в этом месяце`}
+              </p>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </MoneyCard>
+  );
+}
+
+/**
+ * «Главная»: what to do today, the four figures, and the owner's analytics.
+ * The board is in «Проекты», the money in «Деньги», the full tables in «Аналитика».
  */
 export default function CrmHomePage() {
   const { data, error, loading, reload } = useCrmData<CrmOverview>("/api/v1/crm-ui/overview?period=week&shift=0");
@@ -173,6 +294,7 @@ export default function CrmHomePage() {
           <Urgent data={data} today={today} />
           <Installs rows={data.installs} today={today} />
           <Figures data={data} />
+          {data.user.role === "owner" ? <OwnerAnalytics /> : null}
         </div>
       ) : null}
     </div>

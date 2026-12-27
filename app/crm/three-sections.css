@@ -107,6 +107,31 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .crm-m-tile-value { color: var(--m-good); font-size: clamp(1.25rem, 6cqi, 1.625rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .rp-crm .crm-m-tile-value.is-bad { color: var(--m-bad); }
 
+/* Owner analytics on «Главная»: coloured figures in both themes. */
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(1) { background: #d9f3e6; border-color: #2f8f5b; }
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(2) { background: #dceafb; border-color: #3f78c9; }
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(3) { background: #fff1cc; border-color: #d29a1f; }
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(4) { background: #efe4fb; border-color: #7a4ec4; }
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(1) .crm-m-tile-value { color: #0f5a34; }
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(2) .crm-m-tile-value { color: #17427f; }
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(3) .crm-m-tile-value { color: #6b4300; }
+.rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(4) .crm-m-tile-value { color: #4c2a86; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(1) { background: #0f3d32; border-color: #5cc79c; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(2) { background: #12344a; border-color: #7eb0ea; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(3) { background: #3d3210; border-color: #e0b44a; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(4) { background: #2c2144; border-color: #b794e8; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(1) .crm-m-tile-value { color: #9ff0c6; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(2) .crm-m-tile-value { color: #b9d7ff; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(3) .crm-m-tile-value { color: #ffe08a; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles.is-analytics .crm-m-tile:nth-child(4) .crm-m-tile-value { color: #ddc6ff; }
+.rp-crm .crm-home-pulse { margin-top: 0.75rem; }
+.rp-crm .crm-home-pulse-cards { display: none; margin: 0.75rem 0 0; padding: 0; list-style: none; gap: 0.5rem; }
+.rp-crm .crm-home-pulse-cards li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.75rem; padding: 0.625rem 0.75rem; border: 1px solid var(--m-tile-line); border-radius: 0.625rem; background: var(--m-cell); color: var(--m-ink); }
+.rp-crm .crm-home-pulse-cards b { grid-column: 1 / -1; }
+.rp-crm .crm-home-pulse-cards .is-total { background: var(--m-total); font-weight: 700; }
+.rp-crm .crm-home-breakeven { margin-top: 0.75rem; }
+.rp-crm .crm-m-card.is-analytics .crm-m-more { margin-top: 0; min-height: 2.25rem; }
+
 /* Tabs and the period. */
 .rp-crm .crm-m-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.1875rem; padding: 0.1875rem; border: 1px solid var(--m-seg-line); border-radius: 0.75rem; background: var(--m-seg); }
 .rp-crm .crm-m-seg button { min-height: 2.5rem; padding: 0.25rem 0.5rem; border-radius: 0.5625rem; color: var(--m-ink); font-size: 0.875rem; font-weight: 600; line-height: 1.15; }
@@ -160,10 +185,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 @container crm-m-page (min-width: 68rem) {
   .rp-crm .crm-m-top.is-period { grid-template-columns: minmax(0, 1fr) auto; }
 }
-/* On a phone the figures come right after what is urgent. */
+/* On a phone the figures come right after what is urgent, then the owner's analytics. */
 @container crm-m-page (max-width: 51.99rem) {
-  .crm-m-grid.is-home > .is-wide { order: 1; }
+  .crm-m-grid.is-home > .is-wide:not(.is-analytics) { order: 1; }
   .crm-m-grid.is-home > .is-installs { order: 2; }
+  .crm-m-grid.is-home > .is-analytics { order: 3; }
 }
 /* Five columns and four periods still fit a 375 px phone. */
 @container crm-m-page (max-width: 30rem) {
@@ -171,4 +197,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   .rp-crm .crm-m-table.is-days { font-size: 0.75rem; letter-spacing: 0; }
   .rp-crm .crm-m-table.is-days :is(th, td) { padding: 0.5rem 0.25rem; white-space: nowrap; }
   .rp-crm .crm-m-table.is-days thead th { font-size: 0.625rem; }
+}
+@container crm-m-page (max-width: 51.99rem) {
+  .rp-crm .crm-home-pulse .crm-m-table { display: none; }
+  .rp-crm .crm-home-pulse-cards { display: grid; }
 }
