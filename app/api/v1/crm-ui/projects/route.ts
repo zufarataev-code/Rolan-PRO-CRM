@@ -6,7 +6,8 @@ import type { NextRequest } from "next/server";
 import { contactFieldRules, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
-import { applyProjectBoardFilter, parseProjectFilter } from "@/features/crm-shell/project-filter";
+import { KANBAN_PERIOD_TIME_ZONE, parseKanbanPeriod } from "@/features/crm-shell/kanban-period";
+import { applyProjectBoardFilter, EMPTY_PROJECT_FILTER, parseProjectFilter } from "@/features/crm-shell/project-filter";
 import { CRM_SHELL_ROLES, crmShellResponse } from "@/features/crm-shell/server";
 import type { CrmProjectsBoard } from "@/features/crm-shell/types";
 import { ROLE_CODES } from "@/lib/auth/constants";
@@ -33,9 +34,12 @@ export async function GET(request: NextRequest) {
   if (!response.ok) return response;
   const body = (await response.json()) as { data?: CrmProjectsBoard };
   if (!body.data) return apiError(500, "calculation_failed", "Не удалось посчитать данные.");
-  const timeZone = resolveTimeZone(request.nextUrl.searchParams.get("tz"));
-  const filtered = withViewerZone(timeZone, () => applyProjectBoardFilter(body.data!, parseProjectFilter(request.nextUrl.searchParams)));
-  return apiSuccess(filtered);
+  const params = request.nextUrl.searchParams;
+  const kanban = params.get("view") === "kanban";
+  const timeZone = kanban ? KANBAN_PERIOD_TIME_ZONE : resolveTimeZone(params.get("tz"));
+  const filter = kanban ? { ...EMPTY_PROJECT_FILTER, ...parseKanbanPeriod(params) } : parseProjectFilter(params);
+  const filtered = withViewerZone(timeZone, () => applyProjectBoardFilter(body.data!, filter));
+  return apiSuccess(kanban ? { ...filtered, kanbanPeriod: true } : filtered);
 }
 
 /** The short form in the shell. One new project is added; the rest of the workspace is left as it is. */

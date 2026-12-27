@@ -112,7 +112,15 @@ async function main() {
           // A field role goes there by its own menu item, not only by a direct call.
           if (!office) {
             need(await frame.evaluate(`[...document.querySelectorAll('.app-sidebar [onclick], .app-sidebar button')].some(item => /Академия/.test(item.textContent || ''))`), `${at}: no Академия in the menu`);
-            await frame.evaluate(`state.view = 'academy'; renderNow();`);
+            if (person.role === 'installer') {
+              // His cabinet has lessons of its own: they speak only of the installation too and lead on to his whole section.
+              await frame.evaluate(`selectAppView('installerMore'); installerDayGo('academy');`);
+              const all = frame.getByRole('button', {name: 'Все материалы академии'});
+              await all.waitFor({state: 'visible', timeout: 20_000});
+              const lessons = await frame.evaluate(`document.querySelector('#iday').textContent`) as string;
+              need(!FOREIGN.test(lessons), `${at}: the cabinet's lessons speak of «${(lessons.match(FOREIGN) || [])[0]}»`);
+              await all.click();
+            } else await frame.evaluate(`state.view = 'academy'; renderNow();`);
           }
           await frame.locator('[data-academy]').waitFor({state: 'visible', timeout: 20_000}).catch(() => {});
           if (!await frame.locator('[data-academy]').count()) { failures.push(`${at}: the Academy did not open`); await shot('failed'); await context.close(); continue; }
