@@ -27,10 +27,10 @@ export function crmViewerRole(roles: readonly string[]): "owner" | "manager" | "
   return "measurer";
 }
 
-/** The company's money is the owner's alone: a manager never gets these two models. */
-const OWNER_MODELS: ReadonlySet<EngineRequest["model"]> = new Set(["money", "analytics"]);
+/** The company's money is the owner's alone: a manager never gets these models. */
+const OWNER_MODELS: ReadonlySet<EngineRequest["model"]> = new Set(["money", "analytics", "ownerDynamics"]);
 /** These count by the working week and day of Los Angeles, whatever the phone is set to. */
-const LOS_ANGELES_MODELS: ReadonlySet<EngineRequest["model"]> = new Set(["overview", "calendar", "money", "analytics"]);
+const LOS_ANGELES_MODELS: ReadonlySet<EngineRequest["model"]> = new Set(["overview", "calendar", "money", "analytics", "ownerDynamics"]);
 
 export async function crmShellResponse(request: NextRequest, model: EngineRequest) {
   const auth = await requireRequestSession(request, model.model === "calendar" ? CRM_CALENDAR_ROLES : OWNER_MODELS.has(model.model) ? [ROLE_CODES.OWNER] : CRM_SHELL_ROLES);

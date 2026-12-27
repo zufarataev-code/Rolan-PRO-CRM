@@ -181,3 +181,27 @@ test("«Какие плёнки продаём» counts the area of the measured
   assert.equal(films.length, 1, "a window without a film is left out");
   assert.ok(Math.abs(films[0].area - 21.5) < 0.11, `two square metres, got ${films[0].area}`);
 });
+
+test("a planned visit or a deposit is not done work: the profit counts it only when the job is finished", () => {
+  const data = workspace();
+  const count = () => run<Analytics & { totals: { revenue: number; works: number } }>(data, { model: "analytics", period: "week", shift: 0 });
+  const before = count();
+  data.orders.push({ ...structuredClone(data.orders[0]), id: "planned", number: "PLAN", status: "installation_scheduled", installationDoneAt: "", actSignedAt: "", installationAt: dayAgo(0), paid: 0, paidAt: dayAgo(0), payments: [] });
+  assert.deepEqual([count().projects, count().revenue], [before.projects, before.revenue]);
+  Object.assign(data.orders.at(-1)!, { status: "act_signed", actSignedAt: dayAgo(0) });
+  const after = count();
+  assert.equal(after.projects, before.projects + 1);
+  assert.ok(after.revenue > before.revenue);
+  // «Главная», the table by days and the profit are the same jobs.
+  assert.equal(after.totals.works, after.projects);
+  assert.ok(Math.abs(after.totals.revenue - after.revenue) < 0.05);
+  assert.equal(run<CrmOverview>(data, { model: "overview", period: "week", shift: 0 }).periodPulse?.totals.revenue, after.totals.revenue);
+});
+
+test("the monthly dynamics shows the same money in as «Деньги»", () => {
+  const data = workspace();
+  const money = run<CrmMoney>(data, { model: "money", period: "year", shift: 0 });
+  const rows = run<{ rows: { journalIn: number }[] }>(data, { model: "ownerDynamics", from: money.period.start, to: money.period.last }).rows;
+  assert.ok(money.income.total > 0);
+  assert.ok(Math.abs(rows.reduce((sum, row) => sum + row.journalIn, 0) - money.income.total) < 0.05);
+});

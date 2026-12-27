@@ -25,7 +25,7 @@ function Profit({ data }: { data: CrmAnalytics }) {
       <table className="crm-m-table" data-profit-table>
         <thead><tr><th>За {periodWord(period.period)}</th><th>Сумма</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Проекты с монтажом: {data.projects}</th><td>{money(profit.revenue)}</td></tr>
+          <tr><th scope="row">Сделано проектов: {data.projects}</th><td>{money(profit.revenue)}</td></tr>
           {profit.lines.map((line, index) => (
             <tr key={line.key} className="is-minus">
               <th scope="row">{line.label}{line.note ? <small> {line.note}</small> : null}</th>
@@ -36,7 +36,7 @@ function Profit({ data }: { data: CrmAnalytics }) {
         </tbody>
       </table>
       <p className="crm-m-note">
-        Считаем проекты, у которых монтаж в этом периоде, вместе с назначенными. До налога. Реклама и офис {profit.source === "bank" ? "из банка" : "из расходов CRM"}.
+        Считаем сделанную работу: монтаж закончен или акт подписан. До налога. Реклама и офис {profit.source === "bank" ? "из банка" : "из расходов CRM"}.
         {bankLate ? ` Банк отдаёт операции только с ${dayText(data.bankSince!)}.` : ""}
       </p>
       {data.noRoad ? (
@@ -106,7 +106,7 @@ function Selling({ data }: { data: CrmAnalytics }) {
 }
 
 function ByDay({ data }: { data: CrmAnalytics }) {
-  const rows = data.rows.filter((row) => row.installs || row.revenue || row.received || row.payroll);
+  const rows = data.rows.filter((row) => row.works || row.revenue || row.received || row.payroll);
   const revenue = wholeRows(rows.map((row) => row.revenue), data.totals.revenue);
   const received = wholeRows(rows.map((row) => row.received), data.totals.received);
   const payroll = wholeRows(rows.map((row) => row.payroll), data.totals.payroll);
@@ -115,10 +115,10 @@ function ByDay({ data }: { data: CrmAnalytics }) {
       {rows.length ? (
         <div className="crm-m-scroll">
           <table className="crm-m-table is-days">
-            <thead><tr><th>Когда</th><th>Монтажей</th><th>На сумму</th><th>Пришло</th><th>Зарплата</th></tr></thead>
+            <thead><tr><th>Когда</th><th>Проектов</th><th>На сумму</th><th>Пришло</th><th>Зарплата</th></tr></thead>
             <tbody>
-              {rows.map((row, index) => <tr key={row.key}><th scope="row">{row.label}</th><td>{row.installs}</td><td>{money(revenue[index])}</td><td>{money(received[index])}</td><td>{money(payroll[index])}</td></tr>)}
-              <tr className="is-total"><th scope="row">Всего</th><td>{data.totals.installs}</td><td>{money(data.totals.revenue)}</td><td>{money(data.totals.received)}</td><td>{money(data.totals.payroll)}</td></tr>
+              {rows.map((row, index) => <tr key={row.key}><th scope="row">{row.label}</th><td>{row.works}</td><td>{money(revenue[index])}</td><td>{money(received[index])}</td><td>{money(payroll[index])}</td></tr>)}
+              <tr className="is-total"><th scope="row">Всего</th><td>{data.totals.works}</td><td>{money(data.totals.revenue)}</td><td>{money(data.totals.received)}</td><td>{money(data.totals.payroll)}</td></tr>
             </tbody>
           </table>
         </div>
@@ -177,6 +177,9 @@ export default function CrmAnalyticsPage() {
             </div>
           </div>
           <ByDay data={data} />
+          <MoneyCard title="По месяцам и за всю историю">
+            <Link className="crm-m-more" href="/crm/analytics/dynamics">Приход, расходы и работа по месяцам, вместе с архивом TintWiz</Link>
+          </MoneyCard>
           <MoneyCard title="Проверить проекты">
             <Link className="crm-m-more" href="/crm/section/reportsFull">Маржа ниже нормы, скидки и расходы, которые не внесли</Link>
           </MoneyCard>

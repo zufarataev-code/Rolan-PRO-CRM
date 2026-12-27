@@ -196,7 +196,7 @@ function crmShellMoneyIncomeRows(user) {
   });
   // Money typed in by hand on the old «Деньги» screen: not tied to a project, not personal, not a transfer.
   try {
-    financeManualRows().filter(row => row.type === 'income' && !row.orderId && row.category !== 'transfer' && (row.scope || 'business') === 'business' && row.amount > 0)
+    financeAllRows().filter(row => row.type === 'income' && !row.orderId && row.category !== 'transfer' && (row.scope || 'business') === 'business' && row.amount > 0)
       .forEach(row => rows.push({ orderId: '', amount: row.amount, date: at(row.date), method: 'other' }));
   } catch (error) { /* the workspace has no finance journal */ }
   return rows;
@@ -280,11 +280,10 @@ function crmShellMoney(user, request) {
   };
 }
 
-/** The day a project counts as done work: the same day the table of «Аналитика» puts its revenue on. */
+/** The day a project counts as done work: the CRM's one rule (earningsOrderDoneAt), a planned visit is not done work. */
 function crmShellWorkDay(order) {
-  const value = order.installationDoneAt || order.installationAt;
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date : null;
+  const value = earningsOrderDoneAt(order);
+  return value ? financeDate(value) : null;
 }
 
 /** «Аналитика»: what the company earned in a period, who sold it, what was sold. */
@@ -293,7 +292,7 @@ function crmShellAnalytics(user, request) {
   const { kind, start, end, view } = crmShellPeriodOf(user, request.period, request.shift);
   const done = crmShellOrders(user).filter(order => {
     const day = crmShellWorkDay(order);
-    return day && day >= start && day < end && !['cancelled', 'lost'].includes(order.status);
+    return day && day >= start && day < end;
   });
   const costs = { film: 0, installers: 0, managers: 0, other: 0 };
   let revenue = 0;
@@ -420,24 +419,6 @@ function crmShellPeriodPulse(user, period, shift) {
   // A salary is not owed for days that have not come: «Всё» counts pay up to today, whatever is planned after it.
   const today = new Date();
   const payEnd = kind === 'all' ? new Date(Math.min(end.getTime(), new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime())) : end;
-  const economics = new Map();
-  const econ = order => {
-    if (economics.has(order.id)) return economics.get(order.id);
-    let revenue = Number(typeof orderRevenue === 'function' ? orderRevenue(order) : 0) || 0;
-    let costs = 0;
-    let net = 0;
-    try {
-      const counted = typeof quickEntryEconomics === 'function' ? quickEntryEconomics(order) : null;
-      if (counted) {
-        revenue = Number(counted.revenue) || revenue;
-        costs = Number(counted.pss?.total) || 0;
-        net = Number(counted.margin) || 0;
-      }
-    } catch (error) { /* keep the price */ }
-    const row = { revenue, costs, net };
-    economics.set(order.id, row);
-    return row;
-  };
   const buckets = new Map();
   const bucketKey = date => {
     if (kind === 'day' || kind === 'week') return crmShellDayKey(date);
@@ -446,7 +427,7 @@ function crmShellPeriodPulse(user, period, shift) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
   };
   const ensure = key => {
-    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, payroll: 0, costs: 0, net: 0 });
+    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0 });
     return buckets.get(key);
   };
   if (kind === 'day') {
@@ -471,23 +452,24 @@ function crmShellPeriodPulse(user, period, shift) {
       cursor.setMonth(cursor.getMonth() + 1);
     }
   }
-  // The cost of a project (film plan, crew pay) is the dear part of this screen: it is counted only for
-  // projects with a payment or an installation in the period, not for every project the company ever had.
   orders.forEach(order => {
-    const doneAt = order.installationDoneAt || order.installationAt;
-    const done = doneAt ? new Date(doneAt) : null;
-    if (done && done >= start && done < end) {
-      const row = econ(order);
+    const at = earningsOrderDoneAt(order);
+    if (!at) return;
+    const done = financeDate(at);
+    if (done >= start && done < end) {
       const bucket = ensure(bucketKey(done));
-      // The planned ones too: the sum beside this number holds them as well.
-      bucket.installs += 1;
-      bucket.revenue += row.revenue;
-      bucket.costs += row.costs;
-      bucket.net += row.net;
+      const revenue = Number(orderRevenue(order)) || 0;
+      const costs = Number(orderPSS(order).total) || 0;
+      bucket.installs += order.installationDoneAt ? 1 : 0;
+      // Every job the sum beside it holds, one closed by the signed act included.
+      bucket.works += 1;
+      bucket.revenue += revenue;
+      bucket.costs += costs;
+      bucket.net += revenue - costs;
     }
   });
-  // Money in: every payment on its own day, the same rows «Деньги» adds up.
-  crmShellMoneyIncomeRows(user).forEach(row => {
+  // Money in: every payment on its own day, the same rows «Деньги» adds up. The company's money is the owner's alone.
+  if (user.role === 'owner') crmShellMoneyIncomeRows(user).forEach(row => {
     if (row.date && row.date >= start && row.date < end) ensure(bucketKey(row.date)).received += row.amount;
   });
   let payrollTotal = 0;
@@ -525,14 +507,16 @@ function crmShellPeriodPulse(user, period, shift) {
         ? `нед. ${row.key.slice(8)}`
         : new Date(`${row.key}-01T12:00:00`).toLocaleDateString('ru-RU', { month: 'short' }),
   }));
-  const totals = rows.reduce((sum, row) => ({
+  // Round after summing the unrounded buckets, as in companyPeriodEarnings.
+  const totals = [...buckets.values()].reduce((sum, row) => ({
     revenue: sum.revenue + row.revenue,
     received: sum.received + row.received,
     installs: sum.installs + row.installs,
+    works: sum.works + row.works,
     payroll: sum.payroll + row.payroll,
     costs: sum.costs + row.costs,
     net: sum.net + row.net,
-  }), { revenue: 0, received: 0, installs: 0, payroll: 0, costs: 0, net: 0 });
+  }), { revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0 });
   totals.payrollToPay = Math.round(payrollTotal * 100) / 100;
   totals.marginPct = totals.revenue > 0 ? Math.round((totals.net / totals.revenue) * 1000) / 10 : 0;
   totals.revenue = Math.round(totals.revenue * 100) / 100;
@@ -560,7 +544,9 @@ function crmShellFixedPulse(user) {
   let contribution = 0;
   let revenue = 0;
   crmShellOrders(user).forEach(order => {
-    const at = new Date(order.installationDoneAt || order.installationAt || order.paidAt || 0);
+    const done = earningsOrderDoneAt(order);
+    if (!done) return;
+    const at = financeDate(done);
     if (!(at >= start && at < end)) return;
     const price = Number(typeof orderRevenue === 'function' ? orderRevenue(order) : 0) || 0;
     let costs = 0;
@@ -1189,6 +1175,7 @@ function crmShellRun(input) {
   __filmPlanRenderCache = new WeakMap();
   // Consultations booked from leads live in the database, not in the workspace.
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
+  if (request.model === 'ownerDynamics') return JSON.stringify(ownerDynamicsModel(user, request));
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
   if (request.model === 'money') return JSON.stringify(crmShellMoney(user, request));
   if (request.model === 'analytics') return JSON.stringify(crmShellAnalytics(user, request));
