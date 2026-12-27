@@ -24,64 +24,33 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-living-logo img {
   pointer-events: none;
 }
 
-.rp-living-logo__hat {
+.rp-living-logo__snow,
+.rp-living-logo__fx {
   position: absolute;
-  z-index: 1;
-  inset-block-start: -9px;
-  inset-inline-start: -5px;
-  width: 34px;
-  transform: rotate(-12deg);
-  filter: drop-shadow(0 2px 2px #03171299);
-}
-
-.rp-living-logo__snow {
-  position: absolute;
-  inset: -5px 0 -3px;
-  overflow: hidden;
+  inset: -12px -10px -8px;
+  overflow: visible;
 }
 
 .rp-living-logo__flake {
   position: absolute;
   inset-block-start: 0;
-  width: 3px;
-  height: 3px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: #f2fff9;
-  box-shadow: 0 0 5px #d3fff6be;
+  box-shadow: 0 0 0 1px #436778, 0 0 4px #9ed7d9;
   animation: rp-living-logo-snow 4.8s linear infinite;
 }
 
 .rp-living-logo__flake:nth-child(even) {
-  width: 2px;
-  height: 2px;
+  width: 4px;
+  height: 4px;
 }
 
 @keyframes rp-living-logo-snow {
   0% { transform: translate(0, -4px); opacity: 0; }
   18%, 76% { opacity: 0.9; }
   100% { transform: translate(8px, 45px); opacity: 0; }
-}
-
-.rp-living-logo__web {
-  position: absolute;
-  inset-block-start: -3px;
-  inset-inline-start: -6px;
-  width: 23px;
-  color: #b6d2c8;
-  filter: drop-shadow(0 1px 1px #031712);
-}
-
-.rp-living-logo__pumpkin,
-.rp-living-logo__flag {
-  position: absolute;
-  inset-inline-end: -4px;
-  inset-block-end: -3px;
-  width: 25px;
-  filter: drop-shadow(0 2px 2px #031712);
-}
-
-.rp-living-logo__flag {
-  transform: rotate(-8deg);
 }
 
 .rp-living-logo--on-dark {
@@ -109,30 +78,249 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-living-logo img {
 
 .rp-living-logo__flake.is-still { animation: none; }
 
-.rp-living-logo__badge {
-  position: absolute;
-  inset-inline-end: -6px;
-  inset-block-start: -8px;
-  width: 26px;
-  filter: drop-shadow(0 2px 2px rgb(0 20 24 / .35));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rp-living-logo__snow { display: none; }
-}
-
-/* Keep the existing festive logo, with the outline visible on pale headers. */
-.rp-living-logo__flake {
-  width: 5px;
-  height: 5px;
-  box-shadow: 0 0 0 1px #436778, 0 0 4px #9ed7d9;
-}
-.rp-living-logo__flake:nth-child(even) { width: 4px; height: 4px; }
 html[data-rp-crm-theme="emerald"] .rp-living-logo__flake {
   box-shadow: 0 0 0 1px #1c4b5a, 0 0 4px #c5ffef;
 }
+
+html:not([data-rp-crm-theme="emerald"]) .rp-living-logo--on-dark .rp-living-logo__flake {
+  background: #d7eef2;
+  box-shadow: 0 0 0 1px #2a5a68, 0 0 3px #8eb8c6;
+}
+
+/* Valentine: small hearts rise past the letters. */
+.rp-living-logo__heart {
+  position: absolute;
+  inset-block-end: 2px;
+  width: 13px;
+  height: 12px;
+  fill: #d9486a;
+  animation: rp-living-logo-rise 3.6s ease-in-out infinite;
+}
+
+.rp-living-logo__heart:nth-child(even) { fill: #ef7a90; width: 11px; height: 10px; }
+
+@keyframes rp-living-logo-rise {
+  0% { transform: translate(0, 6px) scale(0.85); opacity: 0.35; }
+  25%, 70% { opacity: 1; }
+  100% { transform: translate(3px, -22px) scale(1); opacity: 0.2; }
+}
+
+/* Navruz: a small sun turns, a sprout grows. */
+.rp-living-logo__sun {
+  position: absolute;
+  inset-block-start: -8px;
+  inset-inline-end: -10px;
+  width: 20px;
+  height: 20px;
+  fill: #f0c14a;
+  stroke: #d39a1c;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  animation: rp-living-logo-spin 8s linear infinite;
+}
+
+.rp-living-logo__sprout {
+  position: absolute;
+  inset-block-end: -6px;
+  inset-inline-start: -6px;
+  width: 18px;
+  height: 20px;
+  fill: #3dae6a;
+  stroke: #1f7a45;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  transform-origin: 50% 100%;
+  animation: rp-living-logo-sprout 2.8s ease-in-out infinite;
+}
+
+@keyframes rp-living-logo-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes rp-living-logo-sprout {
+  0%, 100% { transform: scaleY(0.82); }
+  50% { transform: scaleY(1); }
+}
+
+/* Easter: two pastel eggs bob. */
+.rp-living-logo__egg {
+  position: absolute;
+  width: 14px;
+  height: 19px;
+  fill: #f4d27a;
+  stroke: #d98b3a;
+  stroke-width: 1.3;
+  animation: rp-living-logo-bob 2.4s ease-in-out infinite;
+}
+
+.rp-living-logo__egg--a { inset-inline-end: -5px; inset-block-start: -6px; }
+.rp-living-logo__egg--b {
+  inset-inline-start: -4px;
+  inset-block-end: -6px;
+  fill: #c9b6f2;
+  stroke: #7a62b8;
+  animation-delay: -1.1s;
+}
+
+@keyframes rp-living-logo-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+/* Memorial Day: the flag waves, a poppy sits by the mark. */
+.rp-living-logo__flag {
+  position: absolute;
+  inset-inline-end: -8px;
+  inset-block-start: -10px;
+  width: 28px;
+  transform-origin: 10% 50%;
+  animation: rp-living-logo-wave 2.8s ease-in-out infinite;
+}
+
+.rp-living-logo__flag rect { fill: #fff8f0; stroke: #8aa0b8; stroke-width: 0.6; }
+.rp-living-logo__flag-stripe { fill: none; stroke: #d83b49; stroke-width: 1.4; }
+.rp-living-logo__flag-canton { fill: #263f75; }
+
+.rp-living-logo__poppy {
+  position: absolute;
+  inset-inline-start: -6px;
+  inset-block-end: -5px;
+  width: 14px;
+  fill: #c62828;
+}
+
+.rp-living-logo__poppy-heart { fill: #3b1d12; }
+
+@keyframes rp-living-logo-wave {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(6deg); }
+}
+
+/* July 4: three small firework bursts. */
+.rp-living-logo__burst {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  animation: rp-living-logo-burst 1.8s ease-out infinite;
+}
+
+.rp-living-logo__burst--a { inset-inline-end: 4%; inset-block-start: -6px; background: #e24b4b; box-shadow: 0 0 8px #e24b4b, 8px 0 0 -3px #e24b4b, -8px 0 0 -3px #e24b4b, 0 8px 0 -3px #e24b4b, 0 -8px 0 -3px #e24b4b; }
+.rp-living-logo__burst--b { inset-inline-start: 14%; inset-block-start: -8px; background: #f4f7ff; box-shadow: 0 0 8px #9bb7ff, 7px 0 0 -3px #dbe6ff, -7px 0 0 -3px #dbe6ff, 0 7px 0 -3px #dbe6ff, 0 -7px 0 -3px #dbe6ff; animation-delay: -0.6s; }
+.rp-living-logo__burst--c { inset-inline-end: -4px; inset-block-end: 0; background: #3d6fe0; box-shadow: 0 0 8px #3d6fe0, 7px 0 0 -3px #3d6fe0, -7px 0 0 -3px #3d6fe0, 0 7px 0 -3px #3d6fe0, 0 -7px 0 -3px #3d6fe0; animation-delay: -1.2s; }
+
+@keyframes rp-living-logo-burst {
+  0% { transform: scale(0.55); opacity: 0.45; }
+  30% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1.7); opacity: 0.25; }
+}
+
+/* Halloween: a pumpkin glows, a bat crosses. */
+.rp-living-logo__pumpkin {
+  position: absolute;
+  inset-inline-end: -8px;
+  inset-block-end: -6px;
+  width: 24px;
+  filter: drop-shadow(0 0 4px #ff9c46);
+  animation: rp-living-logo-glow 2.2s ease-in-out infinite;
+}
+
+.rp-living-logo__stem { fill: none; stroke: #6ea85a; stroke-width: 1.6; }
+.rp-living-logo__gourd { fill: #ff9c46; }
+.rp-living-logo__face { fill: none; stroke: #5a2a08; stroke-width: 1.3; stroke-linecap: round; }
+
+.rp-living-logo__bat {
+  position: absolute;
+  inset-inline-start: -4px;
+  inset-block-start: -10px;
+  width: 20px;
+  fill: #2a2430;
+  animation: rp-living-logo-bat 3.4s ease-in-out infinite;
+}
+
+@keyframes rp-living-logo-glow {
+  0%, 100% { filter: drop-shadow(0 0 2px #ff9c46); }
+  50% { filter: drop-shadow(0 0 7px #ffd27a); }
+}
+
+@keyframes rp-living-logo-bat {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(18px, 3px); }
+}
+
+html:not([data-rp-crm-theme="emerald"]) .rp-living-logo__bat { fill: #3a3144; }
+html[data-rp-crm-theme="emerald"] .rp-living-logo__bat { fill: #d9cfe4; }
+
+/* Thanksgiving: autumn leaves drift down. */
+.rp-living-logo__leaf {
+  position: absolute;
+  inset-block-start: 0;
+  width: 14px;
+  height: 12px;
+  fill: #d4722c;
+  animation: rp-living-logo-leaf 4.2s linear infinite;
+}
+
+.rp-living-logo__leaf:nth-child(even) { fill: #c24b1d; width: 12px; }
+
+@keyframes rp-living-logo-leaf {
+  0% { transform: translate(0, -2px) rotate(-12deg); opacity: 0.4; }
+  20%, 75% { opacity: 1; }
+  100% { transform: translate(-6px, 34px) rotate(18deg); opacity: 0.25; }
+}
+
+/* Christmas: a star and a string of lights. No hat. */
+.rp-living-logo__star {
+  position: absolute;
+  inset-block-start: -11px;
+  inset-inline-end: -6px;
+  width: 16px;
+  fill: #f0c14a;
+  animation: rp-living-logo-twinkle 1.8s ease-in-out infinite;
+}
+
+.rp-living-logo__bulb {
+  position: absolute;
+  inset-block-start: -5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  animation: rp-living-logo-twinkle 1.6s ease-in-out infinite;
+}
+
+.rp-living-logo__bulb--0 { background: #e24b4b; box-shadow: 0 0 5px #e24b4b; }
+.rp-living-logo__bulb--1 { background: #3dae6a; box-shadow: 0 0 5px #3dae6a; }
+.rp-living-logo__bulb--2 { background: #f0c14a; box-shadow: 0 0 5px #f0c14a; }
+
+@keyframes rp-living-logo-twinkle {
+  0%, 100% { opacity: 0.55; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rp-living-logo__snow { display: block; }
-  .rp-living-logo__flake { animation: none; transform: translateY(7px); }
+  .rp-living-logo__flake,
+  .rp-living-logo__heart,
+  .rp-living-logo__sun,
+  .rp-living-logo__sprout,
+  .rp-living-logo__egg,
+  .rp-living-logo__flag,
+  .rp-living-logo__burst,
+  .rp-living-logo__pumpkin,
+  .rp-living-logo__bat,
+  .rp-living-logo__leaf,
+  .rp-living-logo__star,
+  .rp-living-logo__bulb {
+    animation: none;
+  }
+
+  .rp-living-logo__snow,
+  .rp-living-logo__fx { display: block; }
+
+  .rp-living-logo__flake { transform: translateY(7px); }
   .rp-living-logo__flake:nth-child(even) { transform: translateY(16px); }
+  .rp-living-logo__heart { opacity: 0.9; transform: none; inset-block-end: auto; inset-block-start: -4px; }
+  .rp-living-logo__leaf { opacity: 0.9; transform: none; inset-block-start: 10px; }
+  .rp-living-logo__burst { opacity: 0.9; transform: none; }
+  .rp-living-logo__bulb,
+  .rp-living-logo__star { opacity: 1; transform: none; }
 }

@@ -1,29 +1,110 @@
 /**
- * The logo follows the nearest company holiday on the Los Angeles calendar.
+ * The header logo follows the Los Angeles calendar.
  *
- * Inside a holiday's window, that theme is shown. Otherwise the next holiday
- * wins, so the mark is never bare. Windows (inclusive): New Year 15 Dec–7 Jan,
- * Valentine 7–14 Feb, St Patrick 10–17 Mar, Easter −7…+1, Memorial Day −6…0
- * (last Monday of May), Independence 27 Jun–4 Jul, Labor Day −6…0 (first Monday
- * of September), Halloween 20–31 Oct, Thanksgiving −6…+1 (fourth Thursday of
- * November).
+ * A holiday is shown only inside its own window. Outside every window the logo
+ * stays plain (`regular`). Add a holiday by appending one row to
+ * `HOLIDAY_RANGES` and drawing its mark in `living-logo.tsx`.
+ *
+ * Windows are inclusive. New Year keeps the winter falling-snow season
+ * (15 Dec–7 Jan). Christmas (24–26 Dec) sits inside that season and wins on
+ * those three days because its window starts later.
  */
+
 export type LivingLogoSeason =
   | "regular"
   | "newyear"
+  | "christmas"
   | "valentine"
-  | "patrick"
+  | "navruz"
   | "easter"
   | "memorial"
   | "independence"
-  | "labor"
   | "halloween"
   | "thanksgiving";
 
 export type HolidaySeason = Exclude<LivingLogoSeason, "regular">;
 
 type Day = { y: number; m: number; d: number };
+type MonthDay = { m: number; d: number };
 type Span = { season: HolidaySeason; start: number; end: number };
+
+type FixedRange = {
+  id: HolidaySeason;
+  kind: "fixed";
+  start: MonthDay;
+  end: MonthDay;
+};
+
+type EasterRange = {
+  id: HolidaySeason;
+  kind: "easter";
+  /** Days from Easter Sunday. Negative is before. */
+  startOffset: number;
+  endOffset: number;
+};
+
+type NthWeekdayRange = {
+  id: HolidaySeason;
+  kind: "nthWeekday";
+  month: number;
+  /** 0 = Sunday … 6 = Saturday. */
+  weekday: number;
+  n: number;
+  startOffset: number;
+  endOffset: number;
+};
+
+type LastWeekdayRange = {
+  id: HolidaySeason;
+  kind: "lastWeekday";
+  month: number;
+  weekday: number;
+  startOffset: number;
+  endOffset: number;
+};
+
+export type HolidayRange = FixedRange | EasterRange | NthWeekdayRange | LastWeekdayRange;
+
+/**
+ * Date windows for the logo. Fixed ranges whose end month is before the start
+ * month wrap into the next year (New Year).
+ */
+export const HOLIDAY_RANGES: HolidayRange[] = [
+  { id: "newyear", kind: "fixed", start: { m: 12, d: 15 }, end: { m: 1, d: 7 } },
+  { id: "christmas", kind: "fixed", start: { m: 12, d: 24 }, end: { m: 12, d: 26 } },
+  { id: "valentine", kind: "fixed", start: { m: 2, d: 7 }, end: { m: 2, d: 14 } },
+  { id: "navruz", kind: "fixed", start: { m: 3, d: 20 }, end: { m: 3, d: 21 } },
+  { id: "easter", kind: "easter", startOffset: -7, endOffset: 1 },
+  { id: "memorial", kind: "lastWeekday", month: 5, weekday: 1, startOffset: -6, endOffset: 0 },
+  { id: "independence", kind: "fixed", start: { m: 6, d: 27 }, end: { m: 7, d: 4 } },
+  { id: "halloween", kind: "fixed", start: { m: 10, d: 20 }, end: { m: 10, d: 31 } },
+  { id: "thanksgiving", kind: "nthWeekday", month: 11, weekday: 4, n: 4, startOffset: -6, endOffset: 1 },
+];
+
+const PREVIEW_ALIASES: Record<string, LivingLogoSeason> = {
+  regular: "regular",
+  default: "regular",
+  none: "regular",
+  off: "regular",
+  newyear: "newyear",
+  "new-year": "newyear",
+  winter: "newyear",
+  christmas: "christmas",
+  valentine: "valentine",
+  valentines: "valentine",
+  "valentines-day": "valentine",
+  navruz: "navruz",
+  nowruz: "navruz",
+  easter: "easter",
+  memorial: "memorial",
+  "memorial-day": "memorial",
+  independence: "independence",
+  july4: "independence",
+  "july-4": "independence",
+  "4july": "independence",
+  halloween: "halloween",
+  thanksgiving: "thanksgiving",
+};
 
 const keyOf = (day: Day) => day.y * 10000 + day.m * 100 + day.d;
 
@@ -73,22 +154,28 @@ function span(season: HolidaySeason, start: Day, end: Day): Span {
   return { season, start: keyOf(start), end: keyOf(end) };
 }
 
-function spansForYear(year: number): Span[] {
-  const easter = easterSunday(year);
-  const memorial = lastWeekday(year, 5, 1);
-  const labor = nthWeekday(year, 9, 1, 1);
-  const thanks = nthWeekday(year, 11, 4, 4);
-  return [
-    span("newyear", { y: year, m: 12, d: 15 }, { y: year + 1, m: 1, d: 7 }),
-    span("valentine", { y: year, m: 2, d: 7 }, { y: year, m: 2, d: 14 }),
-    span("patrick", { y: year, m: 3, d: 10 }, { y: year, m: 3, d: 17 }),
-    span("easter", shift(easter, -7), shift(easter, 1)),
-    span("memorial", shift(memorial, -6), memorial),
-    span("independence", { y: year, m: 6, d: 27 }, { y: year, m: 7, d: 4 }),
-    span("labor", shift(labor, -6), labor),
-    span("halloween", { y: year, m: 10, d: 20 }, { y: year, m: 10, d: 31 }),
-    span("thanksgiving", shift(thanks, -6), shift(thanks, 1)),
-  ];
+function wrapsYear(range: FixedRange) {
+  return range.end.m < range.start.m || (range.end.m === range.start.m && range.end.d < range.start.d);
+}
+
+function spansForYear(year: number, ranges: HolidayRange[] = HOLIDAY_RANGES): Span[] {
+  return ranges.map((range) => {
+    if (range.kind === "fixed") {
+      const start = { y: year, m: range.start.m, d: range.start.d };
+      const endYear = wrapsYear(range) ? year + 1 : year;
+      const end = { y: endYear, m: range.end.m, d: range.end.d };
+      return span(range.id, start, end);
+    }
+    if (range.kind === "easter") {
+      const easter = easterSunday(year);
+      return span(range.id, shift(easter, range.startOffset), shift(easter, range.endOffset));
+    }
+    const day =
+      range.kind === "nthWeekday"
+        ? nthWeekday(year, range.month, range.weekday, range.n)
+        : lastWeekday(year, range.month, range.weekday);
+    return span(range.id, shift(day, range.startOffset), shift(day, range.endOffset));
+  });
 }
 
 export function losAngelesDay(now = new Date()): Day {
@@ -102,13 +189,23 @@ export function losAngelesDay(now = new Date()): Day {
   return { y: num("year"), m: num("month"), d: num("day") };
 }
 
-/** The holiday on this Los Angeles day: the open window, or the next one. */
-export function livingLogoSeason(now = new Date()): HolidaySeason {
+/** Preview override from `?holiday=halloween`. Unknown values are ignored. */
+export function holidayPreviewSeason(value: string | null | undefined): LivingLogoSeason | null {
+  if (!value) return null;
+  return PREVIEW_ALIASES[value.trim().toLowerCase()] ?? null;
+}
+
+/** The holiday whose window is open on this Los Angeles day, otherwise `regular`. */
+export function livingLogoSeason(
+  now = new Date(),
+  preview?: string | null,
+  ranges: HolidayRange[] = HOLIDAY_RANGES,
+): LivingLogoSeason {
+  const forced = holidayPreviewSeason(preview);
+  if (forced) return forced;
   const today = keyOf(losAngelesDay(now));
   const year = Math.floor(today / 10000);
-  const spans = [year - 1, year, year + 1].flatMap(spansForYear);
+  const spans = [year - 1, year, year + 1].flatMap((item) => spansForYear(item, ranges));
   const open = spans.filter((item) => item.start <= today && today <= item.end).sort((a, b) => b.start - a.start)[0];
-  if (open) return open.season;
-  const upcoming = spans.filter((item) => item.start > today).sort((a, b) => a.start - b.start)[0];
-  return upcoming?.season ?? "newyear";
+  return open?.season ?? "regular";
 }
