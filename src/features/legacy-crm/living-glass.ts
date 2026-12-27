@@ -688,6 +688,11 @@ ${EMERALD} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone
   color: #f4fff9 !important;
   border-color: #43766f !important;
 }
+/* The fields keep a little room inside, so the text does not touch the border. */
+${UI}.workspace-modal:has(#client-contact-phone) :is(input:not([type="checkbox"]), select, textarea) {
+  padding: 6px 10px;
+  border-radius: 7px;
+}
 /* Owner, 2026-12-26: no dark screens in the light theme. There the editor is the pale client-card sheet, with dark
    letters, white fields and a readable hint; only its ocean photo header stays dark with a light title. */
 ${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) {

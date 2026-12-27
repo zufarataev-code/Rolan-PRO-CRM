@@ -236,6 +236,9 @@ const SURFACES = `(() => {
     const style = getComputedStyle(el);
     // A photograph is the picture the owner chose, not a dark box.
     if (/url\\(/.test(style.backgroundImage)) continue;
+    // So is the title plate laid on a photo banner (the ocean header of the client windows): it belongs to the photo.
+    const banner = el.parentElement;
+    if (banner && banner.getBoundingClientRect().height < 220 && /url\\(/.test(getComputedStyle(banner).backgroundImage)) continue;
     if (!(alpha(style.backgroundColor) >= 0.6 || /gradient/.test(style.backgroundImage))) continue;
     if (opacity(el) < 0.6) continue;
     // The dimming behind an open window is dark in the dark theme; in the light theme it is a pale haze and is read
