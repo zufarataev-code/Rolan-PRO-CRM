@@ -51,3 +51,11 @@ test("«Клиент и связь» keeps client-card ink on its tiles, and a d
   const emeraldOnly = ink.slice(ink.indexOf("const DARK_ONLY_IN_EMERALD"), ink.indexOf("];", ink.indexOf("const DARK_ONLY_IN_EMERALD")));
   assert.ok(emeraldOnly.includes(".client-passport) .order-workspace-modal-body"));
 });
+
+test("the client card on the clients page has the same light sea header in the light theme", () => {
+  const css = readFileSync("app/crm/clients/client-card.module.css", "utf8");
+  const light = ':global(html:not([data-rp-crm-theme="emerald"])) .banner {';
+  assert.ok(css.includes(`${light}\n  --cc-banner-ink: #002e32;`));
+  assert.ok(css.includes('url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee;'));
+  assert.ok(css.includes(':global(html:not([data-rp-crm-theme="emerald"])) .banner > div:first-child { background: transparent; }'));
+});
