@@ -118,6 +118,9 @@ struct ReviewView: View {
 
     @ViewBuilder private var details: some View {
         let r = Binding(get: { record! }, set: { record = $0 })
+        if model.source.reference != nil, model.reference == nil {
+            note([(model.source == .card ? "Карту" : "Лист") + " не нашёл. Размер посчитан лидаром, он грубее. Нажми «Показать " + (model.source == .card ? "карту»" : "лист»") + " и поставь жёлтую рамку сам."])
+        }
         if !r.wrappedValue.warnings.isEmpty { note(r.wrappedValue.warnings) }
         Card {
             Text("Схема").font(.headline).foregroundStyle(Theme.ink)
