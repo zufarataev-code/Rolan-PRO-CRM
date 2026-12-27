@@ -457,6 +457,10 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <LivingLogo season={logoSeason} variant="on-light" enabled={holidayOn} />
           </Link>
           <ToolsSlot />
+          {role === "owner" && /^\/crm\/projects\/[^/]+\/?$/.test(pathname) && (
+            <Link href={"/crm/clients/history/project?project="+encodeURIComponent(pathname.split("/")[3])}
+              className="hidden md:inline-flex shrink-0 text-xs underline">История проекта</Link>
+          )}
           <GlobalSearch />
           <div className="rp-theme-desk ml-auto hidden lg:block">
             <CrmThemeToggle />
