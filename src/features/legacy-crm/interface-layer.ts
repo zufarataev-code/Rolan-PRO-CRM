@@ -22,6 +22,7 @@ import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-addr
 import { BEFORE_PAINT_SCRIPT } from "./before-paint";
 import { INK_HTML } from "./ink";
 import { LIVING_GLASS_HTML } from "./living-glass";
+import { DARK_INFO_CARD_LEGACY_HTML } from "../crm-shell/dark-info-card-style";
 import { LEGACY_THEME_CONTROLS_HTML } from "./theme-controls";
 
 const ON = 'html:not([data-rp-style="classic"])';
@@ -328,4 +329,4 @@ html:not([data-rp-style="classic"]) .app-shell :is(a,button):focus-visible { out
 }
 </style>`;
 
-export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${LIVING_GLASS_HTML}${INK_HTML}${INTERFACE_LAYER_SCRIPT}${LEGACY_THEME_CONTROLS_HTML}${directCrmWorkspaceEnabled() ? DIRECT_WORKSPACE_HTML : ""}`;
+export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${LIVING_GLASS_HTML}${DARK_INFO_CARD_LEGACY_HTML}${INK_HTML}${INTERFACE_LAYER_SCRIPT}${LEGACY_THEME_CONTROLS_HTML}${directCrmWorkspaceEnabled() ? DIRECT_WORKSPACE_HTML : ""}`;
