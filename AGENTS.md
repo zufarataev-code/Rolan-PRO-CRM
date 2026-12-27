@@ -9,8 +9,9 @@ Every agent and contributor must do this before starting work:
 1. Fetch GitHub and start from the latest `origin/main`.
 2. Read `PROJECT_STATE.md` completely.
 3. Read `DECISIONS.md` completely before making an architectural or workflow decision.
-4. Check open pull requests and the current branch status so work is not duplicated.
-5. State which task is being worked on and which branch owns it.
+4. Read `DESIGN.md` completely before any UI, CSS, modal, or visual change.
+5. Check open pull requests and the current branch status so work is not duplicated.
+6. State which task is being worked on and which branch owns it.
 
 Before handing work to another device, chat, or contributor:
 
@@ -67,3 +68,7 @@ Every CRM update ships as a numbered release, and the previous release can be br
 - Marketing broadcasts use a separate provider and sending subdomain.
 
 Before editing the legacy CRM, search for existing functions and UI patterns. Preserve existing orders and client records, and verify the changed desktop and mobile flows.
+
+## Design
+
+Every screen, modal, button, and colour follows [`DESIGN.md`](./DESIGN.md). Light and dark themes, brand-green primary buttons, theme-aware modal headers, and the holiday logo rules live there. Cursor also loads `.cursor/rules/design.mdc`.
