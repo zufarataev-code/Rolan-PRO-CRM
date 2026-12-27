@@ -538,3 +538,21 @@ test("an installer receives the after-photo and geofence switches, and a window 
   const merged = mergeFieldWorkspace(payload, submitted, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
   assert.deepEqual(merged.orders[0].installerWindowChecks, { other: { w2: true }, install: { w1: true } });
 });
+
+test("field roles never read who paid from which bank; a field save keeps it", () => {
+  const bankHint = { transactionId: "tx-1", amount: 500, date: "2027-01-10", name: "Zelle from TEST PAYER", institution: "Test Bank", mask: "0000" };
+  const matched = { at: "2027-01-09T10:00:00.000Z", key: "payment_bank_matched", by: null, note: "CRM сама нашла оплату $700 в банке" };
+  const source = {
+    ...workspace,
+    orders: [{ ...workspace.orders[0], status: "installation_scheduled", bankHint, bankHintDismissed: ["tx-2"], timeline: [{ at: "2027-01-08T10:00:00.000Z", key: "measurement_scheduled" }, matched] }],
+  };
+  for (const [roles, ids] of [[[ROLE_CODES.CONSULTANT], ["measure"]], [[ROLE_CODES.INSTALLER], ["install"]]] as const) {
+    const field = createFieldWorkspace(source, [...roles], [...ids]);
+    assert.equal((field.orders as unknown[]).length, 1);
+    assert.doesNotMatch(JSON.stringify(field), /bankHint|TEST PAYER|Test Bank|\$700/);
+    const order = (mergeFieldWorkspace(source, field, [...roles], [...ids]).orders as Array<Record<string, any>>)[0];
+    assert.deepEqual(order.bankHint, bankHint);
+    assert.deepEqual(order.bankHintDismissed, ["tx-2"]);
+    assert.deepEqual(order.timeline.find((event: { key: string }) => event.key === "payment_bank_matched"), matched);
+  }
+});

@@ -21878,6 +21878,8 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
   'project_estimate_reopened',
   // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой» (paid sum).
   'project_estimate_approved', 'accepted_by_payment',
+  // A bank payment tied to the project carries its sum.
+  'payment_bank_matched',
   // Whether the client of an old TintWiz order still owes is the owner's money.
   'old_order_still_owed', 'old_order_paid_before',
   'installer_adjustment_added', 'installer_adjustment_edited', 'installer_adjustment_archived',
@@ -43338,8 +43340,14 @@ function openWizHistoryCsv() {
         return result.data;
       };
       const plan = await submit('preview');
+      const listCodes = (codes) => Array.isArray(codes) && codes.length
+        ? codes.slice(0, 12).map(code => code || 'без кода').join(', ') + (codes.length > 12 ? ' …' : '') : '';
+      const readyCodes = listCodes(plan.readyCodes);
+      const reviewCodes = listCodes(plan.reviewCodes);
       const label = 'В архив: ' + plan.ready + '\nУже есть: ' + plan.existing +
-        '\nТребуют ручной сверки: ' + plan.hold + '\nНе закрытая история: ' + plan.notHistory;
+        '\nТребуют ручной сверки: ' + plan.hold + '\nНе закрытая история: ' + plan.notHistory +
+        (readyCodes ? '\nКоды к добавлению: ' + readyCodes : '') +
+        (reviewCodes ? '\nКоды для сверки: ' + reviewCodes : '');
       if (!plan.ready) return alert(label + '\nНичего не внесено.');
       if (!confirm(label + '\n\nСоздать только эти архивные карточки? Без новых оплат и изменений существующих карточек.')) return;
       const done = await submit('apply', { revision: plan.revision, token: plan.token });

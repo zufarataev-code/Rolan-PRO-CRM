@@ -158,3 +158,22 @@ test("where an installer is paid and his papers stay with the owner, and a manag
   assert.equal(next.users[0].payoutDetails.zelle, "own-change@example.com");
   assert.deepEqual(next.users[0].staffDocuments, records.staffDocuments);
 });
+
+test("the question about an unsure Zelle stays with the owner and survives a manager's save", () => {
+  const current = stored();
+  current.orders[0].bankHint = { transactionId: "tx-1", amount: 500, date: "2027-01-10", name: "Zelle from TEST PAYER", institution: "Test Bank", mask: "0000" };
+  current.orders[1].bankHintDismissed = ["tx-2"];
+  const seen = copy(current);
+  hideOtherPeoplesPay(seen, ["m1"]);
+  assert.doesNotMatch(JSON.stringify(seen), /bankHint|TEST PAYER|Test Bank/);
+  seen.orders[0].note = "edited";
+  protectManagerPay(current, seen, false, ["m1"]);
+  assert.deepEqual(seen.orders[0].bankHint, current.orders[0].bankHint);
+  assert.deepEqual(seen.orders[1].bankHintDismissed, ["tx-2"]);
+  assert.equal(seen.orders[0].note, "edited");
+  // The owner's own answer goes through.
+  const answered = copy(current);
+  answered.orders[0].bankHint = null;
+  protectManagerPay(current, answered, true);
+  assert.equal(answered.orders[0].bankHint, null);
+});

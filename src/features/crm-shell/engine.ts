@@ -16,7 +16,7 @@ import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 const LEGACY_DIR = path.join(process.cwd(), "private", "legacy");
 // The modules the working CRM is composed from, plus the read models of the new interface.
-const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "crm-shell-models.js"];
+const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "crm-shell-models.js", "owner-dynamics-model.js"];
 export const DEFAULT_TIME_ZONE = "America/Los_Angeles";
 
 let compiled: vm.Script | null = null;
@@ -154,6 +154,7 @@ export type EngineViewer = {
 
 export type EngineRequest =
   | { model: "overview"; period?: string; shift?: number }
+  | { model: "ownerDynamics"; from: string; to: string }
   | { model: "projects" }
   | { model: "leadLinks" }
   | { model: "clients" }
