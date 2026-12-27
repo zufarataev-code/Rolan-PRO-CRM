@@ -4,10 +4,12 @@ import test from "node:test";
 
 import {
   applyProjectBoardFilter,
+  EMPTY_PROJECT_FILTER,
   parseProjectFilter,
   projectFilterQuery,
   serializeProjectFilter,
 } from "./project-filter";
+import { KANBAN_PERIOD_STORAGE, kanbanPeriodQuery, parseKanbanPeriod, storedKanbanPeriod } from "./kanban-period";
 import type { CrmProjectsBoard } from "./types";
 
 const now = new Date(2026, 11, 24, 12, 0, 0);
@@ -82,8 +84,9 @@ test("the projects list keeps the period and stage filter; the board and calenda
   assert.match(page, /ProjectFilterBar/);
   assert.match(page, /useProjectFilter/);
   assert.match(page, /view === "list" \? <ProjectFilterBar/);
-  assert.match(page, /listFilter && filterQuery/);
-  assert.match(page, /enabled: listFilter \? ready : true/);
+  assert.match(page, /listFilter \? filterQuery : kanbanPeriodQuery/);
+  assert.match(page, /enabled: viewReady && \(!listFilter \|\| ready\)/);
+  assert.match(projects, /kanban \? KANBAN_PERIOD_TIME_ZONE/);
   assert.doesNotMatch(cal, /ProjectFilterBar/);
   assert.doesNotMatch(cal, /useProjectFilter/);
   assert.doesNotMatch(cal, /calendarStageNote/);
@@ -107,4 +110,52 @@ test("the projects list keeps the period and stage filter; the board and calenda
   assert.doesNotMatch(page, /CrmPeriodFilter/);
   const hook = readFileSync("src/features/crm-shell/use-crm-data.ts", "utf8");
   assert.match(hook, /ticket !== seq\.current/);
+});
+
+
+test("kanban parameters and storage are independent; all resets step and ignores list filters", () => {
+  const params = new URLSearchParams("unit=year&offset=88&stages=proposal&tags=hot&bez=1&kanbanUnit=week&kanbanOffset=-1");
+  assert.deepEqual(parseKanbanPeriod(params), { unit: "week", offset: -1 });
+  assert.deepEqual(parseProjectFilter(params).stages, ["proposal"]);
+  assert.notEqual(KANBAN_PERIOD_STORAGE, "rp-crm-period:projects");
+  assert.equal(kanbanPeriodQuery({ unit: "month", offset: 1 }), "view=kanban&kanbanUnit=month&kanbanOffset=1");
+  assert.deepEqual(storedKanbanPeriod("year:-2"), { unit: "all", offset: 0 });
+  assert.deepEqual(storedKanbanPeriod("all:19"), { unit: "all", offset: 0 });
+  params.set("kanbanUnit", "all");
+  assert.deepEqual(parseKanbanPeriod(params), { unit: "all", offset: 0 });
+});
+
+test("kanban period filters complete columns, counts all matching dates once and recomputes money", () => {
+  const source = board();
+  const install = source.columns[2];
+  install.cards = Array.from({ length: 30 }, (_, i) => card("old-" + i, { createdAt: "2026-11-10" }));
+  install.cards.push(card("scheduled", { createdAt: "2026-11-11", measurementAt: "2026-12-24", installationAt: "2026-12-24", sum: 250 }));
+  const day = applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit: "day" }, now);
+  assert.deepEqual(day.columns.map(col => [col.id, col.count, col.sum]), [
+    ["measure", 1, 10], ["proposal", 0, 0], ["install", 1, 250], ["done", 1, 10],
+  ]);
+  assert.equal(day.filter.periodCounts.day, 3);
+  const all = applyProjectBoardFilter(source, EMPTY_PROJECT_FILTER, now);
+  assert.equal(all.columns[2].count, 31);
+  assert.equal(all.columns[2].sum, 550);
+});
+
+test("the Los Angeles day starts at local midnight, not the UTC day boundary", () => {
+  const previous = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const source = board();
+    const lead = source.columns[0];
+    lead.cards = [
+      card("before-midnight", { createdAt: "2026-12-24T07:59:59Z" }),
+      card("at-midnight", { createdAt: "2026-12-24T08:00:00Z" }),
+      card("late-local", { createdAt: "2026-12-25T07:59:59Z" }),
+      card("tomorrow", { createdAt: "2026-12-25T08:00:00Z" }),
+    ];
+    const day = applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit: "day" }, new Date("2026-12-24T18:00:00Z"));
+    assert.deepEqual(day.columns[0].cards.map((item) => item.id), ["at-midnight", "late-local"]);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
 });
