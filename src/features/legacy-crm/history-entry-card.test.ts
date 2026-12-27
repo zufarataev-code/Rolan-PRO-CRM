@@ -461,6 +461,7 @@ function measureSandbox(order: any) {
     projectEditBlocked: () => false, openQuickProjectEntry: (id: string) => calls.push(`entry:${id}`),
     renderManagerMeasureModal: (id: string) => `modal:${id}`, render: () => calls.push("render"),
     managerRestoreSizeDrafts: () => {},
+    managerMeasureFocusActive: () => {},
     measureVisitStartTicker: () => calls.push("visit-ticker"), measureVisitBarHtml: () => "<visit-bar>", measureClientSizesForm: () => false,
     projectSyncServicesFromWindows: (id: string) => calls.push(`sync:${id}`), save: () => calls.push("save"), closeModal: () => calls.push("close"),
     changeStatus: (_id: string, s: string) => calls.push(`status:${s}`), crmNotice: () => {}, preservePositionForNextRender: () => {},

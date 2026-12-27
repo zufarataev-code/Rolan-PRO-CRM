@@ -4023,6 +4023,78 @@
   .mm-window-next button { width:100%; min-height:48px; }
   .mm-dup-row { display:flex; flex-wrap:wrap; gap:8px; grid-column:1 / -1; }
   .mm-dup-row button { flex:1 1 140px; min-height:44px; }
+  .mm-v2 { display:none; }
+  .manager-measure-modal.mm-v2-on .mm-v2 { display:block; }
+  .manager-measure-modal.mm-v2-on,
+  .manager-measure-modal.mm-v2-on .manager-measure-body,
+  .manager-measure-modal.mm-v2-on .manager-measure-workspace,
+  .manager-measure-modal.mm-v2-on .manager-measure-main { background:#0d2821 !important; color:#f7fffb !important; }
+  .manager-measure-modal.mm-v2-on .manager-measure-header,
+  .manager-measure-modal.mm-v2-on .manager-measure-sidebar,
+  .manager-measure-modal.mm-v2-on .manager-room-add-panel,
+  .manager-measure-modal.mm-v2-on .manager-room-focus-head,
+  .manager-measure-modal.mm-v2-on .manager-room-film-disclosure,
+  .manager-measure-modal.mm-v2-on .manager-window-cards,
+  .manager-measure-modal.mm-v2-on .mm-window-navigator,
+  .manager-measure-modal.mm-v2-on .manager-room-summary,
+  .manager-measure-modal.mm-v2-on .manager-results-panel { display:none !important; }
+  .mm-v2 { padding:8px 10px 0; color:#f7fffb; }
+  .mm-v2-status, .mm-v2-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .mm-v2-pill, .mm-v2-chip { min-height:32px; padding:4px 10px; border-radius:999px; border:1px solid #8fd0b4; background:#12382e; color:#f7fffb; font-weight:800; }
+  .mm-v2-chip.on, .mm-v2-pill.on { background:#0b6b4e; color:#f7fffb; }
+  .mm-v2-add { width:100%; min-height:46px; margin-top:8px; border:0; border-radius:12px; background:#0b6b4e; color:#f7fffb; font-size:17px; font-weight:900; }
+  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:14px; background:#0f3d30; color:#f7fffb; overflow:hidden; }
+  .mm-v2-photo { min-height:72px; padding:8px; background:#1c4236; color:#f7fffb; display:flex; gap:8px; align-items:center; }
+  .mm-v2-photo img { width:64px; height:56px; object-fit:cover; border-radius:8px; border:1px solid #8fd0b4; }
+  .mm-v2-meta { padding:8px 10px; }
+  .mm-v2-meta b, .mm-v2-meta span, .mm-v2-hint { color:#f7fffb; }
+  .mm-v2-hint { display:block; margin-top:4px; color:#d7f3e8; font-size:12px; }
+  .mm-v2-sizes { display:grid; grid-template-columns:64px 1fr 1fr auto; gap:6px; margin-top:8px; }
+  .mm-v2-field { background:#0a221c; border:1px solid #8fd0b4; border-radius:10px; padding:4px 6px; color:#f7fffb; }
+  .mm-v2-field.active { outline:2px solid #a0ecd0; }
+  .mm-v2-field span { display:block; font-size:11px; color:#d7f3e8; font-weight:800; }
+  .mm-v2-field input { width:100%; min-height:40px; border:0; background:transparent; color:#f7fffb; font-size:22px; font-weight:900; }
+  .mm-v2-sqft { color:#a0ecd0; font-weight:900; align-self:center; }
+  .mm-v2-extra { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .mm-v2-extra span { font-size:12px; font-weight:800; padding:4px 8px; border-radius:8px; background:#12382e; color:#f7fffb; border:1px solid #8fd0b4; }
+  .mm-v2-pad { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; }
+  .mm-v2-pad button { min-height:32px; border-radius:10px; border:1px solid #8fd0b4; background:#145a4c; color:#f7fffb; font-size:16px; font-weight:900; }
+  .mm-v2-photo { min-height:40px; }
+  .mm-v2-pad .frac { font-size:14px; background:#12382e; }
+  .mm-v2-pad .go { grid-column:1 / -1; background:#0b6b4e; }
+  .mm-v2-list { margin-top:8px; }
+  .mm-v2-row { display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:6px; padding:8px; border-radius:12px; background:#0f3d30; border:1px solid #8fd0b4; color:#f7fffb; }
+  .mm-v2-row-meta { display:block; color:#d7f3e8 !important; -webkit-text-fill-color:#d7f3e8 !important; font-size:12px; }
+  .mm-v2-row, .mm-v2-row b, .mm-v2-row span { color:#f7fffb !important; background:#0f3d30 !important; }
+  .mm-v2-row-actions button { color:#f7fffb !important; background:#145a4c !important; }
+  .mm-v2-row-actions { display:flex; gap:6px; margin-top:6px; }
+  .mm-v2-row-actions button { min-height:36px; border-radius:8px; border:1px solid #8fd0b4; background:#145a4c; color:#f7fffb; font-weight:800; }
+  .manager-measure-modal.mm-v2-on { display:flex; flex-direction:column; max-height:calc(100dvh - 96px); }
+  .manager-measure-modal.mm-v2-on .manager-measure-body { flex:1 1 auto; overflow:auto; min-height:0; }
+  .manager-measure-modal.mm-v2-on .manager-measure-footer { position:relative; flex:0 0 auto; background:#0b6b4e; color:#f7fffb; }
+  html body .manager-measure-modal.mm-v2-on .mm-v2-row small,
+  html body .manager-measure-modal.mm-v2-on .mm-v2 small { color:#d7f3e8 !important; -webkit-text-fill-color:#d7f3e8 !important; }
+  .manager-measure-modal.mm-v2-on .mm-running-total, .manager-measure-modal.mm-v2-on .mm-measure-saved, .manager-measure-modal.mm-v2-on .mm-measure-saved span { color:#f7fffb; }
+  .mm-v2-kp { min-height:46px; border:0; border-radius:12px; background:#f7fffb; color:#0b3d30; font-weight:900; padding:0 12px; }
+  @media (max-width: 768px) {
+    .manager-measure-modal.mm-v2-on { max-height:calc(100dvh - 168px); }
+    .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:auto; padding-bottom:8px; }
+    .mm-v2-hint, .mm-v2-photo, .mm-v2-extra { display:none; }
+    .manager-measure-modal.mm-v2-on .manager-measure-finish,
+    .manager-measure-modal.mm-v2-on .manager-measure-exit { display:none; }
+    .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 8px; }
+    .mm-v2 { padding-top:4px; }
+    .mm-v2-status, .mm-v2-chips { margin-top:4px; }
+    .mm-v2-add { min-height:40px; margin-top:6px; }
+    .mm-v2-photo { min-height:28px; padding:4px 8px; }
+    .mm-v2-meta { padding:6px 8px; }
+    .mm-v2-hint { margin-top:2px; }
+    .mm-v2-sizes { margin-top:4px; }
+    .mm-v2-field input { min-height:34px; font-size:18px; }
+    .mm-v2-pad { gap:4px; margin-top:6px; }
+    .mm-v2-pad button { min-height:32px; font-size:15px; }
+    .manager-measure-modal.mm-v2-on .manager-measure-footer { position:relative; }
+  }
   .manager-window-cards {
     display: grid;
     gap: .65rem;
@@ -8659,6 +8731,15 @@
     .rpb-search-row { flex-direction: column; } .rpb-list-row { grid-template-columns: minmax(0, 1fr) auto; } .rpb-list-stock { grid-column: 1; } .rpb-list-actions { grid-column: 1 / -1; flex-wrap: wrap; }
   }
 </style>
+<style>
+html body .manager-measure-modal.mm-v2-on .mm-v2,
+html body .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html body .manager-measure-modal.mm-v2-on .mm-v2-row small { color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-kp { color: #0b3d30 !important; -webkit-text-fill-color: #0b3d30 !important; }
+</style>
 <style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.flex{display:flex}.grid{display:grid}.min-h-screen{min-height:100vh}.w-auto{width:auto}.w-full{width:100%}.max-w-md{max-width:28rem}.cursor-pointer{cursor:pointer}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-2{gap:0.5rem}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:6px}.rounded-lg{border-radius:4px}.border-t{border-top-width:1px}.bg-gray-50{--tw-bg-opacity:1;background-color:rgb(249 250 251 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-blue-500{--tw-gradient-from:#3b82f6 var(--tw-gradient-from-position);--tw-gradient-to:rgb(59 130 246 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-indigo-500{--tw-gradient-from:#6366f1 var(--tw-gradient-from-position);--tw-gradient-to:rgb(99 102 241 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-purple-500{--tw-gradient-from:#a855f7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(168 85 247 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.to-blue-700{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.to-indigo-700{--tw-gradient-to:#4338ca var(--tw-gradient-to-position)}.to-purple-700{--tw-gradient-to:#7e22ce var(--tw-gradient-to-position)}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-semibold{font-weight:600}.tracking-tight{letter-spacing:-0.025em}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-90{opacity:0.9}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-105:hover{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style></head>
 <body class="bg-gray-50">
 
@@ -10704,6 +10785,10 @@ function migrateSchema() {
   // ---- UNITS ----
   if (s.inputUnits == null) s.inputUnits = 'inches'; // 'mm' or 'inches' (default inches for US)
   if (s.displayUnit == null) s.displayUnit = 'sqft';
+  if (s.measureCutAllowanceIn == null) s.measureCutAllowanceIn = 1;
+  if (s.measureRollWidthIn == null) s.measureRollWidthIn = 60;
+  if (s.measureWastePct == null) s.measureWastePct = 12;
+  if (s.measureLaserHidEnabled == null) s.measureLaserHidEnabled = false;
 
   // ---- COMPLEXITY COEFFICIENTS ----
   if (!s.complexityCoefs) {
@@ -29711,6 +29796,11 @@ function renderSettings() {
         <option value="inches" ${s.inputUnits==='inches'?'selected':''}>${T('unitInches')}</option>
       </select>
       <p class="text-xs text-gray-500 mt-2">Площади всегда хранятся и считаются в sqft. Конвертация автоматическая. В дюймах можно вписать дробь и футы: 36 1/2 или 3' 6". Незаконченный ввод остаётся черновиком и не мешает сохранить остальное.</p>
+      <label class="mt-3">Припуск на рез, дюймы<input type="number" min="0" step="0.125" value="${Number(s.measureCutAllowanceIn ?? 1)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureCutAllowanceIn=Math.max(0, Number(this.value)||0); save();}"></label>
+      <p class="text-xs text-gray-500">Стекло хранится как замерено. Размер реза = стекло + припуск, вверх до 1/8". По умолчанию 1".</p>
+      <label class="mt-2">Ширина рулона для замера, дюймы<input type="number" min="12" step="1" value="${Number(s.measureRollWidthIn ?? 60)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureRollWidthIn=Math.max(12, Number(this.value)||60); save();}"></label>
+      <label class="mt-2">Отход на экране замера, %<input type="number" min="0" max="80" step="0.1" value="${Number(s.measureWastePct ?? 12)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureWastePct=Math.max(0, Number(this.value)||0); save();}"></label>
+      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measureLaserHidEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measureLaserHidEnabled=this.checked; save(); render();}"><span>Лазер как клавиатура<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Тогда активное поле размера принимает ввод лазерной рулетки.</span></span></label>
     </div>
 
     <div ${settingsPanelAttrs('office')}>
@@ -39050,6 +39140,163 @@ function managerSetRoomFilmFilter(oid, rid, field, value) {
   state._managerRoomFilmDrafts[key] = draft;
   refreshManagerMeasureModal(oid);
 }
+function measureCutAllowanceIn() {
+  const n = Number(db.settings.measureCutAllowanceIn);
+  return Number.isFinite(n) && n >= 0 ? n : 1;
+}
+function measureRoundUpEighth(inches) {
+  return Math.ceil((Number(inches) - 1e-9) * 8) / 8;
+}
+function measureCutMmFromGlass(mm) {
+  const glassIn = mm_to_inches(Number(mm) || 0);
+  if (!(glassIn > 0)) return 0;
+  return Math.round(inches_to_mm(measureRoundUpEighth(glassIn + measureCutAllowanceIn())) * 100) / 100;
+}
+function measureRememberWindowCut(win) {
+  if (!win) return;
+  win.cutWidth = measureCutMmFromGlass(win.width);
+  win.cutHeight = measureCutMmFromGlass(win.height);
+}
+function measureWasteLabel(o) {
+  const plan = typeof calcFilmPlan === 'function' ? calcFilmPlan(o) : null;
+  const planned = Number(plan?.wastePct);
+  if (planned > 0) return planned.toFixed(1) + '%';
+  return Number(db.settings.measureWastePct ?? 12).toFixed(1) + '%';
+}
+function managerRememberedFilmId(o) {
+  const wins = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
+  for (let i = wins.length - 1; i >= 0; i--) {
+    const id = wins[i]?.win?.catalogId;
+    if (id) return id;
+  }
+  return '';
+}
+function managerMeasureFormKp(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
+  if (open) { completeManagerMeasurement(oid); return; }
+  if (typeof projectEstimateIsApproved === 'function' && projectEstimateIsApproved(o) && typeof openProposalWizard === 'function') { openProposalWizard(oid); return; }
+  if (typeof openProjectEstimateWorkspace === 'function') openProjectEstimateWorkspace(oid);
+}
+function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
+  const rooms = o.measurements?.rooms || [];
+  const groups = managerObjectGroupsForOrder(o);
+  const kind = activeRoom ? managerRoomAddKindValue(activeRoom.id) : 'window';
+  const serviceWindows = activeRoom ? (activeRoom.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scopeKey) : [];
+  const active = managerMobileActiveWindow(oid, activeRoom?.id || '', scopeKey, serviceWindows);
+  const listMode = !!state._measureListMode;
+  const film = active?.catalogId ? getCatalogItem(active.catalogId) : null;
+  const photos = active && activeRoom ? managerWindowPhotos(o, activeRoom.id, active.id) : [];
+  const photo = photos.find(item => item.dataUrl);
+  const smart = scopeKey === 'smart_film' && active?.smart ? active.smart : null;
+  const laser = db.settings.measureLaserHidEnabled ? 'Лазер · поле готово' : 'Лазер выключен';
+  const online = typeof navigator !== 'undefined' && navigator.onLine === false ? 'Офлайн · черновик на телефоне' : '✓ Автосохранение';
+  const widthVal = active ? (active.sizePlaceholder?.width ? '' : measureMmToInput(active.width || 0)) : '';
+  const heightVal = active ? (active.sizePlaceholder?.height ? '' : measureMmToInput(active.height || 0)) : '';
+  const cut = active && windowSizeEntered(active) ? `${measureMmToInput(active.cutWidth || measureCutMmFromGlass(active.width))} × ${measureMmToInput(active.cutHeight || measureCutMmFromGlass(active.height))}` : '—';
+  return `<section class="mm-v2" aria-label="Замер одной рукой">
+    <div class="mm-v2-status"><span class="mm-v2-pill ${db.settings.measureLaserHidEnabled ? 'on' : ''}">${laser}</span><span class="mm-v2-pill on">${online}</span><button type="button" class="mm-v2-chip" onclick="managerToggleMeasureList('${oid}')">${listMode ? 'К вводу' : 'Список'}</button></div>
+    <div class="mm-v2-chips">${rooms.map(room => `<button type="button" class="mm-v2-chip ${activeRoom?.id === room.id ? 'on' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')">${academyEsc(room.name || 'Комната')}</button>`).join('')}<button type="button" class="mm-v2-chip" onclick="managerAddRoomFromForm('${oid}','Спальня')">+ Комната</button></div>
+    <div class="mm-v2-chips">${groups.map(group => `<button type="button" class="mm-v2-chip ${kind === group.key ? 'on' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom?.id || ''}','${group.key}')">${academyEsc(group.label)}</button>`).join('')}</div>
+    <button type="button" class="mm-v2-add" onclick="managerPhotoFirstOpening('${oid}')">Окно + · сначала фото</button>
+    ${listMode ? `<div class="mm-v2-list">${measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).map(({ room, win }) => `<button type="button" class="mm-v2-row" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerToggleMeasureList('${oid}')"><span><b>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')}</b><span class="mm-v2-row-meta">${measureMmToInput(win.width || 0)} × ${measureMmToInput(win.height || 0)} · ${academyEsc(getCatalogItem(win.catalogId)?.model || 'плёнка не выбрана')} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span></span><b>${windowActualAreaSqft(win).toFixed(2)}</b></button><div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>`).join('')}<button type="button" class="mm-v2-add" onclick="managerRepeatLastOpening('${oid}')">Повторить последнее</button></div>` : active && activeRoom ? `<article class="mm-v2-card">
+      <div class="mm-v2-photo">${photo ? `<img src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото этого окна</span>'}<span>${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</span></div>
+      <div class="mm-v2-meta"><b>${windowSizeEntered(active) ? windowActualAreaSqft(active).toFixed(2) : '—'} sqft</b><span class="mm-v2-hint">Стекло как замерено. Рез ${academyEsc(String(cut))} · припуск ${measureCutAllowanceIn()}" · вверх до 1/8</span><span class="mm-v2-hint">Плёнка с прошлого проёма: ${academyEsc(film ? (catalogFilmModel(film) || catalogFilmName(film) || catalogLabel(film)) : 'не выбрана')}</span>
+        <div class="mm-v2-sizes">
+          <label class="mm-v2-field"><span>Кол-во</span><input id="mm-v2-qty" inputmode="none" value="${active.qty || 1}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${active.id}','qty',parseFloat(this.value)||1)"></label>
+          <label class="mm-v2-field active"><span>Ширина</span><input id="mm-width-${active.id}" aria-label="Ширина" inputmode="none" autocomplete="off" value="${academyEsc(String(widthVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','width',this.value); managerMeasureLiveSqft('${active.id}')" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','width',this.value)"></label>
+          <label class="mm-v2-field"><span>Высота</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}')" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
+          <div class="mm-v2-sqft" id="mm-v2-sqft">${windowSizeEntered(active) ? windowActualAreaSqft(active).toFixed(2) : '—'}</div>
+        </div>
+        <div class="mm-v2-extra"><span>Стекло: ${academyEsc(active.glassType || 'не указано')}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
+      </div>
+    </article>
+    <div class="mm-v2-pad" aria-label="Клавиатура замера">
+      ${['1','2','3','⌫','4','5','6','.','7','8','9','0','1/8','1/4','3/8','1/2','5/8','3/4','7/8',"'"].map(key => `<button type="button" class="${key.includes('/') || key === "'" ? 'frac' : ''}" onclick="managerMeasurePad('${key}')">${key}</button>`).join('')}
+      <button type="button" class="go" onclick="managerMeasurePadNext('${oid}','${activeRoom.id}','${active.id}')">Далее: высота</button>
+    </div>` : '<p class="mm-v2-hint">Нажмите «Окно +», снимите окно и внесите размер.</p>'}
+  </section>`;
+}
+function managerToggleMeasureList(oid) {
+  state._measureListMode = !state._measureListMode;
+  refreshManagerMeasureModal(oid);
+}
+function managerMeasureFocusField(input) {
+  state._measureActiveInput = input?.id || '';
+  document.querySelectorAll('.mm-v2-field').forEach(field => field.classList.toggle('active', field.contains(input)));
+}
+function managerMeasurePad(key) {
+  const input = document.getElementById(state._measureActiveInput) || document.querySelector('.mm-v2-field.active input');
+  if (!input) return;
+  if (key === '⌫') input.value = String(input.value || '').slice(0, -1);
+  else if (key === "'" || key.includes('/')) input.value = `${String(input.value || '').trim()} ${key}`.trim();
+  else input.value = `${input.value || ''}${key}`;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+}
+function managerMeasurePadNext(oid, rid, wid) {
+  const width = document.getElementById(`mm-width-${wid}`);
+  const height = document.getElementById(`mm-height-${wid}`);
+  if (width && document.activeElement === width) {
+    managerUpdateWinDim(oid, rid, wid, 'width', width.value);
+    height?.focus();
+    return;
+  }
+  if (height) managerUpdateWinDim(oid, rid, wid, 'height', height.value);
+  managerMeasurePadNextWindow(oid, rid, wid);
+}
+function managerMeasureHidKey(event, oid, rid, wid, field) {
+  if (event.key !== 'Enter' && event.key !== 'Tab') return;
+  event.preventDefault();
+  managerUpdateWinDim(oid, rid, wid, field, event.target.value);
+  if (field === 'width') document.getElementById(`mm-height-${wid}`)?.focus();
+  else managerMeasurePadNextWindow(oid, rid, wid);
+}
+function managerMeasurePadNextWindow(oid, rid, wid) {
+  const o = getOrder(oid);
+  const room = o?.measurements?.rooms?.find(item => item.id === rid);
+  const scope = managerActiveMeasureScope(o);
+  const wins = (room?.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scope);
+  const index = wins.findIndex(w => w.id === wid);
+  if (index >= 0 && index + 1 < wins.length) managerMobileSelectWindow(oid, rid, scope, wins[index + 1].id);
+}
+function managerMeasureLiveSqft(wid) {
+  const width = measureParseSize(document.getElementById(`mm-width-${wid}`)?.value);
+  const height = measureParseSize(document.getElementById(`mm-height-${wid}`)?.value);
+  const box = document.getElementById('mm-v2-sqft');
+  if (!box) return;
+  if (!width.ok || !height.ok) { box.textContent = '—'; return; }
+  const wIn = db.settings.inputUnits === 'inches' ? width.amount : mm_to_inches(width.amount);
+  const hIn = db.settings.inputUnits === 'inches' ? height.amount : mm_to_inches(height.amount);
+  box.textContent = ((wIn * hIn) / 144).toFixed(2);
+}
+function managerPhotoFirstOpening(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  o.measurements = o.measurements || { rooms: [] };
+  if (!o.measurements.rooms.length) {
+    o.measurements.rooms.push({ id: uid(), name: 'Гостиная', windows: [] });
+    state._managerActiveRoomByOrder = state._managerActiveRoomByOrder || {};
+    state._managerActiveRoomByOrder[oid] = o.measurements.rooms[0].id;
+  }
+  const room = managerActiveRoom(o) || o.measurements.rooms[0];
+  state._mmPhotoFirst = oid;
+  managerAddWindow(oid, room.id);
+}
+function managerRepeatLastOpening(oid) {
+  const o = getOrder(oid);
+  const wins = measureAllWindows(o);
+  const last = wins[wins.length - 1];
+  if (!last) return;
+  managerDuplicateWin(oid, last.room.id, last.win.id, 1);
+}
+function managerMeasureFocusActive() {
+  const width = document.querySelector('.mm-v2 input[aria-label="Ширина"]');
+  const height = document.querySelector('.mm-v2 input[aria-label="Высота"]');
+  const target = width && !String(width.value || '').trim() ? width : (height || width);
+  target?.focus();
+}
 function renderManagerMeasureModal(oid) {
   const o = getOrder(oid);
   if (!o) return '';
@@ -39070,7 +39317,7 @@ function renderManagerMeasureModal(oid) {
   const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal manager-measure-modal ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
+    <div class="modal-content workspace-modal manager-measure-modal mm-v2-on ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
@@ -39098,6 +39345,7 @@ function renderManagerMeasureModal(oid) {
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
+        ${managerMeasureV2Html(oid, o, activeRoom, activeScopeKey, windows)}
         <div class="manager-measure-workspace">
           <aside class="manager-measure-sidebar">
             <div class="rounded-lg border bg-white p-3">
@@ -39215,7 +39463,8 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} окон · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft</b><span>Всё сохраняется само.</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} окон · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход ${measureWasteLabel(o)} · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'автосохранение'}</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП</button>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -39241,6 +39490,7 @@ function openManagerMeasureModal(oid, opts = {}) {
   state.modal = renderManagerMeasureModal(oid);
   render();
   managerRestoreSizeDrafts(oid);
+  managerMeasureFocusActive();
   if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 function managerSolarMeasurementIssues(order) {
@@ -39377,6 +39627,13 @@ function refreshManagerMeasureModal(oid) {
   state.modal = renderManagerMeasureModal(oid);
   render();
   managerRestoreSizeDrafts(oid);
+  managerMeasureFocusActive();
+  if (state._mmPhotoFirst === oid) {
+    state._mmPhotoFirst = '';
+    const room = managerActiveRoom(getOrder(oid));
+    const win = room?.windows?.[room.windows.length - 1];
+    if (room && win) addWindowMeasurementPhoto(oid, room.id, win.id, true);
+  }
 }
 let __managerMeasureFieldRefreshTimer = null;
 function refreshManagerMeasureModalAfterFieldChange(oid) {
@@ -39461,12 +39718,16 @@ function managerAddWindow(oid, rid) {
   r.defaultCatalogByScope = r.defaultCatalogByScope || {};
   // The project's film shown in the room's picker is not the room's own choice.
   if (selected && !(selected === projectFilmId(o, activeScope) && !r.defaultCatalogByScope[activeScope])) r.defaultCatalogByScope[activeScope] = selected;
-  const catalog = selected ? getCatalogItem(selected) : getCatalogItem(r.defaultCatalogByScope[activeScope] || '');
+  const remembered = managerRememberedFilmId(o);
+  const catalog = selected ? getCatalogItem(selected) : getCatalogItem(r.defaultCatalogByScope[activeScope] || remembered || '');
   const scopeKey = catalog ? measureScopeByCatalog(catalog) : activeScope;
   const objectKind = managerRoomAddKindValue(rid);
   const winType = managerRoomAddTypeValue(rid, objectKind, scopeKey);
   r.windows = r.windows || [];
-  r.windows.push(managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || '' }));
+  const added = managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || remembered || '' });
+  r.windows.push(added);
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, activeScope)] = added.id;
   invalidateProjectEstimate(o, 'Добавлен элемент в замер');
   save();
   refreshManagerMeasureModal(oid);
@@ -39916,6 +40177,7 @@ function managerUpdateWinDim(oid, rid, wid, field, val) {
   const previous = Number(w[field]) || 0;
   const next = measureInputToMm(val);
   w[field] = next;
+  measureRememberWindowCut(w);
   if (w.sizePlaceholder && next > 0) {
     delete w.sizePlaceholder[field];
     if (!w.sizePlaceholder.width && !w.sizePlaceholder.height) delete w.sizePlaceholder;

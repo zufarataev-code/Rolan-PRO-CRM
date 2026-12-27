@@ -49,6 +49,14 @@ test("phone measurement keeps one opening card, duplicate copies, and draft size
   assert.match(html, /managerRestoreSizeDrafts\(oid\)/);
   assert.match(html, /mm-running-total/);
   assert.match(html, /measurementCaptureEnabled = false/);
+  assert.match(html, /measureCutAllowanceIn = 1/);
+  assert.match(html, /measureLaserHidEnabled = false/);
+  assert.match(html, /function measureRoundUpEighth/);
+  assert.match(html, /Окно \+ · сначала фото/);
+  assert.match(html, /Повторить последнее/);
+  assert.match(html, /Сформировать КП/);
+  assert.match(html, /1\/8/);
+  assert.match(html, /managerMeasureHidKey/);
   const modal = html.slice(html.indexOf("function renderManagerMeasureModal"), html.indexOf("function openManagerMeasureModal"));
   assert.match(modal, /managerWindowPhotosHtml\(o, r, w\)/);
   assert.doesNotMatch(modal, /Замер голосом или фото/);
