@@ -1791,14 +1791,13 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice td:first-child {
 ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
   width: 4.6rem;
 }
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body:has(.rp-kp-sticky-total) {
-  padding-bottom: 96px !important;
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot:has(.rp-kpwin-total) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-html:not(#_#_) body .modal-content.rp-kpwin .rp-kp-sticky-total {
-  background: #ffffff !important;
-}
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin .rp-kp-sticky-total {
-  background: #0f3d30 !important;
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot .rp-kpwin-total {
+  margin: 0;
 }
 @media (max-width: 768px) {
   html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice thead { display: table-header-group !important; }
@@ -1849,12 +1848,6 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-k
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td {
   background: #ffffff !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-sticky-total {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  padding-top: 8px;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-line, .rp-kpwin-line span, .rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-option, .rp-kpwin-option span, .rp-kpwin-dir-head b, .rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-price small, .rp-kpwin-costs, .rp-kpwin-costs label) {
   color: #002e32 !important;

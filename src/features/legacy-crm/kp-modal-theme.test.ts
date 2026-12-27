@@ -36,7 +36,8 @@ test("KP Состав is one card layout, with a tinted direction header", () =>
   assert.match(stages, /rp-kpwin-dir-head"><b>/);
   assert.match(stages, /Направление \/ Услуга/);
   assert.match(stages, /rp-kp-invoice/);
-  assert.match(stages, /rp-kp-sticky-total/);
+  assert.match(stages, /foot = `\$\{totalBar\}\$\{next\}`/);
+  assert.doesNotMatch(stages, /rp-kp-sticky-total/);
   assert.doesNotMatch(stages, /rp-kp-split/);
   assert.match(LIVING_GLASS_CSS, /--dir-tint/);
   assert.match(LIVING_GLASS_CSS, /--dir-deep/);
