@@ -13,6 +13,8 @@ const FIELD_SHELL = `${SHELL}:is(.role-measurer, .role-installer)`;
 const EMERALD = `${THEME}[data-rp-crm-theme="emerald"]`;
 const LIGHT_THEME = `${THEME}:not([data-rp-crm-theme="emerald"])`;
 const UI = `${OFFICE} :is(.app-content, .modal-content, .ai-agent-panel, .kanban-fullscreen)`;
+/** The working CRM in the light theme only. */
+const LIGHT_OFFICE = `${THEME}:not([data-rp-crm-theme="emerald"]) ${WORKSPACE}`;
 const NON_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style *)";
 const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
 
@@ -920,6 +922,65 @@ ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .text-blue-
 ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
 ${UI}.order-workspace-modal:has(.client-passport) .order-workspace-close {
   background: #0b3844;
+}
+/* Owner, 2026-12-26: no dark panels in the light theme. The client photo headers (the client card, «Клиент и связь»,
+   «Контакты и каналы связи») and the projects header keep the sea, as the daylight photo of the light theme, under a
+   white veil, with dark letters and a white «Закрыть». The dark theme keeps the night photo and light letters above. */
+${LIGHT_OFFICE} :is(
+  .card:has(> div > [data-client-projects]) > .flex:first-child,
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child,
+  .orders-command-head
+) {
+  --client-card-white: #002e32;
+  background: linear-gradient(90deg, rgb(255 255 255 / .95) 0%, rgb(255 255 255 / .88) 40%, rgb(255 255 255 / .45) 72%, rgb(255 255 255 / .1) 100%),
+    url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee !important;
+  color: #002e32 !important;
+  border-block-end: 1px solid #c4dbd8;
+}
+${LIGHT_OFFICE} :is(
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child
+)::before { content: none; }
+${LIGHT_OFFICE} :is(
+  .card:has(> div > [data-client-projects]) > .flex:first-child > div,
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-heading,
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child > div
+) { background: transparent; }
+${LIGHT_OFFICE} :is(
+  .card:has(> div > [data-client-projects]) > .flex:first-child,
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child,
+  .orders-command-head
+) :is(h1, h2, h3, b, strong, span, .font-semibold, .orders-command-title, .order-workspace-modal-kicker) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_OFFICE} :is(
+  .card:has(> div > [data-client-projects]) > .flex:first-child,
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child,
+  .orders-command-head
+) :is(p, small, a, .text-xs, .text-gray-500, .text-gray-600, .text-gray-700, .text-blue-700, .orders-command-subtitle) {
+  color: #33555b !important;
+  -webkit-text-fill-color: #33555b !important;
+}
+${LIGHT_OFFICE} :is(
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child .text-blue-600,
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-kicker
+) {
+  color: #00664a !important;
+  -webkit-text-fill-color: #00664a !important;
+}
+${LIGHT_OFFICE} :is(
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
+  .order-workspace-modal:has(.client-passport) .order-workspace-close,
+  .card:has(> div > [data-client-projects]) > .flex:first-child > .tag
+) {
+  background: #ffffff !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+  border: 1px solid #a8c7c8 !important;
 }
 ${UI} .card:has(> div > [data-client-projects]) { border-block-start: 3px solid #0aac7c; }
 ${UI} .card:has(> div > [data-client-projects]) [data-client-projects] .client-project-row {

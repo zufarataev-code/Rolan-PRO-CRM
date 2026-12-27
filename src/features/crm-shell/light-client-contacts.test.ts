@@ -17,9 +17,24 @@ test("in the light theme the client contacts editor is pale with white fields an
   assert.ok(glass.includes(`${light} :is(input, textarea)::placeholder {`));
 });
 
-test("ink keeps only the photo header of the contacts editor dark in both themes", () => {
+test("ink keeps no client photo header dark in the light theme", () => {
   const always = ink.slice(ink.indexOf("const ALWAYS_DARK"), ink.indexOf("];", ink.indexOf("const ALWAYS_DARK")));
-  assert.match(always, /:has\(#client-contact-phone\) > \.flex:first-child/);
-  assert.doesNotMatch(always, /:has\(#client-contact-phone\)",/);
+  assert.doesNotMatch(always, /client-contact-phone|client-passport|data-client-projects|orders-command-head/);
+  const emeraldOnly = ink.slice(ink.indexOf("const DARK_ONLY_IN_EMERALD"), ink.indexOf("];", ink.indexOf("const DARK_ONLY_IN_EMERALD")));
+  for (const name of ["#client-contact-phone) > .flex:first-child", ".client-passport) .order-workspace-modal-head", "[data-client-projects]) > .flex:first-child", ".orders-command-head"]) {
+    assert.ok(emeraldOnly.includes(name), name);
+  }
   assert.match(ink, /\$\{EMERALD\} :where\(\$\{DARK_ONLY_IN_EMERALD\.join\(", "\)\}\)/);
+});
+
+test("in the light theme the sea headers use the daylight photo under a white veil, with dark letters", () => {
+  const start = glass.indexOf("${LIGHT_OFFICE} :is(\n  .card:has(> div > [data-client-projects]) > .flex:first-child,");
+  assert.ok(start > 0);
+  const block = glass.slice(start, glass.indexOf("${UI} .card:has(> div > [data-client-projects]) { border-block-start", start));
+  assert.match(block, /rgb\(255 255 255 \/ \.95\)/);
+  assert.match(block, /url\("\/brand\/bg-ocean-1280\.webp"\)/);
+  assert.doesNotMatch(block, /crm-client\/ocean\.webp/);
+  assert.match(block, /\)::before \{ content: none; \}/);
+  assert.match(block, /color: #002e32 !important;/);
+  assert.match(block, /\.order-workspace-close/);
 });

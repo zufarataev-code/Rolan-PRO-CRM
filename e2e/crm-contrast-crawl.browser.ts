@@ -90,6 +90,8 @@ const WINDOWS: Array<[string, string]> = [
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
   ['client contacts', `openClientContactProfile('${CLIENT}', '${P}')`],
+  // «Клиент и связь»: the same button as the client's name on the project page.
+  ['client passport', `projectCardOpenWorkspace('client') || openClientContactProfile('${CLIENT}', '${P}')`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
