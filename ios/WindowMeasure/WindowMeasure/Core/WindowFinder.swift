@@ -5,19 +5,24 @@ import Vision
 
 /// Поиск стёкол и карты на самом телефоне (Apple Vision). Интернет не нужен.
 public enum WindowFinder {
-    /// Сначала весь кадр. Карта издалека мала, поэтому её отдельно ищем крупным планом внутри стёкол.
+    /// Сначала весь кадр и его части. Карта издалека мала, поэтому её отдельно ищем крупным планом внутри стёкол.
     public static func find(in f: Frame, reference kind: Reference?) -> PaneSelector.Selection {
-        let up = f.upInImage
-        let all = rectangles(in: f.gray, up: up, minSize: 0.05)
+        let all = candidates(in: f)
         var s = PaneSelector.select(all, image: f.gray, k: f.k, reference: kind)
         guard let kind, s.reference == nil, !s.panes.isEmpty else { return s }
-        var near: [Quad] = []
-        for t in PaneSelector.tiles(over: s.panes, width: f.gray.width, height: f.gray.height) {
-            near += rectangles(in: f.gray.crop(x: t.x, y: t.y, width: t.side, height: t.side), up: up, minSize: 0.1)
-                .map { q in Quad(q.points.map { Pt($0.x + Double(t.x), $0.y + Double(t.y)) }) }
-        }
+        let near = PaneSelector.tiles(over: s.panes, width: f.gray.width, height: f.gray.height).flatMap { closeUp($0, f, minSize: 0.1) }
         s.reference = PaneSelector.reference(among: near, panes: s.panes, image: f.gray, k: f.k, kind: kind)
         return s
+    }
+
+    static func candidates(in f: Frame) -> [Quad] {
+        rectangles(in: f.gray, up: f.upInImage, minSize: 0.05)
+            + PaneSelector.overview(width: f.gray.width, height: f.gray.height).flatMap { closeUp($0, f, minSize: 0.2) }
+    }
+
+    private static func closeUp(_ t: (x: Int, y: Int, side: Int), _ f: Frame, minSize: Float) -> [Quad] {
+        rectangles(in: f.gray.crop(x: t.x, y: t.y, width: t.side, height: t.side), up: f.upInImage, minSize: minSize)
+            .map { q in Quad(q.points.map { Pt($0.x + Double(t.x), $0.y + Double(t.y)) }) }
     }
 
     static func rectangles(in gray: GrayImage, up: Pt, minSize: Float) -> [Quad] {

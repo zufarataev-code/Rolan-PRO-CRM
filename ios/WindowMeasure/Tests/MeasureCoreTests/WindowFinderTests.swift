@@ -12,7 +12,13 @@ final class WindowFinderTests: XCTestCase {
         let f = s.render(depth: false)
         let found = WindowFinder.find(in: f, reference: ref.0)
         var line = "ПОИСК \(name): стёкол \(found.panes.count) из \(panes.count), \(found.reference == nil ? "масштаб НЕ найден" : "масштаб найден")"
-        defer { print(line) }
+        defer {
+            print(line)
+            if found.panes.count != panes.count { // что именно увидел Vision, в дюймах окна
+                for q in WindowFinder.candidates(in: f) { print("  кандидат", q.points.map { "\(Int($0.x)),\(Int($0.y))" }.joined(separator: " ")) }
+                for q in s.trueQuads() { print("  стекло", q.points.map { "\(Int($0.x)),\(Int($0.y))" }.joined(separator: " ")) }
+            }
+        }
         XCTAssertEqual(found.panes.count, panes.count, name)
         guard found.panes.count == panes.count, let q = found.reference else { return XCTFail("\(name): нет карты или листа") }
         XCTAssertLessThan(q.center.distance(to: s.trueReference()!.center), 6, name)

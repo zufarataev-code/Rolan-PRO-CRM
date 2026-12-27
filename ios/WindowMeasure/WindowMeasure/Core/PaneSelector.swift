@@ -11,7 +11,7 @@ public enum PaneSelector {
     public static func select(_ found: [Quad], image: GrayImage? = nil, k: Intrinsics, reference kind: Reference?) -> Selection {
         var quads: [Quad] = []
         // Повторы одного и того же прямоугольника.
-        for q in real(found, image).sorted(by: { $0.area > $1.area }) {
+        for q in real(found, image, .innermost).sorted(by: { $0.area > $1.area }) {
             let size = q.area.squareRoot()
             if quads.contains(where: { $0.center.distance(to: q.center) < 0.03 * size && q.area / $0.area > 0.93 }) { continue }
             quads.append(q)
@@ -20,8 +20,11 @@ public enum PaneSelector {
 
         // Все стёкла одного окна параллельны самому большому прямоугольнику. Косое на стене или за окном не берём.
         let straight = quads.filter { $0.area > 0.015 * main.area && isStraight($0, ax, k) }
-        let ref = kind.flatMap { reference(among: quads, panes: straight, k: k, kind: $0) }
-        let rest = straight.filter { $0 != ref }
+        let ref = kind.flatMap { reference(among: found, panes: straight, image: image, k: k, kind: $0) }
+        let rest = straight.filter { q in
+            guard let r = ref else { return true }
+            return !(q.center.distance(to: r.center) < 0.3 * r.minSide && q.area < 1.6 * r.area) // это сама карта
+        }
         var panes: [Quad] = []
         for q in rest { // от больших к маленьким
             if panes.contains(where: { $0.contains(q.center) }) { continue } // предмет за окном или отражение
@@ -38,7 +41,7 @@ public enum PaneSelector {
     public static func reference(among found: [Quad], panes: [Quad], image: GrayImage? = nil, k: Intrinsics, kind: Reference) -> Quad? {
         let want = kind.size.long / kind.size.short
         var best: Quad?, bestErr = 0.07
-        for q in real(found, image) {
+        for q in real(found, image, .strongest) {
             guard let host = panes.filter({ inside(q, $0) }).min(by: { $0.area < $1.area }), q.area < 0.35 * host.area,
                   let ax = MeasureEngine.axes([host], k), let p = flat(q, ax.normal, k) else { continue }
             let w = p[1] - p[0], w2 = p[2] - p[3], h = p[3] - p[0], h2 = p[2] - p[1]
@@ -53,6 +56,14 @@ public enum PaneSelector {
             if err < bestErr { bestErr = err; best = q }
         }
         return best
+    }
+
+    /// Весь кадр внахлёст: в уменьшенном кадре мелкая расстекловка сливается в одно окно.
+    static func overview(width: Int, height: Int) -> [(x: Int, y: Int, side: Int)] {
+        let side = min(width, height) / 2
+        var out: [(x: Int, y: Int, side: Int)] = []
+        for y in stride(from: 0, through: height - side, by: side / 2) { for x in stride(from: 0, through: width - side, by: side / 2) { out.append((x, y, side)) } }
+        return out
     }
 
     /// Квадраты, внутри которых карта видна крупно.
@@ -75,11 +86,13 @@ public enum PaneSelector {
     }
 
     /// Прижимает рамку к краю на снимке и выбрасывает те, у которых края нет хотя бы с одной стороны.
-    private static func real(_ found: [Quad], _ image: GrayImage?) -> [Quad] {
+    /// У стекла берём внутренний край: Vision часто обводит раму снаружи.
+    private static func real(_ found: [Quad], _ image: GrayImage?, _ edge: EdgeRefiner.Preference) -> [Quad] {
         let ok = found.filter { $0.isConvex && $0.minSide > 14 }
         guard let image else { return ok }
         return ok.compactMap { q in
-            let r = EdgeRefiner(search: max(8, min(30, 0.06 * q.minSide)), preference: .strongest).refine(q, in: image)
+            let reach = max(8, min(edge == .innermost ? 48 : 20, 0.07 * q.minSide))
+            let r = EdgeRefiner(search: reach, preference: edge).refine(q, in: image)
             return r.worst >= 0.4 && r.quad.isConvex && r.quad.minSide > 14 ? r.quad : nil
         }
     }
