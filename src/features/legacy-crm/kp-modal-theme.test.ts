@@ -27,25 +27,29 @@ test("living-glass paints the KP window for both themes", () => {
   assert.match(INK_CSS, /\.modal-content\.rp-kpwin :where\(\.btn-primary, \.rp-dirwin-next\)/);
 });
 
-test("KP review variants are a query switch, not a saved setting", () => {
-  assert.match(stages, /function proposalKpVariant\(/);
-  assert.match(stages, /kpVariant/);
-  assert.match(stages, /data-kp-variant/);
-  assert.doesNotMatch(stages, /localStorage[\s\S]{0,40}kpVariant/);
-  assert.match(LIVING_GLASS_CSS, /data-kp-variant="a"/);
-  assert.match(LIVING_GLASS_CSS, /data-kp-variant="b"/);
-  assert.match(LIVING_GLASS_CSS, /data-kp-variant="c"/);
-  assert.match(LIVING_GLASS_CSS, /#f4efe4/);
-  assert.match(LIVING_GLASS_CSS, /#1f6b56/);
-  assert.match(INK_CSS, /data-kp-variant="a"/);
+test("KP Состав is one card layout, with a tinted direction header", () => {
+  assert.doesNotMatch(stages, /function proposalKpVariant\(/);
+  assert.doesNotMatch(stages, /get\('kpVariant'\)/);
+  assert.doesNotMatch(stages, /rp-kpwin\$\{[^}]*data-kp-variant/);
+  assert.doesNotMatch(stages, /modal-content[^"]*data-kp-variant=/);
+  assert.match(stages, /rp-kp-card/);
+  assert.match(stages, /rp-kpwin-dir-head"><b>/);
   assert.match(stages, /Направление \/ Услуга/);
   assert.match(stages, /rp-kp-invoice/);
   assert.match(stages, /rp-kp-sticky-total/);
-  assert.match(stages, /rp-kp-split/);
-  assert.match(LIVING_GLASS_CSS, /grid-template-columns: minmax\(0, 1fr\)/);
+  assert.doesNotMatch(stages, /rp-kp-split/);
+  assert.match(LIVING_GLASS_CSS, /--dir-tint/);
+  assert.match(LIVING_GLASS_CSS, /--dir-deep/);
+  assert.match(LIVING_GLASS_CSS, /#1f6b56/);
+  assert.match(INK_CSS, /rp-kp-card \.rp-kpwin-dir-head/);
   assert.match(stages, /proposalWizardSetPrice/);
   assert.doesNotMatch(stages, /wizardIssues\.length \? '!'/);
   assert.match(readFileSync("DESIGN.md", "utf8"), /не ниже \*\*7:1\*\*/);
+  assert.match(readFileSync("DESIGN.md", "utf8"), /залита оттенком этого направления/);
+  assert.match(readFileSync("DESIGN.md", "utf8"), /стандарт для всей CRM/);
+  assert.match(LIVING_GLASS_CSS, /border: 1px solid #3f4f4b !important/);
+  assert.match(LIVING_GLASS_CSS, /min-height: 46px !important/);
+  assert.match(LIVING_GLASS_CSS, /border-radius: 8px !important/);
 });
 
 test("KP totals and quiet links left the leftover blue", () => {

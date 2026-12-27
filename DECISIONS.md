@@ -1,5 +1,13 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — Form fields have a clear border, tall height, and bold values
+
+- Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.
+
+## 2026-12-27 — KP «Состав» is one card per direction
+
+- Owner picked the direction-card layout for the commercial proposal in both themes. Each direction is a bordered card with its own line table. The card header carries the direction name and subtotal on that direction’s tint, with the direction deep colour for the letters. The sticky total stays at the bottom of the window. The earlier review switch `?kpVariant=a|b|c` is gone. Prices and proposal logic stay the same.
+
 ## 2026-12-27 — DESIGN.md is the visual canon for every agent
 
 - Owner asked for one written design rule that every AI working on this repo must follow. `DESIGN.md` records the already approved live look: light theme from PR #963 / release `v2026.12.25-2`, the existing dark `emerald` theme, solid neon strips, coloured status marks and cards, brand-green primary buttons, theme-aware modals, and the New Year logo snow without a hat.

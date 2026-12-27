@@ -1502,7 +1502,8 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head 
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .workspace-back {
   background: #ffffff !important;
-  border: 1px solid #d2e3da !important;
+  border: 1px solid #3f4f4b !important;
+  border-radius: 8px !important;
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
 }
@@ -1621,7 +1622,8 @@ ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .workspace-back {
   background: #204d40 !important;
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
-  border-color: #8fd0b4 !important;
+  border: 1px solid #d5efe4 !important;
+  border-radius: 8px !important;
 }
 ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-line, .rp-dirwin-hint, .rp-dirwin-empty, .rp-kpwin-options, .rp-kpwin-option, .rp-kpwin-options-head) {
   background: #145a4c !important;
@@ -1656,217 +1658,103 @@ ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-variant-actions button
   -webkit-text-fill-color: #a0ecd0 !important;
 }
 
-/* Review variants, only when the address has ?kpVariant=a|b|c. Not a saved setting.
-   Each keeps body text at 4.5:1. A is a light paper even in the dark theme. */
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] {
-  background: #f4efe4 !important;
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32;
-  border: 1px solid #002e32 !important;
-  box-shadow: 0 18px 40px rgb(0 0 0 / .35) !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] :is(.order-workspace-modal-head, .rp-dirwin-steps, .rp-dirwin-foot, .order-workspace-modal-body) {
-  background: #f4efe4 !important;
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32;
-  border-color: #c9bfae !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] :is(h3, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back, b, strong, label, span, p, small, .rp-dirwin-hint, .rp-kpwin-line, .rp-kpwin-options-head) {
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] .order-workspace-modal-kicker,
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] .rp-dirwin-hint {
-  color: #004d4f !important;
-  -webkit-text-fill-color: #004d4f !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-dirwin-empty, .rp-kpwin-total > div) {
-  background: #fffdf8 !important;
-  color: #002e32 !important;
-  border: 1px solid #002e32 !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] .rp-kpwin-total b {
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] :is(input, select, textarea) {
-  background: #ffffff !important;
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-  border-color: #002e32 !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] :is(.btn-primary, .rp-dirwin-next, .rp-kpwin-send) {
-  background: #004d4f !important;
-  border-color: #004d4f !important;
-  color: #f7f8f9 !important;
-  -webkit-text-fill-color: #f7f8f9 !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] .rp-dirwin-step.current {
-  background: #004d4f !important;
-  color: #f7f8f9 !important;
-  -webkit-text-fill-color: #f7f8f9 !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] .rp-dirwin-step:not(.current) {
-  background: #fffdf8 !important;
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-  border-color: #002e32 !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] :is(.rp-kpwin-edit, .rp-kpwin-more button, .workspace-back) {
-  color: #004d4f !important;
-  -webkit-text-fill-color: #004d4f !important;
-  background: #fffdf8 !important;
-}
-
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] {
+/* KP «Состав» is one layout in both themes: a card per direction, a tinted header, a sticky total.
+   Header text uses the direction deep colour on its tint, which stays at least 4.5:1. */
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin {
   background: #0c3329 !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff;
   border-color: #5ef0c0 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(.order-workspace-modal-head, .rp-dirwin-steps, .rp-dirwin-foot) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.order-workspace-modal-head, .rp-dirwin-steps, .rp-dirwin-foot) {
   background: #164a3c !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff;
   border-color: #5ef0c0 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] .order-workspace-modal-body {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body {
   background: #0c3329 !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-kpwin-option, .rp-dirwin-empty, .rp-kpwin-line) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-kpwin-option, .rp-dirwin-empty, .rp-kpwin-line, .rp-kpwin-variant, .rp-kpwin-variant-editor, .rp-kpwin-offer) {
   background: #1f6b56 !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
   border-color: #5ef0c0 !important;
   box-shadow: 0 8px 18px rgb(0 0 0 / .28) !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(h3, b, strong, label, span, p, small, .rp-dirwin-hint, .rp-kpwin-options-head, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(h3, b, strong, label, span, p, small, .rp-dirwin-hint, .rp-kpwin-options-head, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] .rp-kpwin-total > div {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total > div {
   background: #1f6b56 !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] .rp-kpwin-total b {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total b {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(input, select, textarea) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(input, select, textarea) {
   background: #0c3329 !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
   border-color: #5ef0c0 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(.btn-primary, .rp-dirwin-next, .rp-kpwin-send, .rp-dirwin-step.current) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.btn-primary, .rp-dirwin-next, .rp-kpwin-send, .rp-dirwin-step.current) {
   background: #0b6b4e !important;
   border-color: #5ef0c0 !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] .rp-dirwin-step:not(.current) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step:not(.current) {
   background: #164a3c !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
   border-color: #5ef0c0 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(.rp-kpwin-edit, .rp-kpwin-more button) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-edit, .rp-kpwin-more button) {
   color: #5ef0c0 !important;
   -webkit-text-fill-color: #5ef0c0 !important;
 }
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-kpwin-total > div) {
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-kpwin-total > div) {
   background: #ffffff !important;
   color: #002e32 !important;
   border-color: #0b6b4e !important;
   box-shadow: 0 8px 18px rgb(0 46 50 / .12) !important;
 }
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] :is(.btn-primary, .rp-dirwin-next, .rp-dirwin-step.current) {
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.btn-primary, .rp-dirwin-next, .rp-dirwin-step.current) {
   background: #0b6b4e !important;
   border-color: #0b6b4e !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
-
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir {
-  border: 2px solid var(--dir-deep, #002e32) !important;
-  border-radius: 8px !important;
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card {
+  border: 2px solid #002e32 !important;
+  padding: 0 0 10px !important;
   overflow: hidden;
-  padding: 0 0 .6rem !important;
 }
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head {
-  background: var(--dir-deep, #002e32) !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-  margin: 0 0 .45rem;
-  padding: .55rem .8rem;
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head {
+  background: var(--dir-tint, #f7f8f9) !important;
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+  margin: 0 0 8px;
+  padding: 10px 12px;
 }
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head :is(b, span) {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :is(b, span) {
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+  font-weight: 700 !important;
 }
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir > :not(.rp-kpwin-dir-head) {
-  margin-left: .8rem;
-  margin-right: .8rem;
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kp-table-wrap {
+  margin: 0 10px;
+  width: auto;
+  max-width: calc(100% - 20px);
 }
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] {
-  background: #ffffff !important;
-  color: #002e32 !important;
-  border: 2px solid #002e32 !important;
-}
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-kpwin-total > div) {
-  background: #ffffff !important;
-  color: #002e32 !important;
-  border: 2px solid #002e32 !important;
-}
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] :is(h3, b, span, p, small, label, .rp-dirwin-hint) {
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] {
-  background: #08261f !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff;
-  border: 2px solid #ffffff !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] :is(.order-workspace-modal-head, .rp-dirwin-steps, .rp-dirwin-foot, .order-workspace-modal-body) {
-  background: #08261f !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff;
-  border-color: #ffffff !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-dirwin-empty) {
-  background: #0f3d30 !important;
-  color: #ffffff !important;
-  border: 2px solid #ffffff !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] :is(h3, b, span, p, small, label, .rp-dirwin-hint, .rp-kpwin-line, .rp-kpwin-options-head) {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head,
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head :is(b, span) {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-total > div {
-  background: #0f3d30 !important;
-  border: 2px solid #ffffff !important;
-  color: #ffffff !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] :is(input, select, textarea) {
-  background: #08261f !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-  border: 2px solid #ffffff !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="c"] :is(.btn-primary, .rp-dirwin-next, .rp-dirwin-step.current) {
-  background: #0b6b4e !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-  border: 2px solid #ffffff !important;
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-edit {
+  margin: 8px 12px 0;
 }
 
 /* Состав layouts for the review switch, and the readability floor on every light KP sheet. */
@@ -1906,30 +1794,10 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
 ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body:has(.rp-kp-sticky-total) {
   padding-bottom: 96px !important;
 }
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"],
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] .order-workspace-modal-body,
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] .order-workspace-modal-head,
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] .rp-dirwin-steps,
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] .rp-dirwin-foot,
-html:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] .rp-kp-invoice td,
-html:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] .rp-kp-invoice th {
-  background: #f4efe4 !important;
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-}
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] :is(.rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-options, .rp-kpwin-option, .rp-kpwin-option span) {
-  background: #f4efe4 !important;
-  color: #004d4f !important;
-  -webkit-text-fill-color: #004d4f !important;
-}
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin[data-kp-variant="a"] .rp-dirwin-hint {
-  color: #004d4f !important;
-  -webkit-text-fill-color: #004d4f !important;
-}
 html:not(#_#_) body .modal-content.rp-kpwin .rp-kp-sticky-total {
   background: #ffffff !important;
 }
-html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin:not([data-kp-variant="a"]) .rp-kp-sticky-total {
+html[data-rp-crm-theme="emerald"]:not(#_#_) body .modal-content.rp-kpwin .rp-kp-sticky-total {
   background: #0f3d30 !important;
 }
 @media (max-width: 768px) {
@@ -1976,17 +1844,11 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-grand td {
 ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-grand td {
   font-size: 16px;
 }
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(even) td,
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] .rp-kp-invoice tbody tr.rp-kp-line:nth-child(even) td {
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(even) td {
   background: #f4efe4 !important;
 }
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td,
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td {
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td {
   background: #ffffff !important;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] .rp-kp-card {
-  border: 2px solid #002e32 !important;
-  padding: 0 0 10px !important;
 }
 ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-sticky-total {
   position: sticky;
@@ -1994,42 +1856,7 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-sticky-total {
   z-index: 2;
   padding-top: 8px;
 }
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(240px, .8fr);
-  gap: 14px;
-  align-items: start;
-  min-width: 0;
-  max-width: 100%;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-split-lines,
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-receipt {
-  min-width: 0;
-  max-width: 100%;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-receipt {
-  border: 2px solid #002e32;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-receipt-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 15px;
-  font-weight: 500;
-  border-bottom: 1px solid #002e32;
-  padding-bottom: 6px;
-}
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-receipt-row b {
-  font-weight: 700;
-}
-@media (max-width: 700px) {
-  ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-split { grid-template-columns: minmax(0, 1fr); }
-}
-${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-line, .rp-kpwin-line span, .rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-option, .rp-kpwin-option span, .rp-kpwin-dir-head b, .rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-price small, .rp-kpwin-costs, .rp-kpwin-costs label, .rp-kp-receipt) {
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-line, .rp-kpwin-line span, .rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-option, .rp-kpwin-option span, .rp-kpwin-dir-head b, .rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-price small, .rp-kpwin-costs, .rp-kpwin-costs label) {
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
   font-size: 15px !important;
@@ -2041,37 +1868,99 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-dirwin-hint, .rp-kpw
   -webkit-text-fill-color: #004d4f !important;
   font-weight: 500 !important;
 }
-${THEME} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="a"] :is(.rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-option, .rp-kpwin-option span, .rp-dirwin-hint, .rp-kpwin-options-head) {
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-  font-size: 15px !important;
-  font-weight: 500 !important;
-}
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin:not([data-kp-variant="a"]) :is(.rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-line, .rp-kpwin-option, .rp-kpwin-option span, .rp-dirwin-hint, .rp-kp-receipt) {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-line, .rp-kpwin-option, .rp-kpwin-option span, .rp-dirwin-hint) {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
   font-size: 15px !important;
   font-weight: 500 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin[data-kp-variant="b"] .rp-kp-card {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card {
   border-color: #5ef0c0 !important;
   background: #1f6b56 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin:not([data-kp-variant="a"]) .rp-kp-invoice tbody tr.rp-kp-line:nth-child(even) td {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(even) td {
   background: #164a3c !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin:not([data-kp-variant="a"]) .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td {
   background: #0f3d30 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin:not([data-kp-variant="a"]) .rp-kp-receipt,
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin:not([data-kp-variant="a"]) .rp-kp-table-wrap {
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-table-wrap {
   border-color: #ffffff !important;
   background: #0f3d30 !important;
 }
-${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head {
+  background: var(--dir-tint, #f7f8f9) !important;
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :is(b, span) {
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
   font-size: 15px !important;
   font-weight: 700 !important;
-  min-height: 40px;
+}
+/* Owner field standard, applied here to the KP window. DESIGN.md is the rule for every CRM form. */
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+  box-sizing: border-box !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  padding: 8px 12px !important;
+  border: 1px solid #3f4f4b !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin textarea {
+  height: auto !important;
+  min-height: 46px !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  padding-right: 36px !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path fill='none' stroke='%23002e32' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 6l5 5 5-5'/></svg>") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 16px 16px !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(label, .rp-kpwin-variant-field > span, .rp-kpwin-costs label, .rp-kp-invoice th) {
+  font-weight: 700 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.workspace-back, .rp-kpwin-edit, .rp-kpwin-more button, .btn-ghost, .rp-kpwin-variant-add) {
+  min-height: 44px !important;
+  padding: 8px 14px !important;
+  border: 1px solid #3f4f4b !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+  background: #0c3329 !important;
+  border-color: #d5efe4 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin select {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 6l5 5 5-5'/></svg>") !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.workspace-back, .rp-kpwin-edit, .rp-kpwin-more button, .btn-ghost, .rp-kpwin-variant-add) {
+  background: #0c3329 !important;
+  border-color: #d5efe4 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
+  width: 5.4rem !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  text-align: center;
 }
 `;
 
