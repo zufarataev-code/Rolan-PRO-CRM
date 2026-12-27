@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — Dark theme information blocks follow the installerOps «Всё в порядке» card
+
+- Owner, 2026-12-27. In the dark theme every information block (cards, KPI tiles, list cards, panels) uses the solid deep-green surface of the «Всё в порядке» tile on `/crm/section/installerOps`: opaque fill, soft glow, thin bright-green 1px border, bright white bold title, small light label. A coloured bar at the bottom is part of the same card. Warnings and errors keep that structure in amber and red.
+- The light theme stays as it is. The KP window keeps its own approved design. Installer cabinet screens stay as they are. installerOps itself stays the reference and is not restyled.
+- Tokens and the shared card live in `src/features/crm-shell/dark-info-card-style.ts` and `DESIGN.md`.
+
 ## 2026-12-27 — Form fields have a clear border, tall height, and bold values
 
 - Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.

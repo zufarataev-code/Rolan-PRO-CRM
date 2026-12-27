@@ -1,0 +1,264 @@
+@layer utilities {
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]){
+  --rp-info-title:#f4fff9;
+  --rp-info-label:#b7e6d6;
+  --rp-info-ok:#22c55e;
+  --rp-info-warn:#fb923c;
+  --rp-info-bad:#ef4444;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]){
+  --rp-info-tone:#22c55e;
+  --rp-info-back:#0d4130;
+  --rp-info-from:#115838;
+  --rp-info-to:#0b312a;
+  --rp-info-edge:#1eac55;
+  background-color:#0d4130!important;
+  background-image:linear-gradient(145deg,#115838,#0b312a 85%)!important;
+  border:1px solid #1eac55!important;
+  color:#f4fff9!important;
+  box-shadow:0 0 16px color-mix(in srgb, #22c55e 38%, transparent), 0 10px 22px rgb(0 20 12 / .32)!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]):is(.is-warn, [data-tone="warn"], [class*="border-warning"]){
+  --rp-info-tone:#fb923c;
+  --rp-info-back:#393729;
+  --rp-info-from:#5b472c;
+  --rp-info-to:#202b26;
+  --rp-info-edge:#d78138;
+  background-color:#393729!important;
+  background-image:linear-gradient(145deg,#5b472c,#202b26 85%)!important;
+  border:1px solid #d78138!important;
+  color:#f4fff9!important;
+  box-shadow:0 0 16px color-mix(in srgb, #fb923c 38%, transparent), 0 10px 22px rgb(0 20 12 / .32)!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]):is(.is-bad, [data-tone="bad"], [class*="border-destructive"]){
+  --rp-info-tone:#ef4444;
+  --rp-info-back:#36272a;
+  --rp-info-from:#572c2f;
+  --rp-info-to:#1f2427;
+  --rp-info-edge:#cc3f3f;
+  background-color:#36272a!important;
+  background-image:linear-gradient(145deg,#572c2f,#1f2427 85%)!important;
+  border:1px solid #cc3f3f!important;
+  color:#f4fff9!important;
+  box-shadow:0 0 16px color-mix(in srgb, #ef4444 38%, transparent), 0 10px 22px rgb(0 20 12 / .32)!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]){
+  position:relative;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor])::after{
+  content:"";
+  position:absolute;
+  left:8px;
+  right:8px;
+  bottom:6px;
+  height:4px;
+  border-radius:2px;
+  background:var(--rp-info-tone, #22c55e);
+  pointer-events:none;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]).is-plain::after{
+  content:none;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]) :is(h2, h3, .crm-m-head h2, .rp-info-title){
+  color:#f4fff9!important;
+  -webkit-text-fill-color:#f4fff9!important;
+  font-weight:700;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]) :is(.text-muted-foreground, .crm-m-note, .crm-m-tile-title, .rp-info-label, small){
+  color:#b7e6d6!important;
+  -webkit-text-fill-color:#b7e6d6!important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) .rp-info-label{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:#b7e6d6}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) .rp-info-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--rp-info-tone, #22c55e);flex:0 0 9px}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) .rp-info-title{margin:0;font-size:1.25rem;font-weight:700;line-height:1.25;color:#f4fff9}
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor])[data-today],
+html[data-rp-crm-theme="emerald"] .rp-crm:not([data-rp-crm-look="installer"]):not([data-rp-crm-look="measurer"]) :is(
+  [data-slot="card"],
+  .rp-crm-surface,
+  .rp-info-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-overview-panel,
+  .crm-priority-card,
+  .crm-owner-tile,
+  .crm-cal-day,
+  article.bg-card,
+  li.bg-card,
+  a.bg-card.block,
+  div.bg-card.rounded-lg,
+  div.bg-card.rounded-xl,
+  div.bg-card.overflow-x-auto,
+  p.border-dashed,
+  [data-client-card]
+):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card):not(.rp-kanban-col):not(.crm-source-stage):not(.crm-overview-stage):not(input):not(button):not(select):not(textarea):not([data-project-tags-editor]).ring-2{
+  box-shadow:inset 0 0 0 2px #f4fff9, 0 0 16px color-mix(in srgb, #22c55e 38%, transparent), 0 10px 22px rgb(0 20 12 / .32)!important;
+}
+}
