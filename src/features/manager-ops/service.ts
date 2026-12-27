@@ -57,25 +57,25 @@ export async function loadManagerOps(options: {
   });
 
   const ids = managers.map((item) => item.user_id);
-  const [leads, activities, calls, proposals, followUps, tasks, lastActs] = await Promise.all([
-    prisma.lead.findMany({
-      where: { assigned_manager_id: { in: ids } },
-      select: {
-        lead_id: true, name: true, assigned_manager_id: true, created_at: true, contact_tag: true, phone: true,
-        pipeline_status: { select: { status_code: true, is_closed: true } },
-      },
-    }),
+  const leads = await prisma.lead.findMany({
+    where: { assigned_manager_id: { in: ids } },
+    select: {
+      lead_id: true, name: true, assigned_manager_id: true, created_at: true, contact_tag: true, phone: true,
+      pipeline_status: { select: { status_code: true, is_closed: true } },
+    },
+  });
+  const leadIds = leads.map((lead) => lead.lead_id);
+  const [activities, calls, proposals, followUps, tasks, lastActs] = await Promise.all([
     prisma.activityLog.findMany({
       where: {
         OR: [
-          { actor_user_id: { in: ids }, created_at: { gte: range.from, lt: range.to } },
-          { entity_type: "lead", created_at: { gte: new Date(range.from.getTime() - 14 * 86400000), lt: range.to } },
+          { actor_user_id: { in: ids } },
+          { entity_type: "lead", entity_id: { in: leadIds } },
         ],
       },
       select: { actor_user_id: true, entity_id: true, action_key: true, created_at: true, metadata: true },
     }),
     prisma.zadarmaCall.findMany({
-      where: { started_at: { gte: new Date(range.from.getTime() - 14 * 86400000), lt: range.to } },
       select: { internal_number: true, phone_number: true, direction: true, started_at: true, answered_at: true },
     }),
     prisma.proposal.findMany({

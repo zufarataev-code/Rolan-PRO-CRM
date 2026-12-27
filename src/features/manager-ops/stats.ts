@@ -126,6 +126,16 @@ function money(value: number) {
   return Math.round(value * 100) / 100;
 }
 
+export function managerOpsOutgoing(direction: string) {
+  return direction === "outgoing" || direction === "out";
+}
+
+function callContactAt(call: ManagerOpsCall) {
+  if (managerOpsOutgoing(call.direction)) return call.answeredAt ?? call.startedAt;
+  // An unanswered incoming call is not contact by the manager.
+  return call.answeredAt;
+}
+
 function firstContactAt(lead: ManagerOpsLead, activities: ManagerOpsActivity[], calls: ManagerOpsCall[]) {
   const times: number[] = [];
   for (const row of activities) {
@@ -138,7 +148,8 @@ function firstContactAt(lead: ManagerOpsLead, activities: ManagerOpsActivity[], 
   if (key) {
     for (const call of calls) {
       if (phoneKey(call.phone) !== key) continue;
-      times.push((call.answeredAt ?? call.startedAt).getTime());
+      const at = callContactAt(call);
+      if (at) times.push(at.getTime());
     }
   }
   if (lead.contactTag === "REACHED" && !times.length) return lead.createdAt;
@@ -191,7 +202,7 @@ export function buildManagerOpsCards(input: {
     const sent = input.proposals.filter((item) => item.managerId === person.userId && item.sentAt && inManagerOpsRange(item.sentAt, input.range));
     const won = sent.filter((item) => WON_PROPOSAL.has(item.status.toLowerCase()));
     const calls = person.extension
-      ? input.calls.filter((call) => call.extension === person.extension && call.direction !== "in" && inManagerOpsRange(call.startedAt, input.range)).length
+      ? input.calls.filter((call) => call.extension === person.extension && managerOpsOutgoing(call.direction) && inManagerOpsRange(call.startedAt, input.range)).length
       : null;
     const overdue = input.tasks.filter((task) => task.assignedTo === person.userId && task.status !== "done" && task.status !== "completed" && task.dueAt && task.dueAt < input.now);
     const missed = input.leads.filter((lead) => {

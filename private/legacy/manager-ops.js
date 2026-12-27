@@ -1,6 +1,6 @@
 /* Owner board «Менеджеры сейчас»: the same cards as «Монтажники сейчас», from existing CRM rows. */
 function managerOpsBox() {
-  if (!state.managerOps) state.managerOps = { data: null, unit: 'week', offset: 0, from: '', to: '', loading: '', error: '', open: '' };
+  if (!state.managerOps) state.managerOps = { data: null, unit: 'week', offset: 0, from: '', to: '', loading: '', error: '', open: '', loadedAt: 0 };
   return state.managerOps;
 }
 function managerOpsEsc(value) {
@@ -30,6 +30,7 @@ async function managerOpsLoad() {
     if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Нет связи. Нажми ещё раз.');
     if (box.loading !== key) return;
     box.data = payload.data;
+    box.loadedAt = Date.now();
     box.error = '';
   } catch (error) {
     if (box.loading === key) box.error = error?.message || 'Нет связи. Нажми ещё раз.';
@@ -37,9 +38,21 @@ async function managerOpsLoad() {
   if (box.loading === key) box.loading = '';
   render();
 }
+function managerOpsWatch() {
+  if (window.__managerOpsWatch) return;
+  window.__managerOpsWatch = setInterval(() => {
+    if (state.view !== 'managerOps' || document.visibilityState === 'hidden') return;
+    const box = managerOpsBox();
+    if (!box.loading) managerOpsLoad();
+  }, 60000);
+}
 function managerOpsNeed() {
   const box = managerOpsBox();
-  if (box.data && !box.loading && !box.error) return '';
+  managerOpsWatch();
+  if (box.data && !box.error) {
+    if (!box.loading && Date.now() - (box.loadedAt || 0) > 60000) setTimeout(() => managerOpsLoad(), 0);
+    return '';
+  }
   if (box.error) return `<div class="mops-card"><div class="mops-k"><i class="mops-dot mops-warn"></i>Менеджеры</div><div class="mops-title">${managerOpsEsc(box.error)}</div><button type="button" class="mops-gh" onclick="managerOpsBox().error='';managerOpsLoad()">Попробовать ещё раз</button></div>`;
   if (!box.loading) setTimeout(() => managerOpsLoad(), 0);
   return '<div class="mops-card" role="status"><div class="mops-k"><i class="mops-dot mops-work"></i>Менеджеры</div><div class="mops-title">Загружаю…</div></div>';
