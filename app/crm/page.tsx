@@ -8,7 +8,7 @@ import { MoneyCard, MoneyChip, MoneyTile, projectLink, weekText } from "@/featur
 import { PeriodBar } from "@/features/crm-shell/period-bar";
 import { useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
-import type { CrmOverview, CrmUrgentRow } from "@/features/crm-shell/types";
+import type { CrmAnalytics, CrmMissedRow, CrmOverview, CrmUrgentRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
@@ -93,9 +93,9 @@ function Urgent({ data, today }: { data: CrmOverview; today: string }) {
   );
 }
 
-function Installs({ rows, today }: { rows: CrmOverview["installs"]; today: string }) {
+function Installs({ rows, today, className }: { rows: CrmOverview["installs"]; today: string; className?: string }) {
   return (
-    <MoneyCard title="Монтажи на 7 дней" className="is-installs" label="Монтажи на 7 дней">
+    <MoneyCard title="Монтажи на 7 дней" className={className ? `is-installs ${className}` : "is-installs"} label="Монтажи на 7 дней">
       {rows.length ? (
         <ul className="crm-m-rows">
           {rows.map((visit) => (
@@ -167,7 +167,7 @@ function OwnerAnalytics() {
   const desk = data?.ownerDesk;
   return (
     <MoneyCard
-      className="is-wide is-analytics"
+      className="is-wide is-analytics is-ok-card"
       title="Аналитика"
       label="Аналитика"
       aside={<Link className="crm-m-more" href="/crm/analytics">Полная аналитика</Link>}
@@ -272,12 +272,95 @@ function OwnerAnalytics() {
   );
 }
 
+function OwnerFigures({ data, profit }: { data: CrmOverview; profit: CrmAnalytics | null }) {
+  const bank = data.bank?.connected ? data.bank : null;
+  const synced = bank?.syncedAt ? new Date(bank.syncedAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const week = data.periodPulse;
+  const monthPulse = data.monthPulse;
+  const kp = data.funnel.find((stage) => stage.id === "proposal");
+  return (
+    <MoneyCard className="is-wide is-owner-dash is-ok-card" label="Главные цифры" title="Цифры владельца">
+      <div className="crm-m-tiles is-owner">
+        <MoneyTile title="В работе" value={money(data.activeRevenue)} note={`${data.activeCount} ${plural(data.activeCount, "проект", "проекта", "проектов")}`} href="/crm/projects" />
+        <MoneyTile
+          title="На счетах"
+          value={bank ? moneyExact(bank.cash) : "нет данных"}
+          chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined}
+          note={!bank ? "Банк не подключён" : bank.needsLogin ? "Нужно снова войти в банк" : synced ? `обновлено ${synced}` : undefined}
+          href={bank && !bank.needsLogin ? "/crm/money" : "/crm/money?tab=accounts"}
+        />
+        <MoneyTile title="Клиенты должны" value={money(data.owedTotal ?? 0)} note={`${data.owedCount ?? 0} ${plural(data.owedCount ?? 0, "проект", "проекта", "проектов")}`} href="/crm/money" />
+        <MoneyTile title="Зарплата к выплате" value={data.payrollDue == null ? "нет данных" : money(data.payrollDue)} note="с остатком прошлых недель" href="/crm/section/payroll" />
+        <MoneyTile title="Выручка за неделю" value={money(week?.totals.revenue ?? 0)} note={week ? weekText({ start: week.start, last: week.end }) : undefined} href="/crm/analytics" />
+        <MoneyTile title="Выручка за месяц" value={money(monthPulse?.totals.revenue ?? 0)} note="сделанная работа" href="/crm/analytics" />
+        <MoneyTile title="Пришло за неделю" value={money(week?.totals.received ?? 0)} note={week ? weekText({ start: week.start, last: week.end }) : undefined} href="/crm/money" />
+        <MoneyTile title="Осталось компании" value={profit ? money(profit.profit.left) : "нет данных"} note="прибыль за неделю, до налога" href="/crm/analytics" tone={profit && profit.profit.left < 0 ? "bad" : undefined} />
+        <MoneyTile title="КП у клиентов" value={money(kp?.sum ?? 0)} note={`${kp?.count ?? 0} ${plural(kp?.count ?? 0, "проект", "проекта", "проектов")}`} href="/crm/projects" />
+      </div>
+    </MoneyCard>
+  );
+}
+
+function LeadIntake({ home }: { home: NonNullable<CrmOverview["ownerHome"]> }) {
+  const leads = home.leads;
+  return (
+    <MoneyCard className="is-wide is-ok-card" title="Лиды" label="Лиды" aside={<Link className="crm-m-more" href="/crm/leads">Открыть лиды</Link>}>
+      {leads ? (
+        <>
+          <div className="crm-m-tiles is-analytics">
+            <MoneyTile title="Сегодня" value={String(leads.today)} note="новые заявки" href="/crm/leads" />
+            <MoneyTile title="Неделя" value={String(leads.week)} note="с понедельника" href="/crm/leads" />
+            <MoneyTile title="Месяц" value={String(leads.month)} note="с первого числа" href="/crm/leads" />
+          </div>
+          {leads.sources.week.length ? (
+            <ul className="crm-home-sources">
+              {leads.sources.week.map((row) => (
+                <li key={row.code}>
+                  <span className="crm-home-source" style={{ background: row.color }} aria-hidden="true" />
+                  <span>{row.label}</span>
+                  <b>{row.leads}</b>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="crm-m-note">На этой неделе заявок нет.</p>}
+        </>
+      ) : <p className="crm-m-note">Заявки сейчас не загрузились.</p>}
+    </MoneyCard>
+  );
+}
+
+function Missed({ rows, slaHours, followDays }: { rows: CrmMissedRow[]; slaHours: number; followDays: number }) {
+  return (
+    <MoneyCard className="is-wide is-ok-card is-missed" title="Упущено менеджерами" label="Упущено менеджерами">
+      <p className="crm-home-k"><i className={rows.length ? "is-warn" : "is-ok"} aria-hidden="true" />{rows.length ? `Просрочено: ${rows.length}` : "Всё в порядке"}</p>
+      <p className="crm-m-note">Лид без звонка дольше {slaHours} ч и КП без ответа дольше {followDays} дн. Позже сюда же встанут звонки, SMS и письма по телефону и почте клиента.</p>
+      {rows.length ? (
+        <ul className="crm-m-rows">
+          {rows.map((row) => (
+            <li key={`${row.kind}-${row.id}`}>
+              <Link className="crm-m-row" href={row.href}>
+                <span>
+                  {row.client}
+                  <small>{row.manager} · {row.reason} · {days(row.days)}</small>
+                </span>
+                <span className="crm-m-client">{row.sum == null ? "›" : `${money(row.sum)} ›`}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="crm-m-note">Просроченных лидов и КП нет.</p>}
+    </MoneyCard>
+  );
+}
+
 /**
- * «Главная»: what to do today, the four figures, and the owner's analytics.
+ * «Главная»: the owner watches the money; the manager sees what to do today.
  * The board is in «Проекты», the money in «Деньги», the full tables in «Аналитика».
  */
 export default function CrmHomePage() {
   const { data, error, loading, reload } = useCrmData<CrmOverview>("/api/v1/crm-ui/overview?period=week&shift=0");
+  const owner = data?.user.role === "owner";
+  const profit = useCrmData<CrmAnalytics>("/api/v1/crm-ui/analytics?period=week&shift=0", { enabled: owner });
   const today = useViewerToday();
   return (
     <div className="crm-m-page">
@@ -290,11 +373,22 @@ export default function CrmHomePage() {
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
-        <div className="crm-m-grid is-home">
-          <Urgent data={data} today={today} />
-          <Installs rows={data.installs} today={today} />
-          <Figures data={data} />
-          {data.user.role === "owner" ? <OwnerAnalytics /> : null}
+        <div className={owner ? "crm-m-grid is-home is-owner-home" : "crm-m-grid is-home"}>
+          {owner ? (
+            <>
+              <OwnerFigures data={data} profit={profit.data} />
+              {data.ownerHome ? <LeadIntake home={data.ownerHome} /> : null}
+              {data.ownerHome ? <Missed rows={data.ownerHome.missed} slaHours={data.ownerHome.leadCallSlaHours} followDays={data.ownerHome.proposalFollowUpDays} /> : null}
+              <Installs rows={data.installs} today={today} className="is-ok-card" />
+              <OwnerAnalytics />
+            </>
+          ) : (
+            <>
+              <Urgent data={data} today={today} />
+              <Installs rows={data.installs} today={today} />
+              <Figures data={data} />
+            </>
+          )}
         </div>
       ) : null}
     </div>

@@ -30,6 +30,9 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.equal(overview.periodPulse?.weekStarts, "monday");
   assert.equal(overview.periodPulse?.timeZone, "America/Los_Angeles");
   assert.equal(overview.periodPulse?.rows.length, 7);
+  assert.equal(overview.monthPulse?.period, "month");
+  assert.ok(Array.isArray(overview.missedKp));
+  for (const row of overview.missedKp ?? []) assert.deepEqual(row.touches, []);
   const month = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "month" }, script);
   assert.equal(month.periodPulse?.period, "month");
   assert.ok((month.periodPulse?.rows.length ?? 0) >= 4);

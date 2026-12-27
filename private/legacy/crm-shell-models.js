@@ -391,6 +391,35 @@ function crmShellUrgentToday(user, debt) {
   return { rows, proposalsWaiting: waiting.length };
 }
 
+/** Owner report: КП sent and still unanswered after the follow-up window. Touches stay empty for later phone/SMS/email matching. */
+function crmShellMissedKp(user) {
+  const days = value => { const at = new Date(value).getTime(); return Number.isFinite(at) ? Math.floor((Date.now() - at) / 864e5) : null; };
+  const sentAt = order => order.proposalSentAt || (Array.isArray(order.premiumProposals) ? order.premiumProposals : []).map(item => item && item.sentAt).filter(Boolean).sort()[0] || '';
+  return crmShellOrders(user)
+    .filter(order => order.status === 'proposal_sent')
+    .map(order => {
+      const waited = sentAt(order) ? days(sentAt(order)) : null;
+      const client = getClient(order.clientId) || {};
+      const manager = getUser(order.managerId) || {};
+      return {
+        kind: 'proposal',
+        id: order.id,
+        href: '/crm/projects/' + encodeURIComponent(order.id) + '?returnTo=' + encodeURIComponent('/crm'),
+        manager: manager.name || 'Без менеджера',
+        client: client.name || 'Клиент',
+        sum: crmShellCents(orderKanbanRevenue(order)),
+        days: waited,
+        reason: 'КП без ответа',
+        phone: client.phone || null,
+        email: client.email || null,
+        touches: [],
+      };
+    })
+    .filter(row => row.days !== null && row.days >= 3)
+    .sort((a, b) => b.days - a.days)
+    .slice(0, 12);
+}
+
 /** «Всё»: from the first payment, installation or payroll day the CRM knows to the last one, today included. */
 function crmShellWholeRange(orders, now = new Date()) {
   let first = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -633,6 +662,8 @@ function crmShellOverview(user, request) {
       bars: board.month.bars.map(bar => ({ label: bar.label, value: bar.value })) },
     attention, installs,
     periodPulse: user.role === 'owner' ? crmShellPeriodPulse(user, request?.period, request?.shift) : null,
+    monthPulse: user.role === 'owner' ? crmShellPeriodPulse(user, 'month', 0) : null,
+    missedKp: user.role === 'owner' ? crmShellMissedKp(user) : [],
     fixedPulse: crmShellFixedPulse(user),
     urgent: crmShellUrgentToday(user, debt),
     // The owner's four figures come from the same calculation as «Деньги»; the server adds the bank balance.
