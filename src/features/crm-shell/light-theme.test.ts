@@ -25,3 +25,17 @@ test("light theme keeps the sea-view photograph behind a light sidebar, and does
   const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
   assert.match(tokens, /html\[data-rp-crm-theme="emerald"\] \.rp-crm \.rp-main-brand \.crm-owner-period-table/);
 });
+
+test("the light theme paints the new-project sheet light, and the dark sheet stays in the shared stylesheet", () => {
+  const css = readFileSync("app/crm/light-theme.css", "utf8");
+  const ocean = readFileSync("app/crm/release-ocean.css", "utf8");
+  // The sheet is portaled to document.body, so the light rules cannot sit under .rp-crm.
+  assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) \.rp-intake-sheet \{[\s\S]*?background: #ffffff !important;/);
+  assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) \.rp-intake-summary \{[\s\S]*?background: #f4f8f6;/);
+  assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) \.rp-intake-actions \{[\s\S]*?background: #ffffff;/);
+  assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) :is\(\.rp-intake input, \.rp-intake select, \.rp-intake textarea\) \{[\s\S]*?color: #002e32 !important;/);
+  assert.doesNotMatch(css, /html\[data-rp-crm-theme="emerald"\] \.rp-intake/);
+  assert.match(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) \.rp-intake :is\(\.rp-addr-note, \.rp-addr-box button small\)/);
+  assert.doesNotMatch(css, /html:not\(\[data-rp-crm-theme="emerald"\]\) :is\([^)]*\.rp-addr-note/);
+  assert.match(ocean, /\.rp-intake-sheet \{[\s\S]*?background: linear-gradient\(180deg, #06352f 0%, #021816 100%\) !important;/);
+});
