@@ -38548,6 +38548,12 @@ function openManagerMeasureModal(oid, opts = {}) {
     if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
     return;
   }
+  // On a computer the manager types the client's sizes in a full-screen table.
+  if (typeof managerDeskUses === 'function' && managerDeskUses() && typeof managerDeskOpen === 'function') {
+    managerDeskOpen(oid);
+    if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
+    return;
+  }
   state.modal = renderManagerMeasureModal(oid);
   render();
   if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
@@ -38689,6 +38695,10 @@ function refreshManagerMeasureModal(oid) {
   preservePositionForNextRender();
   if (state.measurerEntry?.orderId === oid && typeof measurerEntryUsesPhone === 'function' && measurerEntryUsesPhone() && typeof measurerEntryRefresh === 'function') {
     measurerEntryRefresh(oid);
+    return;
+  }
+  if (typeof managerDeskUses === 'function' && managerDeskUses() && typeof managerDeskRefresh === 'function' && typeof measureClientSizesForm === 'function' && measureClientSizesForm()) {
+    managerDeskRefresh(oid);
     return;
   }
   state.modal = renderManagerMeasureModal(oid);

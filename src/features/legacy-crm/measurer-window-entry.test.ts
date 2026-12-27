@@ -29,6 +29,7 @@ function load(names: string[]) {
 
 test("the measurer phone module opens from the measurement window, and managers keep the old window", () => {
   assert.match(fn(html, "openManagerMeasureModal"), /measurerEntryUsesPhone\(\)/);
+  assert.match(fn(html, "openManagerMeasureModal"), /managerDeskUses\(\)/);
   assert.match(fn(html, "openManagerMeasureModal"), /renderManagerMeasureModal\(oid\)/);
   assert.match(fn(html, "refreshManagerMeasureModal"), /measurerEntryRefresh\(oid\)/);
   assert.match(entry, /solarFilmRecommendHtml/);
