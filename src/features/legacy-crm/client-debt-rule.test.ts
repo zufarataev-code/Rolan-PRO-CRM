@@ -145,6 +145,7 @@ test('a payment may still be taken before the client agrees, and the project is 
 
 test('the shell card, the home list and «Деньги» use the same rule', () => {
   assert.match(models, /debt: orderClientOwes\(o\) && !orderPaidBeforeCrm\(o\) \? Math\.max\(0, revenue - paid\) : 0/);
-  assert.match(fn(html, 'renderAccounting'), /financialOrders\(\)\.reduce\(\(sum,order\) => sum \+ orderDebt\(order\), 0\)/);
+  // «Деньги» and «Главная» take the debt from this one function (owner, 2026-12-25).
+  assert.match(fn(models, 'crmShellMoneyDebt'), /financialOrders\(crmShellOrders\(user\)\)[\s\S]*row\.card\.debt > 0\.01/);
   assert.match(fn(html, 'orderCommunicationVars'), /orderClientOwes\(o\)/);
 });
