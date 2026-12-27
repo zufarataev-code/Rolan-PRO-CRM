@@ -53,7 +53,8 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
         role: crmViewerRole(auth.session.roles),
         // The owner pulse week is the payroll week: Monday–Sunday in Los Angeles.
         // The office calendar and the owner pulse stay on Los Angeles time, even if the phone is set to UTC.
-        timeZone: model.model === "ownerDynamics" || model.model === "overview" || model.model === "calendar" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
+        // So does the projects board: its period counts Los Angeles days, and the install days on the cards must match.
+        timeZone: model.model === "ownerDynamics" || model.model === "overview" || model.model === "calendar" || (model.model === "projects" && request.nextUrl.searchParams.get("view") === "kanban") ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
       },
       model,
       undefined,
