@@ -23,15 +23,6 @@ jobs:
       - run: swift --version && swift test -c release -Xswiftc -enable-testing
         working-directory: ios/WindowMeasure
 
-  # Настоящий поиск стёкол и карты: Vision есть только на Mac.
-  search:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test -c release -Xswiftc -enable-testing --filter WindowFinderTests
-        working-directory: ios/WindowMeasure
-
   build:
     runs-on: macos-latest
     timeout-minutes: 40
@@ -42,13 +33,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Versions
         run: xcodebuild -version && xcrun simctl list devices available | grep iPhone | tail -5
+      # Настоящий поиск стёкол и карты: Vision есть только на Mac.
+      - name: Search test
+        run: swift test -c release -Xswiftc -enable-testing --filter WindowFinderTests
       - name: Build for iPhone
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodebuild -project WindowMeasure.xcodeproj -scheme WindowMeasure -configuration Debug \
             -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build \
             | grep -E "error:|warning:|BUILD" | sort -u
       - name: Run in simulator
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) for x in d[k] if 'iPhone' in x['name'] and 'iOS' in k][-1])")
