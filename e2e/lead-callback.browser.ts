@@ -211,6 +211,8 @@ async function main() {
       await reminder.waitFor({state: 'visible', timeout: 20_000});
       await save(`окно-экран-${label}`, await page.screenshot({type: 'png'}));
       await measure('окно', reminder);
+      // A list the page refreshes by itself can still be on its way: let it go instead of failing the finished run.
+      await context.unrouteAll({behavior: 'ignoreErrors'});
       await context.close();
     }));
   } finally {

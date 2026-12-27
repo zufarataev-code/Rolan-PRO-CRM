@@ -118,6 +118,8 @@ async function main() {
       if (await isOpen()) await panel.locator('summary').first().click();
       await load();
       check(!(await isOpen()), 'a closed analytics must stay closed after a reload');
+      // A list the page refreshes by itself can still be on its way: let it go instead of failing the finished run.
+      await context.unrouteAll({behavior: 'ignoreErrors'});
       await context.close();
     }));
   } finally {

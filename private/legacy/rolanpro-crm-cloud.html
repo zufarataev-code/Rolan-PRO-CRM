@@ -11821,7 +11821,7 @@ function addInventoryRoll(data) {
   return roll;
 }
 function inventoryByCatalogId(catalogId) {
-  return db.inventory.filter(r => r.catalogId === catalogId).sort((a,b) => b.remainingLengthM - a.remainingLengthM);
+  return (db.inventory || []).filter(r => r.catalogId === catalogId).sort((a,b) => b.remainingLengthM - a.remainingLengthM);
 }
 function inventorySummary() {
   // Per catalog item: total length, value, # rolls
@@ -13482,6 +13482,17 @@ function measureInputToMm(value) {
 /** Width and height were typed by a person (not the typical size a new window starts with). */
 function windowSizeEntered(w) {
   return !(w?.sizePlaceholder && (w.sizePlaceholder.width || w.sizePlaceholder.height));
+}
+/** The size a new window is drawn with, by what it is (window, skylight, glass partition), in inches. */
+function measureTypicalSizeIn(objectKind) {
+  return objectKind === 'skylight' ? [36, 36] : objectKind === 'glass_partition' ? [48, 96] : [40, 70];
+}
+/** The sides still marked «typical» hold the numbers the window was drawn with: nobody measured it. */
+function windowSizeStillTypical(w) {
+  if (windowSizeEntered(w)) return false;
+  const [width, height] = measureTypicalSizeIn(w.objectKind || (w.isSkylight ? 'skylight' : ''));
+  return (!w.sizePlaceholder.width || Math.abs(Number(w.width) - inches_to_mm(width)) < 1)
+    && (!w.sizePlaceholder.height || Math.abs(Number(w.height) - inches_to_mm(height)) < 1);
 }
 function measureMmToInput(mm) {
   return db.settings.inputUnits === 'inches' ? Number(mm_to_inches(mm || 0).toFixed(2)) : Math.round(mm || 0);
@@ -21726,22 +21737,38 @@ function orderArea(o) { return (o.measurements?.rooms || []).reduce((s, r) => s 
 // reports summed it). One price everywhere: the project revenue (Owner's audit, 2026-10-24).
 function orderPrice(o) { return orderRevenue(o); }
 
+/** What blocks finishing the measurement. «Режим наладки» / «Режим внедрения» lift the block, not the fact: see orderMeasurementMissing. */
 function orderMeasurementCompletionIssues(o, { film = true } = {}) {
   if (typeof crmImportMode === 'function' && crmImportMode()) return [];
+  return orderMeasurementMissing(o, { film });
+}
+/**
+ * What the measurement still lacks, in any mode. `stage` is the question of the project's stage while the
+ * blocks are lifted: only real sizes matter there. A typed total area counts only for a service without film (a КП
+ * does not go out with a typed footage of film). A window whose numbers differ from the typical ones was measured,
+ * even when the «typical» mark stayed, and a measurement a person has finished is not reopened by a direction or a service left without its own window.
+ */
+function orderMeasurementMissing(o, { film = true, stage = false } = {}) {
   const issues = [];
   const windows = measureAllWindows(o);
+  // Owner, 2026-12-18: «метраж без замеров нельзя отправить» — a typed area of film is not a size of a funnel project.
+  const typedFilm = line => typeof projectFootageNeedsMeasurements === 'function' && projectFootageNeedsMeasurements(o) && projectLineUsesFilm(line);
+  const quickArea = stage ? projectActiveQuickLines(o).filter(line => Number(line.qty) > 0 && !typedFilm(line)) : [];
+  const sizeKnown = win => windowSizeEntered(win) || (stage && !windowSizeStillTypical(win));
+  if (!windows.length && quickArea.length && !projectPendingSizedServices(o).length) return [];
   if (!windows.length) return orderNeedsMeasurements(o) ? ['добавьте хотя бы одно окно или панель'] : [];
-  const missingScopes = orderMeasureScopes(o).filter(scopeKey => !windows.some(({ win }) => (
+  const finished = stage && o.status === 'measurement_done';
+  const missingScopes = finished ? [] : orderMeasureScopes(o).filter(scopeKey => !windows.some(({ win }) => (
     (win.measureScope || orderMeasureScope(o)) === scopeKey
     && Number(win.width) > 0
     && Number(win.height) > 0
     && Number(win.qty || 1) > 0
-  )));
+  )) && !quickArea.some(line => line.serviceType === scopeKey));
   if (missingScopes.length) issues.push('Добавьте размеры для каждой услуги: ' + missingScopes.map(key => measureScopeInfo(key).short).join(', '));
-  const missingOfferings = projectSelectedSizedOfferings(o).filter(offering => !windows.some(({ win }) => win.offeringId === offering.id && windowActualAreaSqft(win) > 0));
+  const missingOfferings = finished ? [] : projectSelectedSizedOfferings(o).filter(offering => !windows.some(({ win }) => win.offeringId === offering.id && windowActualAreaSqft(win) > 0) && !quickArea.some(line => line.offeringId === offering.id));
   if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг или уберите лишнюю кнопкой ✕ рядом с ней: ' + missingOfferings.map(offering => offering.name).join(', '));
   if (windows.some(({ win }) => windowActualAreaSqft(win) <= 0)) issues.push('заполните размеры и количество для всех окон');
-  const typical = windows.filter(({ win }) => !windowSizeEntered(win));
+  const typical = windows.filter(({ win }) => !sizeKnown(win));
   if (typical.length) issues.push(`внесите ширину и высоту: ${typical.slice(0, 4).map(({ room, win }) => `${room.name || 'Помещение'} · ${win.name || 'Окно'}`).join(', ')}${typical.length > 4 ? ` и ещё ${typical.length - 4}` : ''}`);
   // Owner, 2026-11-12: «клиент выберет на месте» — such windows wait for the choice, not for a film.
   if (film && windows.some(({ win }) => !windowCatalog(win) && !win.filmOnSite)) issues.push('выберите плёнку со склада для каждого окна (или «Клиент выберет на месте»)');
@@ -22458,9 +22485,22 @@ function projectHasServices(o) {
   // lines and the measured services still waiting for their windows.
   return projectLines(o).length > 0 || projectPendingSizedServices(o).length > 0;
 }
+/**
+ * What the project's stage still waits for in the measurement. Owner, 2026-12-26: «назначил замеры, у меня пишет
+ * этап КП… после внесения замера у нас этап КП». «Режим наладки» lifts the blocks and the film choice, but a booked
+ * visit is not a measurement: the stage, the board and the next step wait for the sizes themselves.
+ */
+function projectMeasurementGaps(o) {
+  const blocksLifted = typeof crmImportMode === 'function' && crmImportMode();
+  return orderMeasurementMissing(o, { film: !blocksLifted, stage: blocksLifted });
+}
 /** Measurement is settled: no chosen service needs sizes, or every one has them. */
 function projectMeasurementSettled(o) {
-  return projectHasServices(o) && !orderMeasurementCompletionIssues(o).length;
+  return projectHasServices(o) && !projectMeasurementGaps(o).length;
+}
+/** The stage may be the proposal: the measurement is settled, or the client has already paid (the paid step goes first). */
+function projectStagePastMeasurement(o) {
+  return projectMeasurementSettled(o) || (typeof projectPaidShortcutReady === 'function' && projectPaidShortcutReady(o));
 }
 const PROJECT_PRE_PROPOSAL_STATUSES = ['new','consultation_scheduled','measurement_scheduled'];
 /** A consultation or measurement still ahead: the services do not cancel a visit already booked. */
@@ -22486,7 +22526,7 @@ function projectServicesNextAction(o) {
     // A measurement already booked keeps its own step (the measurer's work);
     // a finished one is completed in the measurement editor, not booked again.
     if (o.status === 'measurement_scheduled') return null;
-    if (o.status === 'measurement_done') return { icon: '📏', title: 'Дополнить замер', sub: `Замер не закончен: ${orderMeasurementCompletionIssues(o).slice(0, 3).join(', ')}.`, variant: 'warning', onclick: `openManagerMeasureModal('${o.id}')` };
+    if (o.status === 'measurement_done') return { icon: '📏', title: 'Дополнить замер', sub: `Замер не закончен: ${projectMeasurementGaps(o).slice(0, 3).join(', ')}.`, variant: 'warning', onclick: `openManagerMeasureModal('${o.id}')` };
     return { icon: '📐', title: 'Замер: выезд замерщика или размеры сейчас', sub: 'Услугам за sq ft нужны размеры окон — один шаг, два пути.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
   }
   if (!projectEstimateIsApproved(o)) return { icon: '✅', title: 'Расчёт готов → КП', sub: orderNeedsMeasurements(o) ? 'Размеры внесены. Проверьте количество и цены в «Услугах проекта» — и сформируйте КП.' : 'Замер не нужен: услуги без размеров. Проверьте количество и цены — и сформируйте КП.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
@@ -22955,7 +22995,9 @@ function parseHash() {
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
   if (/^#\/more\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'installerMore'; state.openOrderId = null; }
-  if (/^#\/(analytics|payroll)\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'payroll'; state.openOrderId = null; }
+  // The installer's cabinet (2026-12-26): his pay and his analytics are two sections now.
+  const installerView = h.match(/^#\/(analytics|payroll)\/?$/);
+  if (installerView && currentUser()?.role === 'installer') { state.view = installerView[1]; state.openOrderId = null; }
   if (/^#\/analytics\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'analytics'; state.openOrderId = null; }
   // The measurer's dock on the shared calendar (/crm/calendar) comes back to his own sections by these addresses.
   const measurerView = h.match(/^#\/(payroll|tasks|measurements)\/?$/);
@@ -23356,6 +23398,7 @@ function openFieldCalendar() {
 
 function selectAppView(key) {
   const user = currentUser();
+  if (state.installerDay) { state.installerDay.sub = ''; state.installerDay.form = {}; }
   // Owner, 2026-12-23/24: one calendar for everyone. Installers and measurers open the unified CRM calendar.
   if (key === 'calendar' && (user?.role === 'installer' || user?.role === 'measurer')) { openFieldCalendar(); return; }
   if (key === 'workday' && user?.role === 'installer') { state.view = 'dashboard'; location.hash = '#/dashboard'; render(); return; }
@@ -23571,6 +23614,7 @@ function renderAppShell() {
     ['installations', 'Работы', '🔧'],
     ['payroll', 'Зарплата', '💰'],
     ['calendar', T('calendar'), '📅'],
+    ['analytics', 'Аналитика', '📈'],
     ['installerMore', 'Ещё', '•••'],
     ['academy', 'Академия', '🎓'],
     ['tasks', 'Мои задачи', '✅'],
@@ -23583,7 +23627,7 @@ function renderAppShell() {
   ] : (role === 'measurer') ? [
     ['dashboard', '⌂'], ['calendar', '□'], ['analytics', '▥'], ['payroll', '$'], ['tasks', '✓'],
   ] : (role === 'installer') ? [
-    ['dashboard', '⌂'], ['installations', '▣'], ['payroll', '$'], ['calendar', '□'],
+    ['dashboard', '⌂'], ['calendar', '□'], ['payroll', '$'], ['analytics', '▥'],
   ] : [];
   const mobileNavItems = mobileNavShortcuts
     .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
@@ -23723,7 +23767,7 @@ function headerTitle() {
     case 'ratesCosts': return '🧾 Ставки и расходы';
     case 'installerOps': return '📍 Специалисты по установке сейчас';
     case 'workday': return '⏱ Рабочий день';
-    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Зарплата' : '📈 Аналитика по объектам';
+    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : u?.role === 'installer' ? 'Аналитика' : '📈 Аналитика по объектам';
     case 'payroll': return u?.role === 'installer' ? 'Зарплата' : '💰 Зарплата';
     case 'calendar': return T('calendar');
     case 'clients': return T('clients');
@@ -23820,13 +23864,14 @@ function renderView() {
     }
   } else if (u.role === 'installer') {
     switch (state.view) {
-      case 'dashboard': return renderInstallerDashboard();
-      case 'workday': return renderInstallerDashboard();
+      // The installer's cabinet lives in private/legacy/installer-day.js (owner, 2026-12-26 «делай»).
+      case 'dashboard': return renderInstallerDayToday();
+      case 'workday': return renderInstallerDayToday();
       case 'installations': return renderInstallerTasks();
-      case 'analytics':
-      case 'payroll': return renderInstallerAnalytics();
+      case 'analytics': return renderInstallerDayStats();
+      case 'payroll': return renderInstallerDayPay();
       case 'calendar': return openFieldCalendar();
-      case 'installerMore': return renderInstallerMore();
+      case 'installerMore': return renderInstallerDayMore();
       case 'installerProfile': return renderInstallerProfile();
       case 'academy': return renderAcademy();
       case 'tasks': return renderTasksView();
@@ -24587,21 +24632,23 @@ async function loadCanonicalInstallerOperations(force = false) {
 }
 
 function renderCanonicalInstallerOperations() {
+  // The days, hours and pay of the crew stand first; the list of shifts with the map stays under them.
+  return `${renderInstallerDayTeam()}${state.installerDayTeam?.sub ? '' : renderCanonicalInstallerShifts()}`;
+}
+function renderCanonicalInstallerShifts() {
   const installers = state.installerOperationsData;
   if (!installers && !state.installerOperationsLoading && !state.installerOperationsError) setTimeout(() => loadCanonicalInstallerOperations(), 0);
-  if (state.installerOperationsLoading || !installers && !state.installerOperationsError) return `<div class="card text-center py-12">⏳ Загружаем статус бригады…</div>`;
-  if (state.installerOperationsError) return `<div class="card border border-red-200 bg-red-50"><b>${academyEsc(state.installerOperationsError)}</b><button class="btn-primary mt-3" onclick="state.installerOperationsError='';loadCanonicalInstallerOperations(true)">Повторить</button></div>`;
-  const activeCount = installers.filter(item => item.active_session).length;
+  // The crew's days live above. This list is only for a shift opened before them and still not closed.
+  const open = (installers || []).filter(item => item.active_session);
+  if (!open.length) return '';
   return `<div class="space-y-4">
-    <div class="grid grid-cols-2 gap-3"><div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="text-xs text-slate-500">На смене</div><div class="text-3xl font-black text-emerald-700">${activeCount}</div></div><div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="text-xs text-slate-500">Всего специалистов по установке</div><div class="text-3xl font-black">${installers.length}</div></div></div>
-    <div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="flex items-center justify-between"><div><h2 class="text-xl font-black">Бригада сейчас</h2><p class="text-sm text-slate-500">Обновляется по данным приложения специалиста по установке.</p></div><button class="btn-ghost" onclick="loadCanonicalInstallerOperations(true)">Обновить</button></div><div class="space-y-3 mt-4">${installers.map(item => {
+    <div class="card border border-slate-200 bg-white" style="border-radius:4px"><div class="flex items-center justify-between"><div><h2 class="text-xl font-black">Старые смены не закрыты</h2><p class="text-sm text-slate-500">Начаты до учёта дня. Закрывает сам специалист: «Ещё», «Завершить смену».</p></div><button class="btn-ghost" onclick="loadCanonicalInstallerOperations(true)">Обновить</button></div><div class="space-y-3 mt-4">${open.map(item => {
       const active = item.active_session;
       const job = active?.installer_job;
       const hours = active ? (Number(active.work_minutes || 0) / 60).toFixed(1) : '0.0';
       const hasLocation = active?.last_location_at && active?.last_latitude != null && active?.last_longitude != null;
-      return `<div class="border border-slate-200 bg-slate-50 p-4 grid grid-cols-1 md:grid-cols-[140px_1fr_auto] gap-3 items-center" style="border-radius:3px"><span class="tag ${active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${active ? 'На смене' : 'Не на смене'}</span><div><div class="font-black">${academyEsc(item.full_name)}</div><div class="text-sm text-slate-600">${academyEsc(job?.position?.title || job?.project?.title || 'Объект не выбран')}</div><div class="text-xs text-slate-500">${active ? `${hours} ч · ${academyEsc(job?.project?.address || 'без адреса')}` : academyEsc(item.email || '')}</div></div><div>${hasLocation ? `<a class="btn-primary" target="_blank" rel="noreferrer" href="https://www.google.com/maps?q=${active.last_latitude},${active.last_longitude}">Открыть на карте</a><div class="text-xs text-slate-500 mt-1">${new Date(active.last_location_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</div>` : '<span class="text-xs text-slate-500">Геолокация не передаётся</span>'}</div></div>`;
-    }).join('') || '<div class="text-slate-500">Специалисты по установке пока не добавлены.</div>'}</div></div>
-    <div class="card border border-blue-200 bg-blue-50 text-blue-900" style="border-radius:4px"><b>Рабочая геолокация:</b> специалист по установке включает её сам при начале смены. После завершения смены передача прекращается; скрытого круглосуточного отслеживания нет.</div>
+      return `<div class="border border-slate-200 bg-slate-50 p-4 grid grid-cols-1 md:grid-cols-[140px_1fr_auto] gap-3 items-center" style="border-radius:3px"><b style="white-space:nowrap">На смене</b><div><div class="font-black">${academyEsc(item.full_name)}</div><div class="text-sm text-slate-600">${academyEsc(job?.position?.title || job?.project?.title || 'Объект не выбран')}</div><div class="text-xs text-slate-500">${active ? `${hours} ч · ${academyEsc(job?.project?.address || 'без адреса')}` : academyEsc(item.email || '')}</div></div><div>${hasLocation ? `<a class="btn-primary" target="_blank" rel="noreferrer" href="https://www.google.com/maps?q=${active.last_latitude},${active.last_longitude}">Открыть на карте</a><div class="text-xs text-slate-500 mt-1">${new Date(active.last_location_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</div>` : '<span class="text-xs text-slate-500">Геолокация не передаётся</span>'}</div></div>`;
+    }).join('')}</div></div>
   </div>`;
 }
 
@@ -25599,7 +25646,7 @@ function orderKanbanNextStatus(status) {
 function projectKanbanNextStatus(o) {
   const next = orderKanbanNextStatus(o?.status);
   // A consultation or measurement already booked is not skipped silently.
-  if (next && ['consultation_scheduled','measurement_scheduled','measurement_done'].includes(next) && projectMeasurementSettled(o) && !projectHasScheduledVisit(o)) return 'proposal_sent';
+  if (next && ['consultation_scheduled','measurement_scheduled','measurement_done'].includes(next) && projectStagePastMeasurement(o) && !projectHasScheduledVisit(o)) return 'proposal_sent';
   return next;
 }
 function orderKanbanAdvance(orderId, event) {
@@ -31130,7 +31177,7 @@ function renderInstallerProfile() {
     </div>
     <div class="card">
       <h3>Документы</h3>
-      <label>Тип<select id="staff-doc-type"><option>ID</option><option>W-9</option><option>Страховка</option><option>Сертификат</option><option>Справка</option></select></label>
+      <label>Тип<select id="staff-doc-type"><option>Страховка</option><option>Сертификат</option><option>Справка</option></select></label>
       <label>Срок действия<input id="staff-doc-expiry" type="date"></label>
       <input id="staff-doc-file" type="file" accept="image/*,application/pdf">
       <button type="button" class="btn-primary" onclick="installerUploadDocument()">Загрузить документ</button>
@@ -31593,7 +31640,7 @@ function renderOrderCleanProgress(o) {
   if (o.status === 'proposal_accepted' && projectProductionPrepared(o)) activeStep = 5;
   if (o.productionReadyAt && !o.installationAt && curStep <= 3) activeStep = 5;
   // Services that need no sizes (or have them) take the project straight to its proposal.
-  const settled = PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status) && projectMeasurementSettled(o);
+  const settled = PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status) && projectStagePastMeasurement(o);
   const measurementSkipped = settled && !orderNeedsMeasurements(o);
   // A booked visit still ahead stays the current step, as on the kanban.
   if (settled && !projectHasScheduledVisit(o)) activeStep = Math.max(activeStep, 3);
@@ -38538,8 +38585,8 @@ function managerWindowDefaults(o, room, opts = {}) {
   const win = {
     id: uid(),
     name: kindInfo.baseName + ' ' + (sameKindCount + 1),
-    width: Math.round(inches_to_mm(objectKind === 'skylight' ? 36 : objectKind === 'glass_partition' ? 48 : 40)),
-    height: Math.round(inches_to_mm(objectKind === 'skylight' ? 36 : objectKind === 'glass_partition' ? 96 : 70)),
+    width: Math.round(inches_to_mm(measureTypicalSizeIn(objectKind)[0])),
+    height: Math.round(inches_to_mm(measureTypicalSizeIn(objectKind)[1])),
     // The typical size only draws the window; it is not a measurement until typed
     // (Owner's user test, 2026-10-23: «Размеры» turned green with nobody measuring).
     sizePlaceholder: { width: true, height: true },
@@ -43918,7 +43965,7 @@ const ACADEMY_KB = [
   { cat: 'Стекло', title: 'Low-E стекло', direction: 'solar', role: 'measurer', body: 'Low-E нельзя считать обычным стеклом. Нужно понять где покрытие и выбрать совместимую пленку. При сомнении решение утверждает руководитель направления.' },
   { cat: 'Склад', title: 'Материал должен списываться на услугу', direction: 'all', role: 'warehouse', body: 'Если в заказе три услуги и три разные пленки, расход должен быть привязан к каждой услуге отдельно. Общие расходы проекта идут отдельной строкой: доставка, аренда, парковка, допматериалы.' },
   { cat: 'Монтаж', title: 'Когда начислять бонус и зарплату', direction: 'all', role: 'installer', body: 'Зарплата и бонусы начисляются по выполненной и принятой работе. Если объект в работе или нет исполнителя, начисление должно быть ожидающим, а не закрытым.' },
-  { cat: 'Качество', title: 'Как работать с рекламацией', direction: 'all', role: 'direction', body: 'Рекламация создается в закрытом заказе, классифицируется по причине, получает стоимость решения и ответственного. После исправления урок должен попадать в базу знаний.' },
+  { cat: 'Качество', title: 'Как работать с рекламацией', direction: 'all', role: 'direction', body: 'Рекламация создается в разделе «Рекламации»: выбирается проект, затем она классифицируется по причине, получает стоимость решения и ответственного. После исправления урок должен попадать в базу знаний.' },
   { cat: 'Smart', title: 'Smart пленка не продается как обычная пленка', direction: 'smart', role: 'manager', body: 'Нужно заранее обсуждать питание, контроллер, выключатель, влажность, проводку, гарантию и демонстрацию работы после монтажа.' },
   { cat: 'Защитка', title: 'Защитная пленка и ожидания клиента', direction: 'protective', role: 'manager', body: 'Объясняем, что пленка повышает безопасность и удерживает осколки, но обещания уровня брони возможны только при подтвержденной системе и правильном креплении.' },
   { cat: 'Маркетинг', title: 'Какие данные нужны для правильного CAC', direction: 'all', role: 'manager', body: 'В каждом лиде должен быть источник, кампания, стоимость рекламы или привязка к рекламному каналу. Без этого нельзя понять, какие каналы реально дают прибыль.' },

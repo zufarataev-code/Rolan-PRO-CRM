@@ -175,6 +175,8 @@ async function main() {
       if (new Set(funnel.map((bar) => bar.color)).size !== 7) failures.push(`${label}: the funnel steps do not have seven colours of their own`);
       if (new Set(drawn.filter((bar) => bar.chart).map((bar) => bar.color)).size !== 2) failures.push(`${label}: leads and confirmed sales are not two colours in the chart`);
       if (drawn.some((bar) => bar.shadow === 'none' || bar.clipped)) failures.push(`${label}: a bar has no visible glow`);
+      // A list the page refreshes by itself can still be on its way: let it go instead of failing the finished run.
+      await context.unrouteAll({behavior: 'ignoreErrors'});
       await context.close();
     }));
   } finally {
