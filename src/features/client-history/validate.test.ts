@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { isHistory, clientSummary } from "./validate";
-import { historicalProject } from "./project-match";
+import { historicalProject, historicalSourceProject } from "./project-match";
 import type { History, HistoricalSource } from "./economics";
 function fixture(): History {
   return {
@@ -164,4 +164,8 @@ test("project view requires exact currently linked internal ID, never same name 
   assert.equal(historicalProject(h,{orders:[{id:"abc",_wizCode:"12345"},{id:"abc",_wizCode:"12345"}]},"abc"),null);
   assert.equal(historicalProject(h,{orders:[{id:"another",_wizCode:"12345"}]},"abc"),null);
   assert.equal(historicalProject(h,{orders:[{id:"abc",_wizCode:"12345"}]},"../"),null);
+  assert.equal(historicalSourceProject(h,null,"4")?.row.crm,"");
+  assert.equal(historicalSourceProject(h,{orders:[{id:"abc",_wizCode:"12345"}]},"4")?.row.crm,"abc");
+  assert.equal(historicalSourceProject(h,{orders:[{id:"abc",_wizCode:"54321"}]},"4")?.row.crm,"");
+  assert.equal(historicalSourceProject(h,null,"../"),null);
 });
