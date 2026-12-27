@@ -196,6 +196,28 @@ ${LIGHT}:not(#_#_) .modal-content.rp-kpwin :where(.btn-primary, .rp-dirwin-next)
   -webkit-text-fill-color: #f7f8f9 !important;
 }
 
+/* Variant A is light paper in both themes, so the dark theme must not paint light letters on it. */
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="a"],
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="a"] :where(.order-workspace-modal-body, .rp-dirwin-body, .rp-dirwin-steps, .rp-dirwin-foot, .rp-dirwin-hint, .rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-options, .rp-kpwin-option, .rp-kpwin-options-head, .rp-kpwin-line, .rp-kpwin-to, .rp-dirwin-empty) {
+  ${DARK_INK} ${ALIASES}
+}
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="a"] :where(.rp-dirwin-hint, .rp-kpwin-options-head, .order-workspace-modal-kicker, small) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="a"] :where(.btn-primary, .rp-dirwin-next, .rp-kpwin-send, .rp-dirwin-step.current) {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head,
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head :where(b, span),
+${LIGHT}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head,
+${LIGHT}:not(#_#_) .modal-content.rp-kpwin[data-kp-variant="c"] .rp-kpwin-dir-head :where(b, span) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
 /* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
 html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {
   width: fit-content;

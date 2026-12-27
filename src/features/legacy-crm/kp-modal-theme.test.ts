@@ -27,6 +27,26 @@ test("living-glass paints the KP window for both themes", () => {
   assert.match(INK_CSS, /\.modal-content\.rp-kpwin :where\(\.btn-primary, \.rp-dirwin-next\)/);
 });
 
+test("KP review variants are a query switch, not a saved setting", () => {
+  assert.match(stages, /function proposalKpVariant\(/);
+  assert.match(stages, /kpVariant/);
+  assert.match(stages, /data-kp-variant/);
+  assert.doesNotMatch(stages, /localStorage[\s\S]{0,40}kpVariant/);
+  assert.match(LIVING_GLASS_CSS, /data-kp-variant="a"/);
+  assert.match(LIVING_GLASS_CSS, /data-kp-variant="b"/);
+  assert.match(LIVING_GLASS_CSS, /data-kp-variant="c"/);
+  assert.match(LIVING_GLASS_CSS, /#f4efe4/);
+  assert.match(LIVING_GLASS_CSS, /#1f6b56/);
+  assert.match(INK_CSS, /data-kp-variant="a"/);
+  assert.match(stages, /Направление \/ Услуга/);
+  assert.match(stages, /rp-kp-invoice/);
+  assert.match(stages, /rp-kp-sticky-total/);
+  assert.match(stages, /rp-kp-split/);
+  assert.match(stages, /proposalWizardSetPrice/);
+  assert.doesNotMatch(stages, /wizardIssues\.length \? '!'/);
+  assert.match(readFileSync("DESIGN.md", "utf8"), /не ниже \*\*7:1\*\*/);
+});
+
 test("KP totals and quiet links left the leftover blue", () => {
   assert.match(html, /\.rp-kpwin-total > div \{[^}]*background: #d2e3da; color: #004d4f;/);
   assert.doesNotMatch(html, /\.rp-kpwin-total > div \{[^}]*#e9efff/);

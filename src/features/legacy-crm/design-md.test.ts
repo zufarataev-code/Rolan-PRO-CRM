@@ -9,6 +9,8 @@ test("DESIGN.md is the shared visual canon and the agent files point to it", () 
   assert.match(design, /emerald/);
   assert.match(design, /Собрать КП/);
   assert.match(design, /падающий снег/);
+  assert.match(design, /7:1/);
+  assert.match(design, /15px/);
   assert.match(readFileSync("AGENTS.md", "utf8"), /DESIGN\.md/);
   assert.match(readFileSync("CLAUDE.md", "utf8"), /DESIGN\.md/);
   assert.match(readFileSync(".cursor/rules/design.mdc", "utf8"), /alwaysApply: true/);
