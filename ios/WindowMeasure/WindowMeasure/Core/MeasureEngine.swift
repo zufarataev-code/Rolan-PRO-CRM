@@ -336,6 +336,10 @@ public struct MeasureEngine: Sendable {
         if shots.count < 5 { warnings.append("Мало чётких кадров, сними ещё раз.") }
         if abs(main.skew) > 1.0 { warnings.append("Стекло похоже на перекошенное. Проверь диагонали рулеткой.") }
         if let a = main.lidarAngle, a > 6 { warnings.append("Лидар и снимок по-разному видят наклон. Сними прямее.") }
+        if main.reference != nil, let r = results.max(by: { $0.size.width * $0.size.height < $1.size.width * $1.size.height }),
+           let lw = r.lidarWidth, abs(lw / r.size.width - 1) > 0.05 {
+            warnings.append("Карта и лидар дают разный размер. Проверь жёлтую рамку.")
+        }
         let tilt = acos(min(1, abs(vdot(main.plane.n, vnorm(first.k.ray(Pt(first.k.cx, first.k.cy))))))) * 180 / .pi
         if tilt > 25 { warnings.append("Снято сильно сбоку. Встань напротив окна.") }
         return (WindowResult(method: method, panes: results, warnings: warnings, distanceMetres: main.plane.d, tiltDegrees: tilt),

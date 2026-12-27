@@ -18,7 +18,7 @@ struct PhotoEditor: View {
                     let p = q.points.map(map.toView)
                     QuadShape(points: p).stroke(Theme.pane, lineWidth: 2.5)
                     Text("\(i + 1)").font(.footnote.bold()).foregroundStyle(Theme.ink)
-                        .frame(width: 24, height: 24).background(Theme.pane, in: Circle()).position(map.toView(q.center))
+                        .frame(width: 24, height: 24).background(Theme.pane, in: Circle()).position(map.toView(q.tl.lerp(q.br, 0.2)))
                     handles(p, pane: i, map: map, color: Theme.pane)
                 }
                 if let r = model.reference, model.source.reference != nil {
@@ -38,9 +38,11 @@ struct PhotoEditor: View {
     }
 
     private func handles(_ p: [CGPoint], pane: Int?, map: ScreenMap, color: Color) -> some View {
-        ForEach(0..<4, id: \.self) { c in
-            Circle().strokeBorder(color, lineWidth: 2.5).background(Circle().fill(.black.opacity(0.25)))
-                .frame(width: 18, height: 18)
+        // На маленькой карте кружки меньше, чтобы не закрывать её края.
+        let small = min(hypot(p[1].x - p[0].x, p[1].y - p[0].y), hypot(p[2].x - p[1].x, p[2].y - p[1].y)) < 40
+        return ForEach(0..<4, id: \.self) { c in
+            Circle().strokeBorder(color, lineWidth: small ? 1.5 : 2.5).background(Circle().fill(.black.opacity(0.25)))
+                .frame(width: small ? 9 : 18, height: small ? 9 : 18)
                 .frame(width: 44, height: 44).contentShape(Circle())
                 .position(p[c])
                 .gesture(

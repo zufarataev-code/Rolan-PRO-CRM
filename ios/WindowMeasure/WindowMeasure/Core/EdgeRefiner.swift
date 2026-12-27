@@ -9,6 +9,12 @@ public struct GrayImage: Sendable {
         precondition(px.count == width * height)
         self.width = width; self.height = height; self.px = px
     }
+    public func crop(x: Int, y: Int, width w: Int, height h: Int) -> GrayImage {
+        var out = [UInt8]()
+        out.reserveCapacity(w * h)
+        for r in y..<(y + h) { out += px[(r * width + x)..<(r * width + x + w)] }
+        return GrayImage(width: w, height: h, px: out)
+    }
     @inline(__always)
     public func sample(_ x: Double, _ y: Double) -> Double? {
         guard x >= 0, y >= 0, x < Double(width - 1), y < Double(height - 1) else { return nil }

@@ -23,6 +23,15 @@ jobs:
       - run: swift --version && swift test -c release -Xswiftc -enable-testing
         working-directory: ios/WindowMeasure
 
+  # Настоящий поиск стёкол и карты: Vision есть только на Mac.
+  search:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test -c release -Xswiftc -enable-testing --filter WindowFinderTests
+        working-directory: ios/WindowMeasure
+
   build:
     runs-on: macos-latest
     timeout-minutes: 40
@@ -54,7 +63,7 @@ jobs:
           xcrun simctl terminate "$ID" com.rolanpro.zamer-trial
           n=2
           for mode in "-demo" "-demo -demo-low" "-demo -demo-save"; do
-            xcrun simctl launch "$ID" com.rolanpro.zamer-trial $mode; sleep 40
+            xcrun simctl launch "$ID" com.rolanpro.zamer-trial $mode; sleep 45
             xcrun simctl io "$ID" screenshot "shots/$n.png"; n=$((n+1))
             xcrun simctl terminate "$ID" com.rolanpro.zamer-trial
           done

@@ -7,43 +7,99 @@ public enum PaneSelector {
         public var reference: Quad?
     }
 
-    public static func select(_ found: [Quad], k: Intrinsics, reference kind: Reference?) -> Selection {
+    /// `image` нужен, чтобы отбросить прямоугольники, которых на снимке нет: у настоящего края яркость меняется вдоль всей стороны.
+    public static func select(_ found: [Quad], image: GrayImage? = nil, k: Intrinsics, reference kind: Reference?) -> Selection {
         var quads: [Quad] = []
         // Повторы одного и того же прямоугольника.
-        for q in found.sorted(by: { $0.area > $1.area }) where q.isConvex && q.minSide > 14 {
+        for q in real(found, image).sorted(by: { $0.area > $1.area }) {
             let size = q.area.squareRoot()
             if quads.contains(where: { $0.center.distance(to: q.center) < 0.03 * size && q.area / $0.area > 0.93 }) { continue }
             quads.append(q)
         }
-        func inside(_ b: Quad, _ a: Quad) -> Bool { a.area > b.area && b.points.allSatisfy { a.contains($0) } }
+        guard let main = quads.first, let ax = MeasureEngine.axes([main], k) else { return Selection(panes: [], reference: nil) }
 
-        var reference: Quad?
-        if let kind {
-            let want = kind.size.long / kind.size.short
-            var bestErr = 0.09
-            for q in quads {
-                let hosts = quads.filter { inside(q, $0) }
-                // Карта лежит на стекле и занимает малую его часть.
-                guard let host = hosts.min(by: { $0.area < $1.area }), q.area < 0.35 * host.area,
-                      let ax = MeasureEngine.axes([host], k) else { continue }
-                let p = q.points.compactMap { Plane(n: ax.normal, d: 1).hit(k.ray($0)) }
-                guard p.count == 4 else { continue }
-                let a = (vlen(p[1] - p[0]) + vlen(p[2] - p[3])) / 2, b = (vlen(p[3] - p[0]) + vlen(p[2] - p[1])) / 2
-                let err = abs(max(a, b) / min(a, b) / want - 1)
-                if err < bestErr { bestErr = err; reference = q }
-            }
-        }
-        let rest = quads.filter { $0 != reference }
+        // Все стёкла одного окна параллельны самому большому прямоугольнику. Косое на стене или за окном не берём.
+        let straight = quads.filter { $0.area > 0.015 * main.area && isStraight($0, ax, k) }
+        let ref = kind.flatMap { reference(among: quads, panes: straight, k: k, kind: $0) }
+        let rest = straight.filter { $0 != ref }
         var panes: [Quad] = []
         for q in rest { // от больших к маленьким
-            if panes.contains(where: { inside(q, $0) }) { continue } // предмет за окном или отражение
+            if panes.contains(where: { $0.contains(q.center) }) { continue } // предмет за окном или отражение
             let kids = rest.filter { inside($0, q) }
             let top = kids.filter { k in !kids.contains { inside(k, $0) } }
             let filled = top.reduce(0) { $0 + $1.area } / q.area
             if filled >= 0.55 { continue } // это рама, стёкла внутри
             panes.append(q)
         }
-        return Selection(panes: sortForReading(panes), reference: reference)
+        return Selection(panes: sortForReading(panes), reference: ref)
+    }
+
+    /// Карта или лист среди прямоугольников: лежит на стекле, занимает малую его часть и имеет нужные пропорции.
+    public static func reference(among found: [Quad], panes: [Quad], image: GrayImage? = nil, k: Intrinsics, kind: Reference) -> Quad? {
+        let want = kind.size.long / kind.size.short
+        var best: Quad?, bestErr = 0.07
+        for q in real(found, image) {
+            guard let host = panes.filter({ inside(q, $0) }).min(by: { $0.area < $1.area }), q.area < 0.35 * host.area,
+                  let ax = MeasureEngine.axes([host], k), let p = flat(q, ax.normal, k) else { continue }
+            let w = p[1] - p[0], w2 = p[2] - p[3], h = p[3] - p[0], h2 = p[2] - p[1]
+            let a = (vlen(w) + vlen(w2)) / 2, b = (vlen(h) + vlen(h2)) / 2
+            guard abs(vlen(w) - vlen(w2)) < 0.08 * a, abs(vlen(h) - vlen(h2)) < 0.08 * b,
+                  abs(vdot(vnorm(w), vnorm(h))) < 0.1 else { continue } // на стекле углы карты прямые
+            // Какого размера вышло бы стекло, если это карта. Невозможные размеры отбрасываем.
+            guard let g = flat(host, ax.normal, k) else { continue }
+            let inch = kind.size.long / max(a, b), side = [vlen(g[1] - g[0]) * inch, vlen(g[3] - g[0]) * inch]
+            guard side.min()! > 5, side.max()! < 200 else { continue }
+            let err = abs(max(a, b) / min(a, b) / want - 1)
+            if err < bestErr { bestErr = err; best = q }
+        }
+        return best
+    }
+
+    /// Квадраты, внутри которых карта видна крупно.
+    static func tiles(over panes: [Quad], width: Int, height: Int) -> [(x: Int, y: Int, side: Int)] {
+        var out: [(x: Int, y: Int, side: Int)] = []
+        for q in panes.sorted(by: { $0.area > $1.area }).prefix(8) {
+            let xs = q.points.map(\.x), ys = q.points.map(\.y)
+            let x0 = max(0, xs.min()!), x1 = min(Double(width), xs.max()!), y0 = max(0, ys.min()!), y1 = min(Double(height), ys.max()!)
+            let side = min(Double(min(width, height)), max(240, min(x1 - x0, y1 - y0) / 2))
+            func starts(_ a: Double, _ b: Double, _ limit: Int) -> [Int] {
+                let n = max(1, Int(((b - a - side) / (side * 0.6)).rounded(.up)) + 1)
+                return (0..<n).map { i in
+                    let s = n == 1 ? (a + b - side) / 2 : a + (b - a - side) * Double(i) / Double(n - 1)
+                    return max(0, min(limit - Int(side), Int(s)))
+                }
+            }
+            for y in starts(y0, y1, height) { for x in starts(x0, x1, width) { out.append((x, y, Int(side))) } }
+        }
+        return Array(out.prefix(48))
+    }
+
+    /// Прижимает рамку к краю на снимке и выбрасывает те, у которых края нет хотя бы с одной стороны.
+    private static func real(_ found: [Quad], _ image: GrayImage?) -> [Quad] {
+        let ok = found.filter { $0.isConvex && $0.minSide > 14 }
+        guard let image else { return ok }
+        return ok.compactMap { q in
+            let r = EdgeRefiner(search: max(8, min(30, 0.06 * q.minSide)), preference: .strongest).refine(q, in: image)
+            return r.worst >= 0.4 && r.quad.isConvex && r.quad.minSide > 14 ? r.quad : nil
+        }
+    }
+
+    /// Целиком внутри, с небольшим допуском на неточную рамку.
+    private static func inside(_ b: Quad, _ a: Quad) -> Bool {
+        let c = a.center, wide = Quad(a.points.map { c.lerp($0, 1.03) })
+        return a.area > 1.07 * b.area && b.points.allSatisfy { wide.contains($0) }
+    }
+
+    private static func flat(_ q: Quad, _ n: Vec3, _ k: Intrinsics) -> [Vec3]? {
+        let p = q.points.compactMap { Plane(n: n, d: 1).hit(k.ray($0)) }
+        return p.count == 4 ? p : nil
+    }
+
+    private static func isStraight(_ q: Quad, _ ax: (right: Vec3, up: Vec3, normal: Vec3, skew: Double), _ k: Intrinsics) -> Bool {
+        guard let p = flat(q, ax.normal, k) else { return false }
+        let limit = cos(7 * Double.pi / 180)
+        return abs(vdot(vnorm(p[1] - p[0]), ax.right)) > limit && abs(vdot(vnorm(p[2] - p[3]), ax.right)) > limit
+            && abs(vdot(vnorm(p[3] - p[0]), ax.up)) > limit && abs(vdot(vnorm(p[2] - p[1]), ax.up)) > limit
     }
 
     /// Порядок как в тексте: ряд за рядом, слева направо. Углы уже упорядочены по «вверх».

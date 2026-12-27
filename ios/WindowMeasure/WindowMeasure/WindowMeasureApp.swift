@@ -31,8 +31,8 @@ struct MainButton: ButtonStyle {
         configuration.label
             .font(.headline)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(.white)
-            .background(enabled ? Theme.accent : Theme.soft, in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(enabled ? .white : Theme.soft)
+            .background(enabled ? Theme.accent : Theme.line, in: RoundedRectangle(cornerRadius: 14))
             .opacity(configuration.isPressed ? 0.85 : 1)
     }
 }

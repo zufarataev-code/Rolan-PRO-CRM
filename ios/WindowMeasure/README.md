@@ -48,7 +48,7 @@
 
 ## Как устроено
 
-- `WindowMeasure/Core`: расчёт без библиотек Apple, проверяется командой `swift test`.
-- `WindowMeasure/Capture`: камера, глубина и поиск прямоугольников на телефоне.
+- `WindowMeasure/Core`: поиск стёкол и карты и расчёт размера, проверяется командой `swift test`. Поиск идёт через Apple Vision, поэтому его проверка работает только на Mac.
+- `WindowMeasure/Capture`: камера и глубина.
 - `WindowMeasure/Views`, `WindowMeasure/Data`: экраны и журнал.
 - `.github/workflows/ios-window-measure.yml`: проверка расчёта, сборка и запуск в симуляторе на нарисованном окне.

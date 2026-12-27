@@ -110,6 +110,25 @@ final class MeasureCoreTests: XCTestCase {
         XCTAssertEqual(r.reference, card)
     }
 
+    /// На стене и на стекле «найдены» прямоугольники, которых нет. Остаться должны только настоящие стёкла и карта.
+    func testSelectorDropsPhantoms() {
+        let s = DemoScene.sample
+        let f = s.render(depth: false)
+        func box(_ x: Double, _ y: Double, _ a: Double, _ turn: Double) -> Quad {
+            Quad([45.0, 135, 225, 315].map { d in Pt(x + a * cos((d + turn) * .pi / 180), y + a * sin((d + turn) * .pi / 180)) })
+        }
+        let wall = [box(160, 1300, 60, 20), box(240, 90, 70, 0), box(700, 200, 60, 10)]
+        let onGlass = box(s.trueQuads()[0].center.x + 90, s.trueQuads()[0].center.y - 200, 60, 0)
+        let real = s.trueQuads().enumerated().map { rough($1, UInt64($0 + 1), 6) }, card = rough(s.trueReference()!, 9, 3)
+        let r = PaneSelector.select(wall + [onGlass] + real + [card], image: f.gray, k: f.k, reference: .card)
+        XCTAssertEqual(r.panes.count, 2)
+        XCTAssertNotNil(r.reference)
+        if let q = r.reference { XCTAssertLessThan(q.center.distance(to: s.trueReference()!.center), 2) }
+        for t in PaneSelector.tiles(over: r.panes, width: 1920, height: 1440) {
+            XCTAssertTrue(t.x >= 0 && t.y >= 0 && t.x + t.side <= 1920 && t.y + t.side <= 1440)
+        }
+    }
+
     func testPlaneFitIgnoresWall() {
         var rng = SeededRandom(seed: 2), pts: [Vec3] = []
         for i in 0..<300 {

@@ -63,7 +63,7 @@ final class CameraModel: NSObject, ObservableObject, ARSessionDelegate {
         let slow: Bool
         if case .limited(.excessiveMotion) = frame.camera.trackingState { slow = true } else { slow = false }
         work.async { [weak self] in
-            let found = PaneSelector.select(RectangleDetector.find(in: f.gray, up: f.upInImage), k: f.k, reference: kind)
+            let found = WindowFinder.find(in: f, reference: kind)
             let w = Double(f.gray.width), h = Double(f.gray.height)
             func view(_ q: Quad) -> [CGPoint] { q.points.map { CGPoint(x: $0.x / w, y: $0.y / h).applying(toView) } }
             let panes = found.panes.map(view), ref = found.reference.map(view)

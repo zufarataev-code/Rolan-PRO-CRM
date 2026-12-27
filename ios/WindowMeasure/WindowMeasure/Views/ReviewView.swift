@@ -72,6 +72,7 @@ struct ReviewView: View {
     @State private var record: WindowRecord?
     @State private var name = ""
     @State private var saved = false
+    @State private var photoHeight = 430.0
     @Environment(\.dismiss) private var dismiss
 
     init(shoot: Shoot, source: ScaleSource, recess: Double, window: Int, film: Film, again: @escaping () -> Void, next: @escaping () -> Void) {
@@ -84,7 +85,7 @@ struct ReviewView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    PhotoEditor(model: model).frame(height: 430).disabled(saved)
+                    PhotoEditor(model: model).frame(height: photoHeight).disabled(saved)
                     if !saved { tools }
                     if model.working { ProgressView("Считаю размер").foregroundStyle(Theme.ink).padding() }
                     if let e = model.error { note([e]) }
@@ -93,9 +94,6 @@ struct ReviewView: View {
             }
             .background(Theme.page)
             .scrollDismissesKeyboard(.interactively)
-            #if targetEnvironment(simulator)
-            .defaultScrollAnchor(ProcessInfo.processInfo.arguments.contains("-demo-low") ? .bottom : .top)
-            #endif
             .navigationTitle("Окно \(window), снимок \(shot)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
@@ -172,6 +170,7 @@ struct ReviewView: View {
         if name.isEmpty { name = last?.name ?? "" }
         record = n
         #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-demo-low") { photoHeight = 120 } // видно схему и размеры
         // Снимок экрана журнала в облачной сборке: рулетка вписана, окно сохранено.
         if ProcessInfo.processInfo.arguments.contains("-demo-save"), !saved {
             for (i, t) in [(34.5, 22.25), (34.5, 28.75)].enumerated() where i < n.panes.count { n.panes[i].tapeWidth = t.0; n.panes[i].tapeHeight = t.1 }

@@ -128,7 +128,7 @@ struct JournalView: View {
         HStack(spacing: 8) {
             ForEach(all, id: \.self) { x in
                 Button { set(x) } label: {
-                    Text(x[keyPath: title]).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(x[keyPath: title]).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 3)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(x == now ? .white : Theme.ink)
                         .background(x == now ? Theme.accent : Theme.page, in: RoundedRectangle(cornerRadius: 10))

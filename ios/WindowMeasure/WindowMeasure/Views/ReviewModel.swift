@@ -22,7 +22,7 @@ final class ReviewModel: ObservableObject {
         let f = shoot.frames[0], kind = source.reference
         Task {
             let found = await Task.detached(priority: .userInitiated) {
-                PaneSelector.select(RectangleDetector.find(in: f.gray, up: f.upInImage), k: f.k, reference: kind)
+                WindowFinder.find(in: f, reference: kind)
             }.value
             panes = found.panes
             reference = found.reference
