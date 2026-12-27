@@ -484,6 +484,7 @@ const MOBILE_WORKSPACE_PATCH = `
     const SPECIAL_TABLE_SELECTOR = [
       'table[data-rolanpro-mobile-orders="1"]',
       'table[data-rolanpro-mobile-proposals="1"]',
+      'table.rp-kp-invoice',
     ].join(',');
 
     const normalizeText = (value) => String(value || '').replace(/\\s+/g, ' ').trim();

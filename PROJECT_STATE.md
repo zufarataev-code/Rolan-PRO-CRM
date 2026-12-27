@@ -11,6 +11,19 @@
 - Проверки: новый шаг CI `e2e/project-full-view.browser.ts` (1920, 1440, 390 px, обе темы: число полей и кнопок то же, сколько блоков видно сразу, контраст всех текстов не ниже 4.5:1), `order-full-view.test.ts`, край подписи в `e2e/board-neon.browser.ts`. Миграций и новых переменных нет.
 - Пересекается с открытыми #992, #991, #961, #958 журналом и `ci.yml`.
 
+## 2026-12-27 — Дизайн-система DESIGN.md и окно КП (Cursor)
+
+- Ветка `cursor/design-system-kp-modal-d59d` от `main` (`5b8a29e8`). Задача: одно письменное правило вида для всех агентов и починить окно «Коммерческое предложение». Слияние только по слову владельца. Не слито и не на проде.
+- `DESIGN.md` собран из уже живых токенов: светлая тема #963 / `v2026.12.25-2` (`app/crm/light-theme.css`), тёмная `emerald`, литые неоновые полоски, цветные индикаторы и карточки, главная кнопка тёмно-зелёная, окно на теме, снег на логотипе без шапки. Ссылки стоят в `AGENTS.md`, `CLAUDE.md` и `.cursor/rules/design.mdc`.
+- Витрина: `docs/design-style-guide.html`, светлая и тёмная темы рядом.
+- Окно КП с проекта больше не красится мятой шапкой, синими вкладками и синей кнопкой. Логика сборки, цены и отправка не менялись. Другие окна только перечислены в PR.
+- Не тронуто: «Новый проект» (#1019), экраны замера, кабинет монтажника, «Режим внедрения», рабочие данные.
+- Проверки: `npm test` 3158/3158, `tsc --noEmit` чисто, `npm run build` прошёл. Снимки окна КП до и после в обеих темах и снимок витрины — в артефактах PR. Локальная тестовая база, не прод.
+- Дополнение: владелец выбирает раскладку «Состав» по `?kpVariant=a|b|c`. A — таблица-счёт на светлом листе, B — карточки направлений и липкий итог, C — таблица и чек справа. Вкладка «Состав» без знака «!». Светлый текст «Состав» почти чёрный, строка 15 px, цена жирная. Проверка размеров проекта больше не падает, пока `db` ещё `null`. Не слито.
+- Снимки всех 12 сочетаний пересняты после исчезновения «Открываю раздел…». На телефоне чек варианта C больше не шире окна: сумма итога видна, таблица прокручивается вбок. Не слито.
+- Владелец выбрал карточки направлений как единственный вид «Состав» в обеих темах. Шапка карточки залита оттенком направления, буквы глубокого цвета, точка убрана. Переключатель `?kpVariant` снят. Цены и логика не менялись. Поля КП получили рамку `1px` `#3f4f4b`, радиус `8px`, высоту `46px` и жирное значение; тот же стандарт записан в `DESIGN.md` для всех форм. Слияние только по слову владельца. Не слито.
+- Итог и аванс перенесены в нижнюю панель вместе с кнопкой, вне прокрутки. Липкая полоса больше не закрывает строку карточки. Не слито.
+
 ## 2026-12-26 — Период только на Канбане «Проекты» (Codex)
 
 - Ветка `codex/kanban-period` от `adc01fc1`. На доске: День / Неделя / Месяц / Всё, диапазон и стрелки, по умолчанию «Всё время». Полный доступный набор карточек и суммы фильтруются на сервере. Учитывается создание, замер или монтаж по времени Лос-Анджелеса, одна карточка считается один раз.
@@ -126,6 +139,17 @@
 - Расчёт `calcFilmPlan`, списание и себестоимость не менялись. Осталось отдельно: готовность материала и «Заказать плёнку под проект» всё ещё считают смарт через раскрой рулона.
 - Проверки: `project-sizes.test.ts` и новый шаг CI `e2e/project-sizes.browser.ts` (менеджер, компьютер и телефон, обе темы, контраст, скачивание файла). Миграций нет.
 - Пересекается по файлам с открытыми #762 (тоже «Заказ-наряд» и раскрой), #847, #849, #887, #961, #962, #969, #982.
+
+## 2026-12-25 — Пять разделов про деньги сведены в три: «Главная», «Деньги», «Аналитика» (Claude)
+
+- Ветка `claude/project-thread-xoje5y`. Владелец ответил «Собирай» на картинки трёх разделов (25.12) и «Да, оба тоже» на вопрос, сливать ли их (26.12).
+- 26.12 соединено с `main`: долг считается по одному правилу `orderClientOwes`, старые заказы TintWiz в него не входят (`orderPaidBeforeCrm`), период выбирает общий переключатель (День, Неделя, Месяц, Год, Всё).
+- 27.12 соединено с `main` ещё раз (#982, #1008–#1011): сделанная работа считается по `earningsOrderDoneAt` (назначенный выезд в прибыль не входит), приход на всех экранах и в «Динамике» идёт из одних строк. «Динамика» открывается из «Аналитики», отдельного пункта меню у неё нет.
+- Один расчёт денег. Банк, подключённый дважды, считается один раз (`src/features/bank/unique-accounts.ts`). Долги, приход и зарплата считаются в `private/legacy/crm-shell-models.js`, прибыль в `src/features/crm-shell/profit.ts`, банк добавляется в `money-server.ts`. Второй расчёт (`control-center-ops.ts`) и «всего на счетах» по ручным счетам в «Бухгалтерии» убраны.
+- «Главная»: срочное, монтажи на 7 дней, четыре цифры. «Деньги»: «Обзор», «Счета и карты», «Операции». «Аналитика»: прибыль, менеджеры, постоянные расходы, источники, что продаём, приход по дням. «Деньги» и «Аналитика» видит только владелец, менеджер видит на «Главной» свои проекты и долги, раздел «Отчёты» у него остался.
+- Старые адреса ведут на новые: `/crm/bank`, `/crm/section/accounting`, `/crm/section/reports` (владелец), `/crm/control-center`. «Сервисы и агенты» и карта проектов открываются из настроек: `/crm/system`. «Без замера» переехало с «Главной» в «Проекты».
+- Проверка `e2e/crm-three-sections.browser.ts` сажает банк, подключённый дважды, и сверяет цифры «Главной» и «Денег», старые адреса и права менеджера; снимки экранов в артефакте `crm-three-sections-screenshots`.
+- Данные не менялись, миграций нет.
 
 ## 2026-12-26 — Выбранная плёнка сразу стоит на весь проект, список сложен под «Поменять» (Claude)
 
@@ -4574,3 +4598,8 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Current year, prior year, all known history and exact custom date ranges; monthly graphs for CRM business journal, project milestones, archived TintWiz invoice and recorded paid amounts (installation date), and posted bank inflows/outflows. Ambiguous duplicate bank accounts excluded. Sources never added; no net-profit assertion or recalculation of historical payroll. On explicit click «Объяснить динамику» sends only aggregate monthly figures to the existing configured CRM AI endpoint (no CRM records, contacts, raw bank transactions or automatic transfer); copy fallback remains.
 - Local focused engine and timeline tests passed, typecheck passed. Production unchanged; draft PR and CI pending, release only after owner approval. Verify owner desktop/mobile, bank coverage, and historical snapshot in the deployed CRM before relying on results.
 - Coverage hardening (same draft #1010): ambiguous account groups are entirely excluded without choosing or changing a bank account. Per-institution status, latest synchronization and latest posted date in the selected period remain visible even for excluded accounts (no excluded amounts or combined duplicate counts). Empty archive/bank months show «н/д». Suppress percentage comparisons if the window is incomplete, archive coverage has a gap, or bank coverage is not confirmed. The explicit AI request then receives only source-separated totals and limitations, not month pairs. Synthetic duplicate and partial-coverage fixtures added.
+
+## 2026-12-27 — Historical TintWiz source cards and analytics (Codex)
+- Owner asked to connect the verified historical projects, directions, window measurements and cost estimates with general CRM analytics, without treating old jobs as new active leads. Added owner-only read model `clients/history?view=analytics` and historical source card `/crm/clients/history/project?source=...` for independently verified archive identities, with optional exact-current-ID operational link. The same archive snapshot is used; no new production records or bank/stock/payroll mutations.
+- Separate creation-month cohorts and dated TintWiz receipt observations; one direction bucket per project, including mixed and unresolved. Invoice amounts, approved quotes, held amounts and bank/CRM totals remain separate. Cut-plan and source geometry/category must agree before estimating; missing rates, extra work or conflicting scope are not zero. Two crew shares and manager commission are scenario estimates, not actual employee disbursements. Contribution is computed only for the intersection with all three components, before unknown extras and overhead. Full profit remains unknown if extras are unverified. Owner-only existing route rejects preview/API key and returns aggregates without private customer records.
+- Production unchanged until separately reviewed and approved; do not merge the held #1013/#1014 branches with this change. Validate on real owner session after release.
