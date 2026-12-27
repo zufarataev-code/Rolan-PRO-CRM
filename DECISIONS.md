@@ -1,5 +1,21 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-26 — Private rates and historical recipient transfer evidence
+
+The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
+
+## 2026-12-26 — Раскрой и смета по историческим монтажам
+
+В проверяемой истории за 2026 год площадь стекла определяет базовую оплату монтажа. Стоимость плёнки считается по расходу рулона с припуском по калькулятору CRM. Отсутствующую площадь рулона нельзя заменить площадью стекла. Владелец уточнил закупку 14 mil до $2,50 за ft². Бригадная сдельная сумма делится между двумя исполнителями. Для Smart сохраняется минимум $400 каждому. Расчёт, отметка в заметке, назначение бригады и фактическая выплата имеют разные значения. Снимок не меняет зарплату, суммы договора и склад.
+
+## 2026-12-25 — Выручка выполненных проектов и поступления
+
+Для главной владельца, покрытия постоянных расходов и отчёта за период работа учитывается по фактическому монтажу или подписанию акта. Для закрытых заказов без обеих дат сохраняется запасная дата оплаты. Назначенный выезд и аванс по открытой смете сами по себе не закрывают работу. Поступления за период в обоих разделах берутся из одного финансового журнала. Это правила отображения, без пересчёта зарплат, изменения смет или создания операций.
+
+## 2026-12-24 — Минимальная оплата Smart в исторической смете
+
+По уточнению владельца минимум монтажа Smart составляет $400 на каждого монтажника. При равном делении сдельной суммы доплата равна разнице между $400 × число монтажников и $5 × площадь Smart в sq ft, если разница положительная. Доплата показывается отдельно. Для обычного заказа до 100 sq ft остаётся общий минимум $200 на бригаду. Сценарные суммы хранятся отдельно от фактических выплат. Неизвестные ставка и площадь не подменяются нулём.
+
 ## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
 
 - Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
@@ -1228,3 +1244,6 @@ phone import, and the CRM keeps its existing verified Google milestones.
 
 - Owner, 2026-12-20: nobody but the client may sign the work-acceptance act; after the work the client gets a link, signs that they accept it, and only then the payment is taken.
 - The server alone writes the act signature, its date and «Акт подписан» (public `/act/<token>`). No CRM save, in any role or in «Режим наладки», can set them; historical and imported projects keep their own close.
+
+## 2026-12-26 — Owner analytics sources stay separate
+- A monthly dashboard must distinguish CRM ledger transactions, value of completed work, archived TintWiz project-date invoice/recorded payment, and actual posted bank movements. None are added to one another. An incomplete historical cost or payroll reconciliation must not be represented as net profit, and ambiguous duplicate accounts are excluded rather than totaled.
