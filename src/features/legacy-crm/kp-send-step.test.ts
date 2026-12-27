@@ -76,5 +76,5 @@ test("the send step: one button, the result, who it goes to; no external-app lin
   const send = fn(html, "premiumSendCanonicalProposal");
   assert.match(send, /if \(opts\.quiet\) return \{ ok: true, text: premiumSendDeliveryText\(payload\) \};/);
   assert.match(send, /if \(!client\.email && !\(opts\.anyContact && client\.phone\)\)/);
-  assert.match(html, /\.rp-kpwin-more button \{[^}]*color: #1d4ed8 !important/, "«Все настройки КП» is readable, not an empty box");
+  assert.match(html, /\.rp-kpwin-more button \{[^}]*color: #004d4f !important/, "«Все настройки КП» is readable, not an empty box");
 });
