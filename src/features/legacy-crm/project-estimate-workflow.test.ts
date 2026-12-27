@@ -398,7 +398,7 @@ test("the Services reference owns installer pay while material stays in Warehous
 test("each manager-entered window starts preliminary and can be explicitly verified", () => {
   assert.match(source, /measurementSource: 'CUSTOMER'/);
   assert.match(source, /function managerConfirmWindowMeasurement\(oid, rid, wid\)/);
-  assert.match(source, /От клиента · подтвердить точные/);
+  assert.match(source, /Подтвердить замер/);
   assert.match(source, /markWindowMeasurementVerified\(w\)/);
   assert.match(source, /markWindowMeasurementUnverified\(w\)[\s\S]*invalidateProjectEstimate/);
   assert.match(source, /measurementSource: 'SURVEYOR_VERIFIED'/);

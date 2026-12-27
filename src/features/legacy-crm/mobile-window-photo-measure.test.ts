@@ -40,9 +40,39 @@ test("navigator selection is isolated by project, room and service and falls bac
   assert.equal(vm.runInContext("managerMobileActiveWindow('p','room','solar',windows.slice(0,1)).id",ctx),"a");
 });
 test("phone shows one card, desktop retains the list; physical values are not derived from a photo",()=>{
-  assert.match(legacy,/\@media\(max-width:768px\)[\s\S]*?\.manager-measure-modal \.manager-window-card:not\(\.mm-window-active\) \{ display:none!important; \}/);
+  assert.match(legacy,/\@media\(max-width:768px\)[\s\S]*?\.manager-measure-modal\[data-measure-face="survey"\] \.manager-window-card:not\(\.mm-window-active\) \{ display:none!important; \}/);
   assert.match(legacy,/managerMobileWindowNavHtml\(oid, r, activeScopeKey, serviceWindows, activeMobileWindow\)/);
   assert.match(legacy,/managerWindowPhotosHtml\(o, r, w\)/);
   assert.match(legacy,/Фото окна или маркировки стекла\. Размеры и состав стекла внесите вручную/);
   assert.doesNotMatch(fn("addWindowMeasurementPhoto"),/managerApplyWindowPhotoAI|managerUpdateWinDim|glassType\s*=/);
+});
+
+test("measurer confirms measurements without client wording; manager gets compact per-room rows",()=>{
+  assert.match(legacy, /'✓ Замер подтверждён' : 'Подтвердить замер'/);
+  assert.doesNotMatch(legacy, /От клиента · подтвердить точные/);
+  assert.match(legacy,/compactManager = clientSizes/);
+  assert.match(legacy,/managerCompactRowsHtml\(oid,o,r,roomScopeKey,serviceWindows\)/);
+  const rows=fn("managerCompactRowsHtml");
+  for(const word of ['+ Строка','Ширина','Высота','Плёнка','Фото','Тип']) assert.ok(rows.includes(word),word);
+  assert.doesNotMatch(rows,/managerCaptureCompass|managerConfirmWindowMeasurement|measureVisitBarHtml/);
+});
+
+test("a delayed storage upload stays associated with its original window after moving to the next", async ()=>{
+  const order:any={id:"p",measurements:{rooms:[{id:"r",windows:[{id:"a",width:120,height:220},{id:"b",width:123,height:456}]}]},photos:[]};
+  let complete:any;
+  let selected="a";
+  const inputs:any[]=[];
+  const ctx:any={order,state:{currentUserId:"me"},getOrder:()=>order,uid:()=>"photo",save:()=>{},refreshManagerMeasureModal:()=>{},crmStorageReady:async()=>true,
+    crmAddMediaFiles:(files:any[],scope:string,make:any)=>new Promise(resolve=>{assert.equal(scope,"order-p");complete=()=>resolve(files.map(f=>make(f,{url:"/api/v1/files/view?key=sample",dataUrl:"data:image/jpeg;base64,AA"})))}),
+    document:{createElement:()=>{const input:any={click(){},remove(){},setAttribute(){}};inputs.push(input);return input;},getElementById:()=>null,body:{appendChild(){}},querySelector:()=>null}};
+  vm.createContext(ctx);vm.runInContext(photoFns,ctx);
+  vm.runInContext("addWindowMeasurementPhoto('p','r','a',true)",ctx);
+  inputs[0].files=[{name:"a.jpg"}];const pending=inputs[0].onchange();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof complete,"function");
+  selected="b"; // navigation while storage is still pending
+  complete();await pending;
+  assert.equal(selected,"b");assert.equal(order.photos.length,1);assert.equal(order.photos[0].windowId,"a");
+  assert.equal(order.measurements.rooms[0].windows[1].width,123);
+  assert.equal(vm.runInContext("managerWindowPhotoCount(order,'r','b')",ctx),0);
 });

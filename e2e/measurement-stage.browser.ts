@@ -95,34 +95,31 @@ async function main() {
             room.windows.push({...room.windows[0],id:'stage-booked-win-2',name:'Окно 2'});
             o.photos=[]; openManagerMeasureModal('${id}');
           })()`);
-          const cards=page.locator('.manager-window-card:visible');
-          await cards.first().waitFor({state:'visible'});
-          assert.equal(await cards.count(),phone?1:2,'phone focuses one window, desktop retains all');
+          const rows=page.locator('.mm-compact-row:visible');
+          await rows.first().waitFor({state:'visible'});
+          assert.equal(await rows.count(),2,'manager gets rows on phone and desktop');
+          assert.equal(await page.locator('.mm-window-navigator:visible').count(),0,'manager has no field navigation');
           if (phone) {
-            const first=await cards.first().getAttribute('data-mm-window-id');
-            assert.equal(first,'stage-booked-win');
-            await page.getByRole('button',{name:'Следующее окно',exact:true}).click();
-            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win-2"]').waitFor({state:'visible'});
-            assert.equal(await cards.first().getAttribute('data-mm-window-id'),'stage-booked-win-2');
-            await page.getByRole('button',{name:'Предыдущее окно',exact:true}).click();
-            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win"]').waitFor({state:'visible'});
-            // Exercise the actual input and fallback JPEG persistence with a synthetic image, never the real camera.
+            const first=rows.first();
+            assert.equal(await first.getAttribute('data-mm-row-id'),'stage-booked-win');
+            await first.getByRole('button',{name:/Фото/}).click();
+            await page.locator('[data-mm-photo-window="stage-booked-win"]').waitFor({state:'visible'});
             await page.evaluate('crmStorageReady=async()=>false');
             const chooserPromise=page.waitForEvent('filechooser');
-            await cards.first().getByRole('button',{name:/Снять фото/}).click();
+            await page.getByRole('button',{name:/Снять фото/}).click();
             const chooser=await chooserPromise;
             assert.equal(await chooser.element().getAttribute('capture'),'environment');
             await chooser.setFiles({name:'test-window.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9qkAAAAASUVORK5CYII=','base64')});
             await page.waitForFunction(`getOrder('${id}').photos.length===1`);
             assert.equal(await page.evaluate(`getOrder('${id}').photos[0].windowId`),'stage-booked-win');
-            await page.getByRole('button',{name:'Следующее окно',exact:true}).click();
-            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win-2"]').waitFor({state:'visible'});
-            assert.equal(await cards.first().locator('.mm-photo-thumbs').count(),0,'photo never follows next card');
-            await page.getByRole('button',{name:'Предыдущее окно',exact:true}).click();
-            await page.locator('.manager-window-card.mm-window-active[data-mm-window-id="stage-booked-win"]').waitFor({state:'visible'});
-            assert.equal(await cards.first().locator('.mm-photo-thumbs img').count(),1);
-            await cards.first().locator('.mm-window-photos').scrollIntoViewIfNeeded();
-            await shot(page,'measurement-window-camera-phone');
+            await page.locator('[data-mm-photo-window="stage-booked-win"] .mm-photo-thumbs img').waitFor({state:'visible'});
+            await page.getByRole('button',{name:'← К строкам',exact:true}).click();
+            await rows.nth(1).getByRole('button',{name:/Фото/}).click();
+            await page.locator('[data-mm-photo-window="stage-booked-win-2"]').waitFor({state:'visible'});
+            assert.equal(await page.locator('.mm-photo-thumbs').count(),0,'photo never follows adjacent row');
+            await page.getByRole('button',{name:'← К строкам',exact:true}).click();
+            await rows.first().waitFor({state:'visible'});
+            await shot(page,'measurement-manager-rows-phone');
           }
           await page.evaluate('closeModal()');
         }

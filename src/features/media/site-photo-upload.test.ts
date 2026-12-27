@@ -16,7 +16,7 @@ test("the upload asks the server about storage at the moment of the upload, not 
   const order = legacy.slice(legacy.indexOf("function addOrderPhoto("), legacy.indexOf("function setPhotoCategory("));
   for (const body of [window, order]) {
     assert.match(body, /await crmStorageReady\(\)/);
-    assert.match(body, /crmPhotoEntriesWithoutStorage\(inp\.files/);
+    assert.match(body, /crmPhotoEntriesWithoutStorage\((?:inp\.files|files)/);
   }
 });
 
