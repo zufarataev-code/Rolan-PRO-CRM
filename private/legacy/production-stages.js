@@ -3366,12 +3366,12 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
   const catalog = line ? projectQuickLineFilms(line) : [];
   const selected = line?.catalogId ? getCatalogItem(line.catalogId) : getCatalogItem(projectOfferingCatalogId(o, offering.id));
   const quickEditor = mode === 'quick' && line ? `<div class="rp-service-quick-grid">
-      <label>Плёнка${typeof filmBrandPickerHtml === 'function' ? filmBrandPickerHtml(catalog, line.catalogId || '', projectFilmDraft(o.id, 'line:' + line.id, line.catalogId ? getCatalogItem(line.catalogId) : null), { category: `projectSetFilmDraft('${o.id}','line:${line.id}','category'`, brand: `projectSetFilmDraft('${o.id}','line:${line.id}','brand'`, query: `projectSetFilmDraft('${o.id}','line:${line.id}','query',this.value)`, pick: `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'` }) : `<select aria-label="Плёнка для быстрого расчёта" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">Выберите плёнку</option>${catalog.map(item => `<option value="${academyEsc(item.id)}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select>`}</label>
+      <div class="rp-service-quick-film">Плёнка${typeof filmFoldedPickerHtml === 'function' ? filmFoldedPickerHtml({ oid: o.id, key: 'line:' + line.id, film: line.catalogId ? getCatalogItem(line.catalogId) : null, picker: () => filmBrandPickerHtml(catalog, line.catalogId || '', projectFilmDraft(o.id, 'line:' + line.id, line.catalogId ? getCatalogItem(line.catalogId) : null), { category: `projectSetFilmDraft('${o.id}','line:${line.id}','category'`, brand: `projectSetFilmDraft('${o.id}','line:${line.id}','brand'`, query: `projectSetFilmDraft('${o.id}','line:${line.id}','query',this.value)`, pick: `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'` }) }) : `<select aria-label="Плёнка для быстрого расчёта" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">Выберите плёнку</option>${catalog.map(item => `<option value="${academyEsc(item.id)}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select>`}</div>
       <label>Общая площадь, sq ft<input aria-label="Общая площадь услуги" type="number" min="0" step="0.01" value="${Number(line.qty)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','qty',this.value)"></label>
       <label>Цена / sq ft<input aria-label="Цена за квадратный фут" type="number" min="0" step="0.01" value="${Number(line.unitPrice)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','unitPrice',this.value)"></label>
       <label>Итого клиенту<input aria-label="Итого по услуге" type="number" min="0" step="0.01" value="${Number(line.price)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','price',this.value)"></label>
     </div><div class="rp-service-mode-note">${selected ? `Материал: ${academyEsc(catalogLabel(selected))}. ` : ''}Быстрый расчёт хранится как строка этой услуги и остаётся в проекте, даже если другая услуга рассчитана подробно.</div>` : '';
-  const detailedEditor = mode === 'detailed' ? `<div class="rp-service-mode-note"><b>${windows.length} ${projectWindowsWord(windows.length)} · ${area.toFixed(2)} sq ft.</b> Плёнку можно задать для всей услуги, комнаты или отдельного окна.</div><button type="button" class="btn-ghost w-full" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть комнаты и окна' : '+ Добавить комнату и окна'}</button>` : '';
+  const detailedEditor = mode === 'detailed' ? `<div class="rp-service-mode-note"><b>${windows.length} ${projectWindowsWord(windows.length)} · ${area.toFixed(2)} sq ft.</b>${selected && !serviceOfferingNoFilm(offering) ? ` Плёнка: <b>${academyEsc(catalogShortLabel(selected))}</b>.` : ''} Плёнку можно задать для всей услуги, комнаты или отдельного окна.</div><button type="button" class="btn-ghost w-full" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть комнаты и окна' : '+ Добавить комнату и окна'}</button>` : '';
   return `<section class="rp-service-mode" data-offering-mode="${academyEsc(offering.id)}">
     <div class="rp-service-mode-head"><div><b>${academyEsc(offering.name)}</b><span>${mode === 'quick' ? 'Расчёт по общей площади (сохранён в проекте)' : 'Комнаты и окна'}</span></div>${edit ? `<button type="button" class="rp-dirwin-remove" onclick="projectDirectionRemovePending('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')" aria-label="Убрать ${academyEsc(offering.name)}">✕</button>` : ''}</div>
     ${quickEditor}${detailedEditor}
@@ -3996,6 +3996,13 @@ function proposalWizardTogglePreviewFull(force) {
     document.addEventListener('keydown', onKey);
   }
 }
+function proposalKpFilmLabel(line) {
+  const names = typeof projectLineMaterialNames === 'function' ? projectLineMaterialNames(line) : [];
+  return names.length ? names.join(', ') : '—';
+}
+function proposalKpAreaText(line) {
+  return typeof projectLineQtyText === 'function' ? projectLineQtyText(line) : String(line?.qty || '—');
+}
 function proposalWizardHtml(o, step) {
   const steps = proposalWizardSteps();
   const index = Math.max(0, steps.findIndex(item => item.id === step));
@@ -4028,7 +4035,7 @@ function proposalWizardHtml(o, step) {
     const done = i < index && !wizardIssues.length;
     const cls = `rp-dirwin-step ${i === index ? 'current' : done ? 'done' : ''} ${open ? '' : 'locked'}`;
     const onclick = open ? `openProposalWizard('${o.id}','${item.id}')` : `proposalWizardLockedTap('${o.id}')`;
-    const mark = i === 0 && wizardIssues.length ? '!' : done ? '✓' : open ? i + 1 : '🔒';
+    const mark = done ? '✓' : open ? i + 1 : '🔒';
     return `<button type="button" class="${cls}" onclick="${onclick}" ${open ? '' : `aria-disabled="true" title="${wizardIssues.length ? 'Сначала заполните «Состав»' : 'Сначала соберите КП — кнопка внизу'}"`}>${mark} ${item.label}</button>`;
   }).join('');
   let body = '';
@@ -4067,48 +4074,65 @@ function proposalWizardHtml(o, step) {
         <button type="button" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button>
       </div>
       ${proposalWizardVariantsHtml(o, prop)}`;
-    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
+    foot = `<button type="button" class="btn-primary rp-dirwin-next" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
   } else {
     // UI stage 1 (b1): the price is typed right here, through the same projectSetLinePrice as the card.
     const priceEditable = orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status);
-    const linePrice = line => {
-      if (line.kind === 'included') return '<span>в пакете</span>';
-      if (!priceEditable || line.excluded || !['windows', 'quantity', 'work', 'quick'].includes(line.kind)) return `<span>${fmtMoneyCents(line.price)}</span>`;
-      const { sum: sumInput, label: unit } = projectLinePriceInputMode(line);
-      const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
-      return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><small>${academyEsc(unit)}</small><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="${sumInput ? 'Сумма' : 'Цена'}: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${sumInput ? '' : `<b>${fmtMoney(line.price)}</b>`}${projectLinePriceResultHtml(o.id, line.key)}</span>`;
-    };
-    const row = direction => {
-      const tone = rpDir(direction.key);
-      const sum = direction.lines.filter(line => !line.excluded && line.kind !== 'included').reduce((s, line) => s + (Number(line.price) || 0), 0);
-      return `<div class="rp-kpwin-dir" style="--dir-color:${academyEsc(tone.color)};--dir-tint:${academyEsc(tone.tint)};--dir-deep:${academyEsc(tone.deep)}">
-        <div class="rp-kpwin-dir-head"><span class="rp-kpwin-dot"></span><b>${academyEsc(direction.title)}</b><span class="rp-kpwin-dir-sum">${fmtMoney(sum)}</span></div>
-        ${direction.lines.map(line => `<div class="rp-kpwin-line"><span>${line.kind === 'included' ? '↳ ' : ''}${academyEsc(line.name)} · ${academyEsc(projectLineQtyText(line))}${projectLinePriceIsManual(o, line) ? ' · <b class="rp-price-manual">цена вручную</b>' : ''}</span>${linePrice(line)}</div>`).join('')}
-        ${direction.pending.map(offering => `<div class="rp-kpwin-line warn"><span>${academyEsc(offering.name)}</span><span>нужен замер</span></div>`).join('')}
-        <button type="button" class="rp-kpwin-edit" onclick="state._proposalWizard=null; openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')">Изменить направление</button>
-      </div>`;
-    };
     const estimateIssues = projectEstimateReadiness(o);
     const issues = [...estimateIssues, ...proposalCostLineIssues(o)];
-    body = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>
-      ${groups.map(row).join('') || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}
-      ${projectProposalOptionsHtml(o)}
-      ${projectFilmVariantsHtml(o)}
-      ${proposalSmartBaseNoteHtml(o)}
-      ${proposalCostLinesHtml(o)}
-      ${proposalWizardDepositPercentHtml(o, prop)}
-      <div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>
-      ${issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : ''}`;
-    foot = estimateIssues.length
-      ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
+    const rateCell = line => {
+      if (line.kind === 'included') return '<span>в пакете</span>';
+      if (!priceEditable || line.excluded || !['windows', 'quantity', 'work', 'quick'].includes(line.kind)) {
+        const mode = projectLinePriceInputMode(line);
+        return mode.sum ? '—' : `<b>${fmtMoney(projectLineUnitPrice(o, line))}</b>`;
+      }
+      const mode = projectLinePriceInputMode(line);
+      if (mode.sum) return '—';
+      const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
+      return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="Цена: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${projectLinePriceResultHtml(o.id, line.key)}</span>`;
+    };
+    const sumCell = line => {
+      if (line.kind === 'included') return '<b>в пакете</b>';
+      const mode = projectLinePriceInputMode(line);
+      if (mode.sum && priceEditable && !line.excluded && ['windows', 'quantity', 'work', 'quick'].includes(line.kind)) {
+        const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
+        return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="Сумма: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${projectLinePriceResultHtml(o.id, line.key)}</span>`;
+      }
+      return `<b>${fmtMoneyCents(line.price)}</b>`;
+    };
+    const lineRows = (direction, withDirection) => direction.lines.map(line => `<tr class="rp-kp-line${line.excluded ? ' is-off' : ''}">
+        <td>${withDirection ? `<small>${academyEsc(direction.title)}</small>` : ''}<b>${line.kind === 'included' ? '↳ ' : ''}${academyEsc(line.name)}</b>${projectLinePriceIsManual(o, line) ? ' <b class="rp-price-manual">цена вручную</b>' : ''}</td>
+        <td>${academyEsc(typeof proposalKpFilmLabel === 'function' ? proposalKpFilmLabel(line) : '—')}</td>
+        <td>${academyEsc(typeof proposalKpAreaText === 'function' ? proposalKpAreaText(line) : '')}</td>
+        <td>${rateCell(line)}</td>
+        <td>${sumCell(line)}</td>
+      </tr>`).join('')
+      + direction.pending.map(offering => `<tr class="rp-kp-line warn"><td><b>${academyEsc(offering.name)}</b></td><td>—</td><td>—</td><td>—</td><td>нужен замер</td></tr>`).join('');
+    const tableHead = `<thead><tr><th>Направление / Услуга</th><th>Плёнка</th><th>sq ft</th><th>$/sq ft</th><th>Сумма</th></tr></thead>`;
+    const cardTables = groups.map(direction => {
+      const tone = rpDir(direction.key);
+      const sum = direction.lines.filter(line => !line.excluded && line.kind !== 'included').reduce((s, line) => s + (Number(line.price) || 0), 0);
+      return `<section class="rp-kpwin-dir rp-kp-card" style="--dir-color:${academyEsc(tone.color)};--dir-tint:${academyEsc(tone.tint)};--dir-deep:${academyEsc(tone.deep)}">
+        <div class="rp-kpwin-dir-head"><b>${academyEsc(direction.title)}</b><span class="rp-kpwin-dir-sum">${fmtMoney(sum)}</span></div>
+        <div class="rp-kp-table-wrap"><table class="rp-kp-invoice">${tableHead}<tbody>${lineRows(direction, false)}</tbody></table></div>
+        <button type="button" class="rp-kpwin-edit" onclick="state._proposalWizard=null; openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')">Изменить направление</button>
+      </section>`;
+    }).join('');
+    const totalBar = `<div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>`;
+    const hint = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>`;
+    const missing = issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : '';
+    body = `${hint}${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${projectProposalOptionsHtml(o)}${projectFilmVariantsHtml(o)}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${proposalWizardDepositPercentHtml(o, prop)}${missing}`;
+    const next = estimateIssues.length
+      ? `<button type="button" class="btn-primary rp-dirwin-next" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
       : issues.length
-      ? `<button type="button" class="btn-primary rp-dirwin-next" data-kp-costs-needed style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardFocusCostLine('${o.id}')">Заполните расходы КП</button>`
+      ? `<button type="button" class="btn-primary rp-dirwin-next" data-kp-costs-needed onclick="proposalWizardFocusCostLine('${o.id}')">Заполните расходы КП</button>`
       : ready
-        ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','preview')">Далее: как увидит клиент →</button>`
-        : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
+        ? `<button type="button" class="btn-primary rp-dirwin-next" onclick="openProposalWizard('${o.id}','preview')">Далее: как увидит клиент →</button>`
+        : `<button type="button" class="btn-primary rp-dirwin-next" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
+    foot = `${totalBar}${next}`;
   }
   return `<div class="modal-backdrop order-workspace-backdrop" data-proposal-wizard onclick="if(event.target===this) closeProposalWizard()">
-    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin${step === 'preview' && ready ? ' rp-kpwin-wide' : ''}" style="--workspace-color:#2563eb;--dir-color:#2563eb;--dir-tint:#e9efff;--dir-deep:#1d4ed8" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
+    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin${step === 'preview' && ready ? ' rp-kpwin-wide' : ''}" style="--workspace-color:#004d4f;--dir-color:#004d4f;--dir-tint:#d2e3da;--dir-deep:#002e32" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
       <header class="order-workspace-modal-head rp-dirwin-head">
         <button type="button" class="workspace-back" onclick="closeProposalWizard()">← К проекту</button>
         <div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon rp-dirwin-icon">📄</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)} · ${academyEsc(client.name || '')}</div><h3>Коммерческое предложение</h3></div></div>
@@ -4670,6 +4694,8 @@ function projectInstallShortcutStatuses() { return [...projectPaidShortcutStatus
 function projectInstallShortcutVisible(o, primary) {
   if (!o || !projectInstallShortcutStatuses().includes(o.status)) return false;
   if (!orderUserCanSeeMoney(o, currentUser()) || !projectLines(o).length) return false;
+  // Owner, 2026-12-26: before the client accepted (or paid), a funnel project offers no «Назначить монтаж».
+  if (o.status !== 'proposal_accepted' && !projectPaidWithoutProposal(o) && !projectManualProposalAcceptAllowed(o)) return false;
   const next = String(primary?.onclick || '');
   return !/scheduleInstallationPrompt|projectAcceptPaidWithoutProposal|projectStartInstallation/.test(next);
 }
@@ -4682,6 +4708,9 @@ function projectStartInstallation(oid) {
   if (!o || !projectInstallShortcutStatuses().includes(o.status) || !orderUserCanSeeMoney(o, currentUser())) return;
   if (o.status !== 'proposal_accepted') {
     if (projectPaidWithoutProposal(o)) projectAcceptPaidWithoutProposal(oid);
+    // Owner, 2026-12-26: a KP is accepted by hand only on a project entered after the fact; a funnel project
+    // waits for the client's signature on his KP link (or his payment).
+    else if (!projectManualProposalAcceptAllowed(o)) { alert('Монтаж назначают после того, как клиент принял КП по своей ссылке или оплатил.'); return; }
     else if (premiumProposalFormed(getPremiumProposalByOrder(oid))) projectAcceptProposalOffline(oid, { openDeposit: false });
     // «Режим наладки» (owner, 2026-12-17): the crew is booked without a KP or a payment first.
     else if (typeof crmImportMode === 'function' && crmImportMode()) changeStatus(oid, 'proposal_accepted', state.currentUserId, { openWorkspace: false, openMeasurement: false, openPayment: false });
@@ -4788,6 +4817,236 @@ function projectPastProjectsHtml(o, money) {
   return `<details class="project-feed-section project-past" data-project-feed="past"><summary class="project-past-summary">Повторный клиент · ${count}</summary>
     ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</details>`;
 }
+// ---------- ВСЕ РАЗМЕРЫ ПРОЕКТА ОДНИМ СПИСКОМ (Owner, 2026-12-26) ----------
+// «В рамках проекта менеджер должен посмотреть все размеры целиком, удобно и понятно, и скачать». The full
+// list of windows used to live in «Лист раскроя» and left with it on 2026-12-17. It is one list now: the same
+// rows go to the window on the screen, to the file and to the print. Areas are the CRM's own
+// (windowActualAreaSqft, orderActualAreaSqft); prices, cost and installers' pay never get in here.
+// The same day: «в рамках проекта мог посмотреть на одном листе состав проекта, размеры, которая прилагается
+// клиенту по необходимости». So the sheet opens with what the project is made of, and «Лист клиенту» is the
+// same sheet for the client. It is never sent by itself: the manager saves the PDF and attaches it.
+function projectSizesRows(o) {
+  return measureAllWindows(o).map(({ room, win }, index) => {
+    const width = Number(win.actualWidth) > 0 ? Number(win.actualWidth) : Number(win.width) || 0;
+    const height = Number(win.actualHeight) > 0 ? Number(win.actualHeight) : Number(win.height) || 0;
+    const film = windowCatalog(win);
+    const notes = [];
+    const missing = !width || !height;
+    const typical = !missing && !windowSizeEntered(win);
+    if (missing) notes.push('размер не снят');
+    else if (typical) notes.push('размер не снят, стоит типовой');
+    const panes = projectSizesPanes(win);
+    if (panes) notes.push(panes);
+    const excluded = projectDirectionExcluded(o, projectDirectionKeyFromScope(win.measureScope || o.serviceType, win.offeringId));
+    if (excluded) notes.push('не в расчёте');
+    return {
+      n: index + 1,
+      roomId: room.id || room.name || '',
+      room: String(room.name || '').trim() || 'Помещение',
+      name: String(win.name || '').trim() || `Окно ${index + 1}`,
+      width: measureMmToInput(width),
+      height: measureMmToInput(height),
+      qty: Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1,
+      area: windowActualAreaSqft(win) || 0,
+      film: film ? `${film.brand || ''} ${film.model || ''}`.trim() : String(win.filmType || '').trim() || 'плёнка не выбрана',
+      filmEn: rpClientText(film ? premiumCatalogTitleEn(film) : win.filmType, 'to be selected'),
+      note: notes.join('; '),
+      missing, typical, excluded,
+    };
+  });
+}
+/** The glasses inside a window of several panes, by the cut plan's own rule (measurementCutPiecesForWindow): the factory
+ *  cuts smart film to them, so a measured pane is never lost behind the size of the whole window. Panes that only
+ *  follow from the type of the window are left out: nobody measured them. */
+function projectSizesPanes(win) {
+  if (!measurementPanelSourcesForWindow(win).manual) return '';
+  const pieces = measurementCutPiecesForWindow(win).filter(piece => piece.copy === 1);
+  if (pieces.length < 2) return '';
+  const sizes = new Map();
+  pieces.forEach(piece => { const key = `${measureMmToInput(piece.width)} × ${measureMmToInput(piece.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
+  const list = [...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ');
+  const several = (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1) > 1;
+  return `стёкла${several ? ' в каждом окне' : ''}: ${list}`;
+}
+/** What the project is made of, the way the client reads it in the КП: no internal lines and no prices. */
+function projectSizesComposition(o) {
+  const quick = new Set(projectEstimateQuickLinesForBasis(o));
+  const lines = projectLines(o).filter(line => !line.excluded && (line.kind !== 'quick' || (line.sources || []).some(source => quick.has(source))));
+  return smartKpFoldLines(lines).map(line => {
+    const count = line.kind === 'windows' ? (line.windows || []).length : 0;
+    const qty = Math.round((Number(line.qty) || 0) * 100) / 100;
+    const unit = String(line.unitShort || line.unit || '').trim();
+    const area = /sq\s*\.?\s*ft/i.test(unit);
+    const materials = projectLineMaterialNames(line, { en: true }).join(', ');
+    return {
+      name: [line.name || 'Услуга', materials].filter(Boolean).join(' · '),
+      nameEn: line.smartMerged ? 'Electrical Installation' : rpClientText(projectProposalLineTitle(line), 'Additional Project Service'),
+      count, qty: area ? qty.toFixed(2) : String(qty || 1), unit: area ? 'sq ft' : unit || 'услуга',
+      unitEn: area ? 'sq ft' : rpClientText(unit, ''),
+    };
+  });
+}
+/** A text for the client: the КП's own dictionary (client-english.ts), and never a Russian word. */
+function rpClientText(text, fallback) {
+  if (typeof window.rpClientEnglish === 'function') return window.rpClientEnglish(text, fallback) || fallback;
+  return text && !/[А-Яа-яЁё]/.test(text) ? String(text) : fallback;
+}
+function projectSizesData(o) {
+  const rows = projectSizesRows(o);
+  const rooms = [];
+  rows.forEach(row => {
+    let room = rooms[rooms.length - 1];
+    if (!room || room.id !== row.roomId) rooms.push(room = { id: row.roomId, name: row.room, rows: [], area: 0, qty: 0 });
+    room.rows.push(row);
+    if (!row.excluded) { room.area += row.area; room.qty += row.qty; }
+  });
+  const included = rows.filter(row => !row.excluded);
+  return {
+    rows, rooms, composition: projectSizesComposition(o),
+    unit: db.settings.inputUnits === 'inches' ? 'in' : 'мм',
+    qty: included.reduce((sum, row) => sum + row.qty, 0),
+    area: orderActualAreaSqft(o),
+    excludedArea: rows.filter(row => row.excluded).reduce((sum, row) => sum + row.area, 0),
+    place: [getClient(o.clientId)?.name, orderAddress(o)].map(value => String(value || '').trim()).filter(Boolean).join(' · '),
+  };
+}
+/** The two buttons in the heading of «Состав проекта», so the card stays one screen high. A project with no windows has nothing to list. */
+function projectSizesBarHtml(o, windows) {
+  if (!windows.length) return '';
+  return `<div class="project-feed-chips project-sizes-bar">
+      ${projectFeedBtn(`📐 Все размеры · ${windows.length} ${projectWindowsWord(windows.length)}`, `openProjectSizes('${o.id}')`)}
+      ${projectFeedBtn('⬇ Скачать размеры', `downloadProjectSizes('${o.id}')`)}
+    </div>`;
+}
+function projectSizesOrder(orderId) {
+  const o = getOrder(orderId);
+  if (!o) return null;
+  if (!orderUserCanAccess(o, currentUser())) { alert('Нет доступа к этому заказу'); return null; }
+  return o;
+}
+function openProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  const data = projectSizesData(o);
+  const row = item => `<div class="project-sizes-row${item.excluded ? ' off' : ''}" role="row">
+      <span role="cell" class="ps-n">${item.n}</span>
+      <span role="cell" class="ps-name"><b>${academyEsc(item.name)}</b><span class="ps-phone">${item.width} × ${item.height} ${data.unit} · ${item.qty} шт</span>${item.note ? `<small>${academyEsc(item.note)}</small>` : ''}</span>
+      <span role="cell" class="ps-num">${item.width}</span>
+      <span role="cell" class="ps-num">${item.height}</span>
+      <span role="cell" class="ps-num">${item.qty}</span>
+      <span role="cell" class="ps-num ps-area">${item.area.toFixed(2)}<i> sq ft</i></span>
+      <span role="cell" class="ps-film">${academyEsc(item.film)}</span>
+    </div>`;
+  state.modal = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+      <div class="modal-content workspace-modal p-0 project-sizes-modal" role="dialog" aria-label="Все размеры проекта" data-rp-keep-layout>
+        <div class="project-sizes-head">
+          <div class="project-sizes-title"><h3>Все размеры · ${academyEsc(o.number || '')}</h3><p>${academyEsc(data.place)}</p></div>
+          <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
+          <div class="project-sizes-actions">
+            <button type="button" class="btn-primary" onclick="downloadProjectSizes('${o.id}')">⬇ Скачать Excel</button>
+            <button type="button" class="btn-ghost" onclick="printProjectSizes('${o.id}')">📄 Лист клиенту</button>
+          </div>
+          <p class="project-sizes-hint">Сам клиенту лист не уходит.${o.kpHideSizes === true ? ' В КП размеры скрыты до согласования.' : ''} Нужно приложить: откройте «Лист клиенту» и сохраните PDF.</p>
+        </div>
+        <div class="project-sizes-list">
+          ${data.composition.length ? `<div class="project-sizes-room"><b>Состав проекта</b></div>${data.composition.map(item => `<div class="project-sizes-part"><b>${academyEsc(item.name)}</b><span>${item.count ? `${item.count} ${projectWindowsWord(item.count)} · ` : ''}${item.qty} ${academyEsc(item.unit)}</span></div>`).join('')}` : ''}
+          <div role="table" aria-label="Размеры окон">
+          <div class="project-sizes-row head" role="row"><span role="columnheader">№</span><span role="columnheader">Окно</span><span role="columnheader" class="ps-num">Ширина, ${data.unit}</span><span role="columnheader" class="ps-num">Высота, ${data.unit}</span><span role="columnheader" class="ps-num">Кол-во</span><span role="columnheader" class="ps-num">Площадь, sq ft</span><span role="columnheader">Плёнка</span></div>
+          ${data.rooms.map(room => `<div class="project-sizes-room" role="row"><b role="cell">${academyEsc(room.name)}</b><span role="cell">${room.rows.length} ${projectWindowsWord(room.rows.length)} · ${room.area.toFixed(2)} sq ft</span></div>${room.rows.map(row).join('')}`).join('')}
+          </div>
+        </div>
+        <div class="project-sizes-total"><span>Итого: ${data.rows.length} ${projectWindowsWord(data.rows.length)}, ${data.qty} шт${data.excludedArea ? `<small>не в расчёте ещё ${data.excludedArea.toFixed(2)} sq ft</small>` : ''}</span><b>${data.area.toFixed(2)} sq ft</b></div>
+      </div>
+    </div>`;
+  render();
+}
+/** The sheet of the file: one line per window, the total under them. */
+function projectSizesSheet(o) {
+  const data = projectSizesData(o);
+  const round = value => Math.round(value * 100) / 100;
+  return [
+    [`Размеры окон, проект ${o.number || ''}`.trim()],
+    [data.place],
+    [],
+    ['№', 'Комната', 'Окно', `Ширина, ${data.unit}`, `Высота, ${data.unit}`, 'Кол-во, шт', 'Площадь, sq ft', 'Плёнка', 'Примечание'],
+    ...data.rows.map(row => [row.n, row.room, row.name, row.width, row.height, row.qty, round(row.area), row.film, row.note]),
+    ['Итого', '', '', '', '', data.qty, round(data.area), '', data.excludedArea ? `не в расчёте ещё ${round(data.excludedArea)} sq ft` : ''],
+    ...(data.composition.length ? [[], ['Состав проекта'], ...data.composition.map(item => ['', item.name, '', '', '', '', Number(item.qty), item.unit])] : []),
+  ];
+}
+function projectSizesFile(o) {
+  const rows = projectSizesSheet(o);
+  const name = `Размеры ${String(o.number || o.id).replace(/[\\/:*?"<>|]+/g, '-')}`;
+  const XLSX = window.XLSX;
+  if (XLSX?.utils?.aoa_to_sheet && XLSX.write) {
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet['!cols'] = [8, 24, 24, 12, 12, 11, 15, 32, 36].map(wch => ({ wch }));
+    rows.slice(4).forEach((row, index) => [3, 4, 6].forEach(column => {
+      const cell = sheet[XLSX.utils.encode_cell({ r: index + 4, c: column })];
+      if (cell && cell.t === 'n') cell.z = column === 6 || db.settings.inputUnits === 'inches' ? '0.00' : '0';
+    }));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Размеры');
+    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    return new File([XLSX.write(book, { bookType: 'xlsx', type: 'array' })], `${name}.xlsx`, { type });
+  }
+  // The Excel module has not loaded (a weak connection): the same rows as CSV, which Excel and Numbers open too.
+  const cell = value => { const text = typeof value === 'string' && /^[=+\-@]/.test(value) ? `'${value}` : String(value ?? ''); return `"${text.replace(/"/g, '""')}"`; };
+  return new File(['\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n')], `${name}.csv`, { type: 'text/csv;charset=utf-8' });
+}
+async function downloadProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  const file = projectSizesFile(o);
+  // An iPhone with the CRM on its home screen has no downloads: its own sheet saves the file or sends it on.
+  if (window.matchMedia?.('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name }); return; } catch (error) { if (error?.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url; link.download = file.name;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+/** The sheet for the client: the real logo, the company's number, English like the КП; no prices and no notes of ours. */
+function projectSizesClientHtml(o) {
+  const data = projectSizesData(o);
+  const client = getClient(o.clientId) || {};
+  const esc = academyEsc;
+  const rooms = data.rooms.map((room, index) => ({ name: rpClientText(room.name, `Room ${index + 1}`), area: room.area, rows: room.rows.filter(row => !row.excluded) })).filter(room => room.rows.length);
+  // «Окно 2» counts inside its room, the sheet counts through the project: a window with no name of its own takes the sheet's number.
+  const windowName = row => { const name = rpClientText(row.name, ''); return !name || /^window\s*\d*$/i.test(name) ? `Window ${row.n}` : name; };
+  const size = (row, value) => row.missing ? 'to be measured' : `${value}${row.typical ? '*' : ''}`;
+  const unit = data.unit === 'in' ? 'in' : 'mm';
+  const typical = rooms.some(room => room.rows.some(row => row.typical));
+  const windows = rooms.reduce((sum, room) => sum + room.rows.length, 0);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Window sizes ${esc(o.number || '')}</title><style>
+    @page { size: Letter portrait; margin: .45in; }
+    * { box-sizing:border-box; } body { margin:0 auto; max-width:820px; padding:22px; background:#fff; color:#0f2a22; font:12.5px/1.35 Inter, Arial, Helvetica, sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:10px; border-bottom:2px solid #0b6b4d; } header img { width:170px; height:auto; display:block; }
+    .doc { text-align:right; } h1 { margin:0; font-size:20px; } h2 { margin:14px 0 4px; font-size:15px; } p { margin:2px 0; } .who { margin-top:9px; } .soft { color:#40584f; }
+    table { width:100%; border-collapse:collapse; } thead { display:table-header-group; } tr { break-inside:avoid; }
+    th, td { padding:4px 7px; border-bottom:1px solid #c9d8d1; text-align:left; vertical-align:top; } th { font-size:11px; color:#40584f; border-bottom-color:#7f9c90; }
+    .n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; } .room td { background:#e8f1ed; font-weight:700; break-after:avoid; } .total td { border-top:2px solid #0b6b4d; border-bottom:0; font-weight:700; font-size:14px; }
+    footer { margin-top:14px; padding-top:8px; border-top:1px solid #c9d8d1; }
+    @media (max-width:560px) { body { padding:14px 10px; font-size:12px; } header img { width:130px; } h1 { font-size:16px; } th, td { padding:5px 3px; } }
+    @media print { body { padding:0; max-width:none; } * { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+  </style></head><body>
+  <header><img src="/brand/rolan-pro-logo-dark.svg" alt="Rolan PRO"><div class="doc"><h1>Project size sheet</h1><p>Project ${esc(o.number || '')}</p><p class="soft">${esc(new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}</p></div></header>
+  <div class="who"><b>${esc(client.name || '')}</b><p class="soft">${esc(orderAddress(o) || '')}</p></div>
+  ${data.composition.length ? `<h2>Project scope</h2><table><tbody>${data.composition.map(item => `<tr><td>${esc(item.nameEn)}</td><td class="n">${item.count ? `${item.count} ${item.count === 1 ? 'window' : 'windows'}` : ''}</td><td class="n">${item.qty} ${esc(item.unitEn)}</td></tr>`).join('')}</tbody></table>` : ''}
+  <h2>Window sizes</h2><table><thead><tr><th class="n">#</th><th>Window</th><th class="n">Width, ${unit}</th><th class="n">Height, ${unit}</th><th class="n">Qty</th><th class="n">Sq ft</th><th>Film</th></tr></thead><tbody>
+  ${rooms.map(room => `<tr class="room"><td colspan="5">${esc(room.name)}</td><td class="n">${room.area.toFixed(2)}</td><td></td></tr>${room.rows.map(row => `<tr><td class="n">${row.n}</td><td>${esc(windowName(row)).replace(/ (\S{1,2})$/, '&nbsp;$1')}</td><td class="n">${size(row, row.width)}</td><td class="n">${size(row, row.height)}</td><td class="n">${row.qty}</td><td class="n">${row.area.toFixed(2)}</td><td>${esc(row.filmEn)}</td></tr>`).join('')}`).join('')}
+  <tr class="total"><td colspan="4">Total: ${windows} ${windows === 1 ? 'window' : 'windows'}</td><td class="n">${data.qty}</td><td class="n">${data.area.toFixed(2)}</td><td></td></tr></tbody></table>
+  ${typical ? '<p class="soft">* Approximate size, to be confirmed on site.</p>' : ''}
+  <footer>Rolan PRO · (424) 325-0512 · rolan-pro.com</footer></body></html>`;
+}
+function printProjectSizes(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (o) rpOpenPrintableDocument(`Лист клиенту ${o.number || ''}`.trim(), projectSizesClientHtml(o));
+}
+
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
   const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
@@ -4839,10 +5098,12 @@ function projectFeedHtml(o, c, u, ctx) {
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
       ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
       ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${canManage && typeof openContractorJob === 'function' ? projectFeedBtn('Задание подрядчику', `openContractorJob('${o.id}')`) : ''}
       ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
   const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 
+  const showServices = lines.length || projectPendingSizedServices(o).length || canManage;
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
@@ -4851,7 +5112,9 @@ function projectFeedHtml(o, c, u, ctx) {
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
-    ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
+    ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
+    ${showServices ? '' : projectSizesBarHtml(o, windows)}
+    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
     ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}
@@ -6900,6 +7163,8 @@ function proposalCostLineAuto(o, def) {
   const auto = Math.round(area * perSqft * 100) / 100;
   return auto > 0 ? auto : null;
 }
+// Owner, 2026-12-19 (call): «ограничение расходы пока убрать»; 2026-12-20: «не на всех проектах нужна
+// парковка». No cost line is required (all defs are required: false); the lines still count in the cost price.
 function proposalCostLinesMissing(o) {
   return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key) && proposalCostLineAuto(o, def) === null).map(def => def.label);
 }
@@ -7502,6 +7767,8 @@ async function projectAcceptProposalOffline(oid, opts = {}) {
   const o = getOrder(oid);
   if (!o) { alert('Проект не найден. Обновите страницу CRM.'); return false; }
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Согласие клиента по КП отмечают владелец или ответственный менеджер.'); return false; }
+  // Owner, 2026-12-26: only the client accepts a funnel project's KP; by hand — only a project entered after the fact.
+  if (!projectManualProposalAcceptAllowed(o)) { alert(projectClientAcceptsText()); return false; }
   const prop = getPremiumProposalByOrder(oid);
   // Review r1 (b4): the one «КП сформировано» test — an old sent KP or a new version without
   // publishedAt is accepted too; a KP without a server version keeps the local path below.
@@ -7820,6 +8087,36 @@ function measureFieldsBarHtml(oid) {
 function projectEnteredRetroactively(o) {
   return !!(o && (o.quickEntry === true || o.quickEntryDraft === true || o.quickProjectImportedCompleted === true || o.historyMode === true || o._imported === true));
 }
+// Owner, 2026-12-26: «когда КП на стадии у клиента, мы за него не можем принять — убери, только клиент; такая
+// логика касалась, когда мы переносили проект задним числом». A funnel project's KP is accepted by the client
+// alone: his online signature (or his payment, which is his agreement). Marking a KP accepted by hand stays for
+// a project entered after the fact. The same rule is checked by the server (client-accepts-proposal.ts).
+/** Marking a KP accepted by hand is allowed only on a project entered after the fact. */
+function projectManualProposalAcceptAllowed(o) {
+  return projectEnteredRetroactively(o);
+}
+/** The client has agreed himself: signed the KP online or paid. */
+function projectClientAgreed(o) {
+  if (!o) return false;
+  if (o.kpOnline && o.kpOnline.signedAt) return true;
+  const paid = (Array.isArray(o.payments) ? o.payments : []).reduce((sum, p) => sum + (Number(p && p.amount) || 0), 0);
+  return !!o.depositReceived || paid > 0 || Number(o.paid) > 0;
+}
+/**
+ * True when this status change would accept the KP for the client: a funnel project before acceptance
+ * moved to «КП принято» or a later stage, with neither the client's signature nor his payment.
+ */
+function projectClientAcceptanceRequired(o, newStatus, opts = {}) {
+  const before = ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'];
+  if (!o || !before.includes(o.status)) return false;
+  if (!newStatus || before.includes(newStatus) || ['cancelled', 'canceled', 'lost', 'archived'].includes(newStatus)) return false;
+  if (opts.proposalSignedOnline === true || projectManualProposalAcceptAllowed(o) || projectClientAgreed(o)) return false;
+  return true;
+}
+/** What the CRM says when a KP would be accepted for the client. */
+function projectClientAcceptsText() {
+  return 'КП, отправленное клиенту, принимает только сам клиент — по своей ссылке на КП (или оплатой). Отметить КП принятым вручную можно только в проекте, внесённом задним числом. КП можно изменить и отправить повторно.';
+}
 /**
  * What still has no size on a live project. Empty means it may start work.
  * A measurement visit is optional; the numbers themselves are not. A measurer's
@@ -7832,7 +8129,10 @@ function projectDimensionGaps(o) {
   pending.forEach(offering => names.push(offering.name || 'Услуга по площади'));
   const quick = typeof projectActiveQuickLines === 'function' ? projectActiveQuickLines(o) : [];
   quick.forEach(line => {
-    if (line.unit === 'sqft') {
+    if (line.unit === 'sqft' && (typeof projectLineUsesFilm !== 'function' || projectLineUsesFilm(line))) {
+      // Owner, 2026-12-18: film footage only from measured windows — a typed total is not a size.
+      names.push(`${line.label || line.offeringName || 'Плёнка'}: размеры окон`);
+    } else if (line.unit === 'sqft') {
       const width = Number(line.widthIn) || 0;
       const height = Number(line.heightIn) || 0;
       const count = Number(line.count) || 0;
@@ -7847,6 +8147,29 @@ function projectDimensionGaps(o) {
   const lines = typeof projectLines === 'function' ? projectLines(o) : [];
   if (!lines.length && !pending.length && !quick.length) names.push('В проекте нет услуг');
   return [...new Set(names)];
+}
+// ---------- МЕТРАЖ ТОЛЬКО ИЗ ЗАМЕРОВ (Owner, 2026-12-18) ----------
+// «Метраж без замеров нельзя отправить. То есть сначала он должен добавить размеры, за счёт чего
+// увеличивается, а потом уже увеличивать метраж. Это жёсткое табу». «Вручную менять метраж будет вообще
+// нельзя, он считается только из внесённых размеров». In a funnel project film footage comes only from
+// measured windows (rooms → windows with width and height); a typed total sq ft is not a basis for the КП.
+// A past job entered in the completed-projects card keeps its own rules (sizes there are optional).
+// This is a rule about the data, so neither «Режим наладки» nor «Режим внедрения» lifts it.
+function projectFootageNeedsMeasurements(o) {
+  return !!o && !projectEnteredRetroactively(o);
+}
+/** Film services of a funnel project whose sq ft was typed, not counted from measured windows. */
+function projectFootageWithoutMeasureIssues(o) {
+  if (!projectFootageNeedsMeasurements(o)) return [];
+  const quick = typeof projectActiveQuickLines === 'function' ? projectActiveQuickLines(o) : [];
+  const usesFilm = line => (typeof projectLineUsesFilm === 'function' ? projectLineUsesFilm(line) : line?.unit === 'sqft');
+  return [...new Set(quick
+    .filter(line => usesFilm(line) && Number(line.qty) > 0)
+    .map(line => line.label || line.offeringName || 'Плёнка'))];
+}
+function projectFootageWithoutMeasureText(o, issues = projectFootageWithoutMeasureIssues(o)) {
+  if (!issues.length) return '';
+  return `метраж без размеров окон (${issues.join(', ')}) — внесите окна с шириной и высотой в замер, метраж посчитается сам`;
 }
 function projectDimensionGapsHtml(o) {
   if (!o || o.status !== 'new') return '';
@@ -8071,12 +8394,14 @@ function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
   const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
   if (typeof filmBrandPickerHtml !== 'function') return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
   const key = line?.id || line?.key || serviceType || 'film';
-  return filmBrandPickerHtml(list, catalogId || '', projectFilmDraft(o.id, 'hist:' + key, catalogId ? getCatalogItem(catalogId) : null), {
+  const picker = () => filmBrandPickerHtml(list, catalogId || '', projectFilmDraft(o.id, 'hist:' + key, catalogId ? getCatalogItem(catalogId) : null), {
     category: `projectSetFilmDraft('${o.id}','hist:${key}','category'`,
     brand: `projectSetFilmDraft('${o.id}','hist:${key}','brand'`,
     query: `projectSetFilmDraft('${o.id}','hist:${key}','query',this.value)`,
     pick: line?.type === 'windows' || !line?.id ? `historySetWindowsFilm('${o.id}','${jsQuote(key)}'` : `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'`,
   });
+  if (typeof filmFoldedPickerHtml !== 'function') return picker();
+  return filmFoldedPickerHtml({ oid: o.id, key: 'hist:' + key, film: catalogId ? getCatalogItem(catalogId) : null, emptyText: line?.manualFilmName || 'не выбрана', editable: historyCardEditable(o), picker });
 }
 function historyGroupFor(o, predicate) {
   return projectServiceGroups(o).find(predicate) || null;
@@ -8546,6 +8871,7 @@ function historySetWindowsFilm(oid, key, catalogId) {
     win.filmType = film ? `${film.brand} · ${film.model}` : '';
     win.filmFrom = film ? 'manual' : '';
   });
+  if (typeof projectFilmPickerFold === 'function') projectFilmPickerFold(oid, `hist:${key}`);
   projectEstimateMarkChanged(o, `Плёнка «${line?.name || 'услуга'}»: ${film ? catalogLabel(film) : 'не указана'}`);
   save(); historyRefresh(oid);
 }
@@ -9542,7 +9868,7 @@ function renderHistoryEntryCard(o) {
       <div class="project-command-facts hist-facts">
         <label class="project-command-fact hist-fact hist-total">Итог проекта, $<input ${dis} title="Впишите сумму проекта — она разложится по ценам услуг" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
         <div class="project-command-fact hist-fact"><span>Оплачено</span><strong>${fmtMoney(paidShown)}</strong></div>
-        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
+        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${orderPaidBeforeCrm(o) && revenue - paidShown > 0.005 ? 'оплачен до CRM' : fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
       </div>
     </div>
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
@@ -9604,7 +9930,7 @@ function renderHistoryEntryCard(o) {
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>
       </div>` : ''}
-      <div class="hist-left ${revenue - paidShown > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}</div>
+      <div class="hist-left ${revenue - paidShown > 0.005 && !orderPaidBeforeCrm(o) ? 'due' : ''}">${revenue - paidShown > 0.005 && orderPaidBeforeCrm(o) ? 'Старый заказ, оплачен до CRM' : `Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}`}</div>
     </section>
 
     ${owner || historyServiceCostEditable(o) ? historyExpensesSectionHtml(o, rows, filmUse, 5) : ''}
@@ -10334,6 +10660,37 @@ function crmImportMode() {
 // блокер с запросом на редактирование». While the owner keeps it on, every
 // employee edits any project (closed, paid, imported) and the server accepts
 // the save without the business-rule checks; who may sign in and see money is unchanged.
+/** The owner's explicit «Режим внедрения» switch (old orders): closing them does not take film from today's stock. */
+// ═══════════════════ НОВЫЕ СВЕРХУ ═══════════════════
+// Owner, 2026-12-18: «очерёдность в списке… которых мы добавили недавно, они должны быть сверху» — the lists of
+// КП, clients and projects (a project made from a Google Ads, Facebook, call or Instagram lead too) put the one
+// added last on top. The moment a record was added: its createdAt, else the «создан» line of its history, else the
+// day in a project number (R-YYMMDD-NNN). A record with none of these goes to the bottom.
+function crmCreatedAtMs(record) {
+  if (!record) return 0;
+  const parse = value => {
+    if (!value) return NaN;
+    const at = value instanceof Date ? value.getTime() : Date.parse(String(value));
+    return Number.isFinite(at) ? at : NaN;
+  };
+  const direct = parse(record.createdAt || record.created_at);
+  if (Number.isFinite(direct)) return direct;
+  const created = (Array.isArray(record.timeline) ? record.timeline : []).find(item => item && item.key === 'orderCreated');
+  const fromTimeline = parse(created && created.at);
+  if (Number.isFinite(fromTimeline)) return fromTimeline;
+  const m = /^R-(\d{2})(\d{2})(\d{2})-(\d+)/.exec(String(record.number || ''));
+  if (m) return Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3])) + Number(m[4]);
+  return 0;
+}
+/** Sort helper: the one added last first; same moment → the higher project number first. */
+function crmNewestFirst(a, b) {
+  return (crmCreatedAtMs(b) - crmCreatedAtMs(a))
+    || String(b && b.number || '').localeCompare(String(a && a.number || ''), 'en', { numeric: true });
+}
+
+function crmImportSwitchOn() {
+  try { return db?.settings?.importMode?.on === true && ['owner', 'manager'].includes(currentUser()?.role); } catch (_) { return false; }
+}
 function crmTestingMode() {
   try { return db?.settings?.testingMode?.on === true; } catch (_) { return false; }
 }
@@ -10346,7 +10703,7 @@ function setCrmTestingMode(on) {
 }
 function setCrmImportMode(on) {
   if (currentUser()?.role !== 'owner') return;
-  if (on && !confirm('Включить режим внедрения?\n\nПока он включён: проекты можно переводить на любой этап без проверок, клиентам ничего не отправляется, склад при закрытии старых проектов не списывается.\n\nВыключите, когда перенесёте старые заказы.')) return;
+  if (on && !confirm('Включить режим внедрения?\n\nПока он включён: проекты можно переводить на любой этап без проверок, клиентам не пишут только по проектам, внесённым через «Выполненные проекты», склад при закрытии не списывается. Метраж плёнки — только из размеров окон.\n\nВыключите, когда перенесёте старые заказы.')) return;
   db.settings.importMode = { on: !!on, at: new Date().toISOString(), by: state.currentUserId };
   save();
   render();
@@ -10360,8 +10717,8 @@ function crmImportBannerHtml() {
 function crmImportModePanelHtml() {
   const on = db?.settings?.importMode?.on === true;
   const testing = crmTestingMode();
-  return `<div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
-  <div class="crm-import-panel"><div><b>🗂 Режим внедрения — перенос старых заказов</b><p>Для ввода заказов задним числом: любой этап без проверок КП, аванса, размеров и производства; клиентам не уходят SMS и письма; склад при закрытии не списывается. Включите на время переноса и выключите после.</p></div><button type="button" class="${on ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmImportMode(${!on})">${on ? 'Выключить' : 'Включить'}</button></div>`;
+  return `<div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Проекты воронки живут по воронке: клиент получает сообщения, склад списывается. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
+  <div class="crm-import-panel"><div><b>🗂 Режим внедрения — перенос старых заказов</b><p>Для переноса старых заказов: любой этап без проверок КП, аванса и производства; склад при закрытии не списывается. Сообщения клиентам молчат только у проектов, внесённых через «Выполненные проекты». Метраж плёнки и в этом режиме — только из размеров окон.</p></div><button type="button" class="${on ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmImportMode(${!on})">${on ? 'Выключить' : 'Включить'}</button></div>`;
 }
 
 /* ЗАРПЛАТА МОНТАЖНИКОВ (Owner, 2026-10-30): «смарт $5, защитка $3, солнцезащитная
@@ -12368,7 +12725,7 @@ function orderFilmChoiceBadge(o) {
   if (!o || ['cancelled', 'completed', 'review_received'].includes(o.status)) return '';
   if (projectHasFilmOnSite(o)) return ` <span class="status-badge" data-film-choice-badge data-film-onsite-badge role="button" style="background:#f3e8ff;color:#6b21a8;cursor:pointer" onclick="event.stopPropagation();openFilmOnSiteChooser('${o.id}')">🎨 Плёнку выберут на месте${projectFilmVariants(o).length >= 2 ? ` · везём ${projectFilmVariants(o).length}` : ''}</span>`;
   if (projectFilmChoiceOpen(o)) return ' <span class="status-badge" data-film-choice-badge style="background:#fef3c7;color:#92400e">🎨 Клиент выбирает плёнку</span>';
-  if (o.filmChoicePending && !projectFilmVariants(o).length && !measureAllWindows(o).some(({ win }) => windowCatalog(win))) return ' <span class="status-badge" data-film-choice-badge style="background:#e0f2fe;color:#075985">📐 Плёнку выберет замерщик</span>';
+  if (o.filmChoicePending && !projectFilmVariants(o).length && !projectFilmId(o, orderMeasureScope(o)) && !measureAllWindows(o).some(({ win }) => windowCatalog(win))) return ' <span class="status-badge" data-film-choice-badge style="background:#e0f2fe;color:#075985">📐 Плёнку выберет замерщик</span>';
   return '';
 }
 
@@ -12451,7 +12808,8 @@ function measureVisitDepart(oid) {
   measureVisitRefresh(oid);
 }
 async function measureVisitNotifyClientEnRoute(o) {
-  if (typeof crmImportMode === 'function' && crmImportMode()) return;
+  // Owner, 2026-12-18: only a past job is silent, not every project while «Режим наладки» is on.
+  if (typeof projectClientAutoNotificationsAllowed === 'function' && !projectClientAutoNotificationsAllowed(o)) return;
   if (typeof sendClientOperationalMessage !== 'function' || typeof getClient !== 'function') return;
   const c = getClient(o.clientId);
   if (!c) return;
@@ -12646,7 +13004,6 @@ function measureArrivalAlertsFor(userId, orders, users, now = Date.now()) {
 /** Adds the current user's due reminders and flags to the bell; saves only when something is new. */
 function measureArrivalSweep(now = Date.now()) {
   if (typeof db === 'undefined' || !db || !Array.isArray(db.orders) || !state?.currentUserId) return 0;
-  if (typeof crmImportMode === 'function' && crmImportMode()) return 0;
   db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
   const have = new Set(db.notifications.map(n => n && n.id));
   const fresh = measureArrivalAlertsFor(state.currentUserId, db.orders, db.users, now).filter(n => !have.has(n.id));
@@ -13053,6 +13410,7 @@ function projectSetWindowFilmSpecial(o, room, win, value) {
   }
   win.catalogId = film.id;
   win.filmType = catalogLabel(film);
+  win.filmFrom = 'manual';
   return { moved: scope !== currentScope, scope };
 }
 function projectSetWindowFilm(oid, rid, wid, value, inMeasurement = false) {
@@ -13073,7 +13431,9 @@ function projectSetWindowFilm(oid, rid, wid, value, inMeasurement = false) {
     win.filmOnSite = false;
     win.catalogId = film.id;
     win.filmType = catalogLabel(film);
+    win.filmFrom = 'manual';
   }
+  if (typeof projectFilmPickerFold === 'function') projectFilmPickerFold(oid, `win:${wid}`);
   if (typeof syncProjectIncludedServices === 'function') syncProjectIncludedServices(o);
   invalidateProjectEstimate(o, 'Изменена плёнка окна');
   save();
@@ -13232,6 +13592,7 @@ function projectPickWindowFilmFromList(catalogId) {
     win.catalogId = film.id;
     win.filmType = catalogLabel(film);
     win.filmOnSite = false;
+    win.filmFrom = 'manual';
     win.filmFromGeneralList = true;
     invalidateProjectEstimate(o, 'Плёнка окна из общего списка');
     save();
@@ -14549,9 +14910,14 @@ function earningsPeriodRange(mode = 'week', shift = 0, today = new Date()) {
   }
   return employeeCardRange(['week', 'month', 'year', 'all'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
 }
-/** The day a project's work counts as done: installed, act signed, or paid — the first real date. */
+/** A payment on an open quote is cash only. Closed legacy jobs may only have a payment date. */
 function earningsOrderDoneAt(o) {
-  return [o?.installationDoneAt, o?.actSignedAt, o?.paidAt].find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
+  if (!o || ['cancelled', 'canceled', 'lost', 'archived'].includes(o.status) ||
+      (o.quickEntryDraft === true && o.quickProjectImportedCompleted !== true)) return '';
+  const closed = ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status)
+    || o.quickProjectImportedCompleted === true;
+  return [o.installationDoneAt, o.actSignedAt, closed && o.paidAt]
+    .find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
 }
 function companyPeriodEarnings(start, end, { orders = db.orders || [], users = db.users || [], rows = null, onlyUserId = null } = {}) {
   const inRange = value => {
@@ -14560,7 +14926,7 @@ function companyPeriodEarnings(start, end, { orders = db.orders || [], users = d
     return !Number.isNaN(date.getTime()) && date >= start && date <= end;
   };
   const done = (typeof financialOrders === 'function' ? financialOrders(orders) : orders)
-    .filter(o => o && !['cancelled', 'lost'].includes(o.status) && inRange(earningsOrderDoneAt(o)));
+    .filter(o => inRange(earningsOrderDoneAt(o)));
   const money = rows || (typeof financeAllRows === 'function' ? financeAllRows() : []);
   const sum = (list, pick) => Number(list.reduce((total, item) => total + (Number(pick(item)) || 0), 0).toFixed(2));
   const people = users

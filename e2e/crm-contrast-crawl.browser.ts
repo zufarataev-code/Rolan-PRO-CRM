@@ -41,11 +41,11 @@ const CLIENT = 'contrast-client';
 const FILM = 'contrast-film-prime95';
 
 const ROUTES = [
-  '/crm', '/crm/leads', '/crm/projects', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
+  '/crm', '/crm/leads', '/crm/projects', '/crm/money', '/crm/money?tab=accounts', '/crm/money?tab=operations', '/crm/analytics', '/crm/system', '/crm/calls', '/crm/section/coldcalls',
   '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks', '/crm/section/claims',
   '/crm/section/installerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
-  '/crm/section/ratesCosts', '/crm/section/paymentsdue', '/crm/section/accounting', '/crm/bank',
-  '/crm/section/payroll', '/crm/section/reports', '/crm/team', '/crm/section/academy', '/crm/section/referrals',
+  '/crm/section/ratesCosts', '/crm/section/paymentsdue',
+  '/crm/section/payroll', '/crm/team', '/crm/section/academy', '/crm/section/referrals',
   '/crm/section/reviews', '/crm/materials', '/crm/section/settings', '/crm/agent', `/crm/projects/${P}`, `/crm/projects/${P}/services`,
   `/crm/projects/${HISTORY}`, '/legacy-crm', '/field/measure',
 ];
@@ -87,6 +87,7 @@ const WINDOWS: Array<[string, string]> = [
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
+  ['claim project picker', `claimOpenPicker(); setTimeout(() => { document.getElementById('claim-pick-q').value = 'QA-CONTRAST'; claimPickInput('QA-CONTRAST'); }, 200)`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
@@ -344,14 +345,16 @@ function withFixtures(payload: any) {
     {id: 'contrast-solar', name: 'Solar Control', direction: 'solar', pricePerSqft: 14, installerRatePerSqft: 2.5, filmIds: ['contrast-film-solar'], active: true}];
   payload.inventory = [...keep(payload.inventory), {id: 'contrast-roll', catalogId: FILM, lotNumber: 'QA-95', widthMm: 1524, originalLengthM: 75, remainingLengthM: 75, costTotal: 9000, dateReceived: created}];
   payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
+  // An open claim: the one line in the project and in the entry card, and the card in the section.
+  const claim = (id: string, orderId: string) => ({complaints: [{id, orderId, clientId: CLIENT, description: 'Пузыри на двух окнах в гостиной', type: 'warranty', source: 'client_call', cause: 'bubbles', status: 'new', photos: [], videos: [], createdAt: created, responsibleInstallerIds: [], audit: []}]});
   payload.orders = [...keep(payload.orders),
-    order(P, 'QA-CONTRAST-1', 'measurement_done'),
+    order(P, 'QA-CONTRAST-1', 'measurement_done', claim('contrast-claim-1', P)),
     order(VISIT, 'QA-CONTRAST-2', 'installation_scheduled', {installationAt: day(1), installerIds: crew}),
     order('contrast-visit-2', 'QA-CONTRAST-3', 'installation_scheduled', {installationAt: day(2), installerIds: crew, serviceTypes: ['smart_film']}),
     // A consultation and a measurement on the same day: the calendar shows them as rows inside one project card.
     order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {consultationAt: day(1, 19), measurementAt: day(1, 20), measurerId: measurer, measurements: {rooms: []}}),
     order('contrast-new', 'QA-CONTRAST-5', 'new', {measurements: {rooms: []}}),
-    order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), installerIds: crew,
+    order(HISTORY, 'QA-CONTRAST-6', 'completed', {...claim('contrast-claim-2', HISTORY), quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), actSignedAt: day(-19), installerIds: crew,
       installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []}),
     order('contrast-waiting', 'QA-CONTRAST-7', 'installation_done', {installationAt: day(-1), installationDoneAt: day(-1), installerIds: crew}),
     order('contrast-closed', 'QA-CONTRAST-8', 'completed', {installationAt: day(-3), installationDoneAt: day(-3), actSignedAt: day(-2), installerIds: crew})];
@@ -483,10 +486,10 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     await page.goto(BASE + path, {waitUntil: 'domcontentloaded', timeout: 45_000});
     if (path.includes('#')) await page.reload({waitUntil: 'domcontentloaded', timeout: 45_000});
     await page.locator('.rp-crm-working-skeleton').first().waitFor({state: 'hidden', timeout: 45_000});
-    if (path === '/crm/control-center') await page.frameLocator('iframe[title="Центр управления"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
-    if (path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
+    if (path === '/crm/system') await page.frameLocator('iframe[title="Сервисы и агенты"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
+    if (path === '/crm/money?tab=operations' || path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
     if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
-    if (path === '/crm/bank') await page.getByText('Загружаю…', {exact: true}).waitFor({state: 'hidden', timeout: 45_000});
+    if (path === '/crm/money?tab=accounts') await page.getByText('Загружаю…', {exact: true}).waitFor({state: 'hidden', timeout: 45_000});
   };
 
   if (role === 'installer' || role === 'measurer' || role === 'manager') {
@@ -514,7 +517,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     await step(path, async () => {
       await open(path);
       // Home draws its panels one after another: the check waits for the visits it has planted.
-      if (path === '/crm') await page.locator('.crm-week-card').first().waitFor({state: 'attached', timeout: 45_000});
+      if (path === '/crm') await page.locator('.is-installs .crm-m-row').first().waitFor({state: 'attached', timeout: 45_000});
+      if (path === '/crm/money' || path === '/crm/analytics') await page.locator('.crm-m-sum').first().waitFor({state: 'visible', timeout: 45_000});
     });
     if (path === '/crm' && wanted(path)) {
       await selfTest(page, page.mainFrame(), '.rp-crm', `${combo} shell`, failures);
@@ -522,8 +526,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       await page.keyboard.press('Escape');
     }
     if (path === '/crm') await step('week of installs', async () => {
-      if (!(await page.locator('.crm-week-card').count())) await open('/crm');
-      await page.locator('.crm-week-card').first().scrollIntoViewIfNeeded({timeout: 45_000});
+      if (!(await page.locator('.is-installs .crm-m-row').count())) await open('/crm');
+      await page.locator('.is-installs .crm-m-row').first().scrollIntoViewIfNeeded({timeout: 45_000});
     });
     if (path === '/crm/projects') await step('/crm/projects list', () => page.getByRole('tab', {name: /Список/}).first().click());
     if (path === '/crm/calendar') {
@@ -541,6 +545,11 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     // The first server answer can redraw the card and close the editor: open it again until it stays.
     for (let i = 0; i < 5; i++) {
       await frame.evaluate(`projectEditStart('${P}')`);
+      // The film list is folded behind «Поменять»: open every one before the chips are measured.
+      await frame.locator('[data-film-change]').first().waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
+      for (let n = 0; n < 6 && await frame.locator('[data-film-change][aria-expanded="false"]').count(); n++) {
+        await frame.locator('[data-film-change][aria-expanded="false"]').first().click();
+      }
       await chosen.waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
       await settle(page);
       if (await chosen.isVisible()) break;
