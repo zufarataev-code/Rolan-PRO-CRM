@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { PROJECT_PERIOD_UNITS, projectPeriodLabel, type PeriodChoice, type ProjectPeriodUnit } from "./project-period";
 
@@ -32,6 +32,10 @@ export function PeriodBar({
 }) {
   const { unit, offset } = value;
   const still = unit === "all";
+  // The server and the browser can sit on different calendar days (UTC vs Los Angeles).
+  // The range words are filled after mount so the first paint matches the HTML.
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => { setNow(new Date()); }, [unit, offset]);
   const step = (direction: -1 | 1) => onChange({ unit, offset: offset + direction });
   return (
     <div className="rp-period" data-rp-period role="group" aria-label={label}>
@@ -41,7 +45,7 @@ export function PeriodBar({
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <span className="rp-period-range" aria-live="polite">
-          <b data-period-label>{range ?? projectPeriodLabel(unit, offset)}</b>
+          <b data-period-label>{range ?? (now ? projectPeriodLabel(unit, offset, now) : "")}</b>
           {typeof count === "number" ? <i data-period-count>{count}</i> : null}
         </span>
         <button type="button" className="rp-period-arrow" aria-label="Вперёд" disabled={still} onClick={() => step(1)}>

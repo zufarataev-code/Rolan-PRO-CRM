@@ -2228,3 +2228,11 @@ html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"
   color: #d7f3e8 !important;
   -webkit-text-fill-color: #d7f3e8 !important;
 }
+/* Phone-week letters keep the ink chosen for the filled card, above the theme's white or dark letter rules. */
+html body .rp-crm .crm-wk .crm-wk-card,
+html body .rp-crm .crm-wk .crm-wk-card *,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk .crm-wk-card,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk .crm-wk-card :is(div, span, b, a, i) {
+  color: var(--crm-wk-card-ink) !important;
+  -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
+}

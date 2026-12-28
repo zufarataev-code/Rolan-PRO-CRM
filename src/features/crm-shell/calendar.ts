@@ -261,7 +261,13 @@ export function solidCardColors(color: string, fallback = "#64748b") {
   const bg = toHex(base);
   const dark = contrastRatio(bg, DARK_INK);
   const light = contrastRatio(bg, LIGHT_INK);
-  if (Math.max(dark, light) >= CARD_MIN_CONTRAST) return { bg, ink: dark >= light ? DARK_INK : LIGHT_INK };
+  // The phone-week card lightens toward its top edge. White letters must still
+  // read on that lighter stop; otherwise the card takes dark letters.
+  const top = toHex(base.map((v) => v + (255 - v) * 0.38));
+  if (light >= CARD_MIN_CONTRAST && contrastRatio(top, LIGHT_INK) >= CARD_MIN_CONTRAST && light >= dark) {
+    return { bg, ink: LIGHT_INK };
+  }
+  if (dark >= CARD_MIN_CONTRAST) return { bg, ink: DARK_INK };
   for (let step = 1; step <= 20; step += 1) {
     const mixed = toHex(base.map((v) => v + (255 - v) * step * 0.05));
     if (contrastRatio(mixed, DARK_INK) >= CARD_MIN_CONTRAST) return { bg: mixed, ink: DARK_INK };
