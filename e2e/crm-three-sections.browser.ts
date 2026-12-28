@@ -202,13 +202,16 @@ async function main() {
         }), undefined, {timeout: 60_000}).then(() => true, () => false);
         if (!lists) failures.push(`${label}: «Аналитика» does not open the lists of low margin and discounts`);
         for (const [from, to] of [
-          ['/crm/bank', '/crm/money?tab=accounts'], ['/crm/control-center', '/crm/projects'],
+          ['/crm/bank', '/crm/money?tab=accounts'],
           ['/crm/section/accounting', '/crm/money?tab=operations'], ['/crm/section/reports', '/crm/analytics'],
         ]) {
           await page.goto(BASE + from, {waitUntil: 'domcontentloaded'});
           const landed = await page.waitForURL((url: URL) => url.pathname + url.search === to, {timeout: 20_000}).then(() => true, () => false);
           if (!landed) failures.push(`${from} opens ${new URL(page.url()).pathname}${new URL(page.url()).search}, expected ${to}`);
         }
+        // «Центр управления»: the outside services only, no board and no money figures.
+        await open('/crm/control-center', '.rp-cc .cc-card');
+        if (!(await page.getByRole('button', {name: 'Подключить: Cloudflare'}).count())) failures.push(`${label}: «Центр управления» has no place for the Cloudflare key`);
       }
       await context.close();
     }

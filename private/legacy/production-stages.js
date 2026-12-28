@@ -2435,6 +2435,17 @@ function projectPromoDiscountOf(server) {
 function projectPromoPricedItems(items, discount) {
   if (!Array.isArray(items) || !(discount > 0)) return items;
   const priced = items.map(item => ({ ...item }));
+  // Owner, 2026-12-28: a line-by-line promo (solar $12, smart $45) comes off the lines it covers, each by its own dollars.
+  const lineDollars = item => {
+    const sqft = Number(item.dynamic_fields?.promo_sqft), rate = Number(item.dynamic_fields?.promo_per_sqft), price = Number(item.line_price) || 0;
+    return item.client_selected === true && sqft > 0 && rate > 0 ? Math.max(0, Math.round((price - rate * sqft) * 100) / 100) : 0;
+  };
+  const covered = priced.filter(item => lineDollars(item) > 0);
+  const own = covered.reduce((sum, item) => sum + lineDollars(item), 0);
+  if (covered.length && Math.abs(own - discount) < 0.015) {
+    covered.forEach(item => { item.line_price = Math.round((Number(item.line_price) - lineDollars(item)) * 100) / 100; });
+    return priced;
+  }
   const selected = priced.filter(item => item.client_selected === true && Number(item.line_price) > 0);
   const film = selected.filter(item => item.item_kind === 'film');
   const measured = film.filter(item => !String(item.dynamic_fields?.project_line_key || '').startsWith('line:'));
@@ -2457,7 +2468,7 @@ function projectPromoPricedItems(items, discount) {
 /** Whether the promo of the CRM's copy of the КП still runs: the server's rules (promo-offer.ts, promoActive). */
 function projectPromoRuns(prop, now = new Date()) {
   const offer = typeof premiumOfferClean === 'function' ? premiumOfferClean(prop?.offer) : null;
-  if (!offer?.promoPerSqft) return false;
+  if (!offer?.promoPerSqft && !offer?.promoSmartPerSqft) return false;
   if (offer.until) return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) <= offer.until;
   const start = Date.parse(prop.sentAt || prop.viewedAt || '');
   return !offer.days || !Number.isFinite(start) || now.getTime() <= start + offer.days * 86400000;
@@ -2466,14 +2477,16 @@ function projectPromoRuns(prop, now = new Date()) {
 function projectPromoFilmAmounts(o) {
   if (typeof getPremiumProposalByOrder !== 'function' || typeof premiumProposalCalc !== 'function' || typeof premiumOfferClean !== 'function') return null;
   const prop = getPremiumProposalByOrder(o.id);
-  const promo = premiumOfferClean(prop?.offer)?.promoPerSqft;
-  if (!promo) return null;
+  const offer = premiumOfferClean(prop?.offer);
+  if (!offer?.promoPerSqft && !offer?.promoSmartPerSqft) return null;
   const byWindow = premiumProposalCalc(prop)?.byWindow || {};
   const amounts = {};
+  // Owner, 2026-12-28: each direction has its own promo price; smart film keeps its price without one.
+  const smart = win => typeof windowIsSmartFilm === 'function' && windowIsSmartFilm(o, win);
   projectServiceGroups(o).forEach(group => {
-    const windows = (group.windows || []).map(win => byWindow[win.id]).filter(w => w?.included && w.area > 0);
-    if (!windows.some(w => w.perSqft > promo)) return;
-    amounts[group.id] = Math.round(windows.reduce((sum, w) => sum + (w.perSqft > promo ? w.price * promo / w.perSqft : w.price), 0) * 100) / 100;
+    const windows = (group.windows || []).map(win => ({ w: byWindow[win.id], promo: smart(win) ? offer.promoSmartPerSqft : offer.promoPerSqft })).filter(({ w }) => w?.included && w.area > 0);
+    if (!windows.some(({ w, promo }) => promo && w.perSqft > promo)) return;
+    amounts[group.id] = Math.round(windows.reduce((sum, { w, promo }) => sum + (promo && w.perSqft > promo ? w.price * promo / w.perSqft : w.price), 0) * 100) / 100;
   });
   return Object.keys(amounts).length ? amounts : null;
 }
@@ -3758,9 +3771,12 @@ function proposalOfferSummaryRu(offer) {
   if (offer.film) parts.push(offer.film);
   if (offer.promo_per_sqft && offer.base_per_sqft) parts.push(`акция $${offer.promo_per_sqft}/sq ft вместо $${offer.base_per_sqft}`);
   else if (offer.base_per_sqft) parts.push(`$${offer.base_per_sqft}/sq ft, без акции`);
+  if (offer.promo_smart_per_sqft) parts.push(`смарт по акции $${offer.promo_smart_per_sqft}/sq ft`);
   if (offer.discount > 0) parts.push(`скидка ${fmtMoney(offer.discount)}`);
-  if (offer.promo_per_sqft) parts.push(offer.until ? `до ${offer.until.split('-').reverse().join('.')}` : offer.days ? `${offer.days} дн. после отправки` : 'без срока');
+  if (offer.promo_per_sqft || offer.promo_smart_per_sqft) parts.push(offer.until ? `до ${offer.until.split('-').reverse().join('.')}` : offer.days ? `${offer.days} дн. после отправки` : 'без срока');
   if (offer.includes) parts.push(`входит: ${offer.includes}`);
+  if (offer.discount_percent) parts.push(`скидка на выбор клиента ${offer.discount_percent}%`);
+  else if (offer.discount_amount) parts.push(`скидка на выбор клиента ${fmtMoney(offer.discount_amount)}`);
   if (offer.video) parts.push('видео: взлом против плёнки');
   return parts.join(' · ');
 }
@@ -3773,13 +3789,22 @@ function proposalOfferFieldsHtml(oid, offer, setter, film) {
       <div class="rp-kpwin-offer-head"><b>Акция и цена для клиента</b><small>Строки КП остаются по обычной цене. Пока акция идёт, клиент видит зачёркнутую обычную сумму и сумму по акции; после срока — обычную цену. Одобрил в срок — цена по акции за ним.</small></div>
       <label class="rp-kpwin-variant-field" data-kp-offer-film><span>Плёнка для клиента (по-английски, например «Security film 14 mil»)</span><input type="text" maxlength="80" value="${academyEsc(offer.film || '')}" placeholder="${academyEsc(filmHint || 'Security film 14 mil')}" onchange="${set('film')}"></label>
       <div class="rp-kpwin-variant-pair">
-        <label class="rp-kpwin-variant-field" data-kp-offer-promo><span>Цена по акции за sq ft (пусто — без акции)</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${offer.promoPerSqft ?? ''}" placeholder="19" onchange="${set('promoPerSqft')}"></label>
+        <label class="rp-kpwin-variant-field" data-kp-offer-promo><span>Цена по акции за sq ft, обычная плёнка (пусто — без акции)</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${offer.promoPerSqft ?? ''}" placeholder="12" onchange="${set('promoPerSqft')}"></label>
+        <label class="rp-kpwin-variant-field" data-kp-offer-promo-smart><span>Цена по акции за sq ft, смарт-плёнка (пусто — смарт без акции)</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${offer.promoSmartPerSqft ?? ''}" placeholder="45" onchange="${set('promoSmartPerSqft')}"></label>
+      </div>
+      <div class="rp-kpwin-variant-pair">
         <label class="rp-kpwin-variant-field" data-kp-offer-mode><span>Срок акции</span><select onchange="${set('mode')}"><option value="days" ${mode === 'days' ? 'selected' : ''}>дней после отправки КП</option><option value="until" ${mode === 'until' ? 'selected' : ''}>до даты включительно</option></select></label>
       </div>
       ${mode === 'until'
         ? `<label class="rp-kpwin-variant-field" data-kp-offer-until><span>Последний день акции (по времени Лос-Анджелеса)</span><input type="date" value="${academyEsc(offer.until || '')}" onchange="${set('until')}"></label>`
         : `<label class="rp-kpwin-variant-field" data-kp-offer-days><span>Сколько дней действует после отправки</span><input type="number" min="1" max="60" step="1" value="${offer.days ?? ''}" placeholder="3" onchange="${set('days')}"></label>`}
       <label class="rp-kpwin-variant-field" data-kp-offer-includes><span>Что входит (по-английски, например «Structural silicone on every glass»)</span><input type="text" maxlength="160" value="${academyEsc(offer.includes || '')}" placeholder="Structural silicone on every glass" onchange="${set('includes')}"></label>
+      <div class="rp-kpwin-variant-pair" data-kp-offer-discount>
+        <label class="rp-kpwin-variant-field"><span>Скидка на то, что выберет клиент</span><select onchange="${set('discountKind')}"><option value="" ${!offer.discountPercent && !offer.discountAmount ? 'selected' : ''}>без скидки</option><option value="percent" ${offer.discountPercent ? 'selected' : ''}>в процентах</option><option value="amount" ${offer.discountAmount ? 'selected' : ''}>суммой, $</option></select></label>
+        ${offer.discountPercent || offer.discountAmount ? `<label class="rp-kpwin-variant-field"><span>${offer.discountPercent ? 'Процент (1–50)' : 'Сумма, $'}</span><input type="number" min="0" step="${offer.discountPercent ? '0.5' : '1'}" inputmode="decimal" value="${offer.discountPercent ?? offer.discountAmount ?? ''}" onchange="${set('discountValue')}"></label>` : ''}
+      </div>
+      ${offer.discountPercent || offer.discountAmount ? `<label class="rp-kpwin-variant-field" data-kp-offer-discount-label><span>Как скидка называется для клиента (по-английски, например «Holiday discount»)</span><input type="text" maxlength="60" value="${academyEsc(offer.discountLabel || '')}" placeholder="Holiday discount" onchange="${set('discountLabel')}"></label>
+      <div class="rp-dirwin-hint">Клиент увидит обычную сумму зачёркнутой, строку скидки и новую сумму. Скидка считается от того, что он выберет, и действует в тот же срок, что и акция. Можно добавить и после отправки — по той же ссылке.</div>` : ''}
       <label class="rp-kpwin-variant-field" data-kp-offer-video><span>Видео для клиента</span><select onchange="${set('video')}">
         <option value="" ${!offer.video ? 'selected' : ''}>По типу плёнки (защитная — ролик со взломом)</option>
         <option value="security-break-in" ${offer.video === 'security-break-in' ? 'selected' : ''}>${academyEsc(PREMIUM_OFFER_VIDEOS['security-break-in'])}</option>
@@ -3793,10 +3818,24 @@ function proposalOfferApply(offer, key, value) {
   if (key === 'film') next.film = String(value || '').slice(0, 80);
   if (key === 'includes') next.includes = String(value || '').slice(0, 160);
   if (key === 'promoPerSqft') next.promoPerSqft = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
+  if (key === 'promoSmartPerSqft') next.promoSmartPerSqft = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
   if (key === 'days') { const days = Math.round(Number(value)); next.days = days >= 1 && days <= 60 ? days : null; next.until = null; }
   if (key === 'until') { next.until = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null; if (next.until) next.days = null; }
   if (key === 'mode') { if (value === 'until') { next.until = next.until || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10); next.days = null; } else { next.until = null; next.days = next.days || 3; } }
   if (key === 'video') next.video = value === 'none' || PREMIUM_OFFER_VIDEOS[value] ? value : '';
+  if (key === 'discountKind') {
+    const current = next.discountPercent || next.discountAmount || null;
+    next.discountPercent = value === 'percent' ? Math.min(50, current || 5) : null;
+    next.discountAmount = value === 'amount' ? (current || 100) : null;
+    if (!value) next.discountLabel = null;
+    if (value && !next.discountLabel) next.discountLabel = 'Your discount';
+  }
+  if (key === 'discountValue') {
+    const amount = Math.round(Number(value) * 100) / 100;
+    if (next.discountPercent) next.discountPercent = amount > 0 && amount <= 50 ? amount : next.discountPercent;
+    else if (next.discountAmount) next.discountAmount = amount > 0 ? amount : next.discountAmount;
+  }
+  if (key === 'discountLabel') next.discountLabel = String(value || '').slice(0, 60) || null;
   return next;
 }
 function proposalVariantDraftOffer(oid, key, value) {
@@ -3824,7 +3863,7 @@ function proposalOfferEditorHtml(o, prop, calc) {
   const film = prop.filmId ? getCatalogItem(prop.filmId) : null;
   return `<div class="rp-kpwin-variant-editor rp-kpwin-offer-editor" data-kp-offer-editor>
       ${proposalOfferFieldsHtml(o.id, edit.offer, 'proposalOfferEditSet', film)}
-      <div class="rp-kpwin-total"><div><span>Обычная цена</span><b>${fmtMoneyCents(calc.total)}${preview?.base_per_sqft ? ` · $${preview.base_per_sqft}/sq ft` : ''}</b></div><div data-kp-offer-total><span>По акции</span><b>${preview?.discount > 0 ? fmtMoneyCents(Math.max(0, calc.total - preview.discount)) : '—'}</b></div></div>
+      <div class="rp-kpwin-total"><div><span>Обычная цена</span><b>${fmtMoneyCents(calc.total)}${preview?.base_per_sqft ? ` · $${preview.base_per_sqft}/sq ft` : ''}</b></div><div data-kp-offer-total><span>${preview?.discount_percent || preview?.discount_amount ? 'Со скидкой' : 'По акции'}</span><b>${preview && (preview.discount > 0 || preview.discount_percent || preview.discount_amount) ? fmtMoneyCents(premiumOfferClientTotal(calc.total, preview)) : '—'}</b></div></div>
       ${edit.error ? `<div class="rp-kpwin-offer-error" role="alert">${academyEsc(edit.error)}</div>` : ''}
       <button type="button" class="rp-kpwin-send" ${edit.saving ? 'disabled' : ''} onclick="proposalOfferSave('${o.id}')">${edit.saving ? 'Сохраняем…' : 'Сохранить для клиента'}</button>
       <div class="rp-kpwin-more"><button type="button" onclick="proposalOfferEditStart('${o.id}','${jsQuote(prop.token)}')">Закрыть</button></div>
@@ -4121,7 +4160,7 @@ function proposalWizardHtml(o, step) {
     const totalBar = `<div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>`;
     const hint = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>`;
     const missing = issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : '';
-    body = `${hint}${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${projectProposalOptionsHtml(o)}${projectFilmVariantsHtml(o)}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${proposalWizardDepositPercentHtml(o, prop)}${missing}`;
+    body = `${hint}${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${projectProposalOptionsHtml(o)}${projectFilmVariantsHtml(o)}${typeof projectLineOptionsHtml === 'function' ? projectLineOptionsHtml(o) : ''}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${proposalWizardDepositPercentHtml(o, prop)}${missing}`;
     const next = estimateIssues.length
       ? `<button type="button" class="btn-primary rp-dirwin-next" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
       : issues.length
@@ -4513,7 +4552,7 @@ function projectFeedFilmRows(o) {
 // Owner, 2026-10-24: «логика оплаты из КП не работает». The client signed the KP
 // online and chose Zelle; the project still waited for «Отправить КП». Opening
 // the project reads the KP from the server: viewed, signed, payment chosen, paid.
-function premiumSyncClientProposal(oid) {
+function premiumSyncClientProposal(oid, { background = false } = {}) {
   const o = getOrder(oid);
   const prop = o && typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!prop?.canonicalProposalId || typeof fetch !== 'function' || !orderUserCanSeeMoney(o, currentUser())) return;
@@ -4524,9 +4563,52 @@ function premiumSyncClientProposal(oid) {
   const requestedId = prop.canonicalProposalId;
   fetch(`/api/v1/proposals/${encodeURIComponent(requestedId)}`, { credentials: 'include' })
     .then(response => (response.ok ? response.json() : null))
-    .then(payload => { const server = payload?.data?.proposal; if (server) premiumApplyServerProposalState(oid, server, requestedId); })
+    .then(payload => { const server = payload?.data?.proposal; if (server) premiumApplyServerProposalState(oid, server, requestedId, { background }); })
     .catch(() => {});
   premiumSyncClientVariants(oid);
+}
+// Owner, 2026-12-28 (Roger's project): the measurer puts one film on each window, the КП offers
+// options per group of windows, and the client's pick goes onto those windows by itself. It used to
+// come in only when someone opened the project; while the CRM is open, a quiet check reads every
+// КП that waits on the client, so the signature brings his pick onto the windows, the price,
+// the purchase and the installers' pay without anyone opening the project.
+function projectLinePicksPending(o) {
+  return Object.keys(o?.lineFilmOptions || {}).some(key => projectLineOptions(o, key).length && !o.lineFilmOptionsChosenAt?.[key]);
+}
+function premiumClientChoiceSweepOrders(orders) {
+  return (orders || []).filter(o => {
+    if (!o || o.archived || o.deleted) return false;
+    const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+    if (!prop?.canonicalProposalId) return false;
+    if (['Sent', 'Viewed'].includes(prop.status)) return true;
+    // Accepted before this check existed (or while nobody had the CRM open): the pick still waits.
+    // Only before the crew is booked: later the windows are the crew's plan, not the client's options.
+    return prop.status === 'Accepted' && o.status === 'proposal_accepted' && projectLinePicksPending(o);
+  });
+}
+function premiumClientChoiceSweep(now = Date.now()) {
+  if (typeof db === 'undefined' || !db || typeof fetch !== 'function') return 0;
+  const user = currentUser();
+  const due = premiumClientChoiceSweepOrders(db.orders).filter(o => orderUserCanSeeMoney(o, user));
+  state._kpPickApplyAt = state._kpPickApplyAt || {};
+  // A few projects per round: the server is asked about each one, at most once a minute per project.
+  due.slice(0, 15).forEach(o => {
+    const prop = getPremiumProposalByOrder(o.id);
+    if (prop.status === 'Accepted') {
+      if (now - (state._kpPickApplyAt[o.id] || 0) < 10 * 60000) return;
+      state._kpPickApplyAt[o.id] = now;
+      premiumApplyClientOptions(o.id, { quiet: true });
+    } else {
+      premiumSyncClientProposal(o.id, { background: true });
+    }
+  });
+  return due.length;
+}
+function premiumClientChoiceStartSweep() {
+  if (typeof setInterval !== 'function' || state._kpClientChoiceSweep) return;
+  const tick = () => { try { premiumClientChoiceSweep(); } catch (error) { console.warn('[kp-client-choice]', error); } };
+  setTimeout(tick, 20000);
+  state._kpClientChoiceSweep = setInterval(tick, 3 * 60000);
 }
 // Owner, 2026-12-18: several КП options of one project. The client approves one option on his page: the CRM
 // reads each open option from the server, and the approved one becomes the project's КП (the others close).
@@ -4556,7 +4638,7 @@ function premiumSyncClientVariants(oid) {
       .catch(() => {});
   });
 }
-function premiumApplyServerProposalState(oid, server, requestedId = '') {
+function premiumApplyServerProposalState(oid, server, requestedId = '', { background = false } = {}) {
   const o = getOrder(oid);
   const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!o || !prop || !server) return false;
@@ -4635,7 +4717,8 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
     markOrderDepositReceived(o, amount);
     changed = true;
   }
-  if (changed) { save(); render(); }
+  // The quiet check redraws only once nobody is typing, so an open form keeps its edits.
+  if (changed) { save(); if (background && typeof renderBackground === 'function') renderBackground(); else render(); }
   return changed;
 }
 
@@ -5278,9 +5361,11 @@ async function premiumApplyClientOptions(oid, { quiet = false } = {}) {
     const payload = await response.json().catch(() => null);
     if (!response.ok) throw new Error(payload?.errors?.[0]?.message || `КП ${response.status}`);
     const items = Array.isArray(payload?.data?.proposal?.items) ? payload.data.proposal.items : [];
-    const chosen = items.filter(item => item.is_optional && item.client_selected && item.dynamic_fields?.offering_id);
+    // Owner, 2026-12-28: the options per window are a «pick one», not extra services; they go onto the windows below.
+    const chosen = items.filter(item => item.is_optional && item.client_selected && item.dynamic_fields?.offering_id && !item.dynamic_fields?.choice_group);
     const fresh = getOrder(oid);
     const filmChosen = projectApplyClientFilmChoice(fresh, items);
+    const linePicks = typeof projectApplyClientLineChoices === 'function' ? projectApplyClientLineChoices(fresh, items) : [];
     const have = new Set([...(fresh.offeringIds || []), ...projectLines(fresh).map(line => line.offeringId), ...(fresh.subscriptions || []).map(sub => sub.offeringId)].filter(Boolean));
     // Owner's walkthrough, 2026-10-25: the options the client ticked reopened the
     // estimate after he signed, and production refused «расчёт не подтверждён».
@@ -5303,7 +5388,9 @@ async function premiumApplyClientOptions(oid, { quiet = false } = {}) {
     fresh.kpClientOptions = chosen.map(item => ({ offeringId: item.dynamic_fields.offering_id, title: item.title_en, billing: item.dynamic_fields.billing || 'one_time', monthly: item.dynamic_fields.monthly_price || null }));
     fresh.kpClientOptionsAt = new Date().toISOString();
     if (added) { fresh.timeline = fresh.timeline || []; fresh.timeline.push({ at: fresh.kpClientOptionsAt, key: 'kp_client_options', by: state.currentUserId, note: `Клиент выбрал в КП: ${chosen.map(item => item.title_en).join(', ')}` }); }
-    save(); render();
+    save();
+    if (quiet && typeof renderBackground === 'function') renderBackground(); else render();
+    if (!quiet && linePicks.length) alert(`Клиент выбрал по окнам: ${linePicks.join('; ')}. Окна, сумма и выплаты обновлены.`);
     if (!quiet && filmChosen) alert(`Клиент выбрал плёнку: ${catalogLabel(getCatalogItem(fresh.filmVariantChosenId))}. Окна и расчёт обновлены.`);
     if (!quiet) alert(added ? `Добавлено в проект: ${added}. ${chosen.map(item => item.title_en).join(', ')}` : chosen.length ? 'Выбранные клиентом опции уже в проекте.' : 'Клиент пока не отметил ни одной опции.');
     return added;
@@ -12632,7 +12719,7 @@ function projectFilmVariantsHtml(o) {
       ? `<button type="button" class="btn-ghost text-xs" data-film-variant-recommend="${academyEsc(item.id)}" title="Сделать рекомендуемой" onclick="projectFilmVariantMakeRecommended('${o.id}','${jsQuote(item.id)}')">☆ рекомендовать</button>`
       : '';
     const price = orderUserCanSeeMoney(o, currentUser()) ? ` · ${fmtMoney(Number(item.retailPerSqft) || 0)}/sqft` : '';
-    return `<span style="display:inline-flex;gap:4px;align-items:center"><button type="button" class="rp-kpwin-option" data-film-variant="${academyEsc(item.id)}" aria-pressed="${on}" style="${on ? 'border-color:#2563eb;background:#eff6ff' : ''}" onclick="projectFilmVariantToggle('${o.id}','${jsQuote(item.id)}')"><span>${on ? (index === 0 ? '★' : String.fromCharCode(65 + index)) : '+'}</span> ${academyEsc(projectFilmVariantLabel(item))}${price}</button>${star}</span>`;
+    return `<span style="display:inline-flex;gap:4px;align-items:center"><button type="button" class="rp-kpwin-option" data-film-variant="${academyEsc(item.id)}" aria-pressed="${on}" style="${on ? 'border-color:#004d4f;background:#d2e3da;color:#002e32' : ''}" onclick="projectFilmVariantToggle('${o.id}','${jsQuote(item.id)}')"><span>${on ? (index === 0 ? '★' : String.fromCharCode(65 + index)) : '+'}</span> ${academyEsc(projectFilmVariantLabel(item))}${price}</button>${star}</span>`;
   }).join('');
   const status = o.filmVariantChosenAt
     ? `<div class="rp-kpwin-sent">✓ Клиент выбрал: ${academyEsc(projectFilmVariantLabel(getCatalogItem(o.filmVariantChosenId)))}</div>`
@@ -12744,6 +12831,345 @@ function projectFilmVariantsEnsureWindows(o) {
     changed++;
   });
   return changed > 0;
+}
+
+// ---------- ВАРИАНТЫ ПО ОКНАМ В ОДНОМ КП (Owner, 2026-12-28) ----------
+// «Сейчас на одном объекте две плёнки… он хочет выбрать между тёмным зеркалом либо НС… цена одна…
+// И когда мы делаем на смарт, допустим, на кухне окно, там и смарт, и обычное. И он хочет выбрать между…
+// чтобы он мог выбрать из приложения, какая ему более нравится». Each windows line of the project (a room or
+// a group of windows with one film) may carry up to two other films. The line's own film stays the
+// recommended one: the estimate, purchase and crew pay use it until the client picks. In the КП the line
+// becomes «pick one»; a smart line's option is the whole bundle (film, electrical, zone, switch), so picking
+// plain film there drops the wiring too. The client's pick goes onto the same windows here, like a film variant.
+function projectLineOptionMax() { return 2; }
+function projectLineOptionGroup(lineKey) {
+  let hash = 0;
+  String(lineKey || '').split('').forEach(ch => { hash = (hash * 31 + ch.charCodeAt(0)) >>> 0; });
+  return `line:${hash.toString(36)}`;
+}
+/**
+ * The groups of windows that get options. A service's windows with one film stay one group under the line's own
+ * key; a service whose windows carry different films (or some none) splits by film (Owner, 2026-12-28: Roger's
+ * solar windows had Prime Silver 15, SP 70 and three balcony panes without film, so the whole group read as
+ * «choose a film first»). A film's group gets its own options; the windows without film keep the hint.
+ */
+function projectLineOptionWindowLines(o) {
+  if (!o || typeof projectLines !== 'function') return [];
+  return projectLines(o).filter(line => line.kind === 'windows' && (line.windows || []).length && !line.excluded
+    && !serviceOfferingNoFilm(serviceOffering(line.offeringId)))
+    .flatMap(line => {
+      // A window the client already picked for keeps its group's key (lineOptionKey), so the pick and the group stay
+      // recognised after its film changes; the others group by their film.
+      const byKey = new Map();
+      line.windows.forEach(win => {
+        const key = win.lineOptionKey || `${line.key}~${windowCatalog(win)?.id || 'none'}`;
+        if (!byKey.has(key)) byKey.set(key, []);
+        byKey.get(key).push(win);
+      });
+      if (byKey.size === 1 && !line.windows.some(win => win.lineOptionKey)) return [line];
+      return [...byKey.entries()].map(([key, windows]) => ({
+        ...line,
+        key,
+        parentKey: line.key,
+        windows,
+        price: windows.reduce((sum, win) => sum + premiumNum(premiumWindowPrice({ selections: { products: {} } }, o, win).price), 0),
+      }));
+    });
+}
+/** One smart line in the project: its smart services go with its options (a split smart service has none of its own). */
+function projectLineSmartBundle(line, lines) {
+  return projectLineIsSmart(line) && !line.parentKey
+    && new Set(lines.filter(projectLineIsSmart).map(row => row.parentKey || row.key)).size === 1;
+}
+/**
+ * The КП item of a split service holds all its windows: the film group's windows move into an item of their own
+ * (price and area shared by the windows' own prices), the rest stays where it was.
+ */
+function projectLineOptionSplitItem(order, items, item, windowIds, calc, prop) {
+  const entries = item.measurement_snapshot?.windows || [];
+  const mine = entries.filter(entry => windowIds.includes(entry.window_id));
+  if (!mine.length) return null;
+  if (mine.length === entries.length) return item;
+  const rest = entries.filter(entry => !windowIds.includes(entry.window_id));
+  const byId = new Map(measureAllWindows(order).map(({ win }) => [win.id, win]));
+  const priceOf = entry => {
+    const win = byId.get(entry.window_id);
+    return win ? premiumNum(calc?.byWindow?.[win.id]?.price ?? premiumWindowPrice(prop || { selections: { products: {} } }, order, win).price) : 0;
+  };
+  const raw = list => list.reduce((sum, entry) => sum + priceOf(entry), 0);
+  const area = list => list.reduce((sum, entry) => sum + premiumNum(entry.sqft), 0);
+  const total = raw(entries);
+  const share = total > 0 ? raw(mine) / total : mine.length / entries.length;
+  const areaTotal = area(entries);
+  const areaShare = areaTotal > 0 ? area(mine) / areaTotal : share;
+  const price = Math.round(premiumNum(item.line_price) * share * 100) / 100;
+  const quantity = Math.round(premiumNum(item.quantity) * areaShare * 100) / 100;
+  const catalogsOf = list => list.map(entry => windowCatalog(byId.get(entry.window_id) || {})).filter(Boolean);
+  const filmsOf = list => [...new Set(catalogsOf(list).map(premiumCatalogTitleEn))];
+  // Each half shows only its own films' specs (the whole item's specs would list films the row doesn't offer).
+  const fieldsOf = list => {
+    const fields = { ...(item.dynamic_fields || {}), materials: filmsOf(list) };
+    const specs = typeof premiumFilmSpecsList === 'function' ? premiumFilmSpecsList(catalogsOf(list)) : [];
+    if (specs.length) fields.film_specs = specs; else delete fields.film_specs;
+    return fields;
+  };
+  const roomsOf = list => [...new Set(list.map(entry => entry.room_name).filter(Boolean))].join(', ') || item.room_name;
+  const describe = (list, qty) => `${list.length} opening${list.length === 1 ? '' : 's'} · ${qty} sq ft`;
+  const titleOf = list => {
+    const head = String(item.title_en || '').split(' — ')[0];
+    const films = filmsOf(list);
+    return films.length ? `${head} — ${films.join(', ')}` : head;
+  };
+  const split = {
+    ...item,
+    room_name: roomsOf(mine),
+    title_en: titleOf(mine),
+    description_en: describe(mine, quantity),
+    quantity: quantity || 1,
+    line_price: price,
+    measurement_snapshot: { ...(item.measurement_snapshot || {}), windows: mine },
+    dynamic_fields: fieldsOf(mine),
+  };
+  const restQty = Math.round((premiumNum(item.quantity) - quantity) * 100) / 100;
+  Object.assign(item, {
+    room_name: roomsOf(rest),
+    title_en: titleOf(rest),
+    description_en: describe(rest, restQty),
+    quantity: restQty || 1,
+    line_price: Math.round((premiumNum(item.line_price) - price) * 100) / 100,
+    measurement_snapshot: { ...(item.measurement_snapshot || {}), windows: rest },
+    dynamic_fields: fieldsOf(rest),
+  });
+  items.splice(items.indexOf(item) + 1, 0, split);
+  return split;
+}
+function projectLineIsSmart(line) {
+  const type = offeringServiceType(serviceOffering(line?.offeringId)) || line?.direction || '';
+  return type === 'smart_film';
+}
+/** The line's own film: the recommended option. */
+function projectLineCurrentFilm(line) {
+  const ids = [...new Set((line?.windows || []).map(win => windowCatalog(win)?.id).filter(Boolean))];
+  return ids.length === 1 ? getCatalogItem(ids[0]) : null;
+}
+/** The service that sells this film: the line's own when it allows it, else the first active service by sq ft. */
+function projectLineOptionOffering(line, catalogId) {
+  const own = serviceOffering(line?.offeringId);
+  if (own && serviceOfferingAllowedFilmIds(own).includes(catalogId)) return own;
+  return serviceOfferingsAll().find(offering => offering && offering.active !== false && serviceOfferingNeedsSizes(offering)
+    && !serviceOfferingNoFilm(offering) && offeringServiceType(offering) && serviceOfferingAllowedFilmIds(offering).includes(catalogId)) || null;
+}
+/**
+ * Films the manager can offer beside the line's own. A plain line offers no smart film: its КП has no electrical
+ * services to carry (put the smart film as A, the plain one as B).
+ */
+function projectLineOptionCandidates(o, line) {
+  const current = projectLineCurrentFilm(line)?.id;
+  const seen = new Set();
+  const smartLine = projectLineIsSmart(line);
+  return serviceOfferingsAll().filter(offering => offering && offering.active !== false && serviceOfferingNeedsSizes(offering) && !serviceOfferingNoFilm(offering) && offeringServiceType(offering)
+      && (smartLine || offeringServiceType(offering) !== 'smart_film'))
+    .flatMap(offering => serviceOfferingAllowedFilmIds(offering))
+    .filter(id => id !== current && !seen.has(id) && seen.add(id))
+    .map(id => getCatalogItem(id)).filter(item => item && !item.archived);
+}
+/** The manager's options for a line: [{ catalogId, samePrice }], valid films only, at most two. */
+function projectLineOptions(o, lineKey) {
+  const list = Array.isArray(o?.lineFilmOptions?.[lineKey]) ? o.lineFilmOptions[lineKey] : [];
+  const seen = new Set();
+  return list.filter(opt => opt && getCatalogItem(opt.catalogId) && !seen.has(opt.catalogId) && seen.add(opt.catalogId))
+    .slice(0, projectLineOptionMax()).map(opt => ({ catalogId: opt.catalogId, samePrice: opt.samePrice === true }));
+}
+function projectLineOptionsOpen(o) {
+  return projectLineOptionWindowLines(o).some(line => projectLineOptions(o, line.key).length && projectLineCurrentFilm(line));
+}
+function projectLineOptionSet(oid, lineKey, catalogId, action) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanSeeMoney(o, currentUser()) || o.lineFilmOptionsChosenAt?.[lineKey]) return;
+  const line = projectLineOptionWindowLines(o).find(row => row.key === lineKey);
+  if (!line) return;
+  let next = projectLineOptions(o, lineKey);
+  if (action === 'add') {
+    if (!catalogId || !projectLineOptionCandidates(o, line).some(item => item.id === catalogId) || next.some(opt => opt.catalogId === catalogId)) return;
+    if (next.length >= projectLineOptionMax()) { alert(`Не больше ${projectLineOptionMax()} вариантов на одно окно — клиенту так проще выбрать.`); return; }
+    next = [...next, { catalogId, samePrice: false }];
+  } else if (action === 'remove') next = next.filter(opt => opt.catalogId !== catalogId);
+  else if (action === 'samePrice') next = next.map(opt => opt.catalogId === catalogId ? { ...opt, samePrice: !opt.samePrice } : opt);
+  projectCardEdit(() => {
+    o.lineFilmOptions = { ...(o.lineFilmOptions || {}) };
+    if (next.length) o.lineFilmOptions[lineKey] = next; else delete o.lineFilmOptions[lineKey];
+  });
+  save();
+  if (typeof openProposalWizard === 'function' && state._proposalWizard?.oid === oid) openProposalWizard(oid, 'compose');
+}
+/** One window of the line priced with another film: the film's service price per sq ft, or the line's own when «та же цена». */
+function projectLineOptionWindowPrice(order, win, catalogId, offering, samePrice) {
+  const film = getCatalogItem(catalogId);
+  const rate = samePrice ? null : (Number(offering?.pricePerSqft) > 0 ? Number(offering.pricePerSqft) : premiumNum(film?.retailPerSqft));
+  const priced = samePrice ? premiumWindowPrice({ selections: { products: {} } }, order, win)
+    : premiumWindowPrice({ selections: { products: { [win.id]: catalogId } } }, order, { ...win, catalogId, pricePerSqft: rate });
+  return premiumNum(priced.price);
+}
+function projectLineOptionsHtml(o) {
+  if (!orderUserCanSeeMoney(o, currentUser())) return '';
+  const lines = projectLineOptionWindowLines(o);
+  if (!lines.length) return '';
+  const rows = lines.map(line => {
+    const current = projectLineCurrentFilm(line);
+    const rooms = [...new Set(line.windows.map(win => (o.measurements?.rooms || []).find(room => (room.windows || []).includes(win))?.name).filter(Boolean))].join(', ') || line.name;
+    if (!current) return `<div class="rp-kpwin-option-row" data-line-options="${academyEsc(line.key)}"><b>${academyEsc(rooms)}</b><div class="rp-dirwin-hint">Сначала выберите плёнку на эти окна — она будет рекомендуемой.</div></div>`;
+    const chosen = o.lineFilmOptionsChosenAt?.[line.key];
+    const options = projectLineOptions(o, line.key);
+    const smartBundle = projectLineSmartBundle(line, lines);
+    const optionChips = options.map((opt, index) => {
+      const film = getCatalogItem(opt.catalogId);
+      const offering = projectLineOptionOffering(line, opt.catalogId);
+      const price = line.windows.reduce((sum, win) => sum + projectLineOptionWindowPrice(o, win, opt.catalogId, offering, opt.samePrice), 0);
+      const optSmart = projectLineIsSmart({ offeringId: offering?.id });
+      return `<span class="rp-lineopt-chip" data-line-option="${academyEsc(opt.catalogId)}"><span class="rp-lineopt-letter">${String.fromCharCode(66 + index)}</span>${academyEsc(projectFilmVariantLabel(film))} · ${fmtMoney(price)}${smartBundle ? (optSmart ? ' + та же электрика' : ' · без электрики') : ''}
+        ${chosen ? '' : `<label class="rp-lineopt-same"><input type="checkbox" ${opt.samePrice ? 'checked' : ''} onchange="projectLineOptionSet('${o.id}','${jsQuote(line.key)}','${jsQuote(opt.catalogId)}','samePrice')"> та же цена</label>
+        <button type="button" class="btn-ghost text-xs" aria-label="Убрать вариант" onclick="projectLineOptionSet('${o.id}','${jsQuote(line.key)}','${jsQuote(opt.catalogId)}','remove')">✕</button>`}</span>`;
+    }).join('');
+    const candidates = chosen || options.length >= projectLineOptionMax() ? [] : projectLineOptionCandidates(o, line);
+    const add = candidates.length ? `<select class="rp-lineopt-add" data-line-option-add onchange="projectLineOptionSet('${o.id}','${jsQuote(line.key)}',this.value,'add')"><option value="">+ вариант на выбор клиента</option>${candidates.map(item => `<option value="${academyEsc(item.id)}">${academyEsc(projectFilmVariantLabel(item))}</option>`).join('')}</select>` : '';
+    const status = chosen ? `<div class="rp-kpwin-sent">✓ Клиент выбрал: ${academyEsc(projectFilmVariantLabel(getCatalogItem(o.lineFilmOptionsChosenId?.[line.key])))}</div>` : '';
+    return `<div class="rp-kpwin-option-row" data-line-options="${academyEsc(line.key)}">
+        <div><b>${academyEsc(rooms)}</b> · <span class="rp-lineopt-chip is-rec"><span class="rp-lineopt-letter">A</span>★ ${academyEsc(projectFilmVariantLabel(current))} · ${fmtMoney(line.price)}${smartBundle ? ' · со всей электрикой' : ''}</span></div>
+        <div class="rp-lineopt-list">${optionChips}${add}</div>${status}
+      </div>`;
+  }).join('');
+  return `<div class="rp-kpwin-options" data-line-film-options><div class="rp-kpwin-options-head">Варианты по окнам — клиент выбирает в КП</div>
+    <div class="rp-dirwin-hint">A — рекомендуем, по нему посчитаны сумма, закупка и выплата монтажникам. Клиент выберет одно на каждую группу окон; сумма и выплаты пересчитаются по его выбору, когда вы заберёте выбор клиента. «Та же цена» — вариант стоит столько же, сколько A.</div>
+    ${rows}</div>`;
+}
+/**
+ * The КП items of a line with options become one «pick one» group: the line's own items (the smart bundle
+ * included) are option A, pre-selected; each other film is one item, priced like the estimate would price it.
+ */
+function projectLineOptionsApply(order, items, calc, prop) {
+  const lines = projectLineOptionWindowLines(order);
+  let applied = 0;
+  lines.forEach(line => {
+    const options = projectLineOptions(order, line.key);
+    const current = projectLineCurrentFilm(line);
+    if (!options.length || !current || order.lineFilmOptionsChosenAt?.[line.key]) return;
+    const lineWindowIds = line.windows.map(win => win.id);
+    const filmItems = items.filter(item => item.item_kind === 'film' && item.dynamic_fields?.project_line_key === (line.parentKey || line.key) && !item.dynamic_fields?.choice_group)
+      .map(item => line.parentKey ? projectLineOptionSplitItem(order, items, item, lineWindowIds, calc, prop) : item)
+      .filter(Boolean);
+    if (!filmItems.length) return;
+    const smartBundle = projectLineSmartBundle(line, lines);
+    const extras = smartBundle ? items.filter(item => item.dynamic_fields?.smart_role && !item.dynamic_fields?.choice_group) : [];
+    const group = projectLineOptionGroup(line.key);
+    const windowIds = filmItems.flatMap(item => (item.measurement_snapshot?.windows || []).map(entry => entry.window_id)).filter(Boolean);
+    const windows = line.windows.filter(win => windowIds.includes(win.id));
+    const rooms = [...new Set(filmItems.map(item => item.room_name).filter(Boolean))].join(', ') || 'Windows';
+    const recRaw = windows.reduce((sum, win) => sum + premiumNum(premiumWindowPrice({ selections: { products: {} } }, order, win).price), 0);
+    const recLine = filmItems.reduce((sum, item) => sum + premiumNum(item.line_price), 0);
+    const factor = recRaw > 0 ? recLine / recRaw : 1;
+    const area = filmItems.reduce((sum, item) => sum + premiumNum(item.quantity), 0);
+    [...filmItems, ...extras].forEach(item => {
+      item.is_optional = true;
+      item.client_selected = true;
+      item.dynamic_fields = { ...(item.dynamic_fields || {}), choice_group: group, choice_option: `${group}:a`, choice_label: rooms, choice_title: smartBundle ? `${premiumCatalogTitleEn(current)}, ready to switch` : premiumCatalogTitleEn(current), recommended: true };
+    });
+    const base = filmItems[0];
+    const at = items.indexOf(extras.length ? extras[extras.length - 1] : filmItems[filmItems.length - 1]) + 1;
+    const extrasTotal = extras.reduce((sum, item) => sum + premiumNum(item.line_price), 0);
+    const alternatives = options.flatMap((opt, index) => {
+      const film = getCatalogItem(opt.catalogId);
+      const offering = projectLineOptionOffering(line, opt.catalogId);
+      const optSmart = projectLineIsSmart({ offeringId: offering?.id, direction: offering ? offeringServiceType(offering) : line.direction });
+      // A plain line never offers smart film (no electrical services to carry); skip any saved before that rule.
+      if (optSmart && !projectLineIsSmart(line)) return [];
+      // Another smart film still needs the same electrics: the option carries its own copy of A's services.
+      const carried = smartBundle && optSmart ? extras : [];
+      const option = `${group}:${String.fromCharCode(98 + index)}`;
+      const price = opt.samePrice ? Math.round((recLine + (carried.length ? 0 : extrasTotal)) * 100) / 100
+        : Math.round(windows.reduce((sum, win) => sum + projectLineOptionWindowPrice(order, win, opt.catalogId, offering, false), 0) * factor * 100) / 100;
+      const filmSpecs = typeof premiumFilmSpecsList === 'function' ? premiumFilmSpecsList([film]) : [];
+      const direction = offering ? offeringServiceType(offering) : line.direction;
+      const filmItem = {
+        service_code: canonicalServiceCodeForOrderService(direction) || base.service_code,
+        room_name: base.room_name,
+        title_en: [projectProposalDirectionTitle(direction), premiumCatalogTitleEn(film)].filter(Boolean).join(' — '),
+        description_en: `${windows.length} opening${windows.length === 1 ? '' : 's'} · ${Math.round(area * 100) / 100} sq ft`,
+        quantity: Math.round((area || 1) * 100) / 100,
+        unit_label: 'sq ft',
+        line_price: price,
+        measurement_snapshot: { windows: filmItems.flatMap(item => item.measurement_snapshot?.windows || []) },
+        dynamic_fields: { project_line_key: line.key, choice_group: group, choice_option: option, choice_label: rooms, choice_title: carried.length ? `${premiumCatalogTitleEn(film)}, ready to switch` : premiumCatalogTitleEn(film), catalog_id: film.id, line_offering_id: offering?.id || null, same_price: opt.samePrice, window_ids: windowIds, materials: [premiumCatalogTitleEn(film)], ...(filmSpecs.length ? { film_specs: filmSpecs } : {}) },
+        item_kind: 'film',
+        is_optional: true,
+        client_selected: false,
+      };
+      const services = carried.map(item => ({
+        ...item,
+        measurement_snapshot: item.measurement_snapshot ? JSON.parse(JSON.stringify(item.measurement_snapshot)) : item.measurement_snapshot,
+        dynamic_fields: { ...(item.dynamic_fields || {}), choice_option: option, choice_title: `${premiumCatalogTitleEn(film)}, ready to switch`, recommended: false },
+        is_optional: true,
+        client_selected: false,
+      }));
+      return [filmItem, ...services];
+    });
+    items.splice(at, 0, ...alternatives);
+    applied++;
+  });
+  return applied;
+}
+/** The client's pick per line goes onto the same windows; a plain film on the only smart line drops the smart services. */
+function projectApplyClientLineChoices(order, items) {
+  const picks = [];
+  projectLineOptionWindowLines(order).forEach(line => {
+    if (order.lineFilmOptionsChosenAt?.[line.key]) return;
+    const group = projectLineOptionGroup(line.key);
+    const members = (items || []).filter(item => item.dynamic_fields?.choice_group === group);
+    const chosen = members.find(item => item.client_selected && item.dynamic_fields?.catalog_id);
+    if (!chosen || !projectLineOptions(order, line.key).some(opt => opt.catalogId === chosen.dynamic_fields.catalog_id)) return;
+    picks.push({ line, chosen });
+  });
+  if (!picks.length) return [];
+  const wasApproved = projectEstimateIsApproved(order);
+  const accepted = typeof projectProposalAccepted === 'function' && projectProposalAccepted(order);
+  const at = new Date().toISOString();
+  const notes = [];
+  projectCardEdit(() => {
+    picks.forEach(({ line, chosen }) => {
+      const film = getCatalogItem(chosen.dynamic_fields.catalog_id);
+      const offering = serviceOffering(chosen.dynamic_fields.line_offering_id) || projectLineOptionOffering(line, film.id);
+      const windowIds = new Set(chosen.dynamic_fields.window_ids || []);
+      const wasSmart = projectLineIsSmart(line);
+      measureAllWindows(order).forEach(({ win }) => {
+        if (!windowIds.has(win.id)) return;
+        const keep = win.pricePerSqft;
+        win.catalogId = film.id;
+        win.filmType = catalogLabel(film);
+        win.filmOnSite = false;
+        // A split group's key follows its film: the picked windows keep it, so the pick stays theirs.
+        if (line.parentKey) win.lineOptionKey = line.key;
+        if (offering) {
+          // The cached rate of the old service would keep paying installers its rate (e.g. smart on a plain film).
+          if (win.offeringId !== offering.id) delete win.offeringInstallerRate;
+          win.offeringId = offering.id;
+          win.measureScope = offeringServiceType(offering) || win.measureScope;
+          win.pricePerSqft = chosen.dynamic_fields.same_price ? keep : (Number(offering.pricePerSqft) || null);
+        }
+      });
+      const nowSmart = projectLineIsSmart({ offeringId: offering?.id, direction: offering ? offeringServiceType(offering) : line.direction });
+      // The smart services of the only smart line leave the project with it (Owner: an option that needs electrics).
+      if (wasSmart && !nowSmart && !projectLineOptionWindowLines(order).some(other => projectLineIsSmart(other))) {
+        const key = projectDirectionKeyFromScope(line.direction, line.offeringId);
+        order.excludedProjectDirections = [...new Set([...(order.excludedProjectDirections || []), key])];
+      }
+      order.lineFilmOptionsChosenAt = { ...(order.lineFilmOptionsChosenAt || {}), [line.key]: at };
+      order.lineFilmOptionsChosenId = { ...(order.lineFilmOptionsChosenId || {}), [line.key]: film.id };
+      notes.push(`${chosen.dynamic_fields.choice_label || line.name}: ${catalogLabel(film)}`);
+    });
+    order.timeline = order.timeline || [];
+    order.timeline.push({ at, key: 'kp_client_line_options', by: state.currentUserId, note: `Клиент выбрал в КП по окнам — ${notes.join('; ')}` });
+  });
+  if (wasApproved || accepted) projectReapproveEstimate(order, `Клиент выбрал варианты по окнам: ${notes.join('; ')}`);
+  return notes;
 }
 
 // ---------- ВЫЕЗД ЗАМЕРЩИКА: «НАЧАЛ / ЗАКОНЧИЛ» (Owner, 2026-11-12) ----------
