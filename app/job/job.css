@@ -1,0 +1,16 @@
+/* Contractor's job page: the brandbook of the client's visit page, only calmer, for reading on a ladder. */
+.job-page .job-head { padding: 6px 4px 4px; }
+.job-page .job-head img { display: block; height: 48px; width: auto; }
+.job-page .job-card { margin-top: 12px; padding: 18px 16px; border: 1px solid var(--brand-mint); border-radius: 10px; background: #fff; color: var(--brand-emerald); }
+.job-page .job-card h1 { margin: 0 0 12px; font-family: "Unbounded", sans-serif; font-size: 22px; font-weight: 500; line-height: 1.2; }
+.job-page .job-facts { display: grid; gap: 10px; margin: 0 0 16px; }
+.job-page .job-facts div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
+.job-page .job-facts dt { color: var(--brand-emerald-mid); }
+.job-page .job-facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.job-page .job-facts a, .job-page .job-call a { color: var(--brand-emerald-mid); text-decoration: underline; text-underline-offset: 3px; }
+.job-page .job-confirm { width: 100%; min-height: 52px; border: 0; border-radius: 8px; background: var(--brand-emerald-mid); color: var(--brand-paper); font-size: 17px; font-weight: 700; }
+.job-page .job-confirm:disabled { opacity: .7; }
+.job-page .job-confirmed { margin: 0; padding: 14px; border-radius: 8px; background: var(--brand-mint); color: var(--brand-emerald); font-weight: 700; text-align: center; }
+.job-page .job-error { margin: 10px 0 0; color: #8f2027; font-weight: 700; }
+.job-page .job-call { margin: 16px 4px 0; text-align: center; }
+.job-page .job-call a { display: inline-block; padding: 10px 4px; font-weight: 700; }
