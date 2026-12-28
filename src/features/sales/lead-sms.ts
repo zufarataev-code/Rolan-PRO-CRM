@@ -20,18 +20,35 @@ export class LeadSmsError extends Error {
   }
 }
 
+/** STOP to any of our numbers, now or before: every SMS the client ever sent, not only the latest dialogue. */
+async function smsStopped(phone: string) {
+  const digits = phoneKey(phone);
+  if (!digits) return false;
+  const [blocked, incoming] = await Promise.all([
+    websiteServiceSmsBlocked(phone),
+    prisma.twilioMessage.findMany({ where: { direction: "in", from_number: { endsWith: digits } }, select: { body: true, sent_at: true, raw_payload: true } }),
+  ]);
+  return blocked || stoppedInTexts(incoming.map((row) => {
+    const raw = (row.raw_payload ?? {}) as { channel?: unknown; optOutType?: unknown };
+    return {
+      channel: raw.channel === "whatsapp" ? "whatsapp" : "sms", direction: "in", at: row.sent_at.toISOString(),
+      body: raw.optOutType === "STOP" || raw.optOutType === "START" ? raw.optOutType : row.body,
+    };
+  }));
+}
+
 /** The texts with this client, with those that still wait for client hours, and what to know before writing. */
 export async function readLeadTexts(lead: LeadForSms) {
   const phone = (lead.phone ?? "").trim();
   if (!phone) return { texts: [], info: null };
-  const [texts, queued, stopped] = await Promise.all([listSmsMessages(phone), listScheduledChatMessages(), websiteServiceSmsBlocked(phone)]);
+  const [texts, queued, stopped] = await Promise.all([listSmsMessages(phone), listScheduledChatMessages(), smsStopped(phone)]);
   const key = phoneKey(phone);
   return {
     texts: [...texts, ...(key ? queued.filter((row) => phoneKey(row.meta.to) === key) : [])],
     info: {
       sender: senderLabel(getTwilioConfig().fromNumber),
       consent: smsConsentRecorded({ phone, consentPhone: lead.website_service_sms_consent?.phone ?? null, notes: lead.notes, texts }),
-      stopped: stopped || stoppedInTexts(texts),
+      stopped,
     },
   };
 }
@@ -51,7 +68,7 @@ export async function sendLeadSms(actorUserId: string, lead: LeadForSms, input: 
   // The same tap repeated after a lost connection is one SMS.
   const already = clientRef ? await sentWithClientRef(phone, clientRef) : null;
   if (already) return { id: `msg_${already.sid}`, scheduled: false };
-  if ((await websiteServiceSmsBlocked(phone)) || stoppedInTexts(await listSmsMessages(phone))) throw new LeadSmsError("opted_out", SMS_STOPPED, 409);
+  if (await smsStopped(phone)) throw new LeadSmsError("opted_out", SMS_STOPPED, 409);
   if (!getTwilioConfig().ready) throw new LeadSmsError("sms_off", "SMS не подключены в CRM. Позвоните клиенту или напишите письмо.", 503);
 
   // The SMS has gone by then: a lost line of history must not make the manager send it again.
@@ -59,7 +76,7 @@ export async function sendLeadSms(actorUserId: string, lead: LeadForSms, input: 
     data: { actor_user_id: actorUserId, entity_type: "lead", entity_id: lead.lead_id, action_key: action, message, metadata: { text, ...metadata } },
   }).catch(() => undefined);
 
-  const held = await holdForClientHours({ channel: "sms", to: phone, body: text, kind: "manual_sms", actorUserId, meta: { lead_id: lead.lead_id } });
+  const held = await holdForClientHours({ channel: "sms", to: phone, body: text, kind: "manual_sms", actorUserId, meta: { lead_id: lead.lead_id, ...(clientRef ? { client_ref: clientRef } : {}) } });
   if (held) {
     if (!held.duplicate) await log(LEAD_MANAGER_SMS_ACTION, `SMS менеджера уйдёт ${held.send_at_label}: ${text}`, { status: "scheduled", send_at: held.send_at, queue_id: held.queue_id });
     return { id: `queue_${held.queue_id}`, scheduled: true };

@@ -33,7 +33,7 @@ export function smsRefusalRu(message: string) {
   if (/unsubscribed|21610/i.test(message)) return SMS_STOPPED;
   if (/international format|not a valid|invalid.*(phone|number|'To')/i.test(message)) return "Номер клиента записан неверно. Проверьте телефон в карточке.";
   if (/not a mobile|landline/i.test(message)) return "Это городской номер, SMS он не принимает. Позвоните клиенту.";
-  return `SMS не отправлено, текст остался в поле. Ответ сервиса SMS: ${message}`;
+  return `текст остался в поле. Ответ сервиса SMS: ${message}`;
 }
 
 /** «+1 833 754-6657» for the person who writes; null when the sender is a pool without one number. */

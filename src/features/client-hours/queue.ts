@@ -253,9 +253,10 @@ function rowMedia(row: QueueRow) {
 const senders = {
   async sms(row: QueueRow) {
     const proposalId = metaString(row, "proposalId");
+    const clientRef = metaString(row, "client_ref");
     const sent = await sendSms({
       to: row.to, body: row.body, orderId: row.legacyOrderId, clientId: row.legacyClientId, actorUserId: row.actorUserId,
-      rawPayload: { client_hours_queue_id: row.id, ...(proposalId ? { proposal_id: proposalId } : {}) },
+      rawPayload: { client_hours_queue_id: row.id, ...(proposalId ? { proposal_id: proposalId } : {}), ...(clientRef ? { client_ref: clientRef } : {}) },
       media: rowMedia(row),
     });
     return sent.sid;

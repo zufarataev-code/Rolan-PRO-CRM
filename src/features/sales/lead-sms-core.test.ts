@@ -56,9 +56,15 @@ test("the SMS stands in the lead's history; it is not a consent for automatic SM
 test("the server checks access, a repeated tap, STOP and client hours before it sends", () => {
   const server = readFileSync("src/features/sales/lead-sms.ts", "utf8");
   const send = server.slice(server.indexOf("export async function sendLeadSms"));
-  const order = ["sentWithClientRef(", "websiteServiceSmsBlocked(phone)", "holdForClientHours(", "await sendSms("].map((step) => send.indexOf(step));
+  const order = ["sentWithClientRef(", "smsStopped(phone)", "holdForClientHours(", "await sendSms("].map((step) => send.indexOf(step));
   assert.ok(order.every((at, index) => at > 0 && (!index || at > order[index - 1])), order.join(","));
   assert.doesNotMatch(server, /\+1833|\+1424/, "the number comes from the server settings");
+  const stopped = server.slice(server.indexOf("async function smsStopped"), server.indexOf("export async function readLeadTexts"));
+  assert.match(stopped, /websiteServiceSmsBlocked\(phone\)/);
+  assert.doesNotMatch(stopped, /take:|listSmsMessages/, "an old STOP is not lost behind a long dialogue");
+  // Queued in the evening, sent in the morning, repeated after a lost connection: still one SMS.
+  assert.match(send, /client_ref: clientRef/);
+  assert.match(readFileSync("src/features/client-hours/queue.ts", "utf8"), /client_ref: clientRef/);
   const route = readFileSync("app/api/v1/leads/[leadId]/messages/route.ts", "utf8");
   assert.match(route, /requireRequestSession\(request, MANAGER_ROLES\)/);
   assert.match(route, /buildLeadAccessWhere\(leadId, scope\)/);
