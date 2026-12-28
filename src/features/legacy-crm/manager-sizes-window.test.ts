@@ -53,7 +53,7 @@ test("every way into the measurement draws one window: the whole screen on a com
   const modal = fn("renderManagerMeasureModal");
   assert.match(modal, /const wide = typeof managerSizesDesktop === 'function' && managerSizesDesktop\(\);/);
   assert.match(modal, /manager-measure-backdrop \$\{wide \? 'mm-full-backdrop' : ''\}/, "the role does not decide it");
-  assert.match(modal, /manager-measure-modal \$\{wide \? 'mm-full' : ''\} \$\{wide \? 'mm-client-sizes' : ''\}/);
+  assert.match(modal, /manager-measure-modal \$\{wide \? 'mm-full mm-client-sizes' : 'mm-v2-on'\}/);
   assert.match(fn("openMeasurerV25ForOrder"), /openManagerMeasureModal\(oid\);/, "the measurer's button opens the same window");
   const pages = [html, ...["production-stages.js", "project-cabinet.js"].map((name) => readFileSync(`private/legacy/${name}`, "utf8"))].join("\n");
   assert.equal(pages.match(/class="[^"]*manager-measure-backdrop/g)?.length, 1, "one renderer draws the window for every button and every redraw");
@@ -66,7 +66,7 @@ test("every way into the measurement draws one window: the whole screen on a com
   assert.deepEqual([390, 932, 1280, 1366, 1920].map(desktop), [false, false, true, true, true], "a phone turned on its side is still a phone");
 });
 
-type Win = { id: string; width: number; height: number; qty?: number; sizePlaceholder?: unknown; measureScope?: string; offeringId?: string };
+type Win = { id: string; width: number; height: number; qty?: number; sizePlaceholder?: unknown; cutWidth?: number; measureScope?: string; offeringId?: string };
 function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Record<string, string>) {
   const focused: string[] = [];
   const marked: string[] = [];
@@ -84,7 +84,10 @@ function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Re
     getOrder: () => order,
     getCatalogItem: () => null,
     uid: () => `n${++next}`,
-    measureInputToMm: (value: string) => Math.round((Number.parseFloat(value) || 0) * 25.4),
+    inches_to_mm: (inch: number) => inch * 25.4,
+    measureRememberWindowCut: (w: Win) => { w.cutWidth = w.width + 25.4; },
+    managerRememberedFilmId: () => "",
+    managerMobileWindowKey: (...ids: string[]) => ids.join(":"),
     managerActiveMeasureScope: () => "solar_film",
     managerActiveOffering: () => null as { id: string } | null,
     managerActiveRoom: () => rooms[0] ?? null,
@@ -106,7 +109,7 @@ function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Re
     renderNow: () => { calls.push("drawn at once"); },
     managerClientShow: () => undefined,
   });
-  vm.runInContext([fn("managerCreateRoom"), fn("managerPushNewWindow"), fn("managerQuickAddWindow")].join("\n"), ctx);
+  vm.runInContext([fn("measureParseSize"), fn("measureInputToMm"), fn("managerCreateRoom"), fn("managerPushNewWindow"), fn("managerQuickAddWindow")].join("\n"), ctx);
   return { ctx, order, focused, marked, calls };
 }
 
@@ -114,8 +117,9 @@ test("width and height add a window at once, and the cursor is back in the width
   const { ctx, order, calls } = setup([{ id: "r1", name: "Кухня", windows: [] }], { width: "36", height: "60", qty: "2" });
   ctx.managerQuickAddWindow("o1");
   const [added] = order.measurements.rooms[0].windows;
-  assert.deepEqual([added.width, added.height, added.qty], [914, 1524, 2]);
+  assert.deepEqual([added.width, added.height, added.qty], [914.4, 1524, 2]);
   assert.equal(added.sizePlaceholder, undefined, "a typed size is not a placeholder");
+  assert.equal(added.cutWidth, 939.8, "the cut follows the size, as it does on the phone");
   assert.deepEqual(calls, ["save", "draw after focus on width", "drawn at once"], "a redraw a frame later would lose the next digits");
 });
 
@@ -124,7 +128,7 @@ test("the empty line left from an earlier visit takes the first size; one just a
   const later = setup(empty(), { width: "36", height: "60", qty: "1" });
   later.ctx.managerQuickAddWindow("o1");
   later.ctx.managerQuickAddWindow("o1");
-  assert.deepEqual(later.order.measurements.rooms[0].windows.map((w) => [w.id === "old", w.width, w.sizePlaceholder]), [[true, 914, undefined], [false, 914, undefined]]);
+  assert.deepEqual(later.order.measurements.rooms[0].windows.map((w) => [w.id === "old", w.width, w.sizePlaceholder]), [[true, 914.4, undefined], [false, 914.4, undefined]]);
   const now = setup(empty(), { width: "36", height: "60", qty: "1" });
   now.ctx.state._mmLastAdded = "old";
   now.ctx.managerQuickAddWindow("o1");
@@ -138,10 +142,10 @@ test("an empty line of another direction or service is left alone: the size goes
     ctx.managerQuickAddWindow("o1");
     return order.measurements.rooms[0].windows.map((w) => w.width);
   };
-  assert.deepEqual(add({ measureScope: "safety_film" }, null), [1016, 914], "another direction");
-  assert.deepEqual(add({ measureScope: "solar_film", offeringId: "ceramic" }, { id: "magnetron" }), [1016, 914], "another service");
-  assert.deepEqual(add({ measureScope: "solar_film", offeringId: "magnetron" }, { id: "magnetron" }), [914], "its own service");
-  assert.deepEqual(add({ measureScope: "solar_film" }, { id: "magnetron" }), [914], "a line with no service yet");
+  assert.deepEqual(add({ measureScope: "safety_film" }, null), [1016, 914.4], "another direction");
+  assert.deepEqual(add({ measureScope: "solar_film", offeringId: "ceramic" }, { id: "magnetron" }), [1016, 914.4], "another service");
+  assert.deepEqual(add({ measureScope: "solar_film", offeringId: "magnetron" }, { id: "magnetron" }), [914.4], "its own service");
+  assert.deepEqual(add({ measureScope: "solar_film" }, { id: "magnetron" }), [914.4], "a line with no service yet");
 });
 
 test("without a room the first one is made; without a size nothing is added and the empty field is shown", () => {
@@ -155,6 +159,57 @@ test("without a room the first one is made; without a size nothing is added and 
   half.ctx.managerQuickAddWindow("o1");
   assert.equal(half.order.measurements.rooms[0].windows.length, 0);
   assert.deepEqual([half.marked, half.focused, half.calls], [["height"], ["height"], []]);
+});
+
+test("a tape fraction or feet is a size on the computer too; what can't be read is not, however it begins", () => {
+  const add = (width: string) => {
+    const made = setup([{ id: "r1", name: "Кухня", windows: [] }], { width, height: "60", qty: "1" });
+    made.ctx.managerQuickAddWindow("o1");
+    return [made.order.measurements.rooms[0].windows.map((w) => w.width), made.marked];
+  };
+  assert.deepEqual(add("36 1/2"), [[927.1], []]);
+  assert.deepEqual(add("3' 6\""), [[1066.8], []]);
+  assert.deepEqual(add("36,5"), [[927.1], []]);
+  assert.deepEqual(add("36 на 40"), [[], ["width"]]);
+  assert.match(fn("managerNewWindowHtml"), /id="mm-new-\$\{key\}" type="text" inputmode="decimal"/);
+});
+
+test("a size corrected in the line: a fraction is saved, and what can't be read leaves the window's own size in sight", () => {
+  const saved: string[] = [];
+  const said: string[] = [];
+  const ctx = vm.createContext({
+    db: { settings: { inputUnits: "inches" } },
+    inches_to_mm: (inch: number) => inch * 25.4,
+    measureMmToInput: (mm: number) => mm / 25.4,
+    getOrder: () => ({ measurements: { rooms: [{ id: "r1", windows: [{ id: "w1", width: 914.4 }] }] } }),
+    managerUpdateWinDim: (...args: string[]) => { saved.push(args.at(-1)!); },
+    crmNotice: (text: string) => { said.push(text); },
+  });
+  vm.runInContext(`${fn("measureParseSize")}\n${fn("managerRowSetSize")}`, ctx);
+  ctx.managerRowSetSize("o1", "r1", "w1", "width", { value: "36 1/2" });
+  const field = { value: "36 на 40" };
+  ctx.managerRowSetSize("o1", "r1", "w1", "width", field);
+  assert.deepEqual(saved, ["36 1/2"]);
+  assert.equal(field.value, 36);
+  assert.match(said.join(), /«36 на 40» не похоже на размер/);
+});
+
+test("the next window takes the last film of its own direction only", () => {
+  const films: Record<string, string> = { solar: "solar_film", safety: "safety_film" };
+  const ctx = vm.createContext({
+    measureAllWindows: () => [{ win: { catalogId: "solar" } }, { win: { catalogId: "safety" } }],
+    getCatalogItem: (id: string) => films[id] ? { id } : null,
+    measureScopeByCatalog: (film: { id: string }) => films[film.id],
+  });
+  vm.runInContext(fn("managerRememberedFilmId"), ctx);
+  assert.equal(ctx.managerRememberedFilmId({}, "solar_film"), "solar");
+  assert.equal(ctx.managerRememberedFilmId({}, "smart_film"), "");
+});
+
+test("the phone keeps its own one-hand screen; the computer has none of it", () => {
+  const modal = fn("renderManagerMeasureModal");
+  assert.ok(modal.indexOf("managerMeasureV2Html(") > modal.indexOf("${wide ? managerClientSizesHtml("), "inside the phone's part");
+  assert.doesNotMatch(fn("managerClientSizesHtml"), /mm-v2/);
 });
 
 test("above the sizes: what is added, its type and frame; each window is one line with a button for its drawing", () => {

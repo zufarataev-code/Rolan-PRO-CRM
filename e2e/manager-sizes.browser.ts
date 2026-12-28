@@ -270,7 +270,7 @@ async function main() {
       // Width, Enter, height, Enter: the window is in the list and the cursor is back in the width. Ten times in a
       // row, and all ten with the fields for the eleventh are on one screen.
       const empty = await open('sizes-empty');
-      for (const [width, height] of [['36', '60'], ['48.5', '72'], ['30', '30'], ['72', '48'], ['24', '36'], ['36', '80'], ['60', '48'], ['96', '60'], ['30', '54'], ['40', '40']]) {
+      for (const [width, height] of [['36', '60'], ['48 1/2', '72'], ['30', '30'], ['72', '48'], ['24', '36'], ['36', '80'], ['60', '48'], ['96', '60'], ['30', '54'], ['40', '40']]) {
         await page.keyboard.type(width);
         await page.keyboard.press('Enter');
         await page.keyboard.type(height);

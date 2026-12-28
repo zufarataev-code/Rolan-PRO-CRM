@@ -77,7 +77,7 @@ async function main() {
       for (const [id, stage, next] of [[BOOKED, 'Замер', /замер/i], [MEASURED, 'КП', /Расчёт готов → КП/]] as Array<[string, string, RegExp]>) {
         await page.goto('about:blank');
         await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'domcontentloaded'});
-        await page.waitForFunction('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
+        await page.waitForFunction('typeof db !== "undefined" && db && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
         const current = page.locator('.order-clean-stage-btn.current').first();
         await current.waitFor({state: 'visible', timeout: 20_000});
         await page.waitForTimeout(800);
