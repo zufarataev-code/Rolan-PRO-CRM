@@ -345,7 +345,7 @@ function contractorJobWindowHtml() {
     <div class="modal-content workspace-modal order-workspace-modal rp-dirwin cjw" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="${title}">
       <header class="order-workspace-modal-head rp-dirwin-head"><button type="button" class="workspace-back" onclick="closeContractorJob()">← К проекту</button>
         <div class="order-workspace-modal-heading"><div><h3>${title}</h3><div class="cjw-muted">${academyEsc(o?.number || '')}</div></div></div></header>
-      <div class="order-workspace-modal-body rp-dirwin-body">${body}${w.error ? `<p class="cjw-alert" role="alert">${academyEsc(w.error)}</p>` : ''}</div>
+      <div class="order-workspace-modal-body rp-dirwin-body" data-scroll-key="contractor-job-${w.step}">${body}${w.error ? `<p class="cjw-alert" role="alert">${academyEsc(w.error)}</p>` : ''}</div>
       <div class="rp-dirwin-foot cjw-foot">${foot}</div>
     </div></div>`;
 }
@@ -356,7 +356,7 @@ function contractorJobEnsureCss() {
   style.textContent = `
     .cjw, .cjw-bar { --cjw-ground:#ffffff; --cjw-ink:#002e32; --cjw-muted:#004d4f; --cjw-line:#d2e3da; --cjw-field:#3f4f4b; --cjw-head:#f7f8f9; --cjw-warn-bg:#fdf3dc; --cjw-warn-ink:#6b4700; --cjw-good-bg:#d2e3da; --cjw-good-ink:#002e32; --cjw-bad-bg:#fbe4e5; --cjw-bad-ink:#8f2027; --cjw-main:#004d4f; --cjw-main-ink:#f7f8f9; }
     html[data-rp-crm-theme="emerald"] :is(.cjw, .cjw-bar) { --cjw-ground:#0f3d30; --cjw-ink:#f7fffb; --cjw-muted:#bad8ce; --cjw-line:rgb(179 235 215 / .38); --cjw-field:#d5efe4; --cjw-head:#1c4236; --cjw-warn-bg:#4a3a12; --cjw-warn-ink:#ffdc9f; --cjw-good-bg:#0b6b4e; --cjw-good-ink:#f7fffb; --cjw-bad-bg:#5a1f25; --cjw-bad-ink:#ffd0d4; --cjw-main:#0b6b4e; --cjw-main-ink:#f7fffb; }
-    html body .modal-content.cjw { background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; border-radius:10px; width:min(720px, 100%); max-width:720px; }
+    html body .modal-content.cjw { background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; border-radius:10px; width:min(720px, 100%); max-width:720px; display:flex !important; flex-direction:column !important; overflow:hidden !important; }
     html body .cjw .rp-dirwin-head { background:var(--cjw-head) !important; color:var(--cjw-ink) !important; border-bottom:1px solid var(--cjw-line) !important; }
     html body .cjw .rp-dirwin-body { background:var(--cjw-ground) !important; gap:12px; padding:16px; }
     html body .cjw .rp-dirwin-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; background:var(--cjw-head) !important; border-top:1px solid var(--cjw-line) !important; padding:12px 16px; }

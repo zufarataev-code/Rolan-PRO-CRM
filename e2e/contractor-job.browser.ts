@@ -157,6 +157,11 @@ async function main() {
       assert.equal(await dialog.getByLabel('Подрядчик', {exact: true}).first().inputValue(), electrician.contractor_id, `${look}: the hired person is not chosen`);
       assert.equal(await dialog.locator('input[type="time"]').inputValue(), STARTS.toLocaleTimeString('en-GB', {timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit'}), `${look}: the planned hour is lost`);
       await readable(dialog, 'the window');
+      const seen = async (button: string) => {
+        const [box, frameBox] = [await dialog.locator(button).boundingBox(), await dialog.boundingBox()];
+        assert.ok(box && frameBox && box.height >= 43 && box.y + box.height <= Math.min(frameBox.y + frameBox.height, phone ? 844 : 900), `${look}: ${button} is out of sight ${JSON.stringify([box, frameBox])}`);
+      };
+      await seen('[data-contractor-job-preview]');
       await shot('2-window');
       await dialog.getByLabel('Где монтажный бокс').nth(0).fill('в стене слева от двери');
       await dialog.getByLabel('Где монтажный бокс').nth(1).fill('в стене между окнами');
@@ -164,6 +169,7 @@ async function main() {
       await dialog.getByLabel('Кабель: Окно 1').nth(0).fill('от бокса по потолку');
       await dialog.getByLabel('Кабель для всех окон').fill('от бокса вниз, вдоль плинтуса');
       await dialog.getByLabel('Кабель для всех окон').press('Tab');
+      await page.waitForTimeout(600);
       await dialog.locator('.cjw-room').first().evaluate((el: HTMLElement) => el.scrollIntoView({block: 'start'}));
       await readable(dialog, 'the scheme');
       await shot('3-scheme');
@@ -177,6 +183,7 @@ async function main() {
       assert.match(text, /100 Test Street/);
       assert.doesNotMatch(await dialog.innerText(), /\$|ящик/i);
       await readable(dialog, 'the preview');
+      await seen('[data-contractor-job-send]');
       await shot('4-preview-sms');
       await dialog.locator('.cjw-sheet').evaluate((el: HTMLElement) => el.scrollIntoView({block: 'start'}));
       await shot('5-preview-sheet');
@@ -192,6 +199,7 @@ async function main() {
       // The contractor's own phone: no sign-in, the same sheet, «Подтверждаю».
       const [job] = await prisma.contractorJob.findMany({where: {legacy_order_id: ORDER}});
       const guest = await browser.newContext({viewport: {width, height: phone ? 844 : 900}, reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
+      await guest.addInitScript('window.__name = window.__name || ((fn) => fn);');
       const sheet = await guest.newPage();
       sheet.on('pageerror', (error: Error) => failures.push(`${look}: contractor page error ${error.message}`));
       await sheet.goto(`${BASE}/job/${jobToken(job.job_id)}`);
