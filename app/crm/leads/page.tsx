@@ -403,7 +403,8 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
             </details>
           ) : null}
         </div>
-        <div className="grid content-start gap-2">
+        {/* DESIGN.md: на телефоне нажимаемая цель не ниже 44px. */}
+        <div className="grid content-start gap-2 max-sm:[&_a]:min-h-11 max-sm:[&_button]:min-h-11">
           <ContactSelect row={row} onChanged={onChanged} />
           {row.phone ? <LeadCallButton leadId={row.id} phone={row.phone} mode={callMode} onCalled={() => setCallTick((tick) => tick + 1)} /> : null}
           {row.phone ? <LeadSmsButton onWrite={() => setWriteTick((tick) => tick + 1)} /> : null}
