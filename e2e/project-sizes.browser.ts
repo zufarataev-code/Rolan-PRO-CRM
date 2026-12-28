@@ -106,7 +106,8 @@ async function main() {
       const page = await context.newPage();
       page.on('pageerror', (error: Error) => failures.push(`${name}: ${error.message}`));
       await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${ORDER}`, {waitUntil: 'domcontentloaded'});
-      await page.waitForFunction('typeof db !== "undefined" && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
+      // `db` starts as null. Reading `.orders` then throws, and waitForFunction stops instead of waiting.
+      await page.waitForFunction('typeof db !== "undefined" && db && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
       const bar = page.locator('.project-sizes-bar').first();
       await bar.waitFor({state: 'visible', timeout: 20_000});
       await bar.scrollIntoViewIfNeeded();
@@ -138,7 +139,18 @@ async function main() {
       if (/[А-Яа-яЁё]/.test(sheet)) failures.push(`${name}: the client sheet has Russian words`);
       if (MONEY.test(sheet)) failures.push(`${name}: the client sheet shows money or internal lines`);
       if (!sheet.includes('Living Room') || !sheet.includes('(424) 325-0512')) failures.push(`${name}: the client sheet is not complete`);
-      if (!await paper.locator('header img').evaluate((image: HTMLImageElement) => image.naturalWidth > 0)) failures.push(`${name}: no logo on the client sheet`);
+      const logoReady = await paper.locator('header img').evaluate(async (image: HTMLImageElement) => {
+        if (!image.complete || image.naturalWidth === 0) {
+          await new Promise<void>((resolve) => {
+            const done = () => resolve();
+            image.addEventListener('load', done, { once: true });
+            image.addEventListener('error', done, { once: true });
+            setTimeout(done, 8_000);
+          });
+        }
+        return image.naturalWidth > 0;
+      });
+      if (!logoReady) failures.push(`${name}: no logo on the client sheet`);
       await shot(page, `client-${name}`);
 
       // The work order: factory sizes for smart film, a compact cut for the roll film only, readable in both themes.
