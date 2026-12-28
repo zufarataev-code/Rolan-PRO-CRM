@@ -100,6 +100,8 @@ export type CrmOverview = {
   ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
+  missedKp?: CrmMissedRow[];
+  ownerHome?: CrmOwnerHome | null;
   periodPulse?: {
     period: "day" | "week" | "month" | "quarter" | "year" | "all";
     shift: number;
@@ -132,6 +134,42 @@ export type CrmUrgentRow =
 
 /** Fresh leads nobody has marked a call for. */
 export type CrmNewLeads = { count: number; days: number; latest: { id: string; name: string; source: string; at: string }[] };
+
+/** Later the same missed row can carry phone, SMS, email and recording matches. Empty until those feeds exist. */
+export type CrmMissedTouch = {
+  channel: "phone" | "sms" | "email" | "recording";
+  matchedBy: "phone" | "email";
+  at: string | null;
+};
+
+export type CrmMissedRow = {
+  kind: "lead" | "proposal";
+  id: string;
+  href: string;
+  manager: string;
+  client: string;
+  sum: number | null;
+  days: number;
+  reason: string;
+  phone?: string | null;
+  email?: string | null;
+  touches: CrmMissedTouch[];
+};
+
+export type CrmLeadIntake = {
+  today: number;
+  week: number;
+  month: number;
+  sources: { today: CrmLeadSourceRow[]; week: CrmLeadSourceRow[]; month: CrmLeadSourceRow[] };
+};
+
+/** Owner home extras. Managers do not receive these. */
+export type CrmOwnerHome = {
+  leads: CrmLeadIntake | null;
+  missed: CrmMissedRow[];
+  leadCallSlaHours: number;
+  proposalFollowUpDays: number;
+};
 
 export type CrmBankMoney = {
   connected: boolean;
@@ -301,9 +339,13 @@ export type CrmCalendarEvent = {
   lead?: boolean;
   /** False when an installer is looking at a teammate's install. */
   mine?: boolean;
+  /** Number on the owner/manager map, matching the day card. */
+  mapNumber?: number;
 };
 
-export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
+export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string; mapId?: string; styles?: unknown[] | null };
+export type CrmDistrictRow = { name: string; orders: number; revenue: number | null; average: number | null; projectIds: string[] };
+export type CrmDistricts = { period: string; showMoney: boolean; rows: CrmDistrictRow[] };
 
 export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap };
 
@@ -323,6 +365,8 @@ export type CrmClientRow = {
   referredBy: string;
   projects: number;
   addresses: number;
+  /** The client's addresses besides the main one, for the card's map links. */
+  otherAddresses?: { label: string; address: string }[];
   revenue: number;
   debt: number;
   portal: boolean;

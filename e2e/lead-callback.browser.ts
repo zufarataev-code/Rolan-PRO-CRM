@@ -132,7 +132,7 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
       const swap = (field: string, value: unknown) => async (route: any) => {
         if (route.request().method() !== 'GET') return route.continue();
-        // The server may close an idle keep-alive connection just as this read starts; only that (ECONNRESET) is retried.
+        // The server closes an idle connection after a few seconds; a request sent at that moment is reset, so ask again.
         const response = await route.fetch({maxRetries: 2});
         const body = await response.json();
         return route.fulfill({response, json: {...body, data: {...body.data, [field]: value}}});
