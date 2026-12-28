@@ -80,16 +80,22 @@ async function main() {
       // The block's own name says the switch and the voice control: no «Included: Wall switch, Voice control».
       assert.equal(await room.locator('[data-included-lines]').count(), 0, `${label}: the included line repeats the block`);
 
-      // Every price and text of a card stays inside its card, and every card inside the screen.
+      // Every price and text of a card stays inside its card's padding, and every card inside the screen.
+      // The text's own box is measured (a Range), not its element's: a shrunk span hides text that spills out.
       const outside = await room.evaluate((root: HTMLElement) => {
         const inner = document.documentElement.clientWidth;
         const out: string[] = [];
         for (const card of Array.from(root.querySelectorAll('.spc-option'))) {
           const box = card.getBoundingClientRect();
           if (box.left < -1 || box.right > inner + 1) out.push(`card ${box.left}..${box.right} of ${inner}`);
+          const style = getComputedStyle(card);
+          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+          const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
           for (const el of Array.from(card.querySelectorAll('.sps-price, .spc-sub span, .spc-body h3, .spc-diff'))) {
-            const part = el.getBoundingClientRect();
-            if (part.width > 0 && (part.left < box.left - 1 || part.right > box.right + 1)) out.push(`${(el as HTMLElement).innerText} ${part.left}..${part.right} in ${box.left}..${box.right}`);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const part = range.getBoundingClientRect();
+            if (part.width > 0 && (part.left < left - 1 || part.right > right + 1)) out.push(`${(el as HTMLElement).innerText} ${Math.round(part.left)}..${Math.round(part.right)} in ${Math.round(left)}..${Math.round(right)}`);
           }
         }
         return out;
@@ -104,11 +110,20 @@ async function main() {
         const sums = await totals.innerText();
         assert.ok(/Total Project with smart film/.test(sums) && /Total Project without smart film/.test(sums), `${label}: two project totals`);
         const spill = await totals.evaluate((root: HTMLElement) => {
-          const box = root.getBoundingClientRect();
-          return Array.from(root.querySelectorAll('b, span, div')).filter(el => {
-            const part = el.getBoundingClientRect();
-            return part.width > 0 && (part.left < box.left - 1 || part.right > box.right + 1);
-          }).map(el => (el as HTMLElement).innerText);
+          const out: string[] = [];
+          for (const block of Array.from(root.querySelectorAll('.pst-sums, .pst-total'))) {
+            const box = block.getBoundingClientRect();
+            const style = getComputedStyle(block);
+            const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+            const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+            for (const el of Array.from(block.querySelectorAll('b, s, strong, span'))) {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              const part = range.getBoundingClientRect();
+              if (part.width > 0 && (part.left < left - 1 || part.right > right + 1)) out.push(`${(el as HTMLElement).innerText} ${Math.round(part.left)}..${Math.round(part.right)} in ${Math.round(left)}..${Math.round(right)}`);
+            }
+          }
+          return out;
         });
         assert.deepEqual(spill, [], `${label}: totals outside their block`);
         await shot(totals, `${label}-totals`);
