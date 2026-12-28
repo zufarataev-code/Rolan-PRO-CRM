@@ -98,7 +98,6 @@ export function OwnerHome() {
       {!data && loading ? <LoadingBlock /> : null}
       {data && overview ? (
         <>
-          <p className="crm-owner-section">Деньги и прибыль</p>
           <MoneyCard className="is-wide is-ok-card" label="Деньги и прибыль" title="Деньги и прибыль">
             <div className="crm-m-tiles is-owner">
               <MoneyTile title="На счетах" value={bank ? moneyExact(bank.cash) : "нет данных"} chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined} note={!bank ? "Банк не подключён" : undefined} href="/crm/money" />
@@ -208,7 +207,6 @@ export function OwnerHome() {
             ) : <p className="crm-m-note">нет данных</p>}
           </MoneyCard>
 
-          <p className="crm-owner-section">Карта заказов</p>
           <MoneyCard className="is-wide is-ok-card crm-owner-map" label="Карта заказов" title="Карта заказов">
             <CalendarMap
               events={data.calendar.events}
