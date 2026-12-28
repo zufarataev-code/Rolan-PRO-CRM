@@ -2435,6 +2435,17 @@ function projectPromoDiscountOf(server) {
 function projectPromoPricedItems(items, discount) {
   if (!Array.isArray(items) || !(discount > 0)) return items;
   const priced = items.map(item => ({ ...item }));
+  // Owner, 2026-12-28: a line-by-line promo (solar $12, smart $45) comes off the lines it covers, each by its own dollars.
+  const lineDollars = item => {
+    const sqft = Number(item.dynamic_fields?.promo_sqft), rate = Number(item.dynamic_fields?.promo_per_sqft), price = Number(item.line_price) || 0;
+    return item.client_selected === true && sqft > 0 && rate > 0 ? Math.max(0, Math.round((price - rate * sqft) * 100) / 100) : 0;
+  };
+  const covered = priced.filter(item => lineDollars(item) > 0);
+  const own = covered.reduce((sum, item) => sum + lineDollars(item), 0);
+  if (covered.length && Math.abs(own - discount) < 0.015) {
+    covered.forEach(item => { item.line_price = Math.round((Number(item.line_price) - lineDollars(item)) * 100) / 100; });
+    return priced;
+  }
   const selected = priced.filter(item => item.client_selected === true && Number(item.line_price) > 0);
   const film = selected.filter(item => item.item_kind === 'film');
   const measured = film.filter(item => !String(item.dynamic_fields?.project_line_key || '').startsWith('line:'));
@@ -2457,7 +2468,7 @@ function projectPromoPricedItems(items, discount) {
 /** Whether the promo of the CRM's copy of the КП still runs: the server's rules (promo-offer.ts, promoActive). */
 function projectPromoRuns(prop, now = new Date()) {
   const offer = typeof premiumOfferClean === 'function' ? premiumOfferClean(prop?.offer) : null;
-  if (!offer?.promoPerSqft) return false;
+  if (!offer?.promoPerSqft && !offer?.promoSmartPerSqft) return false;
   if (offer.until) return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) <= offer.until;
   const start = Date.parse(prop.sentAt || prop.viewedAt || '');
   return !offer.days || !Number.isFinite(start) || now.getTime() <= start + offer.days * 86400000;
@@ -2466,14 +2477,16 @@ function projectPromoRuns(prop, now = new Date()) {
 function projectPromoFilmAmounts(o) {
   if (typeof getPremiumProposalByOrder !== 'function' || typeof premiumProposalCalc !== 'function' || typeof premiumOfferClean !== 'function') return null;
   const prop = getPremiumProposalByOrder(o.id);
-  const promo = premiumOfferClean(prop?.offer)?.promoPerSqft;
-  if (!promo) return null;
+  const offer = premiumOfferClean(prop?.offer);
+  if (!offer?.promoPerSqft && !offer?.promoSmartPerSqft) return null;
   const byWindow = premiumProposalCalc(prop)?.byWindow || {};
   const amounts = {};
+  // Owner, 2026-12-28: each direction has its own promo price; smart film keeps its price without one.
+  const smart = win => typeof windowIsSmartFilm === 'function' && windowIsSmartFilm(o, win);
   projectServiceGroups(o).forEach(group => {
-    const windows = (group.windows || []).map(win => byWindow[win.id]).filter(w => w?.included && w.area > 0);
-    if (!windows.some(w => w.perSqft > promo)) return;
-    amounts[group.id] = Math.round(windows.reduce((sum, w) => sum + (w.perSqft > promo ? w.price * promo / w.perSqft : w.price), 0) * 100) / 100;
+    const windows = (group.windows || []).map(win => ({ w: byWindow[win.id], promo: smart(win) ? offer.promoSmartPerSqft : offer.promoPerSqft })).filter(({ w }) => w?.included && w.area > 0);
+    if (!windows.some(({ w, promo }) => promo && w.perSqft > promo)) return;
+    amounts[group.id] = Math.round(windows.reduce((sum, { w, promo }) => sum + (promo && w.perSqft > promo ? w.price * promo / w.perSqft : w.price), 0) * 100) / 100;
   });
   return Object.keys(amounts).length ? amounts : null;
 }
@@ -3758,8 +3771,9 @@ function proposalOfferSummaryRu(offer) {
   if (offer.film) parts.push(offer.film);
   if (offer.promo_per_sqft && offer.base_per_sqft) parts.push(`акция $${offer.promo_per_sqft}/sq ft вместо $${offer.base_per_sqft}`);
   else if (offer.base_per_sqft) parts.push(`$${offer.base_per_sqft}/sq ft, без акции`);
+  if (offer.promo_smart_per_sqft) parts.push(`смарт по акции $${offer.promo_smart_per_sqft}/sq ft`);
   if (offer.discount > 0) parts.push(`скидка ${fmtMoney(offer.discount)}`);
-  if (offer.promo_per_sqft) parts.push(offer.until ? `до ${offer.until.split('-').reverse().join('.')}` : offer.days ? `${offer.days} дн. после отправки` : 'без срока');
+  if (offer.promo_per_sqft || offer.promo_smart_per_sqft) parts.push(offer.until ? `до ${offer.until.split('-').reverse().join('.')}` : offer.days ? `${offer.days} дн. после отправки` : 'без срока');
   if (offer.includes) parts.push(`входит: ${offer.includes}`);
   if (offer.discount_percent) parts.push(`скидка на выбор клиента ${offer.discount_percent}%`);
   else if (offer.discount_amount) parts.push(`скидка на выбор клиента ${fmtMoney(offer.discount_amount)}`);
@@ -3775,7 +3789,10 @@ function proposalOfferFieldsHtml(oid, offer, setter, film) {
       <div class="rp-kpwin-offer-head"><b>Акция и цена для клиента</b><small>Строки КП остаются по обычной цене. Пока акция идёт, клиент видит зачёркнутую обычную сумму и сумму по акции; после срока — обычную цену. Одобрил в срок — цена по акции за ним.</small></div>
       <label class="rp-kpwin-variant-field" data-kp-offer-film><span>Плёнка для клиента (по-английски, например «Security film 14 mil»)</span><input type="text" maxlength="80" value="${academyEsc(offer.film || '')}" placeholder="${academyEsc(filmHint || 'Security film 14 mil')}" onchange="${set('film')}"></label>
       <div class="rp-kpwin-variant-pair">
-        <label class="rp-kpwin-variant-field" data-kp-offer-promo><span>Цена по акции за sq ft (пусто — без акции)</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${offer.promoPerSqft ?? ''}" placeholder="19" onchange="${set('promoPerSqft')}"></label>
+        <label class="rp-kpwin-variant-field" data-kp-offer-promo><span>Цена по акции за sq ft, обычная плёнка (пусто — без акции)</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${offer.promoPerSqft ?? ''}" placeholder="12" onchange="${set('promoPerSqft')}"></label>
+        <label class="rp-kpwin-variant-field" data-kp-offer-promo-smart><span>Цена по акции за sq ft, смарт-плёнка (пусто — смарт без акции)</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${offer.promoSmartPerSqft ?? ''}" placeholder="45" onchange="${set('promoSmartPerSqft')}"></label>
+      </div>
+      <div class="rp-kpwin-variant-pair">
         <label class="rp-kpwin-variant-field" data-kp-offer-mode><span>Срок акции</span><select onchange="${set('mode')}"><option value="days" ${mode === 'days' ? 'selected' : ''}>дней после отправки КП</option><option value="until" ${mode === 'until' ? 'selected' : ''}>до даты включительно</option></select></label>
       </div>
       ${mode === 'until'
@@ -3801,6 +3818,7 @@ function proposalOfferApply(offer, key, value) {
   if (key === 'film') next.film = String(value || '').slice(0, 80);
   if (key === 'includes') next.includes = String(value || '').slice(0, 160);
   if (key === 'promoPerSqft') next.promoPerSqft = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
+  if (key === 'promoSmartPerSqft') next.promoSmartPerSqft = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
   if (key === 'days') { const days = Math.round(Number(value)); next.days = days >= 1 && days <= 60 ? days : null; next.until = null; }
   if (key === 'until') { next.until = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null; if (next.until) next.days = null; }
   if (key === 'mode') { if (value === 'until') { next.until = next.until || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10); next.days = null; } else { next.until = null; next.days = next.days || 3; } }

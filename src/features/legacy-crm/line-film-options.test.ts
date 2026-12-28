@@ -216,7 +216,7 @@ test("the wizard's discount: percent or amount with its English line, counted af
   offer = context.proposalOfferApply(offer, "discountValue", "80");
   assert.equal(offer.discountPercent, 5, "over 50% is refused");
   offer = context.proposalOfferApply(offer, "discountLabel", "Holiday discount");
-  assert.deepEqual(JSON.parse(JSON.stringify(context.premiumOfferClean(offer))), { film: null, promoPerSqft: null, days: null, until: null, includes: null, video: "", discountPercent: 5, discountAmount: null, discountLabel: "Holiday discount" });
+  assert.deepEqual(JSON.parse(JSON.stringify(context.premiumOfferClean(offer))), { film: null, promoPerSqft: null, promoSmartPerSqft: null, days: null, until: null, includes: null, video: "", discountPercent: 5, discountAmount: null, discountLabel: "Holiday discount" });
   assert.equal(context.premiumOfferClientTotal(9685.24, { discount: 0, discount_percent: 5 }), 9200.98);
   assert.equal(context.premiumOfferClientTotal(2000, { discount: 400, discount_amount: 250 }), 1350);
   assert.equal(context.premiumOfferClean(context.proposalOfferApply(offer, "discountKind", "")), null, "no discount, nothing else: no offer");

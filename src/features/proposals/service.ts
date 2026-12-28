@@ -37,7 +37,7 @@ import { protectedPaymentInstructions } from "@/features/payments/public-options
 import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 import { clientEnglish } from "@/features/proposals/client-english";
 import { resolveChoiceSelection } from "@/features/proposals/choice-groups";
-import { clientPromoOffer, offerHasDiscount, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
+import { clientPromoOffer, offerForSelection, offerHasDiscount, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
 import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 
 type SessionLike = {
@@ -2136,7 +2136,7 @@ function selectedBaseTotal(proposal: { proposal_items?: Array<{ line_price: unkn
 }
 
 function publicProposalOffer(proposal: any) {
-  return clientPromoOffer(proposalPromoOffer(proposal), proposal, selectedBaseTotal(proposal));
+  return clientPromoOffer(offerForSelection(proposalPromoOffer(proposal), proposal.proposal_items ?? null), proposal, selectedBaseTotal(proposal));
 }
 
 /**
@@ -2162,12 +2162,12 @@ async function publicProposalOptions(proposal: { proposal_id: string; variant_gr
       sent_at: true,
       client_viewed_at: true,
       selected_total_amount: true,
-      proposal_items: { select: { line_price: true, client_selected: true } },
+      proposal_items: { select: { line_price: true, client_selected: true, dynamic_fields: true } },
     },
   });
   if (members.length < 2) return [];
   return members.map((member, index) => {
-    const offer = clientPromoOffer(proposalPromoOffer(member), member, selectedBaseTotal(member));
+    const offer = clientPromoOffer(offerForSelection(proposalPromoOffer(member), member.proposal_items), member, selectedBaseTotal(member));
     return {
       token: member.access_token,
       current: member.proposal_id === proposal.proposal_id,
