@@ -1857,9 +1857,45 @@
   .project-command-contacts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; width:100%; max-width:100%; }
   .project-command-contact { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:4px; min-height:30px; min-width:0; padding:2px 6px; border:1px solid #e2e8f0; border-radius:6px; background:#fff; color:#0f172a; font-size:11px; font-weight:700; text-decoration:none; cursor:pointer; line-height:1.1; }
   .project-command-contact > span:first-child { font-size:13px; line-height:1; }
+  @media (max-width:640px) { .project-command-contact { min-height:44px; } }
   .project-command-contact.wa { border-color:#bbf7d0; background:#f0fdf4; color:#15803d; }
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
+  .measure-visit-project { display:grid; gap:8px; margin:8px 0; padding:10px; border:1px solid currentColor; border-radius:8px; min-width:0; }
+  .measure-visit-project-contact { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .measure-visit-project-contact a { display:inline-flex; min-height:44px; align-items:center; color:inherit; text-decoration:underline; font-weight:700; }
+  .measure-visit-project-status { font-size:14px; line-height:1.4; }
+  .measure-visit-project-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+  .measure-visit-project-buttons > button { flex:1 1 180px; }
+  .measure-visit-project-buttons > .measure-visit-main { flex-basis:220px; min-height:52px !important; font-size:16px; }
+  .measure-visit-project button { width:100%; min-height:44px !important; white-space:normal; overflow-wrap:anywhere; font-weight:700; }
+  .measure-visit-returnbar { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; border-bottom:1px solid currentColor; min-width:0; }
+  .measure-visit-returnbar .measure-project-back { flex:0 0 auto; min-height:44px !important; white-space:nowrap; }
+  .measure-visit-returnbar > span { min-width:0; text-align:right; overflow-wrap:anywhere; font-weight:700; }
+  /* Keep these two surfaces and the clock buttons readable on both themes, even on a mobile field card. */
+  html body :is(.measure-visit-project,.measure-visit-returnbar) { background:#f7f8f9 !important; color:#002e32 !important; border-color:#3f4f4b !important; }
+  html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) { background:#0f3d30 !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
+  html body :is(.measure-visit-project,.measure-visit-returnbar) :is(span,b,a) { color:inherit !important; -webkit-text-fill-color:currentColor !important; }
+  html body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#002e32 !important; background:#fff !important; border:1px solid #3f4f4b !important; -webkit-text-fill-color:currentColor !important; }
+  html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#f7fffb !important; background:#1c4236 !important; border-color:#8fd0b4 !important; }
+  html body .measure-visit-project .btn-primary { background:#004d4f !important; color:#f7f8f9 !important; border-color:#004d4f !important; -webkit-text-fill-color:currentColor !important; }
+  html[data-rp-crm-theme="emerald"] body .measure-visit-project .btn-primary { background:#0b6b4e !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
+  /* Owner's rule: no pale letters on a pale box. The footer of the measurement window paints its letters light, so the
+     visit line in it stands on a dark plate; on the phone it takes its own row instead of a narrow column. */
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip { background:#0f3d30 !important; border-color:#8fd0b4 !important; border-radius:8px; color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important; }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip:is([data-visit-forgotten],[data-measure-arrival-banner="missed"]) { background:#8f2424 !important; border-color:#fecaca !important; }
+  @media (max-width:767px) {
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer:has(.measure-visit-chip,.measure-visit-start) { flex-wrap:wrap !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip { order:-1; flex:1 1 100% !important; width:100%; margin:0 !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer:has(.measure-visit-chip,.measure-visit-start) .mm-measure-saved { flex:1 1 0; }
+  }
+  /* The share of work done stands on the project panel, which is pale in the light theme and dark in the dark one. */
+  .app-shell:not(.role-installer) .project-command-hero :is(.order-clean-progress-summary,.order-clean-progress-summary-step) { color:#35544e; }
+  .app-shell:not(.role-installer) .project-command-hero .order-clean-progress-summary b { color:#10312b; }
+  html[data-rp-crm-theme="emerald"] .app-shell:not(.role-installer) .project-command-hero :is(.order-clean-progress-summary,.order-clean-progress-summary-step) { color:#d7f3e8; }
+  html[data-rp-crm-theme="emerald"] .app-shell:not(.role-installer) .project-command-hero .order-clean-progress-summary b { color:#f7fffb; }
+
+
   /* UI stage 1 (2026-12-06): «Следующий шаг» is one button whose title and hint wrap and are
      never cut — in a narrow desktop column and on a phone alike. */
   .project-feed-next .order-action-card { max-height:none; overflow:visible; height:auto; }
@@ -1955,6 +1991,14 @@
   .project-sizes-room span { white-space:nowrap; font-variant-numeric:tabular-nums; }
   .project-sizes-total { flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 18px; border-top:1px solid color-mix(in srgb,currentColor 30%,transparent); font-size:16px; font-weight:700; }
   .project-sizes-total b { font-size:19px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  /* «Замер» stage card (2026-12-28): who measures and when, the sizes or «Размеров пока нет», and the buttons. */
+  .project-sizes-modal.project-stage-empty { max-width:40rem; }
+  .project-stage-visit { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:4px 16px; padding:10px 18px; font-size:14px; line-height:1.4; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+  .project-stage-none { display:grid; gap:4px; padding:22px 18px 6px; font-size:14px; line-height:1.45; }
+  .project-stage-none b { font-size:17px; }
+  .project-stage-actions { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; padding:12px 18px; }
+  .project-stage-actions > button { flex:1 1 180px; min-height:48px; justify-content:center; white-space:normal; font-weight:700; }
+  .project-stage-empty .project-stage-actions { padding-bottom:18px; }
   .project-sizes-modal.work-order-modal { width:min(97vw,112rem) !important; max-width:112rem !important; height:94svh; max-height:94svh; }
   .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
   .work-order-screen > * + * { margin-top:14px; }
@@ -8290,6 +8334,8 @@
     .app-shell.role-installer .app-content,
     .app-shell.role-measurer .app-main,
     .app-shell.role-installer .app-main { background: transparent !important; color: #EAF7F1; }
+    /* The light theme has a light page: text that names no colour of its own (the client over the project) is dark there. */
+    html:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer :is(.app-content, .app-main) { color: #10312b; }
     .app-shell.role-measurer .app-content,
     .app-shell.role-installer .app-content { overflow-x: hidden; max-width: 100%; }
     .app-shell.role-measurer .mobile-primary-nav,
@@ -14174,6 +14220,7 @@ function applyMeasurerV25DataToOrder(oid, data) {
       return syncWindowPanelsForType(mapped, scopeKey);
     }),
   })) };
+  measurementDropStaleHandIn(o);
   o.measurementDoneAt = o.measurementDoneAt || new Date().toISOString();
   const v25Done = ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (v25Done) o.status = 'measurement_done';
@@ -15544,7 +15591,7 @@ function measureStudioClose(orderId) {
 // только по будущим задачам». A measurement whose planned day has passed is handed in with the day it
 // was really done; the client gets no «Замер выполнен» for it, the manager still hears of it.
 function measurementOverdueDayKey(o, now = new Date()) {
-  if (!o?.measurementAt || o.measurementDoneAt) return '';
+  if (!o?.measurementAt || measurementHandedInAt(o)) return '';
   const key = localDateKey(o.measurementAt);
   return key && key < localDateKey(now) ? key : '';
 }
@@ -15596,6 +15643,7 @@ function measureStudioFinish(orderId, backdateDay) {
     backdateDay = measurementOverdueDayKey(o);
   }
   if (u?.role === 'measurer' && o.measurerId === u.id && !o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
+  measurementDropStaleHandIn(o);
   if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
   const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
   closeModal();
@@ -22233,6 +22281,12 @@ function focusExistingClientCard(client) {
 }
 function getOrder(id) { return db.orders.find(o => o.id === id); }
 function getOrderStatus(order) { return STATUSES.find(s => s.key === order.status) || STATUSES[0]; }
+/** Owner, 2026-12-28: «по умолчанию, если назначаешь замер, он должен приходить ко мне, пока других людей у меня
+ * нет». While the team has one active measurer, a booked visit goes to them; with several the person is chosen. */
+function defaultMeasurerId() {
+  const measurers = usersByRole('measurer');
+  return measurers.length === 1 ? measurers[0].id : '';
+}
 function usersByRole(role) { return db.users.filter(u => userHasRole(u, role) && u.active !== false); }
 // Owner, 2026-12-17: «у нас должна быть возможность добавлять несколько ролей, например Зуфар —
 // он и замерщик, и монтажник». The main role (u.role) still decides menus, access and pay;
@@ -22533,6 +22587,8 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
     }
   }
   if (!opts.importing && statusBefore === 'new' && newStatus !== 'new' && typeof projectDimensionGaps === 'function' && projectDimensionGaps(o).length) { alert('Нельзя запустить проект в работу без размеров: ' + projectDimensionGaps(o).join(', ') + '. Замер на объекте не обязателен. Проект задним числом размеры не требует.'); return false; }
+  // A backdated hand-in has already written its real day; any other one replaces a mark older than the booking.
+  if (newStatus === 'measurement_done' && !opts.skipClientAuto && typeof measurementDropStaleHandIn === 'function') measurementDropStaleHandIn(o);
   if (closesInstallation && PROJECT_SCHEDULED_STATUSES.includes(o.status)) {
     // A field specialist closes only their own services; the project closes
     // once nothing is left. The owner/manager closing by hand finishes all.
@@ -23189,11 +23245,14 @@ function orderPrimaryNextAction(o) {
     const when = typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt);
     // Owner, 2026-12-18: the window is open — yellow «Ждём»; the window is over — red flag.
     const arrival = typeof measureArrivalState === 'function' ? measureArrivalState(o) : null;
-    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openMeasurerV25ForOrder('${o.id}')` };
-    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openProjectMeasureStage('${o.id}')` };
+    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
+    // Owner, 2026-12-28: «Я на объекте» works without accepting first, so an arrival speaks before «ещё не принял».
+    const onSiteAt = typeof measureVisit === 'function' && (!arrival || ['on_time', 'late'].includes(arrival.key)) ? measureVisit(o).startedAt : '';
+    if (onSiteAt) return { icon: '📍', title: 'Замерщик на объекте', sub: `${who} на месте с ${fmtDateTime(onSiteAt)}. Размеры появятся здесь, когда он их внесёт.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
     return o.measurementAcceptedAt
-      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
-      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` }
+      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
   }
   if (o.status === 'measurement_scheduled') return { icon: '👷', title: 'Назначить замерщика', sub: 'Без ответственного замерщик не увидит задачу в своём кабинете.', variant: 'warning', onclick: `openAssignTeam('${o.id}')` };
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
@@ -23257,9 +23316,9 @@ function measurerOrderPrimaryAction(o) {
   if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
   // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Откроется навигация, клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
-  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '▶', title: 'Я на объекте — начал', sub: 'CRM засечёт время замера и откроет окно замера.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openMeasurerV25ForOrder('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '📍', title: 'Я на объекте', sub: 'CRM отметит приезд и откроет проект. Замер откроется отдельной кнопкой.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openProjectCardFromVisit('${o.id}')` };
   if (o.status === 'measurement_scheduled') return { icon: '📐', title: measureAllWindows(o).length ? 'Продолжить замер' : 'Начать замер', sub: 'Окна, размеры и стекло. «Завершить замер» — внизу замера.', variant: 'primary', onclick: `openMeasurerV25ForOrder('${o.id}')` };
-  return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+  return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openProjectMeasureStage('${o.id}')` };
 }
 function installerOrderPrimaryAction(o) {
   if (o.status === 'installation_scheduled') return { icon: '✅', title: 'Принять задачу', sub: 'Подтвердите, что увидели назначенный монтаж.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_accepted')` };
@@ -23583,6 +23642,8 @@ function parseHash() {
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   const o = h.match(/^#\/order\/([^/]+)/);
   if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // An explicit calendar-card link must not restore the previous measurement modal.
+  if (/^#\/order\/[^/]+\/card\/?$/.test(h)) { state.modal = null; state._directionWindow = null; state.plainEditOrderId = null; }
   // A material-stage notice opens the project with the tracker expanded.
   const materialOpen = h.match(/^#\/order\/([^/]+)\/material\/?$/);
   state._materialTrackerOpen = materialOpen ? materialOpen[1] : (state._materialTrackerOpen === o?.[1] ? state._materialTrackerOpen : null);
@@ -30736,7 +30797,26 @@ function fieldDayLabel(value) {
 function orderMeasuredSqft(o) {
   return measureAllWindows(o).reduce((sum, { win }) => sum + (windowActualAreaSqft(win) || 0), 0);
 }
-function measurerTaskOpen(o) { return o.status === 'measurement_scheduled' && !o.measurementDoneAt; }
+/**
+ * When the booked visit was handed in; '' while it is still ahead. Owner, 2026-12-28: «замерщик до сих пор не
+ * видит замеры, где я был утром» — the manager had marked the sizes «со слов клиента» and then booked the visit,
+ * and that earlier mark closed it. Sizes from the client's words never close a booked visit, and neither does
+ * a hand-in that is older than the booking. The server twin is measurementHandedInAt in push/measure-clock.ts.
+ */
+function measurementHandedInAt(o) {
+  if (!o?.measurementDoneAt) return '';
+  if (o.status !== 'measurement_scheduled') return o.measurementDoneAt;
+  if (o.measurementBy === 'client' && !o.measurementSurveyAt) return '';
+  const booked = (Array.isArray(o.timeline) ? o.timeline : []).reduce((last, entry) => entry?.key === 'measurement_scheduled' ? Math.max(last, Date.parse(entry.at) || 0) : last, 0);
+  return booked > Date.parse(o.measurementDoneAt) ? '' : o.measurementDoneAt;
+}
+/** Called right before a visit is handed in: the earlier date goes, so the real one is written. */
+function measurementDropStaleHandIn(o) {
+  if (!o?.measurementDoneAt || measurementHandedInAt(o)) return;
+  delete o.measurementDoneAt;
+  delete o.measurementBackdated;
+}
+function measurerTaskOpen(o) { return o.status === 'measurement_scheduled' && !measurementHandedInAt(o); }
 function measurerVisibleOrders(userId) {
   return db.orders.filter(o => o.measurerId === userId && !orderIsHistoricalDraft(o));
 }
@@ -30784,7 +30864,7 @@ function renderMeasurerDashboard() {
   const nextClient = nextTask ? getClient(nextTask.clientId) : null;
   const waitingAccept = open.filter(o => !o.measurementAcceptedAt).length;
   const overdue = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) < todayKey).length;
-  const completedThisMonth = assigned.filter(o => o.measurementDoneAt && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
+  const completedThisMonth = assigned.filter(o => measurementHandedInAt(o) && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
   const nextAction = nextTask ? measurerOrderPrimaryAction(nextTask) : null;
   const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'выезд' : 'выезда'}` : nextTask ? `Ближайший замер — ${fieldDayLabel(nextTask.measurementAt)}` : 'Замеров пока нет';
   const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : '', archive.length ? `в архиве: ${archive.length}` : ''].filter(Boolean).join(' · ');
@@ -30834,7 +30914,7 @@ function renderMeasurerTasks() {
 function buildMeasurerRouteBar(u) {
   const today = localDateKey();
   const todays = measurerVisibleOrders(u.id)
-    .filter(o => o.measurementAt && localDateKey(o.measurementAt) === today && !o.measurementDoneAt)
+    .filter(o => o.measurementAt && localDateKey(o.measurementAt) === today && !measurementHandedInAt(o))
     .sort((a,b) => a.measurementAt.localeCompare(b.measurementAt));
   const addrs = todays.map(o => orderAddress(o, getClient(o.clientId))).filter(Boolean);
   if (!addrs.length) return '';
@@ -30899,7 +30979,7 @@ function renderMeasurerList(tasks) {
 // only: measurements he handed in, windows, sq ft, how many on the planned day, by direction.
 function measurerStatsRows(orders, from, to) {
   return (orders || []).filter(o => {
-    if (!o?.measurementDoneAt) return false;
+    if (!measurementHandedInAt(o)) return false;
     const done = new Date(o.measurementDoneAt);
     return (!from || done >= from) && (!to || done < to);
   }).map(o => {
@@ -32029,6 +32109,15 @@ function openOrder(id) {
   render();
 }
 
+function openProjectCardFromVisit(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanAccess(o, currentUser())) return;
+  state.modal = null;
+  state._directionWindow = null;
+  state.plainEditOrderId = null;
+  openOrder(oid);
+}
+
 function renderOrderPassportAction({ icon = '•', title = '', sub = '', onclick = '', href = '', disabled = false, primary = false }) {
   const cls = `order-passport-action ${primary ? 'primary' : ''} ${disabled ? 'disabled' : ''}`;
   const inner = `<span class="text-xl">${icon}</span><b>${academyEsc(title)}</b>${sub ? `<small>${academyEsc(sub)}</small>` : ''}`;
@@ -32307,7 +32396,7 @@ function renderOrderCleanProgress(o) {
   const stages = [
     { color: '#64748b', onclick: canManage ? ws('client') : '' },
     { color: '#f59e0b', onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
-    { color: '#0891b2', onclick: canManage ? (windowsCount || o.status === 'measurement_scheduled' || !PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status) ? `openManagerMeasureModal('${o.id}')` : `scheduleMeasurementPrompt('${o.id}')`) : canMeasure ? `openMeasurerV25ForOrder('${o.id}')` : `openWorkOrder('${o.id}')` },
+    { color: '#0891b2', onclick: canMeasure ? `openProjectMeasureStage('${o.id}')` : `openWorkOrder('${o.id}')` },
     { color: '#d97706', onclick: canManage ? `openProposalWizard('${o.id}')` : '' },
     { color: '#7c3aed', onclick: canManage ? `openProjectProductionWorkspace('${o.id}')` : '' },
     { color: '#10b981', onclick: canManage ? `if(!projectCardOpenWorkspace('schedule')) scheduleInstallationPrompt('${o.id}')` : `openWorkOrder('${o.id}')` },
@@ -36337,6 +36426,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
     <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${address ? clientAddressLinkHtml(address) : ''}<div class="project-command-meta">${addressHtml ? `${addressHtml} · ` : ''}${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -39764,7 +39854,7 @@ function managerRememberedFilmId(o) {
 function managerMeasureFormKp(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
+  const open = !measurementHandedInAt(o) && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) { completeManagerMeasurement(oid); return; }
   if (typeof projectEstimateIsApproved === 'function' && projectEstimateIsApproved(o) && typeof openProposalWizard === 'function') { openProposalWizard(oid); return; }
   if (typeof openProjectEstimateWorkspace === 'function') openProjectEstimateWorkspace(oid);
@@ -40007,6 +40097,7 @@ function renderManagerMeasureModal(oid) {
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal manager-measure-modal mm-v2-on ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
+      <div class="measure-visit-returnbar" aria-label="Навигация проекта"><button type="button" class="btn-ghost measure-project-back" data-measure-back-project onclick="${orderIsHistoricalDraft(o) ? `managerMeasureBackToHistoryEntry('${oid}')` : `managerMeasureBackToProject('${oid}')`}">← Проект</button><span>${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</span></div>
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
@@ -40153,7 +40244,7 @@ function renderManagerMeasureModal(oid) {
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
         <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход <i class="mm-v2-waste ${measureWasteTone(measureOpeningsHaveFilm(o) ? measureNestingWastePct(o) : null)}">${measureWasteLabel(o)}</i> · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span><span class="mm-v2-ready ${(() => { const ready = measureReadyCount(o, activeScopeKey); return ready.total && ready.ready === ready.total ? 'ok' : ready.ready ? 'warn' : 'bad'; })()}">${measureReadyCount(o, activeScopeKey).ready} из ${measureReadyCount(o, activeScopeKey).total} готово</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
-        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
+        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">${!clientSizes && !measurementHandedInAt(o) ? 'Сдать замер' : 'Сформировать КП'}${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -40225,6 +40316,7 @@ function completeManagerMeasurement(oid, backdateDay) {
       backdateDay = measurementOverdueDayKey(o);
     }
     if (!o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
+    measurementDropStaleHandIn(o);
     if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
     if (typeof measureMarkSurvey === 'function') measureMarkSurvey(o);
     const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
@@ -40286,11 +40378,11 @@ function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
   // A past order being typed in: sizes only, back to its entry card — never «сдать замер» (that moves the funnel).
   if (orderIsHistoricalDraft(o)) return `<button class="btn-primary manager-measure-exit" data-history-measure-done style="min-height:48px;flex:1 1 100%" onclick="managerMeasureBackToHistoryEntry('${oid}')">Готово — вернуться в карточку проекта</button>`;
-  const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
+  const open = !measurementHandedInAt(o) && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) {
     // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
     const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
-    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
+    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
     const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
@@ -40303,6 +40395,16 @@ function managerMeasureBackToHistoryEntry(oid) {
   save();
   closeModal();
   openQuickProjectEntry(oid);
+}
+/** Return to this project's contact card, even if the measure was opened from a list.
+ * No status transition, no approval, no payroll and no customer notification. */
+function managerMeasureBackToProject(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanAccess(o, currentUser())) return;
+  if (orderIsHistoricalDraft(o)) return managerMeasureBackToHistoryEntry(oid);
+  save();
+  openProjectCardFromVisit(oid);
+  if (typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 /** Every field is saved as it changes; the button says so and leaves (Owner, 2026-10-24). */
 function managerMeasureSaveAndExit(oid) {
@@ -40629,13 +40731,13 @@ async function managerConfirmAllWindowMeasurements(oid) {
   const persisted = await managerPersistVerifiedMeasurements(oid);
   // Owner, 2026-12-18: sizes confirmed on site, yet the portal kept «Не прибыл к 09:00» and «Выехал на
   // замер». The measurer's confirmation hands the measurement in at once; what is still missing is
-  // listed in the form, as with «Закончил — сдать замер».
+  // listed in the form, as with «Сдать замер».
   if (managerConfirmHandsMeasurementIn(o)) completeManagerMeasurement(oid);
   return persisted;
 }
 /** The measurer confirming every size of an open measurement also hands it in. */
 function managerConfirmHandsMeasurementIn(o) {
-  if (!o || o.measurementDoneAt || o.status !== 'measurement_scheduled') return false;
+  if (!o || o.status !== 'measurement_scheduled' || measurementHandedInAt(o)) return false;
   if (typeof currentUser !== 'function' || currentUser()?.role !== 'measurer') return false;
   return typeof completeManagerMeasurement === 'function';
 }
@@ -41019,7 +41121,7 @@ function confirmScheduleConsultation(oid) {
   // Owner, 2026-10-25: a consultation is never booked without its time.
   const at = scheduleReadDateTime('csch', 'консультации');
   if (!at) return;
-  const measurerId = document.getElementById('csch-measurer').value;
+  const measurerId = document.getElementById('csch-measurer').value || defaultMeasurerId();
   if (measurerId) o.measurerId = measurerId;
   o.consultationAt = at;
   closeModal();
@@ -41132,7 +41234,7 @@ function confirmScheduleMeasurement(oid) {
   const windowEnd = typeof measureReadWindowEnd === 'function' ? measureReadWindowEnd('msch', at) : '';
   if (windowEnd === null) return;
   if (!measurementAddressReady(o)) return;
-  const measurerId = document.getElementById('msch-measurer').value;
+  const measurerId = document.getElementById('msch-measurer').value || defaultMeasurerId();
   if (!measurementCardReady(o)) return;
   o.measurerId = measurerId;
   delete o.measurementAcceptedAt;
@@ -45952,6 +46054,8 @@ function premiumOfferClean(raw) {
   const clean = {
     film: String(raw.film || '').trim().slice(0, 80) || null,
     promoPerSqft: Number.isFinite(promo) && promo > 0 ? Math.round(promo * 100) / 100 : null,
+    // Owner, 2026-12-28 (Roger): each direction has its own promo price — solar $15 → $12, smart $65 → $45.
+    promoSmartPerSqft: Number.isFinite(Number(raw.promoSmartPerSqft)) && Number(raw.promoSmartPerSqft) > 0 ? Math.round(Number(raw.promoSmartPerSqft) * 100) / 100 : null,
     days: !until && Number.isInteger(days) && days >= 1 && days <= 60 ? days : null,
     until,
     includes: String(raw.includes || '').trim().slice(0, 160) || null,
@@ -45964,7 +46068,7 @@ function premiumOfferClean(raw) {
   clean.discountPercent = Number.isFinite(percent) && percent > 0 && percent <= 50 ? percent : null;
   clean.discountAmount = !clean.discountPercent && Number.isFinite(amount) && amount > 0 ? amount : null;
   clean.discountLabel = clean.discountPercent || clean.discountAmount ? (String(raw.discountLabel || '').trim().slice(0, 60) || null) : null;
-  return clean.film || clean.promoPerSqft || clean.includes || clean.video || clean.discountPercent || clean.discountAmount ? clean : null;
+  return clean.film || clean.promoPerSqft || clean.promoSmartPerSqft || clean.includes || clean.video || clean.discountPercent || clean.discountAmount ? clean : null;
 }
 /** The film the client reads for this КП: the manager's English name, else the catalog brand and model. */
 function premiumOfferFilmName(prop, order) {
@@ -45991,12 +46095,19 @@ function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
   const order = calc.order;
   const video = order ? premiumOfferVideo(prop, order) : null;
   if (!offer && !video) return null;
+  // Owner, 2026-12-28 (Roger): the solar promo price is for the plain film only; smart film has its own
+  // promo price (or none). The regular price per sq ft the client reads is the plain film's.
+  const smartIds = new Set(order && typeof windowIsSmartFilm === 'function' ? measureAllWindows(order).filter(({ win }) => windowIsSmartFilm(order, win)).map(({ win }) => String(win.id)) : []);
+  const windows = Object.entries(calc.byWindow || {}).filter(([, w]) => w.included && w.area > 0);
+  const hasPlain = windows.some(([id]) => !smartIds.has(String(id)));
   let area = 0, rateArea = 0, discount = 0;
-  Object.values(calc.byWindow || {}).forEach(w => {
-    if (!w.included || !(w.area > 0)) return;
+  windows.forEach(([id, w]) => {
+    const smart = smartIds.has(String(id));
+    const rate = smart ? offer?.promoSmartPerSqft : offer?.promoPerSqft;
+    if (rate && w.perSqft > rate) discount += w.price * (1 - rate / w.perSqft);
+    if (smart && hasPlain) return;
     area += w.area;
     rateArea += w.area * w.perSqft;
-    if (offer?.promoPerSqft && w.perSqft > offer.promoPerSqft) discount += w.price * (1 - offer.promoPerSqft / w.perSqft);
   });
   const basePerSqft = area > 0 ? Math.round(rateArea / area * 100) / 100 : null;
   return {
@@ -46012,7 +46123,32 @@ function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
     discount_percent: offer?.discountPercent || null,
     discount_amount: offer?.discountAmount || null,
     discount_label: offer?.discountLabel || null,
+    promo_smart_per_sqft: offer?.promoSmartPerSqft || null,
   };
+}
+/**
+ * Owner, 2026-12-28 (Roger): the promo follows the client's picks (smart or plain film in the kitchen).
+ * Each film line the promo covers carries its sq ft and its own promo price; the server and the client's
+ * page count the dollars off the lines the client keeps. The offer's discount is the default picks'.
+ */
+function premiumOfferPromoLines(items, offer) {
+  if (!offer || !Array.isArray(items)) return offer;
+  const solar = Number(offer.promo_per_sqft) || 0;
+  const smart = Number(offer.promo_smart_per_sqft) || 0;
+  if (!solar && !smart) return offer;
+  let marked = 0, discount = 0;
+  items.forEach(item => {
+    const sqft = Number(item.quantity);
+    if (item.item_kind !== 'film' || !/sq\.?\s*ft/i.test(item.unit_label || '') || !(sqft > 0)) return;
+    const rate = item.service_code === 'SMART_FILM' ? smart : solar;
+    const price = Number(item.line_price) || 0;
+    if (!(rate > 0) || !(price > rate * sqft)) return;
+    item.dynamic_fields = { ...(item.dynamic_fields || {}), promo_sqft: Math.round(sqft * 100) / 100, promo_per_sqft: rate };
+    marked++;
+    if (item.client_selected !== false) discount += price - rate * sqft;
+  });
+  if (!marked) return offer;
+  return { ...offer, by_line: true, discount: Math.round(discount * 100) / 100 };
 }
 /** The client's total with the promo and the discount, for the manager's preview (the server counts the same). */
 function premiumOfferClientTotal(total, offer) {
@@ -47555,7 +47691,7 @@ function premiumCanonicalSnapshot(prop) {
   // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
   if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
-  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferCalc(prop, calc) : null;
+  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
   return {
     token: prop.token,
     // Owner, 2026-12-24: the КП's promo (regular price on the lines, the promo with its end, the video).
@@ -50094,7 +50230,7 @@ function agentInsights() {
   });
   if (user.role === 'measurer') {
     const measurements = orders
-      .filter(order => order.measurementAt && !order.measurementDoneAt)
+      .filter(order => order.measurementAt && !measurementHandedInAt(order))
       .sort((a,b)=>String(a.measurementAt).localeCompare(String(b.measurementAt)));
     const futureMeasurements = measurements.filter(order => new Date(order.measurementAt).getTime() >= now.getTime());
     const pending = futureMeasurements.length ? futureMeasurements : measurements.slice(-1);
@@ -51500,7 +51636,7 @@ function calendarClientForOrder(order) {
 function calendarOpenAction(order) {
   return order?._canonicalConsultationId
     ? `openCanonicalConsultationCard('${order._canonicalConsultationId}')`
-    : `openOrder('${order.id}')`;
+    : `openProjectCardFromVisit('${order.id}')`;
 }
 function openCanonicalConsultationCard(consultationId) {
   const item = canonicalConsultations.find(row => row.consultation_id === consultationId);
@@ -54479,6 +54615,8 @@ async function cloudBoot() {
     startLeadAutoProjects();
     // Owner, 2026-12-18: the measurement reminder and the red flag reach the bell.
     if (typeof measureArrivalStartSweep === 'function') measureArrivalStartSweep();
+    // Owner, 2026-12-28: the client's pick in the КП goes onto the windows by itself.
+    if (typeof premiumClientChoiceStartSweep === 'function') premiumClientChoiceStartSweep();
     if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
