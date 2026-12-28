@@ -319,7 +319,7 @@ export const MCP_TOOLS: McpTool[] = [
     write: true,
     description:
       "Change an existing project in the working CRM with the same rules as the CRM card: the client's name, phone, email and company, the project address, the consultation, measurement and installation dates, the measurer, manager and installers, an early status and the notes. " +
-      "Booking a measurement needs the address and a measurer; it moves a new project or one at the consultation step to «measurement_scheduled», as «Назначить замер» does. " +
+      "Booking a measurement needs the address and a measurer (with one measurer in the team it is theirs when no name is given); it moves a new project or one at the consultation step to «measurement_scheduled», as «Назначить замер» does. " +
       "Installation is planned only after the proposal is accepted, and the whole crew of the planned services moves with its date. Every change is written to the project's history as made through the gateway. " +
       "Times are Los Angeles time unless an offset is given. Archived and closed projects are changed only in the CRM. Cannot delete projects, set prices, record payments, change payroll or message the client.",
     inputSchema: {
