@@ -17400,6 +17400,15 @@ function renderWhatsAppPhoneThread(phone) {
   }).join('');
 }
 function openWhatsAppPhoneThread(phone) { openPhoneThread(phone, 'whatsapp'); }
+// Owner, 2026-12-28: «Кто писал? Лид». The card of the person is one press away from every conversation: the project,
+// the lead, or a new lead when the CRM has neither. `from` is where the conversation is opened again: messenger,
+// sms or whatsapp, and the id or the number.
+function personCardButton({ order, leadId, close, from }) {
+  const button = (action, label) => `<button type="button" class="btn-ghost text-sm" data-person-card onclick="${action}">${label}</button>`;
+  if (order) return button(`${close}openOrder('${academyEsc(jsQuote(order.id))}')`, '📁 Открыть проект');
+  if (leadId) return button(`(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(leadId)}')`, '⚡ Открыть лида');
+  return from && ['owner', 'manager'].includes(currentUser()?.role) ? button(`openLeadFromConversation('${from[0]}','${academyEsc(jsQuote(from[1]))}')`, '+ Завести лида') : '';
+}
 // The project this number belongs to. A project met in the messages counts only when its client has this number.
 function phoneThreadOrder(phone, channel) {
   const key = zadarmaPhoneKey(phone);
@@ -17410,10 +17419,10 @@ function phoneThreadHeaderHtml(phone, channel) {
   const contact = phoneContact(phone, channel);
   const linked = phoneThreadOrder(phone, channel);
   const lead = linked ? null : contact.lead;
-  return `<div class="text-xs font-black text-emerald-700 uppercase">${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} · ${linked ? 'проект ' + academyEsc(linked.number || '') : lead ? 'лид без проекта' : contact.name ? 'клиент без проекта' : 'новый клиент'}</div>
+  return `<div class="text-xs font-black text-emerald-700 uppercase">${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} · ${linked ? 'проект ' + academyEsc(linked.number || '') : lead ? 'лид без проекта' : contact.name ? 'клиент без проекта' : 'лида ещё нет'}</div>
     <h3 class="text-xl font-black truncate">${academyEsc(contact.name || phone)}</h3>
     <div class="text-xs text-slate-500 mt-1">${contact.name ? academyEsc(phone) : ''}${channel === 'whatsapp' ? `${contact.name ? ' · ' : ''}После вашего ответа бот молчит 12 часов` : ''}</div>
-    ${linked ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="closeWhatsAppPhoneThread();openOrder('${academyEsc(jsQuote(linked.id))}')">📁 Открыть проект</button>` : lead ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(lead.lead_id)}')">⚡ Открыть лида</button>` : ''}`;
+    <div class="mt-2">${personCardButton({ order: linked, leadId: lead?.lead_id, close: 'closeWhatsAppPhoneThread();', from: [channel, phone] })}</div>`;
 }
 // One window for a number without a project, SMS or WhatsApp.
 function openPhoneThread(phone, channel) {
@@ -17579,16 +17588,16 @@ function openInboundMessagesInbox() {
                 <div class="text-xs text-slate-500 whitespace-nowrap">${at ? fmtDateTime(at) : ''}</div>
               </div>
               <div class="mt-3 text-sm whitespace-pre-wrap break-words text-slate-800">${text}</div>${media || ''}
-              ${action}
+              <div class="flex flex-wrap items-center gap-2 mt-3">${action}</div>
             </div>`;
   const line = (who, body) => `${who ? `<span class="text-slate-500">${academyEsc(who)}: </span>` : ''}${academyEsc(body || '')}`;
   const messengerCard = ({ key, channel, thread, at, unread }) => {
     const order = contactOf(thread.phone, 'sms').order;
     const who = !thread.last || thread.last.direction === 'in' ? '' : thread.last.author === 'bot' ? 'Gene' : 'RolanPRO';
-    const about = [order ? academyEsc(order.number || '') : thread.leadId ? 'лид, проекта ещё нет' : 'новый клиент', thread.botPausedUntil ? 'отвечаете вы' : 'отвечает Gene'].join(' · ');
+    const about = [order ? 'проект ' + academyEsc(order.number || '') : thread.leadId ? 'лид, проекта ещё нет' : 'лида ещё нет', thread.botPausedUntil ? 'отвечаете вы' : 'отвечает Gene'].join(' · ');
     return card({
       key, channel, at, unread, about, sender: thread.name, text: line(who, thread.last?.text),
-      action: `<button class="btn-primary text-sm mt-3" onclick="${order ? `openClientConversation('${order.id}','messenger')` : `openMessengerThread('${academyEsc(jsQuote(thread.id))}')`}">${order ? 'Открыть весь диалог' : '💬 Открыть переписку и ответить'}</button>`,
+      action: `<button class="btn-primary text-sm" onclick="${order ? `openClientConversation('${order.id}','messenger')` : `openMessengerThread('${academyEsc(jsQuote(thread.id))}')`}">${order ? 'Открыть весь диалог' : '💬 Открыть переписку и ответить'}</button>${personCardButton({ order, leadId: thread.leadId, close: 'closeModal();', from: ['messenger', thread.id] })}`,
     });
   };
   const phoneCard = ({ key, channel: channelKey, message, last, at, unread }) => {
@@ -17602,10 +17611,11 @@ function openInboundMessagesInbox() {
     return card({
       key, channel: channelKey, at, unread,
       sender: client?.name || contact.name || message.meta?.from || 'Неизвестный номер',
-      about: linked ? academyEsc(linked.number || '') : contact.lead ? 'лид, проекта ещё нет' : 'заказ из прежней базы или без привязки',
+      about: linked ? 'проект ' + academyEsc(linked.number || '') : contact.lead ? 'лид, проекта ещё нет' : message.orderId ? 'заказ из прежней базы или без привязки' : contact.name ? 'клиент без проекта' : canAnswer ? 'лида ещё нет' : 'служебный номер',
       text: line(last.direction === 'in' ? '' : 'RolanPRO', last.body),
       media: messageMediaHtml(last),
-      action: order ? `<button class="btn-primary text-sm mt-3" onclick="${seen}openClientConversation('${order.id}','${channelKey}')">Открыть весь диалог</button>` : canAnswer ? `<button class="btn-primary text-sm mt-3" onclick="${seen}openPhoneThread('${academyEsc(jsQuote(phone))}','${channelKey}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-800 mt-3">Сообщение можно прочитать здесь, но ответить нельзя: оно пришло с короткого служебного номера.</div>`,
+      action: (order ? `<button class="btn-primary text-sm" onclick="${seen}openClientConversation('${order.id}','${channelKey}')">Открыть весь диалог</button>` : canAnswer ? `<button class="btn-primary text-sm" onclick="${seen}openPhoneThread('${academyEsc(jsQuote(phone))}','${channelKey}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-800">Сообщение можно прочитать здесь, но ответить нельзя: оно пришло с короткого служебного номера.</div>`)
+        + personCardButton({ order: linked, leadId: contact.lead?.lead_id, close: 'closeModal();', from: canAnswer ? [channelKey, phone] : null }),
     });
   };
   state.modal = `
@@ -17622,7 +17632,7 @@ function openInboundMessagesInbox() {
           }).join('')}
         </div>
         <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3" data-inbound-list data-scroll-key="inbox-${picked}">
-          ${shown.length ? shown.map(x => x.thread ? messengerCard(x) : phoneCard(x)).join('') : `<div class="card text-center text-slate-500">${picked === 'all' ? 'Клиенты ещё не писали.' : `В ${CHANNEL_NAMES[picked]} клиенты ещё не писали.`}</div>`}
+          ${shown.length ? shown.map(x => x.thread ? messengerCard(x) : phoneCard(x)).join('') : `<div class="card text-center text-slate-500">${picked === 'all' ? 'Клиенты ещё не писали.' : picked === 'messenger' ? 'Переписки из Messenger здесь пока нет: она появится, когда обновим бота.' : `В ${CHANNEL_NAMES[picked]} клиенты ещё не писали.`}</div>`}
         </div>
       </div>
     </div>`;
@@ -17968,7 +17978,7 @@ async function syncMessengerThreads() {
   try {
     const result = await messengerApi();
     const next = Array.isArray(result?.threads) ? result.threads : [];
-    const look = list => list.map(t => [t.id, t.name, t.phone, t.lastAt, t.unread, t.botPausedUntil, t.canReply].join(':')).join('|');
+    const look = list => list.map(t => [t.id, t.name, t.phone, t.leadId, t.lastAt, t.unread, t.botPausedUntil, t.canReply].join(':')).join('|');
     if (look(messengerThreads) === look(next)) return;
     messengerThreads = next;
     const shown = shownMessengerThreads();
@@ -18096,10 +18106,10 @@ function conversationTabsHtml(phone, active) {
 function messengerThreadHeaderHtml(contactId) {
   const thread = getMessengerThread(contactId);
   const order = phoneContact(thread?.phone, 'sms').order;
-  return `<div class="text-xs font-black text-emerald-700 uppercase">${CHANNEL_NAMES[thread?.platform] || 'Messenger'} · ${order ? 'проект ' + academyEsc(order.number || '') : thread?.leadId ? 'лид без проекта' : 'новый клиент'}</div>
+  return `<div class="text-xs font-black text-emerald-700 uppercase">${CHANNEL_NAMES[thread?.platform] || 'Messenger'} · ${order ? 'проект ' + academyEsc(order.number || '') : thread?.leadId ? 'лид без проекта' : 'лида ещё нет'}</div>
     <h3 class="text-xl font-black truncate">${academyEsc(thread?.name || 'Клиент')}</h3>
     ${thread?.phone ? `<div class="text-xs text-slate-500 mt-1">${academyEsc(thread.phone)}</div>` : ''}
-    ${order ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="closeMessengerThread();openOrder('${academyEsc(jsQuote(order.id))}')">📁 Открыть проект</button>` : thread?.leadId ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(thread.leadId)}')">⚡ Открыть лида</button>` : ''}`;
+    <div class="mt-2">${personCardButton({ order, leadId: thread?.leadId, close: 'closeMessengerThread();', from: ['messenger', contactId] })}</div>`;
 }
 function openMessengerThread(contactId) {
   if (state.messengerThreadId !== contactId) messengerFiles = [];
@@ -18270,7 +18280,7 @@ function openClientConversation(orderId, preferredChannel = 'sms') {
     <div class="modal-backdrop" onclick="if(event.target===this) closeClientConversation()">
       <div class="modal-content workspace-modal overflow-hidden p-0" style="max-width:54rem;height:min(760px,92vh);display:flex;flex-direction:column;">
         <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
-          <div class="min-w-0"><div class="text-xs font-black text-blue-700 uppercase">Диалог с клиентом</div><h3 class="text-xl font-black truncate">${academyEsc(c.name || 'Клиент')}</h3><div class="text-xs text-slate-500 mt-1">${academyEsc(o.number)} · ${academyEsc(phone)}</div></div>
+          <div class="min-w-0"><div class="text-xs font-black text-blue-700 uppercase">Диалог с клиентом</div><h3 class="text-xl font-black truncate">${academyEsc(c.name || 'Клиент')}</h3><div class="text-xs text-slate-500 mt-1">${academyEsc(o.number)} · ${academyEsc(phone)}</div><div class="mt-2">${personCardButton({ order: o, close: 'closeClientConversation();' })}</div></div>
           <button class="btn-ghost" onclick="closeClientConversation()">✕</button>
         </div>
         <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50" data-rp-keep-layout>
@@ -24581,25 +24591,44 @@ function openCreateSheet() {
   render();
 }
 
+// The conversation the lead is made from: it is opened again after «Сохранить» and after ✕.
+let manualLeadFrom = null;
+function openLeadFromConversation(channel, id) {
+  const thread = channel === 'messenger' ? getMessengerThread(id) : null;
+  const phone = thread ? thread.phone : id;
+  state.messengerThreadId = null;
+  state.whatsappThreadPhone = null;
+  state.phoneThreadChannel = null;
+  openManualLeadModal({ name: thread?.name || '', phone: phone || '', source: thread ? 'facebook' : channel === 'whatsapp' ? 'whatsapp' : '', from: [channel, id] });
+}
+function closeManualLeadModal() {
+  const from = manualLeadFrom;
+  manualLeadFrom = null;
+  if (!from) closeModal();
+  else if (from[0] === 'messenger') openMessengerThread(from[1]);
+  else openPhoneThread(from[1], from[0]);
+}
 /** The «+» tile «Новый лид». Same save as /api/v1/leads. Opening the list is not creating a lead. */
-function openManualLeadModal() {
+function openManualLeadModal(prefill = null) {
   const role = currentUser()?.role;
   if (!['owner', 'manager'].includes(role)) return;
+  manualLeadFrom = prefill?.from || null;
   state.modal = `
-  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+  <div class="modal-backdrop" onclick="if(event.target===this) closeManualLeadModal()">
     <form class="modal-content workspace-modal p-5" style="max-width:28rem" onsubmit="saveManualLead(event)" onclick="event.stopPropagation()">
-      <div class="flex items-center justify-between"><h3 class="font-semibold text-lg">Новый лид</h3><button type="button" class="btn-ghost" aria-label="Закрыть" onclick="closeModal()">✕</button></div>
-      <label class="block text-sm mt-3">Имя<input name="name" required class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="name"></label>
-      <label class="block text-sm mt-3">Телефон<input name="phone" class="mt-1 w-full rounded-lg border px-3 py-2" inputmode="tel" autocomplete="tel"></label>
+      <div class="flex items-center justify-between"><h3 class="font-semibold text-lg">Новый лид</h3><button type="button" class="btn-ghost" aria-label="Закрыть" onclick="closeManualLeadModal()">✕</button></div>
+      <label class="block text-sm mt-3">Имя<input name="name" value="${academyEsc(prefill?.name || '')}" required class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="name"></label>
+      <label class="block text-sm mt-3">Телефон<input name="phone" value="${academyEsc(prefill?.phone || '')}" class="mt-1 w-full rounded-lg border px-3 py-2" inputmode="tel" autocomplete="tel"></label>
       <label class="block text-sm mt-3">Почта<input name="email" type="email" class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="email"></label>
-      <label class="block text-sm mt-3">Источник<select name="source" class="mt-1 w-full rounded-lg border px-3 py-2">
+      <label class="block text-sm mt-3">Источник<select name="source" class="mt-1 w-full rounded-lg border px-3 py-2" ${prefill ? 'required' : ''}>
+        ${prefill && !prefill.source ? '<option value="">Откуда узнал о нас</option>' : ''}
         <option value="website">Сайт</option>
         <option value="call">Звонок</option>
-        <option value="whatsapp">WhatsApp</option>
+        <option value="whatsapp" ${prefill?.source === 'whatsapp' ? 'selected' : ''}>WhatsApp</option>
         <option value="telegram">Telegram</option>
         <option value="email">Почта</option>
         <option value="referral">Реферал</option>
-        <option value="facebook">Meta</option>
+        <option value="facebook" ${prefill?.source === 'facebook' ? 'selected' : ''}>Meta</option>
         <option value="google_lead_form">Google форма</option>
         <option value="yelp">Yelp</option>
       </select></label>
@@ -24638,8 +24667,22 @@ async function saveManualLead(event) {
       if (button) button.disabled = false;
       return;
     }
-    closeModal();
-    selectAppView('leads');
+    if (!manualLeadFrom) {
+      closeModal();
+      selectAppView('leads');
+      return;
+    }
+    // The lead exists from here on: a failure below must not offer to save it again.
+    const [channel, id] = manualLeadFrom;
+    let trouble = '';
+    if (channel === 'messenger') {
+      await messengerApi('/' + encodeURIComponent(id), { action: 'link_lead', lead_id: body.data.lead_id })
+        .then(() => [messengerThreads.find(t => t.id === id), messengerDetails[id]].forEach(t => { if (t) t.leadId = body.data.lead_id; }))
+        .catch(e => { trouble = `Лид создан, но переписка к нему не привязалась: ${e.message || e}`; });
+    }
+    await fetchCanonicalLeads();
+    closeManualLeadModal();
+    if (trouble) alert(trouble);
   } catch (err) {
     show('Сервер не ответил.');
     if (button) button.disabled = false;

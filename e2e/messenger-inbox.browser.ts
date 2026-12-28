@@ -174,6 +174,37 @@ async function main() {
       check(JSON.stringify(channels) === '["whatsapp"]', `the WhatsApp filter leaves ${channels.join(', ')}`);
       await page.locator('[data-inbound-inbox]').getByRole('button', {name: /^Все/}).first().click();
 
+      // 1a. «Кто писал? Лид»: the row and the open conversation name the lead or the project and open it with one press.
+      const rowSays = async (name: string, words: RegExp, button: string) => {
+        const line = row(name);
+        check(words.test(await line.textContent() || '') && await line.getByRole('button', {name: button}).isVisible(), `the row of ${name} says ${words} and has «${button}»`);
+      };
+      await rowSays(ANNA.name, /Messenger · лид, проекта ещё нет/, 'Открыть лида');
+      await rowSays(OLIVIA.name, /WhatsApp · лид, проекта ещё нет/, 'Открыть лида');
+      await rowSays(MARK.name, /Messenger · проект R-261228-997/, 'Открыть проект');
+      await rowSays(TOM.name, /Messenger · лида ещё нет/, 'Завести лида');
+      // A writer who is not a lead yet: one press, the name is filled in, and the conversation comes back with its lead.
+      await row(TOM.name).getByRole('button', {name: 'Открыть переписку и ответить'}).click();
+      const tomHeader = page.locator('#messenger-thread-header');
+      check(/лида ещё нет/i.test(await tomHeader.textContent() || ''), 'the conversation says that there is no lead yet');
+      await tomHeader.getByRole('button', {name: 'Завести лида'}).click();
+      const form = page.locator('form.workspace-modal', {hasText: 'Новый лид'});
+      await form.waitFor({state: 'visible', timeout: 10_000});
+      check(await form.locator('[name="name"]').inputValue() === TOM.name && await form.locator('[name="source"]').inputValue() === 'facebook', 'the lead form is filled from the conversation');
+      await fits('lead form');
+      await shot(page, `1a-new-lead-${label}`);
+      await form.getByRole('button', {name: 'Сохранить лид'}).click();
+      const opensLead = await tomHeader.getByRole('button', {name: 'Открыть лида'}).waitFor({state: 'visible', timeout: 15_000}).then(() => true, () => false);
+      const tomRow = await prisma.messengerContact.findFirstOrThrow({where: {page_id: PAGE, external_contact_id: TOM.id}, include: {lead: true}});
+      if (tomRow.lead_id) leadIds.push(tomRow.lead_id);
+      check(opensLead && tomRow.lead?.name === TOM.name && /Messenger identity: [0-9a-f]{64}/.test(tomRow.lead?.notes || ''), 'the conversation has its lead');
+      await fits('conversation with a new lead');
+      await shot(page, `1b-lead-linked-${label}`);
+      await inbox();
+      await rowSays(TOM.name, /Messenger · лид, проекта ещё нет/, 'Открыть лида');
+      // The hash would tie the next round's conversation to this lead.
+      if (tomRow.lead_id) await prisma.lead.delete({where: {lead_id: tomRow.lead_id}});
+
       // 2. The conversation: the client's photo, the bot's answers, who answers now.
       await row(ANNA.name).getByRole('button', {name: 'Открыть переписку и ответить'}).click();
       const thread = page.locator('#messenger-thread');
@@ -224,6 +255,7 @@ async function main() {
       const dialog = page.locator('.modal-content', {has: page.locator('#client-conversation-text')});
       check(await dialog.getByText('patio door').waitFor({state: 'visible', timeout: 10_000}).then(() => true, () => false), "the project's dialog shows Messenger");
       check(await page.locator('#client-conversation-messenger').isVisible(), "the project's dialog answers in Messenger");
+      check(await dialog.getByRole('button', {name: 'Открыть проект'}).isVisible(), "the project's dialog opens the project");
       // A dropped file joins the channel that is open; the files of another tab wait there. Nothing goes by itself.
       const drop = (name: string) => page.evaluate((name: string) => {
         const data = new DataTransfer();
@@ -253,6 +285,9 @@ async function main() {
       check(asked.length === 2, 'choosing files sends nothing');
       await fits("project's dialog");
       await shot(page, `4-project-dialog-${label}`);
+
+      await dialog.getByRole('button', {name: 'Открыть проект'}).click();
+      check(await page.waitForFunction(`state.view === 'orderDetails' && state.openOrderId === 'e2e-inbox-order' && !state.modal`, null, {timeout: 10_000}).then(() => true, () => false), 'one press opens the project');
 
       // 7. The lead card: the same conversation and an answer from there.
       await page.goto(`${base}/crm/leads`, {waitUntil: 'networkidle'});

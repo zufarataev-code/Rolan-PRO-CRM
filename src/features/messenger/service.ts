@@ -28,7 +28,7 @@ import {
   type MessengerPlatform,
 } from "@/features/messenger/core";
 import { askMessengerWorker, MessengerWorkerError, messengerWorkerUrl } from "@/features/messenger/worker-client";
-import { buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
+import { buildLeadAccessWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
 import { prisma } from "@/lib/db";
 import { localMediaPath, localSignedUrl } from "@/lib/storage/local";
 import { buildStorageKey, getSpacesConfig, isAllowedMediaType, isValidStorageKey, presignUrl } from "@/lib/storage/spaces";
@@ -430,6 +430,24 @@ export async function returnMessengerBot(contactId: string, session: Session) {
   const contact = await findContact(contactId, session);
   await prisma.messengerContact.update({ where: { contact_id: contact.contact_id }, data: { bot_paused_until: null } });
   return { botPausedUntil: null };
+}
+
+/** «+ Завести лида» from a conversation. The hash goes into the lead, so that Gene's own booking finds this lead later. */
+export async function linkMessengerLead(contactId: string, leadId: unknown, session: Session) {
+  const contact = await findContact(contactId, session);
+  const managerId = (await crmTestingModeOn()) ? undefined : getRecordManagerScope(session);
+  const lead = typeof leadId === "string" && /^[0-9a-f-]{36}$/i.test(leadId)
+    ? await prisma.lead.findFirst({ where: buildLeadAccessWhere(leadId, managerId), select: { lead_id: true, notes: true } })
+    : null;
+  if (!lead) throw new MessengerInboxError(404, "lead_not_found", "Лид не найден.");
+  if (contact.lead_id === lead.lead_id) return { leadId: lead.lead_id };
+  const linked = await prisma.messengerContact.updateMany({ where: { contact_id: contact.contact_id, lead_id: null }, data: { lead_id: lead.lead_id } });
+  if (!linked.count) throw new MessengerInboxError(409, "already_linked", "Переписка уже привязана к другому лиду.");
+  const identity = `Messenger identity: ${sha256(`${FACEBOOK_MESSENGER_PROVIDER}:${contact.page_id}:${contact.external_contact_id}`)}`;
+  if (!lead.notes?.includes(identity)) {
+    await prisma.lead.update({ where: { lead_id: lead.lead_id }, data: { notes: [lead.notes, identity].filter(Boolean).join("\n") } });
+  }
+  return { leadId: lead.lead_id };
 }
 
 /** Meta downloads the file itself by a signed link that lives one hour. */
