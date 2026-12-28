@@ -58,13 +58,20 @@ export type CategorizeResult = {
   rule_id: string | null;
 };
 
+/** A bank fee is its own transaction, not the purchase mentioned in its details. */
+function isOverdraftFee(name: string) {
+  return /^\s*overdraft\s+fee\s+for\b/i.test(name);
+}
+
 /** Text the rules look at: the merchant when Plaid knows it, then the raw bank description. */
 export function categorizationText(input: Pick<CategorizeInput, "name" | "merchant_name">) {
+  if (isOverdraftFee(input.name)) return "overdraft fee for";
   return `${input.merchant_name ?? ""} ${input.name}`.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 /** A pattern to remember for «Запомнить»: the merchant, or the description without digits and ids. */
 export function rulePatternFor(input: Pick<CategorizeInput, "name" | "merchant_name">) {
+  if (isOverdraftFee(input.name)) return "overdraft fee for";
   const base = (input.merchant_name || input.name || "").toLowerCase();
   return base.replace(/[#*]?\d[\d\-/.:]*/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
@@ -106,6 +113,11 @@ export function categorizeTransaction(input: CategorizeInput, rules: readonly Ca
   const text = categorizationText(input);
   const direction = moneyDirection(input.amount);
   const moneyIn = direction === "in";
+
+  // An explicit outgoing bank fee takes precedence over merchant keywords and merchant-specific learned rules.
+  if (!moneyIn && isOverdraftFee(input.name)) {
+    return { category_code: "BANK_FEES", review_status: "auto", rule_id: null };
+  }
 
   // 1. The owner's remembered rules win — for the same direction of money only.
   const rule = rules
