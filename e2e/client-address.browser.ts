@@ -115,7 +115,7 @@ async function main() {
       assert.equal(await plaza.locator('[data-client-address]:visible').count(), 1, `${look}: the other addresses are not folded`);
       await plaza.locator('summary').click();
       assert.equal(await plaza.locator('[data-client-address]:visible').count(), 3, `${look}: not every address is a link`);
-      await check(plaza.locator('[data-client-address]').nth(1), '12 Sample Avenue, Burbank, CA 91502, Suite 7', 'the second address');
+      await check(plaza.locator('[data-client-address]').nth(1), '12 Sample Avenue Suite 7, Burbank, CA, 91502', 'the second address');
       const none = card('Борис Безадресный');
       await none.getByText('Адрес не указан').waitFor({state: 'visible', timeout: 5_000});
       assert.equal(await none.locator('[data-client-address]').count(), 0, `${look}: a client without an address has a map link`);
