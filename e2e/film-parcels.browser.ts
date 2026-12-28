@@ -204,6 +204,15 @@ async function main() {
         await shot('2-letter');
       }
 
+      // The board: the day stands on the project's card.
+      await page.goto(`${BASE}/crm/projects`, {waitUntil: 'domcontentloaded'});
+      const chip = page.locator('.rp-kanban-card [data-film-delivery]').first();
+      if (await chip.waitFor({state: 'visible', timeout: 20_000}).then(() => true, () => false)) {
+        await chip.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center', inline: 'center'}));
+        await check(page, '.rp-kanban-card [data-film-delivery]', 'the board');
+      } else console.log(`${look}: no film on the first view of the board`);
+      await shot('5-board');
+
       for (const [id, tone] of [['fp-o1', 'plain'], ['fp-o2', 'bad']] as const) {
         await page.goto(`${BASE}/crm/projects/${id}`, {waitUntil: 'domcontentloaded'});
         let frame: any = null;

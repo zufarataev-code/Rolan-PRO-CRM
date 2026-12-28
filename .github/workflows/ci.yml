@@ -529,6 +529,7 @@ jobs:
       - name: Film on its way by the letters of UPS, owner and manager
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/film-parcels.browser.ts
 
       - name: Film on its way screenshots
