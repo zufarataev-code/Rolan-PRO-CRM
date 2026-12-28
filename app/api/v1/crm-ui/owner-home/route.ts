@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
   const orders = (Array.isArray(payload.orders) ? payload.orders : []) as OwnerOrder[];
   const clients = (Array.isArray(payload.clients) ? payload.clients : []) as { id: string; name?: string; address?: string; addressCity?: string; addressNeighborhood?: string }[];
   const cards = board.columns.filter((column) => column.id !== "done").flatMap((column) => column.cards);
-  const revenue = new Map(cards.map((card) => [card.id, card.sum]));
+  const revenue = new Map(board.columns.flatMap((column) => column.cards).map((card) => [card.id, card.sum]));
 
   const [leads, spendRows] = await Promise.all([
     prisma.lead.findMany({

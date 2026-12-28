@@ -17,6 +17,7 @@ export type OwnerOrder = {
   status?: string;
   createdAt?: string;
   measurementAt?: string;
+  measurementDoneAt?: string;
   proposalSentAt?: string;
   installationAt?: string;
   archived?: boolean;
@@ -81,6 +82,9 @@ export function ownerPeriodLabel(period: OwnerPeriod, range: { start: string; en
 
 function dayOf(value: string | undefined) {
   if (!value) return "";
+  // A payment date is already a Los Angeles calendar day. Parsing it as UTC midnight
+  // and then converting back would move it to the previous evening.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return value.slice(0, 10);
   return losAngelesDay(at);
@@ -100,7 +104,7 @@ export function ownerFunnel(input: {
   range: { start: string; end: string };
 }) {
   const leads = input.leads.filter((lead) => inRange(dayOf(typeof lead.createdAt === "string" ? lead.createdAt : lead.createdAt.toISOString()), input.range)).length;
-  const measured = input.orders.filter((order) => !order.archived && inRange(dayOf(order.measurementAt), input.range)).length;
+  const measured = input.orders.filter((order) => !order.archived && inRange(dayOf(order.measurementDoneAt), input.range)).length;
   const proposed = input.orders.filter((order) => !order.archived && inRange(dayOf(order.proposalSentAt), input.range)).length;
   const paidOrders = input.orders.filter((order) => !order.archived && (order.payments ?? []).some((payment) => inRange(paymentDay(payment), input.range) && Number(payment.amount) > 0));
   const paidSum = paidOrders.reduce((sum, order) => sum + (order.payments ?? []).filter((payment) => inRange(paymentDay(payment), input.range)).reduce((part, payment) => part + (Number(payment.amount) || 0), 0), 0);
