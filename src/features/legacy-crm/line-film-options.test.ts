@@ -205,6 +205,65 @@ test("another smart film on the smart line carries its own electrics, so picking
   assert.equal(order.excludedProjectDirections, undefined, "still smart: the smart services stay");
 });
 
+test("a service whose windows carry different films splits by film: each film gets options, the unfilmed windows keep the hint", () => {
+  const { context, order } = makeContext();
+  // Roger's solar windows: stairs on Silver 15, the living room on Dark Mirror, the balcony without film yet.
+  order.measurements.rooms.push(
+    { id: "r3", name: "Living room", windows: [{ id: "l1", catalogId: "dark", offeringId: "of-solar", measureScope: "solar_film", pricePerSqft: 15, area: 30 }] },
+    { id: "r4", name: "Balcony", windows: [{ id: "b1", catalogId: "", offeringId: "of-solar", measureScope: "solar_film", pricePerSqft: 15, area: 5 }] },
+  );
+  const solar = order.measurements.rooms.slice(1).flatMap((room: any) => room.windows);
+  context.projectLines = (o: any) => [
+    { key: "line-kitchen", kind: "windows", name: "Smart", windows: o.measurements.rooms[0].windows, offeringId: "of-smart", direction: "smart_film", price: 600 },
+    { key: "line-solar", kind: "windows", name: "Solar", windows: solar, offeringId: "of-solar", direction: "solar_film", price: 825 },
+  ];
+  order.lineFilmOptions = {};
+  const groups = context.projectLineOptionWindowLines(order).map((line: any) => line.key);
+  assert.deepEqual([...groups], ["line-kitchen", "line-solar~silver", "line-solar~dark", "line-solar~none"]);
+
+  const html = context.projectLineOptionsHtml(order);
+  assert.match(html, /<b>Stairs<\/b> · <span class="rp-lineopt-chip is-rec"><span class="rp-lineopt-letter">A<\/span>★ Silver 15 · \$300/);
+  assert.match(html, /<b>Living room<\/b> · <span class="rp-lineopt-chip is-rec"><span class="rp-lineopt-letter">A<\/span>★ Dark Mirror · \$450/);
+  assert.match(html, /<b>Balcony<\/b><div class="rp-dirwin-hint">Сначала выберите плёнку/);
+  assert.doesNotMatch(html, /Stairs, Living room/, "the filmed windows no longer sit in the «choose a film» group");
+
+  context.projectLineOptionSet("o1", "line-solar~silver", "ns15", "add");
+  assert.deepEqual([...order.lineFilmOptions["line-solar~silver"].map((opt: any) => opt.catalogId)], ["ns15"]);
+
+  // The КП holds one item for the whole service; the stairs move into an item of their own for the pick.
+  const items: any[] = [
+    { item_kind: "film", room_name: "Stairs, Living room, Balcony", title_en: "Solar film — Silver 15, Dark Mirror", line_price: 742.5, quantity: 55, service_code: "SOLAR_FILM",
+      measurement_snapshot: { windows: [{ window_id: "s1", room_name: "Stairs", sqft: 20 }, { window_id: "l1", room_name: "Living room", sqft: 30 }, { window_id: "b1", room_name: "Balcony", sqft: 5 }] },
+      dynamic_fields: { project_line_key: "line-solar" } },
+  ];
+  assert.equal(context.projectLineOptionsApply(order, items, {}, { selections: { products: {} } }), 1);
+  const stairs = items.filter((item) => item.dynamic_fields.choice_label === "Stairs");
+  assert.equal(stairs.length, 2, "Silver 15 as A, NS 15 as B");
+  assert.deepEqual(stairs[0].measurement_snapshot.windows.map((entry: any) => entry.window_id), ["s1"]);
+  // 742.5 is 90% of 825: the stairs' 300 of it is 270, and NS 15 gets the same 90%.
+  assert.equal(stairs[0].line_price, 270);
+  assert.equal(stairs[0].quantity, 20);
+  assert.equal(stairs[0].title_en, "Solar film — Silver 15");
+  assert.equal(stairs[1].dynamic_fields.catalog_id, "ns15");
+  assert.equal(stairs[1].line_price, 270);
+  const rest = items[0];
+  assert.equal(rest.dynamic_fields.choice_group, undefined, "the living room and balcony stay a plain line");
+  assert.deepEqual(rest.measurement_snapshot.windows.map((entry: any) => entry.window_id), ["l1", "b1"]);
+  assert.equal(rest.line_price, 472.5);
+  assert.equal(rest.quantity, 35);
+  assert.equal(rest.room_name, "Living room, Balcony");
+  assert.equal(rest.title_en, "Solar film — Dark Mirror");
+  assert.equal(items.reduce((sum, item) => sum + (item.client_selected === false ? 0 : item.line_price), 0), 742.5, "the total is unchanged");
+
+  // The client's NS 15 goes onto the stairs only.
+  stairs[0].client_selected = false;
+  stairs[1].client_selected = true;
+  assert.equal(context.projectApplyClientLineChoices(order, items).length, 1);
+  assert.equal(order.measurements.rooms[1].windows[0].catalogId, "ns15");
+  assert.equal(order.measurements.rooms[2].windows[0].catalogId, "dark");
+  assert.equal(order.measurements.rooms[3].windows[0].catalogId, "");
+});
+
 test("the wizard's discount: percent or amount with its English line, counted after the promo", () => {
   const context: any = vm.createContext({ PREMIUM_OFFER_VIDEOS: { "security-break-in": "Break-in" } });
   vm.runInContext(`${block(legacy, "function premiumOfferClean(raw)", "/** The film the client reads")}`, context);
