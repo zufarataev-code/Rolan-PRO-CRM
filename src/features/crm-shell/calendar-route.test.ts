@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { calendarEventHref, routeHref, sortByTime } from "./calendar-route";
+import { readFileSync } from "node:fs";
+
+import { calendarEventHref, opensWorkingCrm, routeHref, sortByTime } from "./calendar-route";
 
 test("the day's route starts at the office and visits the addresses in time order", () => {
   const href = routeHref("Westlake Village, CA", [
@@ -38,4 +40,12 @@ test("calendar cards and map use role-aware full project links; lead consultatio
   assert.equal(calendarEventHref(project, "manager"), "/crm/projects/p-1?returnTo=%2Fcrm%2Fcalendar");
   assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "measurer"), "/legacy-crm#/consultation/c-1");
   assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "owner"), "/crm/leads#show=l-1");
+});
+
+// Next keeps one remembered answer for /legacy-crm with the «#…» of the first link, so a tap on a visit opened «Сегодня».
+test("links into the working CRM are plain links, in the calendar and in the menu of the field roles", () => {
+  for (const href of ["/legacy-crm", "/legacy-crm#/dashboard", "/legacy-crm#/order/p-1/card", "/legacy-crm?workspace=project#/order/p-1"]) assert.equal(opensWorkingCrm(href), true, href);
+  for (const href of ["/crm/projects/p-1", "/crm/calendar", "/legacy-crmx"]) assert.equal(opensWorkingCrm(href), false, href);
+  assert.doesNotMatch(readFileSync("app/crm/calendar/page.tsx", "utf8"), /<Link\b/);
+  assert.doesNotMatch(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /<Link\s+(?:key=\{item\.href\}\s+)?href=\{item\.href\}/);
 });

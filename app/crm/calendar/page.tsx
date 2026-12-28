@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
@@ -8,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { calendarEventHref } from "@/features/crm-shell/calendar-route";
+import { CrmLink } from "@/features/crm-shell/crm-link";
 import type { CrmCalendar, CrmCalendarEvent, CrmDistricts } from "@/features/crm-shell/types";
 import { money } from "@/features/crm-shell/format";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -60,7 +60,7 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
   const className = "bg-card crm-cal-event";
   const style = kindStyle(calendarEventColor(event));
   const href = useEventHref(event);
-  return href ? <Link href={href} className={className} style={style}>{body}</Link> : <div className={className} style={style}>{body}</div>;
+  return href ? <CrmLink href={href} className={className} style={style}>{body}</CrmLink> : <div className={className} style={style}>{body}</div>;
 }
 
 function crewInitials(name: string) {
@@ -77,7 +77,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   const name = event.service || (event.kind === "install" && event.note) || event.title;
   const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
   return (
-    <Link href={useEventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
+    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
       {people.length ? (
@@ -87,7 +87,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
           ))}
         </span>
       ) : null}
-    </Link>
+    </CrmLink>
   );
 }
 
@@ -146,7 +146,7 @@ function WeekCard({ event }: { event: CrmCalendarEvent }) {
   const className = "bg-card crm-cal-event crm-wk-card";
   const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
   const href = useEventHref(event);
-  return href ? <Link href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</Link> : <div className={className} style={style} title={tip}>{body}</div>;
+  return href ? <CrmLink href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</CrmLink> : <div className={className} style={style} title={tip}>{body}</div>;
 }
 
 /**

@@ -1849,6 +1849,7 @@
   .project-command-contacts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; width:100%; max-width:100%; }
   .project-command-contact { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:4px; min-height:30px; min-width:0; padding:2px 6px; border:1px solid #e2e8f0; border-radius:6px; background:#fff; color:#0f172a; font-size:11px; font-weight:700; text-decoration:none; cursor:pointer; line-height:1.1; }
   .project-command-contact > span:first-child { font-size:13px; line-height:1; }
+  @media (max-width:640px) { .project-command-contact { min-height:44px; } }
   .project-command-contact.wa { border-color:#bbf7d0; background:#f0fdf4; color:#15803d; }
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
@@ -23212,6 +23213,9 @@ function orderPrimaryNextAction(o) {
     const arrival = typeof measureArrivalState === 'function' ? measureArrivalState(o) : null;
     if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openProjectMeasureStage('${o.id}')` };
     if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
+    // Owner, 2026-12-28: «Я на объекте» works without accepting first, so an arrival speaks before «ещё не принял».
+    const onSiteAt = typeof measureVisit === 'function' && (!arrival || ['on_time', 'late'].includes(arrival.key)) ? measureVisit(o).startedAt : '';
+    if (onSiteAt) return { icon: '📍', title: 'Замерщик на объекте', sub: `${who} на месте с ${fmtDateTime(onSiteAt)}. Размеры появятся здесь, когда он их внесёт.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
     return o.measurementAcceptedAt
       ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` }
       : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };

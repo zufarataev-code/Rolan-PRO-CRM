@@ -78,7 +78,8 @@ test("the stage line and the manager's waiting cards open this card, the install
   const bar = legacy.slice(legacy.indexOf("function renderOrderCleanProgress(o) {"));
   assert.match(bar, /color: '#0891b2', onclick: canMeasure \? `openProjectMeasureStage\('\$\{o\.id\}'\)` : `openWorkOrder\('\$\{o\.id\}'\)`/);
   const primary = legacy.slice(legacy.indexOf("function orderPrimaryNextAction(o) {"), legacy.indexOf("function measurerOrderPrimaryAction(o) {"));
-  assert.equal(primary.match(/openProjectMeasureStage/g)?.length, 4);
+  // Assign the measurer, he is at the address, waiting for him to accept, accepted, measuring.
+  assert.equal(primary.match(/openProjectMeasureStage/g)?.length, 5);
   assert.doesNotMatch(primary, /openMeasurerV25ForOrder/);
 });
 

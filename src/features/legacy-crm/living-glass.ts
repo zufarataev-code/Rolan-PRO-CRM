@@ -453,7 +453,7 @@ ${UI} .project-command-contact {
 }
 
 ${UI} a.project-command-contact[href^="mailto:"] {
-  display: inline-block;
+  display: inline-flex;
   white-space: normal;
   overflow-wrap: anywhere;
 }

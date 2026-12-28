@@ -13,6 +13,11 @@ export function calendarEventHref(event: Pick<CrmCalendarEvent, "projectId" | "c
   return field ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}/card` : crmProjectOpenHref(event.projectId, from);
 }
 
+/** An address of the working CRM: one page, its sections differ only by «#…» (see CrmLink). */
+export function opensWorkingCrm(href: string) {
+  return /^\/legacy-crm(?:[?#]|$)/.test(href);
+}
+
 /** Events in the order they happen. */
 export function sortByTime<T extends Pick<CrmCalendarEvent, "at">>(events: T[]) {
   return [...events].sort((a, b) => a.at.localeCompare(b.at));

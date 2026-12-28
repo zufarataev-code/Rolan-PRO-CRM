@@ -79,6 +79,8 @@ async function main() {
         if (request.method() === 'GET' || request.method() === 'HEAD') return route.continue();
         const path = new URL(request.url()).pathname;
         if (path === '/api/v1/legacy-crm/state') return route.fulfill({json: {data: {revision: request.postDataJSON()?.revision, updated_at: new Date().toISOString()}}});
+        // The office page reads its own mailbox in the background: that asks for incoming mail and writes to nobody.
+        if (path === '/api/v1/integrations/gmail/sync') return route.fulfill({status: 503, json: {error: {message: 'stopped by the check'}}});
         writes.push(`${request.method()} ${path}`);
         return route.fulfill({status: 503, json: {error: {message: 'stopped by the check'}}});
       });
@@ -162,6 +164,7 @@ async function main() {
         need(await hero.locator('a[href^="tel:"]').count() > 0, 'no call link in the project');
         need(await hero.locator('[data-client-address]').count() > 0, 'no map link in the project');
         need(await hero.getByText('WhatsApp').count() > 0, 'no way to write to the client in the project');
+        await readable(frame, '.project-command-contacts', 'the client contacts');
         const act = (key: string) => frame.locator(`[data-visit-project-action="${key}"]`);
         if (role === 'manager') {
           need(await frame.locator('[data-measure-visit-project]').count() === 0, 'the office sees the measurer\'s own buttons');
@@ -179,6 +182,7 @@ async function main() {
           need(await modules(frame).count() === 0, 'the arrival opened the measurement window by itself');
           need(await act('arrive').count() === 0, '«Я на объекте» stays after the arrival');
           await readable(frame, '[data-measure-visit-project]', 'after the arrival');
+          need(!(await frame.locator('body').innerText()).includes('Ждём, когда замерщик примет'), 'the next step still waits for the measurer after the arrival');
           await shot('3-on-site');
           // 3. The measurement from its own button, and back to the same project.
           await act('measure').click();

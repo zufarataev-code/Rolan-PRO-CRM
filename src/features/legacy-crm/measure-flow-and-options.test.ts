@@ -48,6 +48,8 @@ test('the manager sees whether the measurer took the job', () => {
   assert.match(body, /title: 'Замер принят замерщиком'/);
   assert.match(body, /title: 'Ждём, когда замерщик примет'/);
   assert.match(body, /o\.measurementAcceptedAt\s*\?/);
+  // «Я на объекте» works without accepting: once he is there, nobody waits for him to accept.
+  assert.ok(body.indexOf("title: 'Замерщик на объекте'") > 0 && body.indexOf("title: 'Замерщик на объекте'") < body.indexOf("title: 'Ждём, когда замерщик примет'"));
 });
 
 function notifyContext(currentUserId: string) {
