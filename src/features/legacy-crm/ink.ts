@@ -67,8 +67,7 @@ const MORE_LIGHT_BOXES = [
 /** Dark in both themes: their own rules paint them so. */
 const ALWAYS_DARK = [
   ".rp-cashier-crumb.current",
-  ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
-  ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
+  ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
 ];
@@ -79,6 +78,12 @@ const DARK_IN_EMERALD = [
   ".rates-hero", ".ops-hero",
   // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
   ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
+];
+/** Dark in the dark theme only; in the light theme living-glass.ts paints them pale and the default dark ink holds. */
+const DARK_ONLY_IN_EMERALD = [
+  // «Контакты и каналы связи» (client passport editor): its body and fields. Its photo header stays in ALWAYS_DARK.
+  ".modal-content.workspace-modal:has(#client-contact-phone)",
+  ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
 ];
 /** Tailwind's own colours, for a dark tint of a pale utility box in the dark theme. */
 const TINTS: Record<string, string> = {
@@ -118,6 +123,7 @@ ${EMERALD} :where(${NEWLY_DARK.join(", ")}) :where(.rp-kpwin-edit, .text-amber-8
 ${Object.entries(TINTS).map(([hue, colour]) => `${EMERALD} :where(.bg-${hue}-50, .bg-${hue}-100)${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} background: color-mix(in srgb, ${colour} 24%, #0b2f27) !important; border-color: color-mix(in srgb, ${colour} 55%, #8fd0b4) !important; }`).join("\n")}
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(${DARK_IN_EMERALD.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+${EMERALD} :where(${DARK_ONLY_IN_EMERALD.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
 /* The light theme: the same boxes are white, and the letters the working CRM forces light take the dark ink. */
 ${LIGHT} :where(${DARK_IN_EMERALD.join(", ")})${NOT_DOCUMENT} {
   ${DARK_INK} ${ALIASES}

@@ -89,6 +89,7 @@ const WINDOWS: Array<[string, string]> = [
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
+  ['client contacts', `openClientContactProfile('${CLIENT}', '${P}')`],
   ['claim project picker', `claimOpenPicker(); setTimeout(() => { document.getElementById('claim-pick-q').value = 'QA-CONTRAST'; claimPickInput('QA-CONTRAST'); }, 200)`],
 ];
 
@@ -236,6 +237,9 @@ const SURFACES = `(() => {
     const style = getComputedStyle(el);
     // A photograph is the picture the owner chose, not a dark box.
     if (/url\\(/.test(style.backgroundImage)) continue;
+    // So is the title plate laid on a photo banner (the ocean header of the client windows): it belongs to the photo.
+    const banner = el.parentElement;
+    if (banner && banner.getBoundingClientRect().height < 220 && /url\\(/.test(getComputedStyle(banner).backgroundImage)) continue;
     if (!(alpha(style.backgroundColor) >= 0.6 || /gradient/.test(style.backgroundImage))) continue;
     if (opacity(el) < 0.6) continue;
     // The dimming behind an open window is dark in the dark theme; in the light theme it is a pale haze and is read
@@ -443,7 +447,7 @@ function withFixtures(payload: any) {
     {id: 'contrast-smart', name: 'Smart Prime', direction: 'smart', pricePerSqft: 60, installerRatePerSqft: 5, filmIds: [FILM, 'contrast-film-prime80', 'contrast-film-other'], active: true},
     {id: 'contrast-solar', name: 'Solar Control', direction: 'solar', pricePerSqft: 14, installerRatePerSqft: 2.5, filmIds: ['contrast-film-solar'], active: true}];
   payload.inventory = [...keep(payload.inventory), {id: 'contrast-roll', catalogId: FILM, lotNumber: 'QA-95', widthMm: 1524, originalLengthM: 75, remainingLengthM: 75, costTotal: 9000, dateReceived: created}];
-  payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
+  payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', telegramUsername: '@contrastclient', instagramUsername: '@contrast.client', facebookProfile: 'contrast.client', preferredChannel: 'phone', smsConsent: true, source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
   // An open claim: the one line in the project and in the entry card, and the card in the section.
   const claim = (id: string, orderId: string) => ({complaints: [{id, orderId, clientId: CLIENT, description: 'Пузыри на двух окнах в гостиной', type: 'warranty', source: 'client_call', cause: 'bubbles', status: 'new', photos: [], videos: [], createdAt: created, responsibleInstallerIds: [], audit: []}]});
   payload.orders = [...keep(payload.orders),
