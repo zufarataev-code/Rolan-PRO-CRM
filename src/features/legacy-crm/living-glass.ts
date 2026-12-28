@@ -1772,6 +1772,34 @@ ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-cos
   border-color: #5ef0c0 !important;
   box-shadow: 0 8px 18px rgb(0 0 0 / .28) !important;
 }
+/* Owner, 2026-12-20: the deposit 10/50 picker and the send step's quiet parts are cards of the same window,
+   so in the dark theme they take its card green, not the light-theme white. */
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kp-deposit, .rp-kp-deposit-opt, .rp-kpwin-send.again) {
+  background: #1f6b56 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-deposit-opt.on {
+  background: #0c3329 !important;
+  border: 2px solid #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-extra {
+  border-top-color: #5ef0c0 !important;
+}
+/* Owner, 2026-12-28: the manager's profit card sits inside the green costs card, one shade deeper. */
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-profit {
+  background: #0c3329 !important;
+  border-color: #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-profit small {
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-extra > summary {
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
 ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(h3, b, strong, label, span, p, small, .rp-dirwin-hint, .rp-kpwin-options-head, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;

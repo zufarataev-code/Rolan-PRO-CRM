@@ -52,7 +52,7 @@ function world({ canonical = 'p1', refuse = false, approve = { ok: true } as App
 
 test('the manual consent stays on the card only; the KP send step is one send button (Owner, 2026-12-12)', () => {
   assert.doesNotMatch(fn(stages, 'proposalWizardHtml'), /projectAcceptProposalOffline|Клиент уже согласен|whatsappLink|smsLink/);
-  assert.match(fn(stages, 'proposalWizardHtml'), /class="rp-kpwin-send" \$\{run\?\.sending \? 'disabled' : ''\} onclick="proposalWizardSendNow\('\$\{o\.id\}'\)"/);
+  assert.match(fn(stages, 'proposalWizardHtml'), /class="rp-kpwin-send\$\{sent \|\| run\?\.result\?\.ok \? ' again' : ''\}" \$\{run\?\.sending \? 'disabled' : ''\} onclick="proposalWizardSendNow\('\$\{o\.id\}'\)"/);
   // Owner, 2026-12-26: «Отметить КП принятым» stays for a project entered after the fact; a funnel project waits for the client.
   assert.match(fn(html, 'orderPrimaryNextAction'), /title: 'Отметить КП принятым', sub: 'Проект внесён задним числом[^\n]*onclick: `projectAcceptProposalOffline\('\$\{o\.id\}'\)`/);
   assert.match(fn(html, 'orderPrimaryNextAction'), /!projectManualProposalAcceptAllowed\(o\)\) \{[\s\S]*?title: 'Ждём ответа клиента по КП'[^\n]*onclick: `openProposalWizard\('\$\{o\.id\}','send'\)`/);

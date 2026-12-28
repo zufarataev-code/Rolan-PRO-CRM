@@ -4,13 +4,14 @@ import test from "node:test";
 
 test("staff preview is read-only on the client proposal page", () => {
   const page = readFileSync("app/proposal/[accessToken]/page.tsx", "utf8");
-  assert.match(page, /staffPreview=\{employee\}/);
-  assert.match(page, /reportView=\{!employee\}/);
+  assert.match(page, /const staffPreview = employee \|\| preview === "team";/);
+  assert.match(page, /staffPreview=\{staffPreview\}/);
+  assert.match(page, /reportView=\{!staffPreview\}/);
   const pack = readFileSync("src/components/public-proposal-package.tsx", "utf8");
   assert.match(pack, /Предпросмотр — так увидит клиент/);
   assert.match(pack, /staffPreview=\{staffPreview\}/);
   const view = readFileSync("src/components/client-proposal-view.tsx", "utf8");
-  assert.match(view, /isSuperseded \|\| staffPreview/);
+  assert.match(view, /const isLocked = clientLocked \|\| staffPreview;/);
   assert.match(view, /if \(staffPreview\) return/);
   const pay = readFileSync("src/components/public-payment-options.tsx", "utf8");
   assert.match(pay, /disabled=\{staffPreview \|\|/);

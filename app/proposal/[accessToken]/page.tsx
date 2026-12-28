@@ -11,14 +11,17 @@ type PageProps = {
   params: Promise<{
     accessToken: string;
   }>;
-  searchParams: Promise<{ lang?: string }>;
+  searchParams: Promise<{ lang?: string; preview?: string }>;
 };
 
 export default async function PublicProposalPage({ params, searchParams }: PageProps) {
   const { accessToken } = await params;
-  const { lang } = await searchParams;
+  const { lang, preview } = await searchParams;
   // A manager checking the link from a signed-in browser is not the client.
   const employee = await isCrmEmployeeViewing();
+  // Owner, 2026-12-20: «Как увидит клиент» in the CRM only shows the КП. The team (or the CRM's
+  // preview frame, ?preview=team, which can only take buttons away) cannot approve, pay or move a visit.
+  const staffPreview = employee || preview === "team";
   const [proposal, paymentOptions, holiday] = await Promise.all([
     // Rendering never counts as the client's visit (link previews render it too);
     // the page itself reports the view from the client's browser.
@@ -42,8 +45,8 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         // English; Russian is only for a signed-in manager checking the KP.
         initialLanguage={employee && lang === "ru" ? "ru" : "en"}
         allowRussian={employee}
-        reportView={!employee}
-        staffPreview={employee}
+        reportView={!staffPreview}
+        staffPreview={staffPreview}
         holiday={holiday}
         signatureRequired={proposalSignatureRequired()}
       />

@@ -50,6 +50,7 @@ export function PublicPaymentOptions({
   initialData: PaymentData;
   language?: "en" | "ru";
   refreshKey?: number;
+  /** Owner, 2026-12-20: the team's preview from the CRM shows the deposit but never pays. */
   staffPreview?: boolean;
 }) {
   const [data, setData] = useState(initialData);
@@ -70,7 +71,7 @@ export function PublicPaymentOptions({
   const baseAmount = data.deposit?.base_amount ?? data.suggested_base_amount;
 
   async function selectMethod(option: PaymentOption) {
-    if (staffPreview || paid || !option.available) return;
+    if (paid || !option.available || staffPreview) return;
     setSaving(option.method);
     setError(null);
     try {
@@ -129,7 +130,11 @@ export function PublicPaymentOptions({
         </p>
       )}
 
-      {!data.agreement_signed && !paid ? (
+      {staffPreview && !paid ? (
+        <div data-team-preview-note style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "rgba(37,99,235,.08)", color: "#0f172a" }}>
+          <strong>{ru ? "Просмотр из CRM: согласовать и оплатить КП может только клиент по своей ссылке." : "Team preview: only the client can approve and pay from their own link."}</strong>
+        </div>
+      ) : !data.agreement_signed && !paid ? (
         <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "rgba(37,99,235,.08)" }}>
           <strong>{ru ? "Сначала согласуйте КП (шаг 1)" : "Approve the proposal first (step 1)"}</strong>
           <div style={{ marginTop: 4, opacity: 0.78 }}>
@@ -193,7 +198,7 @@ export function PublicPaymentOptions({
                 </div>
               ) : null}
 
-              {selected && option.method === "payment_system" && option.payment_link ? (
+              {selected && option.method === "payment_system" && option.payment_link && !staffPreview ? (
                 // Owner, 2026-11-07: the way into Stripe is the main button of the card, not a small link next to «Selected».
                 <a href={option.payment_link} className="proposal-pay-link" style={{ display: "inline-block", marginTop: 14 }}>
                   {ru ? `Оплатить ${formatMoney(option.payable_amount, data.currency)} картой →` : `Pay ${formatMoney(option.payable_amount, data.currency)} by card →`}
@@ -212,14 +217,16 @@ export function PublicPaymentOptions({
                 <div style={{ marginTop: 12, opacity: 0.72 }}>{ru ? "Этот способ оплаты пока не настроен." : "This payment method is not configured yet."}</div>
               ) : null}
 
-              {!paid && !(selected && option.method === "payment_system" && option.payment_link) ? (
+              {!paid && !(selected && option.method === "payment_system" && option.payment_link && !staffPreview) ? (
                 <button
                   type="button"
                   onClick={() => selectMethod(option)}
                   disabled={staffPreview || saving !== null || !option.available || !data.agreement_signed}
                   style={{ marginTop: 14 }}
                 >
-                  {saving === option.method
+                  {staffPreview && option.available
+                    ? (ru ? "Оплачивает клиент" : "The client pays here")
+                    : saving === option.method
                     ? (ru ? "Подготовка…" : "Preparing…")
                     : !option.available
                       ? (ru ? "Недоступно" : "Unavailable")

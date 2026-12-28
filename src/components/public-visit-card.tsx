@@ -36,7 +36,7 @@ export function visitTimePassed(visit: { at: string; locked?: string | null }, n
 
 // Owner, 2026-11-01: the client sees the next visit on the proposal page and
 // asks to move or cancel it here; the manager confirms in the CRM.
-export function PublicVisitCard({ accessToken, language, apiPath, standalone = false }: { accessToken: string; language: "ru" | "en"; apiPath?: string; standalone?: boolean }) {
+export function PublicVisitCard({ accessToken, language, apiPath, standalone = false, viewOnly = false }: { accessToken: string; language: "ru" | "en"; apiPath?: string; standalone?: boolean; viewOnly?: boolean }) {
   const ru = language === "ru";
   const endpoint = apiPath || `/api/public/proposals/${encodeURIComponent(accessToken)}/visit`;
   const [loaded, setLoaded] = useState(false);
@@ -149,6 +149,9 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
             <div style={{ fontWeight: 700 }}>{ru ? "Менеджер RolanPRO на связи." : "Your RolanPRO manager is available."}</div>
           )}
         </div>
+      ) : viewOnly ? (
+        // Owner, 2026-12-20: the team's preview shows the visit; moving or cancelling it is the client's.
+        <div style={{ marginTop: 14, fontSize: 13, opacity: 0.7 }}>{ru ? "Перенести или отменить визит может клиент по своей ссылке." : "The client can reschedule or cancel from their own link."}</div>
       ) : !mode ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
           <button type="button" style={button} onClick={() => { setMode("reschedule"); setWhen(localInputValue(visit.at)); }}>{ru ? "Перенести" : "Reschedule"}</button>

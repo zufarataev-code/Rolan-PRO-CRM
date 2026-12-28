@@ -51,7 +51,7 @@ test("client links open the proposal page, not the staff CRM", () => {
   assert.match(fn, /premiumProposalUrl\(proposal\)/);
   assert.doesNotMatch(fn, /#\/client\//);
   const pkg = readFileSync("src/components/public-proposal-package.tsx", "utf8");
-  assert.match(pkg, /<PublicVisitCard accessToken=\{accessToken\} language=\{language\} \/>/);
+  assert.match(pkg, /<PublicVisitCard accessToken=\{accessToken\} language=\{language\} viewOnly=\{staffPreview\} \/>/);
 });
 
 // Owner, 2026-11-28: «пока бригада не выехала — клиент сам переносит или отменяет;

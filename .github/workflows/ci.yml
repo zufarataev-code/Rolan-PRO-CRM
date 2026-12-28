@@ -481,6 +481,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: The manager sees the project's profit in the КП window, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/team-profit.browser.ts
+
+      - name: Team profit screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: team-profit-screenshots
+          path: test-results/team-profit/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: The client's address opens Google Maps, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
