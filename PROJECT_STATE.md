@@ -41,6 +41,12 @@
 - Проверка: `client-address-link.test.ts`, `e2e/client-address.browser.ts` (обе темы, 1440 и 390). Полный `npm test`, TypeScript, сборка и снимки идут в CI этого PR.
 - Адрес пока остаётся текстом на доске проектов, в календаре, в лидах и на «Главной»: владельцу предложено отдельно.
 
+## 2026-12-28 — CRM lead reporting for Metabase (Codex)
+
+- [Review branch](https://github.com/zufarataev-code/Rolan-PRO-CRM/pulls?q=head%3Acodex%2Fmetabase-lead-sync) `codex/metabase-lead-sync` from `423d29f5`. Added a restricted PostgreSQL view and an inactive [hourly Airbyte connection template](analytics/airbyte-leads.json). No production changes.
+- Verified on disposable PostgreSQL 17 with an empty bootstrap, zero Prisma drift and view-only access. All 3,193 unit tests (GNU coreutils), 43 E2E tests, typecheck, build and Airbyte API schema validation passed.
+- Pending review and release approval. Follow the [connection and rollback guide](docs/METABASE_LEADS.md) to configure the restricted source, verify the warehouse destination, enable the sync and reconcile two refreshes in Metabase.
+
 ## 2026-12-28 — Календарь: неоновая карта и районы поверх пульта владельца (Cursor)
 
 - Ветка `cursor/calendar-neon-districts-452f`, PR #986. Подтянута к `main` (`70cfcc3c`) после слияния PR #1035. Не сливать.
