@@ -3996,6 +3996,13 @@ function proposalWizardTogglePreviewFull(force) {
     document.addEventListener('keydown', onKey);
   }
 }
+function proposalKpFilmLabel(line) {
+  const names = typeof projectLineMaterialNames === 'function' ? projectLineMaterialNames(line) : [];
+  return names.length ? names.join(', ') : '—';
+}
+function proposalKpAreaText(line) {
+  return typeof projectLineQtyText === 'function' ? projectLineQtyText(line) : String(line?.qty || '—');
+}
 function proposalWizardHtml(o, step) {
   const steps = proposalWizardSteps();
   const index = Math.max(0, steps.findIndex(item => item.id === step));
@@ -4028,7 +4035,7 @@ function proposalWizardHtml(o, step) {
     const done = i < index && !wizardIssues.length;
     const cls = `rp-dirwin-step ${i === index ? 'current' : done ? 'done' : ''} ${open ? '' : 'locked'}`;
     const onclick = open ? `openProposalWizard('${o.id}','${item.id}')` : `proposalWizardLockedTap('${o.id}')`;
-    const mark = i === 0 && wizardIssues.length ? '!' : done ? '✓' : open ? i + 1 : '🔒';
+    const mark = done ? '✓' : open ? i + 1 : '🔒';
     return `<button type="button" class="${cls}" onclick="${onclick}" ${open ? '' : `aria-disabled="true" title="${wizardIssues.length ? 'Сначала заполните «Состав»' : 'Сначала соберите КП — кнопка внизу'}"`}>${mark} ${item.label}</button>`;
   }).join('');
   let body = '';
@@ -4067,48 +4074,65 @@ function proposalWizardHtml(o, step) {
         <button type="button" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button>
       </div>
       ${proposalWizardVariantsHtml(o, prop)}`;
-    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
+    foot = `<button type="button" class="btn-primary rp-dirwin-next" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
   } else {
     // UI stage 1 (b1): the price is typed right here, through the same projectSetLinePrice as the card.
     const priceEditable = orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status);
-    const linePrice = line => {
-      if (line.kind === 'included') return '<span>в пакете</span>';
-      if (!priceEditable || line.excluded || !['windows', 'quantity', 'work', 'quick'].includes(line.kind)) return `<span>${fmtMoneyCents(line.price)}</span>`;
-      const { sum: sumInput, label: unit } = projectLinePriceInputMode(line);
-      const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
-      return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><small>${academyEsc(unit)}</small><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="${sumInput ? 'Сумма' : 'Цена'}: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${sumInput ? '' : `<b>${fmtMoney(line.price)}</b>`}${projectLinePriceResultHtml(o.id, line.key)}</span>`;
-    };
-    const row = direction => {
-      const tone = rpDir(direction.key);
-      const sum = direction.lines.filter(line => !line.excluded && line.kind !== 'included').reduce((s, line) => s + (Number(line.price) || 0), 0);
-      return `<div class="rp-kpwin-dir" style="--dir-color:${academyEsc(tone.color)};--dir-tint:${academyEsc(tone.tint)};--dir-deep:${academyEsc(tone.deep)}">
-        <div class="rp-kpwin-dir-head"><span class="rp-kpwin-dot"></span><b>${academyEsc(direction.title)}</b><span class="rp-kpwin-dir-sum">${fmtMoney(sum)}</span></div>
-        ${direction.lines.map(line => `<div class="rp-kpwin-line"><span>${line.kind === 'included' ? '↳ ' : ''}${academyEsc(line.name)} · ${academyEsc(projectLineQtyText(line))}${projectLinePriceIsManual(o, line) ? ' · <b class="rp-price-manual">цена вручную</b>' : ''}</span>${linePrice(line)}</div>`).join('')}
-        ${direction.pending.map(offering => `<div class="rp-kpwin-line warn"><span>${academyEsc(offering.name)}</span><span>нужен замер</span></div>`).join('')}
-        <button type="button" class="rp-kpwin-edit" onclick="state._proposalWizard=null; openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')">Изменить направление</button>
-      </div>`;
-    };
     const estimateIssues = projectEstimateReadiness(o);
     const issues = [...estimateIssues, ...proposalCostLineIssues(o)];
-    body = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>
-      ${groups.map(row).join('') || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}
-      ${projectProposalOptionsHtml(o)}
-      ${projectFilmVariantsHtml(o)}
-      ${proposalSmartBaseNoteHtml(o)}
-      ${proposalCostLinesHtml(o)}
-      ${proposalWizardDepositPercentHtml(o, prop)}
-      <div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>
-      ${issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : ''}`;
-    foot = estimateIssues.length
-      ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
+    const rateCell = line => {
+      if (line.kind === 'included') return '<span>в пакете</span>';
+      if (!priceEditable || line.excluded || !['windows', 'quantity', 'work', 'quick'].includes(line.kind)) {
+        const mode = projectLinePriceInputMode(line);
+        return mode.sum ? '—' : `<b>${fmtMoney(projectLineUnitPrice(o, line))}</b>`;
+      }
+      const mode = projectLinePriceInputMode(line);
+      if (mode.sum) return '—';
+      const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
+      return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="Цена: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${projectLinePriceResultHtml(o.id, line.key)}</span>`;
+    };
+    const sumCell = line => {
+      if (line.kind === 'included') return '<b>в пакете</b>';
+      const mode = projectLinePriceInputMode(line);
+      if (mode.sum && priceEditable && !line.excluded && ['windows', 'quantity', 'work', 'quick'].includes(line.kind)) {
+        const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
+        return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="Сумма: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${projectLinePriceResultHtml(o.id, line.key)}</span>`;
+      }
+      return `<b>${fmtMoneyCents(line.price)}</b>`;
+    };
+    const lineRows = (direction, withDirection) => direction.lines.map(line => `<tr class="rp-kp-line${line.excluded ? ' is-off' : ''}">
+        <td>${withDirection ? `<small>${academyEsc(direction.title)}</small>` : ''}<b>${line.kind === 'included' ? '↳ ' : ''}${academyEsc(line.name)}</b>${projectLinePriceIsManual(o, line) ? ' <b class="rp-price-manual">цена вручную</b>' : ''}</td>
+        <td>${academyEsc(typeof proposalKpFilmLabel === 'function' ? proposalKpFilmLabel(line) : '—')}</td>
+        <td>${academyEsc(typeof proposalKpAreaText === 'function' ? proposalKpAreaText(line) : '')}</td>
+        <td>${rateCell(line)}</td>
+        <td>${sumCell(line)}</td>
+      </tr>`).join('')
+      + direction.pending.map(offering => `<tr class="rp-kp-line warn"><td><b>${academyEsc(offering.name)}</b></td><td>—</td><td>—</td><td>—</td><td>нужен замер</td></tr>`).join('');
+    const tableHead = `<thead><tr><th>Направление / Услуга</th><th>Плёнка</th><th>sq ft</th><th>$/sq ft</th><th>Сумма</th></tr></thead>`;
+    const cardTables = groups.map(direction => {
+      const tone = rpDir(direction.key);
+      const sum = direction.lines.filter(line => !line.excluded && line.kind !== 'included').reduce((s, line) => s + (Number(line.price) || 0), 0);
+      return `<section class="rp-kpwin-dir rp-kp-card" style="--dir-color:${academyEsc(tone.color)};--dir-tint:${academyEsc(tone.tint)};--dir-deep:${academyEsc(tone.deep)}">
+        <div class="rp-kpwin-dir-head"><b>${academyEsc(direction.title)}</b><span class="rp-kpwin-dir-sum">${fmtMoney(sum)}</span></div>
+        <div class="rp-kp-table-wrap"><table class="rp-kp-invoice">${tableHead}<tbody>${lineRows(direction, false)}</tbody></table></div>
+        <button type="button" class="rp-kpwin-edit" onclick="state._proposalWizard=null; openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')">Изменить направление</button>
+      </section>`;
+    }).join('');
+    const totalBar = `<div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>`;
+    const hint = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>`;
+    const missing = issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : '';
+    body = `${hint}${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${projectProposalOptionsHtml(o)}${projectFilmVariantsHtml(o)}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${proposalWizardDepositPercentHtml(o, prop)}${missing}`;
+    const next = estimateIssues.length
+      ? `<button type="button" class="btn-primary rp-dirwin-next" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
       : issues.length
-      ? `<button type="button" class="btn-primary rp-dirwin-next" data-kp-costs-needed style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardFocusCostLine('${o.id}')">Заполните расходы КП</button>`
+      ? `<button type="button" class="btn-primary rp-dirwin-next" data-kp-costs-needed onclick="proposalWizardFocusCostLine('${o.id}')">Заполните расходы КП</button>`
       : ready
-        ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','preview')">Далее: как увидит клиент →</button>`
-        : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
+        ? `<button type="button" class="btn-primary rp-dirwin-next" onclick="openProposalWizard('${o.id}','preview')">Далее: как увидит клиент →</button>`
+        : `<button type="button" class="btn-primary rp-dirwin-next" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
+    foot = `${totalBar}${next}`;
   }
   return `<div class="modal-backdrop order-workspace-backdrop" data-proposal-wizard onclick="if(event.target===this) closeProposalWizard()">
-    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin${step === 'preview' && ready ? ' rp-kpwin-wide' : ''}" style="--workspace-color:#2563eb;--dir-color:#2563eb;--dir-tint:#e9efff;--dir-deep:#1d4ed8" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
+    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin${step === 'preview' && ready ? ' rp-kpwin-wide' : ''}" style="--workspace-color:#004d4f;--dir-color:#004d4f;--dir-tint:#d2e3da;--dir-deep:#002e32" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
       <header class="order-workspace-modal-head rp-dirwin-head">
         <button type="button" class="workspace-back" onclick="closeProposalWizard()">← К проекту</button>
         <div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon rp-dirwin-icon">📄</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)} · ${academyEsc(client.name || '')}</div><h3>Коммерческое предложение</h3></div></div>
@@ -5074,6 +5098,7 @@ function projectFeedHtml(o, c, u, ctx) {
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
       ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
       ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${canManage && typeof openContractorJob === 'function' ? projectFeedBtn('Задание подрядчику', `openContractorJob('${o.id}')`) : ''}
       ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
   const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
@@ -5087,6 +5112,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
+    ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
     ${showServices ? '' : projectSizesBarHtml(o, windows)}
     ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
@@ -14884,9 +14910,14 @@ function earningsPeriodRange(mode = 'week', shift = 0, today = new Date()) {
   }
   return employeeCardRange(['week', 'month', 'year', 'all'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
 }
-/** The day a project's work counts as done: installed, act signed, or paid — the first real date. */
+/** A payment on an open quote is cash only. Closed legacy jobs may only have a payment date. */
 function earningsOrderDoneAt(o) {
-  return [o?.installationDoneAt, o?.actSignedAt, o?.paidAt].find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
+  if (!o || ['cancelled', 'canceled', 'lost', 'archived'].includes(o.status) ||
+      (o.quickEntryDraft === true && o.quickProjectImportedCompleted !== true)) return '';
+  const closed = ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status)
+    || o.quickProjectImportedCompleted === true;
+  return [o.installationDoneAt, o.actSignedAt, closed && o.paidAt]
+    .find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
 }
 function companyPeriodEarnings(start, end, { orders = db.orders || [], users = db.users || [], rows = null, onlyUserId = null } = {}) {
   const inRange = value => {
@@ -14895,7 +14926,7 @@ function companyPeriodEarnings(start, end, { orders = db.orders || [], users = d
     return !Number.isNaN(date.getTime()) && date >= start && date <= end;
   };
   const done = (typeof financialOrders === 'function' ? financialOrders(orders) : orders)
-    .filter(o => o && !['cancelled', 'lost'].includes(o.status) && inRange(earningsOrderDoneAt(o)));
+    .filter(o => inRange(earningsOrderDoneAt(o)));
   const money = rows || (typeof financeAllRows === 'function' ? financeAllRows() : []);
   const sum = (list, pick) => Number(list.reduce((total, item) => total + (Number(pick(item)) || 0), 0).toFixed(2));
   const people = users
