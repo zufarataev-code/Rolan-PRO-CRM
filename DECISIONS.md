@@ -20,6 +20,10 @@
 - This changes the August 2026 decision to keep no keys on that page. A key is entered by the owner in the CRM form, checked by one read-only request to the service, and stored encrypted (AES-256-GCM, table `service_keys`). Only the last four characters are ever shown. A key never appears in the repository, the logs, an error, a chat or an answer of the assistants' connector. Passwords are still not stored.
 - An assistant acts through the CRM server and never sees a key. Any change in a service, any spend and any message to a client still needs the owner's separate word. Keys that already stand on the server are shown as standing and are not replaced from the page. Banks and card issuers have no place here.
 
+## 2026-12-28 — Metabase counts canonical CRM leads separately from ad credits
+
+Use one pseudonymous row per lead with the CRM source, Pacific intake date, stage and verified outcome. Airbyte replaces the dedicated snapshot hourly so deletions, attribution corrections and sale retractions reach reporting even when the lead timestamp stays unchanged. Keep contact details, free text, click IDs and raw provider data in the CRM.
+
 ## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
 
 - The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
