@@ -231,7 +231,11 @@ async function main() {
         document.querySelector('#client-conversation-text')!.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: data}));
       }, name);
       const files = async () => ({messenger: await dialog.locator('[data-messenger-files]').allTextContents().then((x: string[]) => x.join()), texts: await dialog.locator('#client-conversation-files').allTextContents().then((x: string[]) => x.join())});
-      const tab = (name: string) => page.evaluate((name: string) => (window as any).switchClientConversationChannel(name), name);
+      // The CRM draws on the next animation frame: the second one comes after that drawing.
+      const tab = (name: string) => page.evaluate((name: string) => new Promise<void>(done => {
+        (window as any).switchClientConversationChannel(name);
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }), name);
       await drop('plan.pdf');
       let chosen = await files();
       check(/plan\.pdf/.test(chosen.messenger) && chosen.texts === '', `a dropped file joins Messenger: ${JSON.stringify(chosen)}`);
