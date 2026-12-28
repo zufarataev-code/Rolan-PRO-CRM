@@ -570,7 +570,8 @@
 .gmailApp :is(.labelItem, .labelList .folderActive) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gmailApp .labelItem { cursor: pointer; }
 .gmailApp .labelItem:hover { background: var(--mail-hover); color: var(--lg-text); }
-.gmailApp .folderActive { border-color: transparent; color: var(--lg-action-text); }
+/* The selected folder keeps the theme's text colour: the action text is white in the CRM tokens and vanished on the pale light-theme highlight. */
+.gmailApp .folderActive { border-color: transparent; color: var(--lg-text); }
 .gmailApp .labelsArea { min-width: 0; }
 .gmailApp .labelList { max-height: 32dvh; overflow-y: auto; }
 .gmailApp .messageRow { background: var(--lg-ground); }
@@ -739,6 +740,7 @@
 }
 
 /* «Ящики» stay when the folder column is folded: icons only, the address in the tooltip. */
+.gmailApp .mailboxArea .labelList :is(.folder, .folderActive) { grid-template-columns: 20px minmax(0, 1fr) auto; }
 .gmailApp.sidebarCompact .mailboxArea { display: grid; }
 .gmailApp.sidebarCompact .mailboxArea :is(.labelsTitle, .mailboxName) { display: none; }
 @media (max-width: 680px) {
@@ -747,4 +749,8 @@
   .gmailApp .mailboxArea .labelList :is(.folder, .folderActive) svg { width: 15px; height: 15px; }
   .gmailApp .mailboxArea .mailboxName small { display: none; }
   .gmailApp.sidebarCompact .mailboxArea { display: flex; }
+  /* Boxes get their own row above the labels, so the two chip rows never sit on top of each other. */
+  .gmailApp .sidebar .mailboxArea { grid-row: 1; }
+  .gmailApp .sidebar:has(.mailboxArea) .labelsArea:not(.mailboxArea) { grid-row: 2; }
+  .gmailApp .sidebar:has(.mailboxArea) > :is(.composeButton, nav) { grid-row: 3; }
 }
