@@ -120,3 +120,11 @@ test("returning from measurements explicitly reopens the same project's full car
   assert.match(legacy, /data-measure-back-project/);
   assert.match(legacy, /openProjectCardFromVisit\('\$\{order.id\}'\)/);
 });
+
+test("the return button is outside the legacy header which the active mm-v2 screen hides", () => {
+  const start = legacy.indexOf("function renderManagerMeasureModal(oid)");
+  const modal = legacy.slice(start, legacy.indexOf("function openManagerMeasureModal", start));
+  assert.ok(modal.indexOf('class="measure-visit-returnbar"') >= 0);
+  assert.ok(modal.indexOf('data-measure-back-project') < modal.indexOf('class="manager-measure-header"'));
+  assert.match(modal, /!clientSizes && !o.measurementDoneAt \? 'Сдать замер' : 'Сформировать КП'/);
+});

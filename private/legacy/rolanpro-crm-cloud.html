@@ -1833,8 +1833,19 @@
   .measure-visit-project button { width:100%; min-height:44px !important; white-space:normal; overflow-wrap:anywhere; font-weight:700; }
   .measure-visit-project button:disabled { opacity:.66; cursor:default; }
   .measure-visit-project-bottom button { width:auto; flex:0 1 auto; }
-  .manager-measure-titlebar .measure-project-back { min-height:44px; white-space:normal; }
-  @media(max-width:600px) { .manager-measure-titlebar { flex-wrap:wrap; } .manager-measure-titlebar > div:first-child { flex:1 1 100%; } .manager-measure-titlebar > .measure-title-actions { display:flex; width:100%; flex-wrap:wrap; } .measure-title-actions > button { flex:1 1 auto; } }
+  .measure-visit-returnbar { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; border-bottom:1px solid currentColor; min-width:0; }
+  .measure-visit-returnbar .measure-project-back { flex:0 0 auto; min-height:44px !important; white-space:nowrap; }
+  .measure-visit-returnbar > span { min-width:0; text-align:right; overflow-wrap:anywhere; font-weight:700; }
+  /* Keep these two surfaces and the clock buttons readable on both themes, even on a mobile field card. */
+  html body :is(.measure-visit-project,.measure-visit-returnbar) { background:#f7f8f9 !important; color:#002e32 !important; border-color:#3f4f4b !important; }
+  html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) { background:#0f3d30 !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
+  html body :is(.measure-visit-project,.measure-visit-returnbar) :is(span,b,a) { color:inherit !important; -webkit-text-fill-color:currentColor !important; }
+  html body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#002e32 !important; background:#fff !important; border:1px solid #3f4f4b !important; -webkit-text-fill-color:currentColor !important; }
+  html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#f7fffb !important; background:#1c4236 !important; border-color:#8fd0b4 !important; }
+  html body .measure-visit-project .btn-primary { background:#004d4f !important; color:#f7f8f9 !important; border-color:#004d4f !important; -webkit-text-fill-color:currentColor !important; }
+  html[data-rp-crm-theme="emerald"] body .measure-visit-project .btn-primary { background:#0b6b4e !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
+  html body .measure-visit-project button:disabled { opacity:1 !important; border-style:dashed !important; cursor:default; }
+
 
   /* UI stage 1 (2026-12-06): «Следующий шаг» is one button whose title and hint wrap and are
      never cut — in a narrow desktop column and on a phone alike. */
@@ -39702,6 +39713,7 @@ function renderManagerMeasureModal(oid) {
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal manager-measure-modal mm-v2-on ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
+      <div class="measure-visit-returnbar" aria-label="Навигация проекта"><button type="button" class="btn-ghost measure-project-back" data-measure-back-project onclick="${orderIsHistoricalDraft(o) ? `managerMeasureBackToHistoryEntry('${oid}')` : `managerMeasureBackToProject('${oid}')`}">← Проект</button><span>${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</span></div>
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
@@ -39709,7 +39721,7 @@ function renderManagerMeasureModal(oid) {
             <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix">${clientSizes ? ' · размеры со слов клиента' : ' · замер проекта'}</span></div>
             <div class="manager-measure-address text-sm text-gray-500 mt-1">${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>
           </div>
-          <div class="flex gap-2 measure-title-actions">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button type="button" class="btn-ghost measure-project-back" data-measure-back-project onclick="${orderIsHistoricalDraft(o) ? `managerMeasureBackToHistoryEntry('${oid}')` : `managerMeasureBackToProject('${oid}')`}">← Проект</button><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
+          <div class="flex gap-2">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
         </div>
         <details class="manager-measure-overview" ${state._managerMeasureDetails?.[oid]?.overview ? 'open' : ''} ontoggle="managerMeasureDetailsToggle('${oid}','overview',this.open)"><summary>Сводка · ${rooms.length} ${academyEsc(roomTerms.plural.toLowerCase())} · ${allWindows.length} окон / дверей · ${orderActualAreaSqft(o).toFixed(1)} sqft</summary><div class="manager-measure-kpis mt-3">
           <div class="manager-measure-kpi"><div>${academyEsc(roomTerms.plural)}</div><div>${rooms.length}</div></div>
@@ -39848,7 +39860,7 @@ function renderManagerMeasureModal(oid) {
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
         <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход <i class="mm-v2-waste ${measureWasteTone(measureOpeningsHaveFilm(o) ? measureNestingWastePct(o) : null)}">${measureWasteLabel(o)}</i> · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span><span class="mm-v2-ready ${(() => { const ready = measureReadyCount(o, activeScopeKey); return ready.total && ready.ready === ready.total ? 'ok' : ready.ready ? 'warn' : 'bad'; })()}">${measureReadyCount(o, activeScopeKey).ready} из ${measureReadyCount(o, activeScopeKey).total} готово</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
-        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
+        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">${!clientSizes && !o.measurementDoneAt ? 'Сдать замер' : 'Сформировать КП'}${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
