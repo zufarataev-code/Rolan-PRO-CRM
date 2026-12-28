@@ -30,7 +30,7 @@ export const JOB_TIME_ZONE = "America/Los_Angeles";
 export const JOB_LINK_DAYS = 14;
 export const UNKNOWN = "уточнить";
 
-const LIMITS = { address: 240, work: 200, works: 20, note: 500, place: 160, name: 80, size: 40, rooms: 20, windows: 40 } as const;
+const LIMITS = { address: 240, work: 200, works: 20, note: 500, place: 160, name: 80, size: 40, rooms: 20, windows: 120 } as const;
 const SIDES: Record<Exclude<JobSide, "">, string> = { top: "сверху", bottom: "снизу", left: "слева", right: "справа", custom: "особая точка" };
 
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");

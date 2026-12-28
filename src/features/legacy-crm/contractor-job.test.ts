@@ -30,6 +30,7 @@ function load({ role = "owner", jobs = [] as object[], phone = "+1 310 555 0142"
   const context = vm.createContext({
     state: { modal: null as string | null }, db: { settings: { inputUnits: "inches" } }, Intl, Date, setTimeout: () => 0,
     CLOSED_PROJECT_STATUSES: ["completed"],
+    SMART_CONNECTION_TEMPLATES: [{ blockLocation: "Server / low-voltage room", wirePath: "Each zone home-run" }],
     currentUser: () => ({ id: "u", role }), getOrder: () => order, orderAddress: () => order.address,
     academyEsc: (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"),
     historyHiredOnProject: () => order.extraExpenses, projectLines: () => [{ name: "Силикон", hiredNames: ["Пётр Пример"] }], projectLineQtyText: () => "12 ft",
@@ -61,6 +62,29 @@ test("«сверху» written by the program itself is not taken for a decision
   assert.equal(second.side, "");
   assert.equal(context.state.contractorJob.window.draft.scheme.rooms[0].box, "", "the ceiling default is not a place for the box");
   assert.equal(context.contractorJobSide({ smart: { connectionPointSide: "top", connectionPointDetail: "по замеру" } }), "top");
+});
+
+test("a moved date in the project wins over the date of the last notice", async () => {
+  const last = { id: "j", contractorId: "k1", name: "Илья Тестов", startsAt: "2099-01-05T18:00:00.000Z", details: {}, delivery: { tone: "ok", label: "Доставлено", reason: "" } };
+  const { context, order } = load({ jobs: [last] });
+  await context.openContractorJob("o1");
+  assert.equal(context.state.contractorJob.window.draft.startsAt, "2099-01-12T22:30:00.000Z");
+  order.serviceSchedules = [];
+  await context.openContractorJob("o1");
+  assert.equal(context.state.contractorJob.window.draft.startsAt, last.startsAt, "with no planned date the last notice is the start");
+});
+
+test("equal windows of one row are all wired, and only a written place or route is taken from the project", async () => {
+  const { context, order } = load();
+  const room = order.measurements.rooms[0] as { smartSystem?: object; windows: Array<{ qty?: number }> };
+  room.windows[0].qty = 3;
+  room.smartSystem = { powerSupplyLocation: "шкаф в коридоре", wirePath: "Each zone home-run" };
+  await context.openContractorJob("o1");
+  const draft = context.state.contractorJob.window.draft;
+  assert.deepEqual(Array.from(draft.scheme.rooms[0].windows, (item: { name: string }) => item.name), ["Окно 1 · 1", "Окно 1 · 2", "Окно 1 · 3", "Окно 2"]);
+  assert.match(draft.works, /до окон: 4 /);
+  assert.equal(draft.scheme.rooms[0].box, "шкаф в коридоре");
+  assert.equal(draft.scheme.rooms[0].windows[0].cable, "", "a template phrase is not a decision");
 });
 
 test("nothing leaves before the preview, and the send carries exactly what was shown", async () => {

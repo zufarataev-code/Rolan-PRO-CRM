@@ -55,17 +55,26 @@ function contractorJobSide(win) {
   const known = ['bottom', 'left', 'right', 'custom'].includes(side) || (side === 'top' && String(win?.smart?.connectionPointDetail || '').trim());
   return known ? side : '';
 }
+/** A place or a route the office has written. The ready-made phrases of the Smart templates are not a decision. */
+function contractorJobWritten(room, windows, field, template) {
+  const value = String(room.smartSystem?.[field] || windows.map(win => win.smart?.[field]).find(Boolean) || '').trim();
+  return SMART_CONNECTION_TEMPLATES.some(item => item[template] === value) ? '' : value;
+}
 function contractorJobScheme(o) {
   const unit = db.settings?.inputUnits === 'inches' ? 'in' : 'мм';
   const rooms = contractorJobSmartRooms(o).map(({ room, windows }) => ({
     name: room.name || '',
-    box: '',
-    windows: windows.map((win, index) => ({
-      name: win.name || `Окно ${index + 1}`,
-      size: win.width && win.height && windowSizeEntered(win) ? `${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${unit}` : '',
-      side: contractorJobSide(win),
-      cable: '',
-    })),
+    box: contractorJobWritten(room, windows, 'powerSupplyLocation', 'blockLocation'),
+    // One measured row can stand for several equal windows; each of them needs its own cable.
+    windows: windows.flatMap((win, index) => {
+      const count = Math.max(1, parseInt(win.qty) || 1);
+      return Array.from({ length: count }, (_, copy) => ({
+        name: `${win.name || `Окно ${index + 1}`}${count > 1 ? ` · ${copy + 1}` : ''}`,
+        size: win.width && win.height && windowSizeEntered(win) ? `${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${unit}` : '',
+        side: contractorJobSide(win),
+        cable: contractorJobWritten(room, windows, 'wirePath', 'wirePath'),
+      }));
+    }),
   }));
   return rooms.length ? { outlet: '', rooms } : null;
 }
@@ -93,7 +102,12 @@ function contractorJobWorks(o, person, scheme) {
 function contractorJobFill(o, d) {
   const person = contractorJobPerson(d.contractorId);
   const last = (contractorJobBox().byOrder[o.id]?.jobs || []).find(job => job.contractorId === d.contractorId);
-  if (!d.typed.startsAt) d.startsAt = last?.startsAt && new Date(last.startsAt) > new Date() ? last.startsAt : contractorJobPlannedAt(o, person?.name);
+  if (!d.typed.startsAt) {
+    // The project's own date comes first: a job is sent again exactly when that date has moved.
+    const planned = contractorJobPlannedAt(o, person?.name);
+    const ahead = [planned, last?.startsAt].find(date => date && new Date(date) > new Date());
+    d.startsAt = ahead || planned;
+  }
   if (!d.typed.scheme) {
     d.scheme = contractorJobMergeScheme(contractorJobScheme(o), last?.details?.scheme);
     d.withScheme = !!d.scheme && (last ? !!last.details?.scheme : (person?.trades || []).includes('electrician'));
@@ -108,12 +122,12 @@ function contractorJobMergeScheme(scheme, before) {
   scheme.rooms.forEach(room => {
     const old = (before.rooms || []).find(item => item.name === room.name);
     if (!old) return;
-    room.box = old.box || '';
+    room.box = old.box || room.box;
     room.windows.forEach(win => {
       const known = (old.windows || []).find(item => item.name === win.name);
       if (!known) return;
       win.side = known.side || win.side;
-      win.cable = known.cable || '';
+      win.cable = known.cable || win.cable;
     });
   });
   return scheme;
