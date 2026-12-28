@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-28 — Проверка компенсации за дорогу в понедельник (Cursor)
+
+- Ветка `cursor/road-compensation-monday-e8e7` от `main` (`cc52e745`). Срочная разблокировка CI после слияния PR #1015: main CI `52319793704` дважды упал на шаге «Road compensation on the project and in payroll». Не сливать без слова владельца. ZUF-93 не трогали.
+- В понедельник день монтажа — воскресенье прошлой недели. Проверка открывала прошлую неделю через `state.payrollShift`, а зарплата с 26.12 берёт период из `crmPeriodSet('payroll', 'week', -1)`. Из‑за этого падало `Cannot read properties of undefined (reading 'payrollShift')`.
+- Исправлена только `e2e/travel-compensation.browser.ts`. На тестовой базе проверка прошла на 1440 и 390: карточка, «Зарплата» за 21–27 дек и кабинет монтажника показывают «Компенсация за дорогу».
+- Проверено: `npm test` 3182/3182, `tsc --noEmit` чисто. CI после отправки. Не слито.
+
 ## 2026-12-28 — Список замера: количество и одна точка комнаты (Cursor)
 
 - Ветка `cursor/measure-entry-phone-452f`, PR #1015. Не сливать без слова владельца.
