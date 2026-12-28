@@ -27,9 +27,11 @@ test("the working card gives a manager a window for every step of the funnel", (
   const start = legacy.indexOf("function renderOrderCleanProgress(o) {");
   const bar = legacy.slice(start, legacy.indexOf("\n}\n", start));
   assert.match(bar, /const canManage = \['owner', 'manager'\]\.includes\(role\);/);
-  for (const action of ["scheduleConsultationPrompt('${o.id}')", "scheduleMeasurementPrompt('${o.id}')", "openManagerMeasureModal('${o.id}')", "openProposalWizard('${o.id}')", "openProjectProductionWorkspace('${o.id}')", "scheduleInstallationPrompt('${o.id}')", "ws('payment')"]) {
+  for (const action of ["scheduleConsultationPrompt('${o.id}')", "openProjectMeasureStage('${o.id}')", "openProposalWizard('${o.id}')", "openProjectProductionWorkspace('${o.id}')", "scheduleInstallationPrompt('${o.id}')", "ws('payment')"]) {
     assert.ok(bar.includes(`canManage ? ${action}`) || bar.includes(action), action);
   }
+  // Owner, 2026-12-28: the stage «Замер» opens the card with the sizes, never the measurement window itself.
+  assert.doesNotMatch(bar, /openManagerMeasureModal|openMeasurerV25ForOrder|scheduleMeasurementPrompt/);
 });
 
 // Owner, 2026-12-08: «карточка в карточке — недопустимо». The project page no longer draws a copy of the stage
