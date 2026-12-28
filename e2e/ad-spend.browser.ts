@@ -73,16 +73,16 @@ async function main() {
     let written = false;
     for (const [theme, width] of [['emerald', 1280], ['emerald', 390], ['light', 1280], ['light', 390]] as const) {
       const label = `${theme}-${width}`;
-      const context = written ? await signIn(owner, width, theme) : first;
-      const page = await context.newPage();
+      const context: any = written ? await signIn(owner, width, theme) : first;
+      const page: any = await context.newPage();
       page.on('pageerror', (error: Error) => failures.push(`${label}: ${error.message}`));
-      const card = page.getByRole('region', {name: 'Расход на рекламу', exact: true});
+      const card: any = page.getByRole('region', {name: 'Расход на рекламу', exact: true});
       const open = async () => {
         await page.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
         await card.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 45_000});
         await page.waitForTimeout(400);
       };
-      const line = async (channel: string) => (await card.locator(`tr[data-channel="${channel}"] td`).allInnerTexts()) as string[];
+      const line = async (channel: string): Promise<string[]> => (await card.locator(`tr[data-channel="${channel}"] td`).allInnerTexts());
       const field = (name: string) => card.locator(`input[name="${name}"]`);
       const saved = async () => {
         await card.getByRole('button', {name: 'Сохранить', exact: true}).click();
