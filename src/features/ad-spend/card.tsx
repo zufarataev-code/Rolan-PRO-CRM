@@ -53,6 +53,8 @@ function AdSpendTables({ report }: { report: AdSpendReport }) {
   // Each column adds up to the figure of its channel in the table above.
   const columns = rows.map(({ spend }, index) => (spend?.other == null ? null : wholeRows([spend.smart ?? 0, spend.protective ?? 0, spend.other], shown[index])));
   const all = columns.every(Boolean);
+  // A direction the owner left empty is a dash, not «$0».
+  const written = (index: number, line: number) => line === 2 || (line === 0 ? rows[index].spend?.smart : rows[index].spend?.protective) != null;
   return (
     <>
       <table className="crm-m-table is-ads" data-ad-spend>
@@ -78,7 +80,7 @@ function AdSpendTables({ report }: { report: AdSpendReport }) {
               {["Смарт", "Защитная", "Остальное"].map((title, line) => (
                 <tr key={title}>
                   <th scope="row">{title}</th>
-                  {columns.map((column, index) => <td key={rows[index].channel}>{orDash(column?.[line])}</td>)}
+                  {columns.map((column, index) => <td key={rows[index].channel}>{written(index, line) ? orDash(column?.[line]) : "—"}</td>)}
                   {all ? <td>{money(columns.reduce((result, column) => result + (column?.[line] ?? 0), 0))}</td> : null}
                 </tr>
               ))}

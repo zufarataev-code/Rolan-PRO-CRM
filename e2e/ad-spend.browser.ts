@@ -100,6 +100,23 @@ async function main() {
       const fits = async (what: string) => {
         const wide = await card.evaluate((node: Element) => Array.from(node.querySelectorAll('*')).filter((el) => el.getBoundingClientRect().right > node.getBoundingClientRect().right + 1).slice(0, 5).map((el) => `${el.tagName}.${el.getAttribute('class')} ${(el.textContent || '').slice(0, 30)}`));
         if (wide.length) failures.push(`${label} ${what}: wider than its card: ${wide.join(' | ')}`);
+        const broken = await card.evaluate((node: Element) => {
+          const words: string[] = [];
+          for (const cell of Array.from(node.querySelectorAll('th, td'))) {
+            const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+              const text = walker.currentNode as Text;
+              for (const match of text.data.matchAll(/\S+/g)) {
+                const range = document.createRange();
+                range.setStart(text, match.index);
+                range.setEnd(text, match.index + match[0].length);
+                if (new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size > 1) words.push(match[0]);
+              }
+            }
+          }
+          return words;
+        });
+        if (broken.length) failures.push(`${label} ${what}: a word is broken in two: ${broken.join(' | ')}`);
       };
       await open();
 
@@ -205,7 +222,9 @@ async function main() {
     await away.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
     const block = away.getByRole('region', {name: 'Расход на рекламу', exact: true});
     await block.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 45_000});
-    assert.match(await block.locator('[data-ad-month]').innerText(), new RegExp(titleOf(month)));
+    // The section remembers the past month chosen above, as every section does: back to the running one.
+    await away.locator('[data-rp-period]').getByRole('button', {name: 'Месяц', exact: true}).click();
+    await block.locator('[data-ad-month]', {hasText: titleOf(month)}).waitFor({state: 'visible', timeout: 20_000});
     await away.close();
     const guest = await browser.newContext();
     assert.equal((await guest.request.get(API)).status(), 401);
