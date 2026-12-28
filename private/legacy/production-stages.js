@@ -5007,7 +5007,61 @@ function projectSizesOrder(orderId) {
   if (!orderUserCanAccess(o, currentUser())) { alert('Нет доступа к этому заказу'); return null; }
   return o;
 }
-function openProjectSizes(orderId) {
+/** A size somebody typed: a window drawn with a typical or an empty size is not a measurement yet. */
+function projectHasEnteredSizes(o) {
+  return measureAllWindows(o).some(({ win }) => windowSizeEntered(win) && Number(win.actualWidth || win.width) > 0 && Number(win.actualHeight || win.height) > 0);
+}
+/**
+ * Owner, 2026-12-28: «если я нажимаю на этап „Замер“, я не должен проваливаться в модуль замера. А я должен
+ * проваливаться в карточку, где уже замеры, может, внесены. Если там замеров нету, то предлагается кнопка „Добавить
+ * размеры“ — открывается модуль». The stage opens this card for the owner, the manager and the measurer; the
+ * measurement window opens only from its button.
+ */
+function openProjectMeasureStage(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  if (projectHasEnteredSizes(o)) return openProjectSizes(orderId, { stage: true });
+  const drafts = measureAllWindows(o).length;
+  state.modal = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+      <div class="modal-content workspace-modal p-0 project-sizes-modal project-stage-empty" role="dialog" aria-label="Замер проекта" data-rp-keep-layout data-measure-stage="empty">
+        <div class="project-sizes-head">
+          <div class="project-sizes-title"><h3>Замер · ${academyEsc(o.number || '')}</h3><p>${academyEsc([getClient(o.clientId)?.name, orderAddress(o)].map(value => String(value || '').trim()).filter(Boolean).join(' · '))}</p></div>
+          <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
+        </div>
+        ${projectMeasureStageVisitHtml(o)}
+        <div class="project-stage-none"><b>Размеров пока нет</b><span>${drafts ? `Окон добавлено: ${drafts}, размеры ещё не сняты.` : 'Здесь появятся окна и размеры, когда их внесут.'}</span></div>
+        <div class="project-stage-actions">${projectMeasureStageButtonsHtml(o, false)}</div>
+      </div>
+    </div>`;
+  render();
+}
+/** Who measures and when, and how far the visit is — the same line above entered sizes and above an empty card. */
+function projectMeasureStageVisitHtml(o) {
+  const visit = measureVisit(o);
+  const who = getUser(o.measurerId)?.name || '';
+  const booked = [who, measureWhenText(o)].filter(Boolean).join(' · ');
+  const progress = measurementHandedInAt(o) ? `✓ Замер сдан ${fmtDateTime(o.measurementDoneAt)}`
+    : visit.finishedAt ? 'Выезд закончен, замер ещё не сдан'
+    : visit.startedAt ? `✓ На объекте с ${measureClockText(new Date(visit.startedAt).getTime())}`
+    : visit.enRouteAt ? `🚗 Выехал в ${measureClockText(new Date(visit.enRouteAt).getTime())}` : '';
+  return booked || progress ? `<div class="project-stage-visit">${booked ? `<span>Выезд: <b>${academyEsc(booked)}</b></span>` : ''}${progress ? `<span>${academyEsc(progress)}</span>` : ''}</div>` : '';
+}
+/** The buttons of the stage card. Arrival comes first for the person on the visit; sizes can still be added without it. */
+function projectMeasureStageButtonsHtml(o, hasSizes) {
+  const u = currentUser();
+  const canManage = orderUserCanManage(u);
+  const notArrived = !!measureVisitCardHtml(o, getClient(o.clientId)) && !measureVisit(o).startedAt;
+  // «Определить на замере»: the office does not type sizes, only the measurer's visit does (Owner, 2026-12-26).
+  const byVisitOnly = typeof projectFilmDecidedOnMeasure === 'function' && projectFilmDecidedOnMeasure(o);
+  const canBook = canManage && !measurementHandedInAt(o) && !measureVisit(o).startedAt && PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status);
+  return [
+    notArrived ? `<button type="button" class="btn-primary" data-measure-stage-action="arrive" onclick="measureVisitStart('${o.id}'); openProjectMeasureStage('${o.id}')">📍 Я на объекте</button>` : '',
+    (canManage || orderUserCanMeasure(o, u)) && !byVisitOnly ? `<button type="button" class="${notArrived ? 'btn-ghost' : 'btn-primary'}" data-measure-stage-action="sizes" onclick="openManagerMeasureModal('${o.id}')">${hasSizes ? '📐 Изменить или добавить' : '📐 Добавить размеры'}</button>` : '',
+    canBook ? `<button type="button" class="${byVisitOnly ? 'btn-primary' : 'btn-ghost'}" data-measure-stage-action="book" onclick="scheduleMeasurementPrompt('${o.id}')">${o.measurementAt ? '📅 Изменить выезд' : '📅 Назначить выезд'}</button>` : '',
+  ].join('');
+}
+function openProjectSizes(orderId, { stage = false } = {}) {
   const o = projectSizesOrder(orderId);
   if (!o) return;
   const data = projectSizesData(o);
@@ -5022,16 +5076,17 @@ function openProjectSizes(orderId) {
     </div>`;
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal p-0 project-sizes-modal" role="dialog" aria-label="Все размеры проекта" data-rp-keep-layout>
+      <div class="modal-content workspace-modal p-0 project-sizes-modal" role="dialog" aria-label="${stage ? 'Замер проекта' : 'Все размеры проекта'}" data-rp-keep-layout${stage ? ' data-measure-stage="sizes"' : ''}>
         <div class="project-sizes-head">
-          <div class="project-sizes-title"><h3>Все размеры · ${academyEsc(o.number || '')}</h3><p>${academyEsc(data.place)}</p></div>
+          <div class="project-sizes-title"><h3>${stage ? 'Замер' : 'Все размеры'} · ${academyEsc(o.number || '')}</h3><p>${academyEsc(data.place)}</p></div>
           <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
           <div class="project-sizes-actions">
-            <button type="button" class="btn-primary" onclick="downloadProjectSizes('${o.id}')">⬇ Скачать Excel</button>
+            <button type="button" class="${stage ? 'btn-ghost' : 'btn-primary'}" onclick="downloadProjectSizes('${o.id}')">⬇ Скачать Excel</button>
             <button type="button" class="btn-ghost" onclick="printProjectSizes('${o.id}')">📄 Лист клиенту</button>
           </div>
           <p class="project-sizes-hint">Сам клиенту лист не уходит.${o.kpHideSizes === true ? ' В КП размеры скрыты до согласования.' : ''} Нужно приложить: откройте «Лист клиенту» и сохраните PDF.</p>
         </div>
+        ${stage ? `${projectMeasureStageVisitHtml(o)}<div class="project-stage-actions">${projectMeasureStageButtonsHtml(o, true)}</div>` : ''}
         <div class="project-sizes-list">
           ${data.composition.length ? `<div class="project-sizes-room"><b>Состав проекта</b></div>${data.composition.map(item => `<div class="project-sizes-part"><b>${academyEsc(item.name)}</b><span>${item.count ? `${item.count} ${projectWindowsWord(item.count)} · ` : ''}${item.qty} ${academyEsc(item.unit)}</span></div>`).join('')}` : ''}
           <div role="table" aria-label="Размеры окон">
@@ -5136,6 +5191,10 @@ function projectFeedHtml(o, c, u, ctx) {
   // #577 (Owner, 2026-11-21): an empty project needs no big «Следующий шаг: Добавить
   // услуги проекта» bar — «Состав проекта» already says «В проекте пока нет услуг»
   // and carries the one «+ Направление / услуга» button.
+  // Owner, 2026-12-28: once the measurer took the job, the visit card on top carries every step of the visit
+  // («Я на объекте» → «Внести замер» → «Закончил»), so the feed does not repeat it.
+  const visitOnTop = u?.role === 'measurer' && !!o.measurementAcceptedAt && !!measureVisitCardHtml(o, c);
+  if (visitOnTop) ctx = { ...ctx, primary: null };
   const primary = ctx.primary?.key === 'add_services' ? null : ctx.primary;
   const money = canSeeMoney;
   const lines = projectLines(o);
@@ -13248,14 +13307,65 @@ async function measureVisitNotifyClientEnRoute(o) {
   const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
   sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }
-/** Stamped when the measurement is handed in («Сдать замер» / «Замер готов»). */
+/** Stamp the first physical checkout; handing in a running visit also closes its timer. */
 function measureVisitFinish(o) {
   const visit = measureVisit(o);
   if (!visit.startedAt || visit.finishedAt) return;
   const at = new Date().toISOString();
   o.measureVisit = { ...visit, finishedAt: at, finishedBy: state.currentUserId, minutes: measureVisitMinutes({ measureVisit: { startedAt: visit.startedAt, finishedAt: at } }) };
   o.timeline = o.timeline || [];
-  o.timeline.push({ at, key: 'measure_visit_finished', by: state.currentUserId, note: `Замер закончен · на объекте ${measureVisitDurationText(o.measureVisit.minutes)}` });
+  o.timeline.push({ at, key: 'measure_visit_finished', by: state.currentUserId, note: `Выезд закончен · на объекте ${measureVisitDurationText(o.measureVisit.minutes)}` });
+}
+/** Physical checkout is not the same as handing in measured windows. An incomplete
+ * measurement stays scheduled and can be finished/sent later without inventing sizes. */
+function measureVisitCheckOut(oid) {
+  const o = getOrder(oid);
+  if (!measureVisitCanAct(o) || !measureVisit(o).startedAt || measureVisit(o).finishedAt) return;
+  const u = currentUser();
+  if (u?.role === 'measurer' && measureVisit(o).startedBy && measureVisit(o).startedBy !== u.id) return;
+  measureVisitFinish(o);
+  save();
+  measureVisitRefresh(oid);
+}
+/**
+ * The project is the first screen of a visit. Owner, 2026-12-28: «я приехал на объект — у меня должна быть возможность
+ * нажать, что я на объекте… перед замером он должен нажать. И все, он на объекте, потом у него через отдельную кнопку
+ * должен открываться модуль замера». So: «Я на объекте» first (it never waits for «Выехал»), then «Внести замер» as a
+ * button of its own, then «Закончил». Only the owner or the assigned measurer clocks a visit here.
+ */
+function measureVisitCardHtml(o, c) {
+  const u = currentUser();
+  if (!o || !u || (u.role !== 'owner' && !(u.role === 'measurer' && o.measurerId === u.id))) return '';
+  if (!measureVisitCanAct(o) || (typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(o))) return '';
+  const v = measureVisit(o);
+  const site = typeof projectSiteInfo === 'function' ? projectSiteInfo(o, c) : {};
+  const name = site.contactName || c?.name || 'Контакт не указан';
+  const phone = String(site.contactPhone || c?.phone || '').trim();
+  const tel = phone.replace(/[^+\d]/g, '');
+  const time = at => new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Los_Angeles' });
+  const oid = typeof jsQuote === 'function' ? jsQuote(o.id) : academyEsc(o.id);
+  const arrived = Boolean(v.startedAt);
+  const finished = Boolean(v.finishedAt);
+  const canFinish = arrived && !finished && (u.role === 'owner' || !v.startedBy || v.startedBy === u.id);
+  const button = (key, cls, label, onclick) => `<button type="button" class="${cls}" data-visit-project-action="${key}" onclick="${onclick}">${label}</button>`;
+  const hasSizes = typeof projectHasEnteredSizes === 'function' && projectHasEnteredSizes(o);
+  const buttons = !arrived
+    ? button('arrive', 'btn-primary measure-visit-main', '📍 Я на объекте', `measureVisitStart('${oid}')`)
+      + (v.enRouteAt ? '' : button('depart', 'btn-ghost', '🚗 Выехал, сообщить клиенту', `measureVisitDepart('${oid}')`))
+    : button('measure', 'btn-primary measure-visit-main', hasSizes ? '📐 Продолжить замер' : '📐 Внести замер', `openMeasurerV25ForOrder('${oid}')`)
+      + (canFinish ? button('finish', 'btn-ghost', '✓ Закончил', `measureVisitCheckOut('${oid}')`) : '');
+  const status = finished
+    ? `✓ Выезд закончен в ${academyEsc(time(v.finishedAt))} · на объекте ${measureVisitDurationText(measureVisitMinutes(o))} · замер ещё не сдан`
+    : arrived
+      ? `✓ На объекте с ${academyEsc(time(v.startedAt))} · <span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>`
+      : `${v.enRouteAt ? `🚗 Выехал в ${academyEsc(time(v.enRouteAt))}. ` : ''}Нажмите, когда приехали. После этого откроется «Внести замер».`;
+  return `<section class="measure-visit-project" data-measure-visit-project data-measure-visit="${finished ? 'done' : arrived ? 'running' : 'ready'}" aria-label="Выезд на замер">
+    <div class="measure-visit-project-contact"><b>Выезд на замер · ${academyEsc(name)}</b>
+      ${tel ? `<a href="tel:${academyEsc(tel)}" aria-label="Позвонить контакту объекта">${academyEsc(phone)}</a>` : '<span>Телефон не указан</span>'}
+    </div>
+    <div class="measure-visit-project-status">${status}</div>
+    <div class="measure-visit-project-buttons">${buttons}</div>
+  </section>`;
 }
 function measureVisitBarHtml(o) {
   const visit = measureVisit(o);
@@ -13265,16 +13375,17 @@ function measureVisitBarHtml(o) {
     const depart = visit.enRouteAt
       ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
       : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
-    return arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+    return arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#15803d !important;border-color:#15803d !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const done = Boolean(visit.finishedAt);
+  const endTime = done ? new Date(visit.finishedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
   // Codex review #505: a visit left open (measurer drove away without «Закончил») is flagged.
   const forgotten = !done && measureVisitMinutes(o) >= 180;
-  if (forgotten) return `<div class="measure-visit-chip" data-measure-visit="running" data-visit-forgotten style="flex:1 1 100%;padding:8px 12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700">⚠ Замер открыт с ${academyEsc(time)} (<span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>) — если уехали, нажмите «Закончил»</div>`;
+  if (forgotten) return `<div class="measure-visit-chip" data-measure-visit="running" data-visit-forgotten style="flex:1 1 100%;padding:8px 12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700">⚠ Выезд открыт с ${academyEsc(time)} (<span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>) — если уехали, нажмите «Закончил»</div>`;
   return `<div class="measure-visit-chip" data-measure-visit="${done ? 'done' : 'running'}" data-visit-start="${academyEsc(visit.startedAt)}" style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid ${done ? '#bbf7d0' : '#fde68a'};background:${done ? '#f0fdf4' : '#fffbeb'};font-weight:700">
-    <span>${done ? '✓ Замер закончен' : '⏱ На объекте'} с ${academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
+    <span>${done ? '✓ Выезд закончен · ' + academyEsc(endTime) + (!measurementHandedInAt(o) ? ' · замер ещё не сдан' : '') : '⏱ На объекте с ' + academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
 }
 function measureVisitRefresh(oid) {
   if (typeof document === 'undefined') return;
@@ -13294,9 +13405,9 @@ function measureVisitStartTicker(oid) {
   state._measureVisitTicker = null;
   if (!measureVisit(o).startedAt || measureVisit(o).finishedAt) return;
   state._measureVisitTicker = setInterval(() => {
-    const node = document.querySelector('[data-measure-visit="running"] [data-visit-elapsed]');
-    if (!node) { clearInterval(state._measureVisitTicker); state._measureVisitTicker = null; return; }
-    node.textContent = measureVisitDurationText(measureVisitMinutes(getOrder(oid)));
+    const nodes = document.querySelectorAll('[data-measure-visit="running"] [data-visit-elapsed]');
+    if (!nodes.length) { clearInterval(state._measureVisitTicker); state._measureVisitTicker = null; return; }
+    nodes.forEach(node => { node.textContent = measureVisitDurationText(measureVisitMinutes(getOrder(oid))); });
   }, 30000);
 }
 
@@ -13363,7 +13474,7 @@ function measureArrivalState(o, now = Date.now()) {
       ? { ...w, key: 'late', tone: 'red', lateMinutes: late, label: `Опоздал на ${measureVisitDurationText(late)}` }
       : { ...w, key: 'on_time', tone: 'green', lateMinutes: 0, label: 'Приехал вовремя' };
   }
-  if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
+  if (o.status !== 'measurement_scheduled' || measurementHandedInAt(o)) return null;
   // Owner, 2026-12-18: sizes confirmed on site are proof the measurer was there, so no «Не прибыл».
   // Codex review #813: only the assigned measurer's own confirmation, made around the visit
   // (from 2 h before the window), counts; a manager confirming client sizes the evening before does not.

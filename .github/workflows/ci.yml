@@ -496,6 +496,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: The measurer's visit from the calendar to the sizes, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/measurer-visit-flow.browser.ts
+
+      - name: Measurer visit screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measurer-visit-flow-screenshots
+          path: test-results/measurer-visit-flow/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: A job notice for a hired contractor, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
