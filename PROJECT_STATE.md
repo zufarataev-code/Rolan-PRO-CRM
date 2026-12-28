@@ -1,5 +1,147 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-28 — Путь замерщика: карточка клиента, «Я на объекте», потом замер (Claude)
+
+- Ветка `claude/measurer-visit-flow-g4v22f` от `main` (`19ffbd9`, со ссылкой на карту из #1040). Не сливать и не выпускать без слова владельца. Внутри целиком ветка PR #1044 (Codex): слить нужно только один из двух.
+- Просьба владельца 28.12: из календаря замер открывает клиента и проект, а не модуль замера; «Я на объекте» стоит перед замером и работает без «Выехал»; замер открывается отдельной кнопкой, из него всегда есть выход в проект.
+- Карточка выезда в проекте (`measureVisitCardHtml`): до приезда большая «Я на объекте» и вторая «Выехал, сообщить клиенту»; после приезда «Внести замер» и «Закончил». Второй такой же «Следующий шаг» в ленте замерщика убран.
+- Этап «Замер» в строке этапов открывает карточку `openProjectMeasureStage`: размеры есть, видна их таблица и «Изменить или добавить»; размеров нет, видна кнопка «Добавить размеры». Модуль замера открывают только эти кнопки. Для «Определить на замере» учтено правило PR #991 (`projectFilmDecidedOnMeasure`), когда он будет слит.
+- Найдено проверкой в браузере и исправлено: у замерщика и монтажника тап по замеру в календаре (и пункты нижнего меню) открывал «Сегодня». Next запоминал один ответ для страницы `/legacy-crm` вместе с `#…` первой ссылки. Такие адреса теперь открывает обычная ссылка (`src/features/crm-shell/crm-link.tsx`).
+- Владелец, 28.12: «замерщик до сих пор не видит замеры, где я был утром». Причина: размеры отметили «со слов клиента» (это ставит `measurementDoneAt`), а выезд назначили после этого. Старая отметка считалась сдачей и прятала выезд. Теперь `measurementHandedInAt` не считает сданным выезд, пока отметка сделана со слов клиента или старше последнего назначения. По этому правилу работают экран и статистика замерщика, маршрут, «Не прибыл», кнопка «Сдать замер» и напоминания (`measure-clock.ts`). При сдаче пишется настоящая дата вместо старой. Данные проектов не правились.
+- Владелец, 28.12: замер и консультация без выбранного имени назначаются единственному замерщику (`defaultMeasurerId`, и в `update_crm_project`). Если замерщиков несколько, имя выбирает офис.
+- Не меняли: выезд, назначенный уже после этапа КП, виден в календаре, но не на экране «Сегодня».
+- Схема базы, расчёты, зарплата и сообщения клиентам не менялись.
+- Проверка: `measure-stage-card.test.ts`, `measure-visit.test.ts`, `measurer-portal-film.test.ts`, `measure-clock.test.ts`, `crm-project-edit.test.ts`, `stage-line-opens.test.ts`, `e2e/measurer-visit-flow.browser.ts` (замерщик, владелец, менеджер; 390 и 1440; обе темы). TypeScript, сборка и снимки идут в CI этого PR.
+
+## 2026-12-28 — «Центр управления»: внешние сервисы и их ключи (Claude)
+
+- Ветка `claude/project-thread-niwfzw`. Не сливать без слова владельца.
+- Раздел `/crm/control-center`, только владелец: список внешних сервисов, окно «Подключить» с минимальными правами и местом для ключа, доступ Claude и ChatGPT, журнал их действий. Досок, денег и карты проекта в нём нет.
+- Таблица `service_keys` (миграция `20261228040000_service_keys`, только добавляет). Ключ зашифрован, наружу выходят последние 4 знака. API: `/api/v1/control-center`, ассистентам закрыт.
+- Ключи Stripe и Google Ads хранятся там же, где раньше. Остальные ключи пока только хранятся и проверяются: действия в самих сервисах (`getServiceKey`) добавляются отдельно по каждому сервису.
+
+## 2026-12-28 — Фото и файлы из диалога с клиентом (Claude)
+
+- Ветка `claude/project-thread-tkyvku`. Не сливать без слова владельца.
+- Причина жалобы («с компьютера не могу выбрать»): кнопка CRM в тестовой копии открывает выбор и отправляет файл. Вероятно, окно выбора на Mac гасит снимки из программы «Фото», когда в одном фильтре фото, видео и PDF. На Mac владельца не проверено.
+- Файл можно перетащить в диалог, вставить или выбрать: «🖼 Фото» (только фото и видео) и «📎 Файл» (без фильтра). Файлы ждут над полем текста, лишний убирается крестиком, клиенту уходят только по «Отправить». Работает и на вкладке SMS, и на вкладке WhatsApp (владелец: «смс и WhatsApp»), в проекте и в переписке по номеру без проекта.
+- Одно сообщение на файл, текст идёт с первым фото или видео. Не ушедший файл остаётся. Повтор идёт с тем же `clientRef`: если сообщение ушло, а ответ потерялся, сервер находит его в `twilio_messages` и второй раз не отправляет. Вне рабочих часов написано, когда файлы уйдут.
+- Ограничения WhatsApp у Twilio: фото до 5 МБ (HEIC и тяжёлые фото CRM переводит в JPG сама), видео только MP4 до 16 МБ, PDF до 16 МБ. Остальное не добавляется, причина написана по-русски. Видео MOV с iPhone не принимается.
+- SMS с файлом (MMS) идёт с того же номера Twilio 833, что и обычные SMS, новых сервисов нет. Фото Twilio сам ужимает под оператора. PDF и видео не ужимает: с toll-free номера больше 600 КБ не доставляются (11751), поэтому CRM берёт в SMS до 580 КБ, а на больший файл пишет причину и предлагает WhatsApp. PDF по MMS открывается не у всех, об этом есть предупреждение. Цена Twilio на 28.12: около 3 центов за сообщение с файлом против 1,3 цента за часть обычной SMS.
+- STOP клиента и рабочие часы действуют на SMS с файлом так же, как на обычную SMS.
+- Код: `chatFiles*`, `chatDrop*`, `chatPasteFiles` в `private/legacy/rolanpro-crm-cloud.html`; тесты `src/features/twilio/whatsapp-files.test.ts`, `e2e/chat-files.browser.ts` (1440 и 390, обе темы). На сервере: `sentWithClientRef`, `media` в `sendSms`, проверка в `messages/route.ts`, файлы в очереди рабочих часов; база не менялась.
+- Клиентам при проверке ничего не отправлялось. CI после отправки. Не слито.
+
+## 2026-12-28 — Адрес в карточке клиента открывает Google Карты (Claude)
+
+- Ветка `claude/project-thread-bx4uwl`, PR #1040. Не сливать без слова владельца. PR #1016 (рекламации в карточке клиента) правит соседние строки, не те же.
+- Просьба владельца 28.12: адрес в карточке клиента всегда ссылка на Google Карты, жирный и на видном месте. Теперь это отдельная строка сразу под именем: жирный адрес и «Карта ↗», на телефоне высота нажатия от 44 px.
+- Где: карточка в «Клиентах», окно «Контакты и каналы связи», «Адреса» клиента, левая колонка проекта и «Клиент и связь». Переключатель карт в настройках эту ссылку не выключает.
+- Несколько адресов: основной сверху, остальные под строкой «Другие адреса: N», каждый своей ссылкой. Адреса нет: «Адрес не указан» без ссылки, в проекте остаётся кнопка «Добавить адрес объекта».
+- Проверка: `client-address-link.test.ts`, `e2e/client-address.browser.ts` (обе темы, 1440 и 390). Полный `npm test`, TypeScript, сборка и снимки идут в CI этого PR.
+- Адрес пока остаётся текстом на доске проектов, в календаре, в лидах и на «Главной»: владельцу предложено отдельно.
+
+## 2026-12-28 — CRM lead reporting for Metabase (Codex)
+
+- [Review branch](https://github.com/zufarataev-code/Rolan-PRO-CRM/pulls?q=head%3Acodex%2Fmetabase-lead-sync) `codex/metabase-lead-sync` from `423d29f5`. Added a restricted PostgreSQL view and an inactive [hourly Airbyte connection template](analytics/airbyte-leads.json). No production changes.
+- Verified on disposable PostgreSQL 17 with an empty bootstrap, zero Prisma drift and view-only access. All 3,193 unit tests (GNU coreutils), 43 E2E tests, typecheck, build and Airbyte API schema validation passed.
+- Pending review and release approval. Follow the [connection and rollback guide](docs/METABASE_LEADS.md) to configure the restricted source, verify the warehouse destination, enable the sync and reconcile two refreshes in Metabase.
+
+## 2026-12-28 — Календарь: неоновая карта и районы поверх пульта владельца (Cursor)
+
+- Ветка `cursor/calendar-neon-districts-452f`, PR #986. Подтянута к `main` (`70cfcc3c`) после слияния PR #1035. Не сливать.
+- Пульт владельца, карта на «Главной» и районы пульта оставлены как в #1035. На календаре владельца и менеджера добавлены номера карточек, неоновая карта, легенда и блок «Районы». Карта, запасная карточка и расчёт районов пульта не копировались второй раз.
+- Календарь монтажника без неоновой карты и без блока «Районы».
+- Проверено после слияния: `npm test` 3193/3193, `tsc --noEmit` чисто. CI после отправки.
+- Не слито.
+
+## 2026-12-28 — Пульт владельца на «Главной» (Cursor)
+
+- Ветка `cursor/owner-home-kpi-452f`, PR #1035. Не сливать. #951 и #1015 не трогались.
+- У владельца «Главная» стала «Пульт владельца»: период Неделя / Месяц / Квартал / Год, деньги и прибыль, воронка и источники, «Упущено менеджерами», маржа ниже порога, ближайшие 7–14 дней и карта заказов с районами. Если Google Maps не рисует карту, остаётся карточка «Карта временно недоступна» и кнопка «Маршрут».
+- Главная менеджера не менялась: там по-прежнему «Срочно сегодня».
+- Цифры без источника показываются как «нет данных». Расход на рекламу и CPL появляются только когда в CRM есть строки Google Ads. Свободные слоты бригад и незакрытые материалы пока без источника.
+- Проверено: `npm test` 3193/3193, `tsc --noEmit` чисто, `npm run build` прошёл. Снимки: `/opt/cursor/artifacts/owner-home-dark-1280.png`, `owner-home-light-1280.png`, `owner-home-dark-390.png`, `owner-home-light-390.png` и кадры карты.
+- Повторные подписи «Деньги и прибыль» и «Карта заказов» над карточками убраны. Отрицательная сумма пишется «−$2 146». Снимок: `/opt/cursor/artifacts/owner-home-polish-1280.png`.
+- Проверки «Клиенты должны» снова находят блок «Главные цифры». Ссылка на настройки ведёт в `/crm/section/settings`, поэтому «Главная» доходит до networkidle.
+- Подписи разделов стоят на своей плашке, чтобы буквы не лежали на фото моря. В «Загрузке бригад» снова есть строки монтажей, которые ждут проверки экрана.
+- Дата оплаты вида `2026-12-28` остаётся этим днём в Лос-Анджелесе. «Замер» в воронке считает `measurementDoneAt`. Выручка районов берёт и закрытые проекты.
+- Ветка подтянута к `main` (`cb21bc65`) и получила исправление понедельничной проверки «Компенсация за дорогу» из PR #1036. Сам этот PR проверку не менял.
+- Не слито.
+
+## 2026-12-28 — Проверка компенсации за дорогу в понедельник (Cursor)
+
+- Ветка `cursor/road-compensation-monday-e8e7` от `main` (`cc52e745`). Срочная разблокировка CI после слияния PR #1015: main CI `52319793704` дважды упал на шаге «Road compensation on the project and in payroll». Не сливать без слова владельца. ZUF-93 не трогали.
+- В понедельник день монтажа — воскресенье прошлой недели. Проверка открывала прошлую неделю через `state.payrollShift`, а зарплата с 26.12 берёт период из `crmPeriodSet('payroll', 'week', -1)`. Из‑за этого падало `Cannot read properties of undefined (reading 'payrollShift')`.
+- Исправлена только `e2e/travel-compensation.browser.ts`. На тестовой базе проверка прошла на 1440 и 390: карточка, «Зарплата» за 21–27 дек и кабинет монтажника показывают «Компенсация за дорогу».
+- Проверено: `npm test` 3182/3182, `tsc --noEmit` чисто. CI после отправки. Не слито.
+
+## 2026-12-28 — Список замера: количество и одна точка комнаты (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f`, PR #1015. Не сливать без слова владельца.
+- В карточке списка «1 шт» стоит в строке размера и больше не переносится отдельно. Слева больше нет точки статуса: остаётся точка комнаты в названии, статус показывают полоса и подпись.
+- Снимки: `/opt/cursor/artifacts/measure_v2_final_390_list.png`, `/opt/cursor/artifacts/measure_v2_final_1280.png`.
+- CI после отправки. Не слито.
+
+## 2026-12-28 — Цветные статусы на экране замера (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f`, PR #1015. Не сливать без слова владельца. Логика замера, LiDAR, КП и выключенные переключатели не менялись.
+- Проём зелёный, когда есть ширина, высота, плёнка и фото. Янтарный, если нет фото или плёнки. Красный, если нет размера. Список и карточка ввода показывают полосу, точку и подпись «готово», «нет фото» или «нет размера».
+- Поля: активное с мятной обводкой, заполненное с зелёной галочкой, пустое с янтарной обводкой. Пустое фото: «добавь фото». Плёнка зелёная, если выбрана, иначе янтарная «плёнка не выбрана».
+- Клавиатура: цифры тёмно-зелёные, дроби золотые, стирание красное, «Далее» мятная. Внизу «N из M готово», цвет отхода и счётчик незакрытых проёмов на «Сформировать КП». Пороги отхода в настройках: янтарный от 15%, красный выше 25%.
+- У комнат цветная точка, одна и та же в чипе и в списке.
+- Снимки на тестовой базе, примерные данные: `/opt/cursor/artifacts/measure_v2_final_390.png`, `/opt/cursor/artifacts/measure_v2_final_390_list.png`, `/opt/cursor/artifacts/measure_v2_final_1280.png`.
+- Проверено: `npm test` 3182/3182, `tsc --noEmit` чисто, `npm run build` прошёл. CI после отправки. Не слито.
+
+## 2026-12-28 — Зазор между рядами чипов и прокрутка рулона (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f`, PR #1015. Не сливать без слова владельца. Логика замера, LiDAR, КП и выключенные переключатели не менялись.
+- Между рядом комнат и рядом типа окна зазор 8 px. Ряд «Стекло / Изнутри / Лестница / Рулон» внутри карточки прокручивается вбок, поэтому «Рулон 60"» можно открыть целиком.
+- Снимки: `/opt/cursor/artifacts/measure_v2_final_390.png`, `/opt/cursor/artifacts/measure_v2_final_390_list.png`, `/opt/cursor/artifacts/measure_v2_final_1280.png`.
+- Проверено: `npm test` 3182/3182, `tsc --noEmit` чисто, `npm run build` прошёл. CI после отправки. Не слито.
+
+## 2026-12-28 — Карточка замера больше не обрезает поля (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f`, PR #1015. Слита с `main` (`c212d37d`). Не сливать без слова владельца. Логика замера, LiDAR, КП и выключенные переключатели не менялись.
+- Карточка ввода больше не сжимается: поля «Кол-во», «Ширина», «Высота» и значение sqft видны целиком. Чипы стекла, стороны, лестницы и рулона стоят внутри карточки под полями, одной строкой.
+- На карточке и в списке размер в дюймах пишется дробью, например «48 1/2 × 60».
+- Снимки на тестовой базе, примерные данные: `/opt/cursor/artifacts/measure_v2_final_390.png`, `/opt/cursor/artifacts/measure_v2_final_390_list.png`, `/opt/cursor/artifacts/measure_v2_final_1280.png`. На снимках видна верхняя панель CRM.
+- Проверено: `npm test` 3182/3182, `tsc --noEmit` чисто, `npm run build` прошёл. CI на `25d209d7`: проверка неона лидов оборвалась на `ECONNRESET` при чтении `/api/v1/leads`, пока четыре окна открывали экран вместе. Запрос повторяется один раз, если соединение оборвалось. CI после отправки. Не слито.
+
+## 2026-12-28 — Чертёж окна и клавиши 48 px на замере (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f`, PR #1015. Не сливать без слова владельца. Логика замера, LiDAR, КП и выключенные переключатели не менялись.
+- На карточке ввода чертёж стал архитектурным: белый лист, чёрная рама, размерные линии со стрелками, подписи 14 px. Лист на всю ширину карточки, высота 120 px, окно масштабируется по ширине и высоте. Справа от чертежа слот с камерой и подписью «Фото».
+- Клавиши клавиатуры не ниже 48 px. Ряд «Стекло / Изнутри / Лестница / Рулон» стоит одной строкой с горизонтальной прокруткой. «Окно + · сначала фото» компактнее. На широком экране клавиатура стоит справа от карточки, чтобы клавиши 48 px оставались над нижней полосой.
+- Снимки на тестовой базе, примерные данные: `/opt/cursor/artifacts/measure_v2_final_390.png`, `/opt/cursor/artifacts/measure_v2_final_390_list.png`, `/opt/cursor/artifacts/measure_v2_final_1280.png`.
+- Проверено: `npm test` 3165/3165, `tsc --noEmit` чисто, `npm run build` прошёл. CI после отправки. Не слито.
+
+## 2026-12-28 — Полировка экрана замера под макет v2 (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f`, PR #1015. Слита с `main` (`a0db51e3`). Не сливать без слова владельца. Логика замера, LiDAR, КП, выключенные переключатели не менялись.
+- Вид приведён к макету: круглые кнопки, вкладки «Ввод | Список (N)», комнаты и «+ Комната», карточка с чертежом и подписями ширины и высоты, строка плёнки, чипы стекла, стороны, лестницы и рулона, sqft с подписью. Список — отдельные карточки, «Дубль» и «Удалить» внутри, «плёнка не выбрана» янтарным чипом. Внизу «2 проёма · sqft стекла», «Сформировать КП» справа. Пока плёнка не выбрана, отход показан как «—». Лазер выключен: «Лазер: подключить».
+- Отход считается по рулону: кусок поворачивается так, чтобы короткая сторона реза легла поперёк рулона 60", и в расчёт входят только проёмы с выбранной плёнкой. Для примерного окна 48.5×60" это 20%. Без плёнки внизу «отход —».
+- Снимки на тестовой базе, примерные данные: `/opt/cursor/artifacts/measure_v2_final_390.png`, `/opt/cursor/artifacts/measure_v2_final_390_list.png`, `/opt/cursor/artifacts/measure_v2_final_1280.png`, `/opt/cursor/artifacts/measure_v2_owner_1280_list.png`, светлая тема `/opt/cursor/artifacts/measure_v2_final_390_light.png`.
+- Проверки после этой правки: `npm test` 3162/3162, `tsc --noEmit` чисто, `npm run build` прошёл. CI после отправки. Рабочие данные не менялись.
+- CI на `cf38c8d3`: проверка этапа замера падала, пока хранилище CRM ещё `null`; проверка контраста на «Деньги», «Аналитика» и «Звонки» видела светлую тему при сохранённой тёмной, если React снимал атрибут темы после ошибки гидрации. Ожидание этапа теперь ждёт готовое хранилище. Скрипт темы возвращает сохранённый выбор, если атрибут пропал. После правки: `npm test` 3163/3163, `tsc --noEmit` чисто, `npm run build` прошёл, этап замера на тестовой базе без ошибок, контраст этих экранов в тёмной теме 1280 и 390 без нечитаемого текста. CI после отправки. Не слито.
+- CI на `9f658840`: контраст прошёл. Проверка фильтра периода упала на «Звонки», «Деньги» и «Аналитика»: сервер в UTC уже писал неделю с 28 дек, а браузер в Лос-Анджелесе ещё неделю 21–27 дек, и React сообщал ошибку гидрации. Полоса периода ждёт день зрителя, как остальные экраны с датой. После правки эти три экрана в часовом поясе Лос-Анджелеса показывают «21–27 дек» без ошибки страницы. `npm test` 3164/3164, `tsc --noEmit` чисто, `npm run build` прошёл. CI после отправки. Не слито.
+- CI на `e98d4e46`: фильтр периода прошёл. Проверка «Главная», «Деньги», «Аналитика» увидела «Ушло» 0: банковские строки проверки были датированы днём UTC 28 дек, а неделя в Лос-Анджелесе ещё кончалась 27 дек. Строки теперь датируются днём Лос-Анджелеса. На тестовой базе проверка трёх разделов прошла. CI после отправки. Не слито.
+- CI на `0147a183`: проверка экрана лидов оборвалась на `ECONNRESET` при запросе связей лида, пока пять окон открывали экран вместе. Запрос повторяется один раз, если соединение оборвалось. Не слито.
+
+## 2026-12-27 — Замер одной рукой, макет v2 (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f`, PR #1015. Синхронизирована с `main` (`5b8a29e8`) слиянием, без переписывания истории. Владелец 27.12 одобрил макет v2, особенно экранную клавиатуру. Не сливать без его слова. PR #986 не трогали. Открытый #1014 правит тот же файл замера; эта ветка его не включает и не закрывает.
+- На экране замера: тёмная изумрудная карточка, «Окно +» сначала открывает камеру, крупная клавиатура с дробями 1/8…7/8 и футами, ширина → высота, живой sqft, список с дублем, удалением и «Повторить последнее». Стекло хранится как замерено; размер реза пишется отдельно, вверх до 1/8, припуск в настройках по умолчанию 1". Ширина рулона и отход на экране настраиваются. Поля Smart видны только у smart film. Лазер как клавиатура выключен, пока владелец не включит. Голос и фото ИИ остаются выключенными. «Сформировать КП» вызывает прежний следующий шаг: сдать замер, расчёт или мастер КП.
+- Снимки на тестовой базе, данные примера: `/opt/cursor/artifacts/measure_v2_390.png`, `/opt/cursor/artifacts/measure_v2_1280.png`, списки `measure_v2_390_list.png` и `measure_v2_1280_list.png`.
+- Проверено локально: полный `npm test`, `tsc --noEmit`, `npm run build`. CI после отправки. Рабочие данные не менялись.
+
+## 2026-12-26 — Удобный ввод замера на телефоне (Cursor)
+
+- Ветка `cursor/measure-entry-phone-452f` от `main` (`8a034ce1`). Владелец, 26.12: «Сделай пожалуйста удобным модуль замера внесения». Сначала макет, затем рабочий модуль. Не сливать без его слова. PR #986 не трогали.
+- Макет на примерных данных: `/opt/cursor/artifacts/measure_mockup_390.png`, `/opt/cursor/artifacts/measure_mockup_1280.png`. Текущий экран 390 px: `/opt/cursor/artifacts/measure_before_390.png`.
+- В работе: дроби и футы в размере, черновик в браузере, одна карточка окна на телефоне, фото этого окна, копия ×2/×3, сумма sqft внизу. Голос и фото ИИ остаются выключенными. LiDAR в браузере по-прежнему нет: нужен отдельный iPhone. Пересекается по файлу с открытым #1014.
+- Проверено локально: `measure-size-parse.test.ts`, `measurement-ui.test.ts`, `flow-fixes-2.test.ts`. Полные тесты, tsc, сборка и CI ещё впереди. Рабочие данные не менялись.
+
 ## 2026-12-28 — Задание подрядчику из CRM (Claude)
 
 - Ветка `claude/project-thread-7hrscl` от `main` (`a0db51e`). Задача владельца: отправлять нанятому подрядчику адрес, время, список работ и схему электромонтажа из CRM, а не с личного телефона. Не слито и не на проде, слияние только по слову владельца.
@@ -29,6 +171,16 @@
 - PR #998, ветка `claude/unified-period-filter-rnn3do`. Доску с периодом выпустил #1011 (релиз v2026.12.26-16), #998 уменьшен до того, чего там нет: «Год» по стандарту владельца от 26.12 («день неделя месяц год все»); многодневный монтаж и монтаж по услугам находится в каждый свой день, как в календаре (`installDays` на карточке, для доски и «Списка»); длинная метка («Консультация назначена») переносится внутри карточки.
 - Правила #1011 не менялись: выбор доски хранится отдельно от «Списка», по умолчанию «Всё», даты создания, замера и монтажа по Лос-Анджелесу.
 - Проверки: `project-filter.test.ts`, `project-install-days.test.ts`, в CI `e2e/kanban-period.browser.ts` (раньше в CI не запускался), доска в `crm-period-filter.browser.ts`, метки в `board-neon.browser.ts`. Миграций нет. Слияние и выпуск только по «сливай» владельца.
+
+## 2026-12-24 — Подключение PWI Phone: контакты, «Не звонить», завершённые звонки (Claude)
+
+- Ветка `claude/pwi-phone-connection` от `main` `6c51ae7`, черновик PR #957. Ничего не выпущено и не подключено; ключ не создан.
+- Адреса `/phone-crm/v1/*` отвечают PWI Phone: поиск и карточка контакта, определение номера, проверка «Не звонить», приём завершённых звонков. Открывает их только ключ `pwi_phone` (Настройки → Интеграции), и больше ничего этот ключ не открывает. Ключ закрепляется за первой компанией PWI Phone, которая им воспользовалась.
+- «Не звонить» по номеру: таблица `do_not_call_numbers`, кнопка на карточках лида и клиента, кто и когда — в `activity_log`. Отметки холодной базы читаются там, где они стоят. Кнопка «Позвонить» через Zadarma не изменена и на отметку не смотрит.
+- Звонки PWI Phone (`pwi_phone_calls`) видны в «Звонках» карточки лида рядом с Zadarma; у карточки клиента «Звонки» появились впервые.
+- Миграция `20261225030000_pwi_phone_connection` только добавляет: две таблицы и колонку `integration_api_keys.organization_id`.
+- Проверено на одноразовой базе с выдуманными данными: `e2e/pwi-phone.e2e.ts` 5/5, typecheck и сборка чисто, 2813 из 2816 тестов. Три упавших — `watch-production-releases.test.ts`, на этом Mac они падают и без этих правок. Ответы проверены схемами самого PWI Phone.
+- Дальше: проверка Codex, решение владельца о слиянии, затем ключ и подключение в консоли PWI Phone.
 
 ## 2026-12-26 — Период только на Канбане «Проекты» (Codex)
 
@@ -4609,3 +4761,13 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Owner asked to connect the verified historical projects, directions, window measurements and cost estimates with general CRM analytics, without treating old jobs as new active leads. Added owner-only read model `clients/history?view=analytics` and historical source card `/crm/clients/history/project?source=...` for independently verified archive identities, with optional exact-current-ID operational link. The same archive snapshot is used; no new production records or bank/stock/payroll mutations.
 - Separate creation-month cohorts and dated TintWiz receipt observations; one direction bucket per project, including mixed and unresolved. Invoice amounts, approved quotes, held amounts and bank/CRM totals remain separate. Cut-plan and source geometry/category must agree before estimating; missing rates, extra work or conflicting scope are not zero. Two crew shares and manager commission are scenario estimates, not actual employee disbursements. Contribution is computed only for the intersection with all three components, before unknown extras and overhead. Full profit remains unknown if extras are unverified. Owner-only existing route rejects preview/API key and returns aggregates without private customer records.
 - Production unchanged until separately reviewed and approved; do not merge the held #1013/#1014 branches with this change. Validate on real owner session after release.
+
+## 2026-12-28 — Calendar project card and measurement attendance (Codex)
+- Branch `codex/visit-calendar-project-checkin-20261228`, starting from `423d29f`. Owner: calendar visit must open the actual project and its customer/contact/telephone, with prominent «Прибыл» and «Закончил»; from the measurement form return directly to that same project. TintWiz's existing project card was checked read-only: separate Check-In and Check-Out, with Checkout disabled before arrival.
+- Day/week/list and map share a role-aware project destination; field calendar links explicitly load the card, not an office route that redirects to the generic field home. Legacy calendar and measurement return close only the open workspace and restore its project. Contact name, actual site telephone and two touch-sized buttons are above the stage line. Clock-in and physical checkout use the existing visit object; submitting the measurement remains subject to the existing checks. No false completion, fabricated windows, payroll, payment, or customer notification.
+- Surveyor workspace merge now saves the assigned surveyor's valid visit stamps and preserves the first arrival/checkout and their timeline events on retry/stale snapshots. No other staff may add those marks. No schema migration.
+- Focused calendar/measurement/field tests passed locally (69), then focused visit/field tests after mobile adjustments (29). Full CI and real mobile flow verification pending; draft PR only. Production untouched until the owner's separate explicit approval.
+- PR #1044 follow-up: a 390px headless Chrome full stitched-page test (invented local fixture; no connection to production) revealed the active mm-v2 CSS deliberately hides the old header. Moved «← Проект» into its own always-visible strip outside the hidden header, used the theme's contrast colors, renamed the surveyor's hand-in button «Сдать замер». Both light and emerald fixture flows passed: arrival → measurements → return → checkout, contact link, 44px targets, no overflow, checkout not a status transition. The full local test run was 3195/3198, with three unrelated production watcher/process tests failing on this Mac; current CI still required. Local typecheck previously only failed on stale generated Prisma ContractorJob types, not this patch; CI generates from the current schema.
+- PR #1044 follow-up QA: after independent checkout, the re-opened form now says «Выезд закончен · [время] · замер ещё не сдан» rather than claiming the measurement was finished, and the old footer also says «Сдать замер». Existing valid hand-in still closes a running timer, and hand-in after physical checkout preserves its original time; invalid submission stays scheduled. All 36 focused visit/unblock/field tests passed, and the offline 390px fixture (light and emerald) passed arrival → form → back → checkout → reload → reopen → back with the same checkout stamp and no browser errors. This is not a real iPhone test. Current draft must pass refreshed CI; no production or unrelated PR merge. Preserve this distinction when subsequently rebasing the held #1014 measurement UI.
+
+- 2026-12-28 release follow-up for approved #1045: cherry-picked its exact functional files into `codex/metabase-lead-sync-release-20261228` from `2686918` (#957); only the two documentation conflicts were resolved, retaining both authors' entries. Original branch unchanged. Read-only production schema preflight: migration role can create schemas, reporting schema absent, all four source tables exist and SHA-256 available. Disposable PostgreSQL 17 CI bootstrap applied all 73 migrations with no Prisma drift; dedicated reader can select the view but not raw leads, touchpoints or activity log. No external connector, reader credentials or production data changed. Existing owner approval for #1045 covers the identical functional change; full fresh CI and ordinary release sequence still required.

@@ -143,7 +143,8 @@ async function main() {
       await page.waitForFunction(() => typeof (window as any).renderPayroll === 'function');
       const doneDay = laYmd(new Date(Date.now() - 86400000));
       const thisMonday = await page.evaluate(() => (window as any).payrollPeriodBounds('week', 0).startYmd);
-      if (doneDay < thisMonday) await page.evaluate(() => { const w = window as any; w.state.payrollShift = (w.state.payrollShift || 0) - 1; w.render(); });
+      // On Monday the installation day is last week's Sunday, so open that payroll week.
+      if (doneDay < thisMonday) await page.evaluate(() => (window as any).crmPeriodSet('payroll', 'week', -1));
       await page.waitForTimeout(300);
       const line = page.locator('.payroll-statement-line', {hasText: 'Компенсация за дорогу'}).first();
       if (!(await line.count())) failures.push(`payroll@${label}: no «Компенсация за дорогу» line`);

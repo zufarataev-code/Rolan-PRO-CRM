@@ -409,6 +409,35 @@ function crmShellUrgentToday(user, debt) {
   return { rows, proposalsWaiting: waiting.length };
 }
 
+/** Owner report: КП sent and still unanswered after the follow-up window. Touches stay empty for later phone/SMS/email matching. */
+function crmShellMissedKp(user) {
+  const days = value => { const at = new Date(value).getTime(); return Number.isFinite(at) ? Math.floor((Date.now() - at) / 864e5) : null; };
+  const sentAt = order => order.proposalSentAt || (Array.isArray(order.premiumProposals) ? order.premiumProposals : []).map(item => item && item.sentAt).filter(Boolean).sort()[0] || '';
+  return crmShellOrders(user)
+    .filter(order => order.status === 'proposal_sent')
+    .map(order => {
+      const waited = sentAt(order) ? days(sentAt(order)) : null;
+      const client = getClient(order.clientId) || {};
+      const manager = getUser(order.managerId) || {};
+      return {
+        kind: 'proposal',
+        id: order.id,
+        href: '/crm/projects/' + encodeURIComponent(order.id) + '?returnTo=' + encodeURIComponent('/crm'),
+        manager: manager.name || 'Без менеджера',
+        client: client.name || 'Клиент',
+        sum: crmShellCents(orderKanbanRevenue(order)),
+        days: waited,
+        reason: 'КП без ответа',
+        phone: client.phone || null,
+        email: client.email || null,
+        touches: [],
+      };
+    })
+    .filter(row => row.days !== null && row.days >= 3)
+    .sort((a, b) => b.days - a.days)
+    .slice(0, 12);
+}
+
 /** «Всё»: from the first payment, installation or payroll day the CRM knows to the last one, today included. */
 function crmShellWholeRange(orders, now = new Date()) {
   let first = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -651,6 +680,7 @@ function crmShellOverview(user, request) {
       bars: board.month.bars.map(bar => ({ label: bar.label, value: bar.value })) },
     attention, installs,
     periodPulse: user.role === 'owner' ? crmShellPeriodPulse(user, request?.period, request?.shift) : null,
+    missedKp: user.role === 'owner' ? crmShellMissedKp(user) : [],
     fixedPulse: crmShellFixedPulse(user),
     urgent: crmShellUrgentToday(user, debt),
     // The owner's four figures come from the same calculation as «Деньги»; the server adds the bank balance.
@@ -672,7 +702,17 @@ function crmShellProjects(user) {
     const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : [...items].sort(crmNewestFirst);
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
-      hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
+      hidden: items.length - shown.length, cards: shown.map(order => {
+        const card = crmShellCard(order);
+        if (user.role !== 'owner') return card;
+        // Pre-tax contribution margin, the same direct costs the project economics already count.
+        let marginPct = null;
+        try {
+          const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
+          if (margin && Number(margin.price) > 0) marginPct = Math.round(((Number(margin.price) - Number(margin.directCosts)) / Number(margin.price)) * 1000) / 10;
+        } catch (error) { marginPct = null; }
+        return Object.assign({}, card, { marginPct });
+      }) };
   });
   // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
   let tagList = [];
@@ -916,7 +956,78 @@ function crmShellMapCenter() {
     lon: Number.isFinite(lon) && lon ? lon : -118.2437,
     zoom: Number(center.zoom) || 10,
     office: String(settings.officeAddress || ''),
+    mapId: String(settings.calendarMapId || ''),
+    styles: Array.isArray(settings.calendarMapStyles) ? settings.calendarMapStyles : null,
   };
+}
+
+/** District totals for the owner and manager calendar. Same exclusions as the screen tests. */
+function crmShellDistricts(user, period) {
+  if (!user || (user.role !== 'owner' && user.role !== 'manager')) return { error: 'forbidden' };
+  const months = period === '3' ? 3 : period === '6' ? 6 : period === 'all' ? 0 : 12;
+  const start = months ? (() => { const date = new Date(); date.setMonth(date.getMonth() - months); return date.getTime(); })() : 0;
+  const clients = new Map((db.clients || []).map(client => [client.id, client]));
+  const groups = new Map();
+  let moneySeen = false;
+  let moneyHidden = false;
+  const excludedName = /zufar|galina|атаев|атаева/i;
+  const excludedMark = /\bqa\b|meta[\s_-]*test|contrast test/i;
+  const cleanCity = value => String(value || '').replace(/\b\d{5}(?:-\d{4})?\b/g, '').replace(/\b(CA|California)\b/gi, '').replace(/\s+/g, ' ').trim();
+  const districtOf = (order, client) => {
+    const cityFromAddress = address => {
+      const parts = String(address || '').split(',').map(part => part.trim()).filter(Boolean);
+      if (parts.length >= 3) return cleanCity(parts[parts.length - 2]);
+      if (parts.length === 2) return cleanCity(parts[1]) || cleanCity(parts[0]);
+      return '';
+    };
+    const hood = String(order.addressNeighborhood || order.neighborhood || '').trim();
+    const city = String(order.addressCity || '').trim();
+    if (hood && city) return `${hood}, ${city}`;
+    if (city) return city;
+    if (hood) return hood;
+    const address = String(order.address || '').trim();
+    const cached = address && db.geocache ? db.geocache[address.toLowerCase()] : null;
+    const cachedCity = String(cached?.city || cached?.locality || '').trim();
+    if (cachedCity) return cachedCity;
+    const parsed = cityFromAddress(address);
+    if (parsed) return parsed;
+    const clientHood = String(client?.addressNeighborhood || '').trim();
+    const clientCity = String(client?.addressCity || '').trim();
+    if (clientHood && clientCity) return `${clientHood}, ${clientCity}`;
+    if (clientCity) return clientCity;
+    if (clientHood) return clientHood;
+    return cityFromAddress(client?.address) || 'Без района';
+  };
+  visibleOrdersForUser(user).forEach(order => {
+    const client = order.clientId ? clients.get(order.clientId) : null;
+    const name = String(client?.name || '');
+    const mark = `${name} ${order.number || ''} ${order.address || ''}`;
+    if (excludedName.test(name) || excludedMark.test(mark) || order.archived) return;
+    if (order.quickEntryDraft === true && order.quickProjectImportedCompleted !== true) return;
+    const time = new Date(order.createdAt || order.installationAt || '').getTime();
+    if (start && (!Number.isFinite(time) || time < start)) return;
+    const district = districtOf(order, client);
+    const row = groups.get(district) || { name: district, orders: 0, revenue: 0, moneyOrders: 0, projectIds: [] };
+    row.orders += 1;
+    row.projectIds.push(order.id);
+    let sees = false;
+    try { sees = !!orderUserCanSeeMoney(order, user); } catch (error) { sees = false; }
+    if (sees) {
+      moneySeen = true;
+      row.moneyOrders += 1;
+      row.revenue += Number(orderRevenue(order)) || 0;
+    } else moneyHidden = true;
+    groups.set(district, row);
+  });
+  const showMoney = moneySeen;
+  const rows = [...groups.values()].map(row => ({
+    name: row.name,
+    orders: row.orders,
+    revenue: showMoney ? Number(row.revenue.toFixed(2)) : null,
+    average: showMoney && row.moneyOrders ? Number((row.revenue / row.moneyOrders).toFixed(2)) : null,
+    projectIds: row.projectIds,
+  })).sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name, 'ru'));
+  return { period: months ? String(months) : 'all', showMoney, rows, moneyHidden };
 }
 
 /** Clients: the working «Клиенты» section's own list, read as data (renderClients). */
@@ -943,7 +1054,7 @@ function crmShellClients(user) {
       phone: text(c.phone),
       phoneVerified: !!c.phoneVerified,
       email: text(c.email),
-      address: text((primary && primary.address) || c.address),
+      address: clientAddressLine(primary) || text(c.address),
       b2b,
       regular: relationship === 'regular',
       relationship: relationshipLabel(relationship),
@@ -951,6 +1062,8 @@ function crmShellClients(user) {
       referredBy: referrer ? text(clientDisplayName(referrer) || referrer.name) : '',
       projects: own.length,
       addresses: book.length,
+      // The client's other addresses: each one opens Google Maps from the card.
+      otherAddresses: book.filter(a => clientAddressLine(a) && clientAddressLine(a) !== clientAddressLine(primary)).map(a => ({ label: text(a.label), address: clientAddressLine(a) })),
       revenue: money.reduce((sum, o) => sum + (Number(orderRevenue(o)) || 0), 0),
       debt: money.reduce((sum, o) => sum + (Number(orderDebt(o)) || 0), 0),
       portal: !!clientPortalAccess(c),
@@ -1212,6 +1325,7 @@ function crmShellRun(input) {
   }
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
   if (request.model === 'calendar') return JSON.stringify(crmShellCalendar(user, request.from, request.to));
+  if (request.model === 'districts') return JSON.stringify(crmShellDistricts(user, request.period));
   if (request.model === 'clients') return JSON.stringify(crmShellClients(user));
   if (request.model === 'tasks') return JSON.stringify(crmShellTasks(user));
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
