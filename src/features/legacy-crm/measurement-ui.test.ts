@@ -281,6 +281,16 @@ test('the window card fields span the card and never squeeze below a label width
 
 const legacyFn = (name: string) => { const a = legacyCrm.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return legacyCrm.slice(a, legacyCrm.indexOf("\n}\n", a) + 3); };
 
+test("the entry drawing is an architectural sheet and the keypad keys stay finger-sized", () => {
+  assert.match(legacyCrm, /function measureWindowDrawingSvg/);
+  assert.match(legacyCrm, /mm-v2-sheet-bg/);
+  assert.match(legacyCrm, /marker-start="url\(#mm-v2-arrow\)"/);
+  assert.match(legacyCrm, /\.mm-v2-dim-label \{ fill:#111; font-size:14px;/);
+  assert.match(legacyCrm, /\.mm-v2-pad button \{ min-height:48px;/);
+  assert.match(legacyCrm, /class="mm-v2-photo"/);
+  assert.match(legacyCrm, /<span>Фото<\/span>/);
+});
+
 test("measure studio size fields open the decimal keypad", () => {
   for (const id of ["ms-w", "ms-h", "ms-qty", "ms-panel-count"]) {
     assert.match(legacyCrm, new RegExp(`id="${id}" type="number" inputmode="decimal"`));

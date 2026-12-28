@@ -196,6 +196,11 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   color: #0b3d30 !important;
   -webkit-text-fill-color: #0b3d30 !important;
 }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-dim-label {
+  fill: #111 !important;
+  color: #111 !important;
+  -webkit-text-fill-color: #111 !important;
+}
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field,
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field input,
 ${ANY_THEME} ${WORKSPACE} .manager-measure-modal.mm-v2-on .mm-v2-field input {
