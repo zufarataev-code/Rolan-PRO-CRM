@@ -188,6 +188,7 @@ async function main() {
     await shot(page, '16-poryadok-steklo');
     await next.click();
     await seen(page, /Сначала спроси хозяина, потом двигай/, 'site move');
+    await seen(page, /шаг 5 из 8/, 'the number of the step');
     await page.getByRole('button', {name: 'Хозяина нет', exact: true}).click();
     await seen(page, /До ответа ничего не двигай/, 'site move without the owner');
     await shot(page, '17-poryadok-dvigat');

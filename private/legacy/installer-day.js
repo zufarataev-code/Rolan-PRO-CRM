@@ -472,7 +472,7 @@ function installerDaySiteHtml(user) {
   }).join('');
   const was = current && installerDaySiteDone(order.id, current.code);
   return `${installerDayBack('Порядок на объекте')}
-    ${current ? installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>${academyEsc(installerFirstName(client))}, шаг ${steps.indexOf(current) + 1} из ${steps.length}</div><h2>${current.name}</h2><div>${current.hint}</div>${was ? `<button type="button" class="iday-link" onclick="installerDaySiteUndo('${order.id}','${current.code}')">Отменить отметку</button>` : ''}`)
+    ${current ? installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>${academyEsc(installerFirstName(client))}, шаг ${steps.findIndex(step => step.code === current.code) + 1} из ${steps.length}</div><h2>${current.name}</h2><div>${current.hint}</div>${was ? `<button type="button" class="iday-link" onclick="installerDaySiteUndo('${order.id}','${current.code}')">Отменить отметку</button>` : ''}`)
       : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Порядок на объекте</div><h2>До работы всё сделано</h2><div>Клей окна. Когда закончите, сдай работу клиенту.</div>', { lit: false })}
     ${current?.answers ? installerDayPick('answer', current.answers, '') : ''}
     ${current?.tell?.[answer] ? `<div class="iday-card" data-iday-tell>${current.tell[answer]}</div>` : ''}
