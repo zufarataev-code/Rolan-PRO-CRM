@@ -6,7 +6,7 @@ import { NavigationIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CrmCalendarEvent, CrmCalendarMap } from "@/features/crm-shell/types";
 import { calendarKindColor } from "@/features/crm-shell/calendar";
-import { routeHref, sortByTime } from "@/features/crm-shell/calendar-route";
+import { calendarEventHref, routeHref, sortByTime, type CalendarViewerRole } from "@/features/crm-shell/calendar-route";
 import { googleMapsErrorCode, googleMapsErrorReason } from "@/features/crm-shell/calendar-map-errors";
 
 const cnMap = (neon: boolean) => neon
@@ -176,7 +176,7 @@ function googleGeocode(geocoder: GoogleMaps, address: string): Promise<{ point: 
   });
 }
 
-function infoContent(event: CrmCalendarEvent, index: number) {
+function infoContent(event: CrmCalendarEvent, index: number, role: CalendarViewerRole) {
   const root = document.createElement("div");
   root.style.cssText = "font:13px/1.4 system-ui,sans-serif;max-width:240px;color:#1f2a24";
   const line = (text: string, bold = false, color = "") => {
@@ -195,7 +195,7 @@ function infoContent(event: CrmCalendarEvent, index: number) {
   links.style.cssText = "display:flex;gap:12px;margin-top:6px";
   if (event.projectId) {
     const open = document.createElement("a");
-    open.href = `/crm/projects/${encodeURIComponent(event.projectId)}`;
+    open.href = calendarEventHref(event, role, window.location.pathname + window.location.search);
     open.textContent = "Открыть проект";
     open.style.fontWeight = "600";
     links.appendChild(open);
@@ -232,7 +232,7 @@ function hideGoogleErrorBox(root: HTMLElement | null) {
   });
 }
 
-export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon = false }: {
+export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon = false, role = "owner" }: {
   /** Events to put on the map (already filtered by the chips). */
   events: CrmCalendarEvent[];
   config: CrmCalendarMap | undefined;
@@ -241,6 +241,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
   routeEvents: CrmCalendarEvent[];
   /** Owner and manager map: dark neon style, and an emerald card if Google cannot draw. */
   neon?: boolean;
+  role?: CalendarViewerRole;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<{ provider: "google" | "free"; map: GoogleMaps; el: HTMLElement } | null>(null);
@@ -387,7 +388,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
         if (!point) continue;
         shown += 1;
         const number = event.mapNumber || index + 1;
-        pin(point, String(number), calendarKindColor(event.kind, event.color), `${event.time} · ${event.client} · ${event.address}`, neon ? 28 : 24, () => infoContent(event, number));
+        pin(point, String(number), calendarKindColor(event.kind, event.color), `${event.time} · ${event.client} · ${event.address}`, neon ? 28 : 24, () => infoContent(event, number, role));
       }
       if (cancelled) return;
       if (neon) hideGoogleErrorBox(rootRef.current);
@@ -406,7 +407,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
     return () => {
       cancelled = true;
     };
-  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, config?.mapId, config?.styles, officeAddress, neon]);
+  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, config?.mapId, config?.styles, officeAddress, neon, role]);
 
   if (neon && provider === "unavailable") {
     return (
