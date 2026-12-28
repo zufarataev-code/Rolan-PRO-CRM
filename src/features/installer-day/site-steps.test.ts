@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { SITE_STEPS, latestSteps, readSiteStep, type SiteStep } from "./site-steps";
 
-test("the order is the owner's: the call first, the glass before the tools, the client's look last", () => {
-  assert.deepEqual(SITE_STEPS.map((item) => item.code), ["call", "shoes", "walk", "glass", "floor", "show"]);
+test("the order is the owner's: the client is warned first, the glass before the tools, the thanks last", () => {
+  assert.deepEqual(SITE_STEPS.map((item) => item.code), ["call", "shoes", "walk", "glass", "move", "floor", "show", "thanks"]);
 });
 
 test("a plain step needs no words", () => {
@@ -31,6 +31,6 @@ test("an unknown step or answer is refused, a mistaken press is taken back", () 
 
 test("the newest press of a step counts and the steps stand in order", () => {
   const row = (step: SiteStep["step"], at: string, answer: string | null = null): SiteStep => ({ step, at, answer, note: null });
-  const list = latestSteps([row("glass", "2027-01-07T17:20:00.000Z", "clean"), row("call", "2027-01-07T16:00:00.000Z"), row("glass", "2027-01-07T17:25:00.000Z", "marked")]);
-  assert.deepEqual(list.map((item) => [item.step, item.answer]), [["call", null], ["glass", "marked"]]);
+  const list = latestSteps([row("glass", "2027-01-07T17:20:00.000Z", "clean"), row("call", "2027-01-07T16:00:00.000Z", "company"), row("glass", "2027-01-07T17:25:00.000Z", "marked")]);
+  assert.deepEqual(list.map((item) => [item.step, item.answer]), [["call", "company"], ["glass", "marked"]]);
 });

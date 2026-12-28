@@ -1,15 +1,19 @@
 /**
- * Owner, 2026-12-26: what the senior installer does on site, in order. He calls the client, comes in with shoe covers on,
- * walks round with the owner or a representative, accepts the glass before any work, covers the floor, puts the tools on
- * the film, and at the end shows the work. A step is a record, never a lock: no step holds up his work or his pay.
+ * Owner, 2026-12-26 and 2026-12-28: what the senior installer does on site, in order. The client is warned, he comes in with
+ * shoe covers on, walks round with the owner or a representative, accepts the glass before any work (chips go to the
+ * manager at once), asks before he moves anything, covers the floor and the furniture by the windows, puts the tools on the
+ * film, and at the end shows the work, says thank you and asks for a review. A step is a record, never a lock: no step
+ * holds up his work or his pay.
  */
 export const SITE_STEPS = [
-  { code: "call", when: "before", answers: [] },
+  { code: "call", when: "before", answers: ["company", "manager"] },
   { code: "shoes", when: "before", answers: [] },
   { code: "walk", when: "before", answers: ["owner", "person", "nobody"] },
   { code: "glass", when: "before", answers: ["clean", "marked"] },
+  { code: "move", when: "before", answers: ["yes", "nothing", "no", "away"] },
   { code: "floor", when: "before", answers: [] },
   { code: "show", when: "after", answers: ["accepted", "remarks", "absent"] },
+  { code: "thanks", when: "after", answers: ["asked", "absent"] },
 ] as const;
 export type SiteStepCode = (typeof SITE_STEPS)[number]["code"];
 export type SiteStep = { step: SiteStepCode; answer: string | null; note: string | null; at: string };

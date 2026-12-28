@@ -166,12 +166,15 @@ async function main() {
     await shot(page, '03-doroga');
     await page.getByRole('button', {name: /Приехал, начинаю работу/}).click();
 
-    // The senior goes by the order: the call, shoe covers, the walk, the glass, the floor. Then the windows.
+    // The senior goes by the order: the client is warned, shoe covers, the walk, the glass, what may be moved, the floor. Then the windows.
     const next = page.locator('#iday [data-iday-next]');
     await seen(page, 'Порядок на объекте', 'site order');
     await shot(page, '14-poryadok-na-dne');
     await next.click();
-    await seen(page, 'Скажи, что едешь и во сколько будешь.', 'site call');
+    await seen(page, /Клиент должен знать, что вы едете/, 'site call');
+    need(await page.locator('#iday a[href^="tel:"]').count() === 0 && !/555018/.test(await page.locator('#iday').innerHTML()), 'the client is dialled from his own phone');
+    await page.getByRole('button', {name: 'Пусть позвонит менеджер', exact: true}).click();
+    await seen(page, /Менеджер сразу получит сообщение и позвонит/, 'site call by the manager');
     await shot(page, '15-poryadok-zvonok');
     await next.click();
     await seen(page, 'До того, как зашёл в дом.', 'site shoes');
@@ -181,14 +184,27 @@ async function main() {
     await seen(page, /Осмотри каждое стекло/, 'site glass');
     await page.getByRole('button', {name: 'Есть дефекты', exact: true}).click();
     await page.locator('#iday textarea').fill('Гостиная, окно 2: царапина снизу');
+    await seen(page, /скажет хозяину до начала работы/, 'site marks go to the manager');
     await shot(page, '16-poryadok-steklo');
     await next.click();
-    await seen(page, /Спроси, куда поставить инструменты/, 'site floor');
+    await seen(page, /Сначала спроси хозяина, потом двигай/, 'site move');
+    await page.getByRole('button', {name: 'Хозяина нет', exact: true}).click();
+    await seen(page, /До ответа ничего не двигай/, 'site move without the owner');
+    await shot(page, '17-poryadok-dvigat');
+    await page.getByRole('button', {name: 'Можно', exact: true}).click();
+    await next.click();
+    await seen(page, /накрой мебель рядом/, 'site floor');
+    await shot(page, '18-poryadok-pol');
     await seen(page, /Гостиная, окно 2: царапина снизу/, 'site glass note');
     await next.click();
     await seen(page, 'Дальше окна', 'site steps finished');
     const steps = await prisma.installerSiteStep.findMany({where: {user_id: ids[0], voided_at: null}, orderBy: {occurred_at: 'asc'}});
-    need(JSON.stringify(steps.map((step) => [step.step, step.answer, step.legacy_order_id])) === JSON.stringify([['call', null], ['shoes', null], ['walk', 'owner'], ['glass', 'marked'], ['floor', null]].map((item) => [...item, 'e2e-iday-101'])), `site steps: ${JSON.stringify(steps)}`);
+    need(JSON.stringify(steps.map((step) => [step.step, step.answer, step.legacy_order_id])) === JSON.stringify([['call', 'manager'], ['shoes', null], ['walk', 'owner'], ['glass', 'marked'], ['move', 'yes'], ['floor', null]].map((item) => [...item, 'e2e-iday-101'])), `site steps: ${JSON.stringify(steps)}`);
+    // The office hears about the chips at once, before the work, and never with a price.
+    const told = await prisma.notification.findMany({where: {entity_type: 'installer_site_step', entity_id: {in: steps.map((step) => step.site_step_id)}, recipient_user_id: owner.user_id}, orderBy: {created_at: 'asc'}});
+    need(JSON.stringify(told.map((item) => item.type_key)) === JSON.stringify(['site.call', 'site.marks']) && /царапина снизу/.test(told[1]?.message || '') && !told.some((item) => item.message.includes('$')), `notices: ${JSON.stringify(told)}`);
+    const bell = ((await (await boss.context.request.get(stateUrl)).json()).data.payload.notifications || []).filter((item: any) => String(item.id).startsWith('n_site_'));
+    need(bell.some((item: any) => /Дефекты до работы/.test(item.title) && item.link === '#/order/e2e-iday-101'), `the bell: ${JSON.stringify(bell)}`);
     const site = (body: object) => context.request.post(api, {data: {action: 'site', order_id: 'e2e-iday-101', ...body}});
     assert.equal((await site({step: 'glass', answer: 'marked'})).status(), 400, 'marks on the glass are saved without the place');
     assert.equal((await site({step: 'shoes', order_id: 'not-his'})).status(), 404, 'a step is saved on somebody else\'s project');
@@ -284,6 +300,16 @@ async function main() {
     await page.evaluate("installerDayGo('site');installerDaySiteOpen('glass')");
     await seen(page, /Осмотри каждое стекло/, 'light site');
     await shot(page, 'svetlaya-poryadok');
+    // The end of the order: the client is not there, so the owner looks at the photos; no pay is held.
+    await page.evaluate("installerDaySiteOpen('show')");
+    await page.getByRole('button', {name: 'Клиента нет', exact: true}).click();
+    await seen(page, /Зуфар посмотрит работу по фото/, 'light site show');
+    await shot(page, 'svetlaya-sdat-rabotu');
+    assert.equal((await site({step: 'show', answer: 'absent'})).status(), 200);
+    await page.evaluate("installerDaySiteOpen('thanks')");
+    await seen(page, /попроси написать отзыв/, 'light site thanks');
+    await shot(page, 'svetlaya-otzyv');
+    assert.equal((await site({step: 'thanks', answer: 'absent'})).status(), 200);
     await page.evaluate("installerDayGo('')");
     await page.evaluate("selectAppView('payroll')");
     await seen(page, /К выплате/, 'light pay');
@@ -313,6 +339,7 @@ async function main() {
       await view.page.evaluate("selectAppView('installerOps')");
       await seen(view.page, /Спорные дни/, `owner ${label}`);
       await seen(view.page, /царапина снизу/, `owner site ${label}`);
+      await seen(view.page, 'Ждёт подтверждения', `owner waits for the act ${label}`);
       await seen(view.page, 'Ждёт закрытия объекта', `owner extra pay ${label}`);
       await shot(view.page, `20-zufar-dni-${label}`);
       await view.page.locator('[data-iday-disputed] button').first().click();
@@ -347,6 +374,7 @@ async function main() {
     if (ids.length) {
       await prisma.installerDayEvent.deleteMany({where: {user_id: {in: ids}}});
       await prisma.installerDayReview.deleteMany({where: {user_id: {in: ids}}});
+      await prisma.notification.deleteMany({where: {entity_type: 'installer_site_step'}});
       await prisma.installerSiteStep.deleteMany({where: {user_id: {in: ids}}});
       await prisma.installerPayTerm.deleteMany({where: {user_id: {in: ids}}});
       await prisma.installerPaperMark.deleteMany({where: {user_id: {in: ids}}});

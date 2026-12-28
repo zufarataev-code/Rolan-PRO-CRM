@@ -21,6 +21,7 @@ export type PushKind =
   | "purchase_decision"
   | "purchase_decided"
   | "callback_due"
+  | "site_notice"
   | "test";
 
 export type PushEvent = {
@@ -403,6 +404,13 @@ const PG_TYPE_KINDS: Record<string, { kind: PushKind; withOwners: boolean; title
   "proposal.approved": { kind: "proposal_accepted", withOwners: true, title: "Клиент принял КП" },
   // Owner, 2026-11-26: the deposit is the signal to put the work on the calendar.
   "deposit.paid": { kind: "deposit_paid", withOwners: true, title: "Аванс получен — назначьте день монтажа" },
+  // Owner, 2026-12-28: what the crew finds on site before the work reaches the manager at once, so he tells the client.
+  // The manager and every owner have their own row (installer-day/site-notice.ts), so no owners are added here.
+  "site.call": { kind: "site_notice", withOwners: false, title: "Бригада едет: предупреди клиента" },
+  "site.marks": { kind: "site_notice", withOwners: false, title: "Дефекты до работы: сообщи хозяину" },
+  "site.move": { kind: "site_notice", withOwners: false, title: "Спроси хозяина, можно ли двигать вещи" },
+  "site.remarks": { kind: "site_notice", withOwners: false, title: "У клиента замечания к работе" },
+  "site.absent": { kind: "site_notice", withOwners: false, title: "Работа сдана без клиента" },
   "lead.whatsapp_message": { kind: "client_message", withOwners: true, title: "Новое сообщение WhatsApp" },
   "lead.sms_reply": { kind: "client_message", withOwners: true, title: "Новое SMS" },
 };

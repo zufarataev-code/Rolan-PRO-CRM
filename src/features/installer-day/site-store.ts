@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { zonedInstant } from "./ledger";
 import { lock, number, orderLabel, refuse, text, type PressPlaces, type PressResult } from "./press";
+import { notifySite, siteNotice } from "./site-notice";
 import { latestSteps, readSiteStep, type SiteStep, type SiteStepCode } from "./site-steps";
 import { DAY_ZONE } from "./store";
 
@@ -34,18 +35,26 @@ export async function pressSiteStep(userId: string, body: Row, places: PressPlac
   if (!orderId || !order) return refuse(404, "order_not_found", "Этого объекта у тебя нет.");
   const input = readSiteStep(body);
   if (typeof input === "string") return refuse(400, "invalid_step", input);
-  return prisma.$transaction(async (tx) => {
+  const label = orderLabel(order, places.clients);
+  const saved = await prisma.$transaction(async (tx) => {
     await lock(tx, userId);
     if (!input.done) {
       await tx.installerSiteStep.updateMany({ where: { user_id: userId, legacy_order_id: orderId, step: input.step, voided_at: null }, data: { voided_at: now } });
-      return { ok: true } as const;
+      return null;
     }
-    await tx.installerSiteStep.create({
+    const before = await tx.installerSiteStep.findMany({ where: { user_id: userId, legacy_order_id: orderId, voided_at: null, step: { in: [input.step, "walk"] } }, orderBy: { occurred_at: "desc" } });
+    const row = await tx.installerSiteStep.create({
       data: {
-        user_id: userId, legacy_order_id: orderId, order_label: orderLabel(order, places.clients), step: input.step, answer: input.answer, note: input.note,
+        user_id: userId, legacy_order_id: orderId, order_label: label, step: input.step, answer: input.answer, note: input.note,
         occurred_at: now, latitude: number(body.latitude, -90, 90), longitude: number(body.longitude, -180, 180),
       },
     });
-    return { ok: true } as const;
+    const same = before.find((item) => item.step === input.step);
+    // The same words pressed again are not news.
+    if (same && same.answer === input.answer && same.note === input.note) return null;
+    return { id: row.site_step_id, walk: before.find((item) => item.step === "walk")?.answer ?? null };
   });
+  const notice = saved && siteNotice({ step: input.step, answer: input.answer, note: input.note, walk: saved.walk, order: label });
+  if (saved && notice) await notifySite({ stepId: saved.id, orderId, managerLegacyId: text(order.managerId, 120), notice, now });
+  return { ok: true };
 }

@@ -416,17 +416,24 @@ function installerDayWindowsHtml(user) {
 
 /* ---------- порядок старшего на объекте ---------- */
 /**
- * Owner, 2026-12-26: the senior calls the client, comes in with shoe covers on, walks round, accepts the glass, covers
- * the floor, and shows the work at the end. It leads him and never locks him: he can go on without it.
+ * Owner, 2026-12-26 and 2026-12-28: the client is warned, the crew comes in with shoe covers on, walks round, accepts the
+ * glass (chips go to the manager before the work), asks before moving anything, covers the floor and the furniture, and at
+ * the end shows the work, says thank you and asks for a review. It leads him and never locks him: he can go on without it.
+ * The client never sees his own number, so nothing here dials the client from his phone.
  */
 function installerDaySiteSteps() {
   return [
-    { code: 'call', name: 'Позвонить клиенту', hint: 'Скажи, что едешь и во сколько будешь.', button: 'Позвонил' },
+    { code: 'call', name: 'Предупредить клиента', hint: 'Клиент должен знать, что вы едете и во сколько будете. Свой номер ему не показывай.', button: 'Отметить', answers: [['company', 'Позвонил с номера компании'], ['manager', 'Пусть позвонит менеджер']], tell: { manager: 'Менеджер сразу получит сообщение и позвонит клиенту с номера компании.' } },
     { code: 'shoes', name: 'Надеть бахилы', hint: 'До того, как зашёл в дом.', button: 'Надел' },
-    { code: 'walk', name: 'Обойти объект', hint: 'Пройдите вместе по всем окнам: комнаты, плёнка, что где клеим.', button: 'Обошли', answers: [['owner', 'С хозяином'], ['person', 'С его человеком'], ['nobody', 'Никого нет']] },
-    { code: 'glass', name: 'Принять стекло', hint: 'Осмотри каждое стекло до работы: царапины, сколы, трещины.', button: 'Стекло принял', answers: [['clean', 'Всё чистое'], ['marked', 'Есть дефекты']], ask: { marked: 'Где и что' }, place: 'Гостиная, окно 2: царапина снизу', photo: ['before', 'Снять стекло до работы'] },
-    { code: 'floor', name: 'Закрыть пол', hint: 'Спроси, куда поставить инструменты. Постели защитную плёнку, инструменты поставь на неё.', button: 'Постелил' },
-    { code: 'show', name: 'Сдать работу', hint: 'Покажи каждое окно, потом сними результат.', button: 'Работу сдал', last: true, answers: [['accepted', 'Принял'], ['remarks', 'Есть замечания'], ['absent', 'Клиента нет']], ask: { remarks: 'Что сказал клиент' }, place: 'Просит протереть окно на кухне', photo: ['after', 'Снять готовую работу'] },
+    { code: 'walk', name: 'Обойти объект', hint: 'Пройдите вместе по всем окнам: комнаты, плёнка, что где клеим. Никого нет, обойди сам.', button: 'Обошли', answers: [['owner', 'С хозяином'], ['person', 'С его человеком'], ['nobody', 'Никого нет']] },
+    { code: 'glass', name: 'Принять стекло', hint: 'Осмотри каждое стекло до работы: царапины, сколы, трещины.', button: 'Стекло принял', answers: [['clean', 'Всё чистое'], ['marked', 'Есть дефекты']], ask: { marked: 'Где и что' }, place: 'Гостиная, окно 2: царапина снизу', photo: ['before', 'Снять стекло до работы'],
+      tell: { marked: 'Сними каждый скол и царапину. Менеджер сразу получит сообщение и скажет хозяину до начала работы, чтобы это не записали на нас.' } },
+    { code: 'move', name: 'Спросить, что можно двигать', hint: 'Мебель, шторы, техника, цветы у окон. Сначала спроси хозяина, потом двигай.', button: 'Отметить', answers: [['yes', 'Можно'], ['nothing', 'Двигать нечего'], ['no', 'Нельзя'], ['away', 'Хозяина нет']],
+      tell: { no: 'Не двигай. Закрой вещи плёнкой, а если к окну не подойти, позвони менеджеру.', away: 'Менеджер сразу получит сообщение и спросит хозяина. До ответа ничего не двигай.' } },
+    { code: 'floor', name: 'Закрыть пол и мебель', hint: 'Постели защитную плёнку на пол у окон и накрой мебель рядом, чтобы ничего не намокло и не вздулось. Спроси, куда поставить инструменты, и ставь их на плёнку.', button: 'Закрыл' },
+    { code: 'show', name: 'Сдать работу', hint: 'Покажи клиенту каждое окно и спроси, принимает ли он работу. Потом сними результат.', button: 'Работу сдал', last: true, answers: [['accepted', 'Принял'], ['remarks', 'Есть замечания'], ['absent', 'Клиента нет']], ask: { remarks: 'Что сказал клиент' }, place: 'Просит протереть окно на кухне', photo: ['after', 'Снять готовую работу'],
+      tell: { absent: 'Сними каждое окно. Менеджер отправит клиенту акт, а Зуфар посмотрит работу по фото.' } },
+    { code: 'thanks', name: 'Поблагодарить и попросить отзыв', hint: 'Скажи спасибо за заказ и попроси написать отзыв о работе.', button: 'Готово', last: true, answers: [['asked', 'Попросил'], ['absent', 'Клиента нет']] },
   ];
 }
 function installerDaySiteDone(orderId, code) {
@@ -467,8 +474,8 @@ function installerDaySiteHtml(user) {
   return `${installerDayBack('Порядок на объекте')}
     ${current ? installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>${academyEsc(installerFirstName(client))}, шаг ${steps.indexOf(current) + 1} из ${steps.length}</div><h2>${current.name}</h2><div>${current.hint}</div>${was ? `<button type="button" class="iday-link" onclick="installerDaySiteUndo('${order.id}','${current.code}')">Отменить отметку</button>` : ''}`)
       : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Порядок на объекте</div><h2>До работы всё сделано</h2><div>Клей окна. Когда закончите, сдай работу клиенту.</div>', { lit: false })}
-    ${current?.code === 'call' ? `<button type="button" class="iday-gh" onclick="installerDaySiteCall('${order.id}')">Набрать номер клиента</button>` : ''}
     ${current?.answers ? installerDayPick('answer', current.answers, '') : ''}
+    ${current?.tell?.[answer] ? `<div class="iday-card" data-iday-tell>${current.tell[answer]}</div>` : ''}
     ${ask ? `<div class="iday-card"><label class="iday-field">${ask}<textarea rows="3" maxlength="480" oninput="installerDayForm('note', this.value)" placeholder="${current.place}">${academyEsc(box.form.note || '')}</textarea></label></div>` : ''}
     ${current?.photo ? `<button type="button" class="iday-gh" onclick="installerDayPhoto('${order.id}','','${current.photo[0]}')">${current.photo[1]}</button>` : ''}
     <div class="iday-card">${list}</div>
@@ -486,15 +493,12 @@ function installerDaySiteLeave(orderId, part) {
   box.siteSkip = { ...(box.siteSkip || {}), [`${orderId}:${part}`]: true };
   installerDayGo('');
 }
-function installerDaySiteCall(orderId) {
-  const phone = String(getClient(getOrder(orderId)?.clientId)?.phone || '').trim();
-  if (!phone) return alert('Телефона клиента в проекте нет. Спроси менеджера.');
-  location.href = `tel:${phone.replace(/[^\d+]/g, '')}`;
-}
 async function installerDaySitePress(orderId, code) {
   const box = installerDayBox(), step = installerDaySiteSteps().find(item => item.code === code), answer = box.form.answer || '', note = String(box.form.note || '').trim();
   if (step.answers && !answer) return alert('Выбери ответ.');
   if (step.ask?.[answer] && !note) return alert(`Напиши: ${step.ask[answer].toLowerCase()}.`);
+  // The manager tells the client by the photo. A phone with no camera still goes on.
+  if (code === 'glass' && answer === 'marked' && !(getOrder(orderId)?.photos || []).some(photo => photo.category === 'before') && !confirm('Фото дефектов нет. Без фото хозяину трудно доказать, что так и было. Отметить без фото?')) return;
   if (!await installerDayPress({ action: 'site', order_id: orderId, step: code, ...(answer ? { answer } : {}), ...(step.ask?.[answer] ? { note } : {}) })) return;
   // The next step stands on the same page; after the last one he is back at the day.
   const order = getOrder(orderId), user = currentUser();
@@ -966,12 +970,16 @@ function installerDayTeamManHtml(man) {
     ${installerDayLine('Условия', hourly ? `${installerDayMoney(hourly.rate)} в час` : 'задать ›', '', '', `installerDayTeamGo('terms|${man.userId}')`)}
     ${installerDayLine('Документы', missing ? `не хватает: ${missing}` : 'всё есть', '', missing ? 'warn' : 'film', `installerDayTeamGo('papers|${man.userId}')`)}</div>`;
 }
+/** The client was not there and has not signed yet: the owner looks at the photos. It is a note for him, it holds no pay. */
+function installerDaySiteWaits(site) {
+  return site.steps.some(item => item.step === 'show' && item.answer === 'absent') && !getOrder(site.orderId)?.actSignedAt;
+}
 /** How the senior goes by the order on each object of the week. Marks on the glass and the client's remarks come first. */
 function installerDayTeamSitesHtml(data) {
-  const steps = installerDaySiteSteps(), alarm = site => site.steps.some(item => ['marked', 'remarks'].includes(item.answer));
+  const steps = installerDaySiteSteps(), alarm = site => site.steps.some(item => ['marked', 'remarks'].includes(item.answer)) || installerDaySiteWaits(site);
   const sites = [...(data.sites || [])].sort((a, b) => Number(alarm(b)) - Number(alarm(a)));
   if (!sites.length) return '';
-  return `<h2 class="iday-title">Порядок на объектах</h2><div class="iday-grid">${sites.map(site => `<div class="iday-card" data-iday-sites><h3>${academyEsc(site.order || 'Объект')}</h3><small>${academyEsc(site.by)}, ${installerDayDate(localDateKey(site.steps.at(-1).at))}. Сделано ${site.steps.length} из ${steps.length}</small>${steps.map((step) => {
+  return `<h2 class="iday-title">Порядок на объектах</h2><div class="iday-grid">${sites.map(site => `<div class="iday-card" data-iday-sites><h3>${academyEsc(site.order || 'Объект')}</h3><small>${academyEsc(site.by)}, ${installerDayDate(localDateKey(site.steps.at(-1).at))}. Сделано ${site.steps.length} из ${steps.length}</small>${installerDaySiteWaits(site) ? installerDayLine('Ждёт подтверждения', 'по фото', 'Клиента не было, акт не подписан. Посмотри фото готовой работы в проекте. Сделка за работу считается и без акта.', 'warn') : ''}${steps.map((step) => {
     const done = site.steps.find(item => item.step === step.code);
     return installerDayLine(step.name, done ? installerDayClock(done.at) : 'нет', done ? installerDaySiteAnswer(step, done) : '', done ? (['marked', 'remarks'].includes(done.answer) ? 'warn' : 'film') : 'meal');
   }).join('')}<button type="button" class="iday-gh" onclick="openOrder('${academyEsc(site.orderId)}')">Открыть проект</button></div>`).join('')}</div>`;
