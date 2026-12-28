@@ -4121,7 +4121,7 @@
   .mm-v2-kp { display:inline-flex; align-items:center; gap:6px; }
   .mm-v2-list { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
   .mm-v2-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px; border-radius:18px; background:#0f3d30; border:1px solid #8fd0b4; color:#f7fffb; }
-  .mm-v2-row-main { display:grid; grid-template-columns:12px 1fr auto; gap:8px; width:100%; border:0; background:transparent; color:#f7fffb; text-align:left; padding:0; }
+  .mm-v2-row-main { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; width:100%; border:0; background:transparent; color:#f7fffb; text-align:left; padding:0; }
   .mm-v2-dot { width:10px; height:10px; margin-top:6px; border-radius:999px; background:#7dcea0; }
   .mm-v2-row-copy { text-align:left; }
   .mm-v2-row-copy b { display:block; text-align:left; }
@@ -4142,7 +4142,7 @@
     .mm-v2-stage.is-entry .mm-v2-card { grid-column:1; }
     .mm-v2-stage.is-entry .mm-v2-pad { grid-column:2; grid-row:1; margin-top:0; }
     .mm-v2-desk-list { display:block; }
-    .manager-measure-modal.mm-v2-on .mm-v2 { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:10px; align-items:start; }
+    .manager-measure-modal.mm-v2-on .mm-v2 { display:grid; grid-template-columns:minmax(280px, 360px) minmax(0, 1fr); gap:10px; align-items:start; }
     .mm-v2-status, .mm-v2-tabs, .mm-v2-chips, .mm-v2-add { grid-column:1 / -1; }
     .mm-v2-desk-list { grid-column:1; }
     .mm-v2-stage { grid-column:2; }
@@ -39504,8 +39504,7 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
     const roomTone = measureRoomTone(room.id, rooms);
     return `<article class="mm-v2-row is-${tone.tone}">
       <button type="button" class="mm-v2-row-main" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerSetMeasureList('${oid}', false)">
-        <span class="mm-v2-dot ${tone.tone}" aria-hidden="true"></span>
-        <span class="mm-v2-row-copy"><b><i class="mm-v2-room-dot" style="background:${roomTone}" aria-hidden="true"></i>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')} · ${win.qty || 1} шт</b><span class="mm-v2-row-meta">${windowSizeEntered(win) ? `${measureMmToField(win.width || 0)} × ${win.sizePlaceholder?.height ? '—' : measureMmToField(win.height || 0)}` : '—'}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span><span class="mm-v2-badge ${tone.tone}">${academyEsc(tone.badge)}</span></span>
+        <span class="mm-v2-row-copy"><b><i class="mm-v2-room-dot" style="background:${roomTone}" aria-hidden="true"></i>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')}</b><span class="mm-v2-row-meta">${win.qty || 1} шт · ${windowSizeEntered(win) ? `${measureMmToField(win.width || 0)} × ${win.sizePlaceholder?.height ? '—' : measureMmToField(win.height || 0)}` : '—'}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span><span class="mm-v2-badge ${tone.tone}">${academyEsc(tone.badge)}</span></span>
         <b class="mm-v2-row-sqft">${windowSizeEntered(win) && !win.sizePlaceholder?.height ? windowActualAreaSqft(win).toFixed(2) : '—'}</b>
       </button>
       <div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>
