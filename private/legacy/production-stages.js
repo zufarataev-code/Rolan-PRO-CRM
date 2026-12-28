@@ -12784,10 +12784,101 @@ function projectLineOptionGroup(lineKey) {
   String(lineKey || '').split('').forEach(ch => { hash = (hash * 31 + ch.charCodeAt(0)) >>> 0; });
   return `line:${hash.toString(36)}`;
 }
+/**
+ * The groups of windows that get options. A service's windows with one film stay one group under the line's own
+ * key; a service whose windows carry different films (or some none) splits by film (Owner, 2026-12-28: Roger's
+ * solar windows had Prime Silver 15, SP 70 and three balcony panes without film, so the whole group read as
+ * «choose a film first»). A film's group gets its own options; the windows without film keep the hint.
+ */
 function projectLineOptionWindowLines(o) {
   if (!o || typeof projectLines !== 'function') return [];
   return projectLines(o).filter(line => line.kind === 'windows' && (line.windows || []).length && !line.excluded
-    && !serviceOfferingNoFilm(serviceOffering(line.offeringId)));
+    && !serviceOfferingNoFilm(serviceOffering(line.offeringId)))
+    .flatMap(line => {
+      // A window the client already picked for keeps its group's key (lineOptionKey), so the pick and the group stay
+      // recognised after its film changes; the others group by their film.
+      const byKey = new Map();
+      line.windows.forEach(win => {
+        const key = win.lineOptionKey || `${line.key}~${windowCatalog(win)?.id || 'none'}`;
+        if (!byKey.has(key)) byKey.set(key, []);
+        byKey.get(key).push(win);
+      });
+      if (byKey.size === 1 && !line.windows.some(win => win.lineOptionKey)) return [line];
+      return [...byKey.entries()].map(([key, windows]) => ({
+        ...line,
+        key,
+        parentKey: line.key,
+        windows,
+        price: windows.reduce((sum, win) => sum + premiumNum(premiumWindowPrice({ selections: { products: {} } }, o, win).price), 0),
+      }));
+    });
+}
+/** One smart line in the project: its smart services go with its options (a split smart service has none of its own). */
+function projectLineSmartBundle(line, lines) {
+  return projectLineIsSmart(line) && !line.parentKey
+    && new Set(lines.filter(projectLineIsSmart).map(row => row.parentKey || row.key)).size === 1;
+}
+/**
+ * The КП item of a split service holds all its windows: the film group's windows move into an item of their own
+ * (price and area shared by the windows' own prices), the rest stays where it was.
+ */
+function projectLineOptionSplitItem(order, items, item, windowIds, calc, prop) {
+  const entries = item.measurement_snapshot?.windows || [];
+  const mine = entries.filter(entry => windowIds.includes(entry.window_id));
+  if (!mine.length) return null;
+  if (mine.length === entries.length) return item;
+  const rest = entries.filter(entry => !windowIds.includes(entry.window_id));
+  const byId = new Map(measureAllWindows(order).map(({ win }) => [win.id, win]));
+  const priceOf = entry => {
+    const win = byId.get(entry.window_id);
+    return win ? premiumNum(calc?.byWindow?.[win.id]?.price ?? premiumWindowPrice(prop || { selections: { products: {} } }, order, win).price) : 0;
+  };
+  const raw = list => list.reduce((sum, entry) => sum + priceOf(entry), 0);
+  const area = list => list.reduce((sum, entry) => sum + premiumNum(entry.sqft), 0);
+  const total = raw(entries);
+  const share = total > 0 ? raw(mine) / total : mine.length / entries.length;
+  const areaTotal = area(entries);
+  const areaShare = areaTotal > 0 ? area(mine) / areaTotal : share;
+  const price = Math.round(premiumNum(item.line_price) * share * 100) / 100;
+  const quantity = Math.round(premiumNum(item.quantity) * areaShare * 100) / 100;
+  const catalogsOf = list => list.map(entry => windowCatalog(byId.get(entry.window_id) || {})).filter(Boolean);
+  const filmsOf = list => [...new Set(catalogsOf(list).map(premiumCatalogTitleEn))];
+  // Each half shows only its own films' specs (the whole item's specs would list films the row doesn't offer).
+  const fieldsOf = list => {
+    const fields = { ...(item.dynamic_fields || {}), materials: filmsOf(list) };
+    const specs = typeof premiumFilmSpecsList === 'function' ? premiumFilmSpecsList(catalogsOf(list)) : [];
+    if (specs.length) fields.film_specs = specs; else delete fields.film_specs;
+    return fields;
+  };
+  const roomsOf = list => [...new Set(list.map(entry => entry.room_name).filter(Boolean))].join(', ') || item.room_name;
+  const describe = (list, qty) => `${list.length} opening${list.length === 1 ? '' : 's'} · ${qty} sq ft`;
+  const titleOf = list => {
+    const head = String(item.title_en || '').split(' — ')[0];
+    const films = filmsOf(list);
+    return films.length ? `${head} — ${films.join(', ')}` : head;
+  };
+  const split = {
+    ...item,
+    room_name: roomsOf(mine),
+    title_en: titleOf(mine),
+    description_en: describe(mine, quantity),
+    quantity: quantity || 1,
+    line_price: price,
+    measurement_snapshot: { ...(item.measurement_snapshot || {}), windows: mine },
+    dynamic_fields: fieldsOf(mine),
+  };
+  const restQty = Math.round((premiumNum(item.quantity) - quantity) * 100) / 100;
+  Object.assign(item, {
+    room_name: roomsOf(rest),
+    title_en: titleOf(rest),
+    description_en: describe(rest, restQty),
+    quantity: restQty || 1,
+    line_price: Math.round((premiumNum(item.line_price) - price) * 100) / 100,
+    measurement_snapshot: { ...(item.measurement_snapshot || {}), windows: rest },
+    dynamic_fields: fieldsOf(rest),
+  });
+  items.splice(items.indexOf(item) + 1, 0, split);
+  return split;
 }
 function projectLineIsSmart(line) {
   const type = offeringServiceType(serviceOffering(line?.offeringId)) || line?.direction || '';
@@ -12860,14 +12951,13 @@ function projectLineOptionsHtml(o) {
   if (!orderUserCanSeeMoney(o, currentUser())) return '';
   const lines = projectLineOptionWindowLines(o);
   if (!lines.length) return '';
-  const smartLines = lines.filter(projectLineIsSmart);
   const rows = lines.map(line => {
     const current = projectLineCurrentFilm(line);
     const rooms = [...new Set(line.windows.map(win => (o.measurements?.rooms || []).find(room => (room.windows || []).includes(win))?.name).filter(Boolean))].join(', ') || line.name;
     if (!current) return `<div class="rp-kpwin-option-row" data-line-options="${academyEsc(line.key)}"><b>${academyEsc(rooms)}</b><div class="rp-dirwin-hint">Сначала выберите плёнку на эти окна — она будет рекомендуемой.</div></div>`;
     const chosen = o.lineFilmOptionsChosenAt?.[line.key];
     const options = projectLineOptions(o, line.key);
-    const smartBundle = projectLineIsSmart(line) && smartLines.length === 1;
+    const smartBundle = projectLineSmartBundle(line, lines);
     const optionChips = options.map((opt, index) => {
       const film = getCatalogItem(opt.catalogId);
       const offering = projectLineOptionOffering(line, opt.catalogId);
@@ -12895,15 +12985,17 @@ function projectLineOptionsHtml(o) {
  */
 function projectLineOptionsApply(order, items, calc, prop) {
   const lines = projectLineOptionWindowLines(order);
-  const smartLines = lines.filter(projectLineIsSmart);
   let applied = 0;
   lines.forEach(line => {
     const options = projectLineOptions(order, line.key);
     const current = projectLineCurrentFilm(line);
     if (!options.length || !current || order.lineFilmOptionsChosenAt?.[line.key]) return;
-    const filmItems = items.filter(item => item.item_kind === 'film' && item.dynamic_fields?.project_line_key === line.key && !item.dynamic_fields?.choice_group);
+    const lineWindowIds = line.windows.map(win => win.id);
+    const filmItems = items.filter(item => item.item_kind === 'film' && item.dynamic_fields?.project_line_key === (line.parentKey || line.key) && !item.dynamic_fields?.choice_group)
+      .map(item => line.parentKey ? projectLineOptionSplitItem(order, items, item, lineWindowIds, calc, prop) : item)
+      .filter(Boolean);
     if (!filmItems.length) return;
-    const smartBundle = projectLineIsSmart(line) && smartLines.length === 1;
+    const smartBundle = projectLineSmartBundle(line, lines);
     const extras = smartBundle ? items.filter(item => item.dynamic_fields?.smart_role && !item.dynamic_fields?.choice_group) : [];
     const group = projectLineOptionGroup(line.key);
     const windowIds = filmItems.flatMap(item => (item.measurement_snapshot?.windows || []).map(entry => entry.window_id)).filter(Boolean);
@@ -12990,6 +13082,8 @@ function projectApplyClientLineChoices(order, items) {
         win.catalogId = film.id;
         win.filmType = catalogLabel(film);
         win.filmOnSite = false;
+        // A split group's key follows its film: the picked windows keep it, so the pick stays theirs.
+        if (line.parentKey) win.lineOptionKey = line.key;
         if (offering) {
           // The cached rate of the old service would keep paying installers its rate (e.g. smart on a plain film).
           if (win.offeringId !== offering.id) delete win.offeringInstallerRate;
