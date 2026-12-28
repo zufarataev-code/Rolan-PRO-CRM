@@ -151,6 +151,26 @@ async function main() {
       if (context !== first) await context.close();
     }
 
+    // A month that is over is written the same way, has its own total, and leaves this month alone.
+    const past = await first.newPage();
+    const pastCard = past.getByRole('region', {name: 'Расход на рекламу', exact: true});
+    await past.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
+    await pastCard.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 45_000});
+    await pastCard.getByRole('button', {name: 'Назад', exact: true}).click();
+    for (const [total, smart] of [['700,40', '300'], ['299,60', '100']]) {
+      await pastCard.getByRole('button', {name: /^(Внести|Изменить)$/}).click();
+      assert.equal(await pastCard.locator('input[name="through"]').inputValue(), '', 'a finished month is written whole');
+      await pastCard.locator('input[name="total"]').fill(total);
+      await pastCard.locator('input[name="smart"]').fill(smart);
+      await pastCard.getByRole('button', {name: 'Сохранить', exact: true}).click();
+      await pastCard.locator('form').waitFor({state: 'detached', timeout: 20_000});
+    }
+    assert.equal(digits(await pastCard.locator('[data-ad-spend] .is-total td').first().innerText()), 1000);
+    await save(pastCard, 'past-emerald-1280');
+    await past.close();
+    const pastReport = await json(first, '/api/v1/crm-ui/ad-spend?shift=-1');
+    assert.deepEqual([pastReport.total.spend, pastReport.rows[0].spend.total, pastReport.rows[1].spend.total], [1000, 700.4, 299.6]);
+
     assert.equal(await cash(), cashBefore, 'profit, cash, the bank or payroll moved after the ad spend was written');
     const kept = await report(first);
     assert.equal(kept.rows[0].spend.total, 1500.5);
