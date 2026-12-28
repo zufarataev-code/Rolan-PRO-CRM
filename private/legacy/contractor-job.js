@@ -361,14 +361,14 @@ function contractorJobEnsureCss() {
     html:not(#_#_#_) body .cjw .rp-dirwin-head { background:var(--cjw-head) !important; color:var(--cjw-ink) !important; border-bottom:1px solid var(--cjw-line) !important; }
     html:not(#_#_#_) body .cjw .rp-dirwin-body { background:var(--cjw-ground) !important; gap:12px; padding:16px; }
     html:not(#_#_#_) body .cjw .rp-dirwin-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; background:var(--cjw-head) !important; border-top:1px solid var(--cjw-line) !important; padding:12px 16px; }
-    html:not(#_#_#_) body .cjw :is(h2, h3, h4, b, p, li, label, legend, span, .workspace-back) { color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor; }
+    html:not(#_#_#_) body .cjw :is(h2, h3, h4, b, p, li, label, legend, span, .workspace-back) { color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor !important; }
     html:not(#_#_#_) body .cjw p { margin:0; font-size:15px; }
     html:not(#_#_#_) body :is(.cjw, .cjw-bar) .cjw-muted { color:var(--cjw-muted) !important; font-size:14px; font-weight:400; }
     html:not(#_#_#_) body .cjw .workspace-back { min-height:44px; background:var(--cjw-ground) !important; border:1px solid var(--cjw-field) !important; border-radius:8px !important; }
     .cjw-title { margin:4px 0 -4px; font-size:16px; font-weight:700; }
     .cjw-field { display:flex; flex-direction:column; gap:4px; font-size:14px; font-weight:700; }
     .cjw-two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-    html:not(#_#_#_) body .cjw :is(input:not([type="checkbox"]), select, textarea) { width:100%; min-width:0; min-height:44px; padding:8px 12px !important; box-sizing:border-box; border:1px solid var(--cjw-field) !important; border-radius:8px !important; background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor; font-size:16px !important; font-weight:400; }
+    html:not(#_#_#_) body .cjw :is(input:not([type="checkbox"]), select, textarea) { width:100%; min-width:0; min-height:44px; padding:8px 12px !important; box-sizing:border-box; border:1px solid var(--cjw-field) !important; border-radius:8px !important; background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor !important; font-size:16px !important; font-weight:400; }
     html:not(#_#_#_) body .cjw select option { background:var(--cjw-ground); color:var(--cjw-ink); }
     html:not(#_#_#_) body .cjw :is(input, textarea)::placeholder { color:var(--cjw-muted) !important; -webkit-text-fill-color:var(--cjw-muted); opacity:1; }
     .cjw textarea { line-height:1.45; }
