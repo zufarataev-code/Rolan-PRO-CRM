@@ -465,6 +465,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: A job notice for a hired contractor, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/contractor-job.browser.ts
+
+      - name: Contractor job screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contractor-job-screenshots
+          path: test-results/contractor-job/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Payroll modal contrast
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

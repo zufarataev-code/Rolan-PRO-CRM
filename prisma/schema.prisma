@@ -2048,6 +2048,30 @@ model Contractor {
   @@map("contractors")
 }
 
+/// «Задание подрядчику»: a job notice sent by SMS to an outside worker, with a link to the sheet and «Подтверждаю».
+/// Holds no prices. The delivery status is read from twilio_messages by message_sid, never assumed.
+model ContractorJob {
+  job_id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contractor_id   String    @db.Uuid
+  contractor_name String    @default("") @db.VarChar(160)
+  phone           String    @default("") @db.VarChar(40)
+  legacy_order_id String    @db.VarChar(120)
+  starts_at       DateTime  @db.Timestamptz(6)
+  details         Json
+  text            String    @db.Text
+  message_sid     String?   @db.VarChar(80)
+  send_error      String?   @db.VarChar(300)
+  sent_at         DateTime? @db.Timestamptz(6)
+  opened_at       DateTime? @db.Timestamptz(6)
+  confirmed_at    DateTime? @db.Timestamptz(6)
+  created_by      String?   @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([legacy_order_id, created_at])
+  @@map("contractor_jobs")
+}
+
 /// Owner switch for the AI assistant connector. Off until the owner turns it on.
 model AiAssistantSettings {
   settings_id String   @id @default("primary") @db.VarChar(20)
