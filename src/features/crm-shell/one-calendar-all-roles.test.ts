@@ -81,7 +81,7 @@ test("field roles read service names without prices", () => {
   assert.equal(noPrice("Solar ($4.50 per sq ft) монтаж"), "Solar монтаж");
   assert.equal(noPrice("Zone $25 · день 1 из 2"), "Zone · день 1 из 2");
   assert.equal(noPrice("Электромонтаж · день 2 из 3"), "Электромонтаж · день 2 из 3");
-  assert.match(models, /service: field \? crmShellNoPrice\(/);
+  assert.match(models, /const words = field \|\| colleague \? crmShellNoPrice : String;/);
 });
 
 test("the working CRM sends field roles to the shared calendar and never draws its old one for them", () => {

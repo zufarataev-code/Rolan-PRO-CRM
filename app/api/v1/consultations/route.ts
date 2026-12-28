@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { CONSULTATION_ACCESS_ROLES, CONSULTATION_MANAGER_ROLES } from "@/features/consultations/api";
-import { createConsultation, listConsultationsForSession } from "@/features/consultations/service";
+import { createConsultation, listConsultationScheduleForSession } from "@/features/consultations/service";
 
 export async function GET(request: NextRequest) {
   const auth = await requireRequestSession(request, CONSULTATION_ACCESS_ROLES);
@@ -12,7 +12,8 @@ export async function GET(request: NextRequest) {
     return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Consultation access denied.");
   }
 
-  const items = await listConsultationsForSession(auth.session);
+  // Both calendars read this list: a manager gets the whole team's schedule, without other managers' notes.
+  const items = await listConsultationScheduleForSession(auth.session);
 
   return apiSuccess({
     items,

@@ -159,18 +159,19 @@ export function calendarEventColor(event: { kind: string; color?: string; workKi
  * services on the same day do they stay compact, together inside that project. A group stands where the
  * project's first visit is, and events without a project are never joined.
  */
-export function groupCalendarDay<T extends { projectId: string }>(events: T[]): T[][] {
+export function groupCalendarDay<T extends { projectId: string; groupId?: string }>(events: T[]): T[][] {
   const groups: T[][] = [];
   const byProject = new Map<string, T[]>();
   for (const event of events) {
-    const known = event.projectId ? byProject.get(event.projectId) : undefined;
+    const project = event.projectId || event.groupId;
+    const known = project ? byProject.get(project) : undefined;
     if (known) {
       known.push(event);
       continue;
     }
     const group = [event];
     groups.push(group);
-    if (event.projectId) byProject.set(event.projectId, group);
+    if (project) byProject.set(project, group);
   }
   return groups;
 }

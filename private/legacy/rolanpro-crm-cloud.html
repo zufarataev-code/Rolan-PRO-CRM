@@ -22364,6 +22364,12 @@ function orderUserCanInstall(order, user = currentUser()) {
 function orderUserCanAccess(order, user = currentUser()) {
   return orderUserOwns(order, user) || orderUserCanMeasure(order, user) || orderUserCanInstall(order, user);
 }
+// Owner, 2026-12-28: «все менеджеры должны видеть задачи, замеры, монтажи, консультации… слоты же должны быть
+// заняты, свободны». The calendar shows a manager every visit of the team. It is only the schedule: opening
+// a project, its money and its changes keep orderUserCanAccess, orderUserOwns and orderUserCanSeeMoney.
+function orderUserCanSeeSchedule(order, user = currentUser()) {
+  return !!order && !!user && (user.role === 'manager' || orderUserCanAccess(order, user));
+}
 function orderUserCanSeeMoney(order, user = currentUser()) {
   return orderUserOwns(order, user);
 }
@@ -49429,7 +49435,7 @@ function calendarEventAssigneeIds(o, eventType) {
 function orderMatchesCalendarRole(o, eventType) {
   const u = currentUser();
   if (!u) return true;
-  if (!orderUserCanAccess(o, u)) return false;
+  if (!orderUserCanSeeSchedule(o, u)) return false;
   if (u.role === 'measurer') return eventType === 'measure' && o.measurerId === u.id;
   if (u.role === 'installer') return eventType === 'install' && (o.installerIds || []).includes(u.id);
   const assignee = calendarAssigneeFilterValue();
@@ -49513,7 +49519,7 @@ function calendarAreaStats(periodStart, periodEnd, dayObj = null) {
   const ids = new Set(calItemsInRange(start, end).map(it => it.o.id));
   if (!ids.size) return [];
   const groups = {};
-  financialOrders().filter(o => ids.has(o.id)).forEach(o => {
+  financialOrders().filter(o => ids.has(o.id) && orderUserCanSeeMoney(o)).forEach(o => {
     const c = calendarClientForOrder(o);
     const key = orderAreaBucket(o, c);
     if (!groups[key]) groups[key] = { key, orders: 0, revenue: 0, margin: 0, debt: 0 };
@@ -49633,7 +49639,7 @@ async function renderGoogleCalendarMap(el, items, center, showAll) {
         `<span style="color:${color}">${label}</span> — ${dtStr}<br>` +
         `<span style="color:${service.color}">${service.icon} ${service.short}</span><br>` +
         (installers ? `👷 ${installers}<br>` : '') +
-        `<a href="#/order/${o.id}">Открыть проект →</a>`);
+        (o._canonicalConsultationId || orderUserCanAccess(o) ? `<a href="#/order/${o.id}">Открыть проект →</a>` : ''));
       infoWindow.open({ map: _map, anchor: marker });
     });
     _mapMarkers.push(marker);
@@ -51625,7 +51631,18 @@ function calendarClientForOrder(order) {
 function calendarOpenAction(order) {
   return order?._canonicalConsultationId
     ? `openCanonicalConsultationCard('${order._canonicalConsultationId}')`
-    : `openProjectCardFromVisit('${order.id}')`;
+    : orderUserCanAccess(order) ? `openProjectCardFromVisit('${order.id}')` : `calendarColleagueNotice('${order.id}')`;
+}
+// Another manager's visit is in the calendar, but his project does not open: a tap says whose it is.
+function calendarColleagueNotice(orderId) {
+  const order = getOrder(orderId);
+  if (order) crmNotice(`Этот проект ведёт ${getUser(order.managerId)?.name || 'другой менеджер'}. В календаре видно, когда и кто занят. Время меняет менеджер проекта или владелец.`);
+}
+// A service name or a note on another manager's visit, without its price: «Плёнка · $5/кв. фут» → «Плёнка».
+function calendarWordsFor(order, value) {
+  const text = String(value || '');
+  if (order?._canonicalConsultationId || orderUserCanSeeMoney(order)) return text;
+  return text.replace(/\s*[(\[][^)\]]*\$\s?\d[^)\]]*[)\]]/g, '').replace(/\s*[-–—·,:]?\s*\$\s?\d[^·;()]*/g, '').trim();
 }
 function openCanonicalConsultationCard(consultationId) {
   const item = canonicalConsultations.find(row => row.consultation_id === consultationId);
@@ -51663,7 +51680,7 @@ function renderCalendarEventCard(ev, opts = {}) {
   const service = calendarServicePalette(o);
   const area = orderActualAreaSqft(o);
   const compact = !!opts.compact;
-  const showMoney = opts.showMoney !== false && currentUser()?.role !== 'measurer' && currentUser()?.role !== 'installer';
+  const showMoney = opts.showMoney !== false && currentUser()?.role !== 'measurer' && currentUser()?.role !== 'installer' && orderUserCanSeeMoney(o);
   const debt = orderDebt(o);
   return `
     <button class="calendar-event-card ${compact ? 'compact' : ''}" style="${calendarEventStyle(ev)}" onclick="${calendarOpenAction(o)}" title="${academyEsc(ev.info.title)} · ${academyEsc(o.number)}">
@@ -51672,14 +51689,14 @@ function renderCalendarEventCard(ev, opts = {}) {
         <span class="calendar-event-time">${ev.kind === 'measure' && typeof measureWindow === 'function' && measureWindow(o) && !measureWindow(o).exact ? measureWindowTimeText(o) : calendarTimeLabel(ev.dt)}</span>
       </div>
       <div class="calendar-event-title">${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</div>
-      ${ev.service && typeof installWorkKindMeta === 'function' ? `<div class="calendar-service-stripe" style="--work-color:${installWorkKindMeta(ev.service.kind).color}">${academyEsc(ev.service.name)}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}</div>` : ''}
+      ${ev.service && typeof installWorkKindMeta === 'function' ? `<div class="calendar-service-stripe" style="--work-color:${installWorkKindMeta(ev.service.kind).color}">${academyEsc(calendarWordsFor(o, ev.service.name))}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}</div>` : ''}
       <div class="calendar-event-meta">${academyEsc(calendarEventPeople(ev))}</div>
       ${compact ? '' : `<div class="calendar-event-meta">${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>`}
       <div class="flex items-center gap-1 flex-wrap">
         <span class="calendar-service-pill">${service.icon} ${academyEsc(service.short)}</span>
         ${area ? `<span class="tag bg-white text-slate-600">${area.toFixed(0)} sqft</span>` : ''}
         ${showMoney ? `<span class="tag bg-white ${debt > 0 ? 'text-red-700' : 'text-emerald-700'}">${debt > 0 ? 'Долг ' + fmtMoney(debt) : fmtMoney(orderRevenue(o))}</span>` : ''}
-        ${ev.kind === 'complaint' && ev.note ? `<span class="tag bg-red-50 text-red-700">${academyEsc(ev.note).slice(0, 28)}</span>` : ''}
+        ${ev.kind === 'complaint' && ev.note ? `<span class="tag bg-red-50 text-red-700">${academyEsc(calendarWordsFor(o, ev.note)).slice(0, 28)}</span>` : ''}
         ${ev.kind === 'measure' && typeof measureArrivalBadgeHtml === 'function' ? measureArrivalBadgeHtml(o) : ''}
       </div>
     </button>`;
@@ -51917,7 +51934,7 @@ function renderCalendar() {
       </div>
       ${canRoleFilter ? `
         <select class="w-auto text-sm" onchange="state.calendarRoleFilter=this.value; render();">
-          <option value="all" ${calendarRoleFilterValue()==='all'?'selected':''}>${u?.role === 'owner' ? 'Все события' : 'Все мои события'}</option>
+          <option value="all" ${calendarRoleFilterValue()==='all'?'selected':''}>Все события</option>
           <option value="mine" ${calendarRoleFilterValue()==='mine'?'selected':''}>Мои заказы</option>
           <option value="consultations" ${calendarRoleFilterValue()==='consultations'?'selected':''}>Консультации</option>
           <option value="measurements" ${calendarRoleFilterValue()==='measurements'?'selected':''}>Замеры</option>

@@ -815,6 +815,12 @@ function crmShellCalendar(user, from, to) {
   const events = items.map(ev => {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
+    // Owner, 2026-12-28: a manager sees the whole team's schedule. Another manager's visit gives the time, the
+    // client, the address and who is busy: no price in its words, no way into the project or the lead.
+    const linked = o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : '';
+    const colleague = user.role === 'manager' && !linked && !visible.has(o.id)
+      && (!o._canonicalConsultationId || Boolean(o._canonicalManagerName && o.managerId !== user.id));
+    const words = field || colleague ? crmShellNoPrice : String;
     const palette = calendarEventPalette(ev.kind);
     const orderKinds = (() => {
       if (ev.kind !== 'install') return [];
@@ -850,8 +856,8 @@ function crmShellCalendar(user, from, to) {
       workKind,
       workKinds: orderKinds,
       // Field roles never see prices (Owner: монтажники не видят цен в названиях услуг).
-      service: field ? crmShellNoPrice(ev.service?.name || '') : (ev.service?.name || ''),
-      title: field ? crmShellNoPrice((ev.info && ev.info.title) || '') : ((ev.info && ev.info.title) || ''),
+      service: words(ev.service?.name || ''),
+      title: words((ev.info && ev.info.title) || ''),
       color: workColor || kindColor,
       at: ev.dt.toISOString(),
       day: key(ev.dt),
@@ -860,14 +866,13 @@ function crmShellCalendar(user, from, to) {
       people: calendarEventPeople(ev),
       address: crmShellAddress(o, client),
       ...crmShellGeo(crmShellAddress(o, client)),
-      note: (field ? crmShellNoPrice : String)(ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || '')),
+      note: words(ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || '')),
       number: o.number || '',
       // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
-      projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
+      projectId: linked || (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
       // Shared projects filter: a consultation linked to a project uses that project's stage, tags and «без замера».
       ...(() => {
-        const linkedId = o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : '';
-        const source = (linkedId && typeof getOrder === 'function' ? getOrder(linkedId) : null) || o;
+        const source = (linked && typeof getOrder === 'function' ? getOrder(linked) : null) || o;
         let stage = '';
         try { stage = (ORDER_KANBAN_FUNNEL.find(column => column.statuses.includes(source.status)) || {}).id || ''; } catch (error) { stage = ''; }
         return {
@@ -878,7 +883,8 @@ function crmShellCalendar(user, from, to) {
       })(),
       leadId: o._canonicalLeadId || '',
       consultationId: o._canonicalConsultationId || '',
-      lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
+      lead: Boolean(o._canonicalConsultationId && !linked),
+      ...(colleague ? { colleague: o._canonicalManagerName || getUser(o.managerId)?.name || 'Другой менеджер', groupId: o._canonicalConsultationId ? '' : o.id } : {}),
       mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
   }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));

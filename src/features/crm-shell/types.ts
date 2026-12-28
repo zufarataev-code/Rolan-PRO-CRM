@@ -337,6 +337,10 @@ export type CrmCalendarEvent = {
   /** The booked consultation behind a lead event, so a measurer can open it in his own screens. */
   consultationId?: string;
   lead?: boolean;
+  /** Another manager's visit in a manager's calendar: that manager's name. The project does not open. */
+  colleague?: string;
+  /** Keeps the services of a project that does not open in one group of the day. */
+  groupId?: string;
   /** False when an installer is looking at a teammate's install. */
   mine?: boolean;
   /** Number on the owner/manager map, matching the day card. */

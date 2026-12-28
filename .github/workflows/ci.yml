@@ -511,6 +511,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: A manager's calendar with the whole team, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/manager-calendar.browser.ts
+
+      - name: Manager calendar screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-calendar-screenshots
+          path: test-results/manager-calendar/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: A job notice for a hired contractor, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

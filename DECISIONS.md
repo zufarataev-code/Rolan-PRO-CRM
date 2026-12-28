@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — Every manager sees the whole team's schedule
+
+- Owner, 2026-12-28: all managers must see consultations, measurements and installs in the calendar, or they cannot tell a taken slot from a free one. The calendar rule for a manager is `orderUserCanSeeSchedule`: every visit of every project, and every consultation booked from a lead.
+- Seeing the schedule is not access to the project. Another manager's visit shows the time, the client, the address, the people and the responsible manager. The project does not open from it, and no price, debt, note or client phone comes with it. The financial visibility decision of 2026-08-24 stays as it was.
+- Who may move the time of another manager's project is not decided here: only its own manager and the owner do, as before.
+
 ## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
 
 - Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.

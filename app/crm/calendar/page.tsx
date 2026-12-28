@@ -47,6 +47,12 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
             <span className="min-w-0 wrap-anywhere">{person}</span>
           </span>
         ))}
+        {/* Owner, 2026-12-28: a manager sees the team's visits; on another manager's visit, whose project it is. */}
+        {event.colleague ? (
+          <span className="crm-cal-chip inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]" data-colleague>
+            <span className="min-w-0 wrap-anywhere">Менеджер: {event.colleague}</span>
+          </span>
+        ) : null}
         {event.address ? (
           <span className="crm-cal-chip inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]">
             <MapPinIcon className="size-3 shrink-0" />
@@ -76,8 +82,10 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   // A production stage has no service name: its own title comes in the note.
   const name = event.service || (event.kind === "install" && event.note) || event.title;
   const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
-  return (
-    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
+  const href = useEventHref(event);
+  const style = kindStyle(calendarEventColor(event));
+  const body = (
+    <>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
       {people.length ? (
@@ -87,17 +95,19 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
           ))}
         </span>
       ) : null}
-    </CrmLink>
+    </>
   );
+  // Another manager's project does not open, so its row is not a link.
+  return href ? <CrmLink href={href} className="crm-cal-row" style={style} title={tip}>{body}</CrmLink> : <div className="crm-cal-row" style={style} title={tip}>{body}</div>;
 }
 
 /** Several services of one project on one day: one frame with the project, a compact row for each service. */
 function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
-  const { client, address } = events[0];
+  const { client, address, colleague } = events[0];
   return (
     <section className="bg-card crm-cal-event crm-cal-group" aria-label={`${client}, ${serviceCountLabel(events.length)}`}>
       <div className="text-sm font-semibold wrap-anywhere">{client}</div>
-      <div className="text-muted-foreground text-xs">{serviceCountLabel(events.length)}</div>
+      <div className="text-muted-foreground text-xs">{serviceCountLabel(events.length)}{colleague ? ` · менеджер: ${colleague}` : ""}</div>
       <div className="crm-cal-group-rows">
         {events.map((event) => (
           <ServiceRow key={event.id} event={event} />
@@ -132,7 +142,7 @@ function DayCards({ events, className }: { events: CrmCalendarEvent[]; className
  */
 function WeekCard({ event }: { event: CrmCalendarEvent }) {
   const kind = `${event.lead ? "Лид · " : ""}${event.title || event.service}`;
-  const tip = [event.time, kind, event.client, event.address].filter(Boolean).join(" · ");
+  const tip = [event.time, kind, event.client, event.people, event.colleague ? `менеджер: ${event.colleague}` : "", event.address].filter(Boolean).join(" · ");
   // Owner, 2026-12-26: «фон должен быть полностью цветным». The whole card takes its kind's colour, with
   // letters in the ink that reads on it. Each word of the client stays whole on its own line; a word wider
   // than the column ends in «…» (the full name is in the tip and on the card a tap opens).
@@ -175,7 +185,8 @@ function PhoneWeek({ days, byDay, today, onOpenDay }: { days: string[]; byDay: M
               <span className="crm-wk-num">{parts.day}</span>
               <span className="crm-wk-count">{events.length}</span>
             </button>
-            <div className="crm-wk-cards">
+            {/* A card with nothing to open (another manager's project) leads to its day, where the people and the address are. */}
+            <div className="crm-wk-cards" onClick={(click) => { if ((click.target as HTMLElement).closest("div.crm-wk-card")) onOpenDay(day); }}>
               {events.map((event) => (
                 <WeekCard key={event.id} event={event} />
               ))}

@@ -569,7 +569,7 @@ function installerVisibleOrders(userId) {
 function orderMatchesCalendarRole(o, eventType) {
   const u = currentUser();
   if (!u) return true;
-  if (!orderUserCanAccess(o, u)) return false;
+  if (!orderUserCanSeeSchedule(o, u)) return false;
   if (u.role === 'measurer') return eventType === 'measure' && o.measurerId === u.id;
   if (u.role === 'installer') {
     if (eventType === 'install') return (o.installerIds || []).includes(u.id);

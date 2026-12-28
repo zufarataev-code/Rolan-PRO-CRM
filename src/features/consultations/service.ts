@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { serializeConsultationDetail, serializeConsultationListItem } from "@/features/consultations/serializers";
+import { colleagueConsultation } from "@/features/consultations/schedule";
 import { logConsultationActivity } from "@/features/consultations/activity";
 import { onConsultationScheduled, onSurveyCompleted } from "@/features/core/events";
 import { verificationStatusForSource, type MeasurementSource } from "@/features/projects/constructor";
@@ -299,6 +300,32 @@ export async function listConsultationsForSession(session: SessionLike) {
   });
 
   return consultations.map(serializeConsultationListItem);
+}
+
+/**
+ * The booked consultations for the calendar. Owner, 2026-12-28: every manager sees all of them, to know which
+ * slots are taken and who is busy. Another manager's booking gives the schedule only (see schedule.ts); its
+ * card, survey and changes stay behind canAccessConsultation.
+ */
+export async function listConsultationScheduleForSession(session: SessionLike) {
+  if (isOwner(session) || !isManager(session)) return listConsultationsForSession(session);
+
+  const consultations = await prisma.consultation.findMany({
+    orderBy: [{ scheduled_start_at: "asc" }, { created_at: "desc" }],
+    include: {
+      ...consultationListInclude,
+      lead: { select: { ...consultationListInclude.lead.select, assigned_manager_id: true } },
+    },
+  });
+
+  return consultations.map((consultation) => {
+    const { lead, ...rest } = consultation;
+    const item = serializeConsultationListItem({ ...rest, lead: lead && { lead_id: lead.lead_id, lead_code: lead.lead_code, name: lead.name } });
+    if (canAccessConsultation(session, consultation)) return item;
+    // The same rule as the leads page: own leads and the shared queue open, another manager's lead does not.
+    const leadOpens = Boolean(lead) && (!lead?.assigned_manager_id || lead.assigned_manager_id === session.user.user_id);
+    return colleagueConsultation(item, leadOpens);
+  });
 }
 
 export async function getConsultationByIdForSession(session: SessionLike, consultationId: string) {
