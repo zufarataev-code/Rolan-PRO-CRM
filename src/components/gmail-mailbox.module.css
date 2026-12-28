@@ -540,7 +540,7 @@
 .gmailApp :is(.labelItem, .labelList .folderActive) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gmailApp .labelItem { cursor: pointer; }
 .gmailApp .labelItem:hover { background: var(--mail-hover); color: var(--lg-text); }
-.gmailApp .folderActive { border-color: transparent; color: var(--lg-action-text); }
+.gmailApp .folderActive { border-color: transparent; color: var(--lg-text); }
 .gmailApp .labelsArea { min-width: 0; }
 .gmailApp .labelList { max-height: 32dvh; overflow-y: auto; }
 .gmailApp .messageRow { background: var(--lg-ground); }

@@ -250,11 +250,15 @@ async function main() {
       await hideBars();
       const row = page.locator('article', {hasText: 'Ответить на письмо: Anna Lee'}).first();
       await row.getByTestId('task-mail').waitFor({state: 'visible', timeout: 20_000});
+      await tapSize('«Открыть письмо» в задаче', row.getByTestId('task-mail'));
       await measure('задача', row);
 
       // The press on the task opens that very letter.
       await page.setViewportSize({width, height: phone ? 844 : 900});
       await page.goto(`${base}/crm/tasks`, {waitUntil: 'networkidle'});
+      // The task itself in the middle of the screen, not under the bars.
+      await page.locator('article', {hasText: 'Ответить на письмо: Anna Lee'}).first().evaluate((node: HTMLElement) => node.scrollIntoView({block: 'center'}));
+      await page.waitForTimeout(300);
       await save(`задачи-экран-${label}`, await page.screenshot({type: 'png'}));
       await page.locator('article', {hasText: 'Ответить на письмо: Anna Lee'}).first().getByTestId('task-mail').click();
       await page.waitForURL(/\/crm\/mail\?message=/, {timeout: 20_000});
@@ -262,6 +266,10 @@ async function main() {
       await body.waitFor({state: 'visible', timeout: 20_000});
       await page.waitForTimeout(500);
       await save(`письмо-${label}`, await page.screenshot({type: 'png'}));
+      // The open folder was white on near-white in the light theme: dark letters in light, light letters in dark.
+      const ink = await page.locator('button[aria-label="Входящие"][aria-pressed="true"]').evaluate((node: HTMLElement) => getComputedStyle(node).color) as string;
+      const level = (ink.match(/[\d.]+/g) ?? []).slice(0, 3).reduce((sum, part) => sum + Number(part), 0) / 3;
+      if (label.endsWith('light') ? level > 110 : level < 170) failures.push(`«Входящие» ${label}: ${ink} is lost on its row`);
       await context.unrouteAll({behavior: 'ignoreErrors'});
       await context.close();
     }));

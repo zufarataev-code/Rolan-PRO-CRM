@@ -41,7 +41,7 @@ function dueLabel(task: CrmTaskRow) {
 }
 
 /** A chip that opens what the task is about. */
-const LINK_CHIP = "bg-card hover:bg-muted inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border px-2.5 text-xs font-semibold";
+const LINK_CHIP = "bg-card hover:bg-muted inline-flex min-h-11 max-w-full md:min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold";
 
 /**
  * Owner, 2026-12-19: «в задачах пишется, что нужно сделать, но нет ссылки на клиента. В задаче, если написано

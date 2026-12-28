@@ -310,7 +310,7 @@ function NotClientButton({ row, onChanged }: { row: LeadRow; onChanged: () => vo
   };
   return (
     <>
-      <Button variant="outline" disabled={busy} onClick={() => void mark()} data-testid="lead-not-client">
+      <Button variant="outline" className="min-h-11 md:min-h-9" disabled={busy} onClick={() => void mark()} data-testid="lead-not-client">
         Не клиент
       </Button>
       {error ? <p className="text-destructive text-xs" role="alert">{error}</p> : null}
@@ -424,7 +424,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
           {row.phone ? <LeadCallButton leadId={row.id} phone={row.phone} mode={callMode} onCalled={() => setCallTick((tick) => tick + 1)} /> : null}
           {!row.stageClosed ? <LeadCallback leadId={row.id} onChanged={() => setCallTick((tick) => tick + 1)} /> : null}
           {row.mailMessageId ? (
-            <Button variant="outline" asChild>
+            <Button variant="outline" className="min-h-11 md:min-h-9" asChild>
               <Link href={mailHref(row.mailMessageId)} data-testid="lead-mail">
                 <MailIcon /> Открыть письмо
               </Link>
