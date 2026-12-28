@@ -57,6 +57,11 @@ function world(orders: any[], proposals: any[] = [], selected = "") {
     "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeApply", "bankIncomeKeep", "bankIncomeRecord",
     "bankIncomeLoad", "bankNameWords", "bankPayerWords", "bankIncomePayerIs", "bankIncomeNameMentioned", "orderPaidBeforeCrm", "bankIncomePlan", "bankHintOf", "bankHintRow", "bankHintAccept", "bankHintDismiss",
   ]) vm.runInContext(fn(name), ctx);
+  const stages = readFileSync(join(process.cwd(), "private/legacy/production-stages.js"), "utf8");
+  for (const name of ["projectEnteredRetroactively", "projectMoneyOpen", "projectMoneyClosedText"]) {
+    const at = stages.indexOf(`function ${name}(`);
+    vm.runInContext(stages.slice(at, stages.indexOf("\n}\n", at) + 3), ctx);
+  }
   vm.runInContext(html.match(/\nconst BANK_NAME_NOISE = .*;/)![0], ctx);
   vm.runInContext(html.match(/\nconst OLD_ORDERS_PAID_BEFORE = .*;/)![0], ctx);
   vm.runInContext(html.match(/\nconst BANK_HINT_DAYS = .*;/)![0], ctx);
@@ -81,7 +86,7 @@ test("a bank payment finds its project: the client's own report first, then the 
 });
 
 test("«Записать оплату» records a confirmed project payment once, on the matching account, and tells the bank", async () => {
-  const orders = [{ id: "o1", number: "R-1", clientId: "c1", total: 10_000, payments: [], timeline: [] }];
+  const orders = [{ id: "o1", number: "R-1", clientId: "c1", status: "proposal_accepted", total: 10_000, payments: [], timeline: [] }];
   const proposals = [{ orderId: "o1", paymentClaim: { status: "pending_review", amount: 1000 } }];
   const ctx = world(orders, proposals, "o1");
   ctx.bankIncomeRows = [chaseTx];
@@ -133,6 +138,31 @@ test("a Zelle is certain only when the signed КП, the exact deposit, the day a
   assert.deepEqual(planOf([project({ bankHintDismissed: ["z1"] })], [zelle()]), { sure: [], maybe: [] }, "the owner said «не этот проект»");
   assert.deepEqual(planOf([project()], [zelle({ name: "CHECK 1022 MARIA LOPEZ" })]), { sure: [], maybe: [] }, "only Zelle");
   assert.deepEqual(planOf([project()], [zelle({ name: "Zelle payment from PETER WONG", date: "2026-11-01" })]).maybe, [], "an old unknown payment is not asked about");
+});
+
+// Owner, 2026-12-28: «пока клиент не апрувнул предложение, мы аванс не можем взять на руки. Это жёсткое правило».
+test("a Zelle that came before the client accepted the КП is not lost and not an advance: asked, recorded only after his yes", async () => {
+  const early = project({ status: "proposal_sent" });
+  const unsigned = planOf([early], [zelle()], [signedKp({ signedOn: "" })]);
+  assert.deepEqual([unsigned.sure, unsigned.maybe.length], [[], 1]);
+  const long = zelle({ date: "2026-11-05" });
+  assert.deepEqual(planOf([project()], [long], [signedKp({ signedOn: "2026-12-03" })]).maybe.length, 1, "he signed a month later: still asked");
+  assert.deepEqual(planOf([project()], [long], [signedKp({ signedOn: "2026-11-10" })]).maybe.length, 0, "both are long ago");
+  const hint = { transactionId: "z1", amount: 1000, date: "2026-12-03", name: "Zelle payment from MARIA LOPEZ", institution: "Chase", mask: "4321", reason: "имя клиента" };
+  const o: any = project({ status: "proposal_sent", bankHint: hint });
+  const ctx = world([o], [crmKp], "o1");
+  ctx.bank = [zelle()];
+  const said: string[] = [];
+  ctx.alert = (text: string) => { said.push(text); };
+  await ctx.bankHintAccept("o1");
+  ctx.bankIncomeRows = [zelle()];
+  await ctx.bankIncomeRecord("z1");
+  assert.deepEqual([o.payments.length, o.depositReceived, o.status, o.bankHint?.transactionId], [0, undefined, "proposal_sent", "z1"]);
+  assert.equal(said.length, 2);
+  assert.match(said[1], /^Клиент ещё не принял КП.*Платёж останется в этом списке\.$/);
+  o.kpOnline = { signedAt: "2026-12-04T10:00:00Z" };
+  await ctx.bankHintAccept("o1");
+  assert.deepEqual([o.payments.length, o.depositReceived], [1, true]);
 });
 
 test("the sender decides, not the memo: another person's Zelle that mentions the client is only a question", () => {

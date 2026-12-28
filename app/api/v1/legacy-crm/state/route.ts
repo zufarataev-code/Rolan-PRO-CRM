@@ -32,7 +32,7 @@ import { protectManagerPay, protectStaffRecords } from "@/features/legacy-crm/ma
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
 import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
 import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
-import { refuseManualProposalAcceptance } from "@/features/legacy-crm/client-accepts-proposal";
+import { refuseManualProposalAcceptance, refuseMoneyBeforeApproval } from "@/features/legacy-crm/client-accepts-proposal";
 import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
@@ -326,7 +326,8 @@ export async function PUT(request: NextRequest) {
   // The same checks, in the same order, as below; used only after a refusal to find
   // the one project it is about (see refused-project.ts).
   const validateProjects = (current: Record<string, unknown>, candidate: Record<string, unknown>): string | null =>
-    refuseManualProposalAcceptance(current, candidate)
+    refuseMoneyBeforeApproval(current, candidate, isOwner)
+    ?? refuseManualProposalAcceptance(current, candidate)
     ?? prepareServiceScopeApprovals(current, candidate, isOwner, managerLegacyIds, sessionUserId)
     ?? prepareProductionStages(current, candidate, isOwner, managerLegacyIds, !isPrivileged, sessionUserId)
     ?? prepareServiceSolutions(current, candidate, isOwner, managerLegacyIds, !isPrivileged)
@@ -344,6 +345,9 @@ export async function PUT(request: NextRequest) {
   // role, the owner included, and in «Режим наладки» too; a project entered after the fact keeps the manual step.
   const acceptanceError = refuseManualProposalAcceptance(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
   if (acceptanceError) return refuseSave("client_must_accept_proposal", acceptanceError);
+  // Owner, 2026-12-28: every money step comes after the client's yes; a manager types cash only. Same strength.
+  const moneyError = refuseMoneyBeforeApproval(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
+  if (moneyError) return refuseSave("money_before_approval", moneyError);
 
   const service_approval_refusals: ScopeApprovalRefusal[] = [];
   const scopeError = prepareServiceScopeApprovals(currentWorkspace.payload as Record<string, unknown>,nextPayload as Record<string, unknown>,

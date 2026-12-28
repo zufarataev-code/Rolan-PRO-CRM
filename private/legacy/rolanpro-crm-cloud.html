@@ -21371,9 +21371,11 @@ function openPaymentModal(orderId, opts = {}) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(orderId)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const o = getOrder(orderId);
   if (!o) return;
+  if (!projectMoneyOpen(o)) { alert(projectMoneyClosedText()); return; }
   const c = getClient(o.clientId);
   const due = orderAmountDue(o);
   const deposit = opts.kind === 'deposit';
+  const cashOnly = projectAdvanceCashOnly(o);
   const suggested = deposit ? orderExpectedDeposit(o) : due;
   const method = opts.method || kpOnlinePaymentMethod(o.kpOnline?.method);
   state._paymentModal = { orderId: o.id, kind: deposit ? 'deposit' : (opts.kind || 'payment'), thenStatus: opts.thenStatus || '' };
@@ -21389,8 +21391,9 @@ function openPaymentModal(orderId, opts = {}) {
 
       <label class="mt-3">Способ</label>
       <select id="pay-method">
-        ${PAYMENT_METHODS.map(m => `<option value="${m.id}" ${method === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
+        ${PAYMENT_METHODS.filter(m => !cashOnly || m.id === 'cash').map(m => `<option value="${m.id}" ${method === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
       </select>
+      ${cashOnly ? '<p class="text-xs text-gray-500 mt-1">Менеджер записывает только наличные. Zelle CRM находит в банке сама, карта приходит по ссылке из КП.</p>' : ''}
 
       <label class="mt-3">На какой счёт пришли деньги</label>
       ${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('pay-account') : ''}
@@ -21414,6 +21417,7 @@ function openPaymentModal(orderId, opts = {}) {
 function waiveProjectDeposit(orderId) {
   const o = getOrder(orderId);
   if (!o || !orderUserCanManage(currentUser())) return;
+  if (!projectMoneyOpen(o)) { alert(projectMoneyClosedText()); return; }
   const reason = prompt('Почему без аванса? (например: оплата после выполнения, постоянный клиент)', '');
   if (reason === null) return;
   o.depositWaivedAt = new Date().toISOString();
@@ -21434,6 +21438,9 @@ function confirmPayment(orderId) {
   }
   const flow = state._paymentModal?.orderId === orderId ? state._paymentModal : {};
   const o = getOrder(orderId);
+  // The project may have changed while the window was open.
+  if (o && !projectMoneyOpen(o)) { alert(projectMoneyClosedText()); return; }
+  if (o && projectAdvanceCashOnly(o) && document.getElementById('pay-method')?.value !== 'cash') { alert('Менеджер записывает только наличные.'); return; }
   const takingDeposit = flow.kind === 'deposit' && o && orderExpectedDeposit(o) > 0;
   state._paymentModal = null;
   addOrderPayment(orderId, {
@@ -21724,6 +21731,8 @@ const BANK_HINT_DAYS = 14;
  * `sure`: the client signed the КП, exactly its deposit came on or after that day, the sender is the client or
  * the signer by first and last name, and no other project or payment fits. Only these are recorded without a press.
  * `maybe`: something fits, not everything. It is offered to the owner on the project card and never recorded.
+ * Money that came before the client accepted the КП is always here: the card shows it, and the owner can answer
+ * only after the client's yes (projectMoneyOpen).
  * An old order paid before the CRM (orderPaidBeforeCrm) waits for no money: it is neither recorded nor asked about.
  */
 function bankIncomePlan(transactions, proposals, today = paymentLocalDate()) {
@@ -21737,7 +21746,8 @@ function bankIncomePlan(transactions, proposals, today = paymentLocalDate()) {
   const waiting = (proposals || []).map(p => ({ p, o: getOrder(p.orderId) })).filter(({ p, o }) => o && !orderPaidBeforeCrm(o)
     && !o.depositReceived && orderPaidTotal(o) <= 0.01 && !['cancelled', 'canceled', 'closed'].includes(o.status)
     && getPremiumProposalByOrder(o.id)?.canonicalProposalId === p.proposalId);
-  const signerOf = o => waiting.find(w => w.o.id === o.id)?.p.signer || '';
+  const proposalOf = id => waiting.find(w => w.o.id === id)?.p;
+  const signerOf = o => proposalOf(o.id)?.signer || '';
   const sure = [], maybe = [];
   rows.forEach(tx => {
     const byAmount = waiting.filter(({ p }) => same(p.amount, tx.amount));
@@ -21751,15 +21761,19 @@ function bankIncomePlan(transactions, proposals, today = paymentLocalDate()) {
       sure.push({ tx, orderId: fits[0].o.id, proposalId: fits[0].p.proposalId, depositId: fits[0].p.depositId });
       return;
     }
-    const age = Math.round((new Date(`${today}T12:00:00`) - new Date(`${tx.date}T12:00:00`)) / 86400000);
-    if (age > BANK_HINT_DAYS) return;
+    // The client's own Zelle may come before his yes, and only then the owner can answer: its days run from the yes.
+    const recent = id => {
+      const p = proposalOf(id);
+      const since = p?.signedOn && named(getOrder(id), tx, p.signer) ? [tx.date, p.signedOn].sort()[1] : tx.date;
+      return Math.round((new Date(`${today}T12:00:00`) - new Date(`${since}T12:00:00`)) / 86400000) <= BANK_HINT_DAYS;
+    };
     const found = new Map(byAmount.map(({ p, o }) => [o.id, [nameReason(o, tx, p.signer), 'сумма аванса'].filter(Boolean).join(' и ')]));
     waiting.forEach(({ p, o }) => { if (!found.has(o.id) && named(o, tx, p.signer)) found.set(o.id, nameReason(o, tx, p.signer)); });
     bankIncomeSuggestions(tx, open.filter(({ o }) => !orderPaidBeforeCrm(o))).filter(x => x.score >= 110).forEach(x => { if (!found.has(x.o.id)) found.set(x.o.id, x.reasons.join(', ')); });
     // The sum may already be on the project, written by hand or by the card.
     const targets = [...found].filter(([id]) => {
       const o = getOrder(id);
-      return !(o.bankHintDismissed || []).includes(tx.transactionId) && !orderPayments(o).some(pay => same(pay.amount, tx.amount) && !pay.bankTransactionId);
+      return recent(id) && !(o.bankHintDismissed || []).includes(tx.transactionId) && !orderPayments(o).some(pay => same(pay.amount, tx.amount) && !pay.bankTransactionId);
     });
     // A sum that fits half of the projects tells nothing: such a payment stays in the owner's list only.
     if (targets.length && targets.length <= 3) targets.forEach(([orderId, reason]) => maybe.push({ tx, orderId, reason }));
@@ -21784,6 +21798,7 @@ function bankHintRow(hint, rows) {
 async function bankHintAccept(orderId) {
   const asked = bankHintOf(getOrder(orderId));
   if (!asked || currentUser()?.role !== 'owner') return;
+  if (!projectMoneyOpen(getOrder(orderId))) { alert(projectMoneyClosedText()); return; }
   let rows;
   try {
     rows = await bankIncomeLoad();
@@ -21819,6 +21834,7 @@ async function bankIncomeRecord(txId) {
   const orderId = document.getElementById(`bank-income-order-${txId}`)?.value;
   const o = getOrder(orderId);
   if (!tx || !o) { alert('Выберите проект, к которому относится этот платёж.'); return; }
+  if (!projectMoneyOpen(o)) { alert(`${projectMoneyClosedText()} Платёж останется в этом списке.`); return; }
   if (bankIncomeLinkedIds().has(txId)) { alert('Этот платёж уже записан в проект.'); return; }
   const due = orderAmountDue(o);
   if (tx.amount > due + 0.01 && !confirm(`Платёж ${fmtMoney(tx.amount)} больше остатка по проекту ${o.number || ''} (${fmtMoney(due)}). Всё равно записать?`)) return;
@@ -23575,7 +23591,7 @@ function renderOrderCommandCenter(o, c) {
         <a href="${proposalStripeUrl}" target="_blank" class="text-blue-600 underline break-all">${proposalStripeUrl}</a>
         <div class="mt-1">${proposal?.stripe?.paid || o.stripe?.paid ? 'Оплачено' : `Ожидает оплату ${fmtMoney(proposalCalc.paymentDue)}`}</div>
       </div>` : renderOrderActionCard({ icon: '💳', title: 'Оплата через КП', sub: hasDrawings ? 'Zelle / ACH / Chase / карта после подписания' : 'Сначала внесите размеры, потом CRM соберет КП с оплатой', onclick: `openProfessionalKP('${o.id}')`, disabled: !hasDrawings, variant: hasDrawings ? 'primary' : 'soft' })}
-    ${!o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
+    ${!o.depositReceived && !projectMoneyOpen(o) ? '' : !o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
     ${['completed','payment_received'].includes(o.status) ? renderOrderActionCard({ icon: '⭐', title: 'Запросить отзыв', sub: 'Отправить клиенту ссылку на отзыв', onclick: `askForReview('${o.id}')` }) : ''}
   `;
   return `
@@ -38216,7 +38232,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${canSeeInternalEconomics ? renderOrderCleanMini('Рентабельность', `${(orderMarginPct(o)*100).toFixed(1)}%`) : ''}
     </div>
     <div class="order-clean-actions mt-3">
-      ${renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
+      ${!o.depositReceived && !projectMoneyOpen(o) ? '' : renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
       ${renderOrderActionCard({ icon: '🧮', title: 'Расчёт проекта', sub: estimateReady ? (!hasMeasurements ? 'услуги без размеров и цена клиенту' : canSeeInternalEconomics ? 'замер, цена, расходы и маржа' : 'замер, услуги и цена клиенту') : 'сначала внесите помещения и размеры', onclick: `openProjectEstimateWorkspace('${o.id}')`, disabled: !estimateReady, variant: !estimateApproved && estimateReady ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🧾', title: 'Счёт (Invoice)', sub: (o.invoices || []).length ? `${o.invoices[o.invoices.length - 1].number} · ${fmtMoney(o.invoices[o.invoices.length - 1].amount)}` : 'оплата по счёту: перевод, Zelle или чек', onclick: `openProjectInvoice('${o.id}')`, disabled: !projectLines(o).length })}
     </div>` : `<div class="order-clean-note">Финансы скрыты для роли ${academyEsc(u?.role || '')}. В рабочем режиме видны только клиент, адрес, замер, техлист и задача.</div>`;
@@ -51094,6 +51110,7 @@ async function clearStripeServerKey() {
   render();
 }
 async function createStripePaymentLink(order, amount, description) {
+  if (!projectMoneyOpen(order)) throw new Error(projectMoneyClosedText());
   return stripeServerApi('/payment-link', { method: 'POST', body: JSON.stringify({ order_id: order.id, order_number: order.number, amount, description, currency: db.settings.stripe?.currency || 'usd' }) });
 }
 async function generateStripeDepositLink(orderId) {
@@ -51126,9 +51143,13 @@ async function checkStripePayments() {
   try { paidByLink = await stripeServerApi('/payment-status', { method: 'POST', body: JSON.stringify({ payment_link_ids: orders.map(o => o.stripe.paymentLinkId) }) }) || {}; }
   catch (e) { alert(e.message); return; }
   let confirmed = 0;
+  const early = [];
   for (const o of orders) {
     try {
       const paidSession = paidByLink[o.stripe.paymentLinkId] ? { id: paidByLink[o.stripe.paymentLinkId] } : null;
+      // Paid by an old link before the client accepted the КП: not an advance yet. The link stays unpaid here, so
+      // the next check after his yes records it.
+      if (paidSession && !projectMoneyOpen(o)) { early.push(o.number || ''); continue; }
       if (paidSession) {
         o.stripe.paid = true;
         o.stripe.sessionId = paidSession.id;
@@ -51153,7 +51174,7 @@ async function checkStripePayments() {
     } catch (e) { console.warn('Stripe check failed for', o.number, e); }
   }
   save();
-  alert(`Проверка завершена. Подтверждено новых оплат: ${confirmed}`);
+  alert(`Проверка завершена. Подтверждено новых оплат: ${confirmed}${early.length ? `\n\nОплачено, но клиент ещё не принял КП: ${early.join(', ')}. В проект запишется при проверке после его согласия.` : ''}`);
   render();
 }
 

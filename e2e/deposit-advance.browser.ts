@@ -9,12 +9,14 @@ import {runZelleMatch} from '../src/features/payments/zelle-match';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-26: a client's Zelle finds its project and moves it; the hand-typed advance stays only on projects
-// brought over from the old system; cash can be written down. Everything here is invented: the bank, the clients, the sums.
+// brought over from the old system; cash can be written down. 2026-12-28, a hard rule: no advance and no payment is
+// written before the client accepted the КП. Everything here is invented: the bank, the clients, the sums.
 //
 // 1. The client approves the КП and picks Zelle on the public page: people are told, nothing is paid.
 // 2. The bank shows the money: the project takes the payment, moves on, and the server's КП is paid. Once.
-// 3. Money of a client who has not approved is only a question to the owner.
-// 4. Pictures of the project card: phone and computer, light and dark.
+// 3. Money of a client who has not approved is only shown to the owner; after his yes the owner can record it.
+// 4. The server refuses an advance on a project whose client has not approved, the owner's too.
+// 5. Pictures of the project card: phone and computer, light and dark.
 const OUT = 'test-results/deposit-advance';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const DAY = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles'}).format(new Date());
@@ -73,7 +75,7 @@ async function main() {
 
     const now = Date.now();
     payload.clients = Object.entries(PEOPLE).map(([key, name], index) => ({id: `${key}-client`, name, phone: `+1310555${1800 + index}`, email: '', createdAt: new Date(now).toISOString()}));
-    payload.orders = [[FOUND, 'proposal_sent'], [ASKED, 'proposal_sent'], [CASH, 'proposal_sent'], [MOVED, 'measurement_done']].map(([id, status], index) => ({
+    payload.orders = [[FOUND, 'proposal_sent'], [ASKED, 'proposal_sent'], [CASH, 'proposal_accepted'], [MOVED, 'measurement_done']].map(([id, status], index) => ({
       id, number: `QA-${901 + index}`, clientId: `${id}-client`, status, title: 'QA', address: '1 Test St, Los Angeles, CA', managerId: boss.id, createdAt: new Date(now - index * 60_000).toISOString(),
       serviceType: 'solar_film', serviceTypes: ['solar_film'], paid: 0, payments: [], installerIds: [], extraExpenses: [], timeline: [], measurements: {rooms: []},
       extraServices: [{id: `${id}-line`, name: 'Плёнка', qty: 1, unitPrice: 2000, price: 2000}],
@@ -139,6 +141,18 @@ async function main() {
       // The pictures only look: a save is answered here and never reaches the workspace.
       await context.route('**/api/v1/legacy-crm/state', (route: any) => route.request().method() === 'GET' ? route.continue()
         : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
+      if (theme === 'light' && phone) {
+        // A direct save past the screens: cash, a deposit mark and a waiver before the client's yes are all refused.
+        const saveUrl = BASE + '/api/v1/legacy-crm/state';
+        for (const add of [{payments: [{id: 'early-cash', amount: 1000, method: 'cash', date: DAY}]}, {depositReceived: true}, {depositWaivedAt: new Date().toISOString()}]) {
+          const current = (await (await context.request.get(saveUrl)).json()).data;
+          Object.assign(current.payload.orders.find((o: any) => o.id === ASKED), add);
+          const response = await context.request.put(saveUrl, {data: {revision: current.revision, payload: current.payload}});
+          const body = await response.text();
+          report[`server ${Object.keys(add)[0]}`] = response.status();
+          if (response.status() !== 400 || !body.includes('money_before_approval')) failures.push(`server ${JSON.stringify(add)}: ${response.status()} ${body.slice(0, 200)}`);
+        }
+      }
       const card = async (id: string) => {
         const page = await context.newPage();
         const errors: string[] = [];
@@ -181,7 +195,12 @@ async function main() {
       await paid.page.close();
 
       const question = await card(ASKED);
-      await expectCard(question.frame, ASKED, {typed: false, cash: true, question: true, advance: false});
+      await expectCard(question.frame, ASKED, {typed: false, cash: false, question: true, advance: false});
+      if (await question.frame.getByText('Да, записать', {exact: true}).count()) failures.push(`${name}: «Да, записать» before the client accepted the КП`);
+      await show(question.page, question.frame.locator('[data-project-feed="bank-hint"]'), `zelle-early-${name}`);
+      // The client accepts: now it is a question the owner can answer.
+      await question.frame.evaluate(`(() => { const o = getOrder('${ASKED}'); o.status = 'proposal_accepted'; o.kpOnline = {...(o.kpOnline || {}), signedAt: new Date().toISOString()}; render(); })()`);
+      await question.frame.getByText('Да, записать', {exact: true}).first().waitFor({state: 'visible', timeout: 10_000});
       await show(question.page, question.frame.locator('[data-project-feed="bank-hint"]'), `zelle-question-${name}`);
       // «Да, записать» asks the bank first and records what it shows now. The save itself is answered above.
       await question.frame.getByText('Да, записать', {exact: true}).first().click();
@@ -205,7 +224,7 @@ async function main() {
       await cash.frame.locator('[data-project-feed="advance"]').waitFor({state: 'attached', timeout: 10_000}).catch(() => failures.push(`${name}: the cash advance is not on the card`));
       const state = await cash.frame.evaluate(`(() => { const o = getOrder('${CASH}'); return [o.status, o.depositReceived, o.payments.length, o.payments[0]?.method, !!o.payments[0]?.recordedBy]; })()`);
       report[`cash ${name}`] = state;
-      if (JSON.stringify(state) !== JSON.stringify(['proposal_sent', true, 1, 'cash', true])) failures.push(`cash ${name}: ${JSON.stringify(state)}`);
+      if (JSON.stringify(state) !== JSON.stringify(['proposal_accepted', true, 1, 'cash', true])) failures.push(`cash ${name}: ${JSON.stringify(state)}`);
       await show(cash.page, cash.frame.locator('[data-project-feed="advance"]'), `cash-recorded-${name}`);
       await cash.page.close();
 

@@ -109,7 +109,7 @@ test('the shortcut records the client\'s yes the way the project allows', () => 
   vm.runInContext("projectStartInstallation('o')", f);
   assert.equal(funnel.status, 'proposal_sent');
   assert.equal(f.calls.length, 1);
-  assert.match(f.calls[0], /^alert:Монтаж назначают после того, как клиент принял КП по своей ссылке или оплатил/);
+  assert.match(f.calls[0], /^alert:Монтаж назначают после того, как клиент принял КП по своей ссылке\.$/);
 
   const bare: any = { id: 'o', status: 'new', payments: [], timeline: [], historyMode: true };
   const c = world(bare);

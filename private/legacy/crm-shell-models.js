@@ -1303,7 +1303,9 @@ function crmShellBankMatch(user, request) {
     o.bankHint = { transactionId: tx.transactionId, amount: tx.amount, date: tx.date, name: tx.name, institution: tx.institution, mask: tx.mask, reason, at: new Date().toISOString() };
     if (asked.has(tx.transactionId)) return;
     asked.add(tx.transactionId);
-    owners.forEach(id => pushInAppNotification(id, `Чей это Zelle: ${fmtMoneyCents(tx.amount)}?`, `Похоже на проект ${o.number || ''}. Откройте его и ответьте «да» или «нет».`, `#/order/${o.id}`));
+    owners.forEach(id => pushInAppNotification(id, `Чей это Zelle: ${fmtMoneyCents(tx.amount)}?`, projectMoneyOpen(o)
+      ? `Похоже на проект ${o.number || ''}. Откройте его и ответьте «да» или «нет».`
+      : `Похоже на проект ${o.number || ''}, но клиент ещё не принял КП. Авансом деньги не считаются, пока он не примет.`, `#/order/${o.id}`));
   });
   // Recorded in the CRM earlier, but the КП page still asks the client to pay: the server finishes that step.
   const settle = proposals.filter(p => p.depositId && (getOrder(p.orderId)?.payments || []).some(pay => pay?.bankTransactionId && pay.kpDepositId === p.depositId))

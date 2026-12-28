@@ -53,6 +53,14 @@ The owner-only historical report can accept a private rate profile from the auth
 - The claim itself (statuses, act, SLA, roles, pay for the rework) is handled only in its card in the section. The claim data stays on the project as before.
 
 
+## 2026-12-28 — No money on a project before the client accepts the КП
+
+- Owner, 2026-12-28: «все действия по авансу — это после того, когда клиент сделал approve… это жёсткое правило», «у нас все финансовые действия после апрува». Before the client's yes nobody, the owner included, records a payment or an advance, waives one or makes a payment link. A project entered after the fact is the exception.
+- A payment is no longer a yes: only the client's signature on his link accepts a КП. This replaces «signature or payment» of PR 836. Money saved on a project earlier stays and does not stop it.
+- A Zelle that came early is kept in sight: the owner sees it on the project card and can record it once the client accepts. It moves neither the stage nor the advance.
+- Typing money by hand is the owner's. Before the work is done a manager writes down cash only.
+- One condition in the CRM (`projectMoneyOpen`), the same on the server (`refuseMoneyBeforeApproval`), in every mode.
+
 ## 2026-12-26 — A client's Zelle records itself only on a full match; a typed advance is for moved projects
 
 - Owner, 2026-12-26: a Zelle must be tied to its project and move it; the hand-typed advance was for orders brought over from the old system; cash can still be written down.

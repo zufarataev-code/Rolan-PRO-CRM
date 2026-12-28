@@ -4793,7 +4793,7 @@ function projectStartInstallation(oid) {
     if (projectPaidWithoutProposal(o)) projectAcceptPaidWithoutProposal(oid);
     // Owner, 2026-12-26: a KP is accepted by hand only on a project entered after the fact; a funnel project
     // waits for the client's signature on his KP link (or his payment).
-    else if (!projectManualProposalAcceptAllowed(o)) { alert('Монтаж назначают после того, как клиент принял КП по своей ссылке или оплатил.'); return; }
+    else if (!projectManualProposalAcceptAllowed(o)) { alert('Монтаж назначают после того, как клиент принял КП по своей ссылке.'); return; }
     else if (premiumProposalFormed(getPremiumProposalByOrder(oid))) projectAcceptProposalOffline(oid, { openDeposit: false });
     // «Режим наладки» (owner, 2026-12-17): the crew is booked without a KP or a payment first.
     else if (typeof crmImportMode === 'function' && crmImportMode()) changeStatus(oid, 'proposal_accepted', state.currentUserId, { openWorkspace: false, openMeasurement: false, openPayment: false });
@@ -8244,7 +8244,35 @@ function projectEnteredRetroactively(o) {
 function projectManualProposalAcceptAllowed(o) {
   return projectEnteredRetroactively(o);
 }
-/** The client has agreed himself: signed the KP online or paid. */
+/**
+ * Owner, 2026-12-28: «все действия по авансу — это после того, когда клиент сделал approve… это жёсткое правило» and
+ * «у нас все финансовые действия после апрува». No money is written on a project, asked for by a link or waived while
+ * its KP waits for the client. A project entered after the fact is the exception: there the client agreed earlier.
+ * The server refuses such a save too (refuseMoneyBeforeApproval in client-accepts-proposal.ts).
+ */
+function projectMoneyOpen(o) {
+  if (!o) return false;
+  if (projectEnteredRetroactively(o) || (o.kpOnline && o.kpOnline.signedAt)) return true;
+  // A cancelled deal the client never accepted takes no money either; one that already has money keeps its record.
+  if (['cancelled', 'canceled', 'lost', 'archived'].includes(o.status)) return !!o.depositReceived || Number(o.paid) > 0;
+  return !!o.status && !['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'].includes(o.status);
+}
+/** What the CRM says when money is touched before the client's yes. */
+function projectMoneyClosedText() {
+  return 'Клиент ещё не принял КП. Аванс и любую оплату записывают только после этого.';
+}
+/**
+ * Owner, 2026-12-28: «ручной режим у меня должен быть, у менеджеров его не должно быть… единственное, что кэш».
+ * Before the work is done a manager writes down cash only; a Zelle comes from the bank, a card by the KP link.
+ */
+function projectAdvanceCashOnly(o) {
+  return currentUser()?.role !== 'owner' && !!o && !o.depositReceived
+    && !['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status);
+}
+/**
+ * The client has agreed himself: signed the KP online. Money already on the project counts too: it is from before
+ * the rule of 2026-12-28 (projectMoneyOpen), a new payment can no longer come before his yes.
+ */
 function projectClientAgreed(o) {
   if (!o) return false;
   if (o.kpOnline && o.kpOnline.signedAt) return true;
@@ -8264,7 +8292,7 @@ function projectClientAcceptanceRequired(o, newStatus, opts = {}) {
 }
 /** What the CRM says when a KP would be accepted for the client. */
 function projectClientAcceptsText() {
-  return 'КП, отправленное клиенту, принимает только сам клиент — по своей ссылке на КП (или оплатой). Отметить КП принятым вручную можно только в проекте, внесённом задним числом. КП можно изменить и отправить повторно.';
+  return 'КП, отправленное клиенту, принимает только сам клиент — по своей ссылке на КП. Отметить КП принятым вручную можно только в проекте, внесённом задним числом. КП можно изменить и отправить повторно.';
 }
 /**
  * What still has no size on a live project. Empty means it may start work.
@@ -9107,6 +9135,8 @@ function historySetField(oid, field, value) {
     }
     projectHistoricalEntryLines(o).forEach(line => { line.startDate = value || ''; line.endDate = value || ''; });
   } else if (field === 'paid') {
+    // Owner, 2026-12-28: money by hand is the owner's; a manager's draft only proposes the sum, the owner adds it.
+    if (!draft && currentUser()?.role !== 'owner') return;
     if (draft) o.historyPaid = Math.max(0, Number(value) || 0);
     else o.paid = Math.max(0, Number(value) || 0);
   } else if (field === 'paidAt') {
@@ -10072,7 +10102,7 @@ function renderHistoryEntryCard(o) {
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
       <div class="hist-g2">
-        <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
+        <label class="hist-f">Оплачено клиентом, $<input ${draft || currentUser()?.role === 'owner' ? dis : 'disabled'} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
         <label class="hist-f">Дата оплаты<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
       ${o.quickEntry && !closed ? historyPaymentHtml(o, editable) : ''}
@@ -14926,9 +14956,10 @@ function managerResultsReportHtml(orders) {
  * Owner, 2026-12-26: «ручной ввод аванса тоже не нужен, это касалось для заказов, которые мы переносили».
  * The row stays on projects moved in from the old system or entered after the fact. In an ordinary project
  * a Zelle is found in the bank, a card comes by the КП link, and cash goes in by «Записать наличные».
+ * Owner, 2026-12-28: only the owner types it; managers do not have the row.
  */
 function projectRunningDepositHtml(o, { canManage = false, money = false } = {}) {
-  if (!o || !canManage || !money || o.depositReceived || o.quickEntry || o.quickEntryDraft || !projectEnteredRetroactively(o)) return '';
+  if (!o || !canManage || !money || o.depositReceived || o.quickEntry || o.quickEntryDraft || !projectEnteredRetroactively(o) || currentUser()?.role !== 'owner') return '';
   // At «КП принято» the next-step card already asks for the deposit of the KP.
   if (CLOSED_PROJECT_STATUSES.includes(o.status) || o.status === 'proposal_accepted' || o.paymentTerms === 'after_completion') return '';
   const methods = typeof PAYMENT_METHODS !== 'undefined' ? PAYMENT_METHODS : [{ id: 'zelle', label: 'Zelle' }];
@@ -14941,7 +14972,7 @@ function projectRunningDepositHtml(o, { canManage = false, money = false } = {})
 }
 /** Owner, 2026-12-26: «возможно, он оплатил кешем, тогда мы это пишем» — the usual payment window, with cash chosen. */
 function projectTakesCashAdvance(o, { canManage = false, money = false } = {}) {
-  return !!(o && canManage && money && !o.depositReceived && !projectEnteredRetroactively(o)
+  return !!(o && canManage && money && !o.depositReceived && !projectEnteredRetroactively(o) && projectMoneyOpen(o)
     && !CLOSED_PROJECT_STATUSES.includes(o.status) && !['cancelled', 'canceled'].includes(o.status) && o.paymentTerms !== 'after_completion');
 }
 /** A Zelle in the bank that may be this project's: the owner says yes or no. Nothing is counted before that. */
@@ -14949,6 +14980,11 @@ function projectBankHintHtml(o) {
   if (currentUser()?.role !== 'owner' || typeof bankHintOf !== 'function') return '';
   const hint = bankHintOf(o);
   if (!hint) return '';
+  // Before the client's yes the money is only seen: nothing to press that would make it an advance.
+  if (!projectMoneyOpen(o)) return `<div class="project-feed-deposit" data-project-feed="bank-hint">
+    <span class="project-feed-deposit-label">В банк пришёл Zelle <b>${fmtMoneyCents(hint.amount)}</b> · ${academyEsc(hint.name)} · ${fmtDate(`${hint.date}T12:00:00`)}. Совпало: ${academyEsc(hint.reason)}. Клиент ещё не принял КП, поэтому в проект деньги не записаны. Когда примет, здесь появится кнопка «Да, записать».</span>
+    ${projectFeedBtn('Не этот проект', `bankHintDismiss('${o.id}')`)}
+  </div>`;
   return `<div class="project-feed-deposit" data-project-feed="bank-hint">
     <span class="project-feed-deposit-label">В банк пришёл Zelle <b>${fmtMoneyCents(hint.amount)}</b> · ${academyEsc(hint.name)} · ${fmtDate(`${hint.date}T12:00:00`)}. Совпало: ${academyEsc(hint.reason)}. Это оплата этого проекта?</span>
     ${projectFeedBtn('Да, записать', `bankHintAccept('${o.id}')`, 'primary')}
@@ -14966,7 +15002,7 @@ function projectAdvanceLineHtml(o, { money = false } = {}) {
 }
 function projectRecordRunningDeposit(oid) {
   const o = getOrder(oid);
-  if (!o || o.depositReceived || o.quickEntry || o.quickEntryDraft || !projectEnteredRetroactively(o) || !orderUserCanSeeMoney(o, currentUser())) return false;
+  if (!o || o.depositReceived || o.quickEntry || o.quickEntryDraft || !projectEnteredRetroactively(o) || currentUser()?.role !== 'owner') return false;
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return false;
   const typed = String(document.getElementById(`running-deposit-${oid}`)?.value ?? '').trim().replace(',', '.');
   const amount = Math.round((Number(typed) || 0) * 100) / 100;

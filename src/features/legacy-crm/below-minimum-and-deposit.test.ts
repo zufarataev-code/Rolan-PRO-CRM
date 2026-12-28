@@ -116,22 +116,22 @@ test('the owner sees each manager\'s month: project profit, margin, how many sol
   assert.match(html, /\$\{isOwner && typeof managerResultsReportHtml === 'function' \? managerResultsReportHtml\(orders\) : ''\}/, 'the report is on the owner\'s «Отчёты»');
 });
 
-function depositSandbox(o: any, typed: string) {
+function depositSandbox(o: any, typed: string, role = 'owner') {
   const calls: string[] = [];
   const ctx: any = {
     calls, state: { currentUserId: 'm1' }, CLOSED_PROJECT_STATUSES: ['completed'], PAYMENT_METHODS: [{ id: 'zelle', label: 'Zelle' }, { id: 'cash', label: 'Наличные' }],
-    getOrder: (id: string) => (id === o.id ? o : null), currentUser: () => ({ role: 'manager' }), orderUserCanSeeMoney: () => true,
+    getOrder: (id: string) => (id === o.id ? o : null), currentUser: () => ({ role }), orderUserCanSeeMoney: () => true,
     document: { getElementById: (id: string) => ({ [`running-deposit-${o.id}`]: { value: typed }, [`running-deposit-method-${o.id}`]: { value: 'cash' } } as any)[id] || null },
     alert: (m: string) => calls.push('alert:' + m), save: () => calls.push('save'), render: () => calls.push('render'),
     fmtMoney: (n: number) => `$${n}`, academyEsc: (v: unknown) => String(v), uid: () => 'x', paymentLocalDate: () => '2026-12-17',
     cloudStatus: (m: string) => calls.push('status:' + m),
   };
   vm.createContext(ctx);
-  vm.runInContext(['orderPayments', 'orderPaidTotal', 'syncOrderPaid', 'addOrderPayment', 'markOrderDepositReceived'].map(n => fn(html, n)).join('') + ['projectEnteredRetroactively', 'projectRunningDepositHtml', 'projectRecordRunningDeposit', 'projectTakesCashAdvance'].map(n => fn(stages, n)).join(''), ctx);
+  vm.runInContext(['orderPayments', 'orderPaidTotal', 'syncOrderPaid', 'addOrderPayment', 'markOrderDepositReceived'].map(n => fn(html, n)).join('') + ['projectEnteredRetroactively', 'projectMoneyOpen', 'projectRunningDepositHtml', 'projectRecordRunningDeposit', 'projectTakesCashAdvance'].map(n => fn(stages, n)).join(''), ctx);
   return ctx;
 }
 
-test('a project moved from the old system: the manager types the deposit sum in the card row; it becomes a payment and the deposit is marked', () => {
+test('a project moved from the old system: the owner types the deposit sum in the card row; it becomes a payment and the deposit is marked', () => {
   const o: any = { id: 'o', status: 'installation_scheduled', timeline: [], _imported: true };
   const ctx = depositSandbox(o, '1500');
   const row = ctx.projectRunningDepositHtml(o, { canManage: true, money: true });
@@ -176,4 +176,32 @@ test('an ordinary project has no typed deposit row; cash goes through the paymen
   }
   assert.equal(ctx.projectTakesCashAdvance(o, { canManage: false, money: true }), false);
   assert.match(stages, /openPaymentModal\('\$\{o\.id\}', \{ kind: 'deposit', method: 'cash' \}\)/, 'the same window as «+ Поступление»');
+});
+
+// Owner, 2026-12-28: «ручной режим у меня должен быть, у менеджеров его не должно быть».
+test('a manager has no typed deposit, on a moved project either', () => {
+  const o: any = { id: 'o', status: 'installation_scheduled', timeline: [], _imported: true };
+  const ctx = depositSandbox(o, '1500', 'manager');
+  assert.equal(ctx.projectRunningDepositHtml(o, { canManage: true, money: true }), '');
+  assert.equal(ctx.projectRecordRunningDeposit('o'), false);
+  assert.equal(o.payments, undefined);
+  const set = fn(stages, 'historySetField');
+  assert.ok(set.indexOf("if (!draft && currentUser()?.role !== 'owner') return;") > 0, 'nor the paid sum of a past job already added');
+});
+
+// Owner, 2026-12-28: «все действия по авансу — это после того, когда клиент сделал approve… это жёсткое правило».
+test('no cash is taken while the КП waits for the client; his signature opens it', () => {
+  const rights = { canManage: true, money: true };
+  for (const status of ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent']) {
+    const o: any = { id: 'o', status };
+    const ctx = depositSandbox(o, '');
+    assert.equal(ctx.projectTakesCashAdvance(o, rights), false, status);
+    assert.equal(ctx.projectMoneyOpen(o), false, status);
+    assert.equal(ctx.projectMoneyOpen({ ...o, kpOnline: { signedAt: '2026-12-28T10:00:00Z' } }), true, status);
+    assert.equal(ctx.projectMoneyOpen({ ...o, historyMode: true }), true, 'entered after the fact');
+  }
+  const ctx = depositSandbox({ id: 'o', status: 'proposal_accepted' }, '');
+  assert.equal(ctx.projectTakesCashAdvance({ id: 'o', status: 'proposal_accepted' }, rights), true);
+  assert.equal(ctx.projectMoneyOpen({ status: 'cancelled' }), false, 'a cancelled deal the client never accepted');
+  assert.equal(ctx.projectMoneyOpen({ status: 'cancelled', paid: 500 }), true);
 });
