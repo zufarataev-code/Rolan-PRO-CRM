@@ -98,7 +98,7 @@ export function OwnerHome() {
       {!data && loading ? <LoadingBlock /> : null}
       {data && overview ? (
         <>
-          <MoneyCard className="is-wide is-ok-card" label="Деньги и прибыль" title="Деньги и прибыль">
+          <MoneyCard className="is-wide is-ok-card" label="Главные цифры" title="Деньги и прибыль">
             <div className="crm-m-tiles is-owner">
               <MoneyTile title="На счетах" value={bank ? moneyExact(bank.cash) : "нет данных"} chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined} note={!bank ? "Банк не подключён" : undefined} href="/crm/money" />
               <MoneyTile title="Клиенты должны" value={money(overview.owedTotal ?? 0)} note={`${overview.owedCount ?? 0} ${plural(overview.owedCount ?? 0, "проект", "проекта", "проектов")}`} href="/crm/money" />
@@ -113,12 +113,12 @@ export function OwnerHome() {
                 <p className="crm-m-note">Постоянные расходы покрыты: {money(data.profit.covered)} из {money(data.profit.target)}</p>
                 <div className="crm-m-tiles">
                   <MoneyTile title="Прибыль до налога" value={money(data.profit.beforeTax)} note="вклад проектов минус постоянные расходы" />
-                  <MoneyTile title={`Резерв налога ${data.profit.taxPercent}%`} value={money(data.profit.tax)} note="ставка из настроек" href="/crm/settings" />
+                  <MoneyTile title={`Резерв налога ${data.profit.taxPercent}%`} value={money(data.profit.tax)} note="ставка из настроек" href="/crm/section/settings" />
                   <MoneyTile title="Чистая прибыль" value={money(data.profit.net)} note="после резерва налога" tone={data.profit.net < 0 ? "bad" : undefined} />
                 </div>
               </div>
             ) : (
-              <p className="crm-m-note">Постоянные расходы: нет данных. <Link href="/crm/settings">Открыть настройки</Link></p>
+              <p className="crm-m-note">Постоянные расходы: нет данных. <Link href="/crm/section/settings">Открыть настройки</Link></p>
             )}
             {pulse?.period === "week" ? (
               <div className="crm-m-scroll crm-home-pulse" data-owner-period-table>
