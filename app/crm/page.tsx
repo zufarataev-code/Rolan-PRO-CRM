@@ -10,6 +10,7 @@ import type { CrmOverview, CrmUrgentRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
+import { OwnerHome } from "@/features/crm-shell/owner-home-view";
 
 import "./three-sections.css";
 
@@ -158,9 +159,10 @@ function Figures({ data }: { data: CrmOverview }) {
 export default function CrmHomePage() {
   const { data, error, loading, reload } = useCrmData<CrmOverview>("/api/v1/crm-ui/overview?period=week&shift=0");
   const today = useViewerToday();
+  const owner = data?.user.role === "owner";
   return (
     <div className="crm-m-page">
-      <PageHeader title="Главная" loading={loading} onReload={() => void reload()}>
+      <PageHeader title={owner ? "Пульт владельца" : "Главная"} loading={loading} onReload={() => void reload()}>
         <QuickProjectButton className="rp-create">
           <span className="rp-create-long">+ Создать проект</span>
           <span className="rp-create-short">+ Проект</span>
@@ -168,7 +170,8 @@ export default function CrmHomePage() {
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
-      {data ? (
+      {data && owner ? <OwnerHome /> : null}
+      {data && !owner ? (
         <div className="crm-m-grid is-home">
           <Urgent data={data} today={today} />
           <Installs rows={data.installs} today={today} />

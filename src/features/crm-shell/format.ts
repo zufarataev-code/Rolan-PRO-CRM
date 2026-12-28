@@ -1,5 +1,11 @@
+/** «$2 146», and a loss as «−$2 146»: the minus stands before the dollar. */
+function signedDollars(amount: number, text: string) {
+  return amount < 0 ? `−$${text}` : `$${text}`;
+}
+
 export function money(value: number) {
-  return `$${new Intl.NumberFormat("ru-RU").format(Math.round(Number(value) || 0))}`;
+  const amount = Math.round(Number(value) || 0);
+  return signedDollars(amount, new Intl.NumberFormat("ru-RU").format(Math.abs(amount)));
 }
 
 /**
@@ -19,14 +25,15 @@ export function wholeRows(values: readonly number[], total: number): number[] {
 
 /** A bank balance to the cent: «$1 250,40». */
 export function moneyExact(value: number) {
-  return `$${new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0)}`;
+  const amount = Number(value) || 0;
+  return signedDollars(amount, new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(amount)));
 }
 
 /** $12 400 → «$12,4 тыс.» for tight places (column heads, chart axes). */
 export function moneyShort(value: number) {
   const amount = Number(value) || 0;
   if (Math.abs(amount) < 10000) return money(amount);
-  return `$${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(amount / 1000)} тыс.`;
+  return `${signedDollars(amount, new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(Math.abs(amount) / 1000))} тыс.`;
 }
 
 export function dateTime(value: string) {
