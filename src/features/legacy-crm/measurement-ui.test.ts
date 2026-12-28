@@ -85,7 +85,8 @@ test("measurement opening follows a compact field sequence inspired by the prove
   assert.match(managerMeasurement, /Стекло, доступ и технические характеристики/);
   assert.match(managerMeasurement, /Требуется демонтаж старой плёнки/);
   assert.match(managerMeasurement, /Внутренние примечания/);
-  assert.match(managerMeasurement, /addWindowMeasurementPhoto/);
+  assert.match(managerMeasurement, /managerWindowPhotosHtml\(o, r, w\)/);
+  assert.match(legacyCrm, /addWindowMeasurementPhoto/);
   assert.match(managerMeasurement, /manager-room-film-disclosure/);
   assert.match(legacyCrm, /function managerWindowPhotoCount/);
   assert.match(legacyCrm, /roomId,/);
@@ -279,6 +280,25 @@ test('the window card fields span the card and never squeeze below a label width
 });
 
 const legacyFn = (name: string) => { const a = legacyCrm.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return legacyCrm.slice(a, legacyCrm.indexOf("\n}\n", a) + 3); };
+
+test("the entry drawing is an architectural sheet and the keypad keys stay finger-sized", () => {
+  assert.match(legacyCrm, /function measureWindowDrawingSvg/);
+  assert.match(legacyCrm, /mm-v2-sheet-bg/);
+  assert.match(legacyCrm, /marker-start="url\(#mm-v2-arrow\)"/);
+  assert.match(legacyCrm, /\.mm-v2-dim-label \{ fill:#111; font-size:14px;/);
+  assert.match(legacyCrm, /\.mm-v2-pad button \{ min-height:48px;/);
+  assert.match(legacyCrm, /class="mm-v2-photo \$\{photo \? 'is-set' : 'is-empty'\}"/);
+  assert.match(legacyCrm, /добавь фото/);
+  assert.match(legacyCrm, /function measureMmToField/);
+  assert.match(legacyCrm, /\.mm-v2-stage\.is-entry \.mm-v2-card \{ flex:0 0 auto; height:auto; overflow:visible; \}/);
+  assert.match(legacyCrm, /\.mm-v2-chips \+ \.mm-v2-chips \{ margin-top:8px; \}/);
+  assert.match(legacyCrm, /\.mm-v2-extra \{[^}]*overflow-x:auto/);
+  assert.match(legacyCrm, /function measureOpeningTone/);
+  assert.match(legacyCrm, /нет размера/);
+  assert.match(legacyCrm, /добавь фото/);
+  assert.match(legacyCrm, /measureWasteAmberPct/);
+  assert.match(legacyCrm, /готово/);
+});
 
 test("measure studio size fields open the decimal keypad", () => {
   for (const id of ["ms-w", "ms-h", "ms-qty", "ms-panel-count"]) {
