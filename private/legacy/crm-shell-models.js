@@ -819,7 +819,7 @@ function crmShellCalendar(user, from, to) {
     // client, the address and who is busy: no price in its words, no way into the project or the lead.
     const linked = o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : '';
     const colleague = user.role === 'manager' && !linked && !visible.has(o.id)
-      && (!o._canonicalConsultationId || Boolean(o._canonicalManagerName && o.managerId !== user.id));
+      && (!o._canonicalConsultationId || o._canonicalColleague === true);
     const words = field || colleague ? crmShellNoPrice : String;
     const palette = calendarEventPalette(ev.kind);
     const orderKinds = (() => {
@@ -884,7 +884,7 @@ function crmShellCalendar(user, from, to) {
       leadId: o._canonicalLeadId || '',
       consultationId: o._canonicalConsultationId || '',
       lead: Boolean(o._canonicalConsultationId && !linked),
-      ...(colleague ? { colleague: o._canonicalManagerName || getUser(o.managerId)?.name || 'Другой менеджер', groupId: o._canonicalConsultationId ? '' : o.id } : {}),
+      ...(colleague ? { colleague: o._canonicalManagerName || getUser(o.managerId)?.name || 'не назначен', groupId: o._canonicalConsultationId ? '' : o.id } : {}),
       mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
   }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));

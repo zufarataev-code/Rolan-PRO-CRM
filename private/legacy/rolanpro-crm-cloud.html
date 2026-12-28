@@ -51623,6 +51623,7 @@ function canonicalConsultationOrder(item) {
     _canonicalClient: { name: item.client?.name || item.lead?.name || 'Без клиента' },
     _canonicalConsultantName: item.assigned_consultant?.full_name || '',
     _canonicalManagerName: item.assigned_manager?.full_name || '',
+    _canonicalColleague: item.colleague === true,
   };
 }
 function calendarClientForOrder(order) {

@@ -37,7 +37,7 @@ const consultation = {
   scheduled_start_at: "2026-12-24T18:00:00.000Z", scheduled_end_at: "2026-12-24T19:00:00.000Z",
   location_address: "1 Test St, Los Angeles", lead: { lead_id: "", name: "Test Lead", lead_code: "L-1" }, client: null,
   assigned_manager: { user_id: "x", full_name: "Oleg Petrov" }, assigned_consultant: { user_id: "y", full_name: "Test Measurer" },
-  manager_notes: "Service: Smart film $25 per sq ft",
+  manager_notes: "Service: Smart film $25 per sq ft", colleague: true,
 };
 
 const calendarOf = (data: Workspace, id: string, role: "owner" | "manager" | "measurer" | "installer", consultations: unknown[] = []) =>
@@ -66,6 +66,14 @@ test("another manager's visit names its manager, opens nothing and holds no pric
     assert.equal(event.leadId, "");
     assert.doesNotMatch(JSON.stringify(event), /\$/);
   }
+});
+
+test("a manager's own consultation is never another manager's, even when his login and his card have different names", () => {
+  const { data } = week();
+  const booking = (extra: object) => calendarOf(data, "u_m1", "manager", [{ ...consultation, colleague: undefined, ...extra }]).events.find((event) => event.consultationId === "c-1");
+  assert.equal(booking({ assigned_manager: { user_id: "x", full_name: "Anna I." } })?.colleague, undefined);
+  assert.equal(booking({ assigned_manager: null })?.colleague, undefined);
+  assert.equal(booking({ assigned_manager: null, colleague: true })?.colleague, "не назначен");
 });
 
 test("the owner's events carry nothing new, and field roles still see only their own visits", () => {
@@ -99,6 +107,7 @@ test("another manager's consultation leaves the server as a schedule only", () =
   assert.equal(closed.client?.phone, null);
   assert.equal(closed.deal, null);
   assert.equal(closed.survey, null);
+  assert.equal(closed.colleague, true);
   assert.equal(closed.location_address, "1 Test St");
   assert.doesNotMatch(JSON.stringify(closed), /\$|discount|555/);
   assert.equal(colleagueConsultation(item, true).lead?.lead_id, "lead-1");

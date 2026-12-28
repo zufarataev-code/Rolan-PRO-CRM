@@ -29,8 +29,12 @@ async function main() {
   const at = (hour: number) => laInstant(now.y, now.m, now.d, hour);
   const failures: string[] = [];
   let browser: any;
+  const booked: string[] = [];
   let consultationId = '';
+  // Bookings that earlier checks left in these days: moved a year away for this check and put back after.
+  const near = await prisma.consultation.findMany({where: {scheduled_start_at: {gte: laInstant(now.y, now.m, now.d - 8, 0), lt: laInstant(now.y, now.m, now.d + 9, 0)}}, select: {consultation_id: true, scheduled_start_at: true}});
   try {
+    for (const row of near) await prisma.consultation.update({where: {consultation_id: row.consultation_id}, data: {scheduled_start_at: new Date(row.scheduled_start_at.getTime() + 365 * 86_400_000)}});
     const password = randomUUID();
     await prisma.user.update({where: {user_id: manager.user_id}, data: {must_change_password: false, password_hash: hashPassword(password), legacy_user_ids: ['team-m1']}});
     const payload = structuredClone(original.payload) as any;
@@ -55,6 +59,12 @@ async function main() {
       title: 'Консультация · $900', status: 'scheduled', assigned_consultant_id: consultant.user_id, assigned_manager_id: owner.user_id, created_by: owner.user_id,
       location_address: '400 Example Lane, Glendale, CA 91203', scheduled_start_at: at(15), scheduled_end_at: at(16), manager_notes: 'Бюджет клиента $4,000\nService: Smart film · $25 per sq ft'}});
     consultationId = consultation.consultation_id;
+    booked.push(consultationId);
+    // His own booking. His login's name is not his card's name, and it must still be his, not another manager's.
+    const own = await prisma.consultation.create({data: {
+      title: 'Консультация', status: 'scheduled', assigned_consultant_id: consultant.user_id, assigned_manager_id: manager.user_id, created_by: manager.user_id,
+      location_address: '500 Own Street, Los Angeles, CA 90020', scheduled_start_at: at(17), scheduled_end_at: at(18), manager_notes: 'Service: Solar film'}});
+    booked.push(own.consultation_id);
 
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
@@ -95,7 +105,7 @@ async function main() {
         await route.fulfill({response, json: body});
       });
       await open();
-      assert.equal(await cards.count(), 1, `${look}: before, only the manager's own visit`);
+      assert.equal(await cards.count(), 2, `${look}: before, only the manager's own visits`);
       await shot('before-week');
       await toDay();
       await shot('before-day');
@@ -110,7 +120,7 @@ async function main() {
       assert.deepEqual(foreign.map((event) => event.kind).sort(), ['consultation', 'install', 'measure'], `${look}: the team's visits`);
       assert.ok(foreign.every((event) => !event.projectId), `${look}: another manager's project has a link`);
       assert.doesNotMatch(JSON.stringify(foreign), /\$/, `${look}: a price of another manager's project`);
-      assert.equal(await cards.count(), 4, `${look}: the week shows every visit`);
+      assert.equal(await cards.count(), 5, `${look}: the week shows every visit`);
       await shot('after-week');
       if (phone) {
         // A card that opens nothing leads to its day, where the people and the address are.
@@ -150,7 +160,8 @@ async function main() {
     assert.deepEqual(failures, []);
   } finally {
     await browser?.close();
-    if (consultationId) await prisma.consultation.delete({where: {consultation_id: consultationId}});
+    for (const id of booked) await prisma.consultation.delete({where: {consultation_id: id}});
+    for (const row of near) await prisma.consultation.update({where: {consultation_id: row.consultation_id}, data: {scheduled_start_at: row.scheduled_start_at}});
     await prisma.user.update({where: {user_id: manager.user_id}, data: {password_hash: manager.password_hash, must_change_password: manager.must_change_password, legacy_user_ids: manager.legacy_user_ids}});
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: original.revision}});
     await prisma.$disconnect();

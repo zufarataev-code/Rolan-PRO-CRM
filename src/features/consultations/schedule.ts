@@ -18,9 +18,10 @@ function withoutPrice(text: string) {
 /**
  * Another manager's consultation in the calendar: when, whom, where, which service and who is busy.
  * His notes, the client's phone, the deal and the survey stay with him; `leadOpens` keeps the lead's id
- * only when the leads page would open it for this viewer.
+ * only when the leads page would open it for this viewer. `colleague` tells the calendar whose booking it is:
+ * the login and the staff card may carry different names, so the calendar never guesses it by name.
  */
-export function colleagueConsultation<T extends ScheduleItem>(item: T, leadOpens: boolean): T {
+export function colleagueConsultation<T extends ScheduleItem>(item: T, leadOpens: boolean): T & { colleague: true } {
   const service = item.manager_notes?.match(/^Service:\s*(.+)$/im)?.[1] ?? "";
   const cleaned = withoutPrice(service);
   return {
@@ -31,5 +32,6 @@ export function colleagueConsultation<T extends ScheduleItem>(item: T, leadOpens
     deal: null,
     client: item.client && { ...item.client, phone: null },
     survey: null,
+    colleague: true,
   };
 }
