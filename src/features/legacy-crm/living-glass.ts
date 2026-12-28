@@ -1534,6 +1534,11 @@ ${EMERALD} .btn-primary {
     color: #eaf7f1 !important;
     -webkit-text-fill-color: #eaf7f1 !important;
   }
+  /* The visit mark («Скоро замер — ещё не выехал») is a light pill on that dark plate: its letters are dark. */
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next .measure-arrival-badge {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
+  }
 }
 /* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen
    (his dock «Зарплата»). Its cards are light mint in both themes, so every word on them is dark ink; the heading

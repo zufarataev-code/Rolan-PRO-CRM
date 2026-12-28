@@ -244,6 +244,7 @@ async function main() {
           const list = day ? await day.locator('body').innerText() : '';
           need(/Сегодня 2 выезда/.test(list), 'the measurer does not see both visits of today');
           need(list.includes('Борис Пример'), 'a visit booked after the sizes were marked is missing from the measurer\'s day');
+          if (day) await readable(day, '.field-day-next .measure-arrival-badge', 'the visit mark of the day');
           await shot('7-measurer-day');
         }
       } catch (error) {
