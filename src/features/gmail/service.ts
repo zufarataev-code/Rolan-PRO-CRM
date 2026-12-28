@@ -2,6 +2,8 @@ import type { GmailConnection, Prisma } from "@prisma/client";
 
 import { decryptGmailToken, encryptGmailToken } from "@/features/gmail/crypto";
 import { cleanGmailLabelName, isGmailMessageId, isGmailUserLabelId, providerLabelChange, userGmailLabels, type GmailMessageMutation } from "@/features/gmail/labels";
+import { applyLocalLabelChange, MAILFLARE_ID_PREFIX } from "@/features/mail/mailflare-core";
+import { activeMailflare, sendViaMailflare, syncMailflare } from "@/features/mail/mailflare";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 
@@ -289,6 +291,9 @@ async function storeMessage(connection: GmailConnection, message: GmailMessageRe
 
 export async function syncPrimaryGmail() {
   const connection = await primaryGmailConnection();
+  // After the move off Google Workspace the work mailbox is Mailflare; its letters go into the same table.
+  const mailflare = activeMailflare();
+  if (mailflare && connection) return syncMailflare(mailflare, connection);
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
   try {
     const list = await gmailRequest<{ messages?: Array<{ id?: string }>; resultSizeEstimate?: number }>(
@@ -363,8 +368,12 @@ export async function sendPrimaryGmail(input: {
   inReplyTo?: string | null;
   legacyOrderId?: string | null;
   legacyClientId?: string | null;
-}) {
+}): Promise<{ id?: string; threadId?: string }> {
   const connection = await primaryGmailConnection();
+  // CRM_MAIL_PROVIDER=mailflare with a complete setup sends every CRM letter (КП, auto-replies,
+  // client-hours queue, password recovery) through Mailflare; otherwise nothing changes.
+  const mailflare = activeMailflare();
+  if (mailflare) return sendViaMailflare(mailflare, connection, input);
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
   const result = await gmailRequest<GmailMessageResource>(connection, "/messages/send", {
     method: "POST",
@@ -413,6 +422,13 @@ export async function updatePrimaryGmailMessage(messageId: string, mutation: Gma
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
   const stored = await prisma.gmailMessage.findUnique({ where: { gmail_message_id: messageId } });
   if (!stored || stored.gmail_connection_id !== connection.gmail_connection_id) throw new Error("Gmail message was not found.");
+  if (messageId.startsWith(MAILFLARE_ID_PREFIX)) {
+    const labels = applyLocalLabelChange(stored.label_ids, providerLabelChange(mutation));
+    return prisma.gmailMessage.update({
+      where: { gmail_message_id: messageId },
+      data: { is_unread: labels.includes("UNREAD"), label_ids: { set: labels } },
+    });
+  }
   const resource = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(messageId)}/modify`, {
     method: "POST",
     body: JSON.stringify(providerLabelChange(mutation)),
