@@ -12819,7 +12819,7 @@ async function measureVisitNotifyClientEnRoute(o) {
   const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
   sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }
-/** Stamped when the measurement is handed in («Сдать замер» / «Замер готов»). */
+/** Stamp the first physical checkout; handing in a running visit also closes its timer. */
 function measureVisitFinish(o) {
   const visit = measureVisit(o);
   if (!visit.startedAt || visit.finishedAt) return;
@@ -12879,11 +12879,12 @@ function measureVisitBarHtml(o) {
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const done = Boolean(visit.finishedAt);
+  const endTime = done ? new Date(visit.finishedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
   // Codex review #505: a visit left open (measurer drove away without «Закончил») is flagged.
   const forgotten = !done && measureVisitMinutes(o) >= 180;
-  if (forgotten) return `<div class="measure-visit-chip" data-measure-visit="running" data-visit-forgotten style="flex:1 1 100%;padding:8px 12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700">⚠ Замер открыт с ${academyEsc(time)} (<span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>) — если уехали, нажмите «Закончил»</div>`;
+  if (forgotten) return `<div class="measure-visit-chip" data-measure-visit="running" data-visit-forgotten style="flex:1 1 100%;padding:8px 12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700">⚠ Выезд открыт с ${academyEsc(time)} (<span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>) — если уехали, нажмите «Закончил»</div>`;
   return `<div class="measure-visit-chip" data-measure-visit="${done ? 'done' : 'running'}" data-visit-start="${academyEsc(visit.startedAt)}" style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid ${done ? '#bbf7d0' : '#fde68a'};background:${done ? '#f0fdf4' : '#fffbeb'};font-weight:700">
-    <span>${done ? '✓ Замер закончен' : '⏱ На объекте'} с ${academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
+    <span>${done ? '✓ Выезд закончен · ' + academyEsc(endTime) + (!o.measurementDoneAt ? ' · замер ещё не сдан' : '') : '⏱ На объекте с ' + academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
 }
 function measureVisitRefresh(oid) {
   if (typeof document === 'undefined') return;
