@@ -8,10 +8,13 @@ import {ROLE_CODES} from '../src/lib/auth/constants';
 import {projectPeriodLabel} from '../src/features/crm-shell/project-period';
 import {assertServerUsesTestDatabase} from './guard';
 
+// The browser below is Los Angeles. The labels are compared with this process, so it must use the same day.
+process.env.TZ = 'America/Los_Angeles';
+
 // Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все, через стрелки, и такая логика на всех
 // уровнях кроме воронки». Every list has the same period bar: ‹ range ›, День / Неделя / Месяц / Год / Всё.
 // Screens open at the phone and the desktop width in both themes; made-up proposals only, nothing is written.
-// Run with TZ=America/Los_Angeles, the time zone of the browser below: the labels are compared with the model.
+// TZ=America/Los_Angeles is the time zone of the browser below: the labels are compared with the model.
 const OUT = 'test-results/crm-period-filter';
 
 const day = (offset: number, hour = 12) => {

@@ -204,6 +204,11 @@ test("a task opens what it is about: the client, the lead, the project, and «П
   assert.deepEqual([tasks.a4?.prospect, tasks.a4?.phone], [{ id: "cp1", name: "Glass Co" }, "+18185550199"]);
   assert.equal(tasks.a5?.phone, "", "a cold contact that asked not to be called gets no call button");
   assert.deepEqual([tasks.a6?.project, tasks.a6?.leadId, tasks.a6?.phone, tasks.a6?.call], [null, "", "", false]);
+  assert.equal(tasks.a6?.amount, null);
+  assert.deepEqual(tasks.a6?.directions, []);
+  assert.ok(typeof tasks.a1?.amount === "number" && (tasks.a1?.amount ?? 0) >= 0, "a project task carries the sum the owner may see");
+  assert.ok(Array.isArray(tasks.a1?.directions));
+  assert.equal(tasks.a3?.source, "lead_auto_task");
   // A manager sees only their own projects, so another manager's project is named but not linked.
   const manager = byId(runCrmEngine<CrmTasks>(withTasks, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "tasks" }, script).open);
   if (manager.a1) assert.equal(manager.a1.project?.id, "o2");

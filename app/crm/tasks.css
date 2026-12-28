@@ -1,0 +1,626 @@
+/*
+ * «Задачи»: solid surfaces over the sea photograph, 1px dividers, coloured
+ * due headers. Scoped to .crm-tasks so other /crm screens stay as they are.
+ * Light tokens: DESIGN.md / light-theme.css. Dark: emerald living-glass.
+ */
+
+.rp-crm .crm-tasks {
+  --tasks-ink: #002e32;
+  --tasks-muted: #004d4f;
+  --tasks-surface: #ffffff;
+  --tasks-head: #f7f8f9;
+  --tasks-line: #3f4f4b;
+  --tasks-row-line: #8aa89a;
+  --tasks-overdue: #8f2027;
+  --tasks-overdue-ink: #fff7f7;
+  --tasks-today: #8a3d08;
+  --tasks-today-ink: #fff8ee;
+  --tasks-later: #0b5a40;
+  --tasks-later-ink: #f4fff9;
+  --tasks-nodate: #334155;
+  --tasks-nodate-ink: #f8fafc;
+  --tasks-action: #004d4f;
+  --tasks-action-ink: #f7f8f9;
+  color: var(--tasks-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks {
+  /* Same film tile as «Всё в порядке» on /crm/section/installerOps. */
+  --tasks-ink: #f4fff9;
+  --tasks-muted: #b7e6d6;
+  --tasks-surface: #0d4130;
+  --tasks-surface-image: linear-gradient(145deg, #115838, #0b312a 85%);
+  --tasks-head: #0d4130;
+  --tasks-line: #1eac55;
+  --tasks-row-line: #1eac55;
+  --tasks-glow: 0 0 16px rgb(34 197 94 / 0.38), 0 0 28px rgb(34 197 94 / 0.18);
+  --tasks-overdue: #0d4130;
+  --tasks-overdue-ink: #f4fff9;
+  --tasks-today: #0d4130;
+  --tasks-today-ink: #f4fff9;
+  --tasks-later: #0d4130;
+  --tasks-later-ink: #f4fff9;
+  --tasks-nodate: #0d4130;
+  --tasks-nodate-ink: #f4fff9;
+  --tasks-action: #0b6b4e;
+  --tasks-action-ink: #f7fffb;
+}
+
+.rp-crm .crm-tasks-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--tasks-line);
+  border-radius: 8px;
+  background: var(--tasks-surface);
+  color: var(--tasks-ink);
+}
+
+.rp-crm .crm-tasks-review a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--tasks-line);
+  border-radius: 8px;
+  background: var(--tasks-head);
+  color: var(--tasks-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rp-crm .crm-tasks-review a[aria-current="page"] {
+  background: var(--tasks-action);
+  border-color: var(--tasks-action);
+  color: var(--tasks-action-ink);
+}
+
+.rp-crm .crm-tasks-board {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .rp-crm .crm-tasks-board {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .rp-crm .crm-tasks-board[data-tasks-variant="a"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rp-crm .crm-tasks-cards.crm-tasks-phone-cards {
+  display: none;
+}
+
+.rp-crm .crm-tasks-col {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--tasks-line);
+  border-radius: 8px;
+  background: var(--tasks-surface);
+  box-shadow: 0 1px 2px rgb(0 46 50 / 0.08);
+}
+
+.rp-crm .crm-tasks-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.rp-crm .crm-tasks-col-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rp-crm .crm-tasks-kicker {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--tasks-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rp-crm .crm-tasks-dot {
+  display: inline-block;
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.rp-crm .crm-tasks-status .crm-tasks-dot,
+.rp-crm .crm-tasks-kicker .crm-tasks-dot {
+  background: #059669;
+}
+
+.rp-crm .crm-tasks-col[data-bucket="overdue"] .crm-tasks-dot,
+.rp-crm .crm-tasks-status[data-bucket="overdue"] .crm-tasks-dot { background: #dc2626; }
+.rp-crm .crm-tasks-col[data-bucket="today"] .crm-tasks-dot,
+.rp-crm .crm-tasks-status[data-bucket="today"] .crm-tasks-dot { background: #d97706; }
+.rp-crm .crm-tasks-col[data-bucket="later"] .crm-tasks-dot,
+.rp-crm .crm-tasks-status[data-bucket="later"] .crm-tasks-dot { background: #22c55e; }
+.rp-crm .crm-tasks-col[data-bucket="nodate"] .crm-tasks-dot,
+.rp-crm .crm-tasks-col[data-bucket="done"] .crm-tasks-dot,
+.rp-crm .crm-tasks-status[data-bucket="nodate"] .crm-tasks-dot { background: #94a3b8; }
+
+.rp-crm .crm-tasks-col[data-bucket="overdue"] .crm-tasks-col-head {
+  background: var(--tasks-overdue);
+  color: var(--tasks-overdue-ink);
+}
+.rp-crm .crm-tasks-col[data-bucket="today"] .crm-tasks-col-head {
+  background: var(--tasks-today);
+  color: var(--tasks-today-ink);
+}
+.rp-crm .crm-tasks-col[data-bucket="later"] .crm-tasks-col-head {
+  background: var(--tasks-later);
+  color: var(--tasks-later-ink);
+}
+.rp-crm .crm-tasks-col[data-bucket="nodate"] .crm-tasks-col-head,
+.rp-crm .crm-tasks-col[data-bucket="done"] .crm-tasks-col-head {
+  background: var(--tasks-nodate);
+  color: var(--tasks-nodate-ink);
+}
+
+.rp-crm .crm-tasks-count {
+  min-width: 1.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.18);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.rp-crm .crm-tasks-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.rp-crm .crm-tasks-table th:nth-child(1),
+.rp-crm .crm-tasks-table td:nth-child(1) { width: 32%; }
+.rp-crm .crm-tasks-table th:nth-child(2),
+.rp-crm .crm-tasks-table td:nth-child(2) { width: 14%; }
+.rp-crm .crm-tasks-table th:nth-child(3),
+.rp-crm .crm-tasks-table td:nth-child(3) { width: 13%; }
+.rp-crm .crm-tasks-table th:nth-child(4),
+.rp-crm .crm-tasks-table td:nth-child(4) { width: 9%; }
+.rp-crm .crm-tasks-table th:nth-child(5),
+.rp-crm .crm-tasks-table td:nth-child(5) { width: 12%; }
+.rp-crm .crm-tasks-table th:nth-child(6),
+.rp-crm .crm-tasks-table td:nth-child(6) { width: 8%; }
+.rp-crm .crm-tasks-table th:nth-child(7),
+.rp-crm .crm-tasks-table td:nth-child(7) { width: 12%; }
+
+.rp-crm .crm-tasks-table td:nth-child(n + 2) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-crm .crm-tasks-table th {
+  padding: 8px 10px;
+  background: var(--tasks-head);
+  color: var(--tasks-muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  border-bottom: 1px solid var(--tasks-line);
+}
+
+.rp-crm .crm-tasks-table td {
+  padding: 8px 10px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--tasks-row-line);
+  background: var(--tasks-surface);
+  color: var(--tasks-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.rp-crm .crm-tasks-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.rp-crm .crm-tasks-cards {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  background: var(--tasks-head);
+}
+
+.rp-crm .crm-tasks-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--tasks-line);
+  border-left: 6px solid var(--tasks-bar, var(--tasks-later));
+  border-radius: 8px;
+  background: var(--tasks-surface);
+  color: var(--tasks-ink);
+}
+
+.rp-crm .crm-tasks-card[data-bucket="overdue"] { --tasks-bar: #c2414a; }
+.rp-crm .crm-tasks-card[data-bucket="today"] { --tasks-bar: #d97706; }
+.rp-crm .crm-tasks-card[data-bucket="later"] { --tasks-bar: #059669; }
+.rp-crm .crm-tasks-card[data-bucket="nodate"],
+.rp-crm .crm-tasks-card[data-bucket="done"] { --tasks-bar: #64748b; }
+
+.rp-crm .crm-tasks-inbox {
+  display: grid;
+}
+
+.rp-crm .crm-tasks-inbox-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  border-bottom: 1px solid var(--tasks-row-line);
+  background: var(--tasks-surface);
+}
+
+.rp-crm .crm-tasks-inbox-row:last-child {
+  border-bottom: 0;
+}
+
+.rp-crm .crm-tasks-rail {
+  background: var(--tasks-bar, #059669);
+}
+
+.rp-crm .crm-tasks-inbox-row[data-bucket="overdue"] { --tasks-bar: #c2414a; }
+.rp-crm .crm-tasks-inbox-row[data-bucket="today"] { --tasks-bar: #d97706; }
+.rp-crm .crm-tasks-inbox-row[data-bucket="later"] { --tasks-bar: #059669; }
+.rp-crm .crm-tasks-inbox-row[data-bucket="nodate"],
+.rp-crm .crm-tasks-inbox-row[data-bucket="done"] { --tasks-bar: #64748b; }
+
+.rp-crm .crm-tasks-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.rp-crm .crm-tasks-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rp-crm .crm-tasks-title {
+  min-width: 0;
+  color: var(--tasks-ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rp-crm .crm-tasks-title.is-done {
+  text-decoration: line-through;
+  color: var(--tasks-muted);
+}
+
+.rp-crm .crm-tasks-due {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--tasks-muted);
+}
+
+.rp-crm .crm-tasks-due.is-overdue {
+  color: var(--tasks-overdue);
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-due.is-overdue {
+  color: #ffb3b8;
+}
+
+.rp-crm .crm-tasks-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--tasks-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.rp-crm .crm-tasks-meta a,
+.rp-crm .crm-tasks-meta button.crm-tasks-link {
+  color: var(--tasks-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.rp-crm .crm-tasks-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--tasks-ink);
+}
+
+.rp-crm .crm-tasks-kind,
+.rp-crm .crm-tasks-dir,
+.rp-crm .crm-tasks-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rp-crm .crm-tasks-kind[data-kind="call"] { background: #dbeafe; color: #1e3a8a; }
+.rp-crm .crm-tasks-kind[data-kind="email"] { background: #e0e7ff; color: #312e81; }
+.rp-crm .crm-tasks-kind[data-kind="film"] { background: #ffedd5; color: #9a3412; }
+.rp-crm .crm-tasks-kind[data-kind="measure"] { background: #fef3c7; color: #92400e; }
+.rp-crm .crm-tasks-kind[data-kind="install"] { background: #d1fae5; color: #065f46; }
+.rp-crm .crm-tasks-kind[data-kind="claim"] { background: #fee2e2; color: #991b1b; }
+.rp-crm .crm-tasks-kind[data-kind="other"] { background: #e2e8f0; color: #1e293b; }
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kind[data-kind="call"] { background: #1e3a5f; color: #dbeafe; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kind[data-kind="email"] { background: #312e81; color: #e0e7ff; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kind[data-kind="film"] { background: #7c2d12; color: #ffedd5; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kind[data-kind="measure"] { background: #78350f; color: #fef3c7; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kind[data-kind="install"] { background: #064e3b; color: #d1fae5; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kind[data-kind="claim"] { background: #7f1d1d; color: #fee2e2; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kind[data-kind="other"] { background: #334155; color: #e2e8f0; }
+
+.rp-crm .crm-tasks-dir[data-dir="solar"] { background: #fff4e0; color: #b45309; }
+.rp-crm .crm-tasks-dir[data-dir="smart"] { background: #f0eaff; color: #5b21b6; }
+.rp-crm .crm-tasks-dir[data-dir="protective"] { background: #e9efff; color: #1e40af; }
+.rp-crm .crm-tasks-dir[data-dir="decorative"] { background: #e3f6f2; color: #115e59; }
+.rp-crm .crm-tasks-dir[data-dir="privacy"] { background: #e2e8f0; color: #334155; }
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-dir[data-dir="solar"] { background: #7a4a08; color: #ffe7b8; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-dir[data-dir="smart"] { background: #4c1d95; color: #ede9fe; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-dir[data-dir="protective"] { background: #1e3a8a; color: #dbeafe; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-dir[data-dir="decorative"] { background: #115e59; color: #ccfbf1; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-dir[data-dir="privacy"] { background: #334155; color: #e2e8f0; }
+
+.rp-crm .crm-tasks-status[data-bucket="overdue"] { background: #fee2e2; color: #8f2027; }
+.rp-crm .crm-tasks-status[data-bucket="today"] { background: #ffedd5; color: #9a3412; }
+.rp-crm .crm-tasks-status[data-bucket="later"] { background: #d1fae5; color: #065f46; }
+.rp-crm .crm-tasks-status[data-bucket="nodate"] { background: #e2e8f0; color: #334155; }
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-status[data-bucket="overdue"] { background: #7f1d1d; color: #fecaca; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-status[data-bucket="today"] { background: #7c2d12; color: #fed7aa; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-status[data-bucket="later"] { background: #064e3b; color: #a7f3d0; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-status[data-bucket="nodate"] { background: #334155; color: #e2e8f0; }
+
+.rp-crm .crm-tasks-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rp-crm .crm-tasks-more {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--tasks-line);
+  border-radius: 8px;
+  background: var(--tasks-head);
+  color: var(--tasks-ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rp-crm .crm-tasks-notes {
+  margin: 0;
+  color: var(--tasks-ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.rp-crm .crm-tasks-notes.is-clip {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rp-crm .crm-tasks-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tasks-action);
+  color: var(--tasks-action-ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rp-crm .crm-tasks-empty {
+  padding: 24px 16px;
+  border: 1px dashed var(--tasks-line);
+  border-radius: 8px;
+  background: var(--tasks-surface);
+  color: var(--tasks-muted);
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.rp-crm .crm-tasks-done {
+  margin-top: 16px;
+}
+
+/* Dark theme: every task block is the installer «Всё в порядке» card. */
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-review,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-col,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-card,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-empty {
+  background-color: #0d4130;
+  background-image: linear-gradient(145deg, #115838, #0b312a 85%);
+  border: 1px solid #1eac55;
+  box-shadow: var(--tasks-glow);
+  color: #f4fff9;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-col {
+  overflow: visible;
+  position: relative;
+  padding-bottom: 10px;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-col::after,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-card::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: #22c55e;
+  box-shadow: 0 0 10px rgb(34 197 94 / 0.7);
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-card {
+  position: relative;
+  padding-bottom: 16px;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-col-head,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-col[data-bucket] .crm-tasks-col-head {
+  background: transparent;
+  color: #f4fff9;
+  border-bottom: 1px solid rgb(30 172 85 / 0.45);
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-kicker {
+  display: inline-flex;
+  color: #b7e6d6;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-col-title {
+  display: none;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-col-head b,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-title {
+  color: #f4fff9;
+  font-weight: 700;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-count {
+  font-size: 19px;
+  font-weight: 700;
+  background: transparent;
+  color: #f4fff9;
+}
+
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-table th,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-table td,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-inbox-row,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-cards {
+  background: transparent;
+  color: #f4fff9;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-table th {
+  color: #b7e6d6;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-meta,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-due,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-notes {
+  color: #b7e6d6;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-meta a,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-meta button.crm-tasks-link,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-amount {
+  color: #f4fff9;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-status {
+  background: transparent;
+  color: #b7e6d6;
+  padding-left: 0;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-cards {
+  background: transparent;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-inbox {
+  gap: 10px;
+  padding: 10px;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-inbox-row {
+  border: 1px solid #1eac55;
+  border-radius: 8px;
+  background-color: #0d4130;
+  background-image: linear-gradient(145deg, #115838, #0b312a 85%);
+  box-shadow: var(--tasks-glow);
+  position: relative;
+  padding-bottom: 8px;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-inbox-row::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: #22c55e;
+  box-shadow: 0 0 10px rgb(34 197 94 / 0.7);
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-more {
+  background: #0d3a32;
+  border-color: #1eac55;
+  color: #f4fff9;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-tasks-due.is-overdue {
+  color: #ffb3b8;
+}
+
+@media (max-width: 1023px) {
+  .rp-crm .crm-tasks-table {
+    display: none;
+  }
+  .rp-crm .crm-tasks-cards.crm-tasks-phone-cards {
+    display: grid;
+  }
+  .rp-crm .crm-tasks-primary,
+  .rp-crm .crm-tasks-more {
+    min-height: 44px;
+  }
+}

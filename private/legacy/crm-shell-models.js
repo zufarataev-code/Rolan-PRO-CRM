@@ -1031,6 +1031,7 @@ function crmShellTaskLinks(t, user) {
   return {
     client,
     leadId,
+    order,
     project: order ? { id: String(order.id), label: text(order.number) || 'Проект', open: visible.has(order.id) } : null,
     prospect: prospect ? { id: String(prospect.id), name: text(prospect.companyName) || text(prospect.contactName) || 'Холодный контакт' } : null,
     phone,
@@ -1062,6 +1063,22 @@ function crmShellTasks(user) {
     const team = (t.teamIds || []).map(name).filter(Boolean);
     const links = crmShellTaskLinks(t, user);
     const client = links.client;
+    const order = links.order;
+    let amount = null;
+    const directions = [];
+    if (order) {
+      let canSeeMoney = false;
+      try { canSeeMoney = !!orderUserCanSeeMoney(order, user); } catch (error) { canSeeMoney = false; }
+      if (canSeeMoney) {
+        try { amount = crmShellCents(Number(orderKanbanRevenue(order)) || 0); } catch (error) { amount = 0; }
+      }
+      const keys = [...(Array.isArray(order.serviceTypes) ? order.serviceTypes : []), order.serviceType].filter(Boolean);
+      for (const key of keys) {
+        let canon = '';
+        try { canon = canonicalCatalogCategory(key) || ''; } catch (error) { canon = ''; }
+        if (canon && canon !== 'general' && canon !== 'other' && !directions.includes(canon)) directions.push(canon);
+      }
+    }
     return {
       id: String(t.id),
       title: text(t.title) || 'Задача',
@@ -1081,6 +1098,9 @@ function crmShellTasks(user) {
       agent: t.source === 'rolan_agent',
       done: t.status === 'done',
       doneAt: text(t.doneAt),
+      source: text(t.source),
+      amount,
+      directions,
     };
   };
   const open = all.filter(t => t && t.status !== 'done').map(row)

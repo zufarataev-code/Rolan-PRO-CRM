@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {fetchRouted} from './route-fetch';
 
 // Owner, 2026-12-26 («Перезвонить»): the lead card with the «Когда перезвонить?» choice open, a lead whose
 // automatic messages wait for the agreed call, and the window «Пора перезвонить». Opens the leads screen on a
@@ -132,7 +133,8 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
       const swap = (field: string, value: unknown) => async (route: any) => {
         if (route.request().method() !== 'GET') return route.continue();
-        const response = await route.fetch();
+        const response = await fetchRouted(route);
+        if (!response) return;
         const body = await response.json();
         return route.fulfill({response, json: {...body, data: {...body.data, [field]: value}}});
       };
