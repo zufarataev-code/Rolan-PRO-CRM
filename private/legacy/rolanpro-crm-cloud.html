@@ -17865,7 +17865,7 @@ function renderClientConversationMessages(orderId) {
     return `<div class="flex ${incoming ? 'justify-start' : 'justify-end'} mb-3">
       <div class="max-w-[82%] rounded-2xl px-4 py-3 ${incoming ? 'bg-white border border-slate-200 rounded-bl-md' : waits ? 'bg-amber-50 text-amber-800 border border-amber-200 rounded-br-md' : 'bg-blue-600 text-white rounded-br-md'} shadow-sm">
         <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : waits ? 'text-amber-800' : 'text-blue-100'} mb-1">${channelIcon(x.channel, 14)} ${channel} · ${incoming ? 'клиент' : messenger ? academyEsc(messengerAuthor(x)) : 'ROLANPRO'}</div>
-        <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messenger ? messengerFilesHtml(x.attachments, !incoming) : messageMediaHtml(x, !incoming)}
+        <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messengerFilesHtml(x.attachments, !incoming)}${messageMediaHtml(x, !incoming)}
         <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : waits ? 'text-amber-800' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + academyEsc(messenger && x.status === 'failed' ? 'не отправлено' : clientMessageStateLabel(x))}</div>
       </div>
     </div>`;
