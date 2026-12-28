@@ -450,6 +450,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Ad spend by channel in «Аналитика», phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/ad-spend.browser.ts
+
+      - name: Ad spend screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ad-spend-screenshots
+          path: test-results/ad-spend/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Claims are added in their own section, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { HistoricalAnalyticsPanel } from "@/features/client-history/analytics-panel";
 
+import { AdSpendCard } from "@/features/ad-spend/card";
 import { money, plural, wholeRows } from "@/features/crm-shell/format";
 import { Bars, MoneyCard, dayText, periodWord } from "@/features/crm-shell/money-ui";
 import { PeriodBar } from "@/features/crm-shell/period-bar";
@@ -175,6 +176,7 @@ export default function CrmAnalyticsPage() {
             </div>
             <div className="crm-m-stack">
               <Sources rows={data.sources} />
+              <AdSpendCard />
               <Selling data={data} />
             </div>
           </div>

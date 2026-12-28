@@ -2102,3 +2102,22 @@ model AiOauthToken {
   @@index([client_id])
   @@map("ai_oauth_tokens")
 }
+
+/// What an ad account spent in a month, written by the owner for «Аналитика» only.
+/// It is not a payment: profit, cash, the bank and payroll never read this table.
+model AdChannelSpend {
+  ad_channel_spend_id String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channel             String    @db.VarChar(16)
+  month               DateTime  @db.Date
+  total               Decimal   @db.Decimal(12, 2)
+  smart               Decimal?  @db.Decimal(12, 2)
+  protective          Decimal?  @db.Decimal(12, 2)
+  /// The last day the figure covers; null means the whole month.
+  through_day         DateTime? @db.Date
+  updated_by          String    @db.Uuid
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([channel, month])
+  @@map("ad_channel_spend")
+}

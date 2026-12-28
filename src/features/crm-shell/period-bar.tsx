@@ -26,12 +26,13 @@ export function PeriodBar({
   count?: number | null;
   /** The words of the range when the server gives them. */
   range?: string;
-  /** Only these units, where a section has no use for the others. */
+  /** Only these units, where a section has no use for the others; none for a bar that only steps. */
   units?: readonly ProjectPeriodUnit[];
   children?: ReactNode;
 }) {
   const { unit, offset } = value;
   const still = unit === "all";
+  const choices = PROJECT_PERIOD_UNITS.filter((item) => !units || units.includes(item.id));
   const step = (direction: -1 | 1) => onChange({ unit, offset: offset + direction });
   return (
     <div className="rp-period" data-rp-period role="group" aria-label={label}>
@@ -51,13 +52,15 @@ export function PeriodBar({
       <button type="button" className="rp-period-today" data-off={still || !offset ? "" : undefined} onClick={() => onChange({ unit, offset: 0 })}>
         Сегодня
       </button>
-      <div className="rp-period-units" role="group" aria-label="Единица периода">
-        {PROJECT_PERIOD_UNITS.filter((item) => !units || units.includes(item.id)).map((item) => (
-          <button key={item.id} type="button" aria-pressed={unit === item.id} onClick={() => onChange({ unit: item.id, offset: 0 })}>
-            {item.title}
-          </button>
-        ))}
-      </div>
+      {choices.length ? (
+        <div className="rp-period-units" role="group" aria-label="Единица периода">
+          {choices.map((item) => (
+            <button key={item.id} type="button" aria-pressed={unit === item.id} onClick={() => onChange({ unit: item.id, offset: 0 })}>
+              {item.title}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {children}
     </div>
   );

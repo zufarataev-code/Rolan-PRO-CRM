@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — Ad spend by channel is an analysis figure, never a payment (Claude, waits for the owner's merge)
+
+- Owner, 2026-12-28: spend data is very important for the analysis, December goes into the CRM. The rest of this entry is the design proposed for it.
+- What Google and Facebook spent in a month is written by the owner in «Аналитика» (`ad_channel_spend`, one record per channel and month) and compared with the leads of that channel. Only the owner reads or writes it.
+- It is never added to «Реклама» (what was paid by card), profit, cash, the bank or payroll. Spent and paid differ in time and are shown as two separate figures.
+
 ## 2026-12-27 — Form fields have a clear border, tall height, and bold values
 
 - Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.
