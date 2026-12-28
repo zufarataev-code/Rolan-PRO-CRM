@@ -1,22 +1,9 @@
 "use client";
 
-import React, { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { PROJECT_PERIOD_UNITS, projectPeriodLabel, type PeriodChoice, type ProjectPeriodUnit } from "./project-period";
-
-const subscribeNever = () => () => {};
-
-/**
- * The range is the viewer's own week. The server clock is UTC, so from Sunday evening in Los Angeles
- * its week is already the next one. The server leaves the label empty; the browser fills it in.
- */
-function usePeriodRangeText(unit: string, offset: number, range?: string) {
-  return useSyncExternalStore(
-    subscribeNever,
-    () => range ?? projectPeriodLabel(unit, offset),
-    () => range ?? (unit === "all" ? "Всё время" : ""),
-  );
-}
+import { useViewerToday } from "./use-viewer-today";
 
 /**
  * The period bar of every section (Owner, 2026-12-26): what the date is, ‹ the range ›, and День / Неделя / Месяц /
@@ -46,8 +33,11 @@ export function PeriodBar({
 }) {
   const { unit, offset } = value;
   const still = unit === "all";
-  const rangeText = usePeriodRangeText(unit, offset, range);
   const step = (direction: -1 | 1) => onChange({ unit, offset: offset + direction });
+  // The server clock is UTC. In Los Angeles the evening is already the next UTC day,
+  // so a week drawn on the server would not match the week on the viewer's device.
+  const viewerDay = useViewerToday();
+  const words = range ?? (unit === "all" || viewerDay ? projectPeriodLabel(unit, offset) : "\u00a0");
   return (
     <div className="rp-period" data-rp-period role="group" aria-label={label}>
       <span className="rp-period-label">{label}</span>
@@ -56,7 +46,7 @@ export function PeriodBar({
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <span className="rp-period-range" aria-live="polite">
-          <b data-period-label>{rangeText}</b>
+          <b data-period-label>{words}</b>
           {typeof count === "number" ? <i data-period-count>{count}</i> : null}
         </span>
         <button type="button" className="rp-period-arrow" aria-label="Вперёд" disabled={still} onClick={() => step(1)}>
