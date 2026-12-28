@@ -17354,7 +17354,7 @@ function openPhoneThread(phone, channel) {
           <div id="whatsapp-phone-thread-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
           <div id="whatsapp-phone-thread-files" class="chat-files hidden"></div>
           <textarea id="whatsapp-phone-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту ${whatsapp ? 'в WhatsApp' : 'по SMS'}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendWhatsAppPhoneThreadMessage();}"></textarea>
-          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${whatsapp ? CHAT_DROP_HINT : ''}</span><div class="flex-1"></div>${whatsapp ? chatFilesButtonsHtml() : ''}<button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">${whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'}</button></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">${whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'}</button></div>
         </div>
       </div>
     </div>`;
@@ -17501,17 +17501,25 @@ function messageMediaHtml(message, light = false) {
 const CHAT_FILES_MAX = 10;
 const CHAT_PHOTO_MAX = 5 * 1024 * 1024;   // Twilio, WhatsApp: photos JPG/PNG up to 5 MB…
 const CHAT_FILE_MAX = 16 * 1024 * 1024;   // …PDF and MP4 up to 16 MB, no other video format.
+// Owner, 2026-12-28: «смс и WhatsApp». Twilio, SMS (MMS): a message with its files is under 5 MB, and Twilio itself makes
+// a photo as small as the phone company wants. A PDF or a video it does not touch: from a toll-free number over 600 KB
+// they are not delivered (Twilio 11751).
+const CHAT_SMS_PHOTO_MAX = 4 * 1024 * 1024;
+const CHAT_SMS_FILE_MAX = 580 * 1024;   // a little under it
 const CHAT_DROP_HINT = '<span class="chat-drop-hint">Фото и файлы можно перетащить сюда или вставить</span>';
 let chatTray = null;
 function chatFilesPlace() {
   if (state.clientConversationOrderId && document.getElementById('client-conversation-text')) {
     const client = getClient(getOrder(state.clientConversationOrderId)?.clientId);
-    return { key: 'order:' + state.clientConversationOrderId, prefix: 'client-conversation', whatsapp: state.clientConversationChannel === 'whatsapp',
-      phone: client?.whatsappPhone || client?.phone || '', orderId: state.clientConversationOrderId, clientId: client?.id || null, refresh: refreshClientConversationDialog };
+    const whatsapp = state.clientConversationChannel === 'whatsapp';
+    return { key: 'order:' + state.clientConversationOrderId, prefix: 'client-conversation', whatsapp,
+      phone: (whatsapp ? client?.whatsappPhone || client?.phone : client?.phone) || '', orderId: state.clientConversationOrderId, clientId: client?.id || null, refresh: refreshClientConversationDialog };
   }
   if (state.whatsappThreadPhone && document.getElementById('whatsapp-phone-thread-text')) {
-    return { key: 'phone:' + state.whatsappThreadPhone, prefix: 'whatsapp-phone-thread', whatsapp: state.phoneThreadChannel !== 'sms',
-      phone: state.whatsappThreadPhone, orderId: null, clientId: null, refresh: refreshWhatsAppPhoneThread };
+    const whatsapp = state.phoneThreadChannel !== 'sms';
+    const order = whatsapp ? null : phoneThreadOrder(state.whatsappThreadPhone, 'sms');
+    return { key: 'phone:' + state.whatsappThreadPhone, prefix: 'whatsapp-phone-thread', whatsapp,
+      phone: state.whatsappThreadPhone, orderId: order?.id || null, clientId: order?.clientId || null, refresh: refreshWhatsAppPhoneThread };
   }
   return null;
 }
@@ -17561,13 +17569,13 @@ function chatFilesRemove(id) {
   chatFilesSay(chatTray, '', '');
   chatFilesDraw();
 }
-/** The file WhatsApp takes, or an error with the reason in plain words. */
-async function chatFilePrepare(file) {
+/** The file as WhatsApp or SMS takes it, or an error with the reason in plain words. */
+async function chatFilePrepare(file, whatsapp) {
   const type = crmFileType(file).replace('image/jpg', 'image/jpeg');
   const base = String(file.name || 'файл').replace(/\.[^.]+$/, '');
   if (!file.size) throw new Error('файл пустой');
   if (type.startsWith('image/') && type !== 'image/svg+xml') {
-    if ((type === 'image/jpeg' || type === 'image/png') && file.size <= CHAT_PHOTO_MAX) return { kind: 'photo', file: new File([file], file.name, { type }) };
+    if ((type === 'image/jpeg' || type === 'image/png') && file.size <= (whatsapp ? CHAT_PHOTO_MAX : CHAT_SMS_PHOTO_MAX)) return { kind: 'photo', file: new File([file], file.name, { type }) };
     // iPhone HEIC, WebP and heavy photos go as JPEG. Chrome cannot open HEIC by itself, so the server converts it.
     let photo = await crmShrinkPhoto(file);
     if (!photo) {
@@ -17583,46 +17591,43 @@ async function chatFilePrepare(file) {
     return { kind: 'photo', file: new File([blob], base + '.jpg', { type: 'image/jpeg' }) };
   }
   if (type === 'application/pdf') {
-    if (file.size > CHAT_FILE_MAX) throw new Error(`WhatsApp принимает PDF до 16 МБ, а здесь ${chatFileSizeLabel(file.size)}`);
+    chatFileFits(file, whatsapp, 'PDF');
     return { kind: 'pdf', file: new File([file], file.name, { type }) };
   }
   if (type.startsWith('video/')) {
-    if (type !== 'video/mp4') throw new Error('WhatsApp принимает видео только в формате MP4');
-    if (file.size > CHAT_FILE_MAX) throw new Error(`WhatsApp принимает видео до 16 МБ, а здесь ${chatFileSizeLabel(file.size)}`);
+    if (type !== 'video/mp4') throw new Error('клиенту уходит видео только в формате MP4');
+    chatFileFits(file, whatsapp, 'видео');
     return { kind: 'video', file: new File([file], file.name, { type }) };
   }
   throw new Error('отправить можно фото, видео MP4 или PDF');
 }
+function chatFileFits(file, whatsapp, what) {
+  if (file.size > CHAT_FILE_MAX) throw new Error(`WhatsApp принимает ${what} до 16 МБ, а здесь ${chatFileSizeLabel(file.size)}`);
+  if (!whatsapp && file.size > CHAT_SMS_FILE_MAX) throw new Error(`по SMS проходит ${what} до 580 КБ, а здесь ${chatFileSizeLabel(file.size)}. Такой файл можно отправить в WhatsApp`);
+}
 function chatFilesAdd(fileList) {
   const files = Array.from(fileList || []);
-  let place = chatFilesPlace();
+  const place = chatFilesPlace();
   if (!files.length || !place) return;
   const tray = chatFilesTray(place);
   if (tray.sending) return;
-  let moved = false;
-  if (!place.whatsapp) {
-    if (place.prefix !== 'client-conversation' || twilioServerStatus?.whatsappConnected !== true) {
-      chatFilesSay(tray, 'bg-rose-50 text-rose-700', 'По SMS файл не отправить: фото и файлы уходят только в WhatsApp.');
-      return;
-    }
-    moved = true;
-    switchClientConversationChannel('whatsapp');
-  }
   const errors = [];
   const free = Math.max(0, CHAT_FILES_MAX - tray.items.length);
   if (files.length > free) errors.push(`За один раз можно отправить не больше ${CHAT_FILES_MAX} файлов, лишние не добавлены.`);
   const report = () => {
     if (errors.length) chatFilesSay(tray, 'bg-rose-50 text-rose-700', errors.join('\n'));
-    else chatFilesSay(tray, 'bg-emerald-50 text-emerald-700', moved ? 'Файлы уходят в WhatsApp, поэтому диалог переключён на WhatsApp. Клиенту пока ничего не отправлено.' : '');
+    else if (!place.whatsapp && tray.items.some(x => x.kind === 'pdf' || x.kind === 'video')) chatFilesSay(tray, 'bg-amber-50 text-amber-800', 'PDF и видео по SMS открываются не на всех телефонах: клиент может получить только текст. В WhatsApp надёжнее.');
+    else chatFilesSay(tray, '', '');
   };
   files.slice(0, free).forEach(file => {
-    const item = { id: 'cf' + uid(), name: file.name || 'файл', kind: '', file: null, url: '', media: null };
+    const item = { id: 'cf' + uid(), name: file.name || 'файл', kind: '', file: null, url: '', media: null, whatsapp: place.whatsapp };
     tray.items.push(item);
-    item.ready = chatFilePrepare(file).then(done => {
+    item.ready = chatFilePrepare(file, place.whatsapp).then(done => {
       item.kind = done.kind;
       item.file = done.file;
       item.name = done.file.name;
       if (tray === chatTray && tray.items.includes(item) && done.kind === 'photo') item.url = URL.createObjectURL(done.file);
+      if (tray.items.includes(item) && done.kind !== 'photo') report();
       return true;
     }, error => {
       tray.items = tray.items.filter(x => x !== item);
@@ -17639,13 +17644,13 @@ function chatFilesPick(inputEl) {
   if (inputEl) inputEl.value = '';
   chatFilesAdd(files);
 }
-/** Sends the tray: one file per message, the text as the caption of the first photo or video (WhatsApp drops it on a PDF). */
+/** Sends the tray: one file per message, the text goes with the first of them. WhatsApp drops the text of a PDF, so there it waits for a photo or a video. */
 async function chatFilesSend() {
   const place = chatFilesPlace();
   const tray = place && chatTray?.key === place.key ? chatTray : null;
   if (!tray || !tray.items.length || tray.sending) return;
-  if (!place.whatsapp) { chatFilesSay(tray, 'bg-rose-50 text-rose-700', 'По SMS файл не отправить. Переключитесь на WhatsApp или уберите файл крестиком.'); return; }
   if (!place.phone) { chatFilesSay(tray, 'bg-rose-50 text-rose-700', 'Не отправлено: в карточке клиента нет телефона.'); return; }
+  const channel = place.whatsapp ? 'whatsapp' : 'sms';
   const field = () => (chatFilesPlace()?.key === tray.key ? document.getElementById(place.prefix + '-text') : null);
   const typed = field()?.value || '';
   let text = typed.trim();
@@ -17664,14 +17669,14 @@ async function chatFilesSend() {
     tray.textRef = null;
   };
   const send = async (body, media, label, clientRef) => {
-    const result = await twilioApi('/messages', { method: 'POST', body: JSON.stringify({ to: place.phone, body, channel: 'whatsapp', orderId: place.orderId, clientId: place.clientId, media, clientRef }) });
+    const result = await twilioApi('/messages', { method: 'POST', body: JSON.stringify({ to: place.phone, body, channel, orderId: place.orderId, clientId: place.clientId, media, clientRef }) });
     // The file went on the first try, and the text was changed or added since.
     if (result?.already_sent && media.length && body && result.body !== body) return sendText(body);
     const waits = clientHoursScheduledLabel(result);
     if (!waits) return;
     later = waits;
     const order = getOrder(place.orderId);
-    if (order) { recordCommunicationDispatch(order, 'whatsapp', 'scheduled', body || label, `Ждёт рабочего времени, уйдёт ${waits} → ${place.phone}`, { sendAt: result.send_at, queueId: result.queue_id }); save(); }
+    if (order) { recordCommunicationDispatch(order, channel, 'scheduled', body || label, `Ждёт рабочего времени, уйдёт ${waits} → ${place.phone}`, { sendAt: result.send_at, queueId: result.queue_id }); save(); }
   };
   tray.sending = true;
   chatFilesSay(tray, 'bg-slate-50 text-slate-600', 'Отправляю файлы…');
@@ -17680,7 +17685,13 @@ async function chatFilesSend() {
     const ready = await Promise.all(tray.items.map(item => item.ready));
     if (ready.includes(false)) return;
     const items = [...tray.items];
-    const captionItem = items.find(item => item.kind !== 'pdf');
+    // Added on the other tab: SMS takes smaller files than WhatsApp. If one does not fit, nothing goes.
+    for (const item of items.filter(x => x.whatsapp !== place.whatsapp)) {
+      const done = await chatFilePrepare(item.file, place.whatsapp).catch(error => { throw new Error(`${item.name}: ${error.message || error}`); });
+      if (done.file.size !== item.file.size) { item.file = done.file; item.name = done.file.name; item.media = null; }
+      item.whatsapp = place.whatsapp;
+    }
+    const captionItem = items.find(item => !place.whatsapp || item.kind !== 'pdf');
     if (text && !captionItem) { await sendText(text); textGone(); }
     for (const item of items) {
       chatFilesSay(tray, 'bg-slate-50 text-slate-600', `Отправляю файл ${sent + 1} из ${items.length}…`);
@@ -17696,7 +17707,7 @@ async function chatFilesSend() {
     if (later) chatFilesSay(tray, 'bg-amber-50 text-amber-800', `Пока не отправлено. Сейчас нерабочее время: файлы (${sent}) уйдут клиенту ${later}.`);
     else chatFilesSay(tray, 'bg-emerald-50 text-emerald-700', `Отправлено файлов: ${sent}`);
   } catch (e) {
-    chatFilesSay(tray, 'bg-rose-50 text-rose-700', `${sent ? (later ? `Поставлено в очередь: ${sent}. ` : `Отправлено: ${sent}. `) : ''}Файл не отправился: ${e.message || e}. Он остался здесь, можно нажать «Отправить» ещё раз.`);
+    chatFilesSay(tray, 'bg-rose-50 text-rose-700', `${sent ? (later ? `Поставлено в очередь: ${sent}. ` : `Отправлено: ${sent}. `) : ''}Файл не отправился: ${String(e.message || e).replace(/\.$/, '')}. Он остался здесь, можно нажать «Отправить» ещё раз.`);
   } finally {
     tray.sending = false;
     const button = chatFilesPlace()?.key === tray.key ? document.getElementById(place.prefix + '-send') : null;
@@ -17814,7 +17825,7 @@ function openClientConversation(orderId, preferredChannel = 'sms') {
           <div id="client-conversation-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
           <div id="client-conversation-files" class="chat-files hidden"></div>
           <textarea id="client-conversation-text" rows="3" class="w-full" placeholder="Напишите сообщение клиенту…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendClientConversationMessage();}">${academyEsc(state.clientConversationDraft || '')}</textarea>
-          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${channel === 'whatsapp' || waReady ? CHAT_DROP_HINT : ''}</span><div class="flex-1"></div>${channel === 'whatsapp' || waReady ? chatFilesButtonsHtml() : ''}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
         </div>
       </div>
     </div>`;

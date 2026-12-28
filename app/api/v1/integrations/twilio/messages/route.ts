@@ -27,8 +27,8 @@ export async function POST(request: NextRequest) {
     const channel = body.channel === "whatsapp" ? "whatsapp" : "sms";
     const orderId = typeof body.orderId === "string" ? body.orderId : null;
     const clientId = typeof body.clientId === "string" ? body.clientId : null;
-    const media = channel === "whatsapp" ? whatsappMedia(body.media) : [];
-    const clientRef = channel === "whatsapp" && typeof body.clientRef === "string" ? body.clientRef.slice(0, 200) : "";
+    const media = attachedMedia(body.media);
+    const clientRef = typeof body.clientRef === "string" ? body.clientRef.slice(0, 200) : "";
     // Before the client-hours gate: a message that went at 17:59 must not be queued again at 18:01.
     const already = clientRef ? await sentWithClientRef(body.to, clientRef) : null;
     if (already) return apiSuccess(already);
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
       orderId,
       clientId,
       actorUserId: auth.session.user.user_id,
-      ...(channel === "whatsapp" ? { media } : {}),
+      media,
       ...(clientRef ? { rawPayload: { client_ref: clientRef } } : {}),
     });
     return apiSuccess(result);
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
 }
 
 /** Files attached in the CRM: storage keys from /api/v1/files/upload-url. */
-function whatsappMedia(value: unknown) {
+function attachedMedia(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value
     .map((item) => (item && typeof item === "object" ? (item as Record<string, unknown>) : null))

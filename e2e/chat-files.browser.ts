@@ -8,7 +8,7 @@ import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-28: photos could not be sent from the client's dialog on a computer. Files are now dragged into the
-// dialog, pasted or picked, shown before they go, and sent to WhatsApp one per message.
+// dialog, pasted or picked, shown before they go, and sent one per message, by SMS and by WhatsApp («ну, то есть смс и WhatsApp»).
 // An invented client and a 555-01xx number. Nothing leaves: the send request, the storage and the Twilio status are
 // answered by this test. The iPhone photo is converted by the real server.
 const OUT = 'test-results/chat-files';
@@ -37,6 +37,7 @@ async function main() {
   const heic = (await readFile('src/features/team/fixtures/iphone.heic')).toString('base64');
   const failures: string[] = [];
   const report: string[] = [];
+  const trace: string[] = [];
   let browser: any;
 
   try {
@@ -50,6 +51,7 @@ async function main() {
       const viewport = phone ? {width: 390, height: 844} : {width: 1440, height: 900};
       const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
       await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}');`);
+      await context.addInitScript(() => (window as any).navigation?.addEventListener('navigate', (event: any) => console.log(`@@NAV ${event.navigationType} ${event.destination?.url} ${new Error().stack}`)));
       const login = await context.request.post(base + '/api/v1/auth/login', {data: {email: owner.email, password: testPassword}});
       assert.equal(login.status(), 200);
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
@@ -70,7 +72,11 @@ async function main() {
       const page = await context.newPage();
       const errors: string[] = [];
       page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
-      page.on('dialog', (dialog: any) => dialog.accept());
+      page.on('dialog', (dialog: any) => { trace.push(`@@DIALOG ${dialog.message()}`); return dialog.accept(); });
+      // Who moves the page away, if anything does: printed only when the run fails.
+      page.on('console', (message: any) => { if (message.text().startsWith('@@NAV')) trace.push(message.text().slice(0, 900)); });
+      page.on('framenavigated', (frame: any) => { if (frame === page.mainFrame()) trace.push(`@@URL ${frame.url()}`); });
+      page.on('response', (answer: any) => { if (answer.status() >= 400) trace.push(`@@HTTP ${answer.status()} ${answer.request().method()} ${answer.url()}`); });
       const posts: any[] = [];
       const uploads: any[] = [];
       let attempts = 0;
@@ -143,9 +149,25 @@ async function main() {
       await give('drop', [photo]);
       await waitFor(1);
       check(await page.locator('#chat-drop').count() === 0, 'the drop area is gone');
-      check((await notice()).includes('диалог переключён на WhatsApp'), `moved to WhatsApp: «${await notice()}»`);
+      check((await send.textContent())?.includes('SMS') && await notice() === '', `the dialog stays on SMS: «${await notice()}»`);
 
-      // 2. Pasted: a photo from an iPhone (converted on the server), a PDF and a video. They survive a redraw.
+      // 2. By SMS: a small PDF goes with a warning, over the carriers' limit it is refused; one file per message.
+      await give('drop', [{name: 'small.pdf', type: 'application/pdf', size: 300_000}, {name: 'heavy.pdf', type: 'application/pdf', size: 700_000}]);
+      await waitNotice('heavy.pdf:');
+      await waitFor(2);
+      check(/heavy\.pdf: по SMS проходит PDF до 580 КБ/.test(await notice()), `SMS refuses a heavy PDF: ${await notice()}`);
+      await shot(page, `2-sms-${label}`);
+      await page.locator('#client-conversation-text').fill('The photo by SMS (test)');
+      await send.click();
+      await waitNotice('Отправлено файлов: 2');
+      check(posts.length === 2 && posts.every((p) => p.channel === 'sms' && p.media.length === 1 && p.to === PHONE && p.orderId === 'e2e-files-order') && posts[0].body === 'The photo by SMS (test)' && posts[1].body === '', `sent by SMS: ${JSON.stringify(posts)}`);
+      check(await names() === '', 'the tray is empty after an SMS');
+      posts.length = 0;
+
+      // 3. In WhatsApp. Pasted: a photo from an iPhone (converted on the server), a PDF and a video. They survive a redraw.
+      await page.evaluate(() => (window as any).switchClientConversationChannel('whatsapp'));
+      await give('drop', [photo]);
+      await waitFor(1);
       await give('paste', [{name: 'IMG_1.HEIC', type: '', base64: heic}, {name: 'offer.pdf', type: 'application/pdf', size: 300_000}, {name: 'clip.mp4', type: 'video/mp4', size: 900_000}]);
       await waitFor(4);
       check(await names() === 'window.jpg, IMG_1.jpg, offer.pdf, clip.mp4', `the tray: ${await names()}`);
@@ -156,24 +178,24 @@ async function main() {
       await page.locator('#client-conversation-text').fill('Two photos and the offer (test)');
       const size = await page.evaluate(() => ({scroll: document.documentElement.scrollWidth, inner: window.innerWidth, over: Math.max(...[...document.querySelectorAll('.modal-content')].map((e) => e.scrollWidth - e.clientWidth))}));
       check(size.scroll <= size.inner + 1 && size.over <= 1, `the dialog fits the width ${JSON.stringify(size)}`);
-      await shot(page, `2-tray-${label}`);
+      await shot(page, `3-tray-${label}`);
 
-      // 3. What WhatsApp does not take is refused with the reason, the rest stays.
+      // 4. What WhatsApp does not take is refused with the reason, the rest stays.
       await give('drop', [{name: 'IMG_7.MOV', type: 'video/quicktime', size: 1000}, {name: 'big.pdf', type: 'application/pdf', size: 17 * MB}, {name: 'big.mp4', type: 'video/mp4', size: 17 * MB}, {name: 'list.docx', type: '', size: 900}, {name: 'broken.heic', type: 'image/heic', size: 50}]);
       await waitNotice('broken.heic:');
       const refused = await notice();
       check(/IMG_7\.MOV: .*MP4/.test(refused) && /big\.pdf: .*16 МБ/.test(refused) && /big\.mp4: .*16 МБ/.test(refused) && /list\.docx: /.test(refused), `reasons: ${refused.replace(/\n/g, ' | ')}`);
       await waitFor(4);
-      await shot(page, `3-refused-${label}`);
+      await shot(page, `4-refused-${label}`);
 
-      // 4. One file per message, the text on the first photo. The third is refused by the server and stays.
+      // 5. One file per message, the text on the first photo. The third is refused by the server and stays.
       refuseAttempt = attempts + 3;
       await send.click();
       await waitNotice('Он остался здесь');
       check(posts.length === 2 && posts.every((p) => p.media.length === 1 && p.channel === 'whatsapp' && p.to === PHONE && p.orderId === 'e2e-files-order'), `one file per message: ${JSON.stringify(posts)}`);
       check(posts[0]?.body === 'Two photos and the offer (test)' && posts[1]?.body === '', 'the text goes once, with the first photo');
       check(await names() === 'offer.pdf, clip.mp4', `what was not sent stays: ${await names()}`);
-      await shot(page, `4-partial-${label}`);
+      await shot(page, `5-partial-${label}`);
       const stored = uploads.length;
       await send.click();
       await waitNotice('Отправлено файлов: 2');
@@ -181,7 +203,7 @@ async function main() {
       check(uploads.every((u) => ['image/jpeg', 'application/pdf', 'video/mp4'].includes(u.content_type)), `stored types: ${uploads.map((u) => u.content_type).join(', ')}`);
       check(await names() === '', 'the tray is empty after sending');
 
-      // 5. Both buttons pick files; a file can be taken away.
+      // 6. Both buttons pick files; a file can be taken away.
       await page.locator('[data-chat-pick="photo"]').setInputFiles({name: 'one.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')});
       await waitFor(1);
       await page.locator('[data-chat-pick="file"]').setInputFiles({name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2000)});
@@ -191,7 +213,7 @@ async function main() {
       check(await names() === 'plan.pdf', 'a file is taken away');
       check(posts.length === 4, 'picking sends nothing');
 
-      // 6. The file went, the answer was lost: the second try does not send it again.
+      // 7. The file went, the answer was lost: the second try does not send it again.
       const before = posts.length;
       loseAnswer = true;
       await send.click();
@@ -212,7 +234,7 @@ async function main() {
     if (browser) for (const context of browser.contexts()) for (const page of context.pages()) {
       await page.screenshot({path: `${OUT}/failure.png`}).catch(() => {});
     }
-    console.log(report.join('\n'));
+    console.log(report.concat(trace).join('\n'));
     throw error;
   } finally {
     await browser?.close();

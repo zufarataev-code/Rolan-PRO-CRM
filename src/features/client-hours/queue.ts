@@ -245,17 +245,23 @@ function metaString(row: QueueRow, key: string) {
   return typeof value === "string" && value ? value : null;
 }
 
+/** Files attached in the CRM dialog (storage keys), kept with the waiting message. */
+function rowMedia(row: QueueRow) {
+  return Array.isArray(row.meta?.media) ? (row.meta?.media as Array<{ key: string; contentType: string }>) : [];
+}
+
 const senders = {
   async sms(row: QueueRow) {
     const proposalId = metaString(row, "proposalId");
     const sent = await sendSms({
       to: row.to, body: row.body, orderId: row.legacyOrderId, clientId: row.legacyClientId, actorUserId: row.actorUserId,
       rawPayload: { client_hours_queue_id: row.id, ...(proposalId ? { proposal_id: proposalId } : {}) },
+      media: rowMedia(row),
     });
     return sent.sid;
   },
   async whatsapp(row: QueueRow) {
-    const media = Array.isArray(row.meta?.media) ? (row.meta?.media as Array<{ key: string; contentType: string }>) : [];
+    const media = rowMedia(row);
     // Twilio 63016: outside the client's 24-hour WhatsApp window the message would only come back undelivered,
     // so a message with an SMS fallback goes as an SMS straight away (the worker catches this and sends it).
     if (row.fallbackChannel === "sms" && !(await whatsappSessionOpen(row.to))) throw new Error(WHATSAPP_WINDOW_CLOSED);
