@@ -4924,7 +4924,61 @@ function projectSizesOrder(orderId) {
   if (!orderUserCanAccess(o, currentUser())) { alert('Нет доступа к этому заказу'); return null; }
   return o;
 }
-function openProjectSizes(orderId) {
+/** A size somebody typed: a window drawn with a typical or an empty size is not a measurement yet. */
+function projectHasEnteredSizes(o) {
+  return measureAllWindows(o).some(({ win }) => windowSizeEntered(win) && Number(win.actualWidth || win.width) > 0 && Number(win.actualHeight || win.height) > 0);
+}
+/**
+ * Owner, 2026-12-28: «если я нажимаю на этап „Замер“, я не должен проваливаться в модуль замера. А я должен
+ * проваливаться в карточку, где уже замеры, может, внесены. Если там замеров нету, то предлагается кнопка „Добавить
+ * размеры“ — открывается модуль». The stage opens this card for the owner, the manager and the measurer; the
+ * measurement window opens only from its button.
+ */
+function openProjectMeasureStage(orderId) {
+  const o = projectSizesOrder(orderId);
+  if (!o) return;
+  if (projectHasEnteredSizes(o)) return openProjectSizes(orderId, { stage: true });
+  const drafts = measureAllWindows(o).length;
+  state.modal = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+      <div class="modal-content workspace-modal p-0 project-sizes-modal project-stage-empty" role="dialog" aria-label="Замер проекта" data-rp-keep-layout data-measure-stage="empty">
+        <div class="project-sizes-head">
+          <div class="project-sizes-title"><h3>Замер · ${academyEsc(o.number || '')}</h3><p>${academyEsc([getClient(o.clientId)?.name, orderAddress(o)].map(value => String(value || '').trim()).filter(Boolean).join(' · '))}</p></div>
+          <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
+        </div>
+        ${projectMeasureStageVisitHtml(o)}
+        <div class="project-stage-none"><b>Размеров пока нет</b><span>${drafts ? `Окон добавлено: ${drafts}, размеры ещё не сняты.` : 'Здесь появятся окна и размеры, когда их внесут.'}</span></div>
+        <div class="project-stage-actions">${projectMeasureStageButtonsHtml(o, false)}</div>
+      </div>
+    </div>`;
+  render();
+}
+/** Who measures and when, and how far the visit is — the same line above entered sizes and above an empty card. */
+function projectMeasureStageVisitHtml(o) {
+  const visit = measureVisit(o);
+  const who = getUser(o.measurerId)?.name || '';
+  const booked = [who, measureWhenText(o)].filter(Boolean).join(' · ');
+  const progress = o.measurementDoneAt ? `✓ Замер сдан ${fmtDateTime(o.measurementDoneAt)}`
+    : visit.finishedAt ? 'Выезд закончен, замер ещё не сдан'
+    : visit.startedAt ? `✓ На объекте с ${measureClockText(new Date(visit.startedAt).getTime())}`
+    : visit.enRouteAt ? `🚗 Выехал в ${measureClockText(new Date(visit.enRouteAt).getTime())}` : '';
+  return booked || progress ? `<div class="project-stage-visit">${booked ? `<span>Выезд: <b>${academyEsc(booked)}</b></span>` : ''}${progress ? `<span>${academyEsc(progress)}</span>` : ''}</div>` : '';
+}
+/** The buttons of the stage card. Arrival comes first for the person on the visit; sizes can still be added without it. */
+function projectMeasureStageButtonsHtml(o, hasSizes) {
+  const u = currentUser();
+  const canManage = orderUserCanManage(u);
+  const notArrived = !!measureVisitCardHtml(o, getClient(o.clientId)) && !measureVisit(o).startedAt;
+  // «Определить на замере»: the office does not type sizes, only the measurer's visit does (Owner, 2026-12-26).
+  const byVisitOnly = typeof projectFilmDecidedOnMeasure === 'function' && projectFilmDecidedOnMeasure(o);
+  const canBook = canManage && !o.measurementDoneAt && !measureVisit(o).startedAt && PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status);
+  return [
+    notArrived ? `<button type="button" class="btn-primary" data-measure-stage-action="arrive" onclick="measureVisitStart('${o.id}'); openProjectMeasureStage('${o.id}')">📍 Я на объекте</button>` : '',
+    (canManage || orderUserCanMeasure(o, u)) && !byVisitOnly ? `<button type="button" class="${notArrived ? 'btn-ghost' : 'btn-primary'}" data-measure-stage-action="sizes" onclick="openManagerMeasureModal('${o.id}')">${hasSizes ? '📐 Изменить или добавить' : '📐 Добавить размеры'}</button>` : '',
+    canBook ? `<button type="button" class="${byVisitOnly ? 'btn-primary' : 'btn-ghost'}" data-measure-stage-action="book" onclick="scheduleMeasurementPrompt('${o.id}')">${o.measurementAt ? '📅 Изменить выезд' : '📅 Назначить выезд'}</button>` : '',
+  ].join('');
+}
+function openProjectSizes(orderId, { stage = false } = {}) {
   const o = projectSizesOrder(orderId);
   if (!o) return;
   const data = projectSizesData(o);
@@ -4939,16 +4993,17 @@ function openProjectSizes(orderId) {
     </div>`;
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal p-0 project-sizes-modal" role="dialog" aria-label="Все размеры проекта" data-rp-keep-layout>
+      <div class="modal-content workspace-modal p-0 project-sizes-modal" role="dialog" aria-label="${stage ? 'Замер проекта' : 'Все размеры проекта'}" data-rp-keep-layout${stage ? ' data-measure-stage="sizes"' : ''}>
         <div class="project-sizes-head">
-          <div class="project-sizes-title"><h3>Все размеры · ${academyEsc(o.number || '')}</h3><p>${academyEsc(data.place)}</p></div>
+          <div class="project-sizes-title"><h3>${stage ? 'Замер' : 'Все размеры'} · ${academyEsc(o.number || '')}</h3><p>${academyEsc(data.place)}</p></div>
           <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
           <div class="project-sizes-actions">
-            <button type="button" class="btn-primary" onclick="downloadProjectSizes('${o.id}')">⬇ Скачать Excel</button>
+            <button type="button" class="${stage ? 'btn-ghost' : 'btn-primary'}" onclick="downloadProjectSizes('${o.id}')">⬇ Скачать Excel</button>
             <button type="button" class="btn-ghost" onclick="printProjectSizes('${o.id}')">📄 Лист клиенту</button>
           </div>
           <p class="project-sizes-hint">Сам клиенту лист не уходит.${o.kpHideSizes === true ? ' В КП размеры скрыты до согласования.' : ''} Нужно приложить: откройте «Лист клиенту» и сохраните PDF.</p>
         </div>
+        ${stage ? `${projectMeasureStageVisitHtml(o)}<div class="project-stage-actions">${projectMeasureStageButtonsHtml(o, true)}</div>` : ''}
         <div class="project-sizes-list">
           ${data.composition.length ? `<div class="project-sizes-room"><b>Состав проекта</b></div>${data.composition.map(item => `<div class="project-sizes-part"><b>${academyEsc(item.name)}</b><span>${item.count ? `${item.count} ${projectWindowsWord(item.count)} · ` : ''}${item.qty} ${academyEsc(item.unit)}</span></div>`).join('')}` : ''}
           <div role="table" aria-label="Размеры окон">
@@ -5053,6 +5108,10 @@ function projectFeedHtml(o, c, u, ctx) {
   // #577 (Owner, 2026-11-21): an empty project needs no big «Следующий шаг: Добавить
   // услуги проекта» bar — «Состав проекта» already says «В проекте пока нет услуг»
   // and carries the one «+ Направление / услуга» button.
+  // Owner, 2026-12-28: once the measurer took the job, the visit card on top carries every step of the visit
+  // («Я на объекте» → «Внести замер» → «Закончил»), so the feed does not repeat it.
+  const visitOnTop = u?.role === 'measurer' && !!o.measurementAcceptedAt && !!measureVisitCardHtml(o, c);
+  if (visitOnTop) ctx = { ...ctx, primary: null };
   const primary = ctx.primary?.key === 'add_services' ? null : ctx.primary;
   const money = canSeeMoney;
   const lines = projectLines(o);
@@ -12839,8 +12898,12 @@ function measureVisitCheckOut(oid) {
   save();
   measureVisitRefresh(oid);
 }
-/** The project is the first screen of a visit: a phone-readable contact and explicit, reversible
- * navigation to the size form. Only the owner or the assigned measurer can clock a field visit here. */
+/**
+ * The project is the first screen of a visit. Owner, 2026-12-28: «я приехал на объект — у меня должна быть возможность
+ * нажать, что я на объекте… перед замером он должен нажать. И все, он на объекте, потом у него через отдельную кнопку
+ * должен открываться модуль замера». So: «Я на объекте» first (it never waits for «Выехал»), then «Внести замер» as a
+ * button of its own, then «Закончил». Only the owner or the assigned measurer clocks a visit here.
+ */
 function measureVisitCardHtml(o, c) {
   const u = currentUser();
   if (!o || !u || (u.role !== 'owner' && !(u.role === 'measurer' && o.measurerId === u.id))) return '';
@@ -12850,20 +12913,29 @@ function measureVisitCardHtml(o, c) {
   const name = site.contactName || c?.name || 'Контакт не указан';
   const phone = String(site.contactPhone || c?.phone || '').trim();
   const tel = phone.replace(/[^+\d]/g, '');
-  const time = at => at ? new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Los_Angeles' }) : '';
+  const time = at => new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Los_Angeles' });
   const oid = typeof jsQuote === 'function' ? jsQuote(o.id) : academyEsc(o.id);
   const arrived = Boolean(v.startedAt);
   const finished = Boolean(v.finishedAt);
   const canFinish = arrived && !finished && (u.role === 'owner' || !v.startedBy || v.startedBy === u.id);
+  const button = (key, cls, label, onclick) => `<button type="button" class="${cls}" data-visit-project-action="${key}" onclick="${onclick}">${label}</button>`;
+  const hasSizes = typeof projectHasEnteredSizes === 'function' && projectHasEnteredSizes(o);
+  const buttons = !arrived
+    ? button('arrive', 'btn-primary measure-visit-main', '📍 Я на объекте', `measureVisitStart('${oid}')`)
+      + (v.enRouteAt ? '' : button('depart', 'btn-ghost', '🚗 Выехал, сообщить клиенту', `measureVisitDepart('${oid}')`))
+    : button('measure', 'btn-primary measure-visit-main', hasSizes ? '📐 Продолжить замер' : '📐 Внести замер', `openMeasurerV25ForOrder('${oid}')`)
+      + (canFinish ? button('finish', 'btn-ghost', '✓ Закончил', `measureVisitCheckOut('${oid}')`) : '');
+  const status = finished
+    ? `✓ Выезд закончен в ${academyEsc(time(v.finishedAt))} · на объекте ${measureVisitDurationText(measureVisitMinutes(o))} · замер ещё не сдан`
+    : arrived
+      ? `✓ На объекте с ${academyEsc(time(v.startedAt))} · <span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>`
+      : `${v.enRouteAt ? `🚗 Выехал в ${academyEsc(time(v.enRouteAt))}. ` : ''}Нажмите, когда приехали. После этого откроется «Внести замер».`;
   return `<section class="measure-visit-project" data-measure-visit-project data-measure-visit="${finished ? 'done' : arrived ? 'running' : 'ready'}" aria-label="Выезд на замер">
     <div class="measure-visit-project-contact"><b>Выезд на замер · ${academyEsc(name)}</b>
       ${tel ? `<a href="tel:${academyEsc(tel)}" aria-label="Позвонить контакту объекта">${academyEsc(phone)}</a>` : '<span>Телефон не указан</span>'}
     </div>
-    <div class="measure-visit-project-buttons">
-      <button type="button" class="${arrived ? 'btn-ghost' : 'btn-primary'}" data-visit-project-action="arrive" ${arrived ? 'disabled' : `onclick="measureVisitStart('${oid}')"`}>Прибыл${arrived ? ' · ' + academyEsc(time(v.startedAt)) : ''}</button>
-      <button type="button" class="${canFinish ? 'btn-primary' : 'btn-ghost'}" data-visit-project-action="finish" ${!canFinish ? 'disabled' : `onclick="measureVisitCheckOut('${oid}')"`}>Закончил${finished ? ' · ' + academyEsc(time(v.finishedAt)) : ''}</button>
-    </div>
-    <div class="measure-visit-project-bottom"><span>${finished ? 'Выезд закончен · ' + measureVisitDurationText(measureVisitMinutes(o)) + ' · замер сдаётся отдельно' : arrived ? 'На объекте · <span data-visit-elapsed>' + measureVisitDurationText(measureVisitMinutes(o)) + '</span>' : 'Время выезда ещё не начато'}</span><button type="button" class="btn-ghost" data-visit-project-action="measure" onclick="openMeasurerV25ForOrder('${oid}')">Открыть замер →</button></div>
+    <div class="measure-visit-project-status">${status}</div>
+    <div class="measure-visit-project-buttons">${buttons}</div>
   </section>`;
 }
 function measureVisitBarHtml(o) {

@@ -38,8 +38,9 @@ test('a click anywhere in a date or time field opens its calendar', () => {
 test('«Принять замер» takes the job and does not open the measure window', () => {
   assert.match(fn(html, 'measurerOrderPrimaryAction'), /onclick: `acceptMeasurementTask\('\$\{o\.id\}'\)`/);
   assert.doesNotMatch(html, /acceptMeasurementTask\('\$\{o\.id\}', true\)/);
-  // The window opens later, from «Я на объекте — начал».
-  assert.match(fn(html, 'measurerOrderPrimaryAction'), /measureVisitStart\('\$\{o\.id\}'\); openMeasurerV25ForOrder/);
+  // Owner, 2026-12-28: «Я на объекте» stamps the arrival and shows the project; the window has its own button there.
+  assert.match(fn(html, 'measurerOrderPrimaryAction'), /measureVisitStart\('\$\{o\.id\}'\); openProjectCardFromVisit\('\$\{o\.id\}'\)/);
+  assert.doesNotMatch(fn(html, 'measurerOrderPrimaryAction'), /measureVisitStart\([^;]*; openMeasurerV25ForOrder/);
 });
 
 test('the manager sees whether the measurer took the job', () => {

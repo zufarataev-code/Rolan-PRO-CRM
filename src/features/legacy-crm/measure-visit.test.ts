@@ -56,7 +56,7 @@ test("only the assigned measurer, a manager or the owner can start; not another 
 test("the visit buttons sit in the measurement footer and in the measurer's card", () => {
   assert.match(legacy, /measureVisitBarHtml\(o\)/);
   assert.match(legacy, /✓ Сдать замер/);
-  assert.match(legacy, /title: 'Я на объекте — начал'/);
+  assert.match(legacy, /title: 'Я на объекте'/);
   assert.equal((legacy.match(/measureVisitFinish\(o\)/g) || []).length, 3, "every hand-in path stamps the end");
   assert.match(legacy, /measureVisitStartTicker\(oid\)/);
   assert.match(stages, /▶ Я на объекте — начал замер/);
@@ -77,12 +77,19 @@ test("the top project card exposes the site's contact and independent check-in/o
   assert.match(card, /Site Contact/);
   assert.match(card, /tel:\+13105550101/);
   assert.match(card, /data-visit-project-action="arrive" onclick="measureVisitStart/);
-  assert.match(card, /data-visit-project-action="finish" disabled/);
+  // Owner, 2026-12-28: arrival comes before the sizes and never waits for «Выехал».
+  assert.match(card, /📍 Я на объекте/);
+  assert.match(card, /data-visit-project-action="depart" onclick="measureVisitDepart/);
+  assert.doesNotMatch(card, /data-visit-project-action="(measure|finish)"/, "the measurement opens only after arrival");
   ctx.measureVisitCheckOut("o1");
   assert.equal(order.measureVisit, undefined, "cannot finish before arriving");
   ctx.measureVisitStart("o1");
   card = ctx.measureVisitCardHtml(order, client);
-  assert.match(card, /data-visit-project-action="arrive" disabled/);
+  assert.equal(order.measureVisit.enRouteAt, undefined, "«Выехал» was never pressed");
+  assert.doesNotMatch(card, /data-visit-project-action="(arrive|depart)"/);
+  assert.match(card, /✓ На объекте с/);
+  assert.match(card, /data-visit-project-action="measure" onclick="openMeasurerV25ForOrder/, "a separate button opens the measurement");
+  assert.match(card, /📐 Внести замер/);
   assert.match(card, /data-visit-project-action="finish" onclick="measureVisitCheckOut/);
   ctx.measureVisitCheckOut("o1");
   const stamp = order.measureVisit.finishedAt;
@@ -91,7 +98,10 @@ test("the top project card exposes the site's contact and independent check-in/o
   assert.equal(order.status, "measurement_scheduled", "check-out does not claim the dimensions were handed in");
   assert.equal(order.measurements.rooms.length, 0);
   assert.equal(order.timeline.filter((x: any) => x.key === "measure_visit_finished").length, 1);
-  assert.match(ctx.measureVisitCardHtml(order, client), /data-visit-project-action="finish" disabled/);
+  card = ctx.measureVisitCardHtml(order, client);
+  assert.doesNotMatch(card, /data-visit-project-action="finish"/);
+  assert.match(card, /Выезд закончен в .* замер ещё не сдан/);
+  assert.match(card, /data-visit-project-action="measure"/, "the sizes can still be entered and handed in");
   const reopened = ctx.measureVisitBarHtml(order);
   assert.match(reopened, /✓ Выезд закончен/);
   assert.match(reopened, /замер ещё не сдан/);
@@ -102,7 +112,7 @@ test("the top project card exposes the site's contact and independent check-in/o
   assert.equal(order.timeline.filter((x: any) => x.key === "measure_visit_finished").length, 1);
   assert.equal(context({ id: "other", role: "measurer" }, order).measureVisitCardHtml(order, client), "");
   assert.equal(context({ id: "manager", role: "manager" }, order).measureVisitCardHtml(order, client), "");
-  assert.match(context({ id: "owner", role: "owner" }, order).measureVisitCardHtml(order, client), /Прибыл/);
+  assert.match(context({ id: "owner", role: "owner" }, order).measureVisitCardHtml(order, client), /Выезд на замер/);
   assert.match(legacy, /measureVisitCardHtml\(o, c\)/);
 });
 

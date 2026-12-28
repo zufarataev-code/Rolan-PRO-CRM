@@ -1827,12 +1827,13 @@
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
   .measure-visit-project { display:grid; gap:8px; margin:8px 0; padding:10px; border:1px solid currentColor; border-radius:8px; min-width:0; }
-  .measure-visit-project-contact, .measure-visit-project-bottom { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .measure-visit-project-contact { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
   .measure-visit-project-contact a { display:inline-flex; min-height:44px; align-items:center; color:inherit; text-decoration:underline; font-weight:700; }
-  .measure-visit-project-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .measure-visit-project-status { font-size:14px; line-height:1.4; }
+  .measure-visit-project-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+  .measure-visit-project-buttons > button { flex:1 1 180px; }
+  .measure-visit-project-buttons > .measure-visit-main { flex-basis:220px; min-height:52px !important; font-size:16px; }
   .measure-visit-project button { width:100%; min-height:44px !important; white-space:normal; overflow-wrap:anywhere; font-weight:700; }
-  .measure-visit-project button:disabled { opacity:.66; cursor:default; }
-  .measure-visit-project-bottom button { width:auto; flex:0 1 auto; }
   .measure-visit-returnbar { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; border-bottom:1px solid currentColor; min-width:0; }
   .measure-visit-returnbar .measure-project-back { flex:0 0 auto; min-height:44px !important; white-space:nowrap; }
   .measure-visit-returnbar > span { min-width:0; text-align:right; overflow-wrap:anywhere; font-weight:700; }
@@ -1844,7 +1845,6 @@
   html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#f7fffb !important; background:#1c4236 !important; border-color:#8fd0b4 !important; }
   html body .measure-visit-project .btn-primary { background:#004d4f !important; color:#f7f8f9 !important; border-color:#004d4f !important; -webkit-text-fill-color:currentColor !important; }
   html[data-rp-crm-theme="emerald"] body .measure-visit-project .btn-primary { background:#0b6b4e !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
-  html body .measure-visit-project button:disabled { opacity:1 !important; border-style:dashed !important; cursor:default; }
 
 
   /* UI stage 1 (2026-12-06): «Следующий шаг» is one button whose title and hint wrap and are
@@ -1942,6 +1942,14 @@
   .project-sizes-room span { white-space:nowrap; font-variant-numeric:tabular-nums; }
   .project-sizes-total { flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 18px; border-top:1px solid color-mix(in srgb,currentColor 30%,transparent); font-size:16px; font-weight:700; }
   .project-sizes-total b { font-size:19px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  /* «Замер» stage card (2026-12-28): who measures and when, the sizes or «Размеров пока нет», and the buttons. */
+  .project-sizes-modal.project-stage-empty { max-width:40rem; }
+  .project-stage-visit { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:4px 16px; padding:10px 18px; font-size:14px; line-height:1.4; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+  .project-stage-none { display:grid; gap:4px; padding:22px 18px 6px; font-size:14px; line-height:1.45; }
+  .project-stage-none b { font-size:17px; }
+  .project-stage-actions { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; padding:12px 18px; }
+  .project-stage-actions > button { flex:1 1 180px; min-height:48px; justify-content:center; white-space:normal; font-weight:700; }
+  .project-stage-empty .project-stage-actions { padding-bottom:18px; }
   .project-sizes-modal.work-order-modal { width:min(97vw,112rem) !important; max-width:112rem !important; height:94svh; max-height:94svh; }
   .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
   .work-order-screen > * + * { margin-top:14px; }
@@ -22936,11 +22944,11 @@ function orderPrimaryNextAction(o) {
     const when = typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt);
     // Owner, 2026-12-18: the window is open — yellow «Ждём»; the window is over — red flag.
     const arrival = typeof measureArrivalState === 'function' ? measureArrivalState(o) : null;
-    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openMeasurerV25ForOrder('${o.id}')` };
-    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openProjectMeasureStage('${o.id}')` };
+    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
     return o.measurementAcceptedAt
-      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
-      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` }
+      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
   }
   if (o.status === 'measurement_scheduled') return { icon: '👷', title: 'Назначить замерщика', sub: 'Без ответственного замерщик не увидит задачу в своём кабинете.', variant: 'warning', onclick: `openAssignTeam('${o.id}')` };
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
@@ -23004,9 +23012,9 @@ function measurerOrderPrimaryAction(o) {
   if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
   // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Откроется навигация, клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
-  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '▶', title: 'Я на объекте — начал', sub: 'CRM засечёт время замера и откроет окно замера.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openMeasurerV25ForOrder('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '📍', title: 'Я на объекте', sub: 'CRM отметит приезд и откроет проект. Замер откроется отдельной кнопкой.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openProjectCardFromVisit('${o.id}')` };
   if (o.status === 'measurement_scheduled') return { icon: '📐', title: measureAllWindows(o).length ? 'Продолжить замер' : 'Начать замер', sub: 'Окна, размеры и стекло. «Завершить замер» — внизу замера.', variant: 'primary', onclick: `openMeasurerV25ForOrder('${o.id}')` };
-  return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+  return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openProjectMeasureStage('${o.id}')` };
 }
 function installerOrderPrimaryAction(o) {
   if (o.status === 'installation_scheduled') return { icon: '✅', title: 'Принять задачу', sub: 'Подтвердите, что увидели назначенный монтаж.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_accepted')` };
@@ -32064,7 +32072,7 @@ function renderOrderCleanProgress(o) {
   const stages = [
     { color: '#64748b', onclick: canManage ? ws('client') : '' },
     { color: '#f59e0b', onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
-    { color: '#0891b2', onclick: canManage ? (windowsCount || o.status === 'measurement_scheduled' || !PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status) ? `openManagerMeasureModal('${o.id}')` : `scheduleMeasurementPrompt('${o.id}')`) : canMeasure ? `openMeasurerV25ForOrder('${o.id}')` : `openWorkOrder('${o.id}')` },
+    { color: '#0891b2', onclick: canMeasure ? `openProjectMeasureStage('${o.id}')` : `openWorkOrder('${o.id}')` },
     { color: '#d97706', onclick: canManage ? `openProposalWizard('${o.id}')` : '' },
     { color: '#7c3aed', onclick: canManage ? `openProjectProductionWorkspace('${o.id}')` : '' },
     { color: '#10b981', onclick: canManage ? `if(!projectCardOpenWorkspace('schedule')) scheduleInstallationPrompt('${o.id}')` : `openWorkOrder('${o.id}')` },
