@@ -804,3 +804,16 @@
 @media (max-width: 560px) {
   .spc-sub { grid-column: 1 / -1; }
 }
+/* Owner, 2026-12-28: two project totals, with smart film and without, each with its promo. */
+.pst-sums { display: grid; gap: 4px; padding: 10px 12px; border-radius: 14px; background: #fff; color: #002e32; font-size: 14px; }
+.pst-sums div { display: flex; justify-content: space-between; gap: 12px; }
+.pst-sums b { font-weight: 600; white-space: nowrap; }
+.pst-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.pst-total { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #d2e3da; border-radius: 14px; background: #fff; color: #002e32; font-size: 14px; }
+.pst-total.is-current { border-color: var(--sps-em, #002E32); box-shadow: inset 0 0 0 1px var(--sps-em, #002E32); }
+.pst-total-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.pst-total-head b { font-weight: 600; }
+.spc-sub .spc-included { color: #0f7a4f; font-size: 13px; }
+@media (max-width: 560px) {
+  .pst-grid { grid-template-columns: 1fr; }
+}

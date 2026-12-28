@@ -21,7 +21,7 @@ const localDateKey = (value?: string | Date) => {
 test("measurer sees today first, then the coming days; overdue over 3 days goes to the archive", () => {
   const ctx = vm.createContext({ localDateKey, result: null as unknown });
   vm.runInContext(
-    ["measurerTaskOpen", "measurerArchiveDays", "measurerTaskArchived", "measurerTaskRank", "measurerOpenTasksOrdered"]
+    ["measurementHandedInAt", "measurerTaskOpen", "measurerArchiveDays", "measurerTaskArchived", "measurerTaskRank", "measurerOpenTasksOrdered"]
       .map((name) => fnOf(html, name)).join("\n"),
     ctx,
   );
@@ -45,6 +45,40 @@ test("measurer sees today first, then the coming days; overdue over 3 days goes 
   const result = ctx.result as { main: { id: string }[]; archive: { id: string }[] };
   assert.deepEqual(result.main.map((o) => o.id), ["today-early", "today-late", "tomorrow", "yesterday", "three-days", "no-date"]);
   assert.deepEqual(result.archive.map((o) => o.id), ["lorena", "hyp"]);
+});
+
+// Owner, 2026-12-28: «замерщик до сих пор не видит замеры, где я был утром». The office had marked the sizes «со слов
+// клиента» and booked the visit after that; the old mark hid the visit from the measurer.
+test("a visit booked after the sizes were marked stays with the measurer until it is handed in", () => {
+  const ctx = vm.createContext({ o: null as unknown });
+  vm.runInContext(["measurementHandedInAt", "measurementDropStaleHandIn", "measurerTaskOpen"].map((name) => fnOf(html, name)).join("\n"), ctx);
+  const open = (o: unknown) => { ctx.o = o; return vm.runInContext("measurerTaskOpen(o)", ctx); };
+  const at = (hour: number) => new Date(2026, 11, 18, hour).toISOString();
+  const booked = [{ key: "measurement_scheduled", at: at(9) }];
+  const client = { status: "measurement_scheduled", measurementBy: "client", measurementDoneAt: at(8), timeline: booked };
+  assert.equal(open(client), true);
+  assert.equal(open({ ...client, timeline: undefined }), true, "sizes from the client never count as a visit");
+  assert.equal(open({ status: "measurement_scheduled", measurementDoneAt: at(8), timeline: booked }), true, "a second visit booked after the first hand-in");
+  assert.equal(open({ status: "measurement_scheduled", measurementDoneAt: at(11), timeline: booked }), false, "handed in after the booking");
+  assert.equal(open({ status: "measurement_done", measurementBy: "client", measurementDoneAt: at(8) }), false);
+  // Handing the visit in writes its own date over the old mark; a real hand-in is kept.
+  ctx.o = { ...client, measurementBackdated: true };
+  vm.runInContext("measurementDropStaleHandIn(o)", ctx);
+  assert.equal("measurementDoneAt" in (ctx.o as object) || "measurementBackdated" in (ctx.o as object), false);
+  ctx.o = { status: "measurement_scheduled", measurementDoneAt: at(11), timeline: booked };
+  vm.runInContext("measurementDropStaleHandIn(o)", ctx);
+  assert.equal((ctx.o as { measurementDoneAt: string }).measurementDoneAt, at(11));
+});
+
+// Owner, 2026-12-28: «по умолчанию, если назначаешь замер, он должен приходить ко мне. Пока других людей у меня нет».
+test("a visit booked without a name goes to the only measurer; with several the office chooses", () => {
+  const ctx = vm.createContext({ team: [] as unknown[] });
+  vm.runInContext(`function usersByRole() { return team; }\n${fnOf(html, "defaultMeasurerId")}`, ctx);
+  const pick = (team: unknown[]) => { ctx.team = team; return vm.runInContext("defaultMeasurerId()", ctx); };
+  assert.equal(pick([{ id: "m1" }]), "m1");
+  assert.equal(pick([{ id: "m1" }, { id: "m2" }]), "");
+  assert.equal(pick([]), "");
+  for (const name of ["confirmScheduleMeasurement", "confirmScheduleConsultation"]) assert.match(fnOf(html, name), /\|\| defaultMeasurerId\(\)/, name);
 });
 
 test("the measurer dashboard and list use the ordered tasks and show the archive apart", () => {

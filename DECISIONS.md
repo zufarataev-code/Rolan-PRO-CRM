@@ -7,6 +7,13 @@
 - PostgreSQL keeps the conversation (`messenger_contacts`, `messenger_messages`, `messenger_reads`). The Facebook page token stays in the Worker; the CRM asks the Worker to send.
 - A manager's answer from the CRM silences the bot for that customer for 12 hours. An answer typed in Facebook itself does not.
 
+## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
+
+- Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.
+- The stage «Замер» opens a card with the entered sizes; without sizes it offers «Добавить размеры».
+- A booked visit is handed in only by a hand-in made after the booking. Sizes marked «со слов клиента», or a hand-in older than the last booking, never close it (`measurementHandedInAt`). Pay rules stay as they were.
+- A visit booked without a name goes to the measurer while the team has exactly one. With several, the office chooses.
+
 ## 2026-12-28 — «Центр управления» is back as the place for outside services and their keys
 
 - The owner asked for a separate owner-only section that manages only the outside services the company uses (Twilio, WhatsApp, Zadarma, Meta, Google Ads, Cloudflare, DigitalOcean, GitHub, Stripe and others) and the access of the assistants. It is not the CRM settings and not «Сервисы и агенты». The boards, the money figures, the server and the project map of the former screen do not return, and the three sections stay as they are.
@@ -1285,3 +1292,8 @@ phone import, and the CRM keeps its existing verified Google milestones.
 
 ## 2026-12-26 — Owner analytics sources stay separate
 - A monthly dashboard must distinguish CRM ledger transactions, value of completed work, archived TintWiz project-date invoice/recorded payment, and actual posted bank movements. None are added to one another. An incomplete historical cost or payroll reconciliation must not be represented as net profit, and ambiguous duplicate accounts are excluded rather than totaled.
+
+### 2026-12-28 — Measurement dispatch opens the project first
+- Calendar taps open the actual project for the user's role, where the site contact and visit buttons «Прибыл» / «Закончил» are immediately available. The measurement form has a direct return to that project without changing workflow status.
+- Physical checkout timestamps the end of the visit; it does not substitute for submitting dimensions. Existing on-site measurement validation and the separation between client-provided dimensions and surveyor work remain unchanged.
+- Owner, 2026-12-28 (same day): the arrival button is «Я на объекте», stands before the measurement and never requires «Выехал». The stage «Замер» opens a card with the entered sizes, or «Добавить размеры» when there are none; the measurement window opens only from an explicit button, for every role.
