@@ -28,6 +28,7 @@ import {
   type SmartFilmColorKey,
 } from "@/features/proposals/smart-story";
 import { warrantyBig, warrantyLine, type ProposalWarranty } from "@/features/proposals/warranty";
+import { ChoiceGroups, hasRoomChoices } from "@/components/proposal-choice-groups";
 
 /**
  * КП по смарт-плёнке в продающем порядке (Owner, 2026-12-16, макет одобрен):
@@ -51,6 +52,12 @@ export type SmartStoryLine = {
   /** film — плёнка, choice — вариант из группы, included — входит, option — по желанию. */
   kind: "film" | "choice" | "included" | "option";
   choiceGroup?: string;
+  /** Owner, 2026-12-28: lines of one option picked together (smart = 4 lines), the group's heading, the option's name. */
+  choiceOption?: string;
+  choiceLabel?: string;
+  choiceTitle?: string;
+  /** The line's price as a number, to add up a bundle and compare options. */
+  amount?: number;
   color?: SmartFilmColorKey | null;
   /** Характеристики плёнки из КП (снимок или каталог), как на обычной странице. */
   specs?: string[];
@@ -320,7 +327,9 @@ function SmartServices({
           {facts.length ? <span><b>{facts.join(" · ")}</b></span> : null}
         </div>
 
-        {choices.length ? (
+        {hasRoomChoices(choices) ? (
+          <ChoiceGroups lines={choices} disabled={disabled} onPick={onPick} fallbackHeading={t(SMART_SERVICES_TEXT.filmChoice)} />
+        ) : choices.length ? (
           <>
             <div className="sps-group">{t(SMART_SERVICES_TEXT.filmChoice)}</div>
             <div className="sps-films">

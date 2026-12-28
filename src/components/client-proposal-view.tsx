@@ -7,7 +7,11 @@ import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
-import { ProposalOfferBlock, offerPrintNote } from "./proposal-offer-block";
+import { choiceLabelOfFields, choiceOptionOfFields, pickChoiceOption } from "@/features/proposals/choice-groups";
+import { OfferDiscountLines, ProposalOfferBlock, offerPrintNote } from "./proposal-offer-block";
+import { ProposalScenarioTotals } from "./proposal-scenario-totals";
+import { promoLineDollars } from "@/features/proposals/promo-offer";
+import { proposalScenarioTotals } from "@/features/proposals/scenario-totals";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
@@ -590,9 +594,29 @@ export function ClientProposalView({
   // Owner, 2026-12-24: the lines keep the regular price; while the promo runs the total drops by its discount.
   const clientOffer = (proposal.offer ?? null) as ComponentProps<typeof ProposalOfferBlock>["offer"];
   const clientOptions = (Array.isArray(proposal.options) ? proposal.options : []) as ComponentProps<typeof ProposalOfferBlock>["options"];
-  const promoDiscount = clientOffer?.active ? Math.min(localSelectedTotal, Math.max(0, clientOffer.discount)) : 0;
+  // Owner, 2026-12-28: a discount on the client's picks follows the picks: the per-sq-ft promo first, then
+  // the percent or the flat discount, recounted here as he picks (the server counts the same way).
+  // Owner, 2026-12-28: a promo by line (solar $12, smart $45) is counted off the lines the client keeps now.
+  const linePromo = clientOffer?.by_line
+    ? Math.round(proposal.items.reduce((sum: number, item: any) => sum + (item.client_selected ? promoLineDollars(item, clientOffer.line_promo_per_sqft) : 0), 0) * 100) / 100
+    : null;
+  const promoOnly = clientOffer?.active ? Math.min(localSelectedTotal, Math.max(0, linePromo ?? clientOffer.promo_discount ?? clientOffer.discount)) : 0;
+  const afterPromo = Math.round((localSelectedTotal - promoOnly) * 100) / 100;
+  const pickDiscount = clientOffer?.active && clientOffer.discount_label
+    ? clientOffer.discount_percent
+      ? Math.min(afterPromo, Math.round(afterPromo * clientOffer.discount_percent) / 100)
+      : Math.min(afterPromo, Math.max(0, clientOffer.discount_amount ?? 0))
+    : 0;
+  const promoDiscount = Math.round((promoOnly + pickDiscount) * 100) / 100;
   const effectiveTotal = Math.round((localSelectedTotal - promoDiscount) * 100) / 100;
-  const offerBlock = <ProposalOfferBlock offer={clientOffer} options={clientOptions} />;
+  const scenarioTotals = proposalScenarioTotals(proposal.items, clientOffer);
+  const smartPicked = proposal.items.some((item: any) => item.client_selected && item.dynamic_fields?.choice_group && (item.dynamic_fields?.smart_role || /smart/i.test(String(item.service_type?.service_code ?? ""))));
+  const offerBlock = (
+    <>
+      <ProposalOfferBlock offer={clientOffer} options={clientOptions} />
+      <ProposalScenarioTotals totals={scenarioTotals} smartPicked={smartPicked} />
+    </>
+  );
   const printableItems = proposal.items.filter((item: any) => item.client_selected);
   const selectedCount = printableItems.length;
   // Owner's rule: before approval the window sizes stay hidden, but the client sees the total sq ft;
@@ -710,18 +734,8 @@ export function ClientProposalView({
 
   function pickChoice(itemId: string) {
     setSelectionDirty(true);
-    setProposal((current: any) => {
-      const picked = current.items.find((candidate: any) => candidate.proposal_item_id === itemId);
-      const group = choiceGroup(picked);
-      return {
-        ...current,
-        items: current.items.map((candidate: any) =>
-          group && choiceGroup(candidate) === group
-            ? { ...candidate, client_selected: candidate.proposal_item_id === itemId }
-            : candidate,
-        ),
-      };
-    });
+    // Owner, 2026-12-28: one tap picks the whole option (smart film is four lines) in its window or room.
+    setProposal((current: any) => ({ ...current, items: pickChoiceOption(current.items, itemId) }));
   }
 
   function toggleItem(itemId: string, selected: boolean) {
@@ -749,6 +763,7 @@ export function ClientProposalView({
         {promoDiscount > 0 ? <s className="proposal-side-total-was">{formatCurrency(localSelectedTotal)}</s> : null}
         <strong>{formatCurrency(effectiveTotal)}</strong>
         <small>{ru ? `Включено ${selectedCount} из ${proposal.items.length} позиций` : `${selectedCount} of ${proposal.items.length} service lines included`}</small>
+        <OfferDiscountLines offer={clientOffer} selectedTotal={localSelectedTotal} />
       </div>
       {variantSwitcher}
       <div className="proposal-section-label">05 / {ru ? "Согласование" : "Approval"}</div>
@@ -875,6 +890,10 @@ export function ClientProposalView({
         specs: itemSpecChips(item, language),
         scope: scope.length ? scope : undefined,
         choiceGroup: choiceGroup(item) || undefined,
+        choiceOption: choiceOptionOfFields(item.dynamic_fields) || undefined,
+        choiceLabel: proposalLineText(choiceLabelOfFields(item.dynamic_fields), language) || undefined,
+        choiceTitle: proposalLineText(typeof item.dynamic_fields?.choice_title === "string" ? item.dynamic_fields.choice_title : "", language) || undefined,
+        amount: Number(item.line_price) || 0,
         color: smart ? smartFilmColor(`${title} ${filmName} ${item.title ?? ""} ${item.title_en ?? ""}`) : null,
       };
     });
@@ -1258,15 +1277,8 @@ export function ClientProposalView({
                           checked={Boolean(item.client_selected)}
                           disabled={isLocked || saving}
                           onChange={() =>
-                            setProposal((current: any) => ({
-                              ...current,
-                              // Alternatives: picking one releases the others of the same group.
-                              items: current.items.map((candidate: any) =>
-                                choiceGroup(candidate) === choiceGroup(item)
-                                  ? { ...candidate, client_selected: candidate.proposal_item_id === item.proposal_item_id }
-                                  : candidate,
-                              ),
-                            }))
+                            // Alternatives: picking one releases the others of the same group; a bundle goes together.
+                            setProposal((current: any) => ({ ...current, items: pickChoiceOption(current.items, item.proposal_item_id) }))
                           }
                         />
                         <span>{ru ? "Выбрать этот вариант" : "Choose this option"}</span>
