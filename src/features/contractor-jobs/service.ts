@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 
 import { getContractor } from "@/features/contractors/service";
 import {
-  JOB_ID, jobDelivery, jobLinkOpen, jobOpenQuestions, jobSheetHtml, jobSmsText, jobWhen, type JobDraft,
+  JOB_ID, jobDelivery, jobFailureText, jobLinkOpen, jobOpenQuestions, jobSheetHtml, jobSmsText, jobWhen, type JobDraft,
 } from "@/features/contractor-jobs/model";
 import { jobUrl } from "@/features/contractor-jobs/token";
 import { COMPANY_PHONE_DISPLAY } from "@/features/sales/lead-first-touch-core";
