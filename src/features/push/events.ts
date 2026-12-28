@@ -20,6 +20,7 @@ export type PushKind =
   | "purchase_paid"
   | "purchase_decision"
   | "purchase_decided"
+  | "callback_due"
   | "test";
 
 export type PushEvent = {

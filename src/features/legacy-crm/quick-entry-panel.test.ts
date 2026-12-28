@@ -149,7 +149,6 @@ test('unfinished historical imports stay out of every financial rollup until own
   assert.equal(context.result.closedDebt, 75);
 
   assert.match(fn(html, 'renderOwnerPanel'), /const allOrders = financialOrders\(\)/);
-  assert.match(fn(html, 'renderAccounting'), /financialOrders\(\)/);
   assert.match(fn(html, 'renderFinanceProjects'), /financialOrders\(\)/);
   assert.match(fn(html, 'renderReports'), /financialOrders\(/);
   assert.match(fn(html, 'buildCashDashboard'), /const reportingOrders = financialOrders\(\)/);

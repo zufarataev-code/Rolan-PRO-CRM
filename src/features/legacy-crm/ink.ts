@@ -137,6 +137,8 @@ ${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} {
   background: #ffffff !important;
   border-color: rgb(38 98 104 / .42) !important;
 }
+/* Measurement v2 stays a dark emerald sheet in the light theme too. Its body and footer are light boxes, so they need light letters here. */
+${ANY} :where(.manager-measure-modal.mm-v2-on, .manager-measure-modal.mm-v2-on .manager-measure-body, .manager-measure-modal.mm-v2-on .manager-measure-footer) { ${LIGHT_INK} ${ALIASES} }
 /* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
    (living-glass.ts), so its letters take the dark ink of that theme, and its heading needs no plate. */
 ${EMERALD} :where(.rpc) { ${LIGHT_INK} ${ALIASES} }
@@ -164,6 +166,23 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
 /* The claim window is white in the light theme, so its fields keep the dark letters of that theme.
    The document exception stays here too: it adds weight, without it the general rule above wins. */
 ${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
+${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT},
+${EMERALD} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {
+  ${LIGHT_INK} ${ALIASES}
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  background-color: #0a221c !important;
+  border-color: #8fd0b4 !important;
+}
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-kp) { color: #0b3d30 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-badge.warn, .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn, .manager-measure-modal.mm-v2-on .mm-v2-ready.warn, .manager-measure-modal.mm-v2-on .mm-v2-waste.warn, .manager-measure-modal.mm-v2-on .mm-v2-kp-warn) { color: #fff6e8 !important; -webkit-text-fill-color: #fff6e8 !important; background: #8a4b08 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-badge.bad, .manager-measure-modal.mm-v2-on .mm-v2-ready.bad, .manager-measure-modal.mm-v2-on .mm-v2-waste.bad) { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #8f2424 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-pad .frac) { color: #fff6d8 !important; -webkit-text-fill-color: #fff6d8 !important; background: #6a4a12 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-pad .back) { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #7a3030 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-pad .go) { color: #04241c !important; -webkit-text-fill-color: #04241c !important; background: #9ef0c4 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-field.empty) { border-color: #f0c27a !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-field.filled, .manager-measure-modal.mm-v2-on .mm-v2-field.active) { border-color: #9ef0c4 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-dim-label) { fill: #111 !important; color: #111 !important; -webkit-text-fill-color: #111 !important; }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;
@@ -177,7 +196,7 @@ ${ANY} :where(h1, h2, h3, h4, td, .kpi-value, .rates-tile-title, .erp-intake-car
   .project-command-fact strong, .project-command-metric strong, .manager-measure-title, .rp-dirwin-sum, .rp-kpwin-options-head,
   .hist-stat b, .rates-tile b, .rpe b, .project-command-hero b, .modal-content [style*="color:#0F2440" i],
   ${HUES(NEUTRAL, "950 900 800")})${NOT_DOCUMENT} { color: var(--ink) !important; }
-${ANY} :where(label:not([class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
+${ANY} :where(label:not(.claim-file-btn, [class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
   .settings-hub-description, .rp-dirwin-hint, .rp-dirwin-sub, .rp-dirwin-step.locked, .project-feed-deposit-label, .project-service-meta,
   .project-feed-doc.muted, .project-feed-gate-cnt, .manager-room-tab-meta, .order-workspace-modal-kicker, .order-clean-progress-summary-step, .rpe small, .rpe h4,
   .rpe-field, .rpe-field > span, .project-command-meta, .project-command-fact span, .rp-kpwin-price small, .rp-kpwin-sizes small,
@@ -223,6 +242,39 @@ ${ANY} :where(.work-type-chip) { color: var(--ink) !important; }
 ${ANY} :where(.project-tag:not(.is-on)) { color: color-mix(in srgb, var(--tag) 40%, #06120f) !important; }
 ${EMERALD} :where(.project-tag:not(.is-on)) { color: color-mix(in srgb, var(--tag) 30%, #fff) !important; }
 ${ANY} :where(button.project-tag.is-on) { background: color-mix(in srgb, var(--tag) 60%, #06120f) !important; color: #fff !important; }
+
+/* The KP window is theme-aware (DESIGN.md). In the dark theme its body is dark, so its letters are light.
+   The shared rule that keeps workspace bodies pale would otherwise put dark ink on that dark sheet. */
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin,
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin :where(.order-workspace-modal-body, .rp-dirwin-body, .rp-dirwin-steps, .rp-dirwin-foot, .rp-dirwin-hint, .rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-options, .rp-kpwin-option, .rp-kpwin-options-head, .rp-kpwin-line, .rp-kpwin-to, .rp-dirwin-empty) {
+  ${LIGHT_INK} ${ALIASES}
+}
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin :where(.rp-dirwin-hint, .rp-kpwin-options-head, .order-workspace-modal-kicker, small) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin :where(.btn-primary, .rp-dirwin-next) {
+  background: #0b6b4e !important;
+  background-color: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #0b6b4e !important;
+}
+${LIGHT}:not(#_#_) .modal-content.rp-kpwin :where(.btn-primary, .rp-dirwin-next) {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+
+/* The direction header is a light tint in both themes, so its letters stay the direction deep colour. */
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head,
+${EMERALD}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :where(b, span),
+${LIGHT}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head,
+${LIGHT}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :where(b, span) {
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+}
 
 /* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
 html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {

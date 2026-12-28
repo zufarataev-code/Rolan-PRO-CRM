@@ -2,6 +2,8 @@
 // queue.ts wires it to PostgreSQL, Twilio and Gmail; tests pass stand-ins.
 import { createHash } from "node:crypto";
 
+import { legacyCallbackPausedUntil } from "@/features/sales/legacy-callback-pause";
+
 import { isClientSendWindow, withWeekendAgreed, type ClientHoursSettings } from "./core";
 
 export type ClientChannel = "sms" | "whatsapp" | "email";
@@ -53,11 +55,28 @@ export type QueueStore = {
   markSent(id: string, result: { providerId: string | null; channel: ClientChannel; now: Date }): Promise<void>;
   markRetry(id: string, result: { error: string; retryAt: Date }): Promise<void>;
   markFailed(id: string, result: { error: string }): Promise<void>;
+  /** queued → cancelled with the reason (a pause «Перезвонить»); never sent later. */
+  markCancelled(id: string, result: { error: string }): Promise<void>;
 };
 
 export type QueueSenders = Record<ClientChannel, (row: QueueRow) => Promise<string | null>>;
 
-export type QueueCycleResult = { skipped?: "outside_hours"; sent: number; retried: number; failed: number; stale: number; unrecorded: number };
+export type QueueCycleResult = { skipped?: "outside_hours"; sent: number; retried: number; failed: number; stale: number; unrecorded: number; cancelled: number };
+
+/** Automatic messages a «Перезвонить» holds back. Manual messages and visit confirmations still go. */
+export const CALLBACK_HELD_KINDS: readonly string[] = ["deposit_reminder"];
+
+/**
+ * Why an automatic message already in the queue must not go now: the client asked to be called back later
+ * (Owner, 2026-12-26: no automatic messages until then, and no burst after). Null = send as usual.
+ */
+export function queueRowHeldByCallback(row: Pick<QueueRow, "kind" | "legacyOrderId">, payload: unknown, now: Date) {
+  if (!CALLBACK_HELD_KINDS.includes(row.kind) || !row.legacyOrderId) return null;
+  const until = legacyCallbackPausedUntil(payload, row.legacyOrderId, now);
+  if (!until) return null;
+  const day = new Intl.DateTimeFormat("ru-RU", { timeZone: "America/Los_Angeles", day: "numeric", month: "long" }).format(until);
+  return `Не отправлено: клиент просил перезвонить, автосообщения на паузе до ${day}.`;
+}
 
 /** Written on a message the provider accepted but the database could not mark as sent: never resent. */
 export const QUEUE_UNRECORDED_ERROR = "Ушло клиенту, но отметка «отправлено» не сохранилась. Повторно не отправляется: проверьте вручную.";
@@ -77,11 +96,13 @@ export async function runClientQueueCycle(input: {
   senders: QueueSenders;
   /** The time before each message (sending 25 can run past 18:00). Defaults to `now`. */
   clock?: () => Date;
+  /** A reason to cancel this row instead of sending it (a pause «Перезвонить»), or null. */
+  holdBack?: (row: QueueRow) => Promise<string | null>;
 }): Promise<QueueCycleResult> {
   const { now, settings, store, senders } = input;
   const clock = input.clock ?? (() => now);
   const stale = await store.failStale(new Date(now.getTime() - QUEUE_STALE_SENDING_MINUTES * 60_000), now);
-  const result: QueueCycleResult = { sent: 0, retried: 0, failed: 0, stale, unrecorded: 0 };
+  const result: QueueCycleResult = { sent: 0, retried: 0, failed: 0, stale, unrecorded: 0, cancelled: 0 };
   if (settings.enabled && !isClientSendWindow(now, withWeekendAgreed(settings, true))) return { ...result, skipped: "outside_hours" };
   // Saturday or Sunday with weekends off: only projects whose weekend work was agreed.
   const onlyWeekendAgreed = settings.enabled && !isClientSendWindow(now, settings);
@@ -91,6 +112,13 @@ export async function runClientQueueCycle(input: {
     // The window may close while the batch is going out: the rest waits for the next window.
     const at = clock();
     if (settings.enabled && !isClientSendWindow(at, withWeekendAgreed(settings, row.weekendAgreed))) break;
+    // Queued before the manager set «Перезвонить»: checked again right before it would go.
+    const held = input.holdBack ? await input.holdBack(row).catch(() => null) : null;
+    if (held) {
+      await store.markCancelled(row.id, { error: held });
+      result.cancelled += 1;
+      continue;
+    }
     if (!(await store.claim(row.id, at))) continue;
     const attempts = row.attempts + 1;
     let delivered: { providerId: string | null; channel: ClientChannel } | null = null;
