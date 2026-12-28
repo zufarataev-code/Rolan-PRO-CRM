@@ -7,10 +7,29 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.35rem 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border);
+  background: var(--card);
   color: var(--foreground);
 }
 .rp-crm .wh-crumb b { font-size: 1.15rem; font-weight: 800; }
 .rp-crm .wh-crumb span { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
+/* The ocean photo sits behind the page. The trail keeps its own solid surface so «Склад» stays readable. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-crumb {
+  background: #ffffff;
+  border-color: #d2e3da;
+  color: #002e32;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-crumb span { color: #004d4f; }
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-crumb {
+  background: #0f3d30;
+  border-color: #8fd0b4;
+  color: #effbf5;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-crumb span { color: #d7f3e8; }
 
 .rp-crm .wh-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .rp-crm .wh-actions a {
