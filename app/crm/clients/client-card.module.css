@@ -144,3 +144,30 @@
 :global(html[data-rp-crm-theme="emerald"]) .facebookIcon { background: #87b9ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-mail) { color: #d5b7ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-map-pin) { color: #8cc7ff; }
+
+/* Owner, 2026-12-26: no dark panels in the light theme. The card's sea header keeps the sea as the light theme's
+   daylight photo, under a white veil, with dark letters; the dark theme keeps the night photo above. */
+:global(html:not([data-rp-crm-theme="emerald"])) .banner {
+  --cc-banner-ink: #002e32;
+  border-block-end: 1px solid #c4dbd8;
+  background: linear-gradient(90deg, rgb(255 255 255 / .95) 0%, rgb(255 255 255 / .88) 40%, rgb(255 255 255 / .45) 72%, rgb(255 255 255 / .1) 100%),
+    url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee;
+}
+:global(html:not([data-rp-crm-theme="emerald"])) .banner > div:first-child { background: transparent; }
+:global(html:not([data-rp-crm-theme="emerald"])) .representative { color: #33555b; }
+:global(html:not([data-rp-crm-theme="emerald"])) .banner > div:last-child > span {
+  border-color: #a8c7c8;
+  color: #004d4f;
+  background: #ffffff;
+}
+:global(html:not([data-rp-crm-theme="emerald"])) .banner > div:last-child > :global(.text-success) {
+  border-color: #b6e4d4;
+  color: #173c37;
+  background: #cdeae1;
+}
+@media (max-width: 760px) {
+  :global(html:not([data-rp-crm-theme="emerald"])) .banner {
+    background: linear-gradient(180deg, rgb(255 255 255 / .93) 0%, rgb(255 255 255 / .86) 100%),
+      url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee;
+  }
+}

@@ -67,9 +67,7 @@ const MORE_LIGHT_BOXES = [
 /** Dark in both themes: their own rules paint them so. */
 const ALWAYS_DARK = [
   ".rp-cashier-crumb.current",
-  ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child",
-  ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
-  ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+  ".hist-num",
 ];
 
 /** Owner, 2026-12-26: no dark screens in the light theme. These were dark in both themes (the working CRM paints them
@@ -81,9 +79,16 @@ const DARK_IN_EMERALD = [
 ];
 /** Dark in the dark theme only; in the light theme living-glass.ts paints them pale and the default dark ink holds. */
 const DARK_ONLY_IN_EMERALD = [
-  // «Контакты и каналы связи» (client passport editor): its body and fields. Its photo header stays in ALWAYS_DARK.
+  // «Контакты и каналы связи» (client passport editor): its body and fields.
   ".modal-content.workspace-modal:has(#client-contact-phone)",
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
+  // The sea photo headers: the night photo with light letters in the dark theme, the daylight photo under a white veil
+  // with dark letters in the light theme (owner, 2026-12-26: no dark panels in the light theme).
+  ".modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child",
+  ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
+  ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+  // «Клиент и связь»: its sheet is the dark client-card sheet in the dark theme (living-glass.ts).
+  ".order-workspace-modal:has(.client-passport) .order-workspace-modal-body",
 ];
 /** Tailwind's own colours, for a dark tint of a pale utility box in the dark theme. */
 const TINTS: Record<string, string> = {
