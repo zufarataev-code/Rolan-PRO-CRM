@@ -75,17 +75,29 @@ async function main() {
       const uploads: any[] = [];
       let attempts = 0;
       let refuseAttempt = 0;
+      let loseAnswer = false;
+      let toServer = 0;
       await page.route('**/api/v1/integrations/twilio/status', (route: any) => route.fulfill({json: {data: {connected: true, smsConnected: true, whatsappConnected: true}}}));
       await page.route('**/api/v1/integrations/twilio/messages', async (route: any) => {
         if (route.request().method() !== 'POST') return route.continue();
         attempts += 1;
+        const sent = route.request().postDataJSON();
+        // The message went and was recorded, but the answer never came back.
+        if (loseAnswer) {
+          loseAnswer = false;
+          toServer = 1;
+          await prisma.twilioMessage.create({data: {message_sid: `e2e-files-lost-${label}`, direction: 'out', status: 'queued', from_number: '+13105550100', to_number: PHONE, body: sent.body, legacy_order_id: 'e2e-files-order', raw_payload: {channel: 'whatsapp', media: sent.media, client_ref: sent.clientRef}}});
+          return route.abort('connectionreset');
+        }
+        // The second try is answered by the real server, which finds that message and calls nobody.
+        if (toServer) { toServer = 0; return route.continue(); }
         if (attempts === refuseAttempt) return route.fulfill({status: 502, json: {errors: [{message: 'тестовый отказ'}]}});
         posts.push(route.request().postDataJSON());
         return route.fulfill({json: {data: {sid: `e2e-files-${attempts}`, status: 'queued', to: PHONE}}});
       });
       await page.route('**/api/v1/files/upload-url', (route: any) => {
         uploads.push(route.request().postDataJSON());
-        return route.fulfill({json: {data: {key: `whatsapp/e2e/${uploads.length}`, upload_url: '/e2e-storage', view_url: '/e2e-storage'}}});
+        return route.fulfill({json: {data: {key: `whatsapp/e2e/${label}/${uploads.length}`, upload_url: '/e2e-storage', view_url: '/e2e-storage'}}});
       });
       await page.route('**/e2e-storage', (route: any) => route.fulfill({status: 200, body: ''}));
 
@@ -179,6 +191,18 @@ async function main() {
       check(await names() === 'plan.pdf', 'a file is taken away');
       check(posts.length === 4, 'picking sends nothing');
 
+      // 6. The file went, the answer was lost: the second try does not send it again.
+      const before = posts.length;
+      loseAnswer = true;
+      await send.click();
+      await waitNotice('Он остался здесь');
+      check(await names() === 'plan.pdf', 'after a lost answer the file is still here');
+      await send.click();
+      await waitNotice('Отправлено файлов: 1');
+      const recorded = await prisma.twilioMessage.count({where: {to_number: PHONE, raw_payload: {path: ['client_ref'], string_starts_with: `whatsapp/e2e/${label}/`}}});
+      const queued = await prisma.clientMessageQueue.count({where: {legacy_order_id: 'e2e-files-order'}});
+      check(recorded === 1 && queued === 0 && posts.length === before, `sent once: ${recorded} recorded, ${queued} queued, ${posts.length - before} more`);
+
       check(errors.length === 0, `page errors: ${JSON.stringify(errors)}`);
       await context.close();
     }
@@ -193,6 +217,8 @@ async function main() {
   } finally {
     await browser?.close();
     await prisma.user.update({where: {user_id: owner.user_id}, data: {password_hash: owner.password_hash, must_change_password: owner.must_change_password}});
+    await prisma.twilioMessage.deleteMany({where: {message_sid: {startsWith: 'e2e-files-lost-'}}});
+    await prisma.clientMessageQueue.deleteMany({where: {legacy_order_id: 'e2e-files-order'}});
     if (original) await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: original.revision}});
     else await prisma.legacyWorkspace.deleteMany({where: {workspace_id: 'primary'}});
     await prisma.$disconnect();

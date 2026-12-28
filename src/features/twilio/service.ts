@@ -247,6 +247,24 @@ export async function sendWhatsApp(input: {
   return { sid, status, to, channel: "whatsapp" };
 }
 
+/**
+ * A send whose answer was lost on the way back is tried again with the same client_ref. Returns the message that
+ * already went to this phone, so the client does not get it twice. One that Twilio failed to deliver may go again.
+ */
+export async function sentWithClientRef(toValue: string, clientRef: string, now = new Date()) {
+  const message = await prisma.twilioMessage.findFirst({
+    where: {
+      direction: "out",
+      to_number: normalizePhone(toValue),
+      sent_at: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+      status: { notIn: [...FAILED_TWILIO_STATUSES] },
+      raw_payload: { path: ["client_ref"], equals: clientRef },
+    },
+    select: { message_sid: true, status: true, body: true, to_number: true },
+  });
+  return message ? { sid: message.message_sid, status: message.status, to: message.to_number, body: message.body, already_sent: true } : null;
+}
+
 export async function listSmsMessages() {
   const messages = await prisma.twilioMessage.findMany({ orderBy: { sent_at: "desc" }, take: 500 });
   return messages.map((message) => ({

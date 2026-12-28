@@ -17657,8 +17657,16 @@ async function chatFilesSend() {
     if (input && input.value === typed) input.value = '';
     if (place.orderId) state.clientConversationDraft = '';
   };
-  const send = async (body, media, label) => {
-    const result = await twilioApi('/messages', { method: 'POST', body: JSON.stringify({ to: place.phone, body, channel: 'whatsapp', orderId: place.orderId, clientId: place.clientId, media }) });
+  // The same clientRef on a second try: if the first one went and only its answer was lost, the server does not send it again.
+  const sendText = async body => {
+    if (tray.textRef?.body !== body) tray.textRef = { body, ref: uid() + uid() };
+    await send(body, [], '', tray.textRef.ref);
+    tray.textRef = null;
+  };
+  const send = async (body, media, label, clientRef) => {
+    const result = await twilioApi('/messages', { method: 'POST', body: JSON.stringify({ to: place.phone, body, channel: 'whatsapp', orderId: place.orderId, clientId: place.clientId, media, clientRef }) });
+    // The file went on the first try, and the text was changed or added since.
+    if (result?.already_sent && media.length && body && result.body !== body) return sendText(body);
     const waits = clientHoursScheduledLabel(result);
     if (!waits) return;
     later = waits;
@@ -17673,13 +17681,12 @@ async function chatFilesSend() {
     if (ready.includes(false)) return;
     const items = [...tray.items];
     const captionItem = items.find(item => item.kind !== 'pdf');
-    if (text && !captionItem) { await send(text, [], ''); textGone(); }
+    if (text && !captionItem) { await sendText(text); textGone(); }
     for (const item of items) {
       chatFilesSay(tray, 'bg-slate-50 text-slate-600', `Отправляю файл ${sent + 1} из ${items.length}…`);
-      // A second try after a lost connection names the same stored file, so the server does not send it twice.
       if (!item.media) { const uploaded = await crmUploadMedia(item.file, 'whatsapp'); item.media = { key: uploaded.key, contentType: uploaded.mime }; }
       const caption = item === captionItem ? text : '';
-      await send(caption, [item.media], '📎 ' + item.name);
+      await send(caption, [item.media], '📎 ' + item.name, item.media.key);
       if (caption) textGone();
       sent += 1;
       tray.items = tray.items.filter(x => x !== item);
