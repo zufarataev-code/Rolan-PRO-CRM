@@ -6,6 +6,10 @@
 - What Google and Facebook spent in a month is written by the owner in «Аналитика» (`ad_channel_spend`, one record per channel and month) and compared with the leads of that channel. Only the owner reads or writes it. The card follows the section's one period filter and shows the month of the chosen period.
 - It is never added to «Реклама» (what was paid by card), profit, cash, the bank or payroll. Spent and paid differ in time and are shown as two separate figures.
 
+## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
+
+- The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
+
 ## 2026-12-27 — Form fields have a clear border, tall height, and bold values
 
 - Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.
