@@ -1546,6 +1546,11 @@ html:has(.rp-crm-working-section.is-shown) body {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
 }
+.rp-crm .crm-projects-skin .crm-cal-event .crm-cal-num {
+  background: #8fd0b4 !important;
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+}
 .rp-crm .crm-projects-skin .crm-cal-event .text-muted-foreground {
   color: #b7e6d6 !important;
   -webkit-text-fill-color: #b7e6d6 !important;
@@ -1950,7 +1955,6 @@ html:not([data-rp-crm-theme="emerald"]) body .rp-crm:not([data-rp-crm-look="inst
   }
 }
 
-
 /*
  * The week on a phone: the computer week of cards, seven day columns at once (Owner, 2026-12-20: «неделя то
  * 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26: «у нас дизайн карточный»). The columns
@@ -2050,6 +2054,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-wk .crm-wk-kind::before {
   display: none;
 }
+.rp-crm .crm-cal-map-fallback {
+  border-color: rgb(143 208 180 / .55);
+  background: linear-gradient(165deg, rgb(16 64 58 / .96), rgb(4 28 32 / .94));
+  color: #f4fffb;
+}
+.rp-crm .crm-cal-map-fallback p { color: #f4fffb; -webkit-text-fill-color: #f4fffb; }
+.rp-crm .crm-cal-district { border-color: rgb(143 208 180 / .4); background: rgb(4 28 32 / .88); color: #f4fffb; }
+.rp-crm .crm-cal-neon-map .gm-err-container { display: none !important; }
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-fallback {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #8fd0b4;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-fallback p,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e32; -webkit-text-fill-color: #002e32; }
+
 .rp-crm .crm-wk .crm-wk-time {
   display: block;
   margin-top: 1px;
@@ -2151,4 +2172,60 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
   .rp-crm .crm-cal-week .crm-cal-legend {
     margin-bottom: 0.4rem;
   }
+}
+
+/* Owner and manager calendar: numbered cards and district bars. The map fallback is already on main. */
+.rp-crm .crm-cal-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  background: #8fd0b4 !important;
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.rp-crm .crm-cal-district[aria-pressed="true"] {
+  border-color: #8fd0b4;
+  box-shadow: 0 0 0 1px #8fd0b4, 0 0 12px rgb(143 208 180 / .35);
+}
+.rp-crm .crm-cal-district-empty {
+  display: inline-block;
+  padding: 0.35rem 0.55rem;
+  border-radius: 4px;
+  background: rgb(4 28 32 / .92);
+  color: #f4fffb !important;
+  -webkit-text-fill-color: #f4fffb !important;
+}
+.rp-crm .crm-cal-district-bar {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: #8fd0b4;
+  box-shadow: 0 0 8px rgb(143 208 180 / .7);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district-empty {
+  background: #ffffff;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+
+/* Owner home cards sit above the shared glass wash, in both themes. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-m-page .is-owner-home .crm-m-card,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-m-page .is-owner-home .crm-m-tile {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+  box-shadow: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-page .is-owner-home .crm-m-card,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-page .is-owner-home .crm-m-tile {
+  background-color: #0d4130 !important;
+  background-image: linear-gradient(145deg, #115838, #0b312a 85%) !important;
+  border-color: #1eac55 !important;
+  color: #f4fff9 !important;
 }
