@@ -17737,7 +17737,7 @@ function chatFilesAdd(fileList) {
 function chatFilesPick(inputEl) {
   const files = Array.from(inputEl?.files || []);
   if (inputEl) inputEl.value = '';
-  chatFilesAdd(files);
+  chatDropTarget()?.add(files);
 }
 /** Sends the tray: one file per message, the text goes with the first of them. WhatsApp drops the text of a PDF, so there it waits for a photo or a video. */
 async function chatFilesSend() {
@@ -17812,10 +17812,11 @@ async function chatFilesSend() {
   await syncTwilioMessages();
   place.refresh();
 }
-function chatFilesButtonsHtml(messenger = false) {
-  const pick = messenger ? "addMessengerFiles(this.files);this.value=''" : 'chatFilesPick(this)';
+/** The same buttons in every dialog: chatFilesPick gives the files to the channel that is open. */
+function chatFilesButtonsHtml() {
+  const messenger = state.messengerThreadId || (state.clientConversationOrderId && state.clientConversationChannel === 'messenger');
   const video = messenger ? 'видео' : 'видео MP4';
-  return `<label class="btn-ghost text-sm cursor-pointer chat-file-button" title="Фото и ${video}">🖼 Фото<input type="file" accept="image/*,video/*" multiple class="hidden" data-chat-pick="photo" onchange="${pick}"></label><label class="btn-ghost text-sm cursor-pointer chat-file-button" title="PDF, фото или ${video}">📎 Файл<input type="file" multiple class="hidden" data-chat-pick="file" onchange="${pick}"></label>`;
+  return `<label class="btn-ghost text-sm cursor-pointer chat-file-button" title="Фото и ${video}">🖼 Фото<input type="file" accept="image/*,video/*" multiple class="hidden" data-chat-pick="photo" onchange="chatFilesPick(this)"></label><label class="btn-ghost text-sm cursor-pointer chat-file-button" title="PDF, фото или ${video}">📎 Файл<input type="file" multiple class="hidden" data-chat-pick="file" onchange="chatFilesPick(this)"></label>`;
 }
 /** The text field of the open dialog when it writes to Messenger or Instagram. */
 function messengerDialogField() {
@@ -18064,7 +18065,7 @@ function openMessengerThread(contactId) {
           <div id="messenger-thread-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
           <div data-messenger-files>${messengerFilesChosenHtml()}</div>
           <textarea id="messenger-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту в ${CHANNEL_NAMES[thread?.platform] || 'Messenger'}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendMessengerThreadMessage();}"></textarea>
-          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-500">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml(true)}<button id="messenger-thread-send" class="btn-primary" onclick="sendMessengerThreadMessage()">Отправить</button></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-500">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button id="messenger-thread-send" class="btn-primary" onclick="sendMessengerThreadMessage()">Отправить</button></div>
         </div>
       </div>
     </div>`;
@@ -18228,7 +18229,7 @@ function openClientConversation(orderId, preferredChannel = 'sms') {
           <div id="client-conversation-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
           ${channel === 'messenger' ? `<div data-messenger-files>${messengerFilesChosenHtml()}</div>` : '<div id="client-conversation-files" class="chat-files hidden"></div>'}
           <textarea id="client-conversation-text" rows="3" class="w-full" placeholder="Напишите сообщение клиенту…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendClientConversationMessage();}">${academyEsc(state.clientConversationDraft || '')}</textarea>
-          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml(channel === 'messenger')}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'messenger' ? 'в ' + CHANNEL_NAMES[messenger.platform] : channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'messenger' ? 'в ' + CHANNEL_NAMES[messenger.platform] : channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
         </div>
       </div>
     </div>`;
