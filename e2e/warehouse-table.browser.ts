@@ -82,8 +82,18 @@ async function main() {
         await page.getByRole('link', {name: 'Заявка', exact: true}).waitFor();
         await page.getByRole('tab', {name: /Обзор/}).waitFor();
         assert.equal(await page.getByRole('tab', {name: /Обзор/}).getAttribute('aria-selected'), 'true');
-        if (!phone) await page.locator('table.wh-table').first().waitFor();
-        else await page.locator('.wh-stack .wh-row').first().waitFor();
+        if (!phone) {
+          const table = page.locator('table.wh-stock').first();
+          await table.waitFor();
+          await table.getByText('Статус', {exact: true}).waitFor();
+          await table.getByText('Свободно', {exact: true}).waitFor();
+          await table.getByText('Стоимость', {exact: true}).waitFor();
+          const status = table.locator('.wh-status').first();
+          await status.waitFor();
+          const box = await status.boundingBox();
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `status is off the ${width}px screen: ${JSON.stringify(box)}`);
+          assert.match(await status.innerText(), /В наличии|Мало|Нет/);
+        } else await page.locator('.wh-stack .wh-row').first().waitFor();
         await shot(page, `overview-${label}`);
 
         await page.getByRole('button', {name: /Заканчивается/}).click();

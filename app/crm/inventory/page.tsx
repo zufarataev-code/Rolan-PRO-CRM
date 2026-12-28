@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { dateTime, money } from "@/features/crm-shell/format";
@@ -81,16 +81,39 @@ function supplyStatus(supply: CrmSupplyStock): StockRow["status"] {
 
 function moveLabel(move: CrmLastMove) {
   if (!move) return "—";
-  return `${move.receipt ? "Приход" : "Списание"} ${qty(move.qty)} ${move.unit} · ${dateTime(move.at)}`;
+  const when = new Date(move.at);
+  const day = Number.isNaN(when.getTime()) ? "" : when.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  return `${move.receipt ? "Приход" : "Списание"} ${qty(move.qty)} ${move.unit}${day ? ` · ${day}` : ""}`;
 }
 
 function statusView(status: StockRow["status"]) {
-  const label = status === "out" ? "Нет" : status === "low" ? "Мало" : "В норме";
+  const label = status === "out" ? "Нет" : status === "low" ? "Мало" : "В наличии";
   return (
     <span className={cn("wh-status", status === "out" ? "is-out" : status === "low" ? "is-low" : "is-ok")}>
       <i aria-hidden="true" />
       {label}
     </span>
+  );
+}
+
+function TableWrap({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setOverflow(el.scrollWidth > el.clientWidth + 12);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  });
+  return (
+    <>
+      {overflow ? <p className="wh-scroll-hint">Таблица шире экрана. Листайте её вправо: позиция и статус остаются на месте.</p> : null}
+      <div ref={ref} className="wh-table-wrap">{children}</div>
+    </>
   );
 }
 
@@ -276,8 +299,7 @@ export default function CrmInventoryPage() {
                   {statusView(row.status)}
                 </div>
                 <dl>
-                  <dt>Категория</dt><dd>{row.category}</dd>
-                  <dt>Бренд / серия</dt><dd>{row.brandSeries}</dd>
+                  <dt>Категория</dt><dd>{row.category}{row.brandSeries && row.brandSeries !== "—" ? ` · ${row.brandSeries}` : ""}</dd>
                   <dt>Артикул</dt><dd>{row.sku}</dd>
                   <dt>Рулон</dt><dd>{row.rollWidths}</dd>
                   <dt>На складе</dt><dd>{row.onHand}</dd>
@@ -290,25 +312,24 @@ export default function CrmInventoryPage() {
               </button>
             ))}
           </div>
-          <div className="wh-table-wrap">
-            <table className="wh-table">
+          <TableWrap>
+            <table className="wh-table wh-stock">
               <thead>
                 <tr>
                   {([
                     ["name", "Позиция"],
+                    ["status", "Статус"],
                     ["category", "Категория"],
-                    ["brandSeries", "Бренд / серия"],
                     ["sku", "Артикул"],
                     ["rollWidths", "Рулон"],
                     ["onHandN", "На складе"],
                     ["reservedN", "Резерв"],
                     ["availableN", "Свободно"],
                     ["minN", "Минимум"],
-                    ["status", "Статус"],
-                    ["lastMoveAt", "Последнее движение"],
+                    ["lastMoveAt", "Движение"],
                     ["value", "Стоимость"],
                   ] as Array<[keyof StockRow, string]>).map(([key, label]) => (
-                    <th key={key}>
+                    <th key={key} className={key === "name" ? "wh-col-name" : key === "status" ? "wh-col-status" : undefined}>
                       <button type="button" onClick={() => sortBy(key)}>
                         {label}
                         {sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
@@ -320,23 +341,25 @@ export default function CrmInventoryPage() {
               <tbody>
                 {stockRows.map((row) => (
                   <tr key={row.id} onClick={() => row.film && setOpenFilm(row.film.id)}>
-                    <td className="wh-name">{row.name}</td>
-                    <td>{row.category}</td>
-                    <td>{row.brandSeries}</td>
+                    <td className="wh-name wh-col-name">{row.name}</td>
+                    <td className="wh-col-status">{statusView(row.status)}</td>
+                    <td className="wh-cat">
+                      <span>{row.category}</span>
+                      <small>{row.brandSeries}</small>
+                    </td>
                     <td>{row.sku}</td>
                     <td>{row.rollWidths}</td>
                     <td>{row.onHand}</td>
                     <td>{row.reserved}</td>
                     <td>{row.available}</td>
                     <td>{row.min}</td>
-                    <td>{statusView(row.status)}</td>
-                    <td>{row.lastMove}</td>
+                    <td className="wh-move">{row.lastMove}</td>
                     <td>{money(row.value)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </>
       ) : (
         <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{query || category || filter !== "all" ? "По этому фильтру позиций нет" : "На складе пока пусто"}</p>
@@ -420,7 +443,7 @@ export default function CrmInventoryPage() {
                     </article>
                   ))}
                 </div>
-                <div className="wh-table-wrap">
+                <TableWrap>
                   <table className="wh-table">
                     <thead><tr><th>Инструмент</th><th>Номер</th><th>Состояние</th><th>У кого</th></tr></thead>
                     <tbody>
@@ -434,7 +457,7 @@ export default function CrmInventoryPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               </>
             ) : (
               <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">Инструмента пока нет</p>
@@ -466,7 +489,7 @@ export default function CrmInventoryPage() {
                       </article>
                     ))}
                   </div>
-                  <div className="wh-table-wrap">
+                  <TableWrap>
                     <table className="wh-table">
                       <thead>
                         <tr>
@@ -490,7 +513,7 @@ export default function CrmInventoryPage() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableWrap>
                 </>
               ) : (
                 <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">Закупок пока нет</p>
@@ -516,7 +539,7 @@ export default function CrmInventoryPage() {
                     </article>
                   ))}
                 </div>
-                <div className="wh-table-wrap">
+                <TableWrap>
                   <table className="wh-table">
                     <thead><tr><th>Материал</th><th>Движение</th><th>Количество</th><th>Когда</th><th>Кто</th><th>Проект</th></tr></thead>
                     <tbody>
@@ -532,7 +555,7 @@ export default function CrmInventoryPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               </>
             ) : (
               <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{movesState.filtered ? `За период «${movesState.title}» движений нет` : "Движений пока нет"}</p>
