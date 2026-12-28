@@ -365,6 +365,8 @@ export type CrmClientRow = {
   referredBy: string;
   projects: number;
   addresses: number;
+  /** The client's addresses besides the main one, for the card's map links. */
+  otherAddresses?: { label: string; address: string }[];
   revenue: number;
   debt: number;
   portal: boolean;
