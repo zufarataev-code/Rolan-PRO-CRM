@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileTextIcon, PlayIcon } from "lucide-react";
+import { DownloadCloudIcon, FileTextIcon, PlayIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,8 +16,11 @@ import type { CallAnalysis } from "@/features/zadarma/call-analysis-core";
 import { durationLabel } from "@/features/zadarma/lead-calls-core";
 import { teamCallQuery, type TeamCallRow } from "@/features/zadarma/team-calls-core";
 
+type SyncState = { lastSuccessAt: string | null; lastError: string; backfilledFrom: string | null; backfillDone: boolean; running: boolean };
+
 type TeamCallsData = {
   zadarma: boolean;
+  sync?: SyncState;
   people: { extension: string; who: string }[];
   totals: { extension: string; who: string; calls: number; talks: number; seconds: number }[];
   total: number;
@@ -145,6 +148,16 @@ function TeamCall({ row }: { row: TeamCallRow }) {
 
 const NO_ROWS: never[] = [];
 
+/** One quiet line under the header: when the calls were last read from Zadarma and whether the older ones are in. */
+export function syncLine(sync: SyncState | undefined, note: string) {
+  if (note) return note;
+  if (!sync) return "";
+  if (sync.lastError && !sync.lastSuccessAt) return `Zadarma пока не отдала звонки: ${sync.lastError}`;
+  if (!sync.lastSuccessAt) return "Звонки подтягиваются из Zadarma каждые 10 минут, первый раз через пару минут после запуска CRM.";
+  const older = sync.backfillDone ? "звонки за 3 месяца уже здесь" : "старые звонки за 3 месяца подтягиваются по месяцу";
+  return `Звонки подтягиваются из Zadarma каждые 10 минут, последний раз ${dateTime(sync.lastSuccessAt)}; ${older}.`;
+}
+
 /**
  * «Звонки команды» (Owner, 2026-12-19): «мне нужно контролировать сотрудников, о чём они говорят». Every call
  * that went through Zadarma on 424: who talked, with which client, how long; the recording, its transcript and a
@@ -156,6 +169,21 @@ export function TeamCalls() {
   const [extension, setExtension] = useState("");
   const query = `/api/v1/integrations/zadarma/team-calls${teamCallQuery(projectPeriodRange(choice.unit, choice.offset), extension)}`;
   const { data, error, loading, reload } = useCrmData<TeamCallsData>(query);
+  const [pulling, setPulling] = useState(false);
+  const [pullNote, setPullNote] = useState("");
+
+  // Calls come from Zadarma on their own every ten minutes; the button reads the newest ones right now.
+  const pull = async () => {
+    if (pulling) return;
+    setPulling(true);
+    setPullNote("");
+    const { data: result, error: problem } = await api<{ added: number; updated: number }>("/api/v1/integrations/zadarma/sync", { method: "POST" });
+    setPulling(false);
+    if (result) {
+      setPullNote(result.added ? `Новых звонков из Zadarma: ${result.added}.` : "Новых звонков в Zadarma нет.");
+      reload();
+    } else setPullNote(`Zadarma не ответила: ${problem}`);
+  };
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-4">
@@ -166,7 +194,13 @@ export function TeamCalls() {
           <option value="">Все сотрудники</option>
           {data?.people.map((person) => <option key={person.extension} value={person.extension}>{`${person.who} (вн. ${person.extension})`}</option>)}
         </select>
+        {data?.zadarma ? (
+          <Button type="button" variant="outline" className="h-9" disabled={pulling} onClick={pull}>
+            {pulling ? <Spinner /> : <DownloadCloudIcon />} Обновить из Zadarma
+          </Button>
+        ) : null}
       </div>
+      {data?.zadarma && syncLine(data.sync, pullNote) ? <p className="text-muted-foreground mb-3 text-xs" data-zadarma-sync>{syncLine(data.sync, pullNote)}</p> : null}
       <LoadError message={error} />
       {data && !data.zadarma ? (
         <p className="text-warning mb-3 text-sm font-medium">Zadarma ещё не подключена к CRM: звонки появятся здесь, когда ключи будут на сервере.</p>
