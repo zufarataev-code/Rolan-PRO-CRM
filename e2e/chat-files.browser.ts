@@ -13,6 +13,8 @@ import {assertServerUsesTestDatabase} from './guard';
 // answered by this test. The iPhone photo is converted by the real server.
 const OUT = 'test-results/chat-files';
 const PHONE = '+13105550142';
+// The dialog sends the number the way the client's card has it; the server brings it to +1….
+const toClient = (post: any) => String(post.to).replace(/\D/g, '').slice(-10) === PHONE.slice(-10);
 const MB = 1024 * 1024;
 
 type TestFile = {name: string; type: string; size?: number; base64?: string; paint?: boolean};
@@ -37,7 +39,6 @@ async function main() {
   const heic = (await readFile('src/features/team/fixtures/iphone.heic')).toString('base64');
   const failures: string[] = [];
   const report: string[] = [];
-  const trace: string[] = [];
   let browser: any;
 
   try {
@@ -51,7 +52,6 @@ async function main() {
       const viewport = phone ? {width: 390, height: 844} : {width: 1440, height: 900};
       const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
       await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}');`);
-      await context.addInitScript(() => (window as any).navigation?.addEventListener('navigate', (event: any) => console.log(`@@NAV ${event.navigationType} ${event.destination?.url} ${new Error().stack}`)));
       const login = await context.request.post(base + '/api/v1/auth/login', {data: {email: owner.email, password: testPassword}});
       assert.equal(login.status(), 200);
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
@@ -72,11 +72,7 @@ async function main() {
       const page = await context.newPage();
       const errors: string[] = [];
       page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
-      page.on('dialog', (dialog: any) => { trace.push(`@@DIALOG ${dialog.message()}`); return dialog.accept(); });
-      // Who moves the page away, if anything does: printed only when the run fails.
-      page.on('console', (message: any) => { if (message.text().startsWith('@@NAV')) trace.push(message.text().slice(0, 900)); });
-      page.on('framenavigated', (frame: any) => { if (frame === page.mainFrame()) trace.push(`@@URL ${frame.url()}`); });
-      page.on('response', (answer: any) => { if (answer.status() >= 400) trace.push(`@@HTTP ${answer.status()} ${answer.request().method()} ${answer.url()}`); });
+      page.on('dialog', (dialog: any) => dialog.accept());
       const posts: any[] = [];
       const uploads: any[] = [];
       let attempts = 0;
@@ -109,7 +105,8 @@ async function main() {
 
       const check = (ok: boolean, text: string) => { report.push(`${ok ? 'ok' : 'FAIL'} ${label}: ${text}`); if (!ok) failures.push(`${label}: ${text}`); };
       // A real DataTransfer, the way the browser hands over dragged and pasted files.
-      const give = (kind: 'dragover' | 'drop' | 'paste', files: TestFile[]) => page.evaluate(async ({kind, files}: any) => {
+      // Nothing is awaited in it: Chromium 141 loses such a promise («Promise was collected»), which Playwright reports as a navigation.
+      const give = (kind: 'dragover' | 'drop' | 'paste', files: TestFile[]) => page.evaluate(({kind, files}: any) => {
         const data = new DataTransfer();
         for (const file of files) {
           let body: BlobPart = new Uint8Array(file.size || 0);
@@ -120,7 +117,7 @@ async function main() {
             const paint = canvas.getContext('2d')!;
             paint.fillStyle = '#7fb7a5'; paint.fillRect(0, 0, 1200, 900);
             paint.fillStyle = '#e8d9b0'; paint.fillRect(200, 150, 500, 600);
-            body = await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob!), file.type));
+            body = Uint8Array.from(atob(canvas.toDataURL(file.type).split(',')[1]), (c) => c.charCodeAt(0));
           }
           data.items.add(new File([body], file.name, {type: file.type}));
         }
@@ -160,7 +157,7 @@ async function main() {
       await page.locator('#client-conversation-text').fill('The photo by SMS (test)');
       await send.click();
       await waitNotice('Отправлено файлов: 2');
-      check(posts.length === 2 && posts.every((p) => p.channel === 'sms' && p.media.length === 1 && p.to === PHONE && p.orderId === 'e2e-files-order') && posts[0].body === 'The photo by SMS (test)' && posts[1].body === '', `sent by SMS: ${JSON.stringify(posts)}`);
+      check(posts.length === 2 && posts.every((p) => p.channel === 'sms' && p.media.length === 1 && toClient(p) && p.orderId === 'e2e-files-order') && posts[0].body === 'The photo by SMS (test)' && posts[1].body === '', `sent by SMS: ${JSON.stringify(posts)}`);
       check(await names() === '', 'the tray is empty after an SMS');
       posts.length = 0;
 
@@ -192,7 +189,7 @@ async function main() {
       refuseAttempt = attempts + 3;
       await send.click();
       await waitNotice('Он остался здесь');
-      check(posts.length === 2 && posts.every((p) => p.media.length === 1 && p.channel === 'whatsapp' && p.to === PHONE && p.orderId === 'e2e-files-order'), `one file per message: ${JSON.stringify(posts)}`);
+      check(posts.length === 2 && posts.every((p) => p.media.length === 1 && p.channel === 'whatsapp' && toClient(p) && p.orderId === 'e2e-files-order'), `one file per message: ${JSON.stringify(posts)}`);
       check(posts[0]?.body === 'Two photos and the offer (test)' && posts[1]?.body === '', 'the text goes once, with the first photo');
       check(await names() === 'offer.pdf, clip.mp4', `what was not sent stays: ${await names()}`);
       await shot(page, `5-partial-${label}`);
@@ -234,7 +231,7 @@ async function main() {
     if (browser) for (const context of browser.contexts()) for (const page of context.pages()) {
       await page.screenshot({path: `${OUT}/failure.png`}).catch(() => {});
     }
-    console.log(report.concat(trace).join('\n'));
+    console.log(report.join('\n'));
     throw error;
   } finally {
     await browser?.close();
