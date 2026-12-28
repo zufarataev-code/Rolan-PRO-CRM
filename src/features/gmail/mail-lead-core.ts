@@ -5,6 +5,11 @@
  * itself, not by its thread, so a new letter inside an old conversation counts as new.
  */
 
+import { normalizeEmail } from "@/features/google-ads/normalization";
+
+/** One person, one address: Gmail ignores dots and «+alias», as the clients' own matching in the CRM does. */
+export const mailIdentity = (email: unknown) => normalizeEmail(String(email || ""));
+
 export type MailLetter = {
   id: string;
   threadId: string;
@@ -75,9 +80,9 @@ export function mailSkipReason(letter: MailLetter, context: MailContext): MailSk
   const mailbox = context.mailbox.trim().toLowerCase();
   const domain = emailDomain(sender);
   if (sender === mailbox || (domain === emailDomain(mailbox) && !PUBLIC_MAIL.has(domain))) return "own";
-  if (context.staffEmails.some((email) => email.trim().toLowerCase() === sender)) return "staff";
+  if (context.staffEmails.some((email) => mailIdentity(email) === mailIdentity(sender))) return "staff";
   if (context.known) return null;
-  if (context.supplierEmails.some((email) => email.trim().toLowerCase() === sender)) return "supplier";
+  if (context.supplierEmails.some((email) => mailIdentity(email) === mailIdentity(sender))) return "supplier";
   if (ROBOT.test(sender.split("@")[0])) return "automated";
   const auto = header(letter, "Auto-Submitted").toLowerCase();
   if (auto && auto !== "no") return "automated";
@@ -198,8 +203,8 @@ export function closeMailTasksOf(payload: Row, leadId: string, now: Date) {
 /** The client whose own address the letter came from, with the newest project. */
 export function mailClient(payload: Row | null, senderEmail: string) {
   const list = (value: unknown) => (Array.isArray(value) ? (value as Row[]) : []).filter(Boolean);
-  const sender = senderEmail.trim().toLowerCase();
-  const client = list(payload?.clients).find((item) => String(item.email || "").trim().toLowerCase() === sender && !item.deletedAt);
+  const sender = mailIdentity(senderEmail);
+  const client = sender ? list(payload?.clients).find((item) => mailIdentity(item.email) === sender && !item.deletedAt) : null;
   if (!client?.id) return null;
   const order = list(payload?.orders).filter((item) => item.clientId === client.id)
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];

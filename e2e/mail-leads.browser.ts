@@ -35,6 +35,8 @@ const letters: Fake[] = [
   // Already answered from Gmail: nothing to do.
   {id: id('c1'), threadId: id('tc'), from: `David Moss <${address('david.moss')}>`, subject: 'Quote for a storefront', text: 'Could you send a quote for our storefront windows?', at: NOW - 6 * HOUR, labels: inbox},
   {id: id('c2'), threadId: id('tc'), from: `Office <${MAILBOX}>`, subject: 'Re: Quote for a storefront', text: 'Sure, here it is.', at: NOW - 5 * HOUR, labels: ['SENT']},
+  // A supplier from «Склад» writes by hand: not a client.
+  {id: id('e1'), threadId: id('te'), from: `Film Factory <${address('film.factory')}>`, subject: 'Your rolls', text: 'The rolls leave on Friday.', at: NOW - 7 * HOUR, labels: inbox},
   // A client the CRM already has.
   {id: id('d1'), threadId: id('td'), from: `Maria Gomez <${address('maria.gomez')}>`, subject: 'One more window', text: 'Can you add one more window in the kitchen?', at: NOW - 2 * HOUR, labels: inbox},
 ];
@@ -141,14 +143,15 @@ async function main() {
   try {
     const payload = structuredClone(original.payload) as any;
     payload.clients = [...(payload.clients || []), {id: `c_${RUN}`, name: 'Maria Gomez', email: address('maria.gomez'), phone: '(310) 555-0177', createdAt: new Date(NOW - 30 * DAY).toISOString()}];
+    payload.vendors = [...(payload.vendors || []), {id: `v_${RUN}`, name: 'Film Factory', email: address('film.factory'), active: true}];
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
     const token = encryptGmailToken('made-up-token');
     await prisma.gmailConnection.create({data: {email_address: MAILBOX, access_token_encrypted: token, refresh_token_encrypted: token, token_expires_at: new Date(NOW + 3 * HOUR), connected_by: owner.user_id}});
 
-    // 1. The first round: one lead, two tasks, the newsletter and the answered letter stay out.
+    // 1. The first round: one lead, two tasks, the newsletter, the supplier and the answered letter stay out.
     const first = await runGmailLeadCycle();
-    assert.deepEqual(first, {looked: 4, leads: 1, tasks: 2});
-    assert.deepEqual(await outcomes(), {a3: 'lead', b1: 'bulk', c1: 'answered', d1: 'client_task'});
+    assert.deepEqual(first, {looked: 5, leads: 1, tasks: 2});
+    assert.deepEqual(await outcomes(), {a3: 'lead', b1: 'bulk', c1: 'answered', d1: 'client_task', e1: 'supplier'});
     const [lead] = await leadsOf('anna.lee');
     assert.equal(lead.name, 'Anna Lee');
     assert.equal(lead.phone, '(818) 555-0142');

@@ -1,7 +1,7 @@
 import { Prisma, type GmailConnection, type GmailMessage } from "@prisma/client";
 
 import {
-  closeMailTasksOf, mailClient, mailLeadNotes, mailPhone, mailSenderName, mailSkipReason, mailSubject, mailTaskTitle,
+  closeMailTasksOf, mailClient, mailIdentity, mailLeadNotes, mailPhone, mailSenderName, mailSkipReason, mailSubject, mailTaskTitle,
   mailThreadState, newMailText, putMailTask, type MailLetter,
 } from "@/features/gmail/mail-lead-core";
 import { gmailThreadMessages, primaryGmailConnection, pullNewInboxMail } from "@/features/gmail/service";
@@ -47,7 +47,7 @@ async function readAround(): Promise<Around> {
     payload,
     responsibleId: settings.taskResponsibleId,
     staffEmails: [...staff.map((user) => user.email), ...emails(payload?.users)],
-    supplierEmails: emails(payload?.suppliers),
+    supplierEmails: emails(payload?.vendors),
   };
 }
 
@@ -105,12 +105,25 @@ async function createLead(letter: MailLetter, name: string, phone: string | null
 
 const leadFields = { lead_id: true, name: true, phone: true, assigned_manager_id: true, pipeline_status: { select: { status_code: true } } } as const;
 
+/** The newest lead of this sender; Gmail's dots and «+alias» do not make another person. */
+async function leadOf(sender: string) {
+  const newest = { orderBy: { created_at: "desc" }, select: leadFields } as const;
+  const exact = await prisma.lead.findFirst({ where: { email: { equals: sender, mode: "insensitive" } }, ...newest });
+  const domain = sender.split("@")[1];
+  if (exact || (domain !== "gmail.com" && domain !== "googlemail.com")) return exact;
+  const near = await prisma.lead.findMany({
+    where: { AND: [{ email: { startsWith: sender[0], mode: "insensitive" } }, { email: { endsWith: `@${domain}`, mode: "insensitive" } }] },
+    orderBy: { created_at: "desc" }, select: { ...leadFields, email: true },
+  });
+  return near.find((item) => mailIdentity(item.email) === mailIdentity(sender)) ?? null;
+}
+
 /** One letter → what was done with it (kept on the letter, so it is looked at once). */
 async function handleLetter(connection: GmailConnection, message: GmailMessage, around: Around, now: Date) {
   const letter = letterOf(message);
   const sender = letter.senderEmail?.trim().toLowerCase() || "";
   const client = sender ? mailClient(around.payload, sender) : null;
-  let lead = sender ? await prisma.lead.findFirst({ where: { email: { equals: sender, mode: "insensitive" } }, orderBy: { created_at: "desc" }, select: leadFields }) : null;
+  let lead = sender ? await leadOf(sender) : null;
   const base = { mailbox: connection.email_address, staffEmails: around.staffEmails, supplierEmails: around.supplierEmails, known: Boolean(client || lead) };
   // «updates» and «pitch» depend on whether we already talk with this person, so they are decided after the thread.
   const early = mailSkipReason(letter, { ...base, weWroteInThread: true });

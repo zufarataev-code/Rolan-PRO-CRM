@@ -113,4 +113,7 @@ test("a client is recognised by the sender's address, with the newest project", 
   const payload = { clients: [{ id: "c1", name: "Anna", email: "Anna.Lee@residence.test" }], orders: [{ id: "o1", clientId: "c1", createdAt: "2026-01-01" }, { id: "o2", clientId: "c1", createdAt: "2026-05-01" }] };
   assert.deepEqual(mailClient(payload, "anna.lee@residence.test"), { clientId: "c1", orderId: "o2", name: "Anna", phone: null });
   assert.equal(mailClient(payload, "other@residence.test"), null);
+  const gmail = { clients: [{ id: "c2", name: "Anna", email: "anna.lee+crm@gmail.com" }, { id: "c3", name: "No address" }] };
+  assert.equal(mailClient(gmail, "annalee@gmail.com")?.clientId, "c2", "Gmail ignores dots and +alias");
+  assert.equal(mailClient(gmail, ""), null);
 });
