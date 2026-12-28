@@ -1,14 +1,14 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
+
+- The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
+
 ## 2026-12-28 — Ad spend by channel is an analysis figure, never a payment (Claude, waits for the owner's merge)
 
 - Owner, 2026-12-28: spend data is very important for the analysis, December goes into the CRM. The rest of this entry is the design proposed for it.
 - What Google and Facebook spent in a month is written by the owner in «Аналитика» (`ad_channel_spend`, one record per channel and month) and compared with the leads of that channel. Only the owner reads or writes it. The card follows the section's one period filter and shows the month of the chosen period.
 - It is never added to «Реклама» (what was paid by card), profit, cash, the bank or payroll. Spent and paid differ in time and are shown as two separate figures.
-
-## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
-
-- The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
 
 ## 2026-12-27 — Form fields have a clear border, tall height, and bold values
 
@@ -89,6 +89,10 @@ This file records durable decisions. Current activity, blockers, and next steps 
 ## 2026-12-26 — The phone week is the computer week of cards, seven columns at once
 
 - Owner, 2026-12-20: «неделя то 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26 he turned down a week like the day view, day columns that scroll sideways, and a grid by the hour («у нас дизайн карточный»). On a phone the week is the computer week brought over: seven day columns Mon–Sun on screen at once, each with its day, weekday and count on top, holding the same glowing CRM cards (kind dot and name, time, client, neon line). Only sizes and the layout change; people and address stay on the full card. Every role gets the same week. Owner, same day: «фон должен быть полностью цветным» — the phone week's cards are filled with their kind's colour, letters in the ink that reads at 5:1 or better, and (his «неоновые») glowing like the main screen's neon tiles: a fill brightening to the top edge, a pale glowing rim, a halo of its colour and a white glowing bar; the computer week, day and month keep their glass for now.
+
+## 2026-12-26 — Owner and manager calendar map and districts
+
+- Owner, 2026-12-26. The owner and manager calendar shows a dark emerald orders map and a «Районы» block. Marker numbers match the day cards. Districts use real project addresses, default to 12 months, and hide revenue when the manager cannot see money. QA, META TEST, and the owner's and Galina's client cards stay out of the district totals. If Google Maps cannot load, the calendar shows «Карта временно недоступна» and keeps working. The installer calendar stays the owner's screen with only his installs, as shipped in #980.
 
 ## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
 
