@@ -23,6 +23,10 @@ test("the calendar map falls back to the free map instead of Google's error wind
   assert.match(source, /loadLeaflet\(\)/, "loads the free map");
   assert.match(source, /sha256-20nQCchB9co0qIjJZRGuk2\/Z9VM\+kNiyxNV1lvTlZBo=/, "the same Leaflet build, checked by hash");
   assert.match(source, /provider === "free"/);
+  assert.match(source, /Карта временно недоступна/);
+  assert.match(source, /gm-err-container/);
+  const unavailable = source.slice(source.indexOf('if (neon && provider === "unavailable")'), source.indexOf("return (\n    <section className={cnMap"));
+  assert.match(unavailable, /Маршрут: \{routeDayLabel\}/, "the day route stays when the embedded map is down");
 });
 
 test("on a phone the calendar is compact: the map can be hidden, the cards come first", async () => {

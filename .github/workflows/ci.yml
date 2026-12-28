@@ -428,6 +428,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Photos and files go from the client's dialog, phone and desktop
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/chat-files.browser.ts
+
+      - name: Dialog files screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-files-screenshots
+          path: test-results/chat-files/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Installer's cabinet, its helper and the owner's disputed days
         if: ${{ !cancelled() }}
         env:
@@ -450,6 +466,21 @@ jobs:
           E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-shell.browser.ts
 
+      - name: «Главная», «Деньги», «Аналитика» show the same figures
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/crm-three-sections.browser.ts
+
+      - name: Three sections screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-three-sections-screenshots
+          path: test-results/crm-three-sections/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Claims are added in their own section, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -462,6 +493,51 @@ jobs:
         with:
           name: claims-place-screenshots
           path: test-results/claims-place/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: The client's address opens Google Maps, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/client-address.browser.ts
+
+      - name: Client address screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-address-screenshots
+          path: test-results/client-address/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: The measurer's visit from the calendar to the sizes, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/measurer-visit-flow.browser.ts
+
+      - name: Measurer visit screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measurer-visit-flow-screenshots
+          path: test-results/measurer-visit-flow/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: A job notice for a hired contractor, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/contractor-job.browser.ts
+
+      - name: Contractor job screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contractor-job-screenshots
+          path: test-results/contractor-job/
           if-no-files-found: ignore
           retention-days: 7
 

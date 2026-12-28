@@ -257,6 +257,8 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
     white-space: normal;
     font-size: 11px;
   }
+  /* The compact card makes them 30px; on the phone they are pressed with a thumb. */
+  ${CARD} .project-command-contacts .project-command-contact { min-height: 44px !important; }
   html[data-rp-embed="1"] .order-clean-topbar {
     display: grid !important;
     grid-template-columns: auto minmax(0, 1fr) auto !important;

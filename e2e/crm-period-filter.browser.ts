@@ -49,7 +49,6 @@ async function save(page: any, name: string) {
 const CONTRACTOR = 'QA Test Painter';
 
 const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any) => Promise<unknown>}[] = [
-  {name: 'dashboard', path: '/crm', bars: 1},
   {name: 'projects', path: '/crm/projects', bars: 1, prepare: (page) => page.getByRole('tab', {name: /Список/}).first().click()},
   {name: 'leads', path: '/crm/leads', bars: 1},
   {name: 'team-calls', path: '/crm/calls', bars: 1},
@@ -70,9 +69,10 @@ const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any)
       render();
     })()`);
   }},
-  {name: 'money', path: '/crm/section/accounting', bars: 1},
+  {name: 'money', path: '/crm/money', bars: 1},
+  {name: 'operations', path: '/crm/section/accounting', bars: 1},
   {name: 'payroll', path: '/crm/section/payroll', bars: 1},
-  {name: 'reports', path: '/crm/section/reports', bars: 2},
+  {name: 'analytics', path: '/crm/analytics', bars: 1},
 ];
 const UNITS: [string, string][] = [['День', 'day'], ['Неделя', 'week'], ['Месяц', 'month'], ['Год', 'year']];
 

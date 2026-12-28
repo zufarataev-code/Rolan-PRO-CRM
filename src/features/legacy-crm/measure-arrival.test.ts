@@ -9,6 +9,7 @@ import vm from "node:vm";
 // менеджеру. Приехал после окна — CRM записывает опоздание.»
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+const handedIn = ["measurementHandedInAt", "measurementDropStaleHandIn"].map((name) => { const a = legacy.indexOf(`function ${name}(`); return legacy.slice(a, legacy.indexOf("\n}\n", a) + 3); }).join("");
 const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf("\n}\n", a) + 3); };
 
 const iso = (h: number, m = 0) => {
@@ -45,6 +46,7 @@ function context(user: any, orders: any[], users: any[] = []) {
     opened,
     redraws,
   });
+  vm.runInContext(handedIn, ctx);
   vm.runInContext(stages.slice(stages.indexOf("function measureVisit(o)")), ctx);
   return ctx;
 }

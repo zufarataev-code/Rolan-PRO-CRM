@@ -38,6 +38,7 @@ export const LIGHT_BOXES = [
   "manager-smart-cashier-item", "manager-smart-control", "manager-smart-zone", "manager-window-card",
   "manager-window-card-head", "manager-window-service-bar", "manager-window-type-btn", "map-area-stat",
   "measure-mini-row", "measure-panel", "measure-photo-thumb", "measure-scope-btn", "measure-scope-icon",
+  "mm-window-navigator", "mm-window-photos",
   "measure-smart-template", "measure-type-card", "ops-lane", "ops-stage-card", "order-addon-card",
   "order-builder-preview", "order-clean-card", "order-clean-card-body", "order-clean-mini", "order-command-section",
   "order-command-section-head", "order-passport-action", "order-passport-fact", "order-passport-side",
@@ -52,7 +53,7 @@ export const LIGHT_BOXES = [
   "qe-summary-profit", "qe-supply", "qe-supply-auto", "qe-svc", "quick-production-details", "rates-back",
   "rates-group", "rates-row", "rates-row-missing", "rates-tile", "rates-tile-warn", "rp-dirwin-foot",
   "rp-dirwin-owner", "rp-dirwin-pick", "rp-dirwin-row", "rp-dirwin-steps", "rp-intake-service", "rp-kpsum",
-  "rp-kpsum-contact", "rp-kpwin-dir", "rp-kpwin-frame", "rp-kpwin-full-btn", "rp-kpwin-views", "rp-service-mode",
+  "rp-kpsum-contact", "rp-kpwin-dir", "rp-kpwin-frame", "rp-kpwin-full-btn", "rp-kpwin-views", "rp-lineopt-add", "rp-lineopt-chip", "rp-service-mode",
   "rp-wiz-direction", "service-direction-card-icon", "service-directory-body", "service-directory-head",
   "service-directory-row", "service-editor-panel", "service-pricing-block-icon", "service-pricing-costs",
   "service-pricing-metric", "smart-install-inline", "smart-install-plan", "smart-kp-row", "smart-room-diagram",
@@ -184,6 +185,88 @@ ${EMERALD} ${WORKSPACE} {
 ${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {${LIGHT_INK}}
+/* Measurement v2 is a dark emerald sheet in both themes. The measure body is a light box, so its dark ink must not land on the dark sheet. */
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-body,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
+  color: #0b3d30 !important;
+  -webkit-text-fill-color: #0b3d30 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-dim-label {
+  fill: #111 !important;
+  color: #111 !important;
+  -webkit-text-fill-color: #111 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field input,
+${ANY_THEME} ${WORKSPACE} .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.empty { border-color: #f0c27a !important; }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.filled,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.active { border-color: #9ef0c4 !important; }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-amber,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-waste.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp-warn {
+  color: #fff6e8 !important;
+  -webkit-text-fill-color: #fff6e8 !important;
+  background: #8a4b08 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.bad,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.bad,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-waste.bad {
+  color: #fff5f5 !important;
+  -webkit-text-fill-color: #fff5f5 !important;
+  background: #8f2424 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .frac {
+  color: #fff6d8 !important;
+  -webkit-text-fill-color: #fff6d8 !important;
+  background: #6a4a12 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .back {
+  color: #fff5f5 !important;
+  -webkit-text-fill-color: #fff5f5 !important;
+  background: #7a3030 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .go {
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+  background: #9ef0c4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-check {
+  color: #9ef0c4 !important;
+  -webkit-text-fill-color: #9ef0c4 !important;
+}
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2 small,
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-row small {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
+}
+
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */
 @media (max-width: 767px) {
   ${ANY_THEME} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) :is(${FIELD_LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {${LIGHT_INK}}
@@ -370,7 +453,7 @@ ${UI} .project-command-contact {
 }
 
 ${UI} a.project-command-contact[href^="mailto:"] {
-  display: inline-block;
+  display: inline-flex;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1451,6 +1534,11 @@ ${EMERALD} .btn-primary {
     color: #eaf7f1 !important;
     -webkit-text-fill-color: #eaf7f1 !important;
   }
+  /* The visit mark («Скоро замер — ещё не выехал») is a light pill on that dark plate: its letters are dark. */
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next .measure-arrival-badge {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
+  }
 }
 /* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen
    (his dock «Зарплата»). Its cards are light mint in both themes, so every word on them is dark ink; the heading
@@ -1473,6 +1561,487 @@ ${THEME} .app-shell.role-measurer:not(#_#_) :is([data-measurer-pay], [data-measu
 ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer:not(#_#_) [data-measurer-pay-head] {
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
+}
+
+/* KP window follows DESIGN.md: theme header, brand-green tabs and primary, no leftover blue. */
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin {
+  --workspace-color: #004d4f;
+  --dir-color: #004d4f;
+  --dir-tint: #d2e3da;
+  --dir-deep: #002e32;
+  border-top-color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head,
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-steps,
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot {
+  background: #f7f8f9 !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+  border-color: #d2e3da !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .workspace-back {
+  background: #ffffff !important;
+  border: 1px solid #3f4f4b !important;
+  border-radius: 8px !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-kicker {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-icon {
+  background: #d2e3da !important;
+  color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step.current {
+  background: #004d4f !important;
+  border-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step:not(.current) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step.done {
+  background: #d2e3da !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-next,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .btn-primary.rp-dirwin-next {
+  background: #004d4f !important;
+  border-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-total > div, .rp-kpwin-costs, .rp-kpwin-to, .rp-dirwin-empty) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total > div {
+  background: #d2e3da !important;
+  color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total b {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin {
+  --workspace-color: #0b6b4e;
+  --dir-color: #0b6b4e;
+  --dir-tint: #1c4236;
+  --dir-deep: #a0ecd0;
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb;
+  border-top-color: #8fd0b4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-steps,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot {
+  background: #1c4236 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb;
+  border-color: rgb(179 235 215 / .38) !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-kicker {
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-icon {
+  background: #204d40 !important;
+  color: #a0ecd0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body,
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body {
+  --lg-text: #f7fffb;
+  --lg-muted: #bad8ce;
+  --text: #f7fffb;
+  --text-muted: #bad8ce;
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step.current {
+  background: #0b6b4e !important;
+  border-color: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step:not(.current) {
+  background: #204d40 !important;
+  color: #effbf5 !important;
+  -webkit-text-fill-color: #effbf5 !important;
+  border-color: rgb(179 235 215 / .38) !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-next,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .btn-primary.rp-dirwin-next,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin button.btn-primary.rp-dirwin-next {
+  background: #0b6b4e !important;
+  background-color: #0b6b4e !important;
+  background-image: none !important;
+  border-color: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .workspace-back {
+  background: #204d40 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #d5efe4 !important;
+  border-radius: 8px !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-line, .rp-dirwin-hint, .rp-dirwin-empty, .rp-kpwin-options, .rp-kpwin-option, .rp-kpwin-options-head) {
+  background: #145a4c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total > div {
+  background: #1c4236 !important;
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total b,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(b, strong, label, span, p, small, input, select, h3, h4) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-line, .rp-kpwin-costs-head small) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(input, select, textarea) {
+  background: #1c4236 !important;
+  border-color: rgb(179 235 215 / .38) !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-edit,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-more button,
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-variant-actions button {
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
+
+/* KP «Состав» is one layout in both themes: a card per direction, a tinted header, a sticky total.
+   Header text uses the direction deep colour on its tint, which stays at least 4.5:1. */
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin {
+  background: #0c3329 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  border-color: #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.order-workspace-modal-head, .rp-dirwin-steps, .rp-dirwin-foot) {
+  background: #164a3c !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  border-color: #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .order-workspace-modal-body {
+  background: #0c3329 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-kpwin-option, .rp-dirwin-empty, .rp-kpwin-line, .rp-kpwin-variant, .rp-kpwin-variant-editor, .rp-kpwin-offer) {
+  background: #1f6b56 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #5ef0c0 !important;
+  box-shadow: 0 8px 18px rgb(0 0 0 / .28) !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(h3, b, strong, label, span, p, small, .rp-dirwin-hint, .rp-kpwin-options-head, .order-workspace-modal-kicker, .rp-dirwin-sum, .workspace-back) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total > div {
+  background: #1f6b56 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total b {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(input, select, textarea) {
+  background: #0c3329 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.btn-primary, .rp-dirwin-next, .rp-kpwin-send, .rp-dirwin-step.current) {
+  background: #0b6b4e !important;
+  border-color: #5ef0c0 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-step:not(.current) {
+  background: #164a3c !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-edit, .rp-kpwin-more button) {
+  color: #5ef0c0 !important;
+  -webkit-text-fill-color: #5ef0c0 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-dir, .rp-kpwin-costs, .rp-kpwin-to, .rp-kpwin-options, .rp-kpwin-total > div) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #0b6b4e !important;
+  box-shadow: 0 8px 18px rgb(0 46 50 / .12) !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.btn-primary, .rp-dirwin-next, .rp-dirwin-step.current) {
+  background: #0b6b4e !important;
+  border-color: #0b6b4e !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card {
+  border: 2px solid #002e32 !important;
+  padding: 0 0 10px !important;
+  overflow: hidden;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head {
+  background: var(--dir-tint, #f7f8f9) !important;
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :is(b, span) {
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+  font-weight: 700 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kp-table-wrap {
+  margin: 0 10px;
+  width: auto;
+  max-width: calc(100% - 20px);
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-edit {
+  margin: 8px 12px 0;
+}
+
+/* Состав layouts for the review switch, and the readability floor on every light KP sheet. */
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-table-wrap {
+  display: block;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  border: 1px solid #002e32;
+  max-width: 100%;
+  width: 100%;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice {
+  max-width: none !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-weight: 500;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice :is(th, td) {
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice { width: 560px !important; min-width: 560px !important; max-width: none !important; }
+  ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice :is(th, td) { white-space: normal; padding: 6px 4px; }
+  ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input { width: 3.6rem; }
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice td:first-child {
+  white-space: normal;
+  min-width: 9.5rem;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
+  width: 4.6rem;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot:has(.rp-kpwin-total) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-dirwin-foot .rp-kpwin-total {
+  margin: 0;
+}
+@media (max-width: 768px) {
+  html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice thead { display: table-header-group !important; }
+  html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice tbody { display: table-row-group !important; }
+  html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice tr { display: table-row !important; background: transparent !important; }
+  html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice th,
+  html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice td {
+    display: table-cell !important;
+  }
+  html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice td::before,
+  html:not(#_#_) body .modal-content.rp-kpwin table.rp-kp-invoice td[data-mobile-label]::before {
+    content: none !important;
+  }
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice th,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice td {
+  border-bottom: 1px solid #002e32;
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: middle;
+  font-size: 15px;
+  font-weight: 500;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice th {
+  font-weight: 700;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice td b,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice .rp-kpwin-price b,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price b,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-dir-sum,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-total b {
+  font-weight: 700 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-group td {
+  border-left: 6px solid var(--dir-color, #004d4f);
+  font-weight: 700;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-subtotal td,
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-grand td {
+  font-weight: 700;
+  border-top: 2px solid #002e32;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-grand td {
+  font-size: 16px;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(even) td {
+  background: #f4efe4 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td {
+  background: #ffffff !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-line, .rp-kpwin-line span, .rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-option, .rp-kpwin-option span, .rp-kpwin-dir-head b, .rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-price small, .rp-kpwin-costs, .rp-kpwin-costs label) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  opacity: 1 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-dirwin-hint, .rp-kpwin-options-head, .rp-kpwin-price small, .rp-kpwin-costs-head small) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+  font-weight: 500 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kp-invoice td, .rp-kp-invoice th, .rp-kpwin-line, .rp-kpwin-option, .rp-kpwin-option span, .rp-dirwin-hint) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card {
+  border-color: #5ef0c0 !important;
+  background: #1f6b56 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(even) td {
+  background: #164a3c !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-invoice tbody tr.rp-kp-line:nth-child(odd) td {
+  background: #0f3d30 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-table-wrap {
+  border-color: #ffffff !important;
+  background: #0f3d30 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head {
+  background: var(--dir-tint, #f7f8f9) !important;
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :is(b, span) {
+  color: var(--dir-deep, #002e32) !important;
+  -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+}
+/* Owner field standard, applied here to the KP window. DESIGN.md is the rule for every CRM form. */
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+  box-sizing: border-box !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  padding: 8px 12px !important;
+  border: 1px solid #3f4f4b !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin textarea {
+  height: auto !important;
+  min-height: 46px !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  padding-right: 36px !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path fill='none' stroke='%23002e32' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 6l5 5 5-5'/></svg>") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 16px 16px !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(label, .rp-kpwin-variant-field > span, .rp-kpwin-costs label, .rp-kp-invoice th) {
+  font-weight: 700 !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.workspace-back, .rp-kpwin-edit, .rp-kpwin-more button, .btn-ghost, .rp-kpwin-variant-add) {
+  min-height: 44px !important;
+  padding: 8px 14px !important;
+  border: 1px solid #3f4f4b !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+  background: #0c3329 !important;
+  border-color: #d5efe4 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin select {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 6l5 5 5-5'/></svg>") !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.workspace-back, .rp-kpwin-edit, .rp-kpwin-more button, .btn-ghost, .rp-kpwin-variant-add) {
+  background: #0c3329 !important;
+  border-color: #d5efe4 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
+  width: 5.4rem !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  text-align: center;
 }
 `;
 
