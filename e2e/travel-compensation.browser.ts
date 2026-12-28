@@ -143,7 +143,7 @@ async function main() {
       await page.waitForFunction(() => typeof (window as any).renderPayroll === 'function');
       const doneDay = laYmd(new Date(Date.now() - 86400000));
       const thisMonday = await page.evaluate(() => (window as any).payrollPeriodBounds('week', 0).startYmd);
-      // On a Monday yesterday belongs to last week: open it with the shared period filter, as its arrow does.
+      // On Monday the installation day is last week's Sunday, so open that payroll week.
       if (doneDay < thisMonday) await page.evaluate(() => (window as any).crmPeriodSet('payroll', 'week', -1));
       await page.waitForTimeout(300);
       const line = page.locator('.payroll-statement-line', {hasText: 'Компенсация за дорогу'}).first();
