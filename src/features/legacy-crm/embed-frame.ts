@@ -83,7 +83,6 @@ ${CARD} .project-command-title { font-size: 1.05rem !important; line-height: 1.1
 ${CARD} .project-command-meta { margin-top: .1rem !important; }
 ${CARD} .project-command-contacts { margin-top: 4px !important; gap: 4px !important; }
 ${CARD} .project-command-contact { min-height: 30px !important; padding: 2px 6px !important; font-size: 11px !important; }
-@media (max-width: 640px) { ${CARD} .project-command-contact { min-height: 44px !important; } }
 ${CARD} .project-command-facts { margin-top: .3rem !important; gap: .25rem !important; }
 ${CARD} .project-command-fact { padding: .22rem .35rem !important; }
 ${CARD} .project-command-hero .order-clean-progress { margin-top: .28rem !important; padding-top: .25rem !important; }
@@ -258,6 +257,8 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
     white-space: normal;
     font-size: 11px;
   }
+  /* The compact card makes them 30px; on the phone they are pressed with a thumb. */
+  ${CARD} .project-command-contacts .project-command-contact { min-height: 44px !important; }
   html[data-rp-embed="1"] .order-clean-topbar {
     display: grid !important;
     grid-template-columns: auto minmax(0, 1fr) auto !important;
