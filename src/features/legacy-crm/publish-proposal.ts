@@ -4,7 +4,8 @@ import { Prisma } from "@prisma/client";
 
 import { calculatePercentDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { depositPercentFromMode } from "@/features/proposals/approval-policy";
-import { normalizePromoOffer, promoActive, promoSelectedTotal, type PromoOffer } from "@/features/proposals/promo-offer";
+import { normalizePromoOffer, offerForSelection, promoActive, promoSelectedTotal, type PromoOffer } from "@/features/proposals/promo-offer";
+import { resolveChoiceSelection } from "@/features/proposals/choice-groups";
 import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 import { prisma } from "@/lib/db";
 import { buildClientReuseWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
@@ -190,10 +191,11 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     item.isOptional = true;
     groups.set(group, [...(groups.get(group) ?? []), item]);
   });
-  groups.forEach((members) => {
-    const keep = members.find((item) => item.clientSelected) ?? members[0];
-    members.forEach((item) => { item.clientSelected = item === keep; });
-  });
+  // Owner, 2026-12-28: an option may be several lines (smart film = four); a group keeps one whole option.
+  const selection = resolveChoiceSelection(
+    [...groups.values()].flat().map((item, index) => ({ id: String(index), fields: item.dynamicFields, selected: item.clientSelected })),
+  );
+  [...groups.values()].flat().forEach((item, index) => { item.clientSelected = selection.get(String(index)) === true; });
   if (!items.some((item) => !item.isOptional || choiceGroupOf(item.dynamicFields))) {
     throw new Error("The proposal has no billable lines.");
   }
@@ -454,10 +456,15 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
       .filter((item) => !item.isOptional || (choiceGroupOf(item.dynamicFields) && item.clientSelected))
       .reduce((sum, item) => sum + item.linePrice, 0);
     // Owner, 2026-12-24: the lines stay at the base price; a running promo comes off what the client pays.
+    // A line-by-line promo (solar film only, 2026-12-28) counts its dollars from the lines the client keeps.
+    const selectionOffer = offerForSelection(
+      snapshot.offer,
+      snapshot.items.map((item) => ({ line_price: item.linePrice, client_selected: item.clientSelected, dynamic_fields: item.dynamicFields })),
+    );
     const selectedTotal = promoSelectedTotal(
       snapshot.items.filter((item) => item.clientSelected).reduce((sum, item) => sum + item.linePrice, 0),
-      snapshot.offer,
-      promoActive(snapshot.offer, existing ?? {}),
+      selectionOffer,
+      promoActive(selectionOffer, existing ?? {}),
     );
     const promoOffer = snapshot.offer ? (snapshot.offer as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
     const proposal = existing

@@ -23,9 +23,9 @@ test('one measurement window, two faces: next window, save and back, the measure
   assert.match(slice(html, 'function openMeasurerV25ForOrder(oid) {', '\n}\n'), /openManagerMeasureModal\(oid\);/);
   // Owner, 2026-10-24: one button in the footer, not five.
   const footer = slice(html, 'function managerMeasureFooterActionHtml(o) {', '\n}\n');
-  // 2026-11-12: the measurer's hand-in is also «Закончил» (stamps the visit end).
+  // 2026-11-12: the measurer's hand-in stamps the visit end only if still running.
   // Owner, 2026-12-10: the manager's face of the window confirms the client's sizes, the measurer hands in.
-  assert.match(footer, /clientSizes \? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер'/);
+  assert.match(footer, /clientSizes \? '✓ Размеры от клиента внесены — рассчитать' : '✓ Сдать замер'/);
   assert.match(footer, /onclick="managerMeasureSaveAndExit\('\$\{oid\}'\)">Готово<\/button>/);
   assert.match(html, /\$\{managerMeasureFooterActionHtml\(o\)\}/);
   assert.doesNotMatch(html, />Сохранить и назад<\/button>|>Сохранить и следующее окно<\/button>/);

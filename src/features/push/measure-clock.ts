@@ -46,6 +46,21 @@ function isDraft(order: JsonObject) {
   return Boolean(order.quickEntryDraft) && !order.quickProjectImportedCompleted;
 }
 
+/**
+ * When the booked visit was handed in, null while it is still ahead (Owner, 2026-12-28). Sizes marked «со слов
+ * клиента» and a hand-in older than the last booking do not close the visit. The CRM page twin has the same name.
+ */
+export function measurementHandedInAt(order: JsonObject): string | null {
+  const done = typeof order.measurementDoneAt === "string" && order.measurementDoneAt ? order.measurementDoneAt : null;
+  if (!done || order.status !== "measurement_scheduled") return done;
+  if (order.measurementBy === "client" && !order.measurementSurveyAt) return null;
+  const booked = (Array.isArray(order.timeline) ? order.timeline : []).reduce<number>((last, entry) => {
+    const row = entry && typeof entry === "object" ? (entry as JsonObject) : {};
+    return row.key === "measurement_scheduled" ? Math.max(last, Date.parse(String(row.at ?? "")) || 0) : last;
+  }, 0);
+  return booked > Date.parse(done) ? null : done;
+}
+
 export type MeasureClients = Map<string, { name: string; address: string }>;
 
 /** The reminders and red flags due now for the booked measurements. */
@@ -55,7 +70,7 @@ export function measureClockEvents(orders: unknown[], clients: MeasureClients, m
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const order = raw as JsonObject;
     const id = String(order.id ?? "");
-    if (!id || order.status !== "measurement_scheduled" || order.measurementDoneAt || isDraft(order)) continue;
+    if (!id || order.status !== "measurement_scheduled" || measurementHandedInAt(order) || isDraft(order)) continue;
     const window = measureWindowOf(order);
     if (!window) continue;
     const visit = order.measureVisit && typeof order.measureVisit === "object" ? (order.measureVisit as JsonObject) : {};

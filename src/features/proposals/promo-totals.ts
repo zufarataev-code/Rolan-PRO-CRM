@@ -8,14 +8,14 @@ import type { Prisma } from "@prisma/client";
 
 import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { depositPercentFromMode } from "@/features/proposals/approval-policy";
-import { promoActive, promoSelectedTotal, proposalPromoOffer } from "@/features/proposals/promo-offer";
+import { offerForSelection, promoActive, promoSelectedTotal, proposalPromoOffer } from "@/features/proposals/promo-offer";
 
 type Tx = Prisma.TransactionClient;
 
 /** Subtotal (every line) and the selected total (ticked lines, less a running promo), saved on the КП. */
 export async function recalculateProposalTotalsWithPromo(tx: Tx, proposalId: string, now = new Date()) {
   const [items, proposal] = await Promise.all([
-    tx.proposalItem.findMany({ where: { proposal_id: proposalId }, select: { line_price: true, client_selected: true } }),
+    tx.proposalItem.findMany({ where: { proposal_id: proposalId }, select: { line_price: true, client_selected: true, dynamic_fields: true } }),
     tx.proposal.findUniqueOrThrow({
       where: { proposal_id: proposalId },
       select: { promo_offer: true, promo_accepted_at: true, sent_at: true, client_viewed_at: true },
@@ -23,7 +23,8 @@ export async function recalculateProposalTotalsWithPromo(tx: Tx, proposalId: str
   ]);
   const subtotal = items.reduce((sum, item) => sum + Number(item.line_price), 0);
   const baseSelected = items.reduce((sum, item) => sum + (item.client_selected ? Number(item.line_price) : 0), 0);
-  const offer = proposalPromoOffer(proposal);
+  // A line-by-line promo (solar film only, 2026-12-28) counts its dollars from the lines the client keeps.
+  const offer = offerForSelection(proposalPromoOffer(proposal), items);
   const selectedTotal = promoSelectedTotal(baseSelected, offer, promoActive(offer, proposal, now));
   return tx.proposal.update({
     where: { proposal_id: proposalId },

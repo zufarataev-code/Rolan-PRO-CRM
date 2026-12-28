@@ -376,6 +376,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
       <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>
     </header>
+    ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <section class="rpc-rings" aria-label="Ход проекта по услугам">
       ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}
       ${model.lines.map(line => {

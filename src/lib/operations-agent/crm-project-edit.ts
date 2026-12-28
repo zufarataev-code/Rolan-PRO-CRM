@@ -249,6 +249,10 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
       return { ok: false, code: "forbidden", message: "The measurement is already done; its time and measurer are history and pay, and are not changed." };
     }
     if (!text(order.address, 300)) return { ok: false, code: "invalid_payload", message: "The project has no address: without it the measurement is not booked. Give address too." };
+    // Owner, 2026-12-28: «по умолчанию, если назначаешь замер, он должен приходить ко мне». While the team has one
+    // measurer, a visit booked without a name is theirs; with several the caller names the person.
+    const measurers = byRole(["measurer"]);
+    if (!measurerId && measurers.length === 1) measurerId = measurers[0].id;
     if (!measurerId || !team.some((user) => user.id === measurerId && user.role === "measurer")) {
       return { ok: false, code: "invalid_payload", message: "measurer is required: a CRM user with the role measurer (see list_crm_team)." };
     }
