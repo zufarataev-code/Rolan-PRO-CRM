@@ -20,7 +20,8 @@ type Address = { id?: string; label?: string; address?: string; unit?: string; i
 type Client = { address?: string; primaryAddressId?: string; addresses?: Address[] };
 const { block, link } = new Function(`
   const intCfg = () => ({ mapsEnabled: false });
-  const clientAddressBook = c => c.addresses || [];
+  // Like the CRM's own book: every call returns new records, so they cannot be compared as objects.
+  const clientAddressBook = c => (c.addresses || []).map(a => ({ ...a }));
   const cleanAddressUnitValue = value => String(value || '').trim();
   ${["mapLink", "academyEsc", "addressContainsUnit", "clientAddressById", "clientAddressLine", "clientAddressLinkHtml", "clientAddressesHtml"].map(fn).join("\n")}
   return { block: clientAddressesHtml, link: clientAddressLinkHtml };
@@ -48,6 +49,18 @@ test("several addresses: the main one first, every other one is its own link", (
   assert.equal(out.split("<a ").length - 1, 3);
   assert.ok(out.indexOf("2 Second St, Pasadena, CA, Suite 5") < out.indexOf("Другие адреса: 2"));
   assert.ok(out.indexOf("1 First St") > out.indexOf("Другие адреса: 2"));
+});
+
+test("the card in «Клиенты» never lists the main address among the others", () => {
+  const filter = /otherAddresses: (book\.filter\(.*?\))\.map\(/.exec(models)?.[1];
+  assert.ok(filter);
+  const others = new Function("book", "primary", `
+    const cleanAddressUnitValue = value => String(value || '').trim();
+    ${["addressContainsUnit", "clientAddressLine"].map(fn).join("\n")}
+    return ${filter};`) as (book: Address[], primary: Address | null) => Address[];
+  const main = { id: "a", address: "1 First St, Burbank, CA", unit: "Suite 5" };
+  assert.equal(others([{ ...main }], { ...main }).length, 0);
+  assert.deepEqual(others([{ ...main }, { id: "b", address: "2 Second St" }, { id: "c" }], { ...main }).map(a => a.id), ["b"]);
 });
 
 test("no address: a plain line without a link; an address is escaped", () => {

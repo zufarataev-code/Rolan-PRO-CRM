@@ -18570,7 +18570,7 @@ function clientAddressesHtml(c) {
   const book = clientAddressBook(c).filter(clientAddressLine);
   const primary = clientAddressById(c, c?.primaryAddressId);
   const main = clientAddressLine(primary) || String(c?.address || '').trim();
-  const others = book.filter(record => record !== primary && clientAddressLine(record) !== main);
+  const others = book.filter(record => clientAddressLine(record) !== main);
   return `<div class="client-address-block" data-client-addresses>${clientAddressLinkHtml(main)}${others.length ? `<details class="client-address-more" onclick="event.stopPropagation()"><summary>Другие адреса: ${others.length}</summary>${others.map(record => clientAddressLinkHtml(clientAddressLine(record), record.label)).join('')}</details>` : ''}</div>`;
 }
 function addressAnchor(address) {

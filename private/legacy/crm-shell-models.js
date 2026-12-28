@@ -1045,7 +1045,7 @@ function crmShellClients(user) {
       projects: own.length,
       addresses: book.length,
       // The client's other addresses: each one opens Google Maps from the card.
-      otherAddresses: book.filter(a => a !== primary && text(a.address)).map(a => ({ label: text(a.label), address: clientAddressLine(a) })),
+      otherAddresses: book.filter(a => clientAddressLine(a) && clientAddressLine(a) !== clientAddressLine(primary)).map(a => ({ label: text(a.label), address: clientAddressLine(a) })),
       revenue: money.reduce((sum, o) => sum + (Number(orderRevenue(o)) || 0), 0),
       debt: money.reduce((sum, o) => sum + (Number(orderDebt(o)) || 0), 0),
       portal: !!clientPortalAccess(c),
