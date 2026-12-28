@@ -193,13 +193,17 @@ async function main() {
             await frame.evaluate(`academyOpenVideoLesson('installer-client-home'); renderNow();`);
             await whole('home-lesson');
             await frame.getByRole('button', {name: 'Короткий тест'}).last().click();
+            await frame.getByRole('button', {name: 'Проверить ответы'}).waitFor({state: 'visible', timeout: 10_000});
             await whole('home-test');
             await frame.getByRole('button', {name: 'Проверить ответы'}).click();
+            await frame.getByRole('button', {name: 'Пересдать'}).waitFor({state: 'visible', timeout: 10_000});
             await readable('.modal-content', 'home-repeat');
             need(/Нужно повторить урок/.test(await frame.locator('.modal-content').innerText()), `${at}: an empty test is passed`);
             await frame.getByRole('button', {name: 'Пересдать'}).click();
+            await frame.locator('input[name="academy-exam-0"]').first().waitFor({state: 'attached', timeout: 10_000});
             await answer();
             await frame.getByRole('button', {name: 'Проверить ответы'}).click();
+            await frame.getByRole('button', {name: 'Пересдать'}).waitFor({state: 'visible', timeout: 10_000});
             await whole('home-result');
             need(/Урок пройден/.test(await frame.locator('.modal-content').innerText()), `${at}: five right answers of six do not pass`);
             await frame.evaluate('closeModal(); renderNow();');
