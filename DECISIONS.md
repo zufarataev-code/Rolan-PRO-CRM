@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — One «Сообщения» section for every channel (Owner)
+
+- Owner, 2026-12-28 (voice): Messenger conversations must be visible in the CRM, in one place with WhatsApp and SMS, and files must be sendable from the conversation.
+- There is one list with a channel icon on each row, not a button per channel. The client's window and the lead's card show the same conversations next to the touches.
+- PostgreSQL keeps the conversation (`messenger_contacts`, `messenger_messages`, `messenger_reads`). The Facebook page token stays in the Worker; the CRM asks the Worker to send.
+- A manager's answer from the CRM silences the bot for that customer for 12 hours. An answer typed in Facebook itself does not.
+
 ## 2026-12-27 — Form fields have a clear border, tall height, and bold values
 
 - Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.
