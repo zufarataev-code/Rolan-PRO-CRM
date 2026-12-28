@@ -3117,6 +3117,14 @@ function calendarServiceName(name) {
 }
 // Owner, 2026-11-27: one visit showed four times on the 12th. Services of one project
 // booked for the same moment with the same crew are one trip: one card, names joined.
+function calendarServiceMeta(o, group) {
+  const offeringId = group?.lines?.[0]?.offeringId || (String(group?.id || '').startsWith('offering:') ? String(group.id).slice(9) : '');
+  const offering = offeringId && typeof serviceOffering === 'function' ? serviceOffering(offeringId) : null;
+  const windowScope = group?.windows?.[0]?.measureScope || '';
+  const direction = offering?.direction || windowScope || (String(group?.id || '').startsWith('direction:') ? String(group.id).slice(10) : '') || o?.serviceType || '';
+  return { offeringId, direction };
+}
+
 function calendarMergeSameVisit(events) {
   const merged = new Map();
   for (const ev of events) {
@@ -3125,7 +3133,13 @@ function calendarMergeSameVisit(events) {
     const service = String(ev.service?.name || ev.id || '');
     const key = `${ev.dt.getTime()}|${crew}|${service}`;
     const first = merged.get(key);
-    if (!first) { merged.set(key, { ...ev, service: ev.service ? { ...ev.service } : ev.service }); continue; }
+    if (!first) {
+      merged.set(key, {
+        ...ev,
+        service: ev.service ? { ...ev.service, services: ev.service.services ? [...ev.service.services] : undefined } : ev.service,
+      });
+      continue;
+    }
     const names = new Set(String(first.service?.name || first.note || '').split(' · ').filter(Boolean));
     String(ev.service?.name || ev.note || '').split(' · ').filter(Boolean).forEach(n => names.add(n));
     const joined = [...names].join(' · ');
@@ -3134,6 +3148,8 @@ function calendarMergeSameVisit(events) {
       first.service.name = joined;
       first.service.days = Math.max(first.service.days || 1, ev.service?.days || 1);
       if (ev.service?.kind && ev.service.kind !== 'film') first.service.kind = ev.service.kind;
+      const extra = ev.service?.services || [{ offeringId: ev.service?.offeringId, name: ev.service?.name, direction: ev.service?.direction, workKind: ev.service?.kind }];
+      first.service.services = [...(first.service.services || [{ offeringId: first.service.offeringId, name: first.service.name, direction: first.service.direction, workKind: first.service.kind }]), ...extra];
     }
   }
   return [...merged.values()];
@@ -3168,7 +3184,8 @@ function calendarEventsForOrder(o, type) {
         days.push(new Date(cursor));
       }
       const name = calendarServiceName(group.name);
-      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: name, service: { name, kind, end, day: index + 1, days: days.length } }));
+      const meta = calendarServiceMeta(o, group);
+      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: name, service: { name, kind, offeringId: meta.offeringId, direction: meta.direction, end, day: index + 1, days: days.length, services: [{ offeringId: meta.offeringId, name, direction: meta.direction, workKind: kind }] } }));
     }));
   }
   return calendarEventDatesForOrder(o, type).map((x, idx) => ({

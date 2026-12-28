@@ -15,8 +15,22 @@ import { useCrmRole } from "@/features/crm-shell/shell";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import { cn } from "@/lib/utils";
 
-/** The kind's colour as the tile's variable: the glow, frame, dot and bar of the event all take it. */
+/** The service colour as the tile's variable: the glow, frame, left bar, dot and bar of the event all take it. */
 const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
+
+const eventMarks = (event: CrmCalendarEvent) => (event.marks?.length ? event.marks : [{ id: event.id, title: event.service || event.title, color: calendarEventColor(event) }]);
+
+function ServiceMarks({ event }: { event: CrmCalendarEvent }) {
+  const marks = eventMarks(event);
+  if (marks.length < 2) return null;
+  return (
+    <span className="crm-cal-marks" aria-label={marks.map((mark) => mark.title).join(", ")}>
+      {marks.map((mark) => (
+        <i key={`${mark.id}-${mark.color}`} title={mark.title} style={{ background: mark.color }} />
+      ))}
+    </span>
+  );
+}
 
 const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.split(/,\s*/).filter(Boolean) : []);
 
@@ -41,7 +55,10 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
         <b className="crm-cal-event-kind min-w-0 text-xs">
           {event.lead ? "Лид · " : ""}{event.title || event.service}
         </b>
-        <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          <ServiceMarks event={event} />
+          <span className="text-xs font-semibold tabular-nums">{event.time}</span>
+        </span>
       </div>
       <div className="mt-0.5 text-sm font-semibold wrap-anywhere">{event.client}</div>
       {event.note ? <div className="text-muted-foreground text-xs wrap-anywhere">{event.note}</div> : null}
@@ -84,6 +101,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   return (
     <Link href={eventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
+      <ServiceMarks event={event} />
       <span className="crm-cal-row-kind">{name}</span>
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
@@ -145,6 +163,7 @@ function WeekCard({ event }: { event: CrmCalendarEvent }) {
   const words = (event.client || "").split(/\s+/).filter(Boolean);
   const body = (<>
     <b className="crm-cal-event-kind crm-wk-kind">{softHyphens(kind)}</b>
+    <ServiceMarks event={event} />
     {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
     {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
   </>);
@@ -317,18 +336,25 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       </div>
 
-      <div className="flex items-start gap-2">
-        <ol className="crm-cal-legend" aria-label="Цвет работы">
-          {CALENDAR_WORK_LEGEND.map((item) => (
+      <div className="mb-2 flex flex-col items-stretch gap-1">
+        <div className="flex items-start gap-2">
+          <ol className="crm-cal-legend" aria-label="Цвет работы">
+            {CALENDAR_WORK_LEGEND.map((item) => (
+              <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
+            ))}
+          </ol>
+          {/* On a phone's week the map switch is a small icon here, so the week grid shows at once. */}
+          {mode === "week" ? (
+            <button type="button" className="crm-cal-map-icon lg:hidden" aria-pressed={showMap} aria-label={showMap ? "Скрыть карту" : "Показать карту"} onClick={toggleMap}>
+              <MapIcon className="size-4" />
+            </button>
+          ) : null}
+        </div>
+        <ol className="crm-cal-legend crm-cal-legend-services" aria-label="Цвет услуги и направления">
+          {(data?.legend ?? []).map((item) => (
             <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
           ))}
         </ol>
-        {/* On a phone's week the map switch is a small icon here, so the week grid shows at once. */}
-        {mode === "week" ? (
-          <button type="button" className="crm-cal-map-icon lg:hidden" aria-pressed={showMap} aria-label={showMap ? "Скрыть карту" : "Показать карту"} onClick={toggleMap}>
-            <MapIcon className="size-4" />
-          </button>
-        ) : null}
       </div>
 
       {/* The kinds are the legend and the filter at once: a square tile in the kind's colour, as the funnel. */}
@@ -425,13 +451,16 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   <span className="text-muted-foreground text-[10px] uppercase lg:hidden">{parts.weekday}</span>
                   <span className={cn("text-sm font-bold tabular-nums", day === today && "bg-primary text-primary-foreground rounded-full px-1.5")}>{parts.day}</span>
                   <span className="flex h-1.5 items-center justify-center gap-0.5 lg:hidden">
-                    {events.slice(0, 4).map((event) => (
-                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarEventColor(event), boxShadow: `0 0 4px ${calendarEventColor(event)}` }} />
-                    ))}
+                    {events.slice(0, 4).flatMap((event) => eventMarks(event).slice(0, 3).map((mark, index) => (
+                      <i key={`${event.id}-${mark.id}-${index}`} className="size-1.5 rounded-full" style={{ background: mark.color, boxShadow: `0 0 4px ${mark.color}` }} />
+                    )))}
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
                       <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(event))}>
+                        {eventMarks(event).slice(0, 3).map((mark, index) => (
+                          <i key={`${mark.id}-${index}`} className="crm-cal-mini-mark" style={{ background: mark.color }} />
+                        ))}
                         {event.time} {event.service || event.client}
                       </span>
                     ))}

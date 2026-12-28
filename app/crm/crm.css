@@ -921,6 +921,7 @@ html:has(.rp-crm-working-section.is-shown) body {
   display: block;
   padding: 0.6rem 0.65rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--crm-cal) 80%, transparent) !important;
+  border-left: 6px solid var(--crm-cal) !important;
   border-radius: 4px !important;
   background-image: linear-gradient(145deg, color-mix(in srgb, var(--crm-cal) 26%, transparent), color-mix(in srgb, var(--crm-cal) 4%, transparent) 85%) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-cal) 25%, transparent), 0 0 14px color-mix(in srgb, var(--crm-cal) 45%, transparent) !important;
@@ -1057,6 +1058,36 @@ html:has(.rp-crm-working-section.is-shown) body {
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 2px;
+}
+.rp-crm .crm-cal-legend-services {
+  max-width: 100%;
+  max-height: 4.6rem;
+  overflow: auto;
+  font-size: 11px;
+  gap: 0.25rem 0.55rem;
+}
+.rp-crm .crm-cal-legend-services i {
+  width: 0.55rem;
+  height: 0.55rem;
+}
+.rp-crm .crm-cal-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.rp-crm .crm-cal-marks i,
+.rp-crm .crm-cal-mini-mark {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .35);
+}
+.rp-crm .crm-cal-mini-mark {
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-right: 2px;
+  vertical-align: middle;
 }
 .rp-crm .crm-cal-row-crew i {
   display: inline-flex;
@@ -1209,6 +1240,12 @@ html:has(.rp-crm-working-section.is-shown) body {
   .rp-crm[data-rp-crm-look="installer"] .crm-cal-event * {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
+  }
+  /* Phone-week cards keep the ink that solidCardColors chose, even on the installer calendar. */
+  .rp-crm[data-rp-crm-look="installer"] .crm-wk .crm-wk-card,
+  .rp-crm[data-rp-crm-look="installer"] .crm-wk .crm-wk-card * {
+    color: var(--crm-wk-card-ink) !important;
+    -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
   }
   .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-crm-dock img {
     display: block !important;
@@ -2142,4 +2179,60 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
   .rp-crm .crm-cal-week .crm-cal-legend {
     margin-bottom: 0.4rem;
   }
+}
+
+/*
+ * Owner, 2026-12-27: in the dark theme a calendar count card and a day panel
+ * look like the «Всё в порядке» tile on /crm/section/installerOps — a solid
+ * deep-green plate, not glass; a thin bright-green edge; a soft glow; a small
+ * light label with a coloured dot; a bright white bold figure.
+ */
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin :is(.crm-cal-kinds .crm-source-stage, .crm-cal-day) {
+  background: #0d3a32 !important;
+  background-color: #0d3a32 !important;
+  background-image: none !important;
+  border: 1px solid #22c55e !important;
+  box-shadow: 0 0 12px rgb(34 197 94 / .38), 0 0 28px rgb(34 197 94 / .16) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-kinds .crm-source-stage .crm-overview-stage-name {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+  font-weight: 600;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-kinds .crm-source-stage .crm-overview-stage-count,
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-day :is(h2, .crm-wk-num, .text-sm.font-bold) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-weight: 800;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-day :is(.text-muted-foreground, .crm-wk-wd, .crm-wk-count) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-kinds .crm-source-stage[aria-pressed="true"] {
+  background: #115838 !important;
+  background-color: #115838 !important;
+  border-color: #4ade80 !important;
+  box-shadow: 0 0 16px rgb(74 222 128 / .45), 0 0 32px rgb(34 197 94 / .2) !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-kinds .crm-source-stage[aria-pressed="true"] :is(span, b, .crm-overview-stage-name, .crm-overview-stage-count) {
+  background: transparent !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html[data-rp-crm-theme="emerald"] body .rp-crm:not([data-rp-crm-look="installer"]) .rp-main-brand .crm-projects-skin .crm-cal-kinds .crm-source-stage[aria-pressed="true"] .crm-overview-stage-name {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+/* Phone-week letters keep the ink chosen for the filled card, above the theme's white or dark letter rules. */
+html body .rp-crm .crm-wk .crm-wk-card,
+html body .rp-crm .crm-wk .crm-wk-card *,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk .crm-wk-card,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk .crm-wk-card :is(div, span, b, a, i) {
+  color: var(--crm-wk-card-ink) !important;
+  -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
 }

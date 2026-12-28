@@ -267,6 +267,15 @@ export type CrmLeadLink = {
 /** Leads that already have a project, by lead id. */
 export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLink> };
 
+export type CrmCalendarMark = { id: string; title: string; color: string };
+
+export type CrmCalendarServiceHint = {
+  offeringId?: string;
+  name?: string;
+  direction?: string;
+  workKind?: string;
+};
+
 export type CrmCalendarEvent = {
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint";
@@ -275,6 +284,12 @@ export type CrmCalendarEvent = {
   /** Every work type on the job. A job with several types counts in each installer chip. */
   workKinds?: string[];
   service?: string;
+  offeringId?: string;
+  direction?: string;
+  /** Every service on this visit, so a mixed job can show several colour marks. */
+  services?: CrmCalendarServiceHint[];
+  /** Colour marks drawn on the card: one per service, plus the event kind when it is not an install. */
+  marks?: CrmCalendarMark[];
   title: string;
   color: string;
   at: string;
@@ -305,7 +320,7 @@ export type CrmCalendarEvent = {
 
 export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
 
-export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap };
+export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap; legend?: CrmCalendarMark[] };
 
 export type CrmClientRow = {
   id: string;

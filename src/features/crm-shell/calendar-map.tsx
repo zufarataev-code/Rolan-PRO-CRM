@@ -5,7 +5,7 @@ import { NavigationIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { CrmCalendarEvent, CrmCalendarMap } from "@/features/crm-shell/types";
-import { calendarKindColor } from "@/features/crm-shell/calendar";
+import { calendarEventColor } from "@/features/crm-shell/calendar";
 import { routeHref, sortByTime } from "@/features/crm-shell/calendar-route";
 import { googleMapsErrorCode, googleMapsErrorReason } from "@/features/crm-shell/calendar-map-errors";
 
@@ -183,7 +183,7 @@ function infoContent(event: CrmCalendarEvent, index: number) {
     if (color) row.style.color = color;
     root.appendChild(row);
   };
-  line(`${index}. ${event.time} · ${event.title}`, true, calendarKindColor(event.kind, event.color));
+  line(`${index}. ${event.time} · ${event.title}`, true, calendarEventColor(event));
   line(event.client, true);
   line(event.address);
   line(event.people);
@@ -341,7 +341,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
         if (cancelled) return;
         if (!point) continue;
         shown += 1;
-        pin(point, String(index + 1), calendarKindColor(event.kind, event.color), `${event.time} · ${event.client} · ${event.address}`, 24, () => infoContent(event, index + 1));
+        pin(point, String(index + 1), calendarEventColor(event), `${event.time} · ${event.client} · ${event.address}`, 24, () => infoContent(event, index + 1));
       }
       if (cancelled) return;
       if (shown) {

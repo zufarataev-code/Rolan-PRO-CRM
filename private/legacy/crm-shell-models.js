@@ -799,16 +799,51 @@ function crmShellCalendar(user, from, to) {
       if ((o.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
       return [...kinds];
     })();
-    const workKind = orderKinds[0] || '';
+    const workKind = (ev.kind === 'install' && ev.service?.kind) ? ev.service.kind : (orderKinds[0] || '');
     const savedColors = (db.settings && db.settings.calendarColors) || {};
-    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+    const workDefaults = { film: '#16a34a', electric: '#0284c7', finish: '#c026d3', silicone: '#65a30d', other: '#d97706' };
     const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
     const kindColor = savedColors[ev.kind] || palette.color;
+    const serviceHints = (() => {
+      const listed = Array.isArray(ev.service?.services) ? ev.service.services : [];
+      if (listed.length) return listed.map(item => ({
+        offeringId: item.offeringId || '',
+        name: field ? crmShellNoPrice(item.name || '') : (item.name || ''),
+        direction: item.direction || '',
+        workKind: item.workKind || item.kind || '',
+      }));
+      if (ev.service?.name) return [{
+        offeringId: ev.service.offeringId || '',
+        name: field ? crmShellNoPrice(ev.service.name) : ev.service.name,
+        direction: ev.service.direction || o.serviceType || '',
+        workKind: ev.service.kind || workKind,
+      }];
+      if (ev.kind !== 'install') {
+        const hints = [];
+        if (typeof projectServiceGroups === 'function') {
+          projectServiceGroups(o).forEach(group => {
+            const offeringId = group.lines?.[0]?.offeringId || (String(group.id || '').startsWith('offering:') ? String(group.id).slice(9) : '');
+            const offering = offeringId && typeof serviceOffering === 'function' ? serviceOffering(offeringId) : null;
+            hints.push({
+              offeringId,
+              name: field ? crmShellNoPrice(group.name || '') : (group.name || ''),
+              direction: offering?.direction || group.windows?.[0]?.measureScope || o.serviceType || '',
+              workKind: typeof installWorkKind === 'function' ? installWorkKind(group) : '',
+            });
+          });
+        }
+        return hints;
+      }
+      return [];
+    })();
     return {
       id: String(ev.id),
       kind: ev.kind,
       workKind,
       workKinds: orderKinds,
+      offeringId: ev.service?.offeringId || serviceHints[0]?.offeringId || '',
+      direction: ev.service?.direction || serviceHints[0]?.direction || o.serviceType || '',
+      services: serviceHints,
       // Field roles never see prices (Owner: монтажники не видят цен в названиях услуг).
       service: field ? crmShellNoPrice(ev.service?.name || '') : (ev.service?.name || ''),
       title: field ? crmShellNoPrice((ev.info && ev.info.title) || '') : ((ev.info && ev.info.title) || ''),

@@ -29,9 +29,14 @@ test("the phone week is seven day columns of the same glowing cards as the compu
 });
 
 test("a phone week card is filled with its kind's colour and its letters read at 5:1 or better", () => {
-  for (const color of [...Object.values(CALENDAR_KIND_COLORS), ...Object.values(CALENDAR_WORK_COLORS), "#7c3aed", "not a colour"]) {
+  for (const color of [...Object.values(CALENDAR_KIND_COLORS), ...Object.values(CALENDAR_WORK_COLORS), "#7c3aed", "#a21caf", "not a colour"]) {
     const { bg, ink } = solidCardColors(color);
     assert.ok(contrastRatio(bg, ink) >= 5, `${color} -> ${bg} on ${ink}`);
+    if (ink === "#ffffff") {
+      const rgb = bg.replace("#", "").match(/../g)!.map((part) => parseInt(part, 16));
+      const top = `#${rgb.map((v) => Math.round(v + (255 - v) * 0.38).toString(16).padStart(2, "0")).join("")}`;
+      assert.ok(contrastRatio(top, ink) >= 5, `${color} lightened top ${top} on white`);
+    }
   }
   // A kind keeps its own colour when dark letters already read on it.
   assert.equal(solidCardColors(CALENDAR_KIND_COLORS.measure).bg, CALENDAR_KIND_COLORS.measure);

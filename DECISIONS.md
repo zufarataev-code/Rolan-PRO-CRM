@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — Calendar colours follow the service, not only the visit kind
+
+- Owner, 2026-12-27: each service and each direction has its own colour, so a look at the calendar shows which work is booked. Smart film, electrical work, smart-film installation and protective-film installation are different colours.
+- One table, `src/features/legacy-crm/service-colors.ts`, owns those colours. Direction hues stay the entity-token values (solar `#D97706`, smart `#6D28D9`). Consultation, measurement, installation and warranty claim keep their kind colours. A visit with several services shows several marks.
+- The installer cabinet screens are unchanged. Calendar day / week / month filters stay the calendar's own.
+
 ## 2026-12-27 — Form fields have a clear border, tall height, and bold values
 
 - Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.
