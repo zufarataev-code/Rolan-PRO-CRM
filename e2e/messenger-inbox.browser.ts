@@ -165,8 +165,11 @@ async function main() {
       check(JSON.stringify(mine) === JSON.stringify(['messenger', 'messenger', 'whatsapp', 'messenger', 'sms']), `the list: ${mine.join(', ')}`);
       check(/Saturday/.test(await row(ANNA.name).textContent() || ''), 'the line shows the last words of the client');
       await fits('inbox');
+      const filters = await page.locator('[data-inbound-inbox] [role="group"]').evaluate((el: any) => el.getBoundingClientRect().height);
+      check(filters < 140, `the channel buttons take ${Math.round(filters)} px`);
       await shot(page, `1-inbox-${label}`);
       await page.locator('[data-inbound-inbox]').getByRole('button', {name: /WhatsApp/}).first().click();
+      await page.locator('[data-inbound-inbox] button[aria-pressed="true"]', {hasText: 'WhatsApp'}).waitFor({state: 'visible', timeout: 10_000});
       const channels = await rows.evaluateAll((list: any[]) => [...new Set(list.map(el => el.dataset.conversation))]);
       check(JSON.stringify(channels) === '["whatsapp"]', `the WhatsApp filter leaves ${channels.join(', ')}`);
       await page.locator('[data-inbound-inbox]').getByRole('button', {name: /^Все/}).first().click();
@@ -177,6 +180,8 @@ async function main() {
       await thread.getByText('Saturday').waitFor({state: 'visible', timeout: 10_000});
       const seen = await thread.locator('img').first().evaluate(async (img: any) => { img.loading = 'eager'; await img.decode().catch(() => {}); return img.naturalWidth; }).catch(() => 0);
       check(seen === 800, `the client's photo is shown (${seen})`);
+      const below = await page.waitForFunction(() => { const el = document.getElementById('messenger-thread')!; return el.scrollHeight - el.scrollTop - el.clientHeight < 4; }, null, {timeout: 5_000}).then(() => true, () => false);
+      check(below, 'the conversation stays at its last message when the photo loads');
       check(/Gene, бот/.test(await thread.textContent() || ''), 'the answers of Gene are marked');
       check(/Сейчас отвечает Gene/.test(await page.locator('#messenger-thread-state').textContent() || ''), 'the window says that Gene answers now');
       await fits('conversation');

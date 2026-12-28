@@ -3350,6 +3350,8 @@
      подгрузке, инерция делает прокрутку привычной для iOS. */
   html { overflow-anchor: auto; }
   body { -webkit-overflow-scrolling: touch; }
+  #messenger-thread-text, #client-conversation-text, #whatsapp-phone-thread-text { padding: .6rem .8rem; }
+  .rp-bot-bubble { border-color: #34bd79 !important; }
   [data-scroll-key] {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
@@ -17452,7 +17454,6 @@ function showInboxChannel(channel) {
   openInboundMessagesInbox();
 }
 function openInboundMessagesInbox() {
-  const scrolled = document.querySelector('[data-inbound-list]')?.scrollTop || 0;
   const all = inboundConversations();
   // A service number cannot be opened or answered: seen in the list is read.
   markInboundMessagesRead(all.filter(x => !x.thread && zadarmaPhoneKey(whatsappThreadPhone(x.message)).length !== 10).flatMap(x => x.ids));
@@ -17509,20 +17510,18 @@ function openInboundMessagesInbox() {
           <div><h3 class="text-xl font-black">Сообщения</h3><div class="text-xs text-slate-500 mt-1">${waiting ? `Новых: ${waiting}` : 'Всё прочитано'}</div></div>
           <div class="flex items-center gap-2">${waiting ? '<button class="btn-ghost text-sm" onclick="markAllConversationsRead()">Прочитано всё</button>' : ''}<button class="btn-ghost" onclick="closeModal()" aria-label="Закрыть">✕</button></div>
         </div>
-        <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50" role="group" aria-label="Откуда сообщения">
+        <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50" role="group" aria-label="Откуда сообщения" data-rp-keep-layout>
           ${channels.map(channel => {
             const count = all.filter(x => inChannel(x, channel)).reduce((sum, x) => sum + x.unread, 0);
             return `<button class="${channel === picked ? 'btn-primary' : 'btn-ghost'} text-sm" aria-pressed="${channel === picked}" onclick="showInboxChannel('${channel}')">${channel === 'all' ? 'Все' : channelIcon(channel) + ' ' + CHANNEL_NAMES[channel]}${count ? ' · ' + count : ''}</button>`;
           }).join('')}
         </div>
-        <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3" data-inbound-list>
+        <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3" data-inbound-list data-scroll-key="inbox-${picked}">
           ${shown.length ? shown.map(x => x.thread ? messengerCard(x) : phoneCard(x)).join('') : `<div class="card text-center text-slate-500">${picked === 'all' ? 'Клиенты ещё не писали.' : `В ${CHANNEL_NAMES[picked]} клиенты ещё не писали.`}</div>`}
         </div>
       </div>
     </div>`;
   render();
-  const list = document.querySelector('[data-inbound-list]');
-  if (list && scrolled) list.scrollTop = scrolled;
   refreshPhoneThreadLeads(() => { if (typeof state.modal === 'string' && state.modal.includes('data-inbound-inbox')) openInboundMessagesInbox(); });
 }
 // Owner, 2026-11-22: «обмениваться файлами по WhatsApp в CRM». Photos show inline,
@@ -17669,6 +17668,20 @@ function messengerFilesHtml(files, mine = false) {
     return `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold ${mine ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}">📎 ${academyEsc(file.name || word)}: открыть</a>`;
   }).join('')}</div>`;
 }
+// A photo gets its height only when it loads: the conversation stays at its last message
+// unless the person has scrolled up to read.
+const CONVERSATION_LISTS = '#messenger-thread, #client-conversation-history, #whatsapp-phone-thread';
+document.addEventListener('scroll', event => {
+  const list = event.target;
+  if (!list.matches?.(CONVERSATION_LISTS)) return;
+  if (list.scrollHeight - list.scrollTop - list.clientHeight < 80) list.dataset.reading = '';
+  else if (list.scrollTop < Number(list.dataset.top || 0)) list.dataset.reading = '1';
+  list.dataset.top = list.scrollTop;
+}, true);
+document.addEventListener('load', event => {
+  const list = event.target.closest?.(CONVERSATION_LISTS);
+  if (list && !list.dataset.reading) list.scrollTop = list.scrollHeight;
+}, true);
 function messengerDay(at) {
   const zone = { timeZone: 'America/Los_Angeles' };
   return new Date(at).toLocaleString('ru-RU', { ...zone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -17681,7 +17694,7 @@ function renderMessengerThread(contactId) {
     const mine = m.direction === 'out';
     const failed = m.status === 'failed';
     const bot = m.author === 'bot';
-    const look = failed ? 'bg-rose-50 text-rose-700 border border-rose-200' : !mine ? 'bg-white text-slate-800 border' : bot ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-emerald-600 text-white';
+    const look = failed ? 'bg-rose-50 text-rose-700 border border-rose-200' : !mine ? 'bg-white text-slate-800 border' : bot ? 'bg-white text-slate-800 border rp-bot-bubble' : 'bg-emerald-600 text-white';
     const small = failed ? 'text-rose-700' : !mine ? 'text-slate-500' : bot ? 'text-emerald-700' : 'text-white';
     return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${look}">${academyEsc(m.body || '')}${messengerFilesHtml(m.attachments, mine && !bot && !failed)}<div class="text-[11px] mt-1 ${small}">${academyEsc(messengerAuthor(m))} · ${fmtDateTime(m.at)}${failed ? ' · не отправлено' + (m.error ? ': ' + academyEsc(m.error) : '') : ''}</div></div></div>`;
   }).join('');
@@ -17718,7 +17731,7 @@ function conversationTabsHtml(phone, active) {
   const tab = (channel, action) => `<button type="button" class="${channel === active ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="${action}">${channelIcon(channel)} ${CHANNEL_NAMES[channel]}</button>`;
   const number = academyEsc(jsQuote(phone));
   const whatsapp = active === 'whatsapp' || whatsappPhoneThreadMessages(phone, 'whatsapp').length > 0;
-  return `<div class="flex flex-wrap gap-2 px-5 py-3 border-b bg-slate-50">${messengers.map(t => tab(t.platform, `openMessengerThread('${academyEsc(jsQuote(t.id))}')`)).join('')}${tab('sms', `openPhoneThread('${number}','sms')`)}${whatsapp ? tab('whatsapp', `openPhoneThread('${number}','whatsapp')`) : ''}</div>`;
+  return `<div class="flex flex-wrap gap-2 px-5 py-3 border-b bg-slate-50" data-rp-keep-layout>${messengers.map(t => tab(t.platform, `openMessengerThread('${academyEsc(jsQuote(t.id))}')`)).join('')}${tab('sms', `openPhoneThread('${number}','sms')`)}${whatsapp ? tab('whatsapp', `openPhoneThread('${number}','whatsapp')`) : ''}</div>`;
 }
 function messengerThreadHeaderHtml(contactId) {
   const thread = getMessengerThread(contactId);
@@ -17772,7 +17785,7 @@ function refreshMessengerThread() {
   document.getElementById('messenger-thread-state').innerHTML = messengerStateHtml(contactId);
 }
 function messengerFileButtonHtml() {
-  return `<label class="btn-ghost text-sm cursor-pointer" title="Фото, видео или PDF до 25 МБ">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="addMessengerFiles(this.files);this.value=''"></label>`;
+  return `<label class="btn-ghost text-sm cursor-pointer" style="margin:0;display:inline-flex;align-items:center;gap:4px" title="Фото, видео или PDF до 25 МБ">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="addMessengerFiles(this.files);this.value=''"></label>`;
 }
 // Chosen files wait here with their names: what goes to a client cannot be taken back.
 function messengerFilesChosenHtml() {
@@ -17814,6 +17827,8 @@ async function sendMessengerFrom(contactId, ids) {
   if (!contactId || (!text && !files.length) || button?.disabled) return false;
   const label = button?.textContent;
   if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
+  // The answer about the previous message must not look like the answer about this one.
+  messengerSay(ids.notice, 'bg-slate-50 text-slate-600', 'Отправляем…');
   try {
     const uploaded = [];
     for (const file of files) {
@@ -17905,10 +17920,10 @@ function openClientConversation(orderId, preferredChannel = 'sms') {
           <div class="min-w-0"><div class="text-xs font-black text-blue-700 uppercase">Диалог с клиентом</div><h3 class="text-xl font-black truncate">${academyEsc(c.name || 'Клиент')}</h3><div class="text-xs text-slate-500 mt-1">${academyEsc(o.number)} · ${academyEsc(phone)}</div></div>
           <button class="btn-ghost" onclick="closeClientConversation()">✕</button>
         </div>
-        <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50">
+        <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50" data-rp-keep-layout>
           ${messenger ? `<button class="${channel === 'messenger' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('messenger')">${channelIcon(messenger.platform)} ${CHANNEL_NAMES[messenger.platform]}</button>` : ''}
-          <button class="${channel === 'sms' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('sms')">📱 SMS</button>
-          <button class="${channel === 'whatsapp' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('whatsapp')" ${!waReady ? 'title="Сначала подключите WhatsApp Sender в Twilio"' : ''}>💬 WhatsApp ${waReady ? '✓' : '· настройка'}</button>
+          <button class="${channel === 'sms' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('sms')">${channelIcon('sms')} SMS</button>
+          <button class="${channel === 'whatsapp' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('whatsapp')" ${!waReady ? 'title="Сначала подключите WhatsApp Sender в Twilio"' : ''}>${channelIcon('whatsapp')} WhatsApp ${waReady ? '✓' : '· настройка'}</button>
           <div class="${channel === 'messenger' ? 'hidden' : ''} w-full sm:w-auto sm:ml-auto text-xs self-center ${channel === 'whatsapp' && !waReady ? 'text-amber-700' : 'text-emerald-700'}">${channel === 'whatsapp' ? (waReady ? 'Twilio подключён' : 'Twilio WhatsApp ещё не активирован') : 'Twilio SMS'}</div>
         </div>
         <div id="client-conversation-history" class="flex-1 overflow-y-auto bg-slate-100 p-5">${renderClientConversationMessages(orderId)}</div>

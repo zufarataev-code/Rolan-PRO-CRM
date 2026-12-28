@@ -147,13 +147,23 @@ export function conversationLine(data: LeadConversation) {
 
 function Dialog({ data, onSent }: { data: LeadConversation; onSent: () => Promise<void> }) {
   const list = useRef<HTMLDivElement>(null);
+  const reading = useRef({ top: 0, up: false });
   const lastId = data.messages.at(-1)?.id;
-  useEffect(() => {
+  const toEnd = () => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [lastId]);
+  };
+  useEffect(toEnd, [lastId]);
+  // A photo gets its height only when it loads: stay at the last message unless the person has scrolled up.
+  const onScroll = () => {
+    const box = list.current;
+    if (!box) return;
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) reading.current.up = false;
+    else if (box.scrollTop < reading.current.top) reading.current.up = true;
+    reading.current.top = box.scrollTop;
+  };
   return (
     <div className="rounded-md border">
-      <div ref={list} className="bg-muted/40 grid max-h-96 gap-2 overflow-y-auto p-3">
+      <div ref={list} onScroll={onScroll} onLoadCapture={() => { if (!reading.current.up) toEnd(); }} className="bg-muted/40 grid max-h-96 gap-2 overflow-y-auto p-3">
         {data.messages.map((message) => <Bubble key={message.id} message={message} />)}
       </div>
       {data.reply.length ? <ReplyBox phone={data.phone} channels={data.reply} onSent={onSent} /> : null}
