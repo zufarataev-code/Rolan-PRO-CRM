@@ -978,23 +978,106 @@ function crmShellInventory(user) {
   const active = purchases.filter(p => !['received', 'cancelled'].includes(p.status));
   const low = new Map(lowStockItems().map(x => [x.catalogId, x.status]));
   const preferred = ['smart', 'solar', 'protective', 'privacy', 'decorative'];
+  // Film planned on an open project and not yet written off is reserved. Available is what is left after that.
+  const reservedSqft = {};
+  (db.orders || []).forEach(order => {
+    if (!order || order._inventoryDeducted || ['completed', 'cancelled', 'lost', 'review_received'].includes(order.status)) return;
+    let usage = {};
+    try { usage = filmPlanUsageByCatalog(order) || {}; } catch (error) { usage = {}; }
+    Object.entries(usage).forEach(([catalogId, row]) => {
+      if (!catalogId || catalogId === '__no_catalog') return;
+      reservedSqft[catalogId] = (reservedSqft[catalogId] || 0) + num(row.consumedSqft || row.materialConsumptionSqft);
+    });
+    const quickDemand = typeof projectQuickRequiredSqftByCatalog === 'function' && typeof projectActiveQuickLines === 'function'
+      ? projectQuickRequiredSqftByCatalog(order, projectActiveQuickLines(order))
+      : {};
+    Object.entries(quickDemand || {}).forEach(([catalogId, sqft]) => {
+      if (!catalogId) return;
+      reservedSqft[catalogId] = (reservedSqft[catalogId] || 0) + num(sqft);
+    });
+  });
+  const lastMoveOf = (ids, names) => {
+    const hit = (db.inventoryMovements || []).find(move => {
+      if (!move) return false;
+      if (move.catalogId && ids.has(String(move.catalogId))) return true;
+      if (move.itemId && ids.has(String(move.itemId))) return true;
+      if (move.catalogId || move.itemId) return false;
+      const item = text(move.itemName);
+      return Boolean(item && names.has(item));
+    });
+    return hit ? { at: text(hit.at), receipt: hit.direction === 'receipt', qty: r2(hit.qty), unit: text(hit.unit) } : null;
+  };
+  const rollWidthsOf = c => {
+    const listed = Array.isArray(c.rollWidthsIn) ? c.rollWidthsIn.map(Number).filter(width => width > 0) : [];
+    const fromRolls = filmWarehouseRolls(c.id).map(roll => Math.round((num(roll.widthMm) / 25.4) * 10) / 10).filter(width => width > 0);
+    return [...new Set([...listed, ...fromRolls])].sort((a, b) => a - b).map(width => `${width}″`).join(', ');
+  };
   const film = (db.settings.catalog || []).filter(c => c && filmWarehouseRolls(c.id).length).map(c => {
     const stats = warehouseCatalogStockStats(c.id);
     const category = canonicalCatalogCategory(c.category) || text(c.category);
-    return { id: String(c.id), name: text(catalogLabel(c)), category, categoryLabel: category ? text(catLabel(category)) : 'Прочее', rolls: stats.rolls, lengthM: r2(stats.lengthM), sqft: Math.round(stats.availableSqft), status: low.get(c.id) || 'ok', vendor: vendorName(c.vendorId) };
+    const reserved = Math.round(reservedSqft[c.id] || 0);
+    const sqft = Math.round(stats.availableSqft);
+    const lengthM = r2(stats.lengthM);
+    const reservedM = sqft > 0 ? r2(lengthM * reserved / sqft) : 0;
+    const rolls = inventoryByCatalogId(c.id);
+    const rollRows = rolls.map(roll => {
+      const remaining = Math.max(0, num(roll.remainingLengthM));
+      const original = Math.max(0, num(roll.originalLengthM));
+      const widthMm = Math.max(0, num(roll.widthMm));
+      const area = remaining && widthMm ? Math.round(mm2_to_sqft(widthMm * remaining * 1000)) : 0;
+      const value = original > 0 ? Math.round(num(roll.costTotal) * remaining / original) : 0;
+      return { id: String(roll.id), code: text(roll.rollCode) || String(roll.id), widthMm, remainingLengthM: r2(remaining), originalLengthM: r2(original), sqft: area, value, location: text(roll.location) };
+    });
+    const ids = new Set([String(c.id), ...rollRows.map(roll => roll.id), ...rollRows.map(roll => roll.code)]);
+    const names = new Set([text(catalogLabel(c)), text(c.model), text(c.sku), text(c.modelCode)].filter(Boolean));
+    const sku = text(typeof catalogFilmModel === 'function' ? catalogFilmModel(c) : '') || text(c.sku || c.modelCode || c.shortName || c.model);
+    const series = text(typeof catalogFilmName === 'function' ? catalogFilmName(c) : '') || text(c.series || c.productName || c.model);
+    const status = lengthM <= 0 ? 'critical' : (low.get(c.id) || 'ok');
+    return {
+      id: String(c.id),
+      name: text(catalogLabel(c)),
+      brand: text(c.brand),
+      series,
+      sku,
+      rollWidths: rollWidthsOf(c),
+      category,
+      categoryLabel: category ? text(catLabel(category)) : 'Прочее',
+      rolls: stats.rolls,
+      lengthM,
+      sqft,
+      reservedM,
+      reservedSqft: reserved,
+      availableM: r2(Math.max(0, lengthM - reservedM)),
+      availableSqft: Math.max(0, sqft - reserved),
+      minM: r2(c.reorderThresholdM ?? db.settings.inventoryAlerts?.reorderBelowM ?? 5),
+      value: Math.round(stats.remainingValue),
+      status,
+      vendor: vendorName(c.vendorId),
+      lastMove: lastMoveOf(ids, names),
+      rollRows,
+    };
   }).sort((a, b) => {
     const ai = preferred.indexOf(a.category), bi = preferred.indexOf(b.category);
     return ((ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)) || a.categoryLabel.localeCompare(b.categoryLabel, 'ru') || a.name.localeCompare(b.name, 'ru', { numeric: true });
   });
-  const supplyRows = supplies.map(s => ({ id: String(s.id), name: text(s.name) || 'Расходник', qty: r2(s.qty), min: s.minQty == null ? null : r2(s.minQty), unit: text(supplyUnitLabel(s.unit)), location: text(s.location), status: s.minQty != null && num(s.qty) <= num(s.minQty) ? (num(s.qty) <= 0 ? 'critical' : 'low') : 'ok' }))
-    .sort((a, b) => (a.status === 'ok') - (b.status === 'ok') || a.name.localeCompare(b.name, 'ru'));
+  const supplyRows = supplies.map(s => {
+    const qty = r2(s.qty);
+    const min = s.minQty == null ? null : r2(s.minQty);
+    const status = min != null && qty <= min ? (qty <= 0 ? 'critical' : 'low') : 'ok';
+    const ids = new Set([String(s.id)]);
+    const names = new Set([text(s.name)].filter(Boolean));
+    return { id: String(s.id), name: text(s.name) || 'Расходник', qty, reserved: 0, available: qty, min, unit: text(supplyUnitLabel(s.unit)), location: text(s.location), value: Math.round(qty * num(s.costPerUnit)), status, lastMove: lastMoveOf(ids, names) };
+  }).sort((a, b) => (a.status === 'ok') - (b.status === 'ok') || a.name.localeCompare(b.name, 'ru'));
   const tools = ensureTools().map(t => ({ id: String(t.id), name: text(t.name) || 'Инструмент', number: text(t.invNumber), condition: text(toolConditionInfo(t.condition).label), problem: t.condition !== 'good', tone: t.condition === 'good' ? 'ok' : t.condition === 'worn' ? 'warn' : 'danger', holder: name(t.holderId) }));
   // Newest first. Enough for «Прошлый месяц» in the period filter (Owner, 2026-12-17), not the whole history.
-  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => ({ id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) }));
+  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => {
+    const roll = (db.inventory || []).find(item => item && (item.id === m.itemId || item.rollCode === m.itemId));
+    return { id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', itemId: text(m.itemId), catalogId: text(m.catalogId || roll?.catalogId), qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) };
+  });
   return {
     user: crmShellUser(user),
     kpi: { stockValue: Math.round(stockValue), needs: needs.length, out: needs.filter(x => x.qty <= 0).length, active: active.length },
-    needs, active: active.map(purchaseRow), purchasesTotal: purchases.length, film, supplies: supplyRows, tools, movements,
+    needs, active: active.map(purchaseRow), purchases: purchases.slice(0, 200).map(purchaseRow), purchasesTotal: purchases.length, film, supplies: supplyRows, tools, movements,
   };
 }
 

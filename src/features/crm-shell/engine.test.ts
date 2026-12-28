@@ -236,7 +236,10 @@ test("the warehouse is the working «Склад» overview: stock value, what to
   assert.deepEqual(stock.active.map((row) => [row.status, row.project?.id ?? null]), [["draft", null], ["requested", "o1"]], "newest first");
   assert.ok(stock.active[1]?.responsible);
   assert.equal(stock.purchasesTotal, 3);
-  assert.deepEqual(stock.film.map((film) => [film.id, film.rolls, film.lengthM, film.sqft, film.status]), [[low.id, 1, 3, 49, "reorder"], [full.id, 1, 30, 492, "ok"]]);
+  const stockedFilm = stock.film.filter((film) => film.rolls > 0);
+  assert.deepEqual(stockedFilm.map((film) => [film.id, film.rolls, film.lengthM, film.sqft, film.status]), [[low.id, 1, 3, 49, "reorder"], [full.id, 1, 30, 492, "ok"]]);
+  assert.ok(stockedFilm.every((film) => film.sku !== undefined && Array.isArray(film.rollRows)));
+  assert.equal(stock.purchases.length, stock.purchasesTotal);
   assert.deepEqual(stock.supplies.map((supply) => [supply.id, supply.status]), [["s1", "critical"], ["s2", "ok"]], "short supplies first");
   assert.deepEqual(stock.tools.map((tool) => [tool.id, tool.condition, tool.problem, tool.tone]), [["t1", "В ремонте", true, "danger"], ["t2", "Изношен", true, "warn"], ["t3", "Рабочий", false, "ok"]], "a worn tool is not shown as healthy");
   assert.equal(stock.movements[0]?.project?.open, true, "the manager sees their own project, so its card is linked");

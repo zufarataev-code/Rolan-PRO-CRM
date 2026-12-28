@@ -1,0 +1,305 @@
+/* Warehouse tables and the owner's info-block standard. Both themes keep readable letters. */
+
+.rp-crm .wh-page { display: grid; gap: 0.85rem; }
+
+.rp-crm .wh-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+}
+.rp-crm .wh-crumb b { font-size: 1.15rem; font-weight: 800; }
+.rp-crm .wh-crumb span { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
+/* The ocean photo sits behind the page. The trail keeps its own solid surface so «Склад» stays readable. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-crumb {
+  background: #ffffff;
+  border-color: #d2e3da;
+  color: #002e32;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-crumb span { color: #004d4f; }
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-crumb {
+  background: #0f3d30;
+  border-color: #8fd0b4;
+  color: #effbf5;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-crumb span { color: #d7f3e8; }
+
+.rp-crm .wh-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rp-crm .wh-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 700;
+  text-decoration: none;
+}
+.rp-crm .wh-actions a.wh-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.rp-crm .wh-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+@media (min-width: 900px) { .rp-crm .wh-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.rp-crm .wh-kpi {
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.rp-crm .wh-kpi small { display: block; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; }
+.rp-crm .wh-kpi b { display: block; margin-top: 0.2rem; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rp-crm .wh-kpi.is-on { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.rp-crm .wh-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-bottom: 0.15rem;
+}
+.rp-crm .wh-tabs button {
+  flex: 0 0 auto;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 700;
+}
+.rp-crm .wh-tabs button[aria-selected="true"] {
+  background: #0b6b4e;
+  border-color: #8fd0b4;
+  color: #f7fffb;
+}
+
+.rp-crm .wh-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rp-crm .wh-tools input,
+.rp-crm .wh-tools select {
+  min-height: 46px;
+  min-width: 0;
+  flex: 1 1 12rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #d5efe4;
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 700;
+}
+.rp-crm .wh-tools input::placeholder { color: var(--muted-foreground); opacity: 1; }
+
+.rp-crm .wh-scroll-hint {
+  margin: 0;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.rp-crm .wh-table-wrap {
+  overflow: auto;
+  max-height: min(70vh, 46rem);
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--card);
+}
+.rp-crm .wh-table { width: 100%; border-collapse: collapse; color: var(--foreground); font-size: 0.8125rem; }
+.rp-crm .wh-table th,
+.rp-crm .wh-table td {
+  padding: 0.45rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.rp-crm .wh-table th { overflow-wrap: normal; hyphens: none; }
+.rp-crm .wh-stock td:nth-child(n+6):nth-child(-n+9) { white-space: nowrap; }
+.rp-crm .wh-stock td:nth-child(4),
+.rp-crm .wh-stock .wh-move { white-space: normal; overflow-wrap: anywhere; }
+.rp-crm .wh-table td.wh-name { font-weight: 700; }
+.rp-crm .wh-stock { table-layout: fixed; }
+.rp-crm .wh-stock .wh-col-name { width: 9.2rem; }
+.rp-crm .wh-stock .wh-col-status { width: 7.6rem; }
+.rp-crm .wh-stock th:nth-child(3),
+.rp-crm .wh-stock td:nth-child(3) { width: 7.4rem; }
+.rp-crm .wh-cat span,
+.rp-crm .wh-cat small { display: block; }
+.rp-crm .wh-cat small { margin-top: 0.15rem; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; }
+.rp-crm .wh-table .wh-col-name,
+.rp-crm .wh-table .wh-col-status {
+  position: sticky;
+  z-index: 2;
+  background: var(--card);
+}
+.rp-crm .wh-table .wh-col-name { left: 0; }
+.rp-crm .wh-table .wh-col-status { left: 9.2rem; }
+.rp-crm .wh-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.rp-crm .wh-table thead .wh-col-name,
+.rp-crm .wh-table thead .wh-col-status { z-index: 3; }
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-table thead th,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-table .wh-col-name,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-table .wh-col-status { background: #f7f8f9; }
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-table tbody .wh-col-name,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-table tbody .wh-col-status { background: #ffffff; }
+.rp-crm .wh-table thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.25rem;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.rp-crm .wh-table tbody tr { cursor: pointer; }
+.rp-crm .wh-table tbody tr:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); }
+
+.rp-crm .wh-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rp-crm .wh-status i { width: 0.55rem; height: 0.55rem; border-radius: 50%; flex: 0 0 auto; }
+.rp-crm .wh-status.is-ok { background: #e5f6ec; color: #0b5a3c; }
+.rp-crm .wh-status.is-low { background: #fff4de; color: #8a4b08; }
+.rp-crm .wh-status.is-out { background: #fde8e8; color: #8f2027; }
+.rp-crm .wh-status.is-ok i { background: #16a34a; }
+.rp-crm .wh-status.is-low i { background: #d97706; }
+.rp-crm .wh-status.is-out i { background: #dc2626; }
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-status.is-ok { background: #0b3d2e; color: #e8fff4; }
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-status.is-low { background: #3d2e12; color: #ffdc9f; }
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-status.is-out { background: #3d1c1c; color: #ffb3b8; }
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-table tbody .wh-col-name,
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-table tbody .wh-col-status { background: #173f34; }
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-table thead th,
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-table thead .wh-col-name,
+html[data-rp-crm-theme="emerald"] .rp-crm .wh-table thead .wh-col-status { background: #0f3d30; }
+
+.rp-crm .wh-stack { display: grid; gap: 0.5rem; }
+.rp-crm .wh-stack article,
+.rp-crm .wh-stack button.wh-row {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+}
+.rp-crm .wh-stack dl { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0.2rem 0.5rem; margin: 0; }
+.rp-crm .wh-stack dt { color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; }
+.rp-crm .wh-stack dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+
+.rp-crm .wh-info {
+  padding: 0.9rem 1rem 1.15rem;
+  border-radius: 0.35rem;
+  border: 1px solid #22c55e;
+  background: #0b3d2e;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgb(34 197 94 / 0.28), inset 0 -4px 0 #22c55e;
+}
+.rp-crm .wh-info small {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #d7f3e8;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.rp-crm .wh-info small i { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #22c55e; }
+.rp-crm .wh-info h2 { margin: 0.25rem 0 0.15rem; color: #ffffff; font-size: 1.25rem; font-weight: 800; }
+.rp-crm .wh-info p { margin: 0; color: #f4fff9; }
+
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-info {
+  background: #e8f7ef;
+  border-color: #0b6b4e;
+  color: #002e32;
+  box-shadow: 0 0 0 1px #0b6b4e, 0 8px 18px rgb(11 107 78 / 0.12), inset 0 -4px 0 #16a34a;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-info small { color: #004d4f; }
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-info h2,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-info p { color: #002e32; }
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-tools input,
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-tools select {
+  border-color: #3f4f4b;
+  background: #ffffff;
+  color: #002e32;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .wh-tabs button[aria-selected="true"] {
+  background: #004d4f;
+  border-color: #004d4f;
+  color: #f7f8f9;
+}
+
+.rp-crm .wh-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 0.35);
+}
+.rp-crm .wh-drawer aside {
+  width: min(32rem, 100%);
+  height: 100%;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--card);
+  color: var(--foreground);
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .rp-crm .wh-stock { font-size: 0.68rem; width: 100%; }
+  .rp-crm .wh-stock th,
+  .rp-crm .wh-stock td { padding: 0.28rem 0.08rem; min-width: 0; }
+  .rp-crm .wh-stock .wh-col-name { width: 6.6rem; }
+  .rp-crm .wh-stock .wh-col-status { width: 6.3rem; }
+  .rp-crm .wh-table .wh-col-status { left: 6.6rem; }
+  .rp-crm .wh-stock th:nth-child(3),
+  .rp-crm .wh-stock td:nth-child(3) { width: 5.5rem; }
+  .rp-crm .wh-stock .wh-status { padding: 0.08rem 0.28rem; font-size: 0.7rem; }
+}
+@media (max-width: 767px) {
+  .rp-crm .wh-table-wrap { display: none; }
+}
+@media (min-width: 768px) {
+  .rp-crm .wh-stack { display: none; }
+}

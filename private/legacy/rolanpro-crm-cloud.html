@@ -23011,8 +23011,8 @@ function parseHash() {
   // not redrawn yet opens here by its address: #/section/<key>.
   // The agent panel of the new interface (/crm): the same agent, open, alone on the page.
   if (/^#\/ai\/?$/.test(h)) { state.aiSidebarOpen = true; if (!state.aiSidebarTab) state.aiSidebarTab = 'pulse'; }
-  const section = h.match(/^#\/section\/([A-Za-z]+)\/?$/);
-  if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; state.modal = null; }
+  const section = h.match(/^#\/section\/([A-Za-z]+)\/?(?:\?.*)?$/);
+  if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; if (!(section[1] === 'inventory' && /[?&]wh=/.test(h))) state.modal = null; if (section[1] === 'inventory') warehouseOpenRequestedAction(); }
   // Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать
   // „Новый проект“». The button of the new interface opens the window itself: #/new-project.
   // Owner, 2026-12-07: «ты убрала колокольчик и сообщения сверху — где им читать сообщения?». The bell and the
@@ -51331,6 +51331,33 @@ function renderManagerFilmStock() {
       <tbody>${list.map(row => `<tr class="border-t"><td class="p-2 font-medium">${academyEsc(row.item?.name || 'Плёнка без карточки')}</td><td class="p-2">${row.rolls}</td><td class="p-2">${[...row.widths].sort((a, b) => a - b).map(w => `${(w / 25.4).toFixed(0)}″`).join(', ') || '—'}</td><td class="p-2">${row.lengthM.toFixed(1)} м${row.sqft ? ` · ${Math.round(row.sqft)} sq ft` : ''}</td></tr>`).join('')}</tbody>
     </table></div>` : '<div class="text-sm text-gray-500">Плёнки на складе нет.</div>'}
   </div>`;
+}
+function warehouseOpenRequestedAction() {
+  if (typeof location === 'undefined' || typeof URLSearchParams === 'undefined') return;
+  const hashQuery = String(location.hash || '').split('?')[1] || '';
+  const params = new URLSearchParams(hashQuery || location.search || '');
+  const action = params.get('wh');
+  if (!['receipt', 'issue', 'request'].includes(action)) {
+    state._warehouseActionOpened = '';
+    return;
+  }
+  const stamp = action + '|' + (params.get('n') || '') + '|' + location.hash;
+  if (state._warehouseActionOpened === stamp) return;
+  state._warehouseActionOpened = stamp;
+  setTimeout(() => {
+    try {
+      if (action === 'request' && typeof openPurchaseRequestModal === 'function') openPurchaseRequestModal();
+      else if (action === 'receipt' && typeof openAddRollModal === 'function') {
+        state.inventoryTab = 'film';
+        openAddRollModal();
+      } else if (action === 'issue') {
+        state.inventoryTab = 'film';
+        const rolls = (db.inventory || []).filter(roll => Number(roll.remainingLengthM) > 0);
+        if (rolls.length === 1 && typeof openFilmIssueModal === 'function') openFilmIssueModal(rolls[0].id);
+        else render();
+      }
+    } catch (error) { /* the working window stays usable */ }
+  }, 0);
 }
 function renderInventory() {
   if (currentUser()?.role === 'manager') return (typeof renderManagerFilmOrders === 'function' ? renderManagerFilmOrders() : '') + renderManagerFilmStock();
