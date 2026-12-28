@@ -2,7 +2,7 @@ import type { GmailConnection, Prisma } from "@prisma/client";
 
 import { decryptGmailToken, encryptGmailToken } from "@/features/gmail/crypto";
 import { cleanGmailLabelName, isGmailMessageId, isGmailUserLabelId, providerLabelChange, userGmailLabels, type GmailMessageMutation } from "@/features/gmail/labels";
-import { applyLocalLabelChange, MAILFLARE_ID_PREFIX } from "@/features/mail/mailflare-core";
+import { applyLocalLabelChange, MAILFLARE_ID_PREFIX, type MailViewer } from "@/features/mail/mailflare-core";
 import { activeMailflare, sendViaMailflare, syncMailflare } from "@/features/mail/mailflare";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
@@ -368,7 +368,11 @@ export async function sendPrimaryGmail(input: {
   inReplyTo?: string | null;
   legacyOrderId?: string | null;
   legacyClientId?: string | null;
-}): Promise<{ id?: string; threadId?: string }> {
+  /** Mailflare only: who writes and which of their mailboxes the letter goes from. Gmail has one account. */
+  viewer?: MailViewer | null;
+  from?: string | null;
+  fromChecked?: string | null;
+}): Promise<{ id?: string; threadId?: string; from?: string }> {
   const connection = await primaryGmailConnection();
   // CRM_MAIL_PROVIDER=mailflare with a complete setup sends every CRM letter (КП, auto-replies,
   // client-hours queue, password recovery) through Mailflare; otherwise nothing changes.

@@ -16,7 +16,23 @@ export type MailflareConfig = {
   mailboxId: string;
   from: string;
   webhookSecret: string;
+  /** Every mailbox the CRM works with: the shared one first, then each manager's own. */
+  mailboxes: MailflareMailbox[];
 };
+
+/**
+ * One Mailflare mailbox. The shared one (info@, site leads) has no owner and every mail user sees it.
+ * A personal one belongs to one CRM user: only that user and the owner see it and send from it.
+ */
+export type MailflareMailbox = {
+  id: string;
+  address: string;
+  label: string;
+  userId: string | null;
+  shared: boolean;
+};
+
+export type MailViewer = { userId: string; isOwner: boolean };
 
 /** Prefix for ids of Mailflare messages kept in gmail_messages, so they never collide with Gmail ids. */
 export const MAILFLARE_ID_PREFIX = "mf_";
@@ -62,17 +78,75 @@ export function mailProviderFromEnv(env: Env): { provider: MailProvider; mailfla
     webhookSecret.length < 32 && "CRM_MAILFLARE_WEBHOOK_SECRET",
   ].filter((item): item is string => Boolean(item));
   if (missing.length) return { provider: "gmail", mailflare: null, missing };
-  return { provider: "mailflare", mailflare: { baseUrl: baseUrl!, apiKey, mailboxId, from, webhookSecret }, missing };
+  const shared: MailflareMailbox = { id: mailboxId, address: from, label: "Общий ящик", userId: null, shared: true };
+  const personal = parsePersonalMailboxes(env.CRM_MAILFLARE_MAILBOXES).filter(box => box.id !== mailboxId && box.address !== from);
+  return { provider: "mailflare", mailflare: { baseUrl: baseUrl!, apiKey, mailboxId, from, webhookSecret, mailboxes: [shared, ...personal] }, missing };
+}
+
+/**
+ * Managers' own mailboxes, from CRM_MAILFLARE_MAILBOXES (JSON list):
+ * [{"id":"<mailflare mailbox id>","address":"name@rolan-pro.com","user_id":"<CRM user id>","label":"Данил"}].
+ * The addresses are a server setting, not code, so names can change without a release.
+ * A broken entry is skipped (never guessed); a second box for the same user or address is skipped too.
+ */
+export function parsePersonalMailboxes(value: string | undefined): MailflareMailbox[] {
+  const raw = (value || "").trim();
+  if (!raw) return [];
+  let list: unknown;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  const seenUsers = new Set<string>();
+  const seenAddresses = new Set<string>();
+  const result: MailflareMailbox[] = [];
+  for (const item of list.slice(0, 50)) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as Record<string, unknown>;
+    const id = typeof entry.id === "string" ? entry.id.trim() : "";
+    const address = typeof entry.address === "string" ? entry.address.trim().toLowerCase() : "";
+    const userId = typeof entry.user_id === "string" ? entry.user_id.trim() : "";
+    const label = typeof entry.label === "string" ? entry.label.trim().slice(0, 60) : "";
+    if (!id || id.length > 100 || !SIMPLE_EMAIL.test(address) || !userId || userId.length > 100) continue;
+    if (seenUsers.has(userId) || seenAddresses.has(address)) continue;
+    seenUsers.add(userId);
+    seenAddresses.add(address);
+    result.push({ id, address, label: label || address, userId, shared: false });
+  }
+  return result;
+}
+
+/** Owner: every mailbox. Anyone else with mail access: the shared one plus their own. */
+export function visibleMailboxes(config: Pick<MailflareConfig, "mailboxes">, viewer: MailViewer) {
+  if (viewer.isOwner) return config.mailboxes;
+  return config.mailboxes.filter(box => box.shared || box.userId === viewer.userId);
+}
+
+/**
+ * Which mailbox a letter goes out from. An address the viewer may not use is refused (null),
+ * never swapped silently. With no choice a manager writes from their own box, the owner from the shared one.
+ */
+export function sendingMailbox(config: Pick<MailflareConfig, "mailboxes">, viewer: MailViewer | null, requested?: string | null) {
+  const allowed = viewer ? visibleMailboxes(config, viewer) : config.mailboxes.filter(box => box.shared);
+  const wanted = (requested || "").trim().toLowerCase();
+  if (wanted) return allowed.find(box => box.address === wanted) ?? null;
+  if (viewer && !viewer.isOwner) {
+    const own = allowed.find(box => box.userId === viewer.userId);
+    if (own) return own;
+  }
+  return allowed.find(box => box.shared) ?? null;
 }
 
 /** Body for Mailflare POST /api/v1/send. Plain text, the same as the Gmail path sends today. */
-export function buildMailflareSendBody(config: MailflareConfig, input: { to: string; subject: string; body: string; inReplyTo?: string | null }) {
+export function buildMailflareSendBody(mailbox: Pick<MailflareMailbox, "id" | "address">, input: { to: string; subject: string; body: string; inReplyTo?: string | null }) {
   const to = input.to.replace(/[\r\n]+/g, " ").trim();
   if (!to) throw new Error("Recipient is required.");
   const inReplyTo = (input.inReplyTo || "").replace(/[\r\n]+/g, " ").trim();
   return {
-    mailboxId: config.mailboxId,
-    from: config.from,
+    mailboxId: mailbox.id,
+    from: mailbox.address,
     to,
     subject: input.subject.replace(/[\r\n]+/g, " ").trim(),
     text: input.body,

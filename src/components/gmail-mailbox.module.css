@@ -389,6 +389,36 @@
 }
 
 .composeWindow input { padding: .375rem .5rem; }
+.composeWindow select {
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: .25rem .5rem;
+  border: 1px solid var(--lg-line);
+  border-radius: .5rem;
+  background: var(--lg-panel);
+  color: var(--lg-text);
+  font: inherit;
+}
+
+/* «Ящики»: name and its role on two lines, so info@ / own box read at a glance. */
+.mailboxName { display: grid; min-width: 0; line-height: 1.15; }
+.mailboxName span, .mailboxName small { overflow: hidden; text-overflow: ellipsis; }
+.mailboxName small { color: var(--lg-muted); font-size: .6875rem; font-weight: 500; }
+.mailboxBadge {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-end: .375rem;
+  padding: 0 .4375rem;
+  border: 1px solid var(--lg-line);
+  border-radius: 999px;
+  color: var(--lg-text);
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1.35rem;
+  vertical-align: 1px;
+}
+.mailboxBadge[data-mailbox-shared="true"] { background: var(--mail-selected); color: var(--lg-accent); }
 .composeWindow textarea { min-height: 0; padding: .875rem 1rem; resize: none; line-height: 1.55; }
 .composeWindow textarea:focus-visible { outline-offset: -3px; }
 .composeWindow textarea::placeholder { color: var(--lg-muted); opacity: 1; }
@@ -706,4 +736,15 @@
 @media (max-width: 680px) {
   .gmailApp .sidebar .labelsArea { grid-row: 1; }
   .gmailApp .sidebar > :is(.composeButton, nav) { grid-row: 2; }
+}
+
+/* «Ящики» stay when the folder column is folded: icons only, the address in the tooltip. */
+.gmailApp.sidebarCompact .mailboxArea { display: grid; }
+.gmailApp.sidebarCompact .mailboxArea :is(.labelsTitle, .mailboxName) { display: none; }
+@media (max-width: 680px) {
+  /* A phone shows the boxes as one row of chips above the folders, like the labels. */
+  .gmailApp .mailboxArea .labelList :is(.folder, .folderActive) { display: flex; flex: none; gap: .3rem; padding: .25rem .5rem; border-radius: .5rem; min-height: 34px; }
+  .gmailApp .mailboxArea .labelList :is(.folder, .folderActive) svg { width: 15px; height: 15px; }
+  .gmailApp .mailboxArea .mailboxName small { display: none; }
+  .gmailApp.sidebarCompact .mailboxArea { display: flex; }
 }

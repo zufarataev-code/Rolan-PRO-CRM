@@ -204,6 +204,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Mail mailboxes (Ящики, От кого), owner and manager
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/mail-mailboxes.browser.ts
+
+      - name: Mail mailboxes screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mail-mailboxes-screenshots
+          path: test-results/mail-mailboxes/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Call-back screens (Перезвонить)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

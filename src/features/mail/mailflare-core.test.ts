@@ -8,7 +8,10 @@ import {
   mailflareRowToStored,
   mailProviderFromEnv,
   normalizeMailflareUrl,
+  parsePersonalMailboxes,
+  sendingMailbox,
   verifyMailflareSignature,
+  visibleMailboxes,
 } from "@/features/mail/mailflare-core";
 
 const SECRET = "s".repeat(40);
@@ -46,14 +49,14 @@ test("Mailflare URL must be HTTPS; loopback HTTP only outside production", () =>
 
 test("send body keeps the CRM's plain text and threads replies", () => {
   const config = mailProviderFromEnv(FULL).mailflare!;
-  const body = buildMailflareSendBody(config, { to: "client@example.net\r\nBcc: x@y.z", subject: "КП\nRolan PRO", body: "Hello", inReplyTo: "<a@b>" });
+  const body = buildMailflareSendBody(config.mailboxes[0], { to: "client@example.net\r\nBcc: x@y.z", subject: "КП\nRolan PRO", body: "Hello", inReplyTo: "<a@b>" });
   assert.equal(body.mailboxId, "mbx_1");
   assert.equal(body.from, "info@example.com");
   assert.equal(body.to, "client@example.net Bcc: x@y.z");
   assert.equal(body.subject, "КП Rolan PRO");
   assert.equal(body.text, "Hello");
   assert.deepEqual(body.references, ["<a@b>"]);
-  assert.throws(() => buildMailflareSendBody(config, { to: " ", subject: "s", body: "b" }));
+  assert.throws(() => buildMailflareSendBody(config.mailboxes[0], { to: " ", subject: "s", body: "b" }));
 });
 
 test("webhook signature is HMAC-SHA256 hex over the raw body", () => {
@@ -102,4 +105,56 @@ test("local label changes mirror Gmail's add and remove", () => {
   assert.deepEqual(applyLocalLabelChange(["INBOX", "UNREAD"], { removeLabelIds: ["UNREAD"] }), ["INBOX"]);
   assert.deepEqual(applyLocalLabelChange(["INBOX"], { addLabelIds: ["STARRED"] }), ["INBOX", "STARRED"]);
   assert.deepEqual(applyLocalLabelChange(["INBOX", "Label_1"], { addLabelIds: ["Label_1"] }), ["INBOX", "Label_1"]);
+});
+
+const BOXES = JSON.stringify([
+  { id: "mbx_d", address: "Danil@Example.com", user_id: "u_danil", label: "Данил" },
+  { id: "mbx_m", address: "misha@example.com", user_id: "u_misha", label: "Миша" },
+]);
+
+test("managers' own mailboxes are a setting; broken or repeated entries are skipped", () => {
+  assert.deepEqual(parsePersonalMailboxes(undefined), []);
+  assert.deepEqual(parsePersonalMailboxes("not json"), []);
+  assert.deepEqual(parsePersonalMailboxes("{}"), []);
+  const boxes = parsePersonalMailboxes(JSON.stringify([
+    { id: "mbx_d", address: "Danil@Example.com", user_id: "u_danil", label: "Данил" },
+    { id: "mbx_x", address: "bad address", user_id: "u_x" },
+    { id: "mbx_2", address: "danil2@example.com", user_id: "u_danil" },
+    { id: "", address: "nobody@example.com", user_id: "u_n" },
+    { id: "mbx_n", address: "noname@example.com", user_id: "u_n" },
+  ]));
+  assert.deepEqual(boxes.map(box => [box.address, box.userId, box.label]), [
+    ["danil@example.com", "u_danil", "Данил"],
+    ["noname@example.com", "u_n", "noname@example.com"],
+  ]);
+  const config = mailProviderFromEnv({ ...FULL, CRM_MAILFLARE_MAILBOXES: BOXES }).mailflare!;
+  assert.deepEqual(config.mailboxes.map(box => box.address), ["info@example.com", "danil@example.com", "misha@example.com"]);
+  assert.equal(config.mailboxes[0].shared, true);
+  // Without the setting only the shared box exists, as before.
+  assert.deepEqual(mailProviderFromEnv(FULL).mailflare!.mailboxes.map(box => box.address), ["info@example.com"]);
+});
+
+test("owner sees every mailbox; a manager sees the shared one and only their own", () => {
+  const config = mailProviderFromEnv({ ...FULL, CRM_MAILFLARE_MAILBOXES: BOXES }).mailflare!;
+  const seen = (userId: string, isOwner: boolean) => visibleMailboxes(config, { userId, isOwner }).map(box => box.address);
+  assert.deepEqual(seen("u_owner", true), ["info@example.com", "danil@example.com", "misha@example.com"]);
+  assert.deepEqual(seen("u_danil", false), ["info@example.com", "danil@example.com"]);
+  assert.deepEqual(seen("u_misha", false), ["info@example.com", "misha@example.com"]);
+  assert.deepEqual(seen("u_other", false), ["info@example.com"]);
+});
+
+test("a letter goes from the writer's own box by default and never from someone else's", () => {
+  const config = mailProviderFromEnv({ ...FULL, CRM_MAILFLARE_MAILBOXES: BOXES }).mailflare!;
+  const danil = { userId: "u_danil", isOwner: false };
+  assert.equal(sendingMailbox(config, danil)?.address, "danil@example.com");
+  assert.equal(sendingMailbox(config, danil, "INFO@example.com")?.address, "info@example.com");
+  assert.equal(sendingMailbox(config, danil, "misha@example.com"), null);
+  assert.equal(sendingMailbox(config, danil, "stranger@example.com"), null);
+  const owner = { userId: "u_owner", isOwner: true };
+  assert.equal(sendingMailbox(config, owner)?.address, "info@example.com");
+  assert.equal(sendingMailbox(config, owner, "misha@example.com")?.address, "misha@example.com");
+  // Automatic letters (no writer: КП notices, password recovery) go from the shared box only.
+  assert.equal(sendingMailbox(config, null)?.address, "info@example.com");
+  assert.equal(sendingMailbox(config, null, "danil@example.com"), null);
+  assert.equal(buildMailflareSendBody(sendingMailbox(config, danil)!, { to: "c@example.net", subject: "s", body: "b" }).mailboxId, "mbx_d");
 });

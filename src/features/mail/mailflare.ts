@@ -6,8 +6,12 @@ import {
   mailflareRowToStored,
   mailProviderFromEnv,
   MAILFLARE_ID_PREFIX,
+  sendingMailbox,
+  visibleMailboxes,
   type MailflareConfig,
+  type MailflareMailbox,
   type MailflareMessageRow,
+  type MailViewer,
 } from "@/features/mail/mailflare-core";
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -49,7 +53,7 @@ type StoreTarget = Pick<GmailConnection, "gmail_connection_id">;
  * Mail rows live in gmail_messages, linked to the existing primary connection row,
  * so the mail screen and client cards keep showing one history across the move.
  */
-async function storeRow(target: StoreTarget, row: MailflareMessageRow, explicit?: { orderId?: string | null; clientId?: string | null }) {
+async function storeRow(target: StoreTarget, mailbox: MailflareMailbox, row: MailflareMessageRow, explicit?: { orderId?: string | null; clientId?: string | null }) {
   const stored = mailflareRowToStored(row);
   if (!stored) return null;
   return prisma.gmailMessage.upsert({
@@ -59,7 +63,8 @@ async function storeRow(target: StoreTarget, row: MailflareMessageRow, explicit?
       gmail_connection_id: target.gmail_connection_id,
       legacy_client_id: explicit?.clientId ?? null,
       legacy_order_id: explicit?.orderId ?? null,
-      raw_headers: { provider: "mailflare" } as Prisma.InputJsonValue,
+      // Which mailbox the letter belongs to decides who sees it (owner: all; manager: shared + own).
+      raw_headers: { provider: "mailflare", mailbox: mailbox.address } as Prisma.InputJsonValue,
     },
     update: {
       label_ids: stored.label_ids,
@@ -70,25 +75,40 @@ async function storeRow(target: StoreTarget, row: MailflareMessageRow, explicit?
   });
 }
 
-/** Sends one plain-text letter from the work mailbox through Mailflare. Returns the CRM message id. */
-export async function sendViaMailflare(
-  config: MailflareConfig,
-  target: StoreTarget | null,
-  input: { to: string; subject: string; body: string; threadId?: string | null; inReplyTo?: string | null; legacyOrderId?: string | null; legacyClientId?: string | null },
-) {
+export type MailflareSendInput = {
+  to: string;
+  subject: string;
+  body: string;
+  threadId?: string | null;
+  inReplyTo?: string | null;
+  legacyOrderId?: string | null;
+  legacyClientId?: string | null;
+  /** Who writes: decides which mailbox is allowed. Automatic letters (no viewer) go from the shared box. */
+  viewer?: MailViewer | null;
+  /** The address picked in «От кого»; must be one the viewer may use. */
+  from?: string | null;
+  /** An address already checked against its writer when the letter was queued (client-hours queue). */
+  fromChecked?: string | null;
+};
+
+/** Sends one plain-text letter through Mailflare from the chosen mailbox. Returns the CRM message id. */
+export async function sendViaMailflare(config: MailflareConfig, target: StoreTarget | null, input: MailflareSendInput) {
+  const checked = (input.fromChecked || "").trim().toLowerCase();
+  const mailbox = checked ? config.mailboxes.find(box => box.address === checked) ?? null : sendingMailbox(config, input.viewer ?? null, input.from);
+  if (!mailbox) throw new Error("This mailbox is not available to you.");
   const result = await mailflareRequest<{ messageId?: unknown }>(config, "/api/v1/send", {
     method: "POST",
-    body: JSON.stringify(buildMailflareSendBody(config, input)),
+    body: JSON.stringify(buildMailflareSendBody(mailbox, input)),
   });
   const messageId = typeof result?.messageId === "string" ? result.messageId : "";
   if (!messageId) throw new Error("Mailflare did not return the sent message id.");
   // A reply stays in the CRM thread it was written in; a new letter starts its own thread.
   const threadId = input.threadId?.startsWith(MAILFLARE_ID_PREFIX) ? input.threadId.slice(MAILFLARE_ID_PREFIX.length) : messageId;
   if (target) {
-    await storeRow(target, {
+    await storeRow(target, mailbox, {
       id: messageId,
       direction: "outbound",
-      fromAddr: config.from,
+      fromAddr: mailbox.address,
       toAddr: input.to,
       subject: input.subject,
       textBody: input.body,
@@ -99,17 +119,71 @@ export async function sendViaMailflare(
       createdAt: Date.now(),
     }, { orderId: input.legacyOrderId, clientId: input.legacyClientId }).catch(() => null);
   }
-  return { id: `${MAILFLARE_ID_PREFIX}${messageId}`, threadId: `${MAILFLARE_ID_PREFIX}${threadId}` };
+  return { id: `${MAILFLARE_ID_PREFIX}${messageId}`, threadId: `${MAILFLARE_ID_PREFIX}${threadId}`, from: mailbox.address };
 }
 
-/** Pulls the newest letters of the work mailbox into the CRM (both directions). */
+/** Pulls the newest letters of every mailbox (shared and each manager's) into the CRM, both directions. */
 export async function syncMailflare(config: MailflareConfig, target: StoreTarget, limit = 100) {
-  const query = new URLSearchParams({ mailboxId: config.mailboxId, limit: String(Math.min(Math.max(limit, 1), 100)) });
-  const result = await mailflareRequest<{ messages?: MailflareMessageRow[] }>(config, `/api/v1/messages?${query}`);
-  const rows = Array.isArray(result?.messages) ? result.messages : [];
   let stored = 0;
-  for (const row of rows) {
-    if (await storeRow(target, row)) stored += 1;
+  let estimated = 0;
+  for (const mailbox of config.mailboxes) {
+    const query = new URLSearchParams({ mailboxId: mailbox.id, limit: String(Math.min(Math.max(limit, 1), 100)) });
+    const result = await mailflareRequest<{ messages?: MailflareMessageRow[] }>(config, `/api/v1/messages?${query}`);
+    const rows = Array.isArray(result?.messages) ? result.messages : [];
+    estimated += rows.length;
+    for (const row of rows) {
+      if (await storeRow(target, mailbox, row)) stored += 1;
+    }
   }
-  return { synced: stored, estimated: rows.length };
+  return { synced: stored, estimated };
+}
+
+type StoredMailRow = { gmail_message_id: string; raw_headers: Prisma.JsonValue | null };
+
+/** The mailbox address a stored letter belongs to. Old Gmail letters are the shared info@ history. */
+export function mailboxOfRow(config: MailflareConfig, row: StoredMailRow) {
+  const headers = row.raw_headers && typeof row.raw_headers === "object" && !Array.isArray(row.raw_headers) ? row.raw_headers as Record<string, unknown> : {};
+  const address = typeof headers.mailbox === "string" ? headers.mailbox.toLowerCase() : "";
+  if (address) return address;
+  return row.gmail_message_id.startsWith(MAILFLARE_ID_PREFIX) ? null : config.from;
+}
+
+/** Whether the viewer may open, mark or download from this letter. */
+export function canViewMailRow(config: MailflareConfig, viewer: MailViewer, row: StoredMailRow) {
+  if (viewer.isOwner) return true;
+  const address = mailboxOfRow(config, row);
+  return Boolean(address && visibleMailboxes(config, viewer).some(box => box.address === address));
+}
+
+/**
+ * Database filter for the letters a viewer may see, optionally narrowed to one mailbox.
+ * A mailbox the viewer may not see gives an empty list, not an error that would reveal it exists.
+ */
+export function mailboxReadFilter(config: MailflareConfig, viewer: MailViewer, only?: string | null): Prisma.GmailMessageWhereInput {
+  const wanted = (only || "").trim().toLowerCase();
+  const visible = visibleMailboxes(config, viewer).filter(box => !wanted || box.address === wanted);
+  if (!visible.length) return { gmail_message_id: { equals: "__no_mailbox__" } };
+  if (viewer.isOwner && !wanted) return {};
+  const OR: Prisma.GmailMessageWhereInput[] = visible.map(box => ({ raw_headers: { path: ["mailbox"], equals: box.address } }));
+  if (visible.some(box => box.shared)) OR.push({ NOT: { gmail_message_id: { startsWith: MAILFLARE_ID_PREFIX } } });
+  return { OR };
+}
+
+/** The mail viewer behind a CRM session: the owner sees every mailbox, anyone else the shared one plus their own. */
+export function mailViewerOf(session: { user: { user_id: string }; roles: string[] }): MailViewer {
+  return { userId: session.user.user_id, isOwner: session.roles.includes("OWNER") };
+}
+
+/**
+ * Whether the viewer may open, mark or download from one stored letter. With Mailflare off
+ * (one Gmail account for everyone) nothing changes: every mail user keeps seeing everything.
+ */
+export async function mailAccessAllowed(viewer: MailViewer, messageId: string) {
+  const config = activeMailflare();
+  if (!config || viewer.isOwner) return true;
+  const row = await prisma.gmailMessage.findUnique({
+    where: { gmail_message_id: messageId },
+    select: { gmail_message_id: true, raw_headers: true },
+  });
+  return Boolean(row && canViewMailRow(config, viewer, row));
 }
