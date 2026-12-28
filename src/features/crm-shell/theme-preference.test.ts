@@ -20,9 +20,14 @@ function openDocument(values: Map<string, string>, storageBlocked = false) {
   });
   let notifications = 0;
   window.addEventListener(CRM_THEME_CHANGE, () => { notifications += 1; });
+  let redraw = () => {};
   vm.runInNewContext(CRM_THEME_SCRIPT, {
     window,
     Event,
+    MutationObserver: class {
+      constructor(callback: () => void) { redraw = callback; }
+      observe() {}
+    },
     document: { documentElement: { setAttribute: attrs.set.bind(attrs), getAttribute: attrs.get.bind(attrs) } },
   });
   return {
@@ -31,6 +36,7 @@ function openDocument(values: Map<string, string>, storageBlocked = false) {
     click: () => window.dispatchEvent(new Event(CRM_THEME_TOGGLE)),
     storage: (key: string | null) => window.dispatchEvent(Object.assign(new Event("storage"), { key })),
     restore: () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
+    dropAttribute: () => { attrs.delete(CRM_THEME_ATTRIBUTE); redraw(); },
   };
 }
 
@@ -61,6 +67,14 @@ test("one preference applies before paint, persists on reload and synchronizes o
   store.delete(CRM_THEME_KEY);
   main.storage(null);
   assert.equal(main.theme(), "light");
+});
+
+test("a redraw that drops the theme attribute puts the saved choice back", () => {
+  const open = openDocument(new Map([[CRM_THEME_KEY, "emerald"]]));
+  assert.equal(open.theme(), "emerald");
+  open.dropAttribute();
+  assert.equal(open.theme(), "emerald");
+  assert.equal(open.notifications(), 1);
 });
 
 test("bfcache and a browser with blocked storage retain a working switch", () => {
