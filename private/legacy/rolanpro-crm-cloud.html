@@ -8605,6 +8605,26 @@
   .orders-empty-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding: 12px 14px; border: 1px solid #f0c36d; background: #fff8e6; color: #5c3d00; font-size: 14px; }
   .client-project-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 1px solid #e5eeec; background: #fff; text-align: left; font-size: 13px; cursor: pointer; margin-top: 4px; min-height: 40px; align-items: center; }
   .client-project-row:hover { background: #eff8f8; border-color: #9fd3cc; }
+  /* Owner, 2026-12-28: the client's address is always a link to Google Maps, bold and in a visible place. */
+  .client-address-block { display: grid; gap: 6px; min-width: 0; }
+  .client-address-link { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 48px; padding: 6px 10px; border: 1px solid var(--lg-line, #d2e3da); border-radius: 8px; color: var(--ink-accent, var(--lg-accent, #004d4f)); font-size: 1rem; line-height: 1.3; text-decoration: none; }
+  .client-address-text { display: grid; flex: 1 1 auto; min-width: 0; }
+  .client-address-value { font-weight: 800; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+  .client-address-label { color: var(--ink-muted, var(--lg-muted, #004d4f)); font-size: .75rem; font-weight: 600; }
+  .client-address-go { flex: none; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+  .client-address-link:hover { border-color: currentcolor; }
+  .client-address-link:focus-visible { outline: 2px solid currentcolor; outline-offset: 2px; }
+  .client-address-empty { color: var(--ink-muted, var(--lg-muted, #004d4f)); font-size: .875rem; }
+  .client-address-more > summary { min-height: 44px; display: flex; align-items: center; color: var(--ink-accent, var(--lg-accent, #004d4f)); font-size: .875rem; font-weight: 700; cursor: pointer; }
+  .client-address-more > .client-address-link + .client-address-link { margin-top: 6px; }
+  .client-passport-details.without-address { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-command-hero .client-address-link { width: auto; max-width: 100%; min-height: 34px; margin-top: 2px; padding: 0; border: 0; }
+  @media (max-width: 760px), (pointer: coarse) {
+    .project-command-hero .client-address-link { min-height: 44px; }
+  }
+  @media (max-width: 760px) {
+    .client-passport-details.without-address { grid-template-columns: 1fr; }
+  }
   .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
   .hist-list-row:hover, .hist-list-row.is-open { background: #eff8f8; }
   .hist-list-when { font-size: .82rem; color: #475569; }
@@ -18636,6 +18656,26 @@ function emailAnchor(email) {
   if (!email) return '—';
   return `<a class="text-blue-600 hover:underline" href="${academyEsc(emailLink(email))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">✉️ ${academyEsc(email)}</a>`;
 }
+/** The address to show and to look for on the map: with the unit, when the saved line has none. */
+function clientAddressLine(record) {
+  const address = String(record?.address || '').trim();
+  const unit = String(record?.unit || '').trim();
+  return address && unit && !addressContainsUnit(address, unit) ? `${address}, ${unit}` : address;
+}
+/** Owner, 2026-12-28: «чтобы она всегда была как ссылка» — in the client card the maps switch does not turn it off. */
+function clientAddressLinkHtml(address, label = '') {
+  const value = String(address || '').trim();
+  if (!value) return '<div class="client-address-empty" data-client-address-empty>Адрес не указан</div>';
+  return `<a class="client-address-link" data-client-address href="${academyEsc(mapLink(value))}" target="_blank" rel="noopener" title="Открыть в Google Картах" onclick="event.stopPropagation()"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span class="client-address-text">${label ? `<span class="client-address-label">${academyEsc(label)}</span>` : ''}<span class="client-address-value">${academyEsc(value)}</span></span><span class="client-address-go">Карта ↗</span></a>`;
+}
+/** The main address first; the client's other addresses open under it, each one its own link. */
+function clientAddressesHtml(c) {
+  const book = clientAddressBook(c).filter(clientAddressLine);
+  const primary = clientAddressById(c, c?.primaryAddressId);
+  const main = clientAddressLine(primary) || String(c?.address || '').trim();
+  const others = book.filter(record => clientAddressLine(record) !== main);
+  return `<div class="client-address-block" data-client-addresses>${clientAddressLinkHtml(main)}${others.length ? `<details class="client-address-more" onclick="event.stopPropagation()"><summary>Другие адреса: ${others.length}</summary>${others.map(record => clientAddressLinkHtml(clientAddressLine(record), record.label)).join('')}</details>` : ''}</div>`;
+}
 function addressAnchor(address) {
   if (!address) return '—';
   if (!intCfg().mapsEnabled) return academyEsc(address);
@@ -26904,7 +26944,6 @@ function renderClients() {
       const relationship = clientRelationshipType(c);
       const isB2B = accountType === 'b2b';
       const addresses = clientAddressBook(c);
-      const primary = clientAddressById(c, c.primaryAddressId);
       const revenue = clientOrders.reduce((s,o)=>s+orderRevenue(o),0);
       const debt = clientOrders.reduce((s,o)=>s+orderDebt(o),0);
       return `
@@ -26919,7 +26958,7 @@ function renderClients() {
           </div>
           <span class="tag ${isB2B?'bg-blue-100 text-blue-800':'bg-emerald-100 text-emerald-800'}">${isB2B?'B2B':'B2C'}</span>
         </div>
-        <div class="text-sm text-gray-600 mt-2">${addressAnchor(primary?.address || c.address)}</div>
+        <div class="mt-2">${clientAddressesHtml(c)}</div>
         <div class="flex items-center gap-2 mt-2 text-xs">
           <span class="tag">${academyEsc(sourceDisplayLabel(c.source))}</span>
           <span class="tag"><i class="bi bi-gift-fill cc-gift" aria-hidden="true"></i> ${c.referralCode}</span>
@@ -32225,6 +32264,7 @@ function openClientContactProfile(clientId, orderId = '') {
       </div>
       ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(clientId) : ''}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
+        <div class="md:col-span-2">${clientAddressesHtml(c)}</div>
         <div class="md:col-span-2 space-y-2">${clientIdentityFieldsHtml('client-contact', c)}</div>
         <div><label>Телефон</label><input id="client-contact-phone" type="tel" value="${academyEsc(formatClientPhoneDisplay(c.phone || ''))}" placeholder="+1 (818) 416-6773"></div>
         <div><label>Email</label><input id="client-contact-email" type="email" value="${academyEsc(c.email || '')}" placeholder="client@email.com"></div>
@@ -36117,10 +36157,10 @@ function projectCommandContactsHtml(o, c) {
   return `<div class="project-command-contacts" data-project-contacts>${items.join('')}</div>`;
 }
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
-  const address = orderAddress(o, c) || 'адрес объекта не указан';
   // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
-  const addressHtml = orderAddress(o, c) || !c || !orderUserCanManage(currentUser())
-    ? academyEsc(address)
+  const address = orderAddress(o, c);
+  const addressHtml = address ? '' : !c || !orderUserCanManage(currentUser())
+    ? 'адрес объекта не указан'
     : `<button type="button" class="project-command-client" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
@@ -36131,7 +36171,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${address ? clientAddressLinkHtml(address) : ''}<div class="project-command-meta">${addressHtml ? `${addressHtml} · ` : ''}${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -37655,10 +37695,10 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
         </div>
         ${canManage ? `<button type="button" class="btn-ghost text-sm" onclick="openClientContactProfile('${c?.id || ''}','${o.id}')"><i class="bi bi-pencil mr-1"></i>Редактировать</button>` : ''}
       </div>
-      <div class="client-passport-details">
+      <div class="client-address-block">${clientAddressLinkHtml(projectAddress, 'Адрес объекта')}</div>
+      <div class="client-passport-details without-address">
         <div class="client-passport-detail"><span>Телефон</span><strong>${academyEsc(c?.phone || 'не заполнен')}</strong></div>
         <div class="client-passport-detail"><span>Email</span><strong>${academyEsc(c?.email || 'не заполнен')}</strong></div>
-        <div class="client-passport-detail"><span>Адрес объекта</span><strong>${projectAddress ? addressAnchor(projectAddress) : 'не заполнен'}</strong></div>
       </div>
       ${renderClientChannelDock(o, c, canManage)}
       ${renderCallbackPauseControl(o, canManage)}
@@ -42519,7 +42559,7 @@ function openClientAddressOverlay(clientId) {
           <section>
             <div class="font-black text-slate-900 mb-2">Сохранённые объекты — ${addresses.length}</div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-              ${addresses.length ? addresses.map(address => `<div class="rounded-lg border p-3"><div class="flex items-start justify-between gap-2"><div><div class="font-semibold">${address.isPrimary ? '★ ' : ''}${academyEsc(address.label || 'Объект')}</div><div class="text-sm text-gray-600 mt-1">${academyEsc(address.address || '')}</div>${address.contactName ? `<div class="text-xs text-gray-500 mt-1">Контакт: ${academyEsc(address.contactName)} ${academyEsc(address.contactPhone || '')}</div>` : ''}</div>${address.isPrimary ? '<span class="tag bg-blue-100 text-blue-800">Основной</span>' : `<button class="btn-ghost text-xs" onclick="setClientPrimaryAddressFromOverlay('${clientId}','${address.id}')">Сделать основным</button>`}</div></div>`).join('') : '<div class="text-sm text-gray-500">Адресов объектов пока нет.</div>'}
+              ${addresses.length ? addresses.map(address => `<div class="rounded-lg border p-3"><div class="flex items-start justify-between gap-2"><div><div class="font-semibold">${address.isPrimary ? '★ ' : ''}${academyEsc(address.label || 'Объект')}</div><div class="mt-1">${clientAddressLinkHtml(clientAddressLine(address))}</div>${address.contactName ? `<div class="text-xs text-gray-500 mt-1">Контакт: ${academyEsc(address.contactName)} ${academyEsc(address.contactPhone || '')}</div>` : ''}</div>${address.isPrimary ? '<span class="tag bg-blue-100 text-blue-800">Основной</span>' : `<button class="btn-ghost text-xs" onclick="setClientPrimaryAddressFromOverlay('${clientId}','${address.id}')">Сделать основным</button>`}</div></div>`).join('') : '<div class="text-sm text-gray-500">Адресов объектов пока нет.</div>'}
             </div>
           </section>
           <section class="border-t pt-4">
