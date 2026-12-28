@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { HistoricalAnalyticsPanel } from "@/features/client-history/analytics-panel";
 
 import { money, plural, wholeRows } from "@/features/crm-shell/format";
 import { Bars, MoneyCard, dayText, periodWord } from "@/features/crm-shell/money-ui";
@@ -21,7 +22,7 @@ function Profit({ data }: { data: CrmAnalytics }) {
   const shown = wholeRows(profit.lines.map((line) => line.amount), Math.round(profit.revenue) - Math.round(profit.left));
   const bankLate = profit.source === "bank" && data.bankSince && data.bankSince > period.start;
   return (
-    <MoneyCard title="Прибыль" label="Прибыль">
+    <MoneyCard title="Прибыль · рабочая CRM" label="Прибыль">
       <table className="crm-m-table" data-profit-table>
         <thead><tr><th>За {periodWord(period.period)}</th><th>Сумма</th></tr></thead>
         <tbody>
@@ -155,12 +156,13 @@ export default function CrmAnalyticsPage() {
           <PeriodBar value={choice} onChange={setChoice} />
           {data ? (
             <div className="crm-m-top-sum">
-              <span>Осталось компании за {periodWord(data.period.period)}</span>
+              <span>Осталось по рабочей CRM за {periodWord(data.period.period)}</span>
               <span className={data.profit.left < 0 ? "crm-m-sum is-bad" : "crm-m-sum"}>{money(data.profit.left)}</span>
             </div>
           ) : null}
         </div>
       </MoneyCard>
+      <HistoricalAnalyticsPanel />
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
