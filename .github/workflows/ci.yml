@@ -249,6 +249,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Kitchen pick on the client page, phone and computer
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/kp-kitchen-choice.browser.ts
+
+      - name: Kitchen pick screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kp-kitchen-choice-screenshots
+          path: test-results/kp-kitchen-choice/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Service solutions phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
