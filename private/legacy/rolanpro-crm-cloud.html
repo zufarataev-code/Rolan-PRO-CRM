@@ -24617,10 +24617,10 @@ function openManualLeadModal(prefill = null) {
   <div class="modal-backdrop" onclick="if(event.target===this) closeManualLeadModal()">
     <form class="modal-content workspace-modal p-5" style="max-width:28rem" onsubmit="saveManualLead(event)" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between"><h3 class="font-semibold text-lg">Новый лид</h3><button type="button" class="btn-ghost" aria-label="Закрыть" onclick="closeManualLeadModal()">✕</button></div>
-      <label class="block text-sm mt-3">Имя<input name="name" value="${academyEsc(prefill?.name || '')}" required class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="name"></label>
-      <label class="block text-sm mt-3">Телефон<input name="phone" value="${academyEsc(prefill?.phone || '')}" class="mt-1 w-full rounded-lg border px-3 py-2" inputmode="tel" autocomplete="tel"></label>
-      <label class="block text-sm mt-3">Почта<input name="email" type="email" class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="email"></label>
-      <label class="block text-sm mt-3">Источник<select name="source" class="mt-1 w-full rounded-lg border px-3 py-2" ${prefill ? 'required' : ''}>
+      <label class="block text-sm mt-3" style="color:inherit">Имя<input name="name" value="${academyEsc(prefill?.name || '')}" required class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="name"></label>
+      <label class="block text-sm mt-3" style="color:inherit">Телефон<input name="phone" value="${academyEsc(prefill?.phone || '')}" class="mt-1 w-full rounded-lg border px-3 py-2" inputmode="tel" autocomplete="tel"></label>
+      <label class="block text-sm mt-3" style="color:inherit">Почта<input name="email" type="email" class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="email"></label>
+      <label class="block text-sm mt-3" style="color:inherit">Источник<select name="source" class="mt-1 w-full rounded-lg border px-3 py-2" ${prefill ? 'required' : ''}>
         ${prefill && !prefill.source ? '<option value="">Откуда узнал о нас</option>' : ''}
         <option value="website">Сайт</option>
         <option value="call">Звонок</option>
@@ -24632,9 +24632,9 @@ function openManualLeadModal(prefill = null) {
         <option value="google_lead_form">Google форма</option>
         <option value="yelp">Yelp</option>
       </select></label>
-      <label class="block text-sm mt-3">Заметка<textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border px-3 py-2"></textarea></label>
+      <label class="block text-sm mt-3" style="color:inherit">Заметка<textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border px-3 py-2"></textarea></label>
       <p class="text-sm mt-2" data-lead-error hidden style="color:#b91c1c"></p>
-      <button class="mt-4 w-full rounded-lg py-3 font-semibold text-white" style="background:#087a58" type="submit">Сохранить лид</button>
+      <button class="btn-primary w-full mt-4" type="submit">Сохранить лид</button>
     </form>
   </div>`;
   render();
@@ -30514,6 +30514,7 @@ function renderSettings() {
       <div class="space-y-4">
         ${typeof googleAdsCrmPanelHtml === 'function' ? googleAdsCrmPanelHtml() : ''}
         ${typeof assistantKeyPanelHtml === 'function' ? assistantKeyPanelHtml() : ''}
+        ${typeof pwiPhoneKeyPanelHtml === 'function' ? pwiPhoneKeyPanelHtml() : ''}
         ${typeof aiGatewayPanelHtml === 'function' ? aiGatewayPanelHtml() : ''}
         <div class="p-4 border ${zadarmaServerStatus?.connected ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}">
           <div class="flex flex-wrap items-start justify-between gap-3">
