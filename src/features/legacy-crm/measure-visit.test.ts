@@ -55,7 +55,7 @@ test("only the assigned measurer, a manager or the owner can start; not another 
 
 test("the visit buttons sit in the measurement footer and in the measurer's card", () => {
   assert.match(legacy, /measureVisitBarHtml\(o\)/);
-  assert.match(legacy, /✓ Закончил — сдать замер/);
+  assert.match(legacy, /✓ Сдать замер/);
   assert.match(legacy, /title: 'Я на объекте — начал'/);
   assert.equal((legacy.match(/measureVisitFinish\(o\)/g) || []).length, 3, "every hand-in path stamps the end");
   assert.match(legacy, /measureVisitStartTicker\(oid\)/);
@@ -66,4 +66,107 @@ test("a visit left open for 3+ hours is flagged to the measurer", () => {
   const order: any = { id: "o1", status: "measurement_scheduled", measurerId: "m1", timeline: [], measureVisit: { startedAt: new Date(Date.now() - 200 * 60000).toISOString() } };
   const ctx = context({ id: "m1", role: "measurer" }, order);
   assert.match(ctx.measureVisitBarHtml(order), /если уехали, нажмите «Закончил»/);
+});
+
+test("the top project card exposes the site's contact and independent check-in/out", () => {
+  const order: any = { id: "o1", number: "R-1", status: "measurement_scheduled", measurerId: "m1", timeline: [], measurements: {rooms: []} };
+  const ctx = context({ id: "m1", role: "measurer" }, order);
+  ctx.projectSiteInfo = () => ({ contactName: "Site Contact", contactPhone: "+1 (310) 555-0101" });
+  const client = {name: "Customer", phone: "+1 310 555 0102"};
+  let card = ctx.measureVisitCardHtml(order, client);
+  assert.match(card, /Site Contact/);
+  assert.match(card, /tel:\+13105550101/);
+  assert.match(card, /data-visit-project-action="arrive" onclick="measureVisitStart/);
+  assert.match(card, /data-visit-project-action="finish" disabled/);
+  ctx.measureVisitCheckOut("o1");
+  assert.equal(order.measureVisit, undefined, "cannot finish before arriving");
+  ctx.measureVisitStart("o1");
+  card = ctx.measureVisitCardHtml(order, client);
+  assert.match(card, /data-visit-project-action="arrive" disabled/);
+  assert.match(card, /data-visit-project-action="finish" onclick="measureVisitCheckOut/);
+  ctx.measureVisitCheckOut("o1");
+  const stamp = order.measureVisit.finishedAt;
+  ctx.measureVisitCheckOut("o1");
+  assert.equal(order.measureVisit.finishedAt, stamp);
+  assert.equal(order.status, "measurement_scheduled", "check-out does not claim the dimensions were handed in");
+  assert.equal(order.measurements.rooms.length, 0);
+  assert.equal(order.timeline.filter((x: any) => x.key === "measure_visit_finished").length, 1);
+  assert.match(ctx.measureVisitCardHtml(order, client), /data-visit-project-action="finish" disabled/);
+  const reopened = ctx.measureVisitBarHtml(order);
+  assert.match(reopened, /✓ Выезд закончен/);
+  assert.match(reopened, /замер ещё не сдан/);
+  assert.doesNotMatch(reopened, /Замер закончен/);
+  assert.equal(order.measurementDoneAt, undefined);
+  ctx.measureVisitFinish(order); // Hand-in after a physical checkout must preserve the first stamp.
+  assert.equal(order.measureVisit.finishedAt, stamp);
+  assert.equal(order.timeline.filter((x: any) => x.key === "measure_visit_finished").length, 1);
+  assert.equal(context({ id: "other", role: "measurer" }, order).measureVisitCardHtml(order, client), "");
+  assert.equal(context({ id: "manager", role: "manager" }, order).measureVisitCardHtml(order, client), "");
+  assert.match(context({ id: "owner", role: "owner" }, order).measureVisitCardHtml(order, client), /Прибыл/);
+  assert.match(legacy, /measureVisitCardHtml\(o, c\)/);
+});
+
+test("returning from measurements explicitly reopens the same project's full card without completing it", () => {
+  const extract = (name: string) => {
+    const at = legacy.indexOf("function " + name + "(");
+    return legacy.slice(at, legacy.indexOf("\n}\n", at) + 3);
+  };
+  const order = { id: "o1", status: "measurement_scheduled" };
+  const ctx: any = vm.createContext({
+    state: {modal: "old measure", _directionWindow: {oid: "o1"}, view: "calendar"},
+    getOrder: () => order, currentUser: () => ({id: "m1", role: "measurer"}),
+    orderUserCanAccess: () => true, orderIsHistoricalDraft: () => false,
+    openOrder: (id: string) => {ctx.state.openOrderId = id; ctx.state.view = "orderDetails";},
+    save: () => {}, measureVisitStartTicker: () => {},
+  });
+  vm.runInContext(extract("openProjectCardFromVisit") + "\n" + extract("managerMeasureBackToProject"), ctx);
+  ctx.managerMeasureBackToProject("o1");
+  assert.equal(ctx.state.modal, null);
+  assert.equal(ctx.state.view, "orderDetails");
+  assert.equal(ctx.state.openOrderId, "o1");
+  assert.equal(order.status, "measurement_scheduled");
+  assert.match(legacy, /data-measure-back-project/);
+  assert.match(legacy, /openProjectCardFromVisit\('\$\{order.id\}'\)/);
+});
+
+test("the return button is outside the legacy header which the active mm-v2 screen hides", () => {
+  const start = legacy.indexOf("function renderManagerMeasureModal(oid)");
+  const modal = legacy.slice(start, legacy.indexOf("function openManagerMeasureModal", start));
+  assert.ok(modal.indexOf('class="measure-visit-returnbar"') >= 0);
+  assert.ok(modal.indexOf('data-measure-back-project') < modal.indexOf('class="manager-measure-header"'));
+  assert.match(modal, /!clientSizes && !o.measurementDoneAt \? 'Сдать замер' : 'Сформировать КП'/);
+});
+
+test("submission after checkout preserves the checkout time; submit-first also ends a running visit", () => {
+  const at = legacy.indexOf("function completeManagerMeasurement(oid, backdateDay)");
+  const complete = legacy.slice(at, legacy.indexOf("\n}\n", at) + 3);
+  for (const checkedOut of [true, false]) {
+    const order: any = { id: "o1", status: "measurement_scheduled", measurerId: "m1", timeline: [], measurements: {rooms: []} };
+    const ctx: any = context({id: "m1", role: "measurer"}, order);
+    let missing = ["Add a window"];
+    ctx.document = {getElementById: () => null, querySelectorAll: () => []};
+    ctx.alert = () => {};
+    ctx.measureVisitRefresh = () => {};
+    ctx.orderWorkflowTransitionIssues = () => missing;
+    ctx.orderTechnicalMeasurementIssues = () => [];
+    ctx.measurementOverdueDayKey = () => null;
+    ctx.measureMarkSurvey = () => {};
+    ctx.closeModal = () => {};
+    ctx.changeStatus = (_: string, status: string) => {order.status = status; order.measurementDoneAt = new Date().toISOString();};
+    vm.runInContext(complete, ctx);
+    ctx.measureVisitStart("o1");
+    if (checkedOut) ctx.measureVisitCheckOut("o1");
+    const stamp = order.measureVisit.finishedAt;
+    ctx.completeManagerMeasurement("o1");
+    assert.equal(order.status, "measurement_scheduled", "incomplete measurements cannot be submitted");
+    assert.equal(order.measureVisit.finishedAt, stamp);
+    missing = [];
+    ctx.completeManagerMeasurement("o1");
+    assert.equal(order.status, "measurement_done");
+    assert.ok(order.measurementDoneAt);
+    assert.ok(order.measureVisit.finishedAt);
+    if (checkedOut) assert.equal(order.measureVisit.finishedAt, stamp);
+    assert.equal(order.timeline.filter((x: any) => x.key === "measure_visit_finished").length, 1);
+    assert.doesNotMatch(ctx.measureVisitBarHtml(order), /замер ещё не сдан/);
+  }
 });

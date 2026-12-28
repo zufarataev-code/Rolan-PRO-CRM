@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { routeHref, sortByTime } from "./calendar-route";
+import { calendarEventHref, routeHref, sortByTime } from "./calendar-route";
 
 test("the day's route starts at the office and visits the addresses in time order", () => {
   const href = routeHref("Westlake Village, CA", [
@@ -28,4 +28,14 @@ test("events sort by time without changing the list they came from", () => {
   const list = [{ at: "2026-11-30T19:00:00Z" }, { at: "2026-11-30T08:00:00Z" }];
   assert.deepEqual(sortByTime(list).map((event) => event.at), ["2026-11-30T08:00:00Z", "2026-11-30T19:00:00Z"]);
   assert.equal(list[0].at, "2026-11-30T19:00:00Z");
+});
+
+test("calendar cards and map use role-aware full project links; lead consultations remain separate", () => {
+  const project = { projectId: "p-1", consultationId: "", leadId: "" };
+  assert.equal(calendarEventHref(project, "measurer"), "/legacy-crm#/order/p-1/card");
+  assert.equal(calendarEventHref(project, "installer"), "/legacy-crm#/order/p-1/card");
+  assert.equal(calendarEventHref(project, "owner"), "/crm/projects/p-1?returnTo=%2Fcrm%2Fcalendar");
+  assert.equal(calendarEventHref(project, "manager"), "/crm/projects/p-1?returnTo=%2Fcrm%2Fcalendar");
+  assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "measurer"), "/legacy-crm#/consultation/c-1");
+  assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "owner"), "/crm/leads#show=l-1");
 });

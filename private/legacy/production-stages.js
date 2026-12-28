@@ -12819,14 +12819,52 @@ async function measureVisitNotifyClientEnRoute(o) {
   const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
   sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }
-/** Stamped when the measurement is handed in («Сдать замер» / «Замер готов»). */
+/** Stamp the first physical checkout; handing in a running visit also closes its timer. */
 function measureVisitFinish(o) {
   const visit = measureVisit(o);
   if (!visit.startedAt || visit.finishedAt) return;
   const at = new Date().toISOString();
   o.measureVisit = { ...visit, finishedAt: at, finishedBy: state.currentUserId, minutes: measureVisitMinutes({ measureVisit: { startedAt: visit.startedAt, finishedAt: at } }) };
   o.timeline = o.timeline || [];
-  o.timeline.push({ at, key: 'measure_visit_finished', by: state.currentUserId, note: `Замер закончен · на объекте ${measureVisitDurationText(o.measureVisit.minutes)}` });
+  o.timeline.push({ at, key: 'measure_visit_finished', by: state.currentUserId, note: `Выезд закончен · на объекте ${measureVisitDurationText(o.measureVisit.minutes)}` });
+}
+/** Physical checkout is not the same as handing in measured windows. An incomplete
+ * measurement stays scheduled and can be finished/sent later without inventing sizes. */
+function measureVisitCheckOut(oid) {
+  const o = getOrder(oid);
+  if (!measureVisitCanAct(o) || !measureVisit(o).startedAt || measureVisit(o).finishedAt) return;
+  const u = currentUser();
+  if (u?.role === 'measurer' && measureVisit(o).startedBy && measureVisit(o).startedBy !== u.id) return;
+  measureVisitFinish(o);
+  save();
+  measureVisitRefresh(oid);
+}
+/** The project is the first screen of a visit: a phone-readable contact and explicit, reversible
+ * navigation to the size form. Only the owner or the assigned measurer can clock a field visit here. */
+function measureVisitCardHtml(o, c) {
+  const u = currentUser();
+  if (!o || !u || (u.role !== 'owner' && !(u.role === 'measurer' && o.measurerId === u.id))) return '';
+  if (!measureVisitCanAct(o) || (typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(o))) return '';
+  const v = measureVisit(o);
+  const site = typeof projectSiteInfo === 'function' ? projectSiteInfo(o, c) : {};
+  const name = site.contactName || c?.name || 'Контакт не указан';
+  const phone = String(site.contactPhone || c?.phone || '').trim();
+  const tel = phone.replace(/[^+\d]/g, '');
+  const time = at => at ? new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Los_Angeles' }) : '';
+  const oid = typeof jsQuote === 'function' ? jsQuote(o.id) : academyEsc(o.id);
+  const arrived = Boolean(v.startedAt);
+  const finished = Boolean(v.finishedAt);
+  const canFinish = arrived && !finished && (u.role === 'owner' || !v.startedBy || v.startedBy === u.id);
+  return `<section class="measure-visit-project" data-measure-visit-project data-measure-visit="${finished ? 'done' : arrived ? 'running' : 'ready'}" aria-label="Выезд на замер">
+    <div class="measure-visit-project-contact"><b>Выезд на замер · ${academyEsc(name)}</b>
+      ${tel ? `<a href="tel:${academyEsc(tel)}" aria-label="Позвонить контакту объекта">${academyEsc(phone)}</a>` : '<span>Телефон не указан</span>'}
+    </div>
+    <div class="measure-visit-project-buttons">
+      <button type="button" class="${arrived ? 'btn-ghost' : 'btn-primary'}" data-visit-project-action="arrive" ${arrived ? 'disabled' : `onclick="measureVisitStart('${oid}')"`}>Прибыл${arrived ? ' · ' + academyEsc(time(v.startedAt)) : ''}</button>
+      <button type="button" class="${canFinish ? 'btn-primary' : 'btn-ghost'}" data-visit-project-action="finish" ${!canFinish ? 'disabled' : `onclick="measureVisitCheckOut('${oid}')"`}>Закончил${finished ? ' · ' + academyEsc(time(v.finishedAt)) : ''}</button>
+    </div>
+    <div class="measure-visit-project-bottom"><span>${finished ? 'Выезд закончен · ' + measureVisitDurationText(measureVisitMinutes(o)) + ' · замер сдаётся отдельно' : arrived ? 'На объекте · <span data-visit-elapsed>' + measureVisitDurationText(measureVisitMinutes(o)) + '</span>' : 'Время выезда ещё не начато'}</span><button type="button" class="btn-ghost" data-visit-project-action="measure" onclick="openMeasurerV25ForOrder('${oid}')">Открыть замер →</button></div>
+  </section>`;
 }
 function measureVisitBarHtml(o) {
   const visit = measureVisit(o);
@@ -12841,11 +12879,12 @@ function measureVisitBarHtml(o) {
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const done = Boolean(visit.finishedAt);
+  const endTime = done ? new Date(visit.finishedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
   // Codex review #505: a visit left open (measurer drove away without «Закончил») is flagged.
   const forgotten = !done && measureVisitMinutes(o) >= 180;
-  if (forgotten) return `<div class="measure-visit-chip" data-measure-visit="running" data-visit-forgotten style="flex:1 1 100%;padding:8px 12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700">⚠ Замер открыт с ${academyEsc(time)} (<span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>) — если уехали, нажмите «Закончил»</div>`;
+  if (forgotten) return `<div class="measure-visit-chip" data-measure-visit="running" data-visit-forgotten style="flex:1 1 100%;padding:8px 12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700">⚠ Выезд открыт с ${academyEsc(time)} (<span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>) — если уехали, нажмите «Закончил»</div>`;
   return `<div class="measure-visit-chip" data-measure-visit="${done ? 'done' : 'running'}" data-visit-start="${academyEsc(visit.startedAt)}" style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid ${done ? '#bbf7d0' : '#fde68a'};background:${done ? '#f0fdf4' : '#fffbeb'};font-weight:700">
-    <span>${done ? '✓ Замер закончен' : '⏱ На объекте'} с ${academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
+    <span>${done ? '✓ Выезд закончен · ' + academyEsc(endTime) + (!o.measurementDoneAt ? ' · замер ещё не сдан' : '') : '⏱ На объекте с ' + academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
 }
 function measureVisitRefresh(oid) {
   if (typeof document === 'undefined') return;
@@ -12865,9 +12904,9 @@ function measureVisitStartTicker(oid) {
   state._measureVisitTicker = null;
   if (!measureVisit(o).startedAt || measureVisit(o).finishedAt) return;
   state._measureVisitTicker = setInterval(() => {
-    const node = document.querySelector('[data-measure-visit="running"] [data-visit-elapsed]');
-    if (!node) { clearInterval(state._measureVisitTicker); state._measureVisitTicker = null; return; }
-    node.textContent = measureVisitDurationText(measureVisitMinutes(getOrder(oid)));
+    const nodes = document.querySelectorAll('[data-measure-visit="running"] [data-visit-elapsed]');
+    if (!nodes.length) { clearInterval(state._measureVisitTicker); state._measureVisitTicker = null; return; }
+    nodes.forEach(node => { node.textContent = measureVisitDurationText(measureVisitMinutes(getOrder(oid))); });
   }, 30000);
 }
 
