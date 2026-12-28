@@ -36,7 +36,47 @@ export type PromoOffer = {
   discount_percent: number | null;
   discount_amount: number | null;
   discount_label: string | null;
+  /**
+   * Owner, 2026-12-28 (Roger's house): the promo per sq ft is for the solar film only, and it follows the
+   * client's picks. The CRM marks each line the promo covers with `dynamic_fields.promo_sqft`; with
+   * `by_line` the dollars off are counted from the lines the client keeps, not fixed at sending.
+   */
+  by_line: boolean;
 };
+
+/** A КП line as the promo reads it. */
+export type PromoLineItem = { line_price: unknown; client_selected?: boolean | null; dynamic_fields?: unknown };
+
+function round2(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * The promo dollars of one line: its price less the promo price on its sq ft (never below the promo price).
+ * Each direction has its own promo price (solar $15 → $12, smart $65 → $45): the line carries its own.
+ */
+export function promoLineDollars(item: PromoLineItem, promoPerSqft: number | null | undefined) {
+  const fields = item.dynamic_fields && typeof item.dynamic_fields === "object" ? (item.dynamic_fields as Record<string, unknown>) : {};
+  const sqft = Number(fields.promo_sqft);
+  const own = Number(fields.promo_per_sqft);
+  const rate = own > 0 ? own : Number(promoPerSqft) || 0;
+  const price = Number(item.line_price);
+  if (!(rate > 0) || !(sqft > 0) || !Number.isFinite(price)) return 0;
+  return Math.max(0, round2(price - rate * sqft));
+}
+
+/** The promo dollars of the lines the client keeps (a line-by-line offer), else the offer's own number. */
+export function promoDollarsForItems(offer: PromoOffer | null | undefined, items: PromoLineItem[] | null | undefined) {
+  if (!offer) return 0;
+  if (!offer.by_line || !Array.isArray(items)) return offer.discount;
+  return round2(items.reduce((sum, item) => sum + (item.client_selected ? promoLineDollars(item, offer.promo_per_sqft) : 0), 0));
+}
+
+/** The offer with its promo dollars counted for the lines the client keeps. */
+export function offerForSelection(offer: PromoOffer | null, items: PromoLineItem[] | null | undefined): PromoOffer | null {
+  if (!offer?.by_line || !Array.isArray(items)) return offer;
+  return { ...offer, discount: promoDollarsForItems(offer, items) };
+}
 
 /** Videos by film type, served from public/ (the page loads only the poster until the client taps play). */
 export const PROMO_VIDEOS = {
@@ -85,6 +125,7 @@ export function normalizePromoOffer(input: unknown): PromoOffer | null {
     discount_percent: null,
     discount_amount: null,
     discount_label: null,
+    by_line: raw.by_line === true,
   };
   const percent = Math.round(Number(raw.discount_percent) * 100) / 100;
   if (Number.isFinite(percent) && percent > 0 && percent <= MAX_DISCOUNT_PERCENT) offer.discount_percent = percent;
@@ -94,9 +135,10 @@ export function normalizePromoOffer(input: unknown): PromoOffer | null {
   // A promo price at or above the base is no promo.
   if (offer.base_per_sqft && offer.promo_per_sqft && offer.promo_per_sqft >= offer.base_per_sqft) {
     offer.promo_per_sqft = null;
-    offer.discount = 0;
+    if (!offer.by_line) offer.discount = 0;
   }
-  if (!offer.promo_per_sqft) offer.discount = 0;
+  // A line-by-line promo counts its dollars from the lines' own promo prices (offerForSelection).
+  if (!offer.promo_per_sqft && !offer.by_line) offer.discount = 0;
   // A date wins over «N days»: the manager picked one of the two.
   if (offer.until) offer.days = null;
   if (!offer.discount_percent && !offer.discount_amount) offer.discount_label = null;
@@ -106,7 +148,7 @@ export function normalizePromoOffer(input: unknown): PromoOffer | null {
 
 /** Whether the offer takes anything off: the per-sq-ft promo, or the discount on the client's picks. */
 export function offerHasDiscount(offer: PromoOffer | null | undefined) {
-  return Boolean(offer && (offer.discount > 0 || offer.discount_percent || offer.discount_amount));
+  return Boolean(offer && (offer.discount > 0 || offer.by_line || offer.discount_percent || offer.discount_amount));
 }
 
 /** The discount on the client's picks, from the total left after the per-sq-ft promo. */
@@ -201,6 +243,9 @@ export type ClientPromoOffer = {
   /** The per-sq-ft promo dollars, and the discount on the picks, while they run. */
   promo_discount: number;
   client_discount: number;
+  /** A line-by-line promo: the page counts the dollars off the lines the client keeps at this price. */
+  by_line: boolean;
+  line_promo_per_sqft: number | null;
 };
 
 /**
@@ -237,7 +282,7 @@ export function clientPromoOffer(
     film: offer.film,
     area_sqft: offer.area_sqft,
     base_per_sqft: offer.base_per_sqft,
-    promo_per_sqft: offer.discount ? offer.promo_per_sqft : null,
+    promo_per_sqft: offer.discount || offer.by_line ? offer.promo_per_sqft : null,
     base_total: base,
     total,
     // Everything the client saves: the per-sq-ft promo and the discount on his picks.
@@ -255,6 +300,8 @@ export function clientPromoOffer(
     discount_amount: offer.discount_amount,
     promo_discount: promoDollars,
     client_discount: active ? Math.round((base - promoDollars - total) * 100) / 100 : 0,
+    by_line: offer.by_line,
+    line_promo_per_sqft: offer.by_line ? offer.promo_per_sqft : null,
   };
 }
 
@@ -277,4 +324,21 @@ export function publicValidThrough(
   const offer = normalizePromoOffer(proposal.promo_offer);
   const promoEnd = promoActive(offer, proposal, now) ? promoEndsAt(offer, proposal) : null;
   return (promoEnd && promoEnd.getTime() > valid.getTime() ? promoEnd : valid).toISOString();
+}
+
+/**
+ * Owner, 2026-12-28 (Roger's house): «Total Project со смартом и Total без смарта», each with its discount.
+ * The total of one set of lines: before the discount, the discount, after it (a line-by-line promo counts
+ * its dollars from these lines; otherwise the offer's own promo dollars apply).
+ */
+export function clientScenarioTotal(
+  items: PromoLineItem[],
+  offer: { active: boolean; promo_discount?: number; discount_percent?: number | null; discount_amount?: number | null; by_line?: boolean; line_promo_per_sqft?: number | null } | null,
+) {
+  const base = round2(items.reduce((sum, item) => sum + (Number(item.line_price) || 0), 0));
+  const promo = offer?.active && offer.by_line
+    ? round2(items.reduce((sum, item) => sum + promoLineDollars(item, offer.line_promo_per_sqft), 0))
+    : offer?.promo_discount ?? 0;
+  const counted = clientTotalWithOffer(base, offer ? { active: offer.active, promo_discount: promo, discount_percent: offer.discount_percent ?? null, discount_amount: offer.discount_amount ?? null } : null);
+  return { before: base, discount: round2(base - counted.total), after: counted.total };
 }
