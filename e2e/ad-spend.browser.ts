@@ -166,6 +166,16 @@ async function main() {
     await page.getByText('Аналитику компании видит только владелец.').first().waitFor({state: 'visible', timeout: 45_000});
     assert.equal(await page.getByText('Расход на рекламу').count(), 0, 'a manager sees the block');
     await other.close();
+
+    // A browser far ahead of Los Angeles still names the month the server writes to.
+    const names = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+    const away = await first.newPage();
+    await away.clock.setFixedTime(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 5, 12)));
+    await away.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
+    const block = away.getByRole('region', {name: 'Расход на рекламу', exact: true});
+    await block.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 45_000});
+    assert.equal(await block.locator('[data-period-label]').innerText(), `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`);
+    await away.close();
     const guest = await browser.newContext();
     assert.equal((await guest.request.get(`${API}?shift=0`)).status(), 401);
     await guest.close();

@@ -8,10 +8,12 @@ import { PeriodBar } from "@/features/crm-shell/period-bar";
 import { projectPeriodLabel } from "@/features/crm-shell/project-period";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 
-import { AD_CHANNELS, lastDayOf, parseAmount, type AdChannelId, type AdSpendReport } from "./ad-spend";
+import { AD_CHANNELS, lastDayOf, parseAmount, shiftMonth, type AdChannelId, type AdSpendReport } from "./ad-spend";
 
 const CHANNELS = AD_CHANNELS.map(({ id, label }) => ({ id, title: label }));
 const typed = (value: number | null | undefined) => (value == null ? "" : value.toFixed(2).replace(".", ","));
+/** «Декабрь 2026» of «2026-12…». */
+const monthTitle = (month: string) => projectPeriodLabel("month", 0, new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1));
 const orDash = (value: number | null | undefined) => (value == null ? "—" : money(value));
 
 /** «Расход на рекламу» in «Аналитика»: spent, leads and the price of a lead by channel. Owner only. */
@@ -21,6 +23,8 @@ export function AdSpendCard() {
   const { data, error, loading, reload } = useCrmData<AdSpendReport>(`/api/v1/crm-ui/ad-spend?shift=${shift}`);
   // While another month loads, its name must not stand over the figures of the previous one.
   const report = data?.shift === shift ? data : null;
+  // The month is the server's (Los Angeles), not the browser's: the name must be the one of the record that is written.
+  const monthName = data ? monthTitle(shiftMonth(data.month, shift - data.shift)) : "…";
   const written = report?.rows.some((row) => row.spend) ?? false;
   return (
     <MoneyCard
@@ -28,11 +32,11 @@ export function AdSpendCard() {
       label="Расход на рекламу"
       aside={report && !writing ? <button type="button" className="crm-m-act" onClick={() => setWriting(true)}>{written ? "Изменить" : "Внести"}</button> : null}
     >
-      <PeriodBar label="Месяц" units={[]} value={{ unit: "month", offset: shift }} onChange={(next) => { setWriting(false); setShift(next.offset); }} />
+      <PeriodBar label="Месяц" units={[]} range={monthName} value={{ unit: "month", offset: shift }} onChange={(next) => { setWriting(false); setShift(next.offset); }} />
       {error ? <p className="crm-m-note" role="alert">{error}</p> : null}
       {!report && loading ? <p className="crm-m-note">Загружаю…</p> : null}
       {report && writing ? (
-        <AdSpendForm key={report.month} report={report} monthName={projectPeriodLabel("month", shift)} onClose={() => setWriting(false)} onSaved={async () => { await reload(); setWriting(false); }} />
+        <AdSpendForm key={report.month} report={report} monthName={monthName} onClose={() => setWriting(false)} onSaved={async () => { await reload(); setWriting(false); }} />
       ) : null}
       {report ? <AdSpendTables report={report} /> : null}
       <p className="crm-m-note">
