@@ -14,8 +14,8 @@ import {assertServerUsesTestDatabase} from './guard';
 // nothing is sent or written. The addresses and clients are made up; the real addresses are a server setting.
 const OUT = 'test-results/mail-mailboxes';
 const INFO = 'info@rolan-pro.com';
-const DANIL = 'danil@rolan-pro.com';
-const MISHA = 'misha@rolan-pro.com';
+const DANIL = 'daniel@rolan-pro.com';
+const MISHA = 'michael@rolan-pro.com';
 
 const OWNER_BOXES = [
   {address: INFO, label: 'Общий ящик', shared: true, own: false, unread: 3},
@@ -101,20 +101,20 @@ async function main() {
         await nav.waitFor({state: 'visible', timeout: 20_000});
         const buttons = await nav.getByRole('button').allInnerTexts();
         assert.equal(buttons.length, boxes.length + 1, `${label}: «Ящики» shows ${buttons.length} buttons`);
-        if (who === 'manager') assert.ok(!buttons.join(' ').includes('misha@'), `${label}: a manager must not see the other manager's box`);
+        if (who === 'manager') assert.ok(!buttons.join(' ').includes('michael@'), `${label}: a manager must not see the other manager's box`);
         await page.waitForTimeout(500);
         await save(`${label}-list`, await page.screenshot({type: 'png'}));
         if (!phone) {
-          await nav.getByRole('button', {name: /danil@/}).click();
+          await nav.getByRole('button', {name: /daniel@/}).click();
           await page.waitForTimeout(300);
-          await save(`${label}-danil`, await page.screenshot({type: 'png'}));
+          await save(`${label}-daniel`, await page.screenshot({type: 'png'}));
         }
         await page.getByRole('button', {name: 'Написать письмо'}).first().click();
         const from = page.getByRole('combobox', {name: 'От кого'});
         await from.waitFor({state: 'visible', timeout: 10_000});
         const options = await from.locator('option').allInnerTexts();
         assert.equal(options.length, boxes.length, `${label}: «От кого» offers ${options.length} boxes`);
-        if (!phone) assert.equal(await from.inputValue(), DANIL, `${label}: a letter from the danil@ view starts from danil@`);
+        if (!phone) assert.equal(await from.inputValue(), DANIL, `${label}: a letter from the daniel@ view starts from daniel@`);
         await page.waitForTimeout(300);
         await save(`${label}-compose`, await page.screenshot({type: 'png'}));
       } catch (error) {
