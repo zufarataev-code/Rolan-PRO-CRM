@@ -7,7 +7,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
-import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
+import { calendarEventHref } from "@/features/crm-shell/calendar-route";
 import type { CrmCalendar, CrmCalendarEvent, CrmDistricts } from "@/features/crm-shell/types";
 import { money } from "@/features/crm-shell/format";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -21,17 +21,10 @@ const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
 
 const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.split(/,\s*/).filter(Boolean) : []);
 
-/** Where a tap leads. A consultation booked from a lead opens that lead; the kanban shows projects only. */
-function eventHref(event: CrmCalendarEvent) {
-  // Installers and measurers work in their own project screens; the office opens the project in /crm.
-  const role = typeof document !== "undefined" ? document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") : "";
-  const field = role === "installer" || role === "measurer";
-  if (!event.projectId) {
-    // The leads screen is office-only: a measurer opens the booked consultation in his own screens instead.
-    if (field) return event.consultationId ? `/legacy-crm#/consultation/${encodeURIComponent(event.consultationId)}` : "";
-    return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";
-  }
-  return field ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
+/** Use the authenticated React role, not a DOM attribute which may not exist during hydration. */
+function useEventHref(event: CrmCalendarEvent) {
+  const role = useCrmRole();
+  return calendarEventHref(event, role, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
 }
 
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
@@ -66,7 +59,7 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
   // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
   const className = "bg-card crm-cal-event";
   const style = kindStyle(calendarEventColor(event));
-  const href = eventHref(event);
+  const href = useEventHref(event);
   return href ? <Link href={href} className={className} style={style}>{body}</Link> : <div className={className} style={style}>{body}</div>;
 }
 
@@ -84,7 +77,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   const name = event.service || (event.kind === "install" && event.note) || event.title;
   const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
   return (
-    <Link href={eventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
+    <Link href={useEventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
       {people.length ? (
@@ -152,7 +145,7 @@ function WeekCard({ event }: { event: CrmCalendarEvent }) {
   </>);
   const className = "bg-card crm-cal-event crm-wk-card";
   const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
-  const href = eventHref(event);
+  const href = useEventHref(event);
   return href ? <Link href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</Link> : <div className={className} style={style} title={tip}>{body}</div>;
 }
 
@@ -401,6 +394,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               routeDayLabel={dayParts(selectedDay).long}
               routeEvents={dayEvents}
               neon={office}
+              role={role}
             />
           ) : null}
           {office && showMap ? (

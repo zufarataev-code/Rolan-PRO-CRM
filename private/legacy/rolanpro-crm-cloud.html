@@ -1826,6 +1826,16 @@
   .project-command-contact.wa { border-color:#bbf7d0; background:#f0fdf4; color:#15803d; }
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
+  .measure-visit-project { display:grid; gap:8px; margin:8px 0; padding:10px; border:1px solid currentColor; border-radius:8px; min-width:0; }
+  .measure-visit-project-contact, .measure-visit-project-bottom { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .measure-visit-project-contact a { display:inline-flex; min-height:44px; align-items:center; color:inherit; text-decoration:underline; font-weight:700; }
+  .measure-visit-project-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .measure-visit-project button { width:100%; min-height:44px !important; white-space:normal; overflow-wrap:anywhere; font-weight:700; }
+  .measure-visit-project button:disabled { opacity:.66; cursor:default; }
+  .measure-visit-project-bottom button { width:auto; flex:0 1 auto; }
+  .manager-measure-titlebar .measure-project-back { min-height:44px; white-space:normal; }
+  @media(max-width:600px) { .manager-measure-titlebar { flex-wrap:wrap; } .manager-measure-titlebar > div:first-child { flex:1 1 100%; } .manager-measure-titlebar > .measure-title-actions { display:flex; width:100%; flex-wrap:wrap; } .measure-title-actions > button { flex:1 1 auto; } }
+
   /* UI stage 1 (2026-12-06): «Следующий шаг» is one button whose title and hint wrap and are
      never cut — in a narrow desktop column and on a phone alike. */
   .project-feed-next .order-action-card { max-height:none; overflow:visible; height:auto; }
@@ -23309,6 +23319,8 @@ function parseHash() {
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   const o = h.match(/^#\/order\/([^/]+)/);
   if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // An explicit calendar-card link must not restore the previous measurement modal.
+  if (/^#\/order\/[^/]+\/card\/?$/.test(h)) { state.modal = null; state._directionWindow = null; state.plainEditOrderId = null; }
   // A material-stage notice opens the project with the tracker expanded.
   const materialOpen = h.match(/^#\/order\/([^/]+)\/material\/?$/);
   state._materialTrackerOpen = materialOpen ? materialOpen[1] : (state._materialTrackerOpen === o?.[1] ? state._materialTrackerOpen : null);
@@ -31754,6 +31766,15 @@ function openOrder(id) {
   render();
 }
 
+function openProjectCardFromVisit(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanAccess(o, currentUser())) return;
+  state.modal = null;
+  state._directionWindow = null;
+  state.plainEditOrderId = null;
+  openOrder(oid);
+}
+
 function renderOrderPassportAction({ icon = '•', title = '', sub = '', onclick = '', href = '', disabled = false, primary = false }) {
   const cls = `order-passport-action ${primary ? 'primary' : ''} ${disabled ? 'disabled' : ''}`;
   const inner = `<span class="text-xl">${icon}</span><b>${academyEsc(title)}</b>${sub ? `<small>${academyEsc(sub)}</small>` : ''}`;
@@ -36062,6 +36083,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
     <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${address ? clientAddressLinkHtml(address) : ''}<div class="project-command-meta">${addressHtml ? `${addressHtml} · ` : ''}${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -39727,7 +39749,7 @@ function renderManagerMeasureModal(oid) {
             <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix">${clientSizes ? ' · размеры со слов клиента' : ' · замер проекта'}</span></div>
             <div class="manager-measure-address text-sm text-gray-500 mt-1">${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>
           </div>
-          <div class="flex gap-2">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
+          <div class="flex gap-2 measure-title-actions">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button type="button" class="btn-ghost measure-project-back" data-measure-back-project onclick="${orderIsHistoricalDraft(o) ? `managerMeasureBackToHistoryEntry('${oid}')` : `managerMeasureBackToProject('${oid}')`}">← Проект</button><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
         </div>
         <details class="manager-measure-overview" ${state._managerMeasureDetails?.[oid]?.overview ? 'open' : ''} ontoggle="managerMeasureDetailsToggle('${oid}','overview',this.open)"><summary>Сводка · ${rooms.length} ${academyEsc(roomTerms.plural.toLowerCase())} · ${allWindows.length} окон / дверей · ${orderActualAreaSqft(o).toFixed(1)} sqft</summary><div class="manager-measure-kpis mt-3">
           <div class="manager-measure-kpi"><div>${academyEsc(roomTerms.plural)}</div><div>${rooms.length}</div></div>
@@ -40016,6 +40038,16 @@ function managerMeasureBackToHistoryEntry(oid) {
   save();
   closeModal();
   openQuickProjectEntry(oid);
+}
+/** Return to this project's contact card, even if the measure was opened from a list.
+ * No status transition, no approval, no payroll and no customer notification. */
+function managerMeasureBackToProject(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanAccess(o, currentUser())) return;
+  if (orderIsHistoricalDraft(o)) return managerMeasureBackToHistoryEntry(oid);
+  save();
+  openProjectCardFromVisit(oid);
+  if (typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 /** Every field is saved as it changes; the button says so and leaves (Owner, 2026-10-24). */
 function managerMeasureSaveAndExit(oid) {
@@ -51189,7 +51221,7 @@ function calendarClientForOrder(order) {
 function calendarOpenAction(order) {
   return order?._canonicalConsultationId
     ? `openCanonicalConsultationCard('${order._canonicalConsultationId}')`
-    : `openOrder('${order.id}')`;
+    : `openProjectCardFromVisit('${order.id}')`;
 }
 function openCanonicalConsultationCard(consultationId) {
   const item = canonicalConsultations.find(row => row.consultation_id === consultationId);
