@@ -38,6 +38,7 @@ export const LIGHT_BOXES = [
   "manager-smart-cashier-item", "manager-smart-control", "manager-smart-zone", "manager-window-card",
   "manager-window-card-head", "manager-window-service-bar", "manager-window-type-btn", "map-area-stat",
   "measure-mini-row", "measure-panel", "measure-photo-thumb", "measure-scope-btn", "measure-scope-icon",
+  "mm-window-navigator", "mm-window-photos",
   "measure-smart-template", "measure-type-card", "ops-lane", "ops-stage-card", "order-addon-card",
   "order-builder-preview", "order-clean-card", "order-clean-card-body", "order-clean-mini", "order-command-section",
   "order-command-section-head", "order-passport-action", "order-passport-fact", "order-passport-side",
@@ -184,6 +185,88 @@ ${EMERALD} ${WORKSPACE} {
 ${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {${LIGHT_INK}}
+/* Measurement v2 is a dark emerald sheet in both themes. The measure body is a light box, so its dark ink must not land on the dark sheet. */
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-body,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
+  color: #0b3d30 !important;
+  -webkit-text-fill-color: #0b3d30 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-dim-label {
+  fill: #111 !important;
+  color: #111 !important;
+  -webkit-text-fill-color: #111 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field input,
+${ANY_THEME} ${WORKSPACE} .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.empty { border-color: #f0c27a !important; }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.filled,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.active { border-color: #9ef0c4 !important; }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-amber,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-waste.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp-warn {
+  color: #fff6e8 !important;
+  -webkit-text-fill-color: #fff6e8 !important;
+  background: #8a4b08 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.bad,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.bad,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-waste.bad {
+  color: #fff5f5 !important;
+  -webkit-text-fill-color: #fff5f5 !important;
+  background: #8f2424 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .frac {
+  color: #fff6d8 !important;
+  -webkit-text-fill-color: #fff6d8 !important;
+  background: #6a4a12 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .back {
+  color: #fff5f5 !important;
+  -webkit-text-fill-color: #fff5f5 !important;
+  background: #7a3030 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .go {
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+  background: #9ef0c4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-check {
+  color: #9ef0c4 !important;
+  -webkit-text-fill-color: #9ef0c4 !important;
+}
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2 small,
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-row small {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
+}
+
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */
 @media (max-width: 767px) {
   ${ANY_THEME} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) :is(${FIELD_LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {${LIGHT_INK}}

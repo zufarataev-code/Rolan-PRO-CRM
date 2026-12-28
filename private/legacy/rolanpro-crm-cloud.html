@@ -4004,6 +4004,207 @@
     height: 15px;
     accent-color: #e11d48;
   }
+  .mm-measure-kicker { color:#0f5c4c; }
+  .mm-scope-on { background:#d7efe6 !important; color:#04241c !important; }
+  .mm-running-total { display:block; font-size:15px; color:#04241c; }
+  .mm-size-hint { display:block; margin-top:4px; color:#31564c; font-size:12px; }
+  .mm-window-navigator, .mm-window-next { display:none; }
+  .mm-window-navigator { gap:8px; margin:10px 12px 0; padding:10px; border:1px solid #8fd0b4; border-radius:12px; background:#f4fffb; color:#04241c; }
+  .mm-nav-heading { display:flex; justify-content:space-between; gap:8px; font-weight:800; }
+  .mm-nav-controls { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:6px; }
+  .mm-nav-controls button, .mm-nav-controls select { min-height:44px; }
+  .mm-window-photos { grid-column:1 / -1; padding:10px; border:1px solid #8fd0b4; border-radius:12px; background:#f4fffb; color:#04241c; }
+  .mm-photo-head, .mm-photo-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .mm-photo-actions button { flex:1 1 120px; min-height:44px; }
+  .mm-photo-thumbs { display:flex; gap:8px; overflow-x:auto; margin-top:8px; }
+  .mm-photo-thumbs img { width:72px; height:64px; object-fit:cover; border-radius:8px; }
+  .mm-window-next { padding:10px 12px 12px; }
+  .mm-window-next button { width:100%; min-height:48px; }
+  .mm-dup-row { display:flex; flex-wrap:wrap; gap:8px; grid-column:1 / -1; }
+  .mm-dup-row button { flex:1 1 140px; min-height:44px; }
+  .mm-v2 { display:none; }
+  .manager-measure-modal.mm-v2-on .mm-v2 { display:block; }
+  .manager-measure-modal.mm-v2-on,
+  .manager-measure-modal.mm-v2-on .manager-measure-body,
+  .manager-measure-modal.mm-v2-on .manager-measure-workspace,
+  .manager-measure-modal.mm-v2-on .manager-measure-main { background:#0d2821 !important; color:#f7fffb !important; }
+  .manager-measure-modal.mm-v2-on .manager-measure-header,
+  .manager-measure-modal.mm-v2-on .manager-measure-sidebar,
+  .manager-measure-modal.mm-v2-on .manager-room-add-panel,
+  .manager-measure-modal.mm-v2-on .manager-room-focus-head,
+  .manager-measure-modal.mm-v2-on .manager-room-film-disclosure,
+  .manager-measure-modal.mm-v2-on .manager-window-cards,
+  .manager-measure-modal.mm-v2-on .mm-window-navigator,
+  .manager-measure-modal.mm-v2-on .manager-room-summary,
+  .manager-measure-modal.mm-v2-on .manager-results-panel,
+  .manager-measure-modal.mm-v2-on .manager-measure-workspace { display:none !important; }
+  .manager-measure-modal.mm-v2-on .mm-v2 button,
+  .manager-measure-modal.mm-v2-on .mm-v2-chip,
+  .manager-measure-modal.mm-v2-on .mm-v2-pill,
+  .manager-measure-modal.mm-v2-on .mm-v2-add,
+  .manager-measure-modal.mm-v2-on .mm-v2-tabs,
+  .manager-measure-modal.mm-v2-on .mm-v2-kp { border-radius:999px !important; }
+  .manager-measure-modal.mm-v2-on .mm-v2-pad button { border-radius:16px !important; }
+  .manager-measure-modal.mm-v2-on .mm-v2-card,
+  .manager-measure-modal.mm-v2-on .mm-v2-row { border-radius:18px !important; }
+  .mm-v2 { padding:8px 10px 4px; color:#f7fffb; }
+  .mm-v2-status, .mm-v2-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .mm-v2-pill, .mm-v2-chip, .mm-v2-extra span, .mm-v2-amber, .mm-v2-row-actions button, .mm-v2-tabs button {
+    min-height:34px; padding:6px 12px; border-radius:999px; border:1px solid #8fd0b4; background:#12382e; color:#f7fffb; font-weight:800;
+  }
+  .mm-v2-chip.on, .mm-v2-pill.on, .mm-v2-tabs button.on { background:#0b6b4e; color:#f7fffb; border-color:#a0ecd0; }
+  .mm-v2-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; padding:4px; border-radius:999px; background:#0a221c; border:1px solid #8fd0b4; }
+  .mm-v2-tabs button { border:0; background:transparent; }
+  .mm-v2-add { width:100%; min-height:46px; margin-top:8px; border:0; border-radius:999px; background:#0b6b4e; color:#f7fffb; font-size:17px; font-weight:900; }
+  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:18px; background:#0f3d30; color:#f7fffb; overflow:visible; height:auto; flex:0 0 auto; min-width:0; max-width:100%; }
+  .mm-v2-chips + .mm-v2-chips { margin-top:8px; }
+  .mm-v2-draw { display:flex; align-items:stretch; gap:8px; padding:8px 10px 0; }
+  .mm-v2-draw svg.mm-v2-sheet { flex:1 1 auto; min-width:0; width:auto; height:120px; overflow:hidden; background:#fff; border-radius:8px; }
+  .mm-v2-draw { overflow:visible; }
+  .mm-v2-sheet-bg { fill:#fff; stroke:none; }
+  .mm-v2-frame, .mm-v2-mullion, .mm-v2-dim { fill:none; stroke:#111; stroke-width:1.6; }
+  .mm-v2-frame { stroke-width:2.2; }
+  .mm-v2-arrow { fill:#111; stroke:none; }
+  .mm-v2-dim-label { fill:#111; font-size:14px; font-weight:800; }
+  .mm-v2-photo { flex:0 0 72px; width:72px; min-height:120px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:6px 4px; border-radius:12px; border:1px solid #8fd0b4; background:#1c4236; color:#f7fffb; }
+  .mm-v2-photo img { width:100%; height:78px; border-radius:8px; object-fit:cover; }
+  .mm-v2-photo svg { width:28px; height:28px; fill:none; stroke:#f7fffb; stroke-width:1.8; }
+  .mm-v2-photo span { font-size:13px; font-weight:800; color:#f7fffb; }
+  .mm-v2-meta { padding:4px 10px 10px; min-width:0; max-width:100%; }
+  .mm-v2-title { display:block; font-size:16px; }
+  .mm-v2-meta b, .mm-v2-meta span, .mm-v2-hint { color:#f7fffb; }
+  .mm-v2-hint { display:block; margin-top:4px; color:#d7f3e8; font-size:12px; }
+  .mm-v2-sizes { display:grid; grid-template-columns:58px 1fr 1fr auto; gap:6px; margin-top:8px; align-items:end; }
+  .mm-v2-field { background:#0a221c; border:1px solid #8fd0b4; border-radius:14px; padding:4px 8px; color:#f7fffb; }
+  .mm-v2-field.active { outline:2px solid #a0ecd0; }
+  .mm-v2-field span { display:block; font-size:11px; color:#d7f3e8; font-weight:800; }
+  .mm-v2-field input { width:100%; min-height:36px; border:0; background:transparent; color:#f7fffb; font-size:20px; font-weight:900; }
+  .mm-v2-sqft { color:#a0ecd0; font-weight:900; text-align:right; min-width:64px; align-self:end; }
+  .mm-v2-sqft span { display:block; font-size:11px; color:#d7f3e8; }
+  .mm-v2-sqft b { display:block; font-size:18px; line-height:1.2; color:#f7fffb; min-height:22px; }
+  .mm-v2-extra { display:flex; flex-wrap:nowrap; gap:6px; margin-top:8px; width:100%; max-width:100%; min-width:0; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:2px; }
+  .mm-v2-extra span { flex:0 0 auto; }
+  .mm-v2-extra span { font-size:12px; min-height:28px; padding:4px 10px; }
+  .mm-v2-film-pick { display:block; margin-top:6px; color:#f7fffb; font-size:12px; font-weight:800; }
+  .mm-v2-film-pick select { width:100%; min-height:40px; margin-top:4px; border-radius:999px; }
+  .mm-v2-pad { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:8px; }
+  .mm-v2-pad button { min-height:48px; border-radius:16px; border:1px solid #8fd0b4; background:#145a4c; color:#f7fffb; font-size:18px; font-weight:900; }
+  .mm-v2-pad .frac { font-size:14px; background:#6a4a12; border-color:#f0c27a; color:#fff6d8; }
+  .mm-v2-pad .back { background:#7a3030; border-color:#f0a0a0; color:#fff5f5; }
+  .mm-v2-pad .go { grid-column:1 / -1; background:#9ef0c4; border-color:#9ef0c4; color:#04241c; border-radius:999px; }
+  .mm-v2-badge { display:inline-flex; align-items:center; margin-top:4px; min-height:22px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:800; }
+  .mm-v2-badge.ok, .mm-v2-film.is-ok, .mm-v2-ready.ok, .mm-v2-waste.ok { background:#0b6b4e; color:#f7fffb; }
+  .mm-v2-badge.warn, .mm-v2-film.is-warn, .mm-v2-ready.warn, .mm-v2-waste.warn, .mm-v2-kp-warn { background:#8a4b08; color:#fff6e8; }
+  .mm-v2-badge.bad, .mm-v2-ready.bad, .mm-v2-waste.bad { background:#8f2424; color:#fff5f5; }
+  .mm-v2-film { display:inline-flex; margin-top:4px; min-height:24px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:800; border:0; }
+  .mm-v2-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .mm-v2-card.is-ok { box-shadow: inset 4px 0 0 #9ef0c4; }
+  .mm-v2-card.is-warn { box-shadow: inset 4px 0 0 #f0c27a; }
+  .mm-v2-card.is-bad { box-shadow: inset 4px 0 0 #f0a0a0; }
+  .mm-v2-row.is-ok { border-left:4px solid #9ef0c4; }
+  .mm-v2-row.is-warn { border-left:4px solid #f0c27a; }
+  .mm-v2-row.is-bad { border-left:4px solid #f0a0a0; }
+  .mm-v2-dot.ok { background:#9ef0c4; }
+  .mm-v2-dot.warn { background:#f0c27a; }
+  .mm-v2-dot.bad { background:#f0a0a0; }
+  .mm-v2-room-dot { display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:999px; vertical-align:middle; }
+  .mm-v2-field.filled { border-color:#9ef0c4; }
+  .mm-v2-field.empty { border-color:#f0c27a; }
+  .mm-v2-field.active { outline:2px solid #9ef0c4; box-shadow:0 0 0 3px rgba(158,240,196,.45); border-color:#9ef0c4; }
+  .mm-v2-check { color:#9ef0c4; font-weight:900; }
+  .mm-v2-photo.is-empty { border-color:#f0c27a; }
+  .mm-v2-photo.is-set { border-color:#9ef0c4; }
+  .mm-v2-photo .mm-v2-check { position:absolute; }
+  .mm-v2-photo { position:relative; }
+  .mm-v2-ready, .mm-v2-waste, .mm-v2-kp-warn { display:inline-flex; align-items:center; min-height:22px; margin-left:6px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:800; }
+  .mm-v2-kp { display:inline-flex; align-items:center; gap:6px; }
+  .mm-v2-list { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
+  .mm-v2-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px; border-radius:18px; background:#0f3d30; border:1px solid #8fd0b4; color:#f7fffb; }
+  .mm-v2-row-main { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; width:100%; border:0; background:transparent; color:#f7fffb; text-align:left; padding:0; }
+  .mm-v2-dot { width:10px; height:10px; margin-top:6px; border-radius:999px; background:#7dcea0; }
+  .mm-v2-row-copy { text-align:left; }
+  .mm-v2-row-copy b { display:block; text-align:left; }
+  .mm-v2-row-meta { display:block; color:#d7f3e8 !important; -webkit-text-fill-color:#d7f3e8 !important; font-size:12px; text-align:left; }
+  .mm-v2-amber { display:inline-flex; margin-top:4px; min-height:24px; padding:2px 8px; background:#8a4b08 !important; color:#fff6e8 !important; -webkit-text-fill-color:#fff6e8 !important; border-color:#f0c27a; font-size:12px; }
+  .mm-v2-row-sqft { align-self:start; }
+  .mm-v2-row-actions { display:flex; flex-direction:column; gap:6px; margin:0; justify-content:center; }
+  .mm-v2-desk-list { display:none; }
+  .manager-measure-modal.mm-v2-on { display:flex !important; flex-direction:column !important; max-height:calc(100dvh - 96px); overflow:hidden !important; }
+  .manager-measure-modal.mm-v2-on .manager-measure-body { flex:1 1 auto; overflow:auto; min-height:0; padding:0; }
+  .manager-measure-modal.mm-v2-on .manager-measure-footer { position:relative; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:10px; background:#0b6b4e; color:#f7fffb; margin:0; }
+  .manager-measure-modal.mm-v2-on .mm-running-total, .manager-measure-modal.mm-v2-on .mm-measure-saved, .manager-measure-modal.mm-v2-on .mm-measure-saved span { color:#f7fffb; }
+  .manager-measure-modal.mm-v2-on .manager-measure-finish,
+  .manager-measure-modal.mm-v2-on .manager-measure-exit { display:none; }
+  .mm-v2-kp { min-height:46px; border:0; border-radius:999px; background:#f7fffb; color:#0b3d30; font-weight:900; padding:0 16px; flex:0 0 auto; }
+  @media (min-width: 860px) {
+    .mm-v2-stage.is-entry { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:10px; align-items:start; }
+    .mm-v2-stage.is-entry .mm-v2-card { grid-column:1; }
+    .mm-v2-stage.is-entry .mm-v2-pad { grid-column:2; grid-row:1; margin-top:0; }
+    .mm-v2-desk-list { display:block; }
+    .manager-measure-modal.mm-v2-on .mm-v2 { display:grid; grid-template-columns:minmax(280px, 360px) minmax(0, 1fr); gap:10px; align-items:start; }
+    .mm-v2-status, .mm-v2-tabs, .mm-v2-chips, .mm-v2-add { grid-column:1 / -1; }
+    .mm-v2-desk-list { grid-column:1; }
+    .mm-v2-stage { grid-column:2; }
+    .mm-v2-stage.is-list { grid-column:1 / -1; }
+    .mm-v2:has(.mm-v2-stage.is-list) .mm-v2-desk-list { display:none; }
+    .mm-v2-draw svg.mm-v2-sheet { height:120px; }
+    .mm-v2-pad { gap:6px; }
+    .mm-v2-pad button { min-height:48px; font-size:18px; }
+    .mm-v2-stage.is-entry .mm-v2-pad { margin-bottom:4px; }
+    .mm-v2-add { min-height:34px; }
+    .mm-v2-status, .mm-v2-tabs, .mm-v2-chips { margin-top:4px; }
+    .manager-measure-modal.mm-v2-on { max-height:calc(100dvh - 72px) !important; height:calc(100dvh - 72px) !important; }
+    .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:auto; padding-bottom:8px; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 12px !important; min-height:0 !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp { min-height:40px !important; }
+  }
+  @media (max-width: 768px) {
+    .modal-backdrop.manager-measure-backdrop { align-items:flex-end; padding:0; }
+    .manager-measure-modal.mm-v2-on { width:100% !important; max-width:100% !important; height:calc(100dvh - 112px) !important; max-height:calc(100dvh - 112px) !important; margin:52px 0 0 !important; border-radius:0; overflow:hidden !important; display:flex !important; flex-direction:column !important; }
+    .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:auto; padding:0 0 4px; display:flex; flex-direction:column; }
+    .manager-measure-modal.mm-v2-on .mm-v2 { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry { flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:auto; }
+    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry .mm-v2-card { flex:0 0 auto; height:auto; overflow:visible; }
+    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-list { flex:1 1 auto; min-height:0; overflow:auto; }
+    .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 10px !important; }
+    .mm-v2 { padding-top:4px; }
+    .mm-v2-status, .mm-v2-chips, .mm-v2-tabs { margin-top:4px; gap:6px; }
+    .mm-v2-chips + .mm-v2-chips { margin-top:8px; }
+    .mm-v2-pill, .mm-v2-chip, .mm-v2-tabs button { min-height:28px; padding:3px 9px; }
+    .mm-v2-card { margin-top:2px; }
+    .mm-v2-chips { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .mm-v2-chips .mm-v2-chip { flex:0 0 auto; }
+    .mm-v2-add { min-height:36px; margin-top:3px; font-size:14px; }
+    .mm-v2-pad { gap:4px; margin-top:4px; flex:0 0 auto; padding:4px 0 2px; background:#0d2821; }
+    .mm-v2-pad button { min-height:48px; font-size:18px; }
+    .mm-v2-pad .go { min-height:48px; }
+    .mm-v2-draw { padding-top:4px; }
+    .mm-v2-draw svg.mm-v2-sheet { height:120px; }
+    .mm-v2-photo { min-height:120px; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:4px 8px !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp { min-height:38px !important; }
+    .mm-v2-meta { padding:2px 8px 8px; }
+    .mm-v2-field input { min-height:30px; font-size:18px; }
+    .mm-v2-extra { margin-top:6px; flex-wrap:nowrap; overflow-x:auto; width:100%; max-width:100%; min-width:0; }
+    .mm-v2-extra span { min-height:28px; padding:2px 8px; flex:0 0 auto; }
+    .mm-v2-sizes { margin-top:6px; }
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer {
+    display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important;
+    align-items:center !important; justify-content:space-between !important;
+    background:#0b6b4e !important; color:#f7fffb !important; box-shadow:none !important;
+    -webkit-text-fill-color:#f7fffb !important;
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span) {
+    color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important;
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-measure-saved { margin:0 !important; min-width:0; }
+  html body .manager-measure-modal.mm-v2-on .mm-running-total { display:block; white-space:nowrap; font-size:13px; }
+  html body .manager-measure-modal.mm-v2-on .mm-measure-saved > span { display:block; font-size:11px; }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp {
+    width:auto !important; flex:0 0 auto !important; min-height:42px !important; padding:0 14px !important;
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-confirm-all { display:none !important; }
   .manager-window-cards {
     display: grid;
     gap: .65rem;
@@ -8228,6 +8429,13 @@
     .manager-measure-footer > div:first-child { margin-bottom:8px; }
     .manager-measure-footer > div:last-child { display:flex; flex-wrap:wrap; }
     .manager-measure-modal .manager-measure-footer button { min-height:44px; flex:1 1 auto; font-size:14px; padding:10px; }
+    .manager-measure-modal .mm-window-navigator { display:grid; }
+    .manager-measure-modal .manager-window-card:not(.mm-window-active) { display:none !important; }
+    .manager-measure-modal .mm-window-next { display:block; }
+    .manager-measure-modal .manager-window-field input[aria-label="Ширина"],
+    .manager-measure-modal .manager-window-field input[aria-label="Высота"] { min-height:52px; font-size:22px; font-weight:800; }
+    .manager-measure-modal .manager-measure-sidebar { order:2; }
+    .manager-measure-modal .manager-measure-main { order:1; }
   }
 
   /* The surveyor uses one cloud workspace with two deliberate field layouts.
@@ -8632,6 +8840,60 @@
     .rpb-modal-body { padding: 4px 14px 16px; } .rpb-price-row { flex-direction: column; }
     .rpb-search-row { flex-direction: column; } .rpb-list-row { grid-template-columns: minmax(0, 1fr) auto; } .rpb-list-stock { grid-column: 1; } .rpb-list-actions { grid-column: 1 / -1; flex-wrap: wrap; }
   }
+</style>
+<style>
+html body .manager-measure-modal.mm-v2-on .mm-v2,
+html body .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html body .manager-measure-modal.mm-v2-on .mm-v2-row small { color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-kp { color: #0b3d30 !important; -webkit-text-fill-color: #0b3d30 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-badge.ok,
+html body .manager-measure-modal.mm-v2-on .mm-v2-film.is-ok { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; background: #0b6b4e !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-badge.warn,
+html body .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn,
+html body .manager-measure-modal.mm-v2-on .mm-v2-amber { color: #fff6e8 !important; -webkit-text-fill-color: #fff6e8 !important; background: #8a4b08 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-badge.bad { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #8f2424 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-pad .frac { color: #fff6d8 !important; -webkit-text-fill-color: #fff6d8 !important; background: #6a4a12 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-pad .back { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #7a3030 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-pad .go { color: #04241c !important; -webkit-text-fill-color: #04241c !important; background: #9ef0c4 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-check { color: #9ef0c4 !important; -webkit-text-fill-color: #9ef0c4 !important; }
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-ready.ok,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-waste.ok { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; background: #0b6b4e !important; }
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-ready.warn,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-waste.warn,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp-warn { color: #fff6e8 !important; -webkit-text-fill-color: #fff6e8 !important; background: #8a4b08 !important; }
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-ready.bad,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-waste.bad { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #8f2424 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-field.empty { border-color: #f0c27a !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-field.filled,
+html body .manager-measure-modal.mm-v2-on .mm-v2-field.active { border-color: #9ef0c4 !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2 button,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-chip,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-pill,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-add,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-kp,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-tabs,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-extra span,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-amber { border-radius: 999px !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-pad button { border-radius: 16px !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2 button.mm-v2-photo { border-radius: 12px !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-dim-label { fill: #111 !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-field,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-card,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-row { border-radius: 16px !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-row-main { border-radius: 12px !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-field,
+html body .manager-measure-modal.mm-v2-on .mm-v2-field input,
+html[data-rp-crm-theme] body .manager-measure-modal.mm-v2-on .mm-v2-field input,
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
+}
 </style>
 <style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.flex{display:flex}.grid{display:grid}.min-h-screen{min-height:100vh}.w-auto{width:auto}.w-full{width:100%}.max-w-md{max-width:28rem}.cursor-pointer{cursor:pointer}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-2{gap:0.5rem}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:6px}.rounded-lg{border-radius:4px}.border-t{border-top-width:1px}.bg-gray-50{--tw-bg-opacity:1;background-color:rgb(249 250 251 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-blue-500{--tw-gradient-from:#3b82f6 var(--tw-gradient-from-position);--tw-gradient-to:rgb(59 130 246 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-indigo-500{--tw-gradient-from:#6366f1 var(--tw-gradient-from-position);--tw-gradient-to:rgb(99 102 241 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-purple-500{--tw-gradient-from:#a855f7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(168 85 247 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.to-blue-700{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.to-indigo-700{--tw-gradient-to:#4338ca var(--tw-gradient-to-position)}.to-purple-700{--tw-gradient-to:#7e22ce var(--tw-gradient-to-position)}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-semibold{font-weight:600}.tracking-tight{letter-spacing:-0.025em}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-90{opacity:0.9}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-105:hover{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style></head>
 <body class="bg-gray-50">
@@ -10678,6 +10940,12 @@ function migrateSchema() {
   // ---- UNITS ----
   if (s.inputUnits == null) s.inputUnits = 'inches'; // 'mm' or 'inches' (default inches for US)
   if (s.displayUnit == null) s.displayUnit = 'sqft';
+  if (s.measureCutAllowanceIn == null) s.measureCutAllowanceIn = 1;
+  if (s.measureRollWidthIn == null) s.measureRollWidthIn = 60;
+  if (s.measureWastePct == null) s.measureWastePct = 12;
+  if (s.measureWasteAmberPct == null) s.measureWasteAmberPct = 15;
+  if (s.measureWasteRedPct == null) s.measureWasteRedPct = 25;
+  if (s.measureLaserHidEnabled == null) s.measureLaserHidEnabled = false;
 
   // ---- COMPLEXITY COEFFICIENTS ----
   if (!s.complexityCoefs) {
@@ -13474,9 +13742,31 @@ function measureWindowByIds(order, rid, wid) {
   return { room, win };
 }
 function measureInputToMm(value) {
-  const n = parseFloat(String(value || '').replace(',', '.')) || 0;
+  const parsed = measureParseSize(value);
+  const n = parsed.ok ? parsed.amount : (parseFloat(String(value || '').replace(',', '.')) || 0);
   // Hundredths of a millimetre: 72 in is 1828.8 mm and reads back as 72, not 72.01 (Owner, 2026-10-23).
   return db.settings.inputUnits === 'inches' ? Math.round(inches_to_mm(n) * 100) / 100 : Math.round(n);
+}
+/** Inches or millimetres, including 36 1/2, 36-1/2, 1/2 and 3' 6". Empty or unreadable text is not a size. */
+function measureParseSize(value) {
+  const raw = String(value || '').trim().toLowerCase().replace(/,/g, '.').replace(/[″"]/g, '').replace(/′/g, "'");
+  if (!raw) return { ok: false, empty: true, amount: 0 };
+  const inchesMode = db.settings.inputUnits === 'inches';
+  const feet = raw.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|фут(?:а|ов)?)\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inch|inches|дюйм(?:а|ов)?)?)?$/);
+  if (feet) {
+    const inches = Number(feet[1]) * 12 + Number(feet[2] || 0);
+    if (!(inches > 0)) return { ok: false, amount: 0 };
+    return db.settings.inputUnits === 'inches' ? { ok: true, amount: inches } : { ok: true, amount: inches_to_mm(inches) };
+  }
+  const mixed = inchesMode ? raw.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/) : null;
+  if (mixed && Number(mixed[3])) return { ok: true, amount: Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]), unit: 'in' };
+  const dashed = inchesMode ? raw.match(/^(\d+)\s*-\s*(\d+)\s*\/\s*(\d+)$/) : null;
+  if (dashed && Number(dashed[3])) return { ok: true, amount: Number(dashed[1]) + Number(dashed[2]) / Number(dashed[3]), unit: 'in' };
+  const fraction = inchesMode ? raw.match(/^(\d+)\s*\/\s*(\d+)$/) : null;
+  if (fraction && Number(fraction[2])) return { ok: true, amount: Number(fraction[1]) / Number(fraction[2]), unit: 'in' };
+  if (!/^\d+(?:\.\d+)?$/.test(raw)) return { ok: false, amount: 0 };
+  const amount = Number(raw);
+  return amount > 0 ? { ok: true, amount, unit: db.settings.inputUnits === 'inches' ? 'in' : 'mm' } : { ok: false, amount: 0 };
 }
 /** Width and height were typed by a person (not the typical size a new window starts with). */
 function windowSizeEntered(w) {
@@ -13495,6 +13785,18 @@ function windowSizeStillTypical(w) {
 }
 function measureMmToInput(mm) {
   return db.settings.inputUnits === 'inches' ? Number(mm_to_inches(mm || 0).toFixed(2)) : Math.round(mm || 0);
+}
+function measureMmToField(mm) {
+  if (db.settings.inputUnits !== 'inches') return String(measureMmToInput(mm));
+  const inches = mm_to_inches(mm || 0);
+  if (!(inches > 0)) return '';
+  let whole = Math.floor(inches + 1e-6);
+  let eighths = Math.round((inches - whole) * 8);
+  if (eighths === 8) { whole += 1; eighths = 0; }
+  if (!eighths) return String(whole);
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const div = gcd(eighths, 8);
+  return `${whole ? whole + ' ' : ''}${eighths / div}/${8 / div}`;
 }
 
 // Compatibility helpers for historical v2.5 JSON exports. New field work is
@@ -29674,7 +29976,14 @@ function renderSettings() {
         <option value="mm" ${s.inputUnits==='mm'?'selected':''}>${T('unitMm')}</option>
         <option value="inches" ${s.inputUnits==='inches'?'selected':''}>${T('unitInches')}</option>
       </select>
-      <p class="text-xs text-gray-500 mt-2">Площади всегда хранятся и считаются в sqft. Конвертация автоматическая.</p>
+      <p class="text-xs text-gray-500 mt-2">Площади всегда хранятся и считаются в sqft. Конвертация автоматическая. В дюймах можно вписать дробь и футы: 36 1/2 или 3' 6". Незаконченный ввод остаётся черновиком и не мешает сохранить остальное.</p>
+      <label class="mt-3">Припуск на рез, дюймы<input type="number" min="0" step="0.125" value="${Number(s.measureCutAllowanceIn ?? 1)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureCutAllowanceIn=Math.max(0, Number(this.value)||0); save();}"></label>
+      <p class="text-xs text-gray-500">Стекло хранится как замерено. Размер реза = стекло + припуск, вверх до 1/8". По умолчанию 1".</p>
+      <label class="mt-2">Ширина рулона для замера, дюймы<input type="number" min="12" step="1" value="${Number(s.measureRollWidthIn ?? 60)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureRollWidthIn=Math.max(12, Number(this.value)||60); save();}"></label>
+      <label class="mt-2">Отход на экране замера, %<input type="number" min="0" max="80" step="0.1" value="${Number(s.measureWastePct ?? 12)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureWastePct=Math.max(0, Number(this.value)||0); save();}"></label>
+      <label class="mt-2">Отход янтарный от, %<input type="number" min="0" max="80" step="1" value="${Number(s.measureWasteAmberPct ?? 15)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureWasteAmberPct=Math.max(0, Number(this.value)||15); save();}"></label>
+      <label class="mt-2">Отход красный выше, %<input type="number" min="0" max="90" step="1" value="${Number(s.measureWasteRedPct ?? 25)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureWasteRedPct=Math.max(0, Number(this.value)||25); save();}"></label>
+      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measureLaserHidEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measureLaserHidEnabled=this.checked; save(); render();}"><span>Лазер как клавиатура<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Тогда активное поле размера принимает ввод лазерной рулетки.</span></span></label>
     </div>
 
     <div ${settingsPanelAttrs('office')}>
@@ -39014,6 +39323,347 @@ function managerSetRoomFilmFilter(oid, rid, field, value) {
   state._managerRoomFilmDrafts[key] = draft;
   refreshManagerMeasureModal(oid);
 }
+function measureCutAllowanceIn() {
+  const n = Number(db.settings.measureCutAllowanceIn);
+  return Number.isFinite(n) && n >= 0 ? n : 1;
+}
+function measureRoundUpEighth(inches) {
+  return Math.ceil((Number(inches) - 1e-9) * 8) / 8;
+}
+function measureCutMmFromGlass(mm) {
+  const glassIn = mm_to_inches(Number(mm) || 0);
+  if (!(glassIn > 0)) return 0;
+  return Math.round(inches_to_mm(measureRoundUpEighth(glassIn + measureCutAllowanceIn())) * 100) / 100;
+}
+function measureRememberWindowCut(win) {
+  if (!win) return;
+  win.cutWidth = measureCutMmFromGlass(win.width);
+  win.cutHeight = measureCutMmFromGlass(win.height);
+}
+function measureOpeningWord(count) {
+  const n = Math.abs(Number(count) || 0);
+  const n10 = n % 10;
+  const n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return 'проём';
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return 'проёма';
+  return 'проёмов';
+}
+function measureOpeningsHaveFilm(o) {
+  return measureAllWindows(o).some(({ win }) => !!win.catalogId);
+}
+function measurePieceFitsRoll(cutW, cutH, roll) {
+  const options = [];
+  if (cutW <= roll + 0.01) options.push({ across: cutW, along: cutH });
+  if (cutH <= roll + 0.01) options.push({ across: cutH, along: cutW });
+  if (!options.length) return null;
+  options.sort((a, b) => (a.along - b.along) || (a.across - b.across));
+  return options[0];
+}
+function measureNestingWastePct(o) {
+  const roll = Number(db.settings.measureRollWidthIn || 60);
+  if (!(roll > 0)) return null;
+  const pieces = [];
+  let useful = 0;
+  let unfit = false;
+  measureAllWindows(o).forEach(({ win }) => {
+    if (!win.catalogId || !windowSizeEntered(win)) return;
+    const qty = Math.max(1, Number(win.qty) || 1);
+    const glassW = mm_to_inches(Number(win.width) || 0);
+    const glassH = mm_to_inches(Number(win.height) || 0);
+    const cutW = mm_to_inches(Number(win.cutWidth) || measureCutMmFromGlass(win.width));
+    const cutH = mm_to_inches(Number(win.cutHeight) || measureCutMmFromGlass(win.height));
+    const fit = measurePieceFitsRoll(cutW, cutH, roll);
+    if (!fit) { unfit = true; return; }
+    useful += (glassW * glassH / 144) * qty;
+    for (let i = 0; i < qty; i++) pieces.push(fit);
+  });
+  if (unfit || !pieces.length) return null;
+  pieces.sort((a, b) => (b.along - a.along) || (b.across - a.across));
+  const shelves = [];
+  pieces.forEach(item => {
+    let target = null;
+    let bestRest = Infinity;
+    shelves.forEach(shelf => {
+      if (item.along <= shelf.along + 0.01 && shelf.used + item.across <= roll + 0.01) {
+        const rest = roll - (shelf.used + item.across);
+        if (rest < bestRest) { bestRest = rest; target = shelf; }
+      }
+    });
+    if (!target) {
+      target = { along: item.along, used: 0 };
+      shelves.push(target);
+    }
+    target.used += item.across;
+  });
+  const consumed = shelves.reduce((sum, shelf) => sum + (roll * shelf.along / 144), 0);
+  if (!(consumed > 0)) return null;
+  return Math.max(0, ((consumed - useful) / consumed) * 100);
+}
+function measureWasteLabel(o) {
+  if (!measureOpeningsHaveFilm(o)) return '—';
+  const pct = measureNestingWastePct(o);
+  return pct == null ? '—' : Math.round(pct) + '%';
+}
+function measureWasteTone(pct) {
+  if (pct == null || !Number.isFinite(pct)) return '';
+  const amber = Number(db.settings.measureWasteAmberPct ?? 15);
+  const red = Number(db.settings.measureWasteRedPct ?? 25);
+  if (pct > red) return 'bad';
+  if (pct >= amber) return 'warn';
+  return 'ok';
+}
+function measureRoomTone(roomId, rooms) {
+  const palette = ['#9ef0c4', '#f0c27a', '#f0a36b', '#e0b0ff', '#b8f28a', '#ffd0a8'];
+  const index = Math.max(0, (rooms || []).findIndex(room => room.id === roomId));
+  return palette[index % palette.length];
+}
+function measureOpeningTone(o, room, win) {
+  const widthOk = windowSizeEntered(win) && Number(win.width) > 0;
+  const heightOk = windowSizeEntered(win) && Number(win.height) > 0;
+  if (!widthOk || !heightOk) return { tone: 'bad', badge: 'нет размера' };
+  const missing = [];
+  if (!managerWindowPhotoCount(o, room.id, win.id)) missing.push('нет фото');
+  if (!win.catalogId) missing.push('плёнка не выбрана');
+  if (missing.length) return { tone: 'warn', badge: missing.join(' · ') };
+  return { tone: 'ok', badge: 'готово' };
+}
+function measureReadyCount(o, scopeKey) {
+  const items = measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey);
+  return { ready: items.filter(item => measureOpeningTone(o, item.room, item.win).tone === 'ok').length, total: items.length };
+}
+function managerRememberedFilmId(o) {
+  const wins = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
+  for (let i = wins.length - 1; i >= 0; i--) {
+    const id = wins[i]?.win?.catalogId;
+    if (id) return id;
+  }
+  return '';
+}
+function managerMeasureFormKp(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
+  if (open) { completeManagerMeasurement(oid); return; }
+  if (typeof projectEstimateIsApproved === 'function' && projectEstimateIsApproved(o) && typeof openProposalWizard === 'function') { openProposalWizard(oid); return; }
+  if (typeof openProjectEstimateWorkspace === 'function') openProjectEstimateWorkspace(oid);
+}
+function measureWindowDrawingSvg(widthText, heightText) {
+  const inches = (text) => {
+    const parsed = measureParseSize(text);
+    if (!parsed.ok || !(parsed.amount > 0)) return 0;
+    return db.settings.inputUnits === 'inches' ? parsed.amount : mm_to_inches(parsed.amount);
+  };
+  const wIn = inches(widthText) || 48;
+  const hIn = inches(heightText) || 60;
+  const ratio = wIn / hIn;
+  const maxW = 214;
+  const maxH = 72;
+  let boxW = maxW;
+  let boxH = boxW / ratio;
+  if (boxH > maxH) { boxH = maxH; boxW = boxH * ratio; }
+  const left = 18 + (maxW - boxW) / 2;
+  const top = 30 + (maxH - boxH) / 2;
+  const right = left + boxW;
+  const bottom = top + boxH;
+  const midX = (left + right) / 2;
+  const midY = (top + bottom) / 2;
+  const dimY = 18;
+  const dimX = right + 16;
+  const wLabel = academyEsc(String(widthText || '—'));
+  const hLabel = academyEsc(String(heightText || '—'));
+  return `<svg class="mm-v2-sheet" viewBox="0 0 320 120" role="img" aria-label="Чертёж окна">
+    <rect class="mm-v2-sheet-bg" x="0" y="0" width="320" height="120"></rect>
+    <rect class="mm-v2-frame" x="${left.toFixed(1)}" y="${top.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH.toFixed(1)}"></rect>
+    <line class="mm-v2-mullion" x1="${midX.toFixed(1)}" y1="${top.toFixed(1)}" x2="${midX.toFixed(1)}" y2="${bottom.toFixed(1)}"></line>
+    <line class="mm-v2-dim" x1="${left.toFixed(1)}" y1="${dimY}" x2="${right.toFixed(1)}" y2="${dimY}" marker-start="url(#mm-v2-arrow)" marker-end="url(#mm-v2-arrow)"></line>
+    <line class="mm-v2-dim" x1="${left.toFixed(1)}" y1="${dimY}" x2="${left.toFixed(1)}" y2="${top.toFixed(1)}"></line>
+    <line class="mm-v2-dim" x1="${right.toFixed(1)}" y1="${dimY}" x2="${right.toFixed(1)}" y2="${top.toFixed(1)}"></line>
+    <text class="mm-v2-dim-label" x="${midX.toFixed(1)}" y="14" text-anchor="middle">${wLabel}</text>
+    <line class="mm-v2-dim" x1="${dimX.toFixed(1)}" y1="${top.toFixed(1)}" x2="${dimX.toFixed(1)}" y2="${bottom.toFixed(1)}" marker-start="url(#mm-v2-arrow)" marker-end="url(#mm-v2-arrow)"></line>
+    <line class="mm-v2-dim" x1="${right.toFixed(1)}" y1="${top.toFixed(1)}" x2="${dimX.toFixed(1)}" y2="${top.toFixed(1)}"></line>
+    <line class="mm-v2-dim" x1="${right.toFixed(1)}" y1="${bottom.toFixed(1)}" x2="${dimX.toFixed(1)}" y2="${bottom.toFixed(1)}"></line>
+    <text class="mm-v2-dim-label" x="${(dimX + 8).toFixed(1)}" y="${(midY + 5).toFixed(1)}" text-anchor="start">${hLabel}</text>
+    <defs><marker id="mm-v2-arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="mm-v2-arrow" d="M0 0 L8 4 L0 8 Z"></path></marker></defs>
+  </svg>`;
+}
+function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
+  const rooms = o.measurements?.rooms || [];
+  const groups = managerObjectGroupsForOrder(o);
+  const kind = activeRoom ? managerRoomAddKindValue(activeRoom.id) : 'window';
+  const serviceWindows = activeRoom ? (activeRoom.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scopeKey) : [];
+  const active = managerMobileActiveWindow(oid, activeRoom?.id || '', scopeKey, serviceWindows);
+  const listMode = !!state._measureListMode;
+  const film = active?.catalogId ? getCatalogItem(active.catalogId) : null;
+  const photos = active && activeRoom ? managerWindowPhotos(o, activeRoom.id, active.id) : [];
+  const photo = photos.find(item => item.dataUrl);
+  const smart = scopeKey === 'smart_film' && active?.smart ? active.smart : null;
+  const laser = db.settings.measureLaserHidEnabled ? 'Лазер · поле готово' : 'Лазер: подключить';
+  const online = typeof navigator !== 'undefined' && navigator.onLine === false ? 'Офлайн · черновик на телефоне' : '✓ Автосохранение';
+  const widthVal = active ? (active.sizePlaceholder?.width ? '' : measureMmToField(active.width || 0)) : '';
+  const heightVal = active ? (active.sizePlaceholder?.height ? '' : measureMmToField(active.height || 0)) : '';
+  const openingCount = measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).length;
+  const presetRooms = roomPresetsForOrder(o).filter(name => !isCustomRoomPreset(name) && !rooms.some(room => String(room.name || '').trim().toLowerCase() === name.toLowerCase())).slice(0, 3);
+  const filmName = film ? (catalogFilmName(film) || catalogFilmModel(film) || catalogLabel(film)) : '';
+  const ladder = active && (active.access === 'ladder' || active.access === 'step_ladder' || active.complexity === 'ladder');
+  const glassLabel = active?.glassType ? `Стекло: ${active.glassType}` : 'Стекло';
+  const drawW = widthVal || '—';
+  const drawH = heightVal || '—';
+  const listHtml = `<div class="mm-v2-list">${measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).map(({ room, win }) => {
+    const winFilm = win.catalogId ? getCatalogItem(win.catalogId) : null;
+    const winFilmName = winFilm ? (catalogFilmName(winFilm) || catalogFilmModel(winFilm) || catalogLabel(winFilm)) : '';
+    const tone = measureOpeningTone(o, room, win);
+    const roomTone = measureRoomTone(room.id, rooms);
+    return `<article class="mm-v2-row is-${tone.tone}">
+      <button type="button" class="mm-v2-row-main" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerSetMeasureList('${oid}', false)">
+        <span class="mm-v2-row-copy"><b><i class="mm-v2-room-dot" style="background:${roomTone}" aria-hidden="true"></i>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')}</b><span class="mm-v2-row-meta">${win.qty || 1} шт · ${windowSizeEntered(win) ? `${measureMmToField(win.width || 0)} × ${win.sizePlaceholder?.height ? '—' : measureMmToField(win.height || 0)}` : '—'}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span><span class="mm-v2-badge ${tone.tone}">${academyEsc(tone.badge)}</span></span>
+        <b class="mm-v2-row-sqft">${windowSizeEntered(win) && !win.sizePlaceholder?.height ? windowActualAreaSqft(win).toFixed(2) : '—'}</b>
+      </button>
+      <div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>
+    </article>`;
+  }).join('')}<button type="button" class="mm-v2-add" onclick="managerRepeatLastOpening('${oid}')">Повторить последнее</button></div>`;
+  const activeTone = active && activeRoom ? measureOpeningTone(o, activeRoom, active) : null;
+  const entryHtml = active && activeRoom ? `<article class="mm-v2-card is-${activeTone.tone}">
+      <div class="mm-v2-draw">
+        ${measureWindowDrawingSvg(drawW === '—' ? '' : drawW, drawH === '—' ? '' : drawH)}
+        <button type="button" class="mm-v2-photo ${photo ? 'is-set' : 'is-empty'}" onclick="addWindowMeasurementPhoto('${oid}','${activeRoom.id}','${active.id}',true)" aria-label="${photo ? 'Фото' : 'добавь фото'}">
+          ${photo ? `<img src="${academyEsc(photo.dataUrl)}" alt=""><span class="mm-v2-check">✓</span>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg>'}
+          <span>${photo ? 'Фото' : 'добавь фото'}</span>
+        </button>
+      </div>
+      <div class="mm-v2-meta">
+        <div class="mm-v2-head"><b class="mm-v2-title"><i class="mm-v2-room-dot" style="background:${measureRoomTone(activeRoom.id, rooms)}" aria-hidden="true"></i>${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</b><span class="mm-v2-badge ${activeTone.tone}">${academyEsc(activeTone.badge)}</span></div>
+        ${filmName ? `<button type="button" class="mm-v2-film is-ok" onclick="managerMeasurePickFilm('${oid}')">Плёнка: ${academyEsc(filmName)}</button>` : `<button type="button" class="mm-v2-film is-warn" onclick="managerMeasurePickFilm('${oid}')">плёнка не выбрана</button>`}
+        ${state._mmFilmPick === active.id ? `<label class="mm-v2-film-pick">Плёнка<select onchange="projectSetWindowSolution('${oid}','${activeRoom.id}','${active.id}','catalogId',this.value,true)"><option value="">Выбрать</option>${(db.settings.catalog || []).filter(item => !item.archived).slice(0, 40).map(item => `<option value="${academyEsc(item.id)}" ${item.id === active.catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select></label>` : ''}
+        <div class="mm-v2-sizes">
+          <label class="mm-v2-field ${Number(active.qty) > 0 ? 'filled' : 'empty'}"><span>Кол-во${Number(active.qty) > 0 ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-v2-qty" inputmode="none" value="${active.qty || 1}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${active.id}','qty',parseFloat(this.value)||1)"></label>
+          <label class="mm-v2-field active ${widthVal ? 'filled' : 'empty'}"><span>Ширина${widthVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-width-${active.id}" aria-label="Ширина" inputmode="none" autocomplete="off" value="${academyEsc(String(widthVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','width',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','width',this.value)"></label>
+          <label class="mm-v2-field ${heightVal ? 'filled' : 'empty'}"><span>Высота${heightVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
+          <div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(active) && heightVal ? windowActualAreaSqft(active).toFixed(2) : '—'}</b></div>
+        </div>
+        <div class="mm-v2-extra"><span>${academyEsc(glassLabel)}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span><span>Лестница</span><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
+      </div>
+    </article>
+    <div class="mm-v2-pad" aria-label="Клавиатура замера">
+      ${['1','2','3','⌫','4','5','6','.','7','8','9','0','1/8','1/4','3/8','1/2','5/8','3/4','7/8',"'"].map(key => `<button type="button" class="${key === '⌫' ? 'back' : key.includes('/') || key === "'" ? 'frac' : ''}" onclick="managerMeasurePad('${key}')">${key}</button>`).join('')}
+      <button type="button" class="go" onclick="managerMeasurePadNext('${oid}','${activeRoom.id}','${active.id}')">Далее: высота</button>
+    </div>` : '<p class="mm-v2-hint">Нажмите «Окно +», снимите окно и внесите размер.</p>';
+  return `<section class="mm-v2" aria-label="Замер одной рукой">
+    <div class="mm-v2-status"><span class="mm-v2-pill ${db.settings.measureLaserHidEnabled ? 'on' : ''}">${laser}</span><span class="mm-v2-pill on">${online}</span></div>
+    <div class="mm-v2-tabs" role="tablist"><button type="button" role="tab" class="${listMode ? '' : 'on'}" onclick="managerSetMeasureList('${oid}', false)">Ввод</button><button type="button" role="tab" class="${listMode ? 'on' : ''}" onclick="managerSetMeasureList('${oid}', true)">Список (${openingCount})</button></div>
+    <div class="mm-v2-chips">${rooms.map(room => `<button type="button" class="mm-v2-chip ${activeRoom?.id === room.id ? 'on' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')"><i class="mm-v2-room-dot" style="background:${measureRoomTone(room.id, rooms)}" aria-hidden="true"></i>${academyEsc(room.name || 'Комната')}</button>`).join('')}${presetRooms.map(name => `<button type="button" class="mm-v2-chip" onclick="managerAddRoomFromForm('${oid}','${academyEsc(jsQuote(name))}')">${academyEsc(name)}</button>`).join('')}<button type="button" class="mm-v2-chip" onclick="managerMeasureAddRoomChip('${oid}')">+ Комната</button></div>
+    <div class="mm-v2-chips">${groups.map(group => `<button type="button" class="mm-v2-chip ${kind === group.key ? 'on' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom?.id || ''}','${group.key}')">${academyEsc(group.label)}</button>`).join('')}</div>
+    <button type="button" class="mm-v2-add" onclick="managerPhotoFirstOpening('${oid}')">Окно + · сначала фото</button>
+    <div class="mm-v2-desk-list">${listHtml}</div>
+    <div class="mm-v2-stage ${listMode ? 'is-list' : 'is-entry'}">${listMode ? listHtml : entryHtml}</div>
+  </section>`;
+}
+function managerSetMeasureList(oid, on) {
+  state._measureListMode = !!on;
+  refreshManagerMeasureModal(oid);
+}
+function managerMeasureAddRoomChip(oid) {
+  const o = getOrder(oid);
+  const next = roomPresetsForOrder(o).find(name => !isCustomRoomPreset(name) && !managerFindRoomByName(o, name));
+  managerAddRoomFromForm(oid, next || '');
+}
+function managerMeasurePickFilm(oid) {
+  const o = getOrder(oid);
+  const room = managerActiveRoom(o);
+  const scope = managerActiveMeasureScope(o);
+  const wins = (room?.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scope);
+  const active = managerMobileActiveWindow(oid, room?.id || '', scope, wins);
+  state._mmFilmPick = active?.id || '';
+  refreshManagerMeasureModal(oid);
+}
+function managerToggleMeasureList(oid) {
+  managerSetMeasureList(oid, !state._measureListMode);
+}
+function managerMeasurePaintField(input) {
+  const field = input?.closest('.mm-v2-field');
+  if (!field) return;
+  const filled = String(input.value || '').trim() !== '';
+  field.classList.toggle('filled', filled);
+  field.classList.toggle('empty', !filled);
+}
+function managerMeasureFocusField(input) {
+  state._measureActiveInput = input?.id || '';
+  document.querySelectorAll('.mm-v2-field').forEach(field => field.classList.toggle('active', field.contains(input)));
+  managerMeasurePaintField(input);
+}
+function managerMeasurePad(key) {
+  const input = document.getElementById(state._measureActiveInput) || document.querySelector('.mm-v2-field.active input');
+  if (!input) return;
+  if (key === '⌫') input.value = String(input.value || '').slice(0, -1);
+  else if (key === "'" || key.includes('/')) input.value = `${String(input.value || '').trim()} ${key}`.trim();
+  else input.value = `${input.value || ''}${key}`;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  managerMeasurePaintField(input);
+  input.focus();
+}
+function managerMeasurePadNext(oid, rid, wid) {
+  const width = document.getElementById(`mm-width-${wid}`);
+  const height = document.getElementById(`mm-height-${wid}`);
+  if (width && document.activeElement === width) {
+    managerUpdateWinDim(oid, rid, wid, 'width', width.value);
+    height?.focus();
+    return;
+  }
+  if (height) managerUpdateWinDim(oid, rid, wid, 'height', height.value);
+  managerMeasurePadNextWindow(oid, rid, wid);
+}
+function managerMeasureHidKey(event, oid, rid, wid, field) {
+  if (event.key !== 'Enter' && event.key !== 'Tab') return;
+  event.preventDefault();
+  managerUpdateWinDim(oid, rid, wid, field, event.target.value);
+  if (field === 'width') document.getElementById(`mm-height-${wid}`)?.focus();
+  else managerMeasurePadNextWindow(oid, rid, wid);
+}
+function managerMeasurePadNextWindow(oid, rid, wid) {
+  const o = getOrder(oid);
+  const room = o?.measurements?.rooms?.find(item => item.id === rid);
+  const scope = managerActiveMeasureScope(o);
+  const wins = (room?.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scope);
+  const index = wins.findIndex(w => w.id === wid);
+  if (index >= 0 && index + 1 < wins.length) managerMobileSelectWindow(oid, rid, scope, wins[index + 1].id);
+}
+function managerMeasureLiveSqft(wid) {
+  const width = measureParseSize(document.getElementById(`mm-width-${wid}`)?.value);
+  const height = measureParseSize(document.getElementById(`mm-height-${wid}`)?.value);
+  const box = document.getElementById('mm-v2-sqft');
+  if (!box) return;
+  if (!width.ok || !height.ok) { box.textContent = '—'; return; }
+  const wIn = db.settings.inputUnits === 'inches' ? width.amount : mm_to_inches(width.amount);
+  const hIn = db.settings.inputUnits === 'inches' ? height.amount : mm_to_inches(height.amount);
+  box.textContent = ((wIn * hIn) / 144).toFixed(2);
+  const sheet = document.querySelector('.mm-v2-draw .mm-v2-sheet');
+  if (sheet) sheet.outerHTML = measureWindowDrawingSvg(document.getElementById(`mm-width-${wid}`)?.value || '', document.getElementById(`mm-height-${wid}`)?.value || '');
+}
+function managerPhotoFirstOpening(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  o.measurements = o.measurements || { rooms: [] };
+  if (!o.measurements.rooms.length) {
+    o.measurements.rooms.push({ id: uid(), name: 'Гостиная', windows: [] });
+    state._managerActiveRoomByOrder = state._managerActiveRoomByOrder || {};
+    state._managerActiveRoomByOrder[oid] = o.measurements.rooms[0].id;
+  }
+  const room = managerActiveRoom(o) || o.measurements.rooms[0];
+  state._mmPhotoFirst = oid;
+  managerAddWindow(oid, room.id);
+}
+function managerRepeatLastOpening(oid) {
+  const o = getOrder(oid);
+  const wins = measureAllWindows(o);
+  const last = wins[wins.length - 1];
+  if (!last) return;
+  managerDuplicateWin(oid, last.room.id, last.win.id, 1);
+}
+function managerMeasureFocusActive() {
+  const width = document.querySelector('.mm-v2 input[aria-label="Ширина"]');
+  const height = document.querySelector('.mm-v2 input[aria-label="Высота"]');
+  const target = width && !String(width.value || '').trim() ? width : (height || width);
+  target?.focus();
+}
 function renderManagerMeasureModal(oid) {
   const o = getOrder(oid);
   if (!o) return '';
@@ -39034,11 +39684,11 @@ function renderManagerMeasureModal(oid) {
   const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal manager-measure-modal ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
+    <div class="modal-content workspace-modal manager-measure-modal mm-v2-on ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
-            <div class="text-xs font-black text-blue-700">${clientSizes ? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'}</div>
+            <div class="text-xs font-black mm-measure-kicker">${clientSizes ? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'}</div>
             <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix">${clientSizes ? ' · размеры со слов клиента' : ' · замер проекта'}</span></div>
             <div class="manager-measure-address text-sm text-gray-500 mt-1">${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>
           </div>
@@ -39051,8 +39701,8 @@ function renderManagerMeasureModal(oid) {
           <div class="manager-measure-kpi"><div>Площадь стекла</div><div>${orderActualAreaSqft(o).toFixed(2)} sqft</div></div>
         </div>
         </details>
-        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>
-        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
+        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'mm-scope-on':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>
+        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'mm-scope-on' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${clientSizes ? '' : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
@@ -39062,6 +39712,7 @@ function renderManagerMeasureModal(oid) {
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
+        ${managerMeasureV2Html(oid, o, activeRoom, activeScopeKey, windows)}
         <div class="manager-measure-workspace">
           <aside class="manager-measure-sidebar">
             <div class="rounded-lg border bg-white p-3">
@@ -39090,6 +39741,7 @@ function renderManagerMeasureModal(oid) {
               const showSolarFields = roomScopeKey === 'solar_film';
               const inUnits = db.settings.inputUnits === 'inches';
               const serviceWindows = (r.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey);
+              const activeMobileWindow = managerMobileActiveWindow(oid, r.id, activeScopeKey, serviceWindows);
               const removalWindows = serviceWindows.filter(w => windowRemovalRequired(w));
               const allRoomRemoval = serviceWindows.length > 0 && removalWindows.length === serviceWindows.length;
               const someRoomRemoval = removalWindows.length > 0 && !allRoomRemoval;
@@ -39117,12 +39769,13 @@ function renderManagerMeasureModal(oid) {
 
                 ${managerRoomAddChooserHtml(oid, r, roomScopeKey)}
 
+                ${managerMobileWindowNavHtml(oid, r, activeScopeKey, serviceWindows, activeMobileWindow)}
                 <div class="manager-window-cards">
                   ${serviceWindows.length ? serviceWindows.map((w, wi) => {
                     const cat = windowCatalog(w);
                     const scopeKey = w.measureScope || (cat ? measureScopeByCatalog(cat) : orderMeasureScope(o));
                     const needsSolar = showSolarFields && managerWindowNeedsSolarFields(o, w, roomScopeKey);
-                    return `<article class="manager-window-card">
+                    return `<article class="manager-window-card ${activeMobileWindow?.id === w.id ? 'mm-window-active' : ''}" data-mm-window-id="${academyEsc(w.id)}">
                       <div class="manager-window-card-head">
                         <div class="manager-window-card-title">
                           <span class="manager-room-tab-count">${wi + 1}</span>
@@ -39133,15 +39786,17 @@ function renderManagerMeasureModal(oid) {
                         <button class="btn-ghost text-red-600 text-xs" aria-label="Удалить элемент" onclick="managerDeleteWin('${oid}','${r.id}','${w.id}')">Удалить окно</button>
                       </div>
                       <div class="manager-window-card-body">
+                        ${managerWindowPhotosHtml(o, r, w)}
                         ${projectWindowSolutionHtml(o, r, w, true)}
                         ${!orderUserCanSeeMoney(o, currentUser()) && typeof windowFilmQuickSelectHtml === 'function' ? windowFilmQuickSelectHtml(o, r, w) : ''}
                         <div>${managerWindowTypeCompactHtml(oid, r.id, w, scopeKey)}</div>
                         <div class="manager-window-fields">
                           <div class="manager-window-field mm-opt-direction"><label>Направление плёнки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','filmDirection',this.value)">${managerFilmDirectionOptionsHtml(w.filmDirection || '')}</select></div>
                           <div class="manager-window-field"><label>Количество</label><input id="mm-qty-${w.id}" aria-label="Количество панелей" type="number" min="1" step="1" value="${w.qty || 1}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','qty',parseFloat(this.value)||1)"></div>
-                          <div class="manager-window-field"><label>Ширина (${inUnits ? 'in' : 'мм'})</label><input id="mm-width-${w.id}" aria-label="Ширина" type="number" inputmode="decimal" step="${inUnits ? '0.25' : '1'}" ${w.sizePlaceholder?.width ? `value="" placeholder="${measureMmToInput(w.width || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.width || 0)}"`} onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','width',this.value)"></div>
-                          <div class="manager-window-field"><label>Высота (${inUnits ? 'in' : 'мм'})</label><input id="mm-height-${w.id}" aria-label="Высота" type="number" inputmode="decimal" step="${inUnits ? '0.25' : '1'}" ${w.sizePlaceholder?.height ? `value="" placeholder="${measureMmToInput(w.height || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.height || 0)}"`} onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','height',this.value)"></div>
+                          <div class="manager-window-field"><label>Ширина (${inUnits ? 'in' : 'мм'})</label><input id="mm-width-${w.id}" aria-label="Ширина" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" ${w.sizePlaceholder?.width ? `value="" placeholder="${measureMmToInput(w.width || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.width || 0)}"`} oninput="managerSizeDraft('${oid}','${r.id}','${w.id}','width',this.value)" onkeydown="managerSizeKey(event,'${oid}','${r.id}','${w.id}','width')" onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','width',this.value)"><small class="mm-size-hint">36 1/2 или 3' 6"</small></div>
+                          <div class="manager-window-field"><label>Высота (${inUnits ? 'in' : 'мм'})</label><input id="mm-height-${w.id}" aria-label="Высота" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" ${w.sizePlaceholder?.height ? `value="" placeholder="${measureMmToInput(w.height || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.height || 0)}"`} oninput="managerSizeDraft('${oid}','${r.id}','${w.id}','height',this.value)" onkeydown="managerSizeKey(event,'${oid}','${r.id}','${w.id}','height')" onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','height',this.value)"><small class="mm-size-hint">Дробь и футы можно</small></div>
                           <div class="manager-window-field readonly"><label>Площадь, sqft</label><input aria-label="Площадь" value="${windowSizeEntered(w) ? windowActualAreaSqft(w).toFixed(2) : '—'}" readonly></div>
+                          <div class="manager-window-field wide mm-dup-row"><button type="button" class="btn-ghost" onclick="managerDuplicateWin('${oid}','${r.id}','${w.id}',1)">Дублировать ×2</button><button type="button" class="btn-ghost" onclick="managerDuplicateWin('${oid}','${r.id}','${w.id}',2)">Дублировать ×3</button></div>
                           ${managerWindowServiceChipsHtml(oid, r.id, w, o)}
                           <details class="manager-window-technical">
                             <summary>Стекло, доступ и технические характеристики${windowRemovalRequired(w) ? ' · требуется демонтаж' : ''}</summary>
@@ -39153,12 +39808,12 @@ function renderManagerMeasureModal(oid) {
                           </details>
                           <div class="manager-window-notes">
                             <div class="manager-window-field"><label>Внутренние примечания</label><textarea aria-label="Внутренние примечания" placeholder="Особенности стекла, доступа или монтажа" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','internalNotes',this.value)">${academyEsc(w.internalNotes || w.notes || '')}</textarea></div>
-                            <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${oid}','${r.id}','${w.id}')">📷 Фото ${managerWindowPhotoCount(o, r.id, w.id) ? `(${managerWindowPhotoCount(o, r.id, w.id)})` : ''}</button>
                             <button type="button" id="mm-photo-ai-${w.id}" class="btn-ghost" onclick="managerWindowPhotoAI('${oid}','${r.id}','${w.id}')">✨ Тип по фото</button>
                           </div>
                         </div>
                       </div>
                       ${scopeKey === 'smart_film' ? managerSmartWindowFieldsHtml(oid, r, w) : ''}
+                      <div class="mm-window-next"><button type="button" class="btn-primary" onclick="${wi + 1 < serviceWindows.length ? `managerMobileSelectWindow('${oid}','${r.id}','${activeScopeKey}','${serviceWindows[wi + 1].id}')` : `managerMeasureNextWindow('${oid}','${r.id}')`}">${wi + 1 < serviceWindows.length ? 'Следующее окно' : 'Добавить следующее окно'}</button></div>
                     </article>`;
                   }).join('') : `<div class="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">Для услуги ${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите окно, дверь или skylight и нажмите «Добавить».</div>`}
                 </div>
@@ -39175,7 +39830,8 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs text-gray-500">Всё сохраняется само.${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход <i class="mm-v2-waste ${measureWasteTone(measureOpeningsHaveFilm(o) ? measureNestingWastePct(o) : null)}">${measureWasteLabel(o)}</i> · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span><span class="mm-v2-ready ${(() => { const ready = measureReadyCount(o, activeScopeKey); return ready.total && ready.ready === ready.total ? 'ok' : ready.ready ? 'warn' : 'bad'; })()}">${measureReadyCount(o, activeScopeKey).ready} из ${measureReadyCount(o, activeScopeKey).total} готово</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -39200,6 +39856,8 @@ function openManagerMeasureModal(oid, opts = {}) {
   if (orderIsHistoricalDraft(o) && !opts.historyEntry) { alert('Замер не назначается из черновика переноса. Продолжите перенос старого проекта.'); openQuickProjectEntry(oid); return; }
   state.modal = renderManagerMeasureModal(oid);
   render();
+  managerRestoreSizeDrafts(oid);
+  managerMeasureFocusActive();
   if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 function managerSolarMeasurementIssues(order) {
@@ -39335,6 +39993,14 @@ function refreshManagerMeasureModal(oid) {
   preservePositionForNextRender();
   state.modal = renderManagerMeasureModal(oid);
   render();
+  managerRestoreSizeDrafts(oid);
+  managerMeasureFocusActive();
+  if (state._mmPhotoFirst === oid) {
+    state._mmPhotoFirst = '';
+    const room = managerActiveRoom(getOrder(oid));
+    const win = room?.windows?.[room.windows.length - 1];
+    if (room && win) addWindowMeasurementPhoto(oid, room.id, win.id, true);
+  }
 }
 let __managerMeasureFieldRefreshTimer = null;
 function refreshManagerMeasureModalAfterFieldChange(oid) {
@@ -39419,12 +40085,16 @@ function managerAddWindow(oid, rid) {
   r.defaultCatalogByScope = r.defaultCatalogByScope || {};
   // The project's film shown in the room's picker is not the room's own choice.
   if (selected && !(selected === projectFilmId(o, activeScope) && !r.defaultCatalogByScope[activeScope])) r.defaultCatalogByScope[activeScope] = selected;
-  const catalog = selected ? getCatalogItem(selected) : getCatalogItem(r.defaultCatalogByScope[activeScope] || '');
+  const remembered = managerRememberedFilmId(o);
+  const catalog = selected ? getCatalogItem(selected) : getCatalogItem(r.defaultCatalogByScope[activeScope] || remembered || '');
   const scopeKey = catalog ? measureScopeByCatalog(catalog) : activeScope;
   const objectKind = managerRoomAddKindValue(rid);
   const winType = managerRoomAddTypeValue(rid, objectKind, scopeKey);
   r.windows = r.windows || [];
-  r.windows.push(managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || '' }));
+  const added = managerWindowDefaults(o, r, { objectKind, winType, scopeKey, catalogId: catalog?.id || remembered || '' });
+  r.windows.push(added);
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, activeScope)] = added.id;
   invalidateProjectEstimate(o, 'Добавлен элемент в замер');
   save();
   refreshManagerMeasureModal(oid);
@@ -39770,14 +40440,111 @@ function managerSetExistingWindowType(oid, rid, wid, objectKind, typeKey) {
   save();
   refreshManagerMeasureModal(oid);
 }
+function managerSizeDraftKey(oid, wid, field) {
+  return `rp-measure-draft:${oid}:${wid}:${field}`;
+}
+function managerSizeDraft(oid, rid, wid, field, val) {
+  try { localStorage.setItem(managerSizeDraftKey(oid, wid, field), String(val || '')); } catch (_) { /* private mode */ }
+  const hint = document.getElementById(`mm-${field}-${wid}`)?.parentElement?.querySelector('.mm-size-hint');
+  const parsed = measureParseSize(val);
+  if (hint) hint.textContent = !String(val || '').trim() || parsed.ok ? (db.settings.inputUnits === 'inches' ? '36 1/2 или 3\' 6"' : 'Размер в мм') : 'Черновик сохранён. Размер пока не записан.';
+}
+function managerRestoreSizeDrafts(oid) {
+  document.querySelectorAll('.manager-measure-modal input[id^="mm-width-"], .manager-measure-modal input[id^="mm-height-"]').forEach(input => {
+    const field = input.id.startsWith('mm-width-') ? 'width' : 'height';
+    const wid = input.id.slice(field === 'width' ? 9 : 10);
+    let draft = '';
+    try { draft = localStorage.getItem(managerSizeDraftKey(oid, wid, field)) || ''; } catch (_) { draft = ''; }
+    if (draft) input.value = draft;
+  });
+}
+function managerSizeKey(event, oid, rid, wid, field) {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  managerUpdateWinDim(oid, rid, wid, field, event.target.value);
+  if (field === 'width') document.getElementById(`mm-height-${wid}`)?.focus();
+  else {
+    const cards = [...document.querySelectorAll('.manager-window-card')];
+    const index = cards.findIndex(card => card.dataset.mmWindowId === wid);
+    const next = cards[index + 1];
+    if (next) managerMobileSelectWindow(oid, rid, managerActiveMeasureScope(getOrder(oid)), next.dataset.mmWindowId);
+    else managerMeasureNextWindow(oid, rid);
+  }
+}
+function managerMobileWindowKey(oid, rid, scope) { return oid + ':' + rid + ':' + scope; }
+function managerMobileActiveWindow(oid, rid, scope, windows) {
+  const key = managerMobileWindowKey(oid, rid, scope);
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  return windows.find(w => w.id === state._managerMobileWindow[key]) || windows[0] || null;
+}
+function managerMobileSelectWindow(oid, rid, scope, wid) {
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, scope)] = wid;
+  refreshManagerMeasureModal(oid);
+  requestAnimationFrame(() => document.querySelector('.manager-window-card.mm-window-active')?.scrollIntoView({ block: 'start', behavior: 'auto' }));
+}
+function managerMobileWindowNavHtml(oid, room, scope, windows, active) {
+  if (!active || !windows.length) return '';
+  const i = windows.findIndex(w => w.id === active.id);
+  const select = w => `managerMobileSelectWindow('${oid}','${room.id}','${scope}','${w.id}')`;
+  return `<nav class="mm-window-navigator" aria-label="Выбор окна">
+    <div class="mm-nav-heading"><b>Окно ${i + 1} из ${windows.length}</b><span>${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft</span></div>
+    <div class="mm-nav-controls">
+      <button type="button" class="btn-ghost" aria-label="Предыдущее окно" ${i === 0 ? 'disabled' : ''} onclick="${i > 0 ? select(windows[i - 1]) : ''}">←</button>
+      <select aria-label="Выбрать окно" onchange="managerMobileSelectWindow('${oid}','${room.id}','${scope}',this.value)">${windows.map((w, n) => `<option value="${academyEsc(w.id)}" ${w.id === active.id ? 'selected' : ''}>${academyEsc(w.name || ('Окно ' + (n + 1)))}</option>`).join('')}</select>
+      <button type="button" class="btn-ghost" aria-label="Следующее окно" ${i === windows.length - 1 ? 'disabled' : ''} onclick="${i < windows.length - 1 ? select(windows[i + 1]) : ''}">→</button>
+    </div>
+  </nav>`;
+}
+function managerDuplicateWin(oid, rid, wid, extra = 1) {
+  const o = getOrder(oid);
+  const r = o?.measurements?.rooms?.find(x => x.id === rid);
+  const w = r?.windows?.find(x => x.id === wid);
+  if (!o || !r || !w) return;
+  const copies = Math.min(8, Math.max(1, Number(extra) || 1));
+  let lastId = w.id;
+  for (let i = 0; i < copies; i++) {
+    const copy = JSON.parse(JSON.stringify(w));
+    copy.id = uid();
+    copy.name = `${w.name || 'Окно'} · копия${copies > 1 ? ' ' + (i + 1) : ''}`;
+    r.windows.push(copy);
+    lastId = copy.id;
+  }
+  state._managerMobileWindow = state._managerMobileWindow || {};
+  state._managerMobileWindow[managerMobileWindowKey(oid, rid, managerActiveMeasureScope(o))] = lastId;
+  invalidateProjectEstimate(o, 'Скопирован элемент замера');
+  save();
+  refreshManagerMeasureModal(oid);
+}
+function managerWindowPhotos(order, roomId, windowId) {
+  return (order?.photos || []).filter(photo => photo.roomId === roomId && photo.windowId === windowId);
+}
+function managerWindowPhotosHtml(order, room, win) {
+  const photos = managerWindowPhotos(order, room.id, win.id);
+  return `<section class="mm-window-photos" aria-label="Фото окна">
+    <div class="mm-photo-head"><b>Фото этого окна</b><span>${photos.length ? photos.length + ' прикреплено' : 'Нет фото'}</span></div>
+    <div class="mm-photo-actions">
+      <button type="button" class="btn-primary" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}',true)">Снять фото</button>
+      <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${order.id}','${room.id}','${win.id}')">Из галереи</button>
+    </div>
+    ${photos.length ? `<div class="mm-photo-thumbs">${photos.map(photo => photo.dataUrl && photo.kind !== 'video' ? `<img loading="lazy" src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото</span>').join('')}</div>` : ''}
+  </section>`;
+}
 function managerUpdateWinDim(oid, rid, wid, field, val) {
   const o = getOrder(oid);
   const r = o?.measurements?.rooms?.find(x => x.id === rid);
   const w = r?.windows?.find(x => x.id === wid);
   if (!w) return;
+  const parsed = measureParseSize(val);
+  if (!parsed.ok) {
+    managerSizeDraft(oid, rid, wid, field, val);
+    return;
+  }
+  try { localStorage.removeItem(managerSizeDraftKey(oid, wid, field)); } catch (_) { /* private mode */ }
   const previous = Number(w[field]) || 0;
   const next = measureInputToMm(val);
   w[field] = next;
+  measureRememberWindowCut(w);
   if (w.sizePlaceholder && next > 0) {
     delete w.sizePlaceholder[field];
     if (!w.sizePlaceholder.width && !w.sizePlaceholder.height) delete w.sizePlaceholder;
@@ -43027,11 +43794,12 @@ async function crmAddMediaFiles(files, scope, makeEntry) {
 function managerWindowPhotoCount(order, roomId, windowId) {
   return (order?.photos || []).filter(photo => photo.roomId === roomId && photo.windowId === windowId).length;
 }
-function addWindowMeasurementPhoto(oid, roomId, windowId) {
+function addWindowMeasurementPhoto(oid, roomId, windowId, camera = false) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  inp.accept = 'image/*,video/*';
-  inp.multiple = true;
+  inp.accept = camera ? 'image/*' : 'image/*,video/*';
+  inp.multiple = !camera;
+  if (camera) inp.setAttribute('capture', 'environment');
   inp.onchange = async () => {
     const o = getOrder(oid);
     if (!o) return;
