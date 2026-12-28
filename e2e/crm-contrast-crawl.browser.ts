@@ -86,6 +86,8 @@ const WINDOWS: Array<[string, string]> = [
   ['cold company', 'openColdProspectModal()'],
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
+  ['consultation date', `scheduleConsultationPrompt('${P}')`],
+  ['measurement date', `scheduleMeasurementPrompt('${P}')`],
   ['project event', `projectEventOpen('${P}')`],
   ['additional measurement', `projectExtraMeasurePrompt('${P}')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
