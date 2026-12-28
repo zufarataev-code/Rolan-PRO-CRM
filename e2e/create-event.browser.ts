@@ -124,6 +124,9 @@ async function main() {
       const create = page.locator('[data-create-event]:visible');
       const button = await create.boundingBox();
       assert.ok(button && button.x >= 0 && button.x + button.width <= width && button.height >= (phone ? 44 : 36), `${look}: «Создать событие» does not fit ${JSON.stringify(button)}`);
+      // The main button is filled with the green of its theme (DESIGN.md §2–3), and its plus is seen.
+      const paint = await create.evaluate((el: HTMLElement) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color, getComputedStyle(el.querySelector('svg')!).color]);
+      assert.deepEqual(paint, theme === 'light' ? ['rgb(0, 77, 79)', 'rgb(247, 248, 249)', 'rgb(247, 248, 249)'] : ['rgb(11, 107, 78)', 'rgb(247, 255, 251)', 'rgb(247, 255, 251)'], `${look}: the colour of «Создать событие»`);
       await shot('1-calendar-button');
 
       // By a project: nothing opens until the project and the type are chosen.

@@ -81,5 +81,5 @@ test("a project event is never sent without a chosen project, and the project's 
   assert.match(window, /if \(!project \|\| !type\) return;/);
   assert.match(window, /projectEventPick\?\.\(id, type, day\)/);
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
-  assert.match(page, /\{office \? \(\s*<button type="button" className="rp-create crm-cal-create" data-create-event/);
+  assert.match(page, /\{office \? \(\s*<button type="button" className="rp-create bg-primary crm-cal-create" data-create-event/);
 });

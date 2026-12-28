@@ -342,7 +342,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           </Button>
         </div>
         {office ? (
-          <button type="button" className="rp-create crm-cal-create" data-create-event onClick={() => setEventWindow({})}>
+          <button type="button" className="rp-create bg-primary crm-cal-create" data-create-event onClick={() => setEventWindow({})}>
             <PlusIcon className="size-4" /> Создать событие
           </button>
         ) : null}
