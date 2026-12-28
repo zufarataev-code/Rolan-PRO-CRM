@@ -222,6 +222,17 @@ html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9 {
 }
 /* Small grey notes stay light, with no green strip of their own behind them (owner, Dec 28): the card or glass
    they sit on is already dark. A note on the bare photo gets its own plate where it is drawn. */
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand :is(.crm-cal-weekdays span, p.text-muted-foreground.mb-3, p.text-muted-foreground.border-dashed) {
+  background-color: rgb(8 40 44 / .94);
+  border-radius: 4px;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand p.text-muted-foreground.mb-3 {
+  width: fit-content;
+  padding: .2rem .5rem;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand .crm-cal-weekdays span {
+  padding: .1rem .4rem;
+}
 html[data-rp-crm-theme="emerald"] .rp-crm .text-muted-foreground {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
