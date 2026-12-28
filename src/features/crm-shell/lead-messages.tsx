@@ -116,10 +116,11 @@ export function LeadMessages({ leadId, onSent }: { leadId: string; onSent?: () =
 
   // Opened here means read: the counter on top must not call the manager again.
   const messengerIds = (data?.reply ?? []).flatMap((item) => item.contactId ?? []).join(",");
+  const lastMessage = data?.messages.at(-1)?.id;
   useEffect(() => {
     if (!open || !messengerIds) return;
     for (const id of messengerIds.split(",")) void ask(`/api/v1/messenger/threads/${id}`, { action: "read" }).catch(() => undefined);
-  }, [open, messengerIds]);
+  }, [open, messengerIds, lastMessage]);
 
   return (
     <div ref={ref} className="mt-2 text-xs" data-testid="lead-messages">

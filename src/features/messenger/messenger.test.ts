@@ -39,6 +39,8 @@ test("one message is one record, whoever brings it first", () => {
   assert.deepEqual(planMessages([known()], [incoming()], false), { create: [], update: [] });
   assert.equal(planMessages([known()], [incoming({ externalMessageId: "m2" })], false).create.length, 1, "«да» twice is two messages");
   assert.equal(planMessages([known()], [incoming({ externalMessageId: "t_other" })], true).create.length, 0, "the history names it differently");
+  const second = planMessages([known()], [incoming({ externalMessageId: "m2" }), incoming()], true);
+  assert.deepEqual(second.create.map((message) => message.externalMessageId), ["m2"], "the known «да» does not hide the missed one");
   const echo = planMessages([known({ externalMessageId: null, direction: "out", author: "page" })], [incoming({ direction: "out", author: "bot" })], false);
   assert.deepEqual(echo, { create: [], update: [{ messageId: "row1", author: "bot", externalMessageId: "m1" }] });
 });

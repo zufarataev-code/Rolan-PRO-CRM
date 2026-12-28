@@ -224,10 +224,11 @@ export function graphConversations(payload: unknown, platform: InboxPlatform, en
 
 async function readConversations(env: InboxEnv, input: Record<string, unknown>) {
   const platform: InboxPlatform = input.platform === "instagram" ? "instagram" : "messenger";
+  // Meta gives the details of a conversation's 20 newest messages only; an older one answers «deleted».
   const query = new URLSearchParams({
     platform,
     limit: "10",
-    fields: "id,updated_time,participants,messages.limit(25){id,message,from,created_time,attachments}",
+    fields: "id,updated_time,participants,messages.limit(20){id,message,from,created_time,attachments}",
     access_token: env.PAGE_TOKEN,
   });
   if (text(input.after)) query.set("after", text(input.after));

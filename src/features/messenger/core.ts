@@ -169,13 +169,15 @@ export function planMessages(known: KnownMessage[], incoming: IncomingMessage[],
   const create: IncomingMessage[] = [];
   const update: Array<{ messageId: string; author?: string; externalMessageId?: string }> = [];
   const taken = new Set<string>();
+  // A row that its own id names in this delivery is spoken for: a second «да» must not hide behind it.
+  const named = new Set(incoming.flatMap((message) => message.externalMessageId ?? []));
   for (const message of incoming) {
     const id = message.externalMessageId;
     if (id && create.some((item) => item.externalMessageId === id)) continue;
     const byId = id ? known.find((row) => row.externalMessageId === id) : undefined;
     // Two different ids are one message only when the history brings it: a client may write «да» twice.
     const row = byId ?? known.find((item) =>
-      !taken.has(item.messageId) && (fromHistory || !id || !item.externalMessageId) &&
+      !taken.has(item.messageId) && !named.has(item.externalMessageId ?? "") && (fromHistory || !id || !item.externalMessageId) &&
       sameMessage(item, { direction: message.direction, body: message.text, sentAt: message.sentAt }));
     if (!row) {
       create.push(message);
