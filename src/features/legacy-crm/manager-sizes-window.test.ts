@@ -17,9 +17,9 @@ const fn = (name: string) => {
 
 test("one screen on a computer for the manager, the owner and the measurer; the phone keeps its window", () => {
   const modal = fn("renderManagerMeasureModal");
-  assert.match(modal, /\$\{wide \? managerClientSizesHtml\(oid, o, clientSizes\) : `<div class="manager-measure-header">/);
+  assert.match(modal, /\$\{wide \? managerClientSizesHtml\(oid, o, clientSizes\) : `<div class="measure-visit-returnbar"/);
   const screen = fn("managerClientSizesHtml");
-  for (const part of ["managerMeasureDirectionsHtml(oid, o,", "projectFilmBarHtml(o, scopeKey", "returnToProjectDirectionWindow()", "closeModal()",
+  for (const part of ["managerMeasureDirectionsHtml(oid, o,", "projectFilmBarHtml(o, scopeKey", "data-measure-back-project", "managerMeasureBackToProject(", "returnToProjectDirectionWindow()", "closeModal()",
     "managerNewWindowHtml(oid, o, managerActiveRoom(o), scopeKey)", "managerWindowRowHtml(oid, o, r, w, ++number, clientSizes)", "managerWindowServicesBarHtml(oid, o)", "managerMeasureFooterActionHtml(o)", "Всё сохраняется само"]) {
     assert.ok(screen.includes(part), `the screen keeps ${part}`);
   }
@@ -298,6 +298,8 @@ test("while the film waits for the measurement the office books the visit; the m
   assert.equal(decided({ services: [{ id: "silicone", noFilm: true }], filmChoicePending: false }), false);
   assert.equal(decided({ services: [], filmChoicePending: false }), false, "a project without services");
   assert.equal(decided({ measurementDoneAt: "2026-12-26" }), false);
+  assert.equal(decided({ status: "measurement_scheduled" }), true, "the visit is booked and still ahead");
+  assert.equal(decided({ status: "measurement_scheduled", measureVisit: { startedAt: "2026-12-28" } }, [], { role: "owner" }), false, "«Я на объекте», then «Внести замер» opens the sizes for the owner too");
   assert.equal(decided({}, [], { role: "measurer" }), false);
   assert.equal(decided({}, [], { role: "installer-measurer" }), false);
   assert.match(fn("openManagerMeasureModal"), /projectFilmDecidedOnMeasure\(/);
@@ -328,7 +330,7 @@ test("inside the shell the open window covers the menu and the bars, and gives t
 test("on a computer «Выехал» and «Я на объекте» stand on top, on a phone above the last button as before", () => {
   const footer = (wide: boolean) => {
     const ctx = vm.createContext({ orderIsHistoricalDraft: () => false, measureClientSizesForm: () => false, managerSizesDesktop: () => wide, measureVisitBarHtml: () => "<visit-bar>" });
-    vm.runInContext([fn("managerMeasureIsOpen"), fn("managerMeasureFooterActionHtml")].join("\n"), ctx);
+    vm.runInContext([fn("measurementHandedInAt"), fn("managerMeasureIsOpen"), fn("managerMeasureFooterActionHtml")].join("\n"), ctx);
     return ctx.managerMeasureFooterActionHtml({ id: "o1", status: "measurement_scheduled" }) as string;
   };
   assert.match(footer(false), /^<visit-bar><button class="btn-primary manager-measure-finish"/);
