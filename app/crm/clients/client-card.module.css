@@ -161,8 +161,10 @@
 .facebookIcon { background: #0866ff; mask-image: url("/brand/crm-client/facebook.svg"); }
 .contacts svg:global(.lucide-phone) { color: #007750; }
 .contacts svg:global(.lucide-mail) { color: #6636ac; }
+.contacts svg:global(.lucide-map-pin) { color: #1a4fc0; }
 :global(html[data-rp-crm-theme="emerald"]) .whatsappIcon,
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-phone) { background-color: transparent; color: #73ecb4; }
 :global(html[data-rp-crm-theme="emerald"]) .whatsappIcon { background-color: #73ecb4; }
 :global(html[data-rp-crm-theme="emerald"]) .facebookIcon { background: #87b9ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-mail) { color: #d5b7ff; }
+:global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-map-pin) { color: #8cc7ff; }
