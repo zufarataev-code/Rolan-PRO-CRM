@@ -118,7 +118,7 @@ test("the manager sees the project's cost and gross profit that the server count
   assert.match(html, /Прибыль ниже 20%/);
   assert.match(html, /по цене закупки из каталога/);
   assert.match(html, /нет блока питания/);
-  assert.match(html, /почасовых монтажников посчитан по ставкам услуг/);
+  assert.match(html, /Монтаж посчитан по ценам услуг за работу/);
   assert.doesNotMatch(html, /Зарплата монтажа|Чистая маржа|\$400/);
   assert.equal(asked.length, 1, "the same project is not asked twice while nothing changed");
 });
