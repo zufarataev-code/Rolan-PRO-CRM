@@ -176,9 +176,21 @@ export function OwnerHome() {
           </MoneyCard>
 
           <p className="crm-owner-section">Ближайшие 7–14 дней</p>
-          <MoneyCard className="is-ok-card" title="Загрузка бригад" label="Загрузка бригад">
+          <MoneyCard className="is-ok-card is-installs" title="Загрузка бригад" label="Загрузка бригад">
             <p className="crm-m-note">Монтажей на 7 дней: {overview.installs.length}</p>
             <p className="crm-m-note">Свободные слоты: нет данных</p>
+            {overview.installs.length ? (
+              <ul className="crm-m-rows">
+                {overview.installs.map((visit) => (
+                  <li key={`${visit.id}-${visit.at}`}>
+                    <Link className="crm-m-row" href={projectLink(visit.id, HOME)}>
+                      <span>{visit.client}<small>{visit.crew.join(", ") || "монтажник не назначен"}</small></span>
+                      <span className="crm-m-client">›</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <Link className="crm-m-more" href="/crm/calendar">Открыть календарь</Link>
           </MoneyCard>
           <MoneyCard className="is-ok-card" title="Рекламации" label="Рекламации">

@@ -173,7 +173,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   .rp-crm .crm-m-table.is-days thead th { font-size: 0.625rem; }
 }
 
-.rp-crm .crm-owner-section { grid-column: 1 / -1; margin: 0.5rem 0 0; color: var(--m-ink); font-size: 0.95rem; font-weight: 800; }
+.rp-crm .crm-owner-section { grid-column: 1 / -1; margin: 0.5rem 0 0; padding: 0.35rem 0.7rem; border-radius: 0.5rem; background: #ffffff; color: #002e32; font-size: 0.95rem; font-weight: 800; }
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-owner-section { background: #0b312a; color: #f4fff9; }
 .rp-crm .crm-owner-period { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .rp-crm .crm-owner-period button { min-height: 2.5rem; padding: 0.35rem 0.7rem; border: 1px solid var(--m-line); border-radius: 999px; background: var(--m-tile); color: var(--m-ink); font-weight: 700; }
 .rp-crm .crm-owner-period button[aria-pressed="true"] { background: var(--m-on); color: var(--m-on-ink); border-color: var(--m-on); }
