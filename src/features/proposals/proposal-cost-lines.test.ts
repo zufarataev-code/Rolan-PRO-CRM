@@ -74,6 +74,8 @@ test("no cost line is required: an empty КП never waits on them and an empty b
   assert.ok(order.extraExpenses.every((row: any) => typeof row.amount === "number" && row.projectDirect === true && row.kpCostLine));
 });
 
+// Owner, 2026-12-19 (call): «ограничение расходы пока убрать». The four lines are optional until
+// the owner turns the requirement back on in Settings; the boxes still work and still count.
 test("the cost lines count in the project cost price once, replacing the formula for trip and consumables", () => {
   const order: Record<string, any> = { id: "o1", distanceKm: 100, extraExpenses: [
     { id: "old", type: "consumables", label: "Старый расход", amount: 999 },
@@ -122,7 +124,7 @@ test("the КП window, its send and copy-link and the e-mail send still read the
   assert.match(fn(stages, "proposalWizardBuild"), /proposalCostLineIssues\(o\)\.length\) \{ proposalWizardFocusCostLine/);
   assert.match(stages, /async function proposalWizardSendNow\(oid\) \{[\s\S]{0,400}proposalCostLineIssues\(getOrder\(oid\)\)/);
   assert.match(stages, /async function proposalWizardCopyLink\(oid\) \{[\s\S]{0,300}proposalCostLineIssues\(getOrder\(oid\)\)/);
-  assert.match(cloud, /async function premiumSendCanonicalProposal\(token, opts = \{\}\) \{[\s\S]{0,700}proposalCostLineIssues\(order\)/);
+  assert.match(cloud, /async function premiumSendCanonicalProposal\(token, opts = \{\}\) \{[\s\S]{0,1400}proposalCostLineIssues\(order\)/);
 });
 
 test("the cost lines never reach the client: the published КП snapshot carries no expenses", () => {

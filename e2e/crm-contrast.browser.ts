@@ -70,6 +70,13 @@ async function main() {
     throw new Error('payroll frame did not load');
   })();
   await frame.locator('[data-payroll-earnings]').waitFor({state: 'attached', timeout: 15_000});
+  // The CRM's functions exist before the payroll view and its theme have painted: the first read of the
+  // labels then gets the bare utility grey (#6B7280) with no theme ink, on main as on any branch. Read the
+  // colours once the payroll view is on screen and the workspace theme's variables are on the page.
+  await frame.waitForFunction(`(() => {
+    if (!document.querySelector('#app > .app-shell.view-payroll')) return false;
+    return getComputedStyle(document.body).getPropertyValue('--lg-ground').trim() !== '';
+  })()`, null, {timeout: 15_000, polling: 'raf'});
   const pageBad = await frame.evaluate(contrastScript);
   assert.deepEqual(pageBad, [], 'payroll page text is under 4.5:1');
   const userId = await frame.evaluate('((typeof db !== "undefined" && db.users) || []).find((user) => user.role !== "owner")?.id');

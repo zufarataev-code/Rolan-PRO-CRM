@@ -23,6 +23,10 @@ test("the calendar map falls back to the free map instead of Google's error wind
   assert.match(source, /loadLeaflet\(\)/, "loads the free map");
   assert.match(source, /sha256-20nQCchB9co0qIjJZRGuk2\/Z9VM\+kNiyxNV1lvTlZBo=/, "the same Leaflet build, checked by hash");
   assert.match(source, /provider === "free"/);
+  assert.match(source, /Карта временно недоступна/);
+  assert.match(source, /gm-err-container/);
+  const unavailable = source.slice(source.indexOf('if (neon && provider === "unavailable")'), source.indexOf("return (\n    <section className={cnMap"));
+  assert.match(unavailable, /Маршрут: \{routeDayLabel\}/, "the day route stays when the embedded map is down");
 });
 
 test("on a phone the calendar is compact: the map can be hidden, the cards come first", async () => {
@@ -33,6 +37,16 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   assert.match(page, /"Скрыть карту" : "Показать карту"/);
   assert.match(page, /matchMedia\("\(min-width: 1024px\)"\)/);
   assert.match(page, /order-last lg:order-none/);
-  // The kind tiles are one small row on a phone.
-  assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds \{[^}]*grid-auto-flow: column/);
+  // The kind tiles wrap into a grid on a phone, so none are cut off at 390px.
+  assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds:not\(\.crm-cal-work-chips\) \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  // Owner, 2026-12-26 «один в один»: the installer has the owner's kind tiles, not chips of his own.
+  assert.doesNotMatch(page, /INSTALLER_WORK_CHIPS/);
+  assert.doesNotMatch(page, /crm-cal-work-chips/);
+  assert.doesNotMatch(page, /Мои монтажи/);
+  // Owner, 2026-12-26: the week is never laid out like the day. On a phone it is all seven days at once
+  // by the hour (PhoneWeek); on a computer seven columns of cards.
+  assert.match(page, /<PhoneWeek\b/);
+  assert.match(page, /crm-cal-board hidden lg:grid lg:grid-cols-7/);
+  assert.doesNotMatch(page, /crm-cal-board flex flex-col/);
+  assert.doesNotMatch(page, /snap-x|overflow-x-auto/);
 });

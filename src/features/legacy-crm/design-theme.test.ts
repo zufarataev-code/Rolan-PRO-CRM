@@ -39,7 +39,8 @@ test("menu and dock use stroke icons; the dock's «+» opens «Создать»"
   assert.match(html, /<span class="nav-icon">\$\{navIconSvg\(key, icon\)\}<\/span>/);
   assert.match(html, /class="pulse-mobile-header"[\s\S]*?onclick="openCreateSheet\(\)"/);
   assert.match(html, /<button type="button" class="mobile-fab-slot" onclick="openCreateSheet\(\)" aria-label="Создать">/);
-  assert.match(html, /\$\{mobileNavItems\.length < 5 \|\| role === .measurer. \? `<button type="button"/, "«Ещё» stays for the field roles' 4-item dock");
+  assert.match(html, /role === 'installer' \? `<button type="button"[^`]*aria-label="Ещё"/, "installer dock keeps «Ещё»");
+  assert.match(html, /mobileNavItems\.length < 5 \|\| role === .measurer. \? `<button type="button"/, "«Ещё» stays for the field roles' 4-item dock");
   assert.match(DESIGN_THEME_CSS, /html body \.rp-create-sheet\[data-rolanpro-mobile-action-row\] \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important;/);
 });
 
@@ -52,5 +53,5 @@ test("calendar uses the shared Rolan PRO surface and control language", () => {
   assert.match(DESIGN_THEME_CSS, /html body \.calendar-mode-switch button\.active \{[\s\S]*?background: var\(--rp-gradient\)/);
   assert.match(DESIGN_THEME_CSS, /html body \.calendar-event-card \{[\s\S]*?border-radius: 6px;[\s\S]*?background: #fff;/);
   assert.match(DESIGN_THEME_CSS, /html body \.calendar-event-card:hover,[\s\S]*?transform: none;/);
-  assert.match(DESIGN_THEME_CSS, /html body \.field-calendar-toggle button\.active \{ background: var\(--rp-gradient\); color: #fff; \}/);
+  assert.match(DESIGN_THEME_CSS, /html body \.field-calendar-toggle button\.active \{ background: var\(--rp-gradient\); color: var\(--rp-gradient-text, #fff\); \}/);
 });

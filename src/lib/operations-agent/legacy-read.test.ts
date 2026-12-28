@@ -57,3 +57,30 @@ test("clients need a query and show how many projects they have", async () => {
   const found = await read.findLegacyClients({ query: "anna" }, null);
   assert.equal(found.ok && found.items[0].projects, 2);
 });
+
+test("one project loads by its CRM id or number, with the stored card and no pictures", async () => {
+  const byId = await read.getLegacyProject({ project_id: "o1" }, null);
+  assert.equal(byId.ok, true);
+  assert.equal(byId.ok && byId.project.client_name, "Anna Lee");
+  assert.equal(byId.ok && (byId.card.payments as unknown[]).length, 2);
+  const byNumber = await read.getLegacyProject({ project_id: "r-261101-001" }, null);
+  assert.equal(byNumber.ok && byNumber.project.archived, true);
+  assert.equal((await read.getLegacyProject({ project_id: "nope" }, null)).ok, false);
+  assert.equal((await read.getLegacyProject({}, null)).ok, false);
+});
+
+test("a manager cannot open another manager's project card", async () => {
+  const other = await read.getLegacyProject({ project_id: "o2" }, ["m1"]);
+  assert.equal(other.ok, false);
+  assert.equal(!other.ok && other.code, "not_found");
+});
+
+test("pictures and long text in a card become short notes", async () => {
+  payload.orders.push({ id: "o9", number: "R-261210-009", clientId: "c1", status: "new", managerId: "m1", createdAt: "2026-12-10T10:00:00Z", photo: "data:image/png;base64," + "A".repeat(5000), notes: "x".repeat(3000) } as never);
+  const found = await read.getLegacyProject({ project_id: "o9" }, null);
+  assert.equal(found.ok, true);
+  if (!found.ok) return;
+  assert.match(String(found.card.photo), /^\[file omitted/);
+  assert.ok(String(found.card.notes).length < 2100);
+  payload.orders.pop();
+});

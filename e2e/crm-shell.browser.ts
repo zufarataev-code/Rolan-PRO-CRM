@@ -164,7 +164,7 @@ async function main() {
       const cards = projects?.data?.columns?.flatMap?.((column: any) => column.cards || []) || [];
       const firstProject = (cards.find((card: any) => card.id === 'e2e-phone-order') || cards[0])?.id;
       if (!cards.some((card: any) => card.id === 'e2e-phone-order')) failures.push(`${label}: the long-named test project is not on the board`);
-      const screens: Array<[string, string]> = [['home', '/crm'], ['projects', '/crm/projects'], ['leads', '/crm/leads'], ['calendar', '/crm/calendar'], ['clients', '/crm/clients'], ['tasks', '/crm/tasks'], ['inventory', '/crm/inventory']];
+      const screens: Array<[string, string]> = [['home', '/crm'], ['money', '/crm/money'], ['analytics', '/crm/analytics'], ['projects', '/crm/projects'], ['leads', '/crm/leads'], ['calendar', '/crm/calendar'], ['clients', '/crm/clients'], ['tasks', '/crm/tasks'], ['inventory', '/crm/inventory']];
       if (firstProject) screens.push(['project', `/crm/projects/${encodeURIComponent(firstProject)}`]);
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
@@ -329,7 +329,7 @@ async function main() {
         }
         // The agent opened from a new screen: its own address in the one working CRM, not a second copy in a panel.
         await page.goto(base + '/crm', {waitUntil: 'networkidle'});
-        await page.getByRole('button', {name: 'Открыть меню'}).click();
+        await page.evaluate(() => window.dispatchEvent(new Event('rp-crm-open-menu')));
         await page.getByRole('button', {name: 'Агент', exact: true}).click();
         await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
         const agent = await visibleFrame(page).catch(() => null);
@@ -344,8 +344,10 @@ async function main() {
         if (frames > 1) failures.push(`agent@${label}: ${frames} copies of the working CRM on the page`);
       }
       // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
-      if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();
-      else if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible().catch(() => false))) await page.locator('header.rp-crm-topbar details > summary').click();
+      if (phone) {
+        await page.evaluate(() => window.dispatchEvent(new Event('rp-crm-open-menu')));
+        await page.getByRole('button', {name: 'Выйти'}).first().waitFor({state: 'visible', timeout: 10_000}).catch(() => failures.push(`${label}: the phone menu did not open`));
+      } else if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible().catch(() => false))) await page.locator('header.rp-crm-topbar details > summary').click();
       if (await page.getByRole('link', {name: 'Прежний интерфейс'}).count()) failures.push(`${label}: the previous interface button is back`);
       if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
       if (errors.length) failures.push(`${label}: ${errors.join('; ')}`);

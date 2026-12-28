@@ -19,7 +19,7 @@ function fn(src: string, name: string) {
 }
 
 const FROM_STAGES = ["payrollGuaranteedWeekly", "payrollWeekMonday", "payrollDayKey", "payrollIsExtraAccrual", "payrollPaidForAccrual",
-  "payrollWeeklyMinimumItems", "payrollBonusItems", "payrollAddExtras", "calcUserPayoutForPeriod", "markPayoutPaid", "installerPayExtras"];
+  "payrollWeeklyMinimumItems", "payrollBonusItems", "installerAdjustmentRows", "installerAdjustmentTotal", "payrollAdjustmentItems", "payrollAddExtras", "calcUserPayoutForPeriod", "markPayoutPaid", "installerPayExtras"];
 const FROM_HTML = ["payrollPeriodAllocatedAmount", "payrollPaidForPeriod", "payrollSalaryAccruals"];
 
 function world(users: Record<string, any>, orders: any[], bonuses: any[] = []) {

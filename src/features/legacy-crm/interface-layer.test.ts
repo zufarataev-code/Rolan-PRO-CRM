@@ -13,7 +13,8 @@ const route = readFileSync("app/legacy-crm/route.ts", "utf8");
 // look — one layer for every tab, our logic untouched, nothing removed.
 test("the interface layer is injected last, after the canvas and «Пульс» themes", () => {
   assert.match(route, /import \{ INTERFACE_LAYER_HTML \} from "@\/features\/legacy-crm\/interface-layer";/);
-  assert.match(route, /const injectedUi = `\$\{DESIGN_THEME_HTML\}\$\{googleMapsBootstrapPatch\}[^`]*\$\{PULSE_THEME_HTML\}[^`]*\$\{INTERFACE_LAYER_HTML\}`;/);
+  assert.match(route, /const injectedUi = `\$\{DESIGN_THEME_HTML\}\$\{googleMapsBootstrapPatch\}[^`]*\$\{PULSE_THEME_HTML\}[^`]*\$\{INTERFACE_LAYER_HTML\}[^`]*`;/);
+  assert.ok(route.indexOf("${INTERFACE_LAYER_HTML}") < route.indexOf("${INSTALLER_CABINET_HTML}"));
   assert.match(INTERFACE_LAYER_HTML, /<style id="rolanpro-interface-layer">/);
   assert.ok(INTERFACE_LAYER_HTML.includes(`</style>${LIVING_GLASS_HTML}`));
   assert.equal(PULSE_THEME_HTML, `<style id="rolanpro-pulse-theme">${PULSE_THEME_CSS}</style>`);

@@ -199,6 +199,8 @@ test("employee creation remains in Team and is not offered in quick commercial e
   assert.match(source, /function openTeamMemberForm\(quickOrderId = '', quickLineId = ''\)/);
   assert.match(submitter, /legacyUserId = 'u_' \+ uid\(\)/);
   assert.match(submitter, /JSON\.stringify\(\{ fullName, email, password, roles, legacyUserId \}\)/);
+  assert.match(source, /teamRoleCheckboxes\(\['INSTALLER'\]\)/);
+  assert.match(source, /Почта для входа <span class="text-xs text-gray-500">необязательно<\/span>/);
   assert.match(submitter, /db\.users\.push\(/);
   assert.match(submitter, /line\.installerIds = \[\.\.\.new Set/);
   assert.match(submitter, /state\.quickTeamReturn = \{ orderId: quickOrderId/);
@@ -529,7 +531,7 @@ test("kanban cannot bypass the client-to-measurement-to-proposal-to-installation
 });
 
 test("a manager can schedule from verified dimensions; on-site Solar facts warn while unsafe Smart facts block", () => {
-  const readiness = source.match(/function orderMeasurementCompletionIssues\(o, \{ film = true \} = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const readiness = source.match(/function orderMeasurementMissing\(o, \{ film = true, stage = false \} = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
   const technical = source.match(/function orderTechnicalMeasurementIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const warnings = source.match(/function orderInstallationTechnicalWarnings\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const blockers = source.match(/function orderInstallationBlockingTechnicalIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";

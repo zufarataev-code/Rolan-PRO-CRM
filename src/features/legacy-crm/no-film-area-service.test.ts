@@ -31,6 +31,7 @@ test('server validation accepts the flag only for a per-sq-ft service without li
   assert.equal(check({ noFilm: true, directions: ['smart', 'solar'] }), null);
   assert.match(String(check({ directions: ['smart'] })), /только в своём направлении/);
   assert.match(String(check({ noFilm: 'yes' })), /да\/нет/);
+  assert.equal(check({ noFilm: true, unit: 'lft' }), null);
   assert.match(String(check({ noFilm: true, unit: 'piece' })), /только для услуги за кв\. фут/);
   assert.match(String(check({ noFilm: true, filmIds: ['f1'] })), /не может быть привязанных плёнок/);
 });

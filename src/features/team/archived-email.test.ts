@@ -33,7 +33,7 @@ test("both creating and re-pointing an email read the active flag", () => {
   const source = service();
   const lookups = source.match(/prisma\.user\.findUnique\(\{\s*\n?\s*where: \{ email \}/g) ?? [];
 
-  assert.equal(lookups.length, 2, "create and update both look the email up");
+  assert.equal(lookups.length, 3, "create, the blank-email login, and update all look the email up");
 
   for (const call of source.split("emailTakenMessage(existing)").slice(0, -1)) {
     assert.match(call.slice(-400), /is_active/, "each lookup selects is_active");

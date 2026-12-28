@@ -59,6 +59,12 @@ test("a failed send says so in the window; a second press while sending does not
   assert.match((thrown.opened.at(-1)!.result as any).text, /Не отправлено: network/);
 });
 
+test("the preview step sends the proposal with one button", () => {
+  const step = fn(stages, "proposalWizardHtml");
+  assert.match(step, /onclick="proposalWizardSendNow\('\$\{o\.id\}'\)">Отправить КП клиенту/);
+  assert.doesNotMatch(step, /Всё верно — к отправке/);
+});
+
 test("the send step: one button, the result, who it goes to; no external-app links and no manual consent", () => {
   const step = fn(stages, "proposalWizardHtml");
   assert.match(step, /'Отправляем…' : sent \|\| run\?\.result\?\.ok \? 'Отправить ещё раз' : 'Отправить клиенту'/);
@@ -70,5 +76,5 @@ test("the send step: one button, the result, who it goes to; no external-app lin
   const send = fn(html, "premiumSendCanonicalProposal");
   assert.match(send, /if \(opts\.quiet\) return \{ ok: true, text: premiumSendDeliveryText\(payload\) \};/);
   assert.match(send, /if \(!client\.email && !\(opts\.anyContact && client\.phone\)\)/);
-  assert.match(html, /\.rp-kpwin-more button \{[^}]*color: #1d4ed8 !important/, "«Все настройки КП» is readable, not an empty box");
+  assert.match(html, /\.rp-kpwin-more button \{[^}]*color: #004d4f !important/, "«Все настройки КП» is readable, not an empty box");
 });

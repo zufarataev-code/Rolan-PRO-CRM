@@ -57,6 +57,9 @@ async function main() {
     await mkdir(OUT, {recursive: true});
     const context = await browser.newContext({...devices['iPhone 13']});
     await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
+    // The address search of the map service is outside the CRM: when it answers late, leaving the screen cancels the
+    // request and WebKit reports the same "due to access control checks". The test answers it here, at once.
+    await context.route('https://nominatim.openstreetmap.org/**', (route: any) => route.fulfill({status: 200, contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: '[]'}));
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error: Error) => errors.push(error.message));
@@ -166,8 +169,8 @@ async function main() {
 
     await settle();
     await page.goto(base + '/crm', {waitUntil: 'domcontentloaded'});
-    const home = await page.getByRole('heading', {name: 'Пульт владельца'}).waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
-    if (!home) failures.push('home: the owner desk is not on the phone');
+    const home = await page.locator('.crm-m-tile', {hasText: 'На счетах'}).first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+    if (!home) failures.push('home: the figures of the owner are not on the phone');
     const homeBoard = await page.evaluate(() => {
       const main = document.querySelector('.rp-main-brand');
       return main ? Math.round(main.getBoundingClientRect().height) : 0;
@@ -184,7 +187,7 @@ async function main() {
     const deskLogin = await fetch(base + '/api/v1/auth/login', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({email: owner.email, password})});
     const deskToken = ((deskLogin.headers.getSetCookie?.() || []).find((item) => item.startsWith('rolanpro_session=')) || '').split(';')[0].slice('rolanpro_session='.length);
     if (deskToken) await desk.addCookies([{name: 'rolanpro_session', value: deskToken, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax'}]);
-    for (const [path, label, needle] of [['/crm', 'desk-home', 'Пульт владельца'], ['/crm/projects', 'desk-projects', 'Новый проект'], ['/crm/leads', 'desk-leads', ''], ['/crm/mail', 'desk-mail', '']] as const) {
+    for (const [path, label, needle] of [['/crm', 'desk-home', 'На счетах'], ['/crm/projects', 'desk-projects', 'Новый проект'], ['/crm/leads', 'desk-leads', ''], ['/crm/mail', 'desk-mail', '']] as const) {
       await deskPage.goto(base + path, {waitUntil: 'domcontentloaded'});
       const tall = await deskPage.evaluate(() => Math.round((document.querySelector('.rp-main-brand')?.getBoundingClientRect().height) || 0));
       if (tall < 80) failures.push(`desktop ${label}: content is ${tall}px tall`);
@@ -208,8 +211,8 @@ async function main() {
         await phone.addCookies([{name: 'rolanpro_session', value: token, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax'}]);
         const managerPage = await phone.newPage();
         await managerPage.goto(base + '/crm', {waitUntil: 'domcontentloaded'});
-        const pulse = await managerPage.getByRole('heading', {name: 'Пульт владельца'}).isVisible().catch(() => false);
-        if (pulse) failures.push('manager: the owner desk is on the manager home');
+        const pulse = await managerPage.locator('.crm-m-tile', {hasText: 'На счетах'}).first().isVisible().catch(() => false);
+        if (pulse) failures.push('manager: the bank balance is on the manager home');
         const tall = await managerPage.evaluate(() => Math.round((document.querySelector('.rp-main-brand')?.getBoundingClientRect().height) || 0));
         if (tall < 80) failures.push(`manager home: content is ${tall}px tall`);
         await managerPage.goto(base + '/crm/projects', {waitUntil: 'domcontentloaded'});

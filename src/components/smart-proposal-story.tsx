@@ -27,6 +27,7 @@ import {
   storyText,
   type SmartFilmColorKey,
 } from "@/features/proposals/smart-story";
+import { warrantyBig, warrantyLine, type ProposalWarranty } from "@/features/proposals/warranty";
 
 /**
  * КП по смарт-плёнке в продающем порядке (Owner, 2026-12-16, макет одобрен):
@@ -87,11 +88,27 @@ export type SmartStoryProps = {
   onPick: (id: string) => void;
   /** Форма согласования (имя, подпись, согласие) — та же, что у остальных КП. */
   approval: ReactNode;
+  /** Owner, 2026-12-24: the options side by side, the promo with its end, what is included, the video. */
+  offer?: ReactNode;
+  /** Owner, 2026-12-24: the PDF shows the promo too (struck regular total, promo rate, deadline). */
+  printPromo?: { was: string; note: string } | null;
   /** Owner, 2026-12-18: no signature for now — the steps read «Approve → Pay». */
   signatureRequired?: boolean;
+  /** Owner, 2026-12-21: a second КП of the project with its own warranty; null keeps the usual 5 years. */
+  warranty?: ProposalWarranty | null;
   /** Owner, 2026-12-21: пока размеры скрыты — общая схема на примере одного офиса и общая площадь. */
   overview?: SmartOverview | null;
 };
+
+/** The hidden benefits with the КП's own warranty on the warranty card. */
+function smartBenefitsFor(warranty: ProposalWarranty | null | undefined) {
+  const big = warrantyBig(warranty);
+  const line = warrantyLine(warranty);
+  if (!big && !line) return SMART_HIDDEN_BENEFITS;
+  return SMART_HIDDEN_BENEFITS.map((benefit) => benefit.key === "warranty"
+    ? { ...benefit, big: big ?? undefined, text: line ?? benefit.text }
+    : benefit);
+}
 
 const PowerIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
@@ -227,7 +244,7 @@ function SmartPain({ language }: { language: ProposalLanguage }) {
   );
 }
 
-function SmartBenefits({ language }: { language: ProposalLanguage }) {
+function SmartBenefits({ language, warranty }: { language: ProposalLanguage; warranty?: ProposalWarranty | null }) {
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   return (
     <section className="sps-section sps-benefits">
@@ -235,7 +252,7 @@ function SmartBenefits({ language }: { language: ProposalLanguage }) {
         <Kicker index={3}>{t(SMART_BENEFIT_TEXT.kicker)}</Kicker>
         <h2>{t(SMART_BENEFIT_TEXT.title)}</h2>
         <div className="sps-bgrid">
-          {SMART_HIDDEN_BENEFITS.map((benefit) => (
+          {smartBenefitsFor(warranty).map((benefit) => (
             <article key={benefit.key} className={`sps-ben${benefit.photo ? "" : " is-text"}`}>
               {benefit.photo ? <img src={benefit.photo} alt="" loading="lazy" /> : null}
               <div className="sps-ben-body">
@@ -455,7 +472,7 @@ function SmartTechSheet({ open, onClose, items, language, projectName, preparedO
   );
 }
 
-function SmartClose({ language, total, locked, approval, onPrint, code, signatureRequired = false }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; signatureRequired?: boolean }) {
+function SmartClose({ language, total, locked, approval, offer = null, onPrint, code, signatureRequired = false, warranty = null }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; offer?: ReactNode; onPrint: () => void; code: string; signatureRequired?: boolean; warranty?: ProposalWarranty | null }) {
   const steps = visibleCloseSteps(SMART_CLOSE_TEXT.steps, signatureRequired);
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const [showApproval, setShowApproval] = useState(false);
@@ -470,6 +487,7 @@ function SmartClose({ language, total, locked, approval, onPrint, code, signatur
           <div className="sps-total-num">{total}</div>
           <p>{t(SMART_CLOSE_TEXT.note)}</p>
         </div>
+        {offer}
         <div className="sps-steps">
           {steps.map((step, index) => (
             <div key={step.title.en} className={(locked ? index === steps.length - 1 : index === 0) ? "is-current" : undefined}>
@@ -498,7 +516,7 @@ function SmartClose({ language, total, locked, approval, onPrint, code, signatur
         </div>
         <div className="sps-warranty">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>
-          <span>{t(SMART_CLOSE_TEXT.warranty)}</span>
+          <span>{t(warrantyLine(warranty) ?? SMART_CLOSE_TEXT.warranty)}</span>
         </div>
         <div className="sps-small">
           <span>{code}</span>
@@ -551,9 +569,9 @@ export function SmartProposalStory(props: SmartStoryProps) {
     <div className="sps">
       <SmartDemo language={language} />
       <SmartPain language={language} />
-      <SmartBenefits language={language} />
+      <SmartBenefits language={language} warranty={props.warranty} />
       <SmartServices {...props} onOpenTech={() => setTechOpen(true)} />
-      <SmartClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} signatureRequired={props.signatureRequired} />
+      <SmartClose language={language} total={props.total} locked={props.locked} approval={props.approval} offer={props.offer} onPrint={() => window.print()} code={props.code} signatureRequired={props.signatureRequired} warranty={props.warranty} />
       <TotalBar language={language} total={props.total} />
       <SmartTechSheet
         open={techOpen}
@@ -573,7 +591,7 @@ export function SmartProposalStory(props: SmartStoryProps) {
 /* в PDF, там должна быть презентация, чёткая и красивая, больше фото»).  */
 /* ---------------------------------------------------------------------- */
 
-type DeckProps = Pick<SmartStoryProps, "overview" | "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "filmColor" | "signatureRequired">;
+type DeckProps = Pick<SmartStoryProps, "overview" | "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "printPromo" | "filmColor" | "signatureRequired" | "warranty">;
 
 function DeckFooter({ code, page }: { code: string; page: number }) {
   return (
@@ -584,7 +602,7 @@ function DeckFooter({ code, page }: { code: string; page: number }) {
   );
 }
 
-export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, filmColor, signatureRequired, overview }: DeckProps) {
+export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, printPromo = null, filmColor, signatureRequired, overview, warranty }: DeckProps) {
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const ru = language === "ru";
   const selected = lines.filter((line) => line.selected);
@@ -592,8 +610,8 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
   const look = SMART_FILM_LOOKS[picked?.color ?? filmColor];
   const plans = smartRoomPlans(items);
   const specs = smartSpecsFor(overview);
-  const photoBenefits = SMART_HIDDEN_BENEFITS.filter((benefit) => benefit.photo);
-  const textBenefits = SMART_HIDDEN_BENEFITS.filter((benefit) => !benefit.photo);
+  const photoBenefits = smartBenefitsFor(warranty).filter((benefit) => benefit.photo);
+  const textBenefits = smartBenefitsFor(warranty).filter((benefit) => !benefit.photo);
   let page = 0;
   const next = () => (page += 1);
   const pricePages = paginatePriceLines(selected);
@@ -617,7 +635,7 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
           <p className="spd-tagline">{t(SMART_DEMO_TEXT.future)}</p>
           <div className="spd-cover-meta">
             <div><span>{ru ? "Для" : "Prepared for"}</span><b>{clientName}</b>{address ? <small>{address}</small> : null}</div>
-            <div><span>{ru ? "Предложение" : "Proposal"}</span><b>{code}</b><small>{ru ? "от" : "issued"} {preparedOn} · {ru ? "до" : "valid through"} {validThrough}</small></div>
+            <div><span>{ru ? "Предложение" : "Proposal"}</span><b>{code}</b><small>{ru ? "от" : "issued"} {preparedOn}{validThrough ? <> · {ru ? "до" : "valid through"} {validThrough}</> : null}</small></div>
           </div>
         </div>
       </section>
@@ -706,14 +724,15 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
             {last ? (
               <>
                 <div className="spd-total">
-                  <div><span>{t(SMART_CLOSE_TEXT.title)}</span><strong>{total}</strong></div>
+                  <div><span>{t(SMART_CLOSE_TEXT.title)}</span><span className="spd-total-sum">{printPromo ? <s className="spd-was">{printPromo.was}</s> : null}<strong>{total}</strong></span></div>
+                  {printPromo ? <p className="spd-promo">{printPromo.note}</p> : null}
                   <div className="spd-steps">
                     {visibleCloseSteps(SMART_CLOSE_TEXT.steps, Boolean(signatureRequired)).map((step) => (
                       <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>
                     ))}
                   </div>
                 </div>
-                <p className="spd-warranty">{t(SMART_CLOSE_TEXT.warranty)}</p>
+                <p className="spd-warranty">{t(warrantyLine(warranty) ?? SMART_CLOSE_TEXT.warranty)}</p>
               </>
             ) : null}
             <DeckFooter code={code} page={next() + 1} />

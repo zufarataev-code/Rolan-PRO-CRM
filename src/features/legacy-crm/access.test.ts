@@ -50,6 +50,7 @@ test("every employee card exposes photo upload and preview controls", () => {
   assert.match(source, /function openTeamMemberPhoto\(userId\)/);
   assert.match(source, /function submitTeamMemberPhoto\(userId\)/);
   assert.match(source, /compressTeamPhoto\(file/);
+  assert.match(source, /\/api\/v1\/legacy-crm\/staff-photo/);
   assert.match(source, /Сохранить фото/);
 });
 

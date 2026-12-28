@@ -292,25 +292,17 @@ export function evidenceFromStoredLead(lead: StoredLeadForSource): LeadSourceEvi
 
 export type SourceReportRow = { code: LeadSourceCode; label: string; color: string; leads: number; conversions: number };
 
-export function sourceReport(
-  rows: Array<{ code: string; createdAt: string; converted: boolean }>,
-  now = Date.now(),
-): Record<7 | 30 | 90, SourceReportRow[]> {
-  const windows = [7, 30, 90] as const;
-  const result = {} as Record<7 | 30 | 90, SourceReportRow[]>;
-  for (const days of windows) {
-    const from = now - days * 86_400_000;
-    const counts = new Map<LeadSourceCode, { leads: number; conversions: number }>();
-    for (const row of rows) {
-      const at = Date.parse(row.createdAt);
-      if (!Number.isFinite(at) || at < from || at > now) continue;
-      const code = LEAD_SOURCE_CODES.includes(row.code as LeadSourceCode) ? (row.code as LeadSourceCode) : "unknown";
-      const item = counts.get(code) ?? { leads: 0, conversions: 0 };
-      item.leads += 1;
-      if (row.converted) item.conversions += 1;
-      counts.set(code, item);
-    }
-    result[days] = [...counts.entries()].map(([code, item]) => ({ code, label: TAGS[code].label, color: TAGS[code].color, ...item }));
+/** Leads and the projects made from them, by source. The screen passes the rows of its chosen period. */
+export function sourceReport(rows: Array<{ code: string; converted: boolean }>): SourceReportRow[] {
+  const counts = new Map<LeadSourceCode, { leads: number; conversions: number }>();
+  for (const row of rows) {
+    const code = LEAD_SOURCE_CODES.includes(row.code as LeadSourceCode) ? (row.code as LeadSourceCode) : "unknown";
+    const item = counts.get(code) ?? { leads: 0, conversions: 0 };
+    item.leads += 1;
+    if (row.converted) item.conversions += 1;
+    counts.set(code, item);
   }
-  return result;
+  return [...counts.entries()]
+    .map(([code, item]) => ({ code, label: TAGS[code].label, color: TAGS[code].color, ...item }))
+    .sort((a, b) => b.leads - a.leads);
 }

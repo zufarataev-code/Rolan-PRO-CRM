@@ -323,6 +323,24 @@ const MOBILE_WORKSPACE_PATCH = `
       overflow-wrap: break-word;
     }
 
+    /* The dark theme paints the letters light, so the card under them has to be dark as well. */
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-generic="1"] tbody {
+      background: transparent !important;
+    }
+
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-generic="1"] tbody > tr {
+      border-color: #3f7566 !important;
+      background: #0c322b !important;
+    }
+
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-generic="1"] tbody > tr > td {
+      color: #e7f6ef !important;
+    }
+
+    html[data-rp-crm-theme="emerald"] body table[data-rolanpro-mobile-generic="1"] tbody > tr > td[data-mobile-label]::before {
+      color: #a9cbbd !important;
+    }
+
     table[data-rolanpro-mobile-generic="1"] tbody > tr > td button,
     table[data-rolanpro-mobile-generic="1"] tbody > tr > td a {
       min-height: 44px;
@@ -466,6 +484,7 @@ const MOBILE_WORKSPACE_PATCH = `
     const SPECIAL_TABLE_SELECTOR = [
       'table[data-rolanpro-mobile-orders="1"]',
       'table[data-rolanpro-mobile-proposals="1"]',
+      'table.rp-kp-invoice',
     ].join(',');
 
     const normalizeText = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
@@ -701,7 +720,8 @@ ${BEFORE_PAINT_SCRIPT}
     };
 
     const observer = new MutationObserver(queueEnhancement);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    // Inside /crm the page is hidden while it opens (data-rp-boot), and a hidden table gets no cards: look again when it shows.
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-rp-boot'] });
     document.addEventListener('focusin', (event) => {
       if (!phoneLayoutActive()) return;
       const target = event.target;

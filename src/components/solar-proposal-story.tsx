@@ -42,6 +42,10 @@ export type SolarStoryProps = {
   onPick: (id: string) => void;
   /** Форма согласования (имя, подпись, согласие) — та же, что у остальных КП. */
   approval: ReactNode;
+  /** Owner, 2026-12-24: the options side by side, the promo with its end, what is included, the video. */
+  offer?: ReactNode;
+  /** Owner, 2026-12-24: the PDF shows the promo too (struck regular total, promo rate, deadline). */
+  printPromo?: { was: string; note: string } | null;
   /** Чертежи окон по замеру для строки КП (id строки → чертежи). */
   drawings?: Record<string, ReactNode>;
   /** Тексты и фото направления; по умолчанию — солнцезащитная плёнка. */
@@ -467,7 +471,7 @@ function SolarTechSheet({ open, onClose, lines, language, story }: { open: boole
   );
 }
 
-function SolarClose({ language, total, locked, approval, onPrint, code, story, signatureRequired = false }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; story: FilmStory; signatureRequired?: boolean }) {
+function SolarClose({ language, total, locked, approval, offer = null, onPrint, code, story, signatureRequired = false }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; offer?: ReactNode; onPrint: () => void; code: string; story: FilmStory; signatureRequired?: boolean }) {
   const steps = visibleCloseSteps(story.closeText.steps, signatureRequired);
   const t = (text: Text) => storyText(text, language);
   const [showApproval, setShowApproval] = useState(false);
@@ -482,6 +486,7 @@ function SolarClose({ language, total, locked, approval, onPrint, code, story, s
           <div className="sps-total-num">{total}</div>
           <p>{t(story.closeText.note)}</p>
         </div>
+        {offer}
         <div className="sps-steps">
           {steps.map((step, index) => (
             <div key={step.title.en} className={(locked ? index === steps.length - 1 : index === 0) ? "is-current" : undefined}>
@@ -566,7 +571,7 @@ export function SolarProposalStory(props: SolarStoryProps) {
       <SolarPain language={language} story={story} />
       <SolarBenefits language={language} story={story} />
       <SolarServices {...props} story={story} onOpenTech={() => setTechOpen(true)} />
-      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} story={story} signatureRequired={props.signatureRequired} />
+      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} offer={props.offer} onPrint={() => window.print()} code={props.code} story={story} signatureRequired={props.signatureRequired} />
       <TotalBar language={language} total={props.total} />
       <SolarTechSheet open={techOpen} onClose={() => setTechOpen(false)} lines={props.lines} language={language} story={story} />
     </div>
@@ -580,7 +585,19 @@ export const FilmProposalStory = SolarProposalStory;
 /* PDF: та же презентация, что у смарт-КП, со страницами солнцезащитного.  */
 /* ---------------------------------------------------------------------- */
 
-type DeckProps = Pick<SolarStoryProps, "language" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "story" | "signatureRequired">;
+type DeckProps = Pick<SolarStoryProps, "language" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "printPromo" | "story" | "signatureRequired">;
+
+/** The cover's kicker names the film of this КП (a security-film КП said «Sun control film»). */
+const DECK_EYEBROW: Record<string, { en: string; ru: string }> = {
+  solar: { en: "Sun control film", ru: "Солнцезащитная плёнка" },
+  safety: { en: "Security film", ru: "Защитная плёнка" },
+  decorative: { en: "Decorative film", ru: "Декоративная плёнка" },
+};
+
+function deckEyebrow(direction: string, ru: boolean) {
+  const name = DECK_EYEBROW[direction] ?? DECK_EYEBROW.solar;
+  return ru ? `${name.ru} · персональное предложение` : `${name.en} · personal proposal`;
+}
 
 function DeckFooter({ code, page }: { code: string; page: number }) {
   return (
@@ -591,7 +608,7 @@ function DeckFooter({ code, page }: { code: string; page: number }) {
   );
 }
 
-export function SolarPrintDeck({ language, lines, clientName, address, code, preparedOn, validThrough, facts, total, story = SOLAR_STORY, signatureRequired }: DeckProps) {
+export function SolarPrintDeck({ language, lines, clientName, address, code, preparedOn, validThrough, facts, total, printPromo = null, story = SOLAR_STORY, signatureRequired }: DeckProps) {
   const t = (text: Text) => storyText(text, language);
   const ru = language === "ru";
   const selected = lines.filter((line) => line.selected);
@@ -615,12 +632,12 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
         <div className="spd-cover-shade" />
         <span className="spd-logo"><img src={RP_LOGO_SRC} alt="RolanPRO" /></span>
         <div className="spd-cover-copy">
-          <div className="spd-eyebrow">{ru ? "Солнцезащитная плёнка · персональное предложение" : "Sun control film · personal proposal"}</div>
+          <div className="spd-eyebrow">{deckEyebrow(story.direction, ru)}</div>
           <h1>{t(story.demoText.title.lead)} <em>{t(story.demoText.title.accent)}</em></h1>
           <p className="spd-tagline">{t(story.demoText.promise)}</p>
           <div className="spd-cover-meta">
             <div><span>{ru ? "Для" : "Prepared for"}</span><b>{clientName}</b>{address ? <small>{address}</small> : null}</div>
-            <div><span>{ru ? "Предложение" : "Proposal"}</span><b>{code}</b><small>{ru ? "от" : "issued"} {preparedOn} · {ru ? "до" : "valid through"} {validThrough}</small></div>
+            <div><span>{ru ? "Предложение" : "Proposal"}</span><b>{code}</b><small>{ru ? "от" : "issued"} {preparedOn}{validThrough ? <> · {ru ? "до" : "valid through"} {validThrough}</> : null}</small></div>
           </div>
         </div>
       </section>
@@ -699,7 +716,8 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
             {last ? (
               <>
                 <div className="spd-total">
-                  <div><span>{t(story.closeText.title)}</span><strong>{total}</strong></div>
+                  <div><span>{t(story.closeText.title)}</span><span className="spd-total-sum">{printPromo ? <s className="spd-was">{printPromo.was}</s> : null}<strong>{total}</strong></span></div>
+                  {printPromo ? <p className="spd-promo">{printPromo.note}</p> : null}
                   <div className="spd-steps">
                     {visibleCloseSteps(story.closeText.steps, Boolean(signatureRequired)).map((step) => (
                       <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>

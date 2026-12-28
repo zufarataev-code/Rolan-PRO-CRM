@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { enqueueLeadStage } from "@/features/meta-capi/events";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
+import { stopLeadTouchChain } from "@/features/sales/lead-touch-chain";
 
 type RouteContext = { params: Promise<{ leadId: string }> };
 
@@ -112,5 +113,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         : "Бронь заявки истекла или принадлежит другому менеджеру — обновите список.",
     );
   }
+  // «15 касаний»: a project was made from the lead, so the chain's own tasks close (nothing while the chain is off).
+  if (action === "complete") await stopLeadTouchChain(leadId, "booked");
   return apiSuccess({ lead_id: leadId, action });
 }

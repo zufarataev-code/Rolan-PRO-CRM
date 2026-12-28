@@ -89,3 +89,34 @@ test('a direction can be temporarily excluded from every project calculation and
   assert.match(html,/function orderInstallerPayout\(o\) \{\n  return orderInstallerPayoutBreakdown\(projectIncludedDirectionOrder\(o\)\)\.total/);
   assert.match(html,/projectLines\(o\)\.filter\(line => !line\.excluded\)\.map/);
 });
+
+// The one-pass composition (2026-12-23) must give the very same text as the old search, function by function.
+function composeOneByOne(page:string,mod:string){
+  const end=(text:string,start:number)=>{const line=text.indexOf('\n',start);if(text.slice(start,line<0?text.length:line).trimEnd().endsWith('}'))return line<0?text.length:line;return text.indexOf('\n}',start)+2;};
+  const additions:string[]=[];
+  for(const match of mod.matchAll(/^(?:async )?function (\w+)\([^\n]*\) \{/gm)){
+    const code=mod.slice(match.index!,end(mod,match.index!));
+    const found=new RegExp(`^(?:async )?function ${match[1]}\\(`,'m').exec(page);
+    if(!found)additions.push(code);else page=page.slice(0,found.index)+code+page.slice(end(page,found.index));
+  }
+  const boot='// ---------- BOOT ----------';
+  return page.replace(boot,()=>additions.join('\n\n')+'\n\n'+boot);
+}
+test('the page composed in one pass is the same text, for every module of the CRM',()=>{
+  let page=readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8');
+  for(const file of ['production-stages.js','project-cabinet.js','owner-board.js','crm-shell-models.js']){
+    const mod=readFileSync(`private/legacy/${file}`,'utf8');
+    const next=composeProductionHtml(page,mod);
+    assert.ok(next===composeOneByOne(page,mod),file);
+    page=next;
+  }
+  const twice='function a() {\n  return 1;\n}\nfunction a() {\n  return 2;\n}\nfunction b() {\n  return 3;\n}';
+  const fixture='function a() {\n  return 0;\n}\nx\n// ---------- BOOT ----------\n';
+  assert.equal(composeProductionHtml(fixture,twice),composeOneByOne(fixture,twice));
+});
+test('the working CRM waits for no outside server before it can start',()=>{
+  const head=html.slice(0,html.indexOf('<div id="app">'));
+  assert.doesNotMatch(head,/<script[^>]*src="https?:/);
+  for(const link of head.match(/<link[^>]*rel="stylesheet"[^>]*>/g)||[])if(/href="https?:/.test(link))assert.match(link,/media="print" onload=/,link);
+  for(const [,file] of head.matchAll(/(?:src|href)="(\/vendor\/[^"]+)"/g))assert.ok(readFileSync('public'+file).length>1000,file);
+});

@@ -66,6 +66,27 @@
   box-shadow: var(--lg-shadow);
 }
 
+/* Empty and muted lines sit on the photo unless the plate is solid. */
+.rp-field [data-slot="empty"] {
+  background: var(--card);
+  color: var(--foreground);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-field {
+  --lg-muted: #004d4f;
+  --muted-foreground: #004d4f;
+  --foreground: #002e32;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-field .text-muted-foreground {
+  color: #004d4f !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-field [data-slot="empty"] {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .rp-field .text-muted-foreground {
+  color: #d7f3e8 !important;
+}
+
 @layer base {
   .rp-field,
   .rp-field * {

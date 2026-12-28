@@ -28,7 +28,7 @@ function load(project: Row, role = 'manager') {
     orderUserCanSeeMoney: () => role !== 'measurer',
     currentUser: () => ({ role }),
     Date,
-    orderMeasurementCompletionIssues: (o: Row) => o.issues || [],
+    orderMeasurementMissing: (o: Row) => o.issues || [],
     orderNeedsMeasurements: (o: Row) => !!o.needsSizes,
     projectEstimateIsApproved: (o: Row) => !!o.approved,
     getOrderStatus: (o: Row) => ({ step: ({ new: 0, consultation_scheduled: 1, measurement_scheduled: 2, measurement_done: 2, proposal_sent: 3 } as Row)[o.status] ?? 0 }),
@@ -183,6 +183,7 @@ test('the project header carries no second status; the stage strip keeps its but
   const ctx: any = vm.createContext({
     orderAddress: () => '1 Main St', getUser: () => ({ name: 'Анна' }), academyEsc: (v: unknown) => String(v ?? ''),
     projectCommandContactsHtml: () => '<contacts>', renderOrderActionCard: () => '<cta>',
+    clientAddressLinkHtml: (address: string) => `<a data-client-address>${address}</a>`,
     renderOrderCleanProgress: () => '<div class="order-clean-progress"><button class="order-clean-stage-btn current">Производство</button></div>',
     T: (key: string) => ({ proposal_accepted: 'КП ПРИНЯТО' } as Row)[key] || key,
     fmtMoney: (n: number) => `$${n}`, fmtMoneyCents: (n: number) => `$${n}`, fmtDateTime: String, orderPaidTotal: () => 0, orderDebt: () => 0, orderRevenue: () => 0,

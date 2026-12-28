@@ -13,6 +13,7 @@ import { callrailHistory } from "@/features/integrations/callrail";
 import type { Prisma } from "@prisma/client";
 import { deliveryLabel } from "./lead-delivery";
 import { leadOutcomeStage } from "./lead-stages";
+import { LEAD_RECONCILIATION_ACTION, normalizeSnapshot, type LeadHistorySnapshot } from "./lead-reconciliation-core";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -620,6 +621,17 @@ export async function listLeads(managerId?: string) {
     take: 200,
     select: { entity_id: true, created_at: true, metadata: true },
   });
+  const reconciled = await prisma.activityLog.findMany({
+    where: { entity_type: "lead", entity_id: { in: leads.map(lead => lead.lead_id) }, action_key: LEAD_RECONCILIATION_ACTION },
+    orderBy: [{ created_at: "desc" }, { activity_id: "desc" }],
+    select: { entity_id: true, metadata: true },
+  });
+  const reconciliations = new Map<string, LeadHistorySnapshot>();
+  for (const entry of reconciled) {
+    if (!entry.entity_id || reconciliations.has(entry.entity_id)) continue;
+    const snapshot = normalizeSnapshot(entry.metadata);
+    if (snapshot) reconciliations.set(entry.entity_id, snapshot);
+  }
   return leads.map(lead => {
     const google = lead.conversion_events.flatMap(event => [
       ...googleLeadDeliveryRows(event.event_type, event.created_at, event.upload_outboxes),
@@ -634,6 +646,7 @@ export async function listLeads(managerId?: string) {
       })) },
       outcome_stage: leadOutcomeStage(lead.conversion_events.filter(event => event.event_type === "converted_lead")),
       stage_history: changes.filter(change => change.entity_id === lead.lead_id).slice(0, 10).map(change => ({ occurred_at: change.created_at, ...change.metadata as Record<string, unknown> })),
+      historical_reconciliation: reconciliations.get(lead.lead_id) ?? null,
       website_updates: history.get(lead.lead_id) || [],
       callrail_calls: calls.get(lead.lead_id) || [],
     };

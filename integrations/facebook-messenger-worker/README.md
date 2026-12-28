@@ -11,6 +11,7 @@ These values must be configured in Cloudflare and must never be committed:
 - `ANTHROPIC_API_KEY`
 - `PAGE_TOKEN`
 - `VERIFY_TOKEN`
+- `MESSENGER_APP_SECRET` for the app whose webhook points to this Worker. Without it POST returns 503. Verify the binding before rollout. See [the messaging checklist](../../docs/MESSAGING_ATTRIBUTION.md).
 - `ROLANPRO_CRM_SHARED_SECRET`
 
 The same CRM shared secret must be stored on the production CRM server as `FACEBOOK_MESSENGER_SHARED_SECRET`.

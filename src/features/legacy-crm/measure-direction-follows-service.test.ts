@@ -113,7 +113,7 @@ test("a room is picked by cards only and is never added twice", () => {
 });
 
 test("in the dark theme a size field inside a light box is light, so its dark digits read", () => {
-  const rule = /\/\* Dark theme: a box that stays light keeps dark ink[^*]*\*\/\s*([^{]+)\{([^}]+)\}/.exec(LIVING_GLASS_CSS);
+  const rule = /\/\* Every theme: a box that stays light keeps dark ink[^*]*\*\/\s*([^{]+)\{([^}]+)\}/.exec(LIVING_GLASS_CSS);
   assert.ok(rule);
   assert.match(rule![1], /\.manager-window-card/);
   assert.match(rule![2], /--lg-input: #ffffff;/);

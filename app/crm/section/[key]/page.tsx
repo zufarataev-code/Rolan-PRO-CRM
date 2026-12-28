@@ -1,8 +1,9 @@
 "use client";
 
-import { use } from "react";
+import { use, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
-import { crmSectionSrc } from "@/features/crm-shell/nav";
+import { crmSectionMoved, crmSectionSrc } from "@/features/crm-shell/nav";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { useCrmRole } from "@/features/crm-shell/shell";
 import { PageHeader } from "@/features/crm-shell/ui";
@@ -14,6 +15,13 @@ import { PageHeader } from "@/features/crm-shell/ui";
  */
 export default function CrmSectionPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = use(params);
+  const router = useRouter();
+  const role = useCrmRole();
+  const moved = crmSectionMoved(key, role);
+  useEffect(() => {
+    if (moved) router.replace(moved.href);
+  }, [moved, router]);
+  if (moved) return <PageHeader title={moved.title} />;
   if (key === "newProject") {
     return (
       <>
@@ -22,7 +30,7 @@ export default function CrmSectionPage({ params }: { params: Promise<{ key: stri
       </>
     );
   }
-  const section = crmSectionSrc(key, useCrmRole());
+  const section = crmSectionSrc(key, role);
   if (!section) return <PageHeader title="Раздел недоступен" sub="Такого раздела нет или он открыт только владельцу." />;
   return null;
 }

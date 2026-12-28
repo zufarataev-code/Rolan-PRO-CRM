@@ -9,8 +9,8 @@ const stagesSrc = readFileSync('private/legacy/production-stages.js', 'utf8');
 const fn = (name: string) => { const a = html.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return html.slice(a, html.indexOf('\n}\n', a) + 3); };
 
 test('the team card has the phone and an SMS-notifications switch that is saved', () => {
-  assert.match(html, /<input id="tm-edit-phone" value="\$\{academyEsc\(u\.phone \|\| ''\)\}"/);
-  assert.match(html, /<input type="checkbox" id="tm-edit-sms" style="width:auto" \$\{u\.notifySms === false \? '' : 'checked'\}> SMS-уведомления на этот номер/);
+  assert.match(html, /<input id="tm-edit-phone" value="\$\{academyEsc\(phoneCard\.phone \|\| ''\)\}"/);
+  assert.match(html, /<input type="checkbox" id="tm-edit-sms" style="width:auto" \$\{phoneCard\.notifySms === false \? '' : 'checked'\}> SMS-уведомления на этот номер/);
   assert.match(html, /u\.phone = phone;\n\s*u\.notifySms = document\.getElementById\('tm-edit-sms'\)\?\.checked !== false;/);
 });
 
@@ -33,7 +33,7 @@ test('«Старший монтажник» is a visible role: in the role selec
   assert.match(html, /if \(isOwner\) \{ if \(requestedSenior\) u\.installerLevel = 'senior'; else delete u\.installerLevel; \}/);
   assert.match(html, /value="INSTALLER_SENIOR"/);
   assert.match(html, /code === 'INSTALLER_SENIOR' \? 'INSTALLER' : code/, 'the server still sees an installer');
-  assert.match(html, /\$\{teamIsSeniorInstaller\(u\) \? '⭐ ' : ''\}\$\{u\.name\}/);
+  assert.match(html, /\$\{cards\.some\(teamIsSeniorInstaller\) \? '⭐ ' : ''\}\$\{u\.name\}/);
   assert.match(html, /installerPickLabel\(m\) : m\.name/);
   assert.match(stagesSrc, /installerPickLabel\(u\) : u\.name/);
 });

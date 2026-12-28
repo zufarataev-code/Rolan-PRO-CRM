@@ -16,7 +16,7 @@ function readWith(values: Record<string, string>) {
   const box: any = { hidden: true, textContent: '' };
   const ctx: any = { document: { getElementById: (id: string) => (id.endsWith('-error') ? box : el(id)) }, alert: () => {} };
   vm.createContext(ctx);
-  vm.runInContext(fn(stages, 'scheduleReadDateTime'), ctx);
+  vm.runInContext(fn(stages, 'officeWallParts') + fn(stages, 'officeWallIso') + fn(stages, 'scheduleReadDateTime'), ctx);
   return { at: vm.runInContext("scheduleReadDateTime('csch', 'консультации')", ctx), box, marks };
 }
 
@@ -31,8 +31,9 @@ test('a date without a time is refused with a clear message', () => {
 
 test('date and time together give the moment', () => {
   const r = readWith({ 'csch-date': '2026-11-03', 'csch-time': '14:00' });
-  const d = new Date(r.at);
-  assert.equal(`${d.getDate()} ${d.getHours()}:${d.getMinutes()}`, '3 14:0');
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(r.at));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value;
+  assert.equal(`${get('day')} ${get('hour')}:${get('minute')}`, '3 14:00');
 });
 
 test('consultation and measurement modals use the required date + time fields and stop without them', () => {
@@ -56,11 +57,11 @@ test('install window: separate date and time, no guessed start', () => {
   assert.doesNotMatch(fn(stages, 'installDraftDuration'), /setHours\(9/);
   const ctx: any = { state: { _installWindow: { draft: { installationAt: '', endsAt: '' } } }, installRerender: () => {} };
   vm.createContext(ctx);
-  vm.runInContext(fn(stages, 'scheduleLocalParts') + fn(stages, 'installDraftSet') + fn(stages, 'installDraftPart'), ctx);
+  vm.runInContext(fn(stages, 'officeWallParts') + fn(stages, 'officeWallIso') + fn(stages, 'scheduleLocalParts') + fn(stages, 'installDraftSet') + fn(stages, 'installDraftPart'), ctx);
   vm.runInContext("installDraftPart('start','date','2026-11-02')", ctx);
   assert.equal(ctx.state._installWindow.draft.installationAt, '', 'date alone is not a start');
   vm.runInContext("installDraftPart('start','time','10:00')", ctx);
-  const start = new Date(ctx.state._installWindow.draft.installationAt);
-  assert.equal(start.getHours(), 10);
-  assert.equal(new Date(ctx.state._installWindow.draft.endsAt).getHours(), 18, 'end defaults to +8h');
+  const hour = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+  assert.equal(hour(ctx.state._installWindow.draft.installationAt), '10');
+  assert.equal(hour(ctx.state._installWindow.draft.endsAt), '18', 'end defaults to +8h');
 });

@@ -198,7 +198,7 @@ test('moving the install start keeps how long the work takes', () => {
 
 test('the install window, the installer\'s card and the project card show the planned end', () => {
   assert.match(stages, /Монтажник увидит срок: <b>\$\{academyEsc\(installRangeText\(d\)\)\}<\/b>/);
-  assert.match(html, /<span>📅 \$\{fmtInstallSpan\(o\)\}<\/span><b>\$\{academyEsc\(fieldDayLabel\(o\.installationAt\)\)\}<\/b>/);
+  assert.match(html, /<span>📅 \$\{fmtInstallSpan\(o\)\}<\/span><b class="installer-day-label">\$\{academyEsc\(fieldDayLabel\(o\.installationAt\)\)\}<\/b>/);
   assert.match(html, /Монтаж: \$\{fmtInstallSpan\(order\)\}/);
   const ctx: any = vm.createContext({ state: { lang: 'ru' }, Date, Math, Number });
   vm.runInContext(fn(html, 'fmtDateTime') + fn(html, 'fmtInstallSpan') + fn(stages, 'installPlanEnd') + fn(stages, 'installRangeText'), ctx);

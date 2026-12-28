@@ -1,8 +1,11 @@
+process.env.TZ = "America/Los_Angeles";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { buildTeamCallRows, leadLookupTails, leadsByPhone, teamCallDays, teamCallExtension, teamCallTotals, teamCallTotalsFromGroups, type TeamCallRecord } from "@/features/zadarma/team-calls-core";
+import { buildTeamCallRows, leadLookupTails, leadsByPhone, teamCallExtension, teamCallQuery, teamCallRange, teamCallTotals, teamCallTotalsFromGroups, type TeamCallRecord } from "@/features/zadarma/team-calls-core";
+import { projectPeriodRange } from "@/features/crm-shell/project-period";
 
 const names = new Map([["100", "Danil"], ["101", "Karina"]]);
 const call = (over: Partial<TeamCallRecord>): TeamCallRecord => ({
@@ -10,10 +13,27 @@ const call = (over: Partial<TeamCallRecord>): TeamCallRecord => ({
   duration_seconds: 75, is_recorded: true, started_at: "2026-12-19T10:00:00.000Z", analyzed_at: null, ...over,
 });
 
-test("the owner's filters take only the offered spans and a three-digit internal number", () => {
-  assert.equal(teamCallDays("30"), 30);
-  assert.equal(teamCallDays("5"), 14);
-  assert.equal(teamCallDays(null), 14);
+test("the calls are counted by the borders of the page's period in Los Angeles", () => {
+  const now = new Date(2026, 11, 26, 22, 30); // Saturday evening, already Dec 27 in UTC
+  const asked = (unit: string, offset = 0, extension = "") => new URLSearchParams(teamCallQuery(projectPeriodRange(unit, offset, now), extension));
+  const range = (unit: string, offset = 0) => {
+    const params = asked(unit, offset);
+    const { from, to } = teamCallRange(params.get("from"), params.get("to"));
+    return [from?.toISOString() ?? null, to?.toISOString() ?? null];
+  };
+  assert.deepEqual(range("day"), ["2026-12-26T08:00:00.000Z", "2026-12-27T08:00:00.000Z"]);
+  assert.deepEqual(range("day", -1), ["2026-12-25T08:00:00.000Z", "2026-12-26T08:00:00.000Z"]);
+  assert.deepEqual(range("week"), ["2026-12-21T08:00:00.000Z", "2026-12-28T08:00:00.000Z"], "from Monday");
+  assert.deepEqual(range("month", -1), ["2026-11-01T07:00:00.000Z", "2026-12-01T08:00:00.000Z"], "November starts in summer time");
+  assert.deepEqual(range("year"), ["2026-01-01T08:00:00.000Z", "2027-01-01T08:00:00.000Z"]);
+  assert.deepEqual(range("all"), [null, null]);
+  assert.equal(asked("all").toString(), "");
+  assert.equal(asked("week", 0, "100").get("extension"), "100");
+});
+
+test("a border that is not a moment is no border, and the employee is a three-digit number", () => {
+  assert.deepEqual(teamCallRange("30", "2026-12-99T00:00:00Z"), { from: null, to: null });
+  assert.deepEqual(teamCallRange(null, undefined), { from: null, to: null });
   assert.equal(teamCallExtension("100"), "100");
   assert.equal(teamCallExtension("1000"), "");
   assert.equal(teamCallExtension("abc"), "");

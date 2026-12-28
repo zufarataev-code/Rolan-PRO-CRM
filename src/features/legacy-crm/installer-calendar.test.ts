@@ -22,12 +22,12 @@ test("a price typed into a service name is hidden from installers, kept for the 
   assert.equal(load("owner").calendarServiceName("Электромонтжа  300"), "Электромонтжа  300");
 });
 
-test("services of one project at the same time with the same crew are one card", () => {
+test("services of one project at the same time stay separate cards, and the same service is not doubled", () => {
   const ctx = load("installer");
   const at = new Date("2026-11-12T16:00:00Z");
   const ev = (name: string, crew: string[], dt = at) => ({ dt, o: { installerIds: crew }, note: name, service: { name, kind: "film", day: 1, days: 1 } });
   const merged = ctx.calendarMergeSameVisit([ev("Solar", ["a", "b"]), ev("Smart", ["b", "a"]), ev("Solar", ["a", "b"]), ev("Solar", ["c"])]);
-  assert.equal(merged.length, 2);
-  assert.equal(merged[0].service.name, "Solar · Smart");
+  assert.equal(merged.length, 3);
+  assert.equal([...merged.map((item: { service: { name: string } }) => item.service.name)].sort().join(","), "Smart,Solar,Solar");
   assert.equal(ctx.calendarMergeSameVisit([ev("A", ["a"]), ev("B", ["a"], new Date("2026-11-13T16:00:00Z"))]).length, 2);
 });

@@ -56,7 +56,13 @@ test("bank secrets are encrypted and cannot be read after tampering", () => {
     assert.ok(!sealed.includes("access-sandbox-1234"));
     assert.equal(decryptBankSecret(sealed), "access-sandbox-1234");
     const [version, iv, tag, body] = sealed.split(".");
-    const tampered = [version, iv, tag, body.slice(0, -2) + (body.endsWith("A") ? "BB" : "AA")].join(".");
+    // The last base64url character can change without changing the decoded bytes
+    // (unused bits). Rewriting that suffix sometimes left GCM intact, and CI
+    // failed with «Missing expected exception». Flip one bit of the auth tag.
+    const tagBytes = Buffer.from(tag, "base64url");
+    tagBytes[0] ^= 1;
+    const tampered = [version, iv, tagBytes.toString("base64url"), body].join(".");
+    assert.notEqual(tampered, sealed);
     assert.throws(() => decryptBankSecret(tampered));
   } finally {
     process.env.AUTH_SECRET = previous;

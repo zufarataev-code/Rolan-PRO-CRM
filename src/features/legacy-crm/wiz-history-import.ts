@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 type Row = Record<string, unknown>;
 type Workspace = { orders?: Row[]; archivedOrders?: Row[]; clients?: Row[] };
 type Candidate = { row: Row; code: string; internal: string; address: string };
@@ -52,6 +54,23 @@ export function planWizHistoryCsv(rows: Row[], workspace: Workspace) {
   return plan;
 }
 
+/**
+ * Bind the approved preview to the exact source rows and the deduplication
+ * result recomputed under the primary workspace read lock. Unrelated edits
+ * (for example background distance or notes) do not invalidate the preview,
+ * but any changed ready/existing/hold classification or archive revision does.
+ * Counts alone are insufficient: two different rows can trade classifications.
+ */
+export function wizHistoryPreviewToken(
+  rows: Row[], archiveRevision: number, plan: ReturnType<typeof planWizHistoryCsv>,
+) {
+  return createHash("sha256").update(JSON.stringify([
+    archiveRevision, rows,
+    plan.ready.map(({ code, internal, address }) => [code, internal, address]),
+    plan.existing, plan.hold, plan.notHistory,
+  ])).digest("hex");
+}
+
 export function buildWizHistoryEntries(ready: Candidate[], now: string, ownerId: string, nextId: () => string) {
   return ready.map(({ row, code, internal, address }) => {
     const clean = (v: unknown, max = 150) => String(v ?? '').replace(/[<>\r\n]/g, ' ').trim().slice(0, max);
@@ -91,3 +110,25 @@ export function buildWizHistoryEntries(ready: Candidate[], now: string, ownerId:
   });
 }
 
+
+/** Search of the isolated TintWiz archive (owner and manager, «Выполненные проекты»). Each row carries what the
+ *  entry card needs to start a draft: the client's contacts, the job's address, dates, area, sums and note. */
+export function searchWizHistory(entries: Row[], q: string, offset = 0) {
+  const query = String(q ?? '').trim().toLowerCase().slice(0, 130);
+  const digits = query.replace(/\D/g, '');
+  const text = (v: unknown) => String(v ?? '').toLowerCase();
+  const all = entries.map(entry => {
+    const o = (entry.order ?? {}) as Row;
+    const c = (entry.client ?? {}) as Row;
+    const h = (o._tintWizHistory ?? {}) as Row;
+    return {
+      ...h, archiveId: o.id, number: o.number, address: o.address,
+      name: c.name, company: c.company, phone: c.phone, email: c.email, clientType: c.type,
+    };
+  });
+  const rows = all.filter(e => !query
+    || [e.number, e.name, e.company, e.address, e.email, (e as Row).shareCode, (e as Row).po].some(v => text(v).includes(query))
+    || (digits.length >= 4 && String(e.phone ?? '').replace(/\D/g, '').includes(digits)));
+  const start = Math.max(0, Math.floor(Number(offset) || 0));
+  return { entries: rows.slice(start, start + 25), total: rows.length, size: entries.length };
+}

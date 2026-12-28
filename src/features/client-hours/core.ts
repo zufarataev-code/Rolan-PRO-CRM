@@ -114,6 +114,41 @@ export function clientSendAtLabel(sendAt: Date, now = new Date()) {
   return `${WEEKDAY_RU[target.weekday]} в ${time}`;
 }
 
+export type QueuedChatRow = {
+  client_message_queue_id: string;
+  channel: string;
+  to_address: string;
+  body: string;
+  status: string;
+  send_after: Date;
+  last_error: string | null;
+  legacy_order_id: string | null;
+  legacy_client_id: string | null;
+  actor_user_id: string | null;
+  created_at: Date;
+};
+
+/** A queued SMS or WhatsApp in the shape of the CRM dialog's messages. It is never shown as sent. */
+export function queuedChatMessage(row: QueuedChatRow, now = new Date()) {
+  const failed = row.status === "failed";
+  return {
+    id: `queue_${row.client_message_queue_id}`,
+    at: row.created_at.toISOString(),
+    by: row.actor_user_id,
+    orderId: row.legacy_order_id,
+    clientId: row.legacy_client_id,
+    channel: row.channel === "whatsapp" ? ("whatsapp" as const) : ("sms" as const),
+    direction: "out" as const,
+    status: failed ? ("failed" as const) : ("scheduled" as const),
+    body: row.body,
+    detail: failed ? row.last_error ?? "" : "",
+    sendAt: row.send_after.toISOString(),
+    sendAtLabel: failed ? null : clientSendAtLabel(row.send_after, now),
+    media: [],
+    meta: { to: row.to_address },
+  };
+}
+
 /** The client wrote to us recently, so an answer now is a reply in a conversation, not a cold notice. */
 export function isLiveConversation(lastInboundAt: Date | null | undefined, now = new Date()) {
   if (!lastInboundAt) return false;
