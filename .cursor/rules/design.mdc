@@ -1,0 +1,16 @@
+---
+description: ROLANPRO CRM design system — two themes, tokens, modals, logo
+alwaysApply: true
+---
+
+# Design system
+
+Read and follow [DESIGN.md](../../DESIGN.md) before any UI, CSS, modal, dashboard, or copy change.
+
+- Two themes: light (default, PR #963 tokens) and dark (`emerald`). Every new screen and modal works in both.
+- Use theme tokens. Do not hardcode the old blue `#2563eb` / `#1d4ed8` or a mint header as the current look.
+- Primary buttons are brand dark green (`#004d4f` light, `#0b6b4e` dark), not blue.
+- Status colour is paired with a word. Neon strips are solid and glow on the strip, not around the board card.
+- Modal chrome follows the same header pattern as other modals and is fully theme-aware.
+- New Year logo animation is falling snow, with no hat.
+- Staff UI copy is Russian. Check the DESIGN.md checklist before handing off.

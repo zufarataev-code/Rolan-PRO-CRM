@@ -122,7 +122,11 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
       const swap = (field: string, value: unknown) => async (route: any) => {
         if (route.request().method() !== 'GET') return route.continue();
-        const response = await route.fetch();
+        // Four looks open the screen together. One dropped connection must not fail the finished check.
+        const response = await route.fetch().catch(async (error: unknown) => {
+          if (!String(error).includes('ECONNRESET')) throw error;
+          return route.fetch();
+        });
         const body = await response.json();
         return route.fulfill({response, json: {...body, data: {...body.data, [field]: value}}});
       };
@@ -175,6 +179,8 @@ async function main() {
       if (new Set(funnel.map((bar) => bar.color)).size !== 7) failures.push(`${label}: the funnel steps do not have seven colours of their own`);
       if (new Set(drawn.filter((bar) => bar.chart).map((bar) => bar.color)).size !== 2) failures.push(`${label}: leads and confirmed sales are not two colours in the chart`);
       if (drawn.some((bar) => bar.shadow === 'none' || bar.clipped)) failures.push(`${label}: a bar has no visible glow`);
+      // A list the page refreshes by itself can still be on its way: let it go instead of failing the finished run.
+      await context.unrouteAll({behavior: 'ignoreErrors'});
       await context.close();
     }));
   } finally {
