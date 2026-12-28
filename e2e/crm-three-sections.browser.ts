@@ -15,6 +15,9 @@ const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const TAG = 'e2e-three-';
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+// «Деньги» counts the Los Angeles week. After midnight UTC the UTC date is already tomorrow, and a bank row
+// written on that UTC day falls outside the week the screen is showing.
+const losAngelesDay = (days: number) => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(Date.now() - days * DAY));
 // The CRM writes «$1 250,40».
 const dollars = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
 
@@ -60,7 +63,7 @@ async function plantBank(prisma: PrismaClient) {
     }});
     for (const [index, [label, amount, category, days]] of rows.entries()) {
       await prisma.bankTransaction.create({data: {
-        plaid_transaction_id: `${TAG}${key}-${index}`, account_id: account.account_id, date: new Date(ago(days).slice(0, 10)), name: label, amount, iso_currency: 'USD', category_code: category, review_status: 'confirmed',
+        plaid_transaction_id: `${TAG}${key}-${index}`, account_id: account.account_id, date: new Date(losAngelesDay(days)), name: label, amount, iso_currency: 'USD', category_code: category, review_status: 'confirmed',
       }});
     }
   };
