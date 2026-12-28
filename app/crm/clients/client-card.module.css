@@ -8,6 +8,7 @@
   --cc-ink: #103c42;
   --cc-muted: #2f4c50;
   --cc-focus: #14675d;
+  --cc-address: #004d4f;
   min-width: 0;
   border: 1px solid var(--cc-divider);
   border-radius: 12px;
@@ -24,6 +25,7 @@
   --cc-ink: #f0fbf5;
   --cc-muted: #b8d8cd;
   --cc-focus: #aaeace;
+  --cc-address: #a0ecd0;
 }
 
 .banner {
@@ -68,6 +70,28 @@
   border-block-start: 1px solid var(--cc-divider);
 }
 
+/* Owner, 2026-12-28: the address is the first line of the card, bold, and always opens Google Maps. */
+.addresses { min-width: 0; padding: 9px 14px; }
+.address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid var(--cc-divider);
+  border-radius: 8px;
+  color: var(--cc-address);
+  background: var(--cc-tile);
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.address:hover { border-color: var(--cc-address); }
+.addressValue { display: block; font-weight: 800; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+.addressLabel { display: block; color: var(--cc-muted); font-size: .78rem; }
+.addressGo { flex: none; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.moreAddresses > summary { display: flex; align-items: center; min-height: 44px; color: var(--cc-address); font-size: .85rem; font-weight: 700; cursor: pointer; }
+.moreAddresses > .address + .address { margin-top: 6px; }
+
 .contacts { display: grid; gap: 5px; font-size: .78rem; }
 .contacts a { color: var(--cc-focus); }
 .contacts svg { color: var(--cc-focus); }
@@ -102,7 +126,7 @@
 }
 
 @media (max-width: 480px) {
-  .banner, .contacts, .metrics, .source, .projects { padding-inline: 12px; }
+  .banner, .addresses, .contacts, .metrics, .source, .projects { padding-inline: 12px; }
   .contacts a { min-height: 28px; display: inline-flex; align-items: center; }
 }
 
@@ -137,10 +161,8 @@
 .facebookIcon { background: #0866ff; mask-image: url("/brand/crm-client/facebook.svg"); }
 .contacts svg:global(.lucide-phone) { color: #007750; }
 .contacts svg:global(.lucide-mail) { color: #6636ac; }
-.contacts svg:global(.lucide-map-pin) { color: #1a4fc0; }
 :global(html[data-rp-crm-theme="emerald"]) .whatsappIcon,
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-phone) { background-color: transparent; color: #73ecb4; }
 :global(html[data-rp-crm-theme="emerald"]) .whatsappIcon { background-color: #73ecb4; }
 :global(html[data-rp-crm-theme="emerald"]) .facebookIcon { background: #87b9ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-mail) { color: #d5b7ff; }
-:global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-map-pin) { color: #8cc7ff; }

@@ -965,7 +965,7 @@ function crmShellClients(user) {
       phone: text(c.phone),
       phoneVerified: !!c.phoneVerified,
       email: text(c.email),
-      address: text((primary && primary.address) || c.address),
+      address: clientAddressLine(primary) || text(c.address),
       b2b,
       regular: relationship === 'regular',
       relationship: relationshipLabel(relationship),
@@ -973,6 +973,8 @@ function crmShellClients(user) {
       referredBy: referrer ? text(clientDisplayName(referrer) || referrer.name) : '',
       projects: own.length,
       addresses: book.length,
+      // The client's other addresses: each one opens Google Maps from the card.
+      otherAddresses: book.filter(a => a !== primary && text(a.address)).map(a => ({ label: text(a.label), address: clientAddressLine(a) })),
       revenue: money.reduce((sum, o) => sum + (Number(orderRevenue(o)) || 0), 0),
       debt: money.reduce((sum, o) => sum + (Number(orderDebt(o)) || 0), 0),
       portal: !!clientPortalAccess(c),
