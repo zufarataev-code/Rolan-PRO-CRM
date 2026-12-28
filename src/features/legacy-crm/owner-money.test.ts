@@ -114,3 +114,34 @@ test("on the manager's read a colleague keeps how he is paid, not his pay number
   assert.deepEqual(cards["manager-1"].payConfig, { commissionPct: 5 });
   assert.deepEqual(seen.opex, []);
 });
+
+test("a manager keeps what the company paid for his own projects, so their profit is right", () => {
+  // Owner, 2026-12-28: a manager sees the profit of his own projects.
+  const source = {
+    ...workspace(),
+    orders: [{ id: "own", managerId: "manager-1" }, { id: "other", managerId: "manager-2" }],
+    finance: {
+      version: 1,
+      accounts: [{ id: "chase", balance: 628 }],
+      importedSources: [],
+      transactions: [
+        { id: "t1", type: "expense", scope: "business", category: "project_expense", orderId: "own", projectExpenseId: "e1",
+          amount: 450, date: "2026-12-20", accountId: "chase", note: "Lift rental", vendor: "Sunbelt" },
+        { id: "t2", type: "expense", scope: "business", category: "project_expense", orderId: "other", amount: 900 },
+        { id: "t3", type: "expense", scope: "personal", category: "project_expense", orderId: "own", amount: 70 },
+        { id: "t4", type: "income", scope: "business", category: "client_payment", orderId: "own", amount: 5000 },
+        { id: "t5", type: "expense", scope: "business", category: "payroll", orderId: "own", amount: 1200 },
+      ],
+    },
+  };
+  const seen = withoutOwnerMoney(source, ["manager-1"]);
+  assert.deepEqual(seen.finance, {
+    version: 1, accounts: [], importedSources: [],
+    transactions: [{ id: "t1", type: "expense", scope: "business", category: "project_expense", orderId: "own",
+      projectExpenseId: "e1", amount: 450, date: "2026-12-20" }],
+  });
+  // His save still keeps every row of «Учёт» exactly as stored.
+  const next = { ...seen } as Record<string, unknown>;
+  keepOwnerMoney(source, next);
+  assert.deepEqual(next.finance, source.finance);
+});
