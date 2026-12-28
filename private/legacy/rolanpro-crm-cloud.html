@@ -4057,7 +4057,7 @@
   .mm-v2-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; padding:4px; border-radius:999px; background:#0a221c; border:1px solid #8fd0b4; }
   .mm-v2-tabs button { border:0; background:transparent; }
   .mm-v2-add { width:100%; min-height:46px; margin-top:8px; border:0; border-radius:999px; background:#0b6b4e; color:#f7fffb; font-size:17px; font-weight:900; }
-  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:18px; background:#0f3d30; color:#f7fffb; overflow:visible; }
+  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:18px; background:#0f3d30; color:#f7fffb; overflow:visible; height:auto; flex:0 0 auto; }
   .mm-v2-draw { display:flex; align-items:stretch; gap:8px; padding:8px 10px 0; }
   .mm-v2-draw svg.mm-v2-sheet { flex:1 1 auto; min-width:0; width:auto; height:120px; overflow:hidden; background:#fff; border-radius:8px; }
   .mm-v2-draw { overflow:visible; }
@@ -4079,9 +4079,9 @@
   .mm-v2-field.active { outline:2px solid #a0ecd0; }
   .mm-v2-field span { display:block; font-size:11px; color:#d7f3e8; font-weight:800; }
   .mm-v2-field input { width:100%; min-height:36px; border:0; background:transparent; color:#f7fffb; font-size:20px; font-weight:900; }
-  .mm-v2-sqft { color:#a0ecd0; font-weight:900; text-align:right; min-width:52px; }
+  .mm-v2-sqft { color:#a0ecd0; font-weight:900; text-align:right; min-width:64px; align-self:end; }
   .mm-v2-sqft span { display:block; font-size:11px; color:#d7f3e8; }
-  .mm-v2-sqft b { display:block; font-size:18px; color:#f7fffb; }
+  .mm-v2-sqft b { display:block; font-size:18px; line-height:1.2; color:#f7fffb; min-height:22px; }
   .mm-v2-extra { display:flex; flex-wrap:nowrap; gap:6px; margin-top:8px; overflow-x:auto; -webkit-overflow-scrolling:touch; }
   .mm-v2-extra span { flex:0 0 auto; }
   .mm-v2-extra span { font-size:12px; min-height:28px; padding:4px 10px; }
@@ -4112,8 +4112,7 @@
   @media (min-width: 860px) {
     .mm-v2-stage.is-entry { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:10px; align-items:start; }
     .mm-v2-stage.is-entry .mm-v2-card { grid-column:1; }
-    .mm-v2-stage.is-entry .mm-v2-extra { grid-column:1; }
-    .mm-v2-stage.is-entry .mm-v2-pad { grid-column:2; grid-row:1 / span 2; margin-top:0; }
+    .mm-v2-stage.is-entry .mm-v2-pad { grid-column:2; grid-row:1; margin-top:0; }
     .mm-v2-desk-list { display:block; }
     .manager-measure-modal.mm-v2-on .mm-v2 { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:10px; align-items:start; }
     .mm-v2-status, .mm-v2-tabs, .mm-v2-chips, .mm-v2-add { grid-column:1 / -1; }
@@ -4135,11 +4134,10 @@
   @media (max-width: 768px) {
     .modal-backdrop.manager-measure-backdrop { align-items:flex-end; padding:0; }
     .manager-measure-modal.mm-v2-on { width:100% !important; max-width:100% !important; height:calc(100dvh - 112px) !important; max-height:calc(100dvh - 112px) !important; margin:52px 0 0 !important; border-radius:0; overflow:hidden !important; display:flex !important; flex-direction:column !important; }
-    .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:hidden; padding:0 0 4px; display:flex; flex-direction:column; }
+    .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:auto; padding:0 0 4px; display:flex; flex-direction:column; }
     .manager-measure-modal.mm-v2-on .mm-v2 { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
-    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
-    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry .mm-v2-card { flex:1 1 auto; min-height:0; overflow:auto; }
-    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry .mm-v2-extra { flex:0 0 auto; }
+    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:auto; }
+    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry .mm-v2-card { flex:0 0 auto; height:auto; overflow:visible; }
     .manager-measure-modal.mm-v2-on .mm-v2-stage.is-list { flex:1 1 auto; min-height:0; overflow:auto; }
     .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 10px !important; }
     .mm-v2 { padding-top:4px; }
@@ -13737,6 +13735,18 @@ function windowSizeStillTypical(w) {
 }
 function measureMmToInput(mm) {
   return db.settings.inputUnits === 'inches' ? Number(mm_to_inches(mm || 0).toFixed(2)) : Math.round(mm || 0);
+}
+function measureMmToField(mm) {
+  if (db.settings.inputUnits !== 'inches') return String(measureMmToInput(mm));
+  const inches = mm_to_inches(mm || 0);
+  if (!(inches > 0)) return '';
+  let whole = Math.floor(inches + 1e-6);
+  let eighths = Math.round((inches - whole) * 8);
+  if (eighths === 8) { whole += 1; eighths = 0; }
+  if (!eighths) return String(whole);
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const div = gcd(eighths, 8);
+  return `${whole ? whole + ' ' : ''}${eighths / div}/${8 / div}`;
 }
 
 // Compatibility helpers for historical v2.5 JSON exports. New field work is
@@ -39398,8 +39408,8 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
   const smart = scopeKey === 'smart_film' && active?.smart ? active.smart : null;
   const laser = db.settings.measureLaserHidEnabled ? 'Лазер · поле готово' : 'Лазер: подключить';
   const online = typeof navigator !== 'undefined' && navigator.onLine === false ? 'Офлайн · черновик на телефоне' : '✓ Автосохранение';
-  const widthVal = active ? (active.sizePlaceholder?.width ? '' : measureMmToInput(active.width || 0)) : '';
-  const heightVal = active ? (active.sizePlaceholder?.height ? '' : measureMmToInput(active.height || 0)) : '';
+  const widthVal = active ? (active.sizePlaceholder?.width ? '' : measureMmToField(active.width || 0)) : '';
+  const heightVal = active ? (active.sizePlaceholder?.height ? '' : measureMmToField(active.height || 0)) : '';
   const openingCount = measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).length;
   const presetRooms = roomPresetsForOrder(o).filter(name => !isCustomRoomPreset(name) && !rooms.some(room => String(room.name || '').trim().toLowerCase() === name.toLowerCase())).slice(0, 3);
   const filmName = film ? (catalogFilmName(film) || catalogFilmModel(film) || catalogLabel(film)) : '';
@@ -39413,7 +39423,7 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
     return `<article class="mm-v2-row">
       <button type="button" class="mm-v2-row-main" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerSetMeasureList('${oid}', false)">
         <span class="mm-v2-dot" aria-hidden="true"></span>
-        <span class="mm-v2-row-copy"><b>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')} · ${win.qty || 1} шт</b><span class="mm-v2-row-meta">${measureMmToInput(win.width || 0)} × ${measureMmToInput(win.height || 0)}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span>${winFilmName ? '' : '<span class="mm-v2-amber">плёнка не выбрана</span>'}</span>
+        <span class="mm-v2-row-copy"><b>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')} · ${win.qty || 1} шт</b><span class="mm-v2-row-meta">${measureMmToField(win.width || 0)} × ${measureMmToField(win.height || 0)}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span>${winFilmName ? '' : '<span class="mm-v2-amber">плёнка не выбрана</span>'}</span>
         <b class="mm-v2-row-sqft">${windowActualAreaSqft(win).toFixed(2)}</b>
       </button>
       <div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>
@@ -39437,9 +39447,9 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
           <label class="mm-v2-field"><span>Высота</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}')" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
           <div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(active) ? windowActualAreaSqft(active).toFixed(2) : '—'}</b></div>
         </div>
+        <div class="mm-v2-extra"><span>${academyEsc(glassLabel)}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span><span>Лестница</span><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
       </div>
     </article>
-    <div class="mm-v2-extra"><span>${academyEsc(glassLabel)}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span><span>Лестница</span><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
     <div class="mm-v2-pad" aria-label="Клавиатура замера">
       ${['1','2','3','⌫','4','5','6','.','7','8','9','0','1/8','1/4','3/8','1/2','5/8','3/4','7/8',"'"].map(key => `<button type="button" class="${key.includes('/') || key === "'" ? 'frac' : ''}" onclick="managerMeasurePad('${key}')">${key}</button>`).join('')}
       <button type="button" class="go" onclick="managerMeasurePadNext('${oid}','${activeRoom.id}','${active.id}')">Далее: высота</button>
