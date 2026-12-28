@@ -391,6 +391,35 @@ function crmShellUrgentToday(user, debt) {
   return { rows, proposalsWaiting: waiting.length };
 }
 
+/** Owner report: КП sent and still unanswered after the follow-up window. Touches stay empty for later phone/SMS/email matching. */
+function crmShellMissedKp(user) {
+  const days = value => { const at = new Date(value).getTime(); return Number.isFinite(at) ? Math.floor((Date.now() - at) / 864e5) : null; };
+  const sentAt = order => order.proposalSentAt || (Array.isArray(order.premiumProposals) ? order.premiumProposals : []).map(item => item && item.sentAt).filter(Boolean).sort()[0] || '';
+  return crmShellOrders(user)
+    .filter(order => order.status === 'proposal_sent')
+    .map(order => {
+      const waited = sentAt(order) ? days(sentAt(order)) : null;
+      const client = getClient(order.clientId) || {};
+      const manager = getUser(order.managerId) || {};
+      return {
+        kind: 'proposal',
+        id: order.id,
+        href: '/crm/projects/' + encodeURIComponent(order.id) + '?returnTo=' + encodeURIComponent('/crm'),
+        manager: manager.name || 'Без менеджера',
+        client: client.name || 'Клиент',
+        sum: crmShellCents(orderKanbanRevenue(order)),
+        days: waited,
+        reason: 'КП без ответа',
+        phone: client.phone || null,
+        email: client.email || null,
+        touches: [],
+      };
+    })
+    .filter(row => row.days !== null && row.days >= 3)
+    .sort((a, b) => b.days - a.days)
+    .slice(0, 12);
+}
+
 /** «Всё»: from the first payment, installation or payroll day the CRM knows to the last one, today included. */
 function crmShellWholeRange(orders, now = new Date()) {
   let first = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -633,6 +662,7 @@ function crmShellOverview(user, request) {
       bars: board.month.bars.map(bar => ({ label: bar.label, value: bar.value })) },
     attention, installs,
     periodPulse: user.role === 'owner' ? crmShellPeriodPulse(user, request?.period, request?.shift) : null,
+    missedKp: user.role === 'owner' ? crmShellMissedKp(user) : [],
     fixedPulse: crmShellFixedPulse(user),
     urgent: crmShellUrgentToday(user, debt),
     // The owner's four figures come from the same calculation as «Деньги»; the server adds the bank balance.
@@ -654,7 +684,17 @@ function crmShellProjects(user) {
     const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : [...items].sort(crmNewestFirst);
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
-      hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
+      hidden: items.length - shown.length, cards: shown.map(order => {
+        const card = crmShellCard(order);
+        if (user.role !== 'owner') return card;
+        // Pre-tax contribution margin, the same direct costs the project economics already count.
+        let marginPct = null;
+        try {
+          const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
+          if (margin && Number(margin.price) > 0) marginPct = Math.round(((Number(margin.price) - Number(margin.directCosts)) / Number(margin.price)) * 1000) / 10;
+        } catch (error) { marginPct = null; }
+        return Object.assign({}, card, { marginPct });
+      }) };
   });
   // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
   let tagList = [];
