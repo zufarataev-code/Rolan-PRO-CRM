@@ -7448,6 +7448,7 @@ function proposalTeamProfitHtml(o) {
   if (answer.smartFilm === 'estimate') notes.push('Смарт-плёнка посчитана по цене закупки из каталога, пока закупка не внесена.');
   if (answer.smartFilm === 'unpriced') notes.push('Цена закупки смарт-плёнки неизвестна, прибыль пока выше настоящей.');
   if (answer.smart && !(answer.smartParts || []).some(part => part === 'power' || part === 'multi')) notes.push('В проекте нет блока питания, прибыль посчитана без него.');
+  if (answer.crew === 'reference') notes.push('Монтаж почасовых монтажников посчитан по ставкам услуг за работу.');
   const low = answer.price > 0 && answer.pct < 20;
   return `<div class="rp-kpwin-profit" data-kp-team-profit="${id}" data-state="ready">
       <div><span>Себестоимость <small>плёнка, монтаж и материалы, считает CRM</small></span><b>${fmtMoney(answer.cost)}</b></div>

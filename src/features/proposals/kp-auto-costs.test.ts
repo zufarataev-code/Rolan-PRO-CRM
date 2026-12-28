@@ -108,7 +108,7 @@ test("the manager sees the project's cost and gross profit that the server count
   context.setTimeout = (run: () => void) => run();
   context.fetch = async (url: string) => {
     asked.push(url);
-    return { ok: true, json: async () => ({ data: { projectId: "o1", price: 2000, cost: 1700, profit: 300, pct: 15, smart: true, smartFilm: "estimate", smartParts: [] } }) };
+    return { ok: true, json: async () => ({ data: { projectId: "o1", price: 2000, cost: 1700, profit: 300, pct: 15, smart: true, smartFilm: "estimate", smartParts: [], crew: "reference" } }) };
   };
   assert.match(context.proposalCostLinesHtml(order), /data-kp-team-profit="o1" data-state="loading"[\s\S]*считается/);
   await new Promise(resolve => setImmediate(resolve));
@@ -118,6 +118,7 @@ test("the manager sees the project's cost and gross profit that the server count
   assert.match(html, /Прибыль ниже 20%/);
   assert.match(html, /по цене закупки из каталога/);
   assert.match(html, /нет блока питания/);
+  assert.match(html, /почасовых монтажников посчитан по ставкам услуг/);
   assert.doesNotMatch(html, /Зарплата монтажа|Чистая маржа|\$400/);
   assert.equal(asked.length, 1, "the same project is not asked twice while nothing changed");
 });

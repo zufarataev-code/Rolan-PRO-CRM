@@ -1290,7 +1290,18 @@ function crmShellTeamProfit(user, projectId) {
   const estimate = missing ? orderSmartFilmEstimate(order) : { amount: 0, priced: true };
   // An older project may already count what it took off the warehouse for smart film; only the rest is added.
   const counted = missing && typeof orderSmartFilmCost === 'function' ? Number(orderSmartFilmCost(order)) || 0 : 0;
-  const gross = round(orderGrossProfitForCommission(order) - Math.max(0, estimate.amount - counted));
+  // «монтажные расходы, наёмных мы нанимаем, не наёмных, неважно»: an installer paid by the hour or a weekly
+  // salary earns nothing on the project itself, so his share is counted at the services' crew rates instead.
+  const projectPay = ['per_sqft', 'fixed_per_job', 'commission'];
+  const crewIds = [...new Set([...(order.installerIds || []), ...(order.productionStages || []).flatMap(stage => stage?.installerIds || [])].filter(Boolean))];
+  const offProject = crewIds.filter(id => !projectPay.includes(getUser(id)?.payConfig?.type));
+  let crewAdded = 0;
+  if (offProject.length) {
+    const reference = { ...order, installerIds: [], productionStages: [] };
+    const adjustments = typeof installerAdjustmentTotal === 'function' ? Number(installerAdjustmentTotal(reference)) || 0 : 0;
+    crewAdded = Math.max(0, (Number(orderInstallerPayout(reference)) || 0) - adjustments) * offProject.length / crewIds.length;
+  }
+  const gross = round(orderGrossProfitForCommission(order) - Math.max(0, estimate.amount - counted) - crewAdded);
   const cost = round(price - gross);
   const lines = order.extraServices || [];
   const smartParts = smart ? ['power', 'multi', 'switch', 'zone', 'electric'].filter(role => lines.some(line => line && line.smartRole === role)) : [];
@@ -1303,6 +1314,7 @@ function crmShellTeamProfit(user, projectId) {
     smart,
     smartFilm: !smart ? 'none' : missing ? (estimate.priced ? 'estimate' : 'unpriced') : 'purchase',
     smartParts,
+    crew: crewAdded > 0 ? 'reference' : 'project',
   };
 }
 
