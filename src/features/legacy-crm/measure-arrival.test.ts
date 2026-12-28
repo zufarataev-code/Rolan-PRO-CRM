@@ -225,3 +225,43 @@ test("the booking, the client notice and the CRM screens use the window", () => 
   assert.match(legacy, /measureArrivalStartSweep\(\);/);
   assert.match(fn(stages, "measureVisitBarHtml"), /measureArrivalBannerHtml\(o\)/);
 });
+
+test("appointment notices use a single Pacific clock for both start and end even from a remote manager's device", async () => {
+  const o = windowOrder({ measurementAt: "2026-12-29T17:00:00Z", measurementWindowEndAt: "2026-12-29T18:00:00Z" });
+  const ctx: any = context({id: "mg1", role: "manager"}, [o]);
+  // Reproduce a manager's UTC+2 device: existing generic formatter was browser-local,
+  // while the measurement window's end already used Los Angeles.
+  ctx.fmtDateTime = () => "29.12.2026, 19:00";
+  ctx.state.lang = "ru";
+  assert.equal(ctx.measureWhenText(o), "29.12.2026, 09:00–10:00");
+  const notices: any[] = [];
+  ctx.projectClientAutoNotificationsAllowed = () => true;
+  ctx.orderEventInfo = () => ({field: "measurementAt", title: "Замер"});
+  ctx.clientVisitLink = async () => "https://example.test/visit";
+  ctx.getSmsTemplate = () => "Visit scheduled for {date}.";
+  ctx.fillTemplate = (template: string, vars: any) => template.replace("{date}", vars.date);
+  ctx.clientPortalUrl = () => "https://example.test/portal";
+  ctx.db.settings = {};
+  ctx.T = (s: string) => s;
+  ctx.fmtMoney = () => "0";
+  ctx.orderRevenue = () => 0;
+  ctx.sendClientOperationalMessage = (...args: any[]) => notices.push(args);
+  vm.runInContext(fn(legacy, "smsVars") + "\nasync " + fn(legacy, "notifyClientEventScheduled"), ctx);
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(notices.length, 1);
+  assert.match(notices[0][2], /29\.12\.2026, 09:00–10:00/);
+  assert.match(notices[0][4].smsBody, /29\.12\.2026, 09:00–10:00/);
+  assert.doesNotMatch(notices[0][2] + notices[0][4].smsBody, /19:00/);
+});
+
+test("Pacific measurement date and time remain correct in summer, for exact times and across midnight", () => {
+  const ctx: any = context({id: "mg1", role: "manager"}, []);
+  ctx.fmtDateTime = () => { throw new Error("browser-local formatter must not be used"); };
+  ctx.state.lang = "ru";
+  assert.equal(ctx.measureWhenText(windowOrder({ measurementAt: "2026-07-05T16:00:00Z", measurementWindowEndAt: "2026-07-05T17:00:00Z" })), "05.07.2026, 09:00–10:00");
+  assert.equal(ctx.measureWhenText(windowOrder({ measurementAt: "2026-12-30T07:30:00Z", measurementWindowEndAt: "2026-12-30T08:30:00Z" })), "29.12.2026, 23:30–30.12.2026, 00:30");
+  assert.equal(ctx.measureWhenText(windowOrder({ measurementAt: "2026-12-30T08:00:00Z", measurementWindowEndAt: undefined })), "30.12.2026, 00:00");
+  assert.equal(ctx.measureWhenText(windowOrder({ measurementAt: "2026-12-30T08:00:00Z", measurementWindowEndAt: "2026-12-30T07:00:00Z" })), "30.12.2026, 00:00");
+  ctx.state.lang = "en";
+  assert.equal(ctx.measureWhenText(windowOrder({ measurementAt: "2026-12-29T17:00:00Z", measurementWindowEndAt: "2026-12-29T18:00:00Z" })), "12/29/2026, 09:00–10:00");
+});
