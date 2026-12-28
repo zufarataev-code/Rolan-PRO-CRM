@@ -4057,7 +4057,8 @@
   .mm-v2-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; padding:4px; border-radius:999px; background:#0a221c; border:1px solid #8fd0b4; }
   .mm-v2-tabs button { border:0; background:transparent; }
   .mm-v2-add { width:100%; min-height:46px; margin-top:8px; border:0; border-radius:999px; background:#0b6b4e; color:#f7fffb; font-size:17px; font-weight:900; }
-  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:18px; background:#0f3d30; color:#f7fffb; overflow:visible; height:auto; flex:0 0 auto; }
+  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:18px; background:#0f3d30; color:#f7fffb; overflow:visible; height:auto; flex:0 0 auto; min-width:0; max-width:100%; }
+  .mm-v2-chips + .mm-v2-chips { margin-top:8px; }
   .mm-v2-draw { display:flex; align-items:stretch; gap:8px; padding:8px 10px 0; }
   .mm-v2-draw svg.mm-v2-sheet { flex:1 1 auto; min-width:0; width:auto; height:120px; overflow:hidden; background:#fff; border-radius:8px; }
   .mm-v2-draw { overflow:visible; }
@@ -4070,7 +4071,7 @@
   .mm-v2-photo img { width:100%; height:78px; border-radius:8px; object-fit:cover; }
   .mm-v2-photo svg { width:28px; height:28px; fill:none; stroke:#f7fffb; stroke-width:1.8; }
   .mm-v2-photo span { font-size:13px; font-weight:800; color:#f7fffb; }
-  .mm-v2-meta { padding:4px 10px 10px; }
+  .mm-v2-meta { padding:4px 10px 10px; min-width:0; max-width:100%; }
   .mm-v2-title { display:block; font-size:16px; }
   .mm-v2-meta b, .mm-v2-meta span, .mm-v2-hint { color:#f7fffb; }
   .mm-v2-hint { display:block; margin-top:4px; color:#d7f3e8; font-size:12px; }
@@ -4082,7 +4083,7 @@
   .mm-v2-sqft { color:#a0ecd0; font-weight:900; text-align:right; min-width:64px; align-self:end; }
   .mm-v2-sqft span { display:block; font-size:11px; color:#d7f3e8; }
   .mm-v2-sqft b { display:block; font-size:18px; line-height:1.2; color:#f7fffb; min-height:22px; }
-  .mm-v2-extra { display:flex; flex-wrap:nowrap; gap:6px; margin-top:8px; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .mm-v2-extra { display:flex; flex-wrap:nowrap; gap:6px; margin-top:8px; width:100%; max-width:100%; min-width:0; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:2px; }
   .mm-v2-extra span { flex:0 0 auto; }
   .mm-v2-extra span { font-size:12px; min-height:28px; padding:4px 10px; }
   .mm-v2-film-pick { display:block; margin-top:6px; color:#f7fffb; font-size:12px; font-weight:800; }
@@ -4136,12 +4137,13 @@
     .manager-measure-modal.mm-v2-on { width:100% !important; max-width:100% !important; height:calc(100dvh - 112px) !important; max-height:calc(100dvh - 112px) !important; margin:52px 0 0 !important; border-radius:0; overflow:hidden !important; display:flex !important; flex-direction:column !important; }
     .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:auto; padding:0 0 4px; display:flex; flex-direction:column; }
     .manager-measure-modal.mm-v2-on .mm-v2 { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
-    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:auto; }
+    .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry { flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:auto; }
     .manager-measure-modal.mm-v2-on .mm-v2-stage.is-entry .mm-v2-card { flex:0 0 auto; height:auto; overflow:visible; }
     .manager-measure-modal.mm-v2-on .mm-v2-stage.is-list { flex:1 1 auto; min-height:0; overflow:auto; }
     .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 10px !important; }
     .mm-v2 { padding-top:4px; }
     .mm-v2-status, .mm-v2-chips, .mm-v2-tabs { margin-top:4px; gap:6px; }
+    .mm-v2-chips + .mm-v2-chips { margin-top:8px; }
     .mm-v2-pill, .mm-v2-chip, .mm-v2-tabs button { min-height:28px; padding:3px 9px; }
     .mm-v2-card { margin-top:2px; }
     .mm-v2-chips { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
@@ -4157,7 +4159,7 @@
     html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp { min-height:38px !important; }
     .mm-v2-meta { padding:2px 8px 8px; }
     .mm-v2-field input { min-height:30px; font-size:18px; }
-    .mm-v2-extra { margin-top:6px; flex-wrap:nowrap; overflow-x:auto; }
+    .mm-v2-extra { margin-top:6px; flex-wrap:nowrap; overflow-x:auto; width:100%; max-width:100%; min-width:0; }
     .mm-v2-extra span { min-height:28px; padding:2px 8px; flex:0 0 auto; }
     .mm-v2-sizes { margin-top:6px; }
   }

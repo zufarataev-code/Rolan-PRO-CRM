@@ -291,6 +291,8 @@ test("the entry drawing is an architectural sheet and the keypad keys stay finge
   assert.match(legacyCrm, /<span>Фото<\/span>/);
   assert.match(legacyCrm, /function measureMmToField/);
   assert.match(legacyCrm, /\.mm-v2-stage\.is-entry \.mm-v2-card \{ flex:0 0 auto; height:auto; overflow:visible; \}/);
+  assert.match(legacyCrm, /\.mm-v2-chips \+ \.mm-v2-chips \{ margin-top:8px; \}/);
+  assert.match(legacyCrm, /\.mm-v2-extra \{[^}]*overflow-x:auto/);
 });
 
 test("measure studio size fields open the decimal keypad", () => {
