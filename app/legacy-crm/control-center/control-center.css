@@ -376,3 +376,15 @@ html:not([data-rp-crm-theme="emerald"]) .cc :is(h2, .cc-note, .cc-more) {
   border-radius: 4px;
   background: rgb(232 246 240 / .96);
 }
+
+/* Light theme: the title plate on the sea photo is light, with dark letters (owner, Dec 26: no dark boxes in the
+   light theme). The same plate in the main CRM gets this from app/crm/light-theme.css; this page opens in a frame. */
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header-copy {
+  --lg-muted: #405f65;
+  --muted-foreground: #405f65;
+  background: rgb(255 255 255 / .92) !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header-copy :is(h1, p, .cc-sub) {
+  color: #153339 !important;
+  -webkit-text-fill-color: #153339 !important;
+}
