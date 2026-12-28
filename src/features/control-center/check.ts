@@ -33,6 +33,7 @@ function request(id: ServiceId, key: Record<string, string>): { url: string; hea
     case "anthropic": return { url: "https://api.anthropic.com/v1/models", headers: { "x-api-key": key.token, "anthropic-version": "2023-06-01" } };
     case "twilio": return { url: `https://api.twilio.com/2010-04-01/Accounts/${key.account_sid}/Messages.json?PageSize=1`, headers: { Authorization: basic(key.key_sid, key.key_secret) } };
     case "zadarma": return { url: "https://api.zadarma.com/v1/info/balance/", headers: { Authorization: `${key.api_key}:${createZadarmaApiSignature("/v1/info/balance/", {}, key.api_secret)}` } };
+    case "stripe": return { url: "https://api.stripe.com/v1/checkout/sessions?limit=1", headers: bearer };
     default: return null;
   }
 }
@@ -55,6 +56,8 @@ export async function checkServiceKey(id: ServiceId, key: Record<string, string>
   if (response.status === 401 || metaCode === 190) {
     return refused(id === "cloudflare" ? "Cloudflare не принял ключ. Нужен токен из My Profile → API Tokens" : "Сервис не принял ключ");
   }
+  // The CRM takes payments by this key: one that cannot see checkout sessions would stop them.
+  if (id === "stripe" && response.status === 403) return refused("У ключа Stripe нет прав на Checkout Sessions");
   if (response.status === 403) return { ok: true, note: "Ключ принят, прав мало", expires_at: null };
   if (!response.ok) return unknown();
 

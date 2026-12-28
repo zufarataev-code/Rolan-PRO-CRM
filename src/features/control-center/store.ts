@@ -119,6 +119,11 @@ export async function saveServiceKey(id: unknown, input: unknown, userId: string
   const current = (await servicesView()).find((item) => item.id === service.id);
   if (!current?.canEnter) throw new ServiceKeyError("Ключ этого сервиса уже стоит на сервере CRM.");
 
+  if (service.id === "stripe") {
+    // Clients pay by the present key, so only a key that Stripe itself accepted takes its place.
+    const check = await checkServiceKey("stripe", read.values);
+    if (check.ok !== true) throw new ServiceKeyError(`${check.note}. Ключ не сохранён${current.state === "crm" ? ", прежний работает дальше" : ""}.`);
+  }
   if (service.id === "stripe" || service.id === "google_ads") {
     try {
       if (service.id === "stripe") await saveStripeSecretKey(read.values.token, userId);

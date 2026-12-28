@@ -119,7 +119,7 @@ export const EXTERNAL_SERVICES: ExternalService[] = [
   {
     id: "stripe", name: "Stripe", group: "tools", purpose: "Оплата картой по КП", link: "https://dashboard.stripe.com/", keyPage: "https://dashboard.stripe.com/apikeys",
     fields: [{ name: "token", label: "Restricted key", placeholder: "rk_live_…", pattern: /^(sk|rk)_(live|test)_[A-Za-z0-9]{16,247}$/, wrong: "Ключ Stripe начинается с rk_ или sk_." }],
-    rights: ["Checkout Sessions: Write", "PaymentIntents: Read", "Без возвратов и выплат"],
+    rights: ["Checkout Sessions, Payment Links: Write", "Products, Prices: Write", "PaymentIntents: Read", "Без возвратов и выплат"],
     steps: ["Откройте Stripe → Developers → API keys", "Create restricted key", "Отметьте права из списка выше", "Скопируйте ключ сюда"],
     note: "Тем же ключом CRM принимает оплату по КП.",
   },

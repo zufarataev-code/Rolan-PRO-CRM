@@ -56,6 +56,11 @@ test("a refused key, a working key and a silent service are told apart", async (
   const github = await checkServiceKey("github", { token: FAKE }, answer(200, {}, { "github-authentication-token-expiration": "2027-03-01 10:00:00 UTC" }));
   assert.equal(github.expires_at?.toISOString(), "2027-03-01T10:00:00.000Z");
 
+  // Clients pay by the Stripe key: no rights to checkout is a refusal, not «few rights».
+  assert.equal((await checkServiceKey("stripe", { token: FAKE }, answer(200, { data: [] }))).ok, true);
+  assert.equal((await checkServiceKey("stripe", { token: FAKE }, answer(401, {}))).ok, false);
+  assert.equal((await checkServiceKey("stripe", { token: FAKE }, answer(403, {}))).ok, false);
+
   const broken = await checkServiceKey("openai", { token: FAKE }, (async () => { throw new Error(`failed with ${FAKE}`); }) as unknown as typeof fetch);
   assert.equal(broken.ok, null);
   assert.ok(!broken.note.includes(FAKE));
@@ -65,7 +70,7 @@ test("the check only reads, goes to the service itself and follows no redirect",
   for (const service of EXTERNAL_SERVICES.filter((item) => item.fields.length)) {
     const values = Object.fromEntries(service.fields.map((field) => [field.name, "0123456789abcdef0123"]));
     await checkServiceKey(service.id, values, (async (url: string, init: RequestInit) => {
-      assert.match(url, /^https:\/\/(api\.cloudflare\.com|api\.digitalocean\.com|api\.github\.com|graph\.facebook\.com|api\.openai\.com|api\.anthropic\.com|api\.twilio\.com|api\.zadarma\.com)\//);
+      assert.match(url, /^https:\/\/(api\.cloudflare\.com|api\.digitalocean\.com|api\.github\.com|graph\.facebook\.com|api\.openai\.com|api\.anthropic\.com|api\.twilio\.com|api\.zadarma\.com|api\.stripe\.com)\//);
       assert.equal(init.method ?? "GET", "GET");
       assert.equal(init.redirect, "manual");
       return new Response("{}", { status: 200 });
@@ -97,6 +102,13 @@ test("the page and its API are the owner's alone, and a key has no way back out"
   assert.equal(store.match(/decryptBankSecret\(/g)?.length, 1, "decrypted only for the CRM's own calls");
   assert.doesNotMatch(store, /console\./);
   assert.doesNotMatch(read("src/features/control-center/screen.tsx"), /console\.|localStorage|sessionStorage/);
+  // The key clients pay by is replaced only after Stripe accepted the new one.
+  assert.ok(store.indexOf("check.ok !== true") > 0 && store.indexOf("check.ok !== true") < store.indexOf("await saveStripeSecretKey("));
+  // The rights named for a restricted key cover every call the CRM makes with it.
+  const rights = externalService("stripe")!.rights.join(" ");
+  for (const [call, right] of [["checkout/sessions", "Checkout Sessions"], ["\"products\"", "Products"], ["\"prices\"", "Prices"], ["\"payment_links\"", "Payment Links"]]) {
+    assert.ok(read("src/features/payments/stripe-checkout.ts").includes(call) && rights.includes(right), right);
+  }
   const gateway = readdirSync("src/lib/operations-agent").filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
   for (const name of gateway) assert.doesNotMatch(read(`src/lib/operations-agent/${name}`), /serviceKey\b|getServiceKey/, `${name} must not reach the keys`);
 });
