@@ -1272,6 +1272,40 @@ function crmShellInstallerCabinet(user, request) {
     lessons: ACADEMY_LESSONS.filter(item => item.role === 'installer').map(item => ({ title: item.title, outcome: item.outcome, checklist: item.checklist })),
   };
 }
+/**
+ * Owner, 2026-12-28 (call): «менеджеры должны видеть прибыльную часть… система сама должна высчитывать стоимость
+ * плёнки и стоимость монтажа». The state endpoint strips the crew pay, material costs and the smart purchase sum
+ * from a manager's browser, so the profit is counted here over the whole workspace and only one total cost, the
+ * gross profit and its percent leave the server, never the parts. Smart film before the owner's purchase is in
+ * counts at the catalog's purchase price, marked as an estimate, so the manager is not shown a profit that is too high.
+ */
+function crmShellTeamProfit(user, projectId) {
+  const order = getOrder(projectId);
+  if (!order) return { error: 'not_found' };
+  if (!orderUserCanSeeMoney(order, user)) return { error: 'forbidden' };
+  const round = value => Math.round((Number(value) || 0) * 100) / 100;
+  const price = round(orderRevenue(order));
+  const smart = typeof orderUsesSmartFilm === 'function' && orderUsesSmartFilm(order);
+  const missing = smart && typeof orderSmartFilmPurchaseMissing === 'function' && orderSmartFilmPurchaseMissing(order);
+  const estimate = missing ? orderSmartFilmEstimate(order) : { amount: 0, priced: true };
+  // An older project may already count what it took off the warehouse for smart film; only the rest is added.
+  const counted = missing && typeof orderSmartFilmCost === 'function' ? Number(orderSmartFilmCost(order)) || 0 : 0;
+  const gross = round(orderGrossProfitForCommission(order) - Math.max(0, estimate.amount - counted));
+  const cost = round(price - gross);
+  const lines = order.extraServices || [];
+  const smartParts = smart ? ['power', 'multi', 'switch', 'zone', 'electric'].filter(role => lines.some(line => line && line.smartRole === role)) : [];
+  return {
+    projectId: order.id,
+    price,
+    cost,
+    profit: gross,
+    pct: price > 0 ? Math.round((gross / price) * 1000) / 10 : 0,
+    smart,
+    smartFilm: !smart ? 'none' : missing ? (estimate.priced ? 'estimate' : 'unpriced') : 'purchase',
+    smartParts,
+  };
+}
+
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
   // Reading only: nothing computed here is ever written back.
@@ -1305,6 +1339,7 @@ function crmShellRun(input) {
       margin,
     });
   }
+  if (request.model === 'teamProfit') return JSON.stringify(crmShellTeamProfit(user, String(request.projectId || '')));
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
   if (request.model === 'calendar') return JSON.stringify(crmShellCalendar(user, request.from, request.to));
   if (request.model === 'districts') return JSON.stringify(crmShellDistricts(user, request.period));

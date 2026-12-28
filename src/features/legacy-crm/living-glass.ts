@@ -1782,6 +1782,15 @@ ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kp-deposit-opt.on {
 ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-extra {
   border-top-color: #5ef0c0 !important;
 }
+/* Owner, 2026-12-28: the manager's profit card sits inside the green costs card, one shade deeper. */
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-profit {
+  background: #0c3329 !important;
+  border-color: #5ef0c0 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-profit small {
+  color: #a0ecd0 !important;
+  -webkit-text-fill-color: #a0ecd0 !important;
+}
 ${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-extra > summary {
   color: #a0ecd0 !important;
   -webkit-text-fill-color: #a0ecd0 !important;

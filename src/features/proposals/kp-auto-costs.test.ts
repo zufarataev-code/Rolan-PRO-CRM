@@ -56,6 +56,7 @@ function legacy(flag: boolean) {
     "kpCostAllocationOn", "smallConsumableWindowStart", "supplyCountsInSmallPool", "smallConsumablePurchasesTotal",
     "smallConsumableInstalledSqft", "smallConsumablesRateNow", "proposalKpConsumablesAmount", "proposalKpSiliconeCost",
     "proposalKpExtraRows", "proposalKpMargin", "proposalKpFilmRowHtml", "proposalKpAutoCostsHtml", "proposalCostLinesTotal", "proposalCostLinesHtml",
+    "proposalTeamProfitKey", "proposalTeamProfitFromServer", "proposalTeamProfitHtml",
   ]) vm.runInContext(fn(stages, name), context);
   vm.runInContext(fn(cloud, "orderConsumablesExpense"), context);
   return { context, order };
@@ -98,6 +99,27 @@ test("with the switch on the manager sees no film cost or crew pay", () => {
   assert.doesNotMatch(html, /Плёнка/);
   assert.doesNotMatch(html, /Зарплата монтажа/);
   assert.doesNotMatch(html, /Чистая маржа/);
+});
+
+test("the manager sees the project's cost and gross profit that the server counts, and never the crew pay", async () => {
+  const { context, order } = legacy(true);
+  context.orderUserCanSeeInternalEconomics = () => false;
+  const asked: string[] = [];
+  context.setTimeout = (run: () => void) => run();
+  context.fetch = async (url: string) => {
+    asked.push(url);
+    return { ok: true, json: async () => ({ data: { projectId: "o1", price: 2000, cost: 1700, profit: 300, pct: 15, smart: true, smartFilm: "estimate", smartParts: [] } }) };
+  };
+  assert.match(context.proposalCostLinesHtml(order), /data-kp-team-profit="o1" data-state="loading"[\s\S]*считается/);
+  await new Promise(resolve => setImmediate(resolve));
+  const html = context.proposalCostLinesHtml(order);
+  assert.deepEqual(asked, ["/api/v1/crm-ui/team-profit?projectId=o1"]);
+  assert.match(html, /data-state="ready"[\s\S]*Себестоимость[\s\S]*\$1700[\s\S]*Валовая прибыль[\s\S]*\$300 · 15\.0%/);
+  assert.match(html, /Прибыль ниже 20%/);
+  assert.match(html, /по цене закупки из каталога/);
+  assert.match(html, /нет блока питания/);
+  assert.doesNotMatch(html, /Зарплата монтажа|Чистая маржа|\$400/);
+  assert.equal(asked.length, 1, "the same project is not asked twice while nothing changed");
 });
 
 test("smart film shows the owner's purchase, and the manager sees neither its sum nor the installers' pay", () => {

@@ -43,7 +43,8 @@ function legacy(order: Record<string, any>, role = "manager", areaSqft = 10) {
   });
   for (const name of ["proposalCostLineDefs", "proposalCostExtraPresets", "proposalCostLine", "proposalCostExtraLines", "proposalCostLineAuto",
     "proposalCostLinesTotal", "proposalCostLinesHtml", "proposalWizardCostRedraw", "proposalCostAmount", "proposalWizardSetCostLine",
-    "proposalWizardAddCostLine", "proposalWizardSetCostExtra", "proposalWizardRemoveCostExtra", "proposalEstimateWorkspaceRedraw"]) vm.runInContext(fn(stages, name), context);
+    "proposalWizardAddCostLine", "proposalWizardSetCostExtra", "proposalWizardRemoveCostExtra", "proposalEstimateWorkspaceRedraw",
+    "proposalKpExtraRows", "proposalTeamProfitKey", "proposalTeamProfitFromServer", "proposalTeamProfitHtml"]) vm.runInContext(fn(stages, name), context);
   for (const name of ["orderExplicitExpense", "orderGasExpense", "orderConsumablesExpense", "orderManualExpensesTotal"]) {
     vm.runInContext(fn(cloud, name), context);
   }

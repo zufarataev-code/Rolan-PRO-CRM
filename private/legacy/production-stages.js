@@ -835,6 +835,31 @@ function managerBaseSalary(user, day = new Date()) {
 function managerSalesPlan(user) {
   return Math.max(0, Number(user?.payConfig?.salesPlan) || 0);
 }
+/**
+ * Smart film the owner has not bought yet (Owner, 2026-12-28: «если смарт-плёнка, это обязательно смарт-плёнка…
+ * иначе валовая прибыль не будет считаться»): its sq ft with the catalog's waste, at the catalog's purchase price
+ * (or what the received rolls cost). Only for the profit a manager is shown before the purchase; payroll keeps
+ * the owner's real purchase. priced is false when the CRM knows no purchase price for one of the films.
+ */
+function orderSmartFilmEstimate(o) {
+  let amount = 0;
+  let priced = true;
+  const add = (catalog, sqft) => {
+    if (!catalog || !(sqft > 0)) return;
+    const rate = Math.max(0, Number(catalog.costPerSqft) || 0) || Math.max(0, Number(typeof warehouseCatalogCostPerSqft === 'function' ? warehouseCatalogCostPerSqft(catalog.id, true) : 0) || 0);
+    if (!rate) priced = false;
+    amount += sqft * (1 + Math.max(0, Number(catalog.wastePct) || 0) / 100) * rate;
+  };
+  (o?.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => {
+    const catalog = typeof windowCatalog === 'function' ? windowCatalog(win) : null;
+    if (catalog && catalogIsSmartFilm(catalog)) add(catalog, Number(windowActualAreaSqft(win)) || 0);
+  }));
+  (o?.extraServices || []).forEach(line => {
+    if (!line || !line.catalogId || line.unit !== 'sqft' || !catalogIsSmartFilm(line.catalogId)) return;
+    add(getCatalogItem(line.catalogId), Math.max(0, Number(line.qty) || 0));
+  });
+  return { amount: Math.round(amount * 100) / 100, priced };
+}
 /** Gross profit a manager's percent is taken from: the project price minus its direct costs. */
 function orderGrossProfitForCommission(o) {
   // A project entered in the completed-projects card is paid from the same «Валовая прибыль» the card shows.
@@ -7379,6 +7404,58 @@ function proposalKpFilmRowHtml(o, film) {
   const sum = orderUserCanSeeInternalEconomics(o, currentUser()) ? `<b>${fmtMoney(film)}</b>` : '';
   return `<div data-kp-film-smart="${missing ? 'missing' : 'entered'}"><span>Плёнка <small>${mark}</small></span>${sum}</div>`;
 }
+/**
+ * Owner, 2026-12-28 (call): «менеджеры должны видеть прибыльную часть… чтобы они голову не ломали». A manager's
+ * browser has no crew pay or purchase prices, so the server counts the profit over the whole workspace
+ * (/api/v1/crm-ui/team-profit) and sends one cost and the gross profit. Asked again when the project changes.
+ */
+function proposalTeamProfitKey(o) {
+  const extras = proposalKpExtraRows(o).reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
+  return `${o.id}|${typeof cloudRevision !== 'undefined' ? cloudRevision : 0}|${Number(orderRevenue(o)) || 0}|${extras}`;
+}
+function proposalTeamProfitFromServer(o) {
+  const self = proposalTeamProfitFromServer;
+  self.answers = self.answers || new Map();
+  const key = proposalTeamProfitKey(o);
+  const kept = self.answers.get(o.id);
+  if (kept && (kept.key === key || kept.pending)) return kept.answer;
+  const entry = { key, pending: true, answer: kept?.answer && !kept.answer.error ? kept.answer : null };
+  self.answers.set(o.id, entry);
+  if (typeof fetch !== 'function') { entry.pending = false; entry.answer = { error: true }; return entry.answer; }
+  const oid = o.id;
+  // The change the manager just made reaches the server with the next save; the count waits for it.
+  setTimeout(() => {
+    fetch(`/api/v1/crm-ui/team-profit?projectId=${encodeURIComponent(oid)}`, { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then(result => { entry.answer = result?.data && Number.isFinite(Number(result.data.profit)) ? result.data : { error: true }; })
+      .catch(() => { entry.answer = { error: true }; })
+      .finally(() => {
+        entry.pending = false;
+        entry.key = proposalTeamProfitKey(getOrder(oid) || o);
+        if (typeof document === 'undefined') return;
+        const fresh = getOrder(oid);
+        document.querySelectorAll(`[data-kp-team-profit="${oid}"]`).forEach(node => { if (fresh) node.outerHTML = proposalTeamProfitHtml(fresh); });
+      });
+  }, 1200);
+  return entry.answer;
+}
+function proposalTeamProfitHtml(o) {
+  const answer = proposalTeamProfitFromServer(o);
+  const id = academyEsc(o.id);
+  if (!answer) return `<div class="rp-kpwin-profit" data-kp-team-profit="${id}" data-state="loading"><span>Прибыль проекта считается…</span></div>`;
+  if (answer.error) return `<div class="rp-kpwin-profit" data-kp-team-profit="${id}" data-state="error"><span>Прибыль не посчиталась. Откройте окно ещё раз.</span></div>`;
+  const notes = [];
+  if (answer.smartFilm === 'estimate') notes.push('Смарт-плёнка посчитана по цене закупки из каталога, пока закупка не внесена.');
+  if (answer.smartFilm === 'unpriced') notes.push('Цена закупки смарт-плёнки неизвестна, прибыль пока выше настоящей.');
+  if (answer.smart && !(answer.smartParts || []).some(part => part === 'power' || part === 'multi')) notes.push('В проекте нет блока питания, прибыль посчитана без него.');
+  const low = answer.price > 0 && answer.pct < 20;
+  return `<div class="rp-kpwin-profit" data-kp-team-profit="${id}" data-state="ready">
+      <div><span>Себестоимость <small>плёнка, монтаж и материалы, считает CRM</small></span><b>${fmtMoney(answer.cost)}</b></div>
+      <div class="rp-kpwin-profit-main"><span>Валовая прибыль</span><b>${fmtMoney(answer.profit)} · ${Number(answer.pct).toFixed(1)}%</b></div>
+      ${low ? '<span class="rp-kpwin-flag">Прибыль ниже 20%</span>' : ''}
+      ${notes.map(note => `<small data-kp-profit-note>${academyEsc(note)}</small>`).join('')}
+    </div>`;
+}
 function proposalKpAutoCostsHtml(o) {
   const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
   const rate = smallConsumablesRateNow();
@@ -7417,7 +7494,7 @@ function proposalKpAutoCostsHtml(o) {
         <input id="kp-cost-note" placeholder="Комментарий" aria-label="Комментарий к расходу">
         <button type="button" class="btn-primary" onclick="proposalWizardAddCost('${jsQuote(o.id)}')">Добавить</button>
       </div>` : `<button type="button" class="btn-ghost" data-kp-add-cost onclick="proposalWizardOpenCostForm('${jsQuote(o.id)}')">+ Расход</button>`}
-      ${economics}
+      ${ownerView ? economics : proposalTeamProfitHtml(o)}
     </div>`;
 }
 function proposalWizardOpenCostForm(oid) {
@@ -7498,7 +7575,7 @@ function proposalCostLinesHtml(o) {
       ${extras.length ? `<div class="rp-kpwin-costs-extras">${extras.map(extra).join('')}</div>` : ''}
       <div class="rp-kpwin-costs-add" data-kp-cost-add><span>+ Расход:</span>${presets.map(preset => `<button type="button" class="rp-kpwin-costs-chip" onclick="proposalWizardAddCostLine('${oid}','${jsQuote(preset.label)}')">${academyEsc(preset.label)}</button>`).join('')}</div>
       <div class="rp-kpwin-costs-sum"><span>Итого доп. расходы: <b>${fmtMoney(proposalCostLinesTotal(o))}</b></span></div>
-      ${economics}
+      ${economics || proposalTeamProfitHtml(o)}
     </div>`;
 }
 function proposalWizardCostRedraw(oid) {
