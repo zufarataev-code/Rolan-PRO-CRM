@@ -6479,10 +6479,11 @@ function installRangeText(plan) {
   const start = plan?.installationAt ? new Date(plan.installationAt) : null;
   const end = installPlanEnd(plan);
   if (!start || Number.isNaN(start.getTime())) return '';
-  const day = d => d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
-  const time = d => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const timeZone = 'America/Los_Angeles'; // the office clock, as in the fields where this time is typed
+  const day = d => d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short', timeZone });
+  const time = d => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone });
   if (!end) return `${day(start)} ${time(start)}`;
-  return start.toDateString() === end.toDateString() ? `${day(start)} ${time(start)}–${time(end)}` : `${day(start)} ${time(start)} → ${day(end)} ${time(end)}`;
+  return day(start) === day(end) ? `${day(start)} ${time(start)}–${time(end)}` : `${day(start)} ${time(start)} → ${day(end)} ${time(end)}`;
 }
 function installCrewText(plan) {
   const staff = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean);
@@ -13356,8 +13357,11 @@ async function measureVisitNotifyClientEnRoute(o) {
   const c = getClient(o.clientId);
   if (!c) return;
   const link = typeof clientVisitLink === 'function' ? await clientVisitLink(o.id) : '';
-  const subject = `Замерщик RolanPRO выехал — ${o.number}`;
-  const body = `Здравствуйте, ${c.name || ''}!\n\nЗамерщик RolanPRO выехал к вам по заказу ${o.number}.${link ? `\nКто к вам едет (фото, имя, телефон): ${link}` : ''}\n\nRolanPRO`;
+  const ru = clientMessageLang(c) === 'ru';
+  const subject = ru ? `Замерщик RolanPRO выехал — ${o.number}` : `Your RolanPRO specialist is on the way: ${o.number}`;
+  const body = ru
+    ? `${clientGreeting(c)}\n\nЗамерщик RolanPRO выехал к вам по заказу ${o.number}.${link ? `\nКто к вам едет (фото, имя, телефон): ${link}` : ''}\n\nRolanPRO`
+    : `${clientGreeting(c)}\n\nYour RolanPRO measurement specialist is on the way for project ${o.number}.${link ? `\nWho is coming (photo, name, phone): ${link}` : ''}\n\nRolanPRO`;
   const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
   sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }

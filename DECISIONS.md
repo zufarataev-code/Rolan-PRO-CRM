@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — One clock and the client's language in every message to a client
+
+- Dates and times in the CRM and in client messages are Los Angeles time on every device. A form field that shows a time saves it by the same clock (`datetimeLocalValue` with `officeInputIso`).
+- A client gets English unless Russian is chosen in the client's card. A Russian template from the settings never goes to an English client: the built-in English text goes instead.
+- A placeholder name («-», «Без имени») is not a name: the greeting goes without one.
+
 ## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
 
 - Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.

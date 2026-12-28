@@ -206,9 +206,10 @@ test('the install window, the installer\'s card and the project card show the pl
   const ctx: any = vm.createContext({ state: { lang: 'ru' }, Date, Math, Number });
   vm.runInContext(fn(html, 'fmtDateTime') + fn(html, 'fmtInstallSpan') + fn(stages, 'installPlanEnd') + fn(stages, 'installRangeText'), ctx);
   ctx.projectPlannedSchedules = (o: any) => o.serviceSchedules;
-  const o = { installationAt: new Date(2026, 11, 1, 8).toISOString(), serviceSchedules: [
-    { id: 'a', installationAt: new Date(2026, 11, 1, 8).toISOString(), endsAt: new Date(2026, 11, 1, 16).toISOString() },
-    { id: 'b', installationAt: new Date(2026, 11, 2, 9).toISOString(), endsAt: new Date(2026, 11, 3, 15).toISOString() },
+  // Los Angeles clock (UTC-8 in December), whatever the zone of the machine.
+  const o = { installationAt: '2026-12-01T16:00:00.000Z', serviceSchedules: [
+    { id: 'a', installationAt: '2026-12-01T16:00:00.000Z', endsAt: '2026-12-02T00:00:00.000Z' },
+    { id: 'b', installationAt: '2026-12-02T17:00:00.000Z', endsAt: '2026-12-03T23:00:00.000Z' },
   ] };
   const text = ctx.fmtInstallSpan(o);
   assert.match(text, /08:00 → .*3.*15:00/);

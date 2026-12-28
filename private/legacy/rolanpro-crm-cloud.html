@@ -10130,8 +10130,9 @@ async function runFollowUpScheduler() {
       // Fire action
       const c = getClient(o.clientId);
       if (!c) continue;
+      const followUp = clientFollowUpText(rule, clientMessageLang(c));
       const vars = (rule.action === 'sms') ? smsVars(o) : emailVars(o);
-      const body = fillTemplate(rule.template, vars);
+      const body = fillTemplate(followUp.text, vars);
       try {
         if (rule.action === 'sms' && c.phone && !['native','googlevoice'].includes(db.settings.sms?.method)) {
           if (db.settings.sms.method === 'twilio') await sendSmsViaTwilio(c.phone, body, {orderId:o.id, clientId:c.id});
@@ -10140,9 +10141,9 @@ async function runFollowUpScheduler() {
           const cfg = db.settings.email.emailjs;
           if (cfg.publicKey && cfg.serviceId && cfg.templateId) {
             window.emailjs.init({ publicKey: cfg.publicKey });
-            const subject = rule.label;
+            const subject = followUp.subject;
             await window.emailjs.send(cfg.serviceId, cfg.templateId, {
-              to_email: c.email, to_name: c.name, subject, message: body, ...vars,
+              to_email: c.email, to_name: clientMessageName(c), subject, message: body, ...vars,
             });
           }
         } else {
@@ -18488,7 +18489,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
 async function sendAutomaticClientNotice(orderId, templateKey = 'appointment') {
   const o = getOrder(orderId);
   if (!o) return;
-  const subject = `RolanPRO · ${o.number} · ${T(o.status)}`;
+  const subject = `RolanPRO · ${o.number} · ${clientStatusText(o.status, clientMessageLang(getClient(o.clientId)))}`;
   const body = orderCommunicationBody(orderId, templateKey);
   await dispatchClientCommunication(o, subject, body, `${templateKey}_manual_notice`, { manual: true });
   alert('Готово: CRM прошла по каналам, а всё что требует ручного клика попало в очередь коммуникаций.');
@@ -18565,14 +18566,17 @@ function orderCommunicationTeamIds(o) {
 function orderCommunicationVars(o) {
   const c = getClient(o?.clientId) || {};
   const active = orderClientActiveEvent(o);
-  const eventText = active?.at ? `${active.title}: ${fmtDateTime(active.at)}` : `статус: ${T(o?.status || '')}`;
+  const lang = clientMessageLang(c);
+  const status = clientStatusText(o?.status || '', lang);
+  const when = active?.at ? clientEventWhenText(o, active.type, lang) || clientWhenText(active.at, '', lang) : '';
+  const eventText = when ? `${clientEventTitle(active.type, lang)}: ${when}` : `${lang === 'ru' ? 'статус' : 'status'}: ${status}`;
   return {
-    client: c.name || 'клиент',
+    client: clientMessageName(c),
     orderNo: o?.number || '',
-    status: T(o?.status || ''),
+    status,
     event: eventText,
-    eventDate: active?.at ? fmtDateTime(active.at) : '',
-    address: orderAddress(o, c) || 'адрес уточняется',
+    eventDate: when,
+    address: orderAddress(o, c) || (lang === 'ru' ? 'адрес уточняется' : 'to be confirmed'),
     portalUrl: clientPortalUrl(o?.id) || '',
     sum: fmtMoney(orderRevenue(o || {})),
     // Before the client's yes there is no debt: a message then names the price, never «$0».
@@ -18582,18 +18586,23 @@ function orderCommunicationVars(o) {
   };
 }
 function orderCommunicationTemplates(o, canManage = orderUserCanManage()) {
+  const ru = clientMessageLang(getClient(o?.clientId)) === 'ru';
   const base = [
     {
       key: 'appointment',
       icon: '📅',
       label: 'Визит / замер',
-      body: 'Здравствуйте, {client}! По заказу {orderNo} назначено: {event}. Адрес: {address}. {portalLine}\n\n{company}',
+      body: ru
+          ? 'Здравствуйте, {client}! По заказу {orderNo} назначено: {event}. Адрес: {address}. {portalLine}\n\n{company}'
+          : 'Hello, {client}! Scheduled for project {orderNo}: {event}. Address: {address}. {portalLine}\n\n{company}',
     },
     {
       key: 'status',
       icon: '🔔',
       label: 'Статус заказа',
-      body: 'Здравствуйте, {client}! Заказ {orderNo}: текущий статус - {status}. {portalLine}\n\n{company}',
+      body: ru
+          ? 'Здравствуйте, {client}! Заказ {orderNo}: текущий статус - {status}. {portalLine}\n\n{company}'
+          : 'Hello, {client}! Project {orderNo}: current status is {status}. {portalLine}\n\n{company}',
     },
   ];
   if (canManage) {
@@ -18602,19 +18611,25 @@ function orderCommunicationTemplates(o, canManage = orderUserCanManage()) {
         key: 'proposal',
         icon: '📐',
         label: 'КП клиенту',
-        body: 'Здравствуйте, {client}! Подготовили предложение по заказу {orderNo}. Посмотреть статус, КП и детали можно здесь: {portalUrl}\n\n{company}',
+        body: ru
+          ? 'Здравствуйте, {client}! Подготовили предложение по заказу {orderNo}. Посмотреть статус, КП и детали можно здесь: {portalUrl}\n\n{company}'
+          : 'Hello, {client}! Your proposal for project {orderNo} is ready. See the proposal, status and details here: {portalUrl}\n\n{company}',
       },
       {
         key: 'payment',
         icon: '💳',
         label: 'Оплата / долг',
-        body: 'Здравствуйте, {client}! По заказу {orderNo} остаток к оплате: {debt}. {portalLine}\n\n{company}',
+        body: ru
+          ? 'Здравствуйте, {client}! По заказу {orderNo} остаток к оплате: {debt}. {portalLine}\n\n{company}'
+          : 'Hello, {client}! The balance due for project {orderNo} is {debt}. {portalLine}\n\n{company}',
       },
       {
         key: 'review',
         icon: '⭐',
         label: 'Отзыв',
-        body: 'Здравствуйте, {client}! Спасибо за заказ {orderNo}. Будем благодарны за отзыв: {reviewUrl}\n\n{company}',
+        body: ru
+          ? 'Здравствуйте, {client}! Спасибо за заказ {orderNo}. Будем благодарны за отзыв: {reviewUrl}\n\n{company}'
+          : 'Hello, {client}! Thank you for project {orderNo}. We would be grateful for a review: {reviewUrl}\n\n{company}',
       }
     );
   }
@@ -18626,7 +18641,9 @@ function orderCommunicationBody(orderId, templateKey) {
   const tpl = templates.find(x => x.key === templateKey) || templates[0];
   if (!o || !tpl) return '';
   const vars = orderCommunicationVars(o);
-  vars.portalLine = vars.portalUrl ? `Кабинет заказа: ${vars.portalUrl}` : 'Если нужно перенести или отменить визит, ответьте нам сообщением.';
+  vars.portalLine = clientMessageLang(getClient(o.clientId)) === 'ru'
+    ? (vars.portalUrl ? `Кабинет заказа: ${vars.portalUrl}` : 'Если нужно перенести или отменить визит, ответьте нам сообщением.')
+    : (vars.portalUrl ? `Project page: ${vars.portalUrl}` : 'To reschedule or cancel a visit, just reply to this message.');
   return fillTemplate(tpl.body, vars).replace(/\n{3,}/g, '\n\n').trim();
 }
 function setOrderCommunicationTemplate(orderId) {
@@ -22023,7 +22040,92 @@ function fmtDate(iso) {
 function fmtDateTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
-  return d.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+  // Office clock (2026-12-28): 9:00 in Los Angeles is 9:00 on every device. A manager's laptop on Kyiv time
+  // showed 19:00 here, and that text went to the client. A value without a zone is already a wall clock.
+  const moment = typeof iso !== 'string' || /(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) && iso.includes('T');
+  return d.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit', ...(moment ? { timeZone: 'America/Los_Angeles' } : {}) });
+}
+
+// ---------- WORDS FOR THE CLIENT ----------
+// 2026-12-28, a real notice said «29.12.2026, 19:00–10:00», «Здравствуйте, -!» and was in Russian to a client who
+// writes English. Whatever goes to a client takes its language from the client's card (English unless Russian is
+// chosen there), the Los Angeles time, and a name only when there is one.
+function clientMessageLang(c) { return c?.preferredLanguage === 'ru' ? 'ru' : 'en'; }
+/** The name for a greeting; «-», «?» or an empty field is no name. */
+function clientMessageName(c) {
+  const name = String(c?.name || '').trim();
+  return /\p{L}/u.test(name) && !/^(без имени|клиент|новый клиент|client|no name|unknown|n\/a)$/i.test(name) ? name : '';
+}
+function clientGreeting(c, lang = clientMessageLang(c)) {
+  const name = clientMessageName(c);
+  return `${lang === 'ru' ? 'Здравствуйте' : 'Hello'}${name ? `, ${name}` : ''}!`;
+}
+/** «Tue, Dec 29, 2026, 9:00 AM - 10:00 AM» or «29.12.2026, 09:00–10:00», always Los Angeles time. */
+function clientWhenText(startIso, endIso = '', lang = 'en') {
+  const start = new Date(startIso || '');
+  if (Number.isNaN(start.getTime())) return '';
+  const locale = lang === 'ru' ? 'ru-RU' : 'en-US';
+  const timeZone = 'America/Los_Angeles';
+  const plain = text => text.replace(/[\u00a0\u202f]/g, ' ');
+  const day = date => plain(date.toLocaleDateString(locale, lang === 'ru' ? { day: '2-digit', month: '2-digit', year: 'numeric', timeZone } : { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone }));
+  const time = date => plain(date.toLocaleTimeString(locale, lang === 'ru' ? { hour: '2-digit', minute: '2-digit', timeZone } : { hour: 'numeric', minute: '2-digit', hour12: true, timeZone }));
+  const from = `${day(start)}, ${time(start)}`;
+  const end = new Date(endIso || '');
+  if (Number.isNaN(end.getTime()) || end <= start) return from;
+  return `${from}${lang === 'ru' ? '–' : ' - '}${day(end) === day(start) ? '' : `${day(end)}, `}${time(end)}`;
+}
+/** When a visit is, for the client: a measurement keeps its arrival window. */
+function clientEventWhenText(o, type, lang = 'en') {
+  const field = { consultation: 'consultationAt', measure: 'measurementAt', install: 'installationAt', complaint: 'complaintAt' }[type];
+  return field ? clientWhenText(o?.[field], type === 'measure' ? o?.measurementWindowEndAt : '', lang) : '';
+}
+function clientEventTitle(type, lang = 'en') {
+  const names = lang === 'ru'
+    ? { consultation: 'Консультация', measure: 'Замер', install: 'Монтаж', complaint: 'Визит по обращению' }
+    : { consultation: 'consultation', measure: 'measurement visit', install: 'installation', complaint: 'service visit' };
+  return names[type] || (lang === 'ru' ? 'Визит' : 'visit');
+}
+function clientStatusText(status, lang = 'en') {
+  return (I18N[lang] && I18N[lang][status]) || T(status);
+}
+/** A saved template in Russian is not for a client who reads English. */
+function clientTemplateFits(text, lang) { return lang === 'ru' || !/[а-яё]/i.test(String(text || '')); }
+/** English letters of the stages; a template saved in English in the settings wins over these. */
+function clientEnglishEmailTemplate(statusKey) {
+  const letter = (subject, text) => ({ subject: `${subject}: project {orderNo}`, body: `Hello, {client}!\n\n${text}\n\n{company}` });
+  const letters = {
+    consultation_scheduled: letter('Your consultation is scheduled', 'Your consultation for project {orderNo} is scheduled. Our specialist will contact you at the agreed time.\n\nProject page: {portalUrl}'),
+    measurement_scheduled: letter('Your measurement visit is scheduled', 'The measurement visit for project {orderNo} is scheduled. Our specialist will arrive at the agreed time.\n\nProject page: {portalUrl}'),
+    measurement_done: letter('Measurements are complete', 'The measurements for project {orderNo} are complete. We are preparing your proposal.\n\nProject page: {portalUrl}'),
+    proposal_sent: letter('Your proposal is ready', 'Your proposal for project {orderNo} is ready. The total is {sum}.\n\nTo reserve an installation date, please approve the proposal here:\n{portalUrl}\n\nThe deposit details will open after you approve it.'),
+    proposal_accepted: letter('Your proposal is approved', 'Thank you for approving the proposal for project {orderNo}.\n\nTo reserve the installation date, please pay the deposit. The details are on your project page:\n{portalUrl}'),
+    installation_scheduled: letter('Your installation is scheduled', 'The installation for project {orderNo} is scheduled. Our team will arrive at the agreed time. Please be on site.\n\nDetails: {portalUrl}'),
+    installation_accepted: letter('Your installation is confirmed', 'The installation team has accepted project {orderNo} and is getting ready.'),
+    installation_en_route: letter('Our team is on the way', 'The installation team is on the way to you for project {orderNo}.'),
+    installation_in_progress: letter('Installation has started', 'Our team has started work on project {orderNo}.'),
+    installation_done: letter('Installation is complete', 'The installation for project {orderNo} is complete. Thank you for your trust!\n\nWithin 24 hours we will ask you for a short review of our work.\n\n{portalUrl}'),
+    act_signed: letter('Work acceptance is signed', 'The work acceptance for project {orderNo} is signed. Thank you for working with us.'),
+    payment_received: letter('Payment received', 'We received your payment for project {orderNo}, {sum}. Thank you!\n\nDocuments: {portalUrl}'),
+    completed: letter('Your project is complete', 'Project {orderNo} is complete. We will be glad to work with you again, and we have a referral bonus for your friends.\n\nDetails: {portalUrl}'),
+    review_request: letter('How did we do?', 'We would be grateful for a short review of our work. It takes one minute:\n\n{portalUrl}'),
+  };
+  return letters[statusKey] || null;
+}
+/** The letter of a stage in the client's language. */
+function clientEmailTemplate(statusKey, lang) {
+  const saved = getEmailTemplate(statusKey);
+  if (!saved || clientTemplateFits(`${saved.subject || ''} ${saved.body || ''}`, lang)) return saved;
+  return clientEnglishEmailTemplate(statusKey);
+}
+/** Automatic follow-ups after the installation: subject and text in the client's language. */
+function clientFollowUpText(rule, lang) {
+  if (clientTemplateFits(rule?.template, lang)) return { subject: clientTemplateFits(rule?.label, lang) ? rule.label : 'RolanPRO', text: rule?.template || '' };
+  return {
+    fu_review_24h: { subject: 'How did we do?', text: 'RolanPRO: Thank you for project {orderNo}! We would be grateful for a review: {portalUrl}' },
+    fu_check_6m: { subject: 'How is your window film?', text: 'Hello, {client}!\n\nIt has been six months since we installed the film for project {orderNo}. Is everything working as expected? If you have any questions, we are here.\n\n{company}' },
+    fu_anniv_1y: { subject: 'One year with your window film', text: 'Hello, {client}!\n\nA year ago we installed your film (project {orderNo}). Thank you for choosing us!\n\nIf you decide to add or update film, you have 10% off with the code THANKYOU.\n\n{company}' },
+    fu_reactivate_3y: { subject: 'New window film options', text: 'Hello, {client}!\n\nIt has been three years since our last project. Modern films give 20-30% better UV protection and heat insulation.\n\nContact us for a free consultation. {portalUrl}\n\n{company}' },
+  }[rule?.id] || { subject: rule?.label, text: rule?.template || '' }; // a rule the owner wrote himself goes as written
 }
 /**
  * Owner, 2026-12-17: «когда назначаем дату монтажа… монтажник должен понимать, когда примерно
@@ -22704,11 +22806,13 @@ async function autoNotifyClient(o, statusKey) {
   const c = getClient(o.clientId);
   if (!c) { console.log('[AutoNotify]', o.number, statusKey, '→ skip: no client'); return; }
   if (communicationSettings().autoOnStatus === false) return;
-  const smsTpl = (db.settings.sms?.templates || {})[statusKey];
-  const emailTpl = (db.settings.email?.templates || {})[statusKey];
+  const lang = clientMessageLang(c);
+  const savedSms = getSmsTemplate(statusKey);
+  const smsTpl = savedSms && clientTemplateFits(savedSms, lang) ? savedSms : null;
+  const emailTpl = clientEmailTemplate(statusKey, lang);
   const subject = emailTpl?.subject
     ? fillTemplate(emailTpl.subject, emailVars(o))
-    : `RolanPRO · ${o.number} · ${T(statusKey)}`;
+    : `RolanPRO · ${o.number} · ${clientStatusText(statusKey, lang)}`;
   const smsText = smsTpl
     ? fillTemplate(smsTpl, smsVars(o, statusKey))
     : orderCommunicationBody(o.id, 'status');
@@ -22719,7 +22823,7 @@ async function autoNotifyClient(o, statusKey) {
   const emailText = emailTpl?.body
     ? fillTemplate(emailTpl.body, emailVars(o))
     : smsText;
-  const emailBody = link && !emailText.includes(link) ? `${emailText}\n\nКто к вам едет (фото, имя, телефон): ${link}` : emailText;
+  const emailBody = link && !emailText.includes(link) ? `${emailText}\n\n${lang === 'ru' ? 'Кто к вам едет (фото, имя, телефон)' : 'Who is coming (photo, name, phone)'}: ${link}` : emailText;
   await dispatchClientCommunication(o, subject, emailBody, `${statusKey}_client_notice`, {
     statusKey,
     kind: 'status',
@@ -22973,8 +23077,17 @@ function datetimeLocalValue(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
+  // The field shows the office clock, and officeInputIso reads it back the same way.
+  if (typeof officeWallParts === 'function') { const wall = officeWallParts(d.toISOString()); return `${wall.date}T${wall.time}`; }
   const shifted = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
   return shifted.toISOString().slice(0, 16);
+}
+/** A date and time typed in a form, as Los Angeles time whatever the device's zone; '' when it is not a date. */
+function officeInputIso(value) {
+  const wall = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(value || ''));
+  if (wall && typeof officeWallIso === 'function') return officeWallIso(wall[1], wall[2]);
+  const at = new Date(value || '');
+  return Number.isNaN(at.getTime()) ? '' : at.toISOString();
 }
 function orderEventInfo(type) {
   const map = {
@@ -23091,6 +23204,7 @@ function pendingClientRequests(o) {
 }
 function clientNoticePortalText(o) {
   const url = clientPortalUrl(o.id);
+  if (clientMessageLang(getClient(o.clientId)) !== 'ru') return url ? `\nProject page: ${url}` : '\nTo reschedule or cancel a visit, please reply to your RolanPRO manager.';
   return url ? `\nКабинет заказа: ${url}` : '\nЕсли нужно перенести или отменить визит, ответьте менеджеру RolanPRO.';
 }
 async function sendClientOperationalMessage(o, subject, body, timelineKey, opts = {}) {
@@ -23127,12 +23241,18 @@ async function notifyClientEventScheduled(orderId, type) {
   if (!o || !c || !info.field || !o[info.field]) return;
   const link = await clientVisitLink(orderId);
   // Owner, 2026-12-18: a measurement booked as a window reaches the client as the same window.
-  const when = type === 'measure' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o[info.field]) : fmtDateTime(o[info.field]);
-  const subject = `${info.title} RolanPRO назначен(а) — ${o.number}`;
-  const body = `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
+  const lang = clientMessageLang(c);
+  const ru = lang === 'ru';
+  const when = clientEventWhenText(o, type, lang);
+  const title = clientEventTitle(type, lang);
+  const address = orderAddress(o, c);
+  const subject = ru ? `${title} RolanPRO назначен(а) — ${o.number}` : `Your RolanPRO ${title} is scheduled: ${o.number}`;
+  const body = ru
+    ? `${clientGreeting(c)}\n\n${title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${address || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`
+    : `${clientGreeting(c)}\n\nYour ${title} for project ${o.number} is scheduled for ${when}.\nAddress: ${address || 'to be confirmed'}\n\n${link ? `See who is coming or ask for another time: ${link}` : `You can ask to reschedule or cancel.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
   const statusKey = type === 'consultation' ? 'consultation_scheduled' : type === 'measure' ? 'measurement_scheduled' : 'installation_scheduled';
   const smsTemplate = getSmsTemplate(statusKey);
-  const smsText = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `ROLANPRO: ${info.title} for ${o.number} is scheduled for ${when}.`;
+  const smsText = smsTemplate && clientTemplateFits(smsTemplate, lang) ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `ROLANPRO: Your ${clientEventTitle(type)} for ${o.number} is scheduled for ${clientEventWhenText(o, type)}.`;
   const smsBody = link && !smsText.includes(link) ? `${smsText} Details / reschedule: ${link}` : smsText;
   sendClientOperationalMessage(o, subject, body, `${type}_client_notice`, { smsBody, emailBody: body });
 }
@@ -23142,10 +23262,20 @@ function notifyClientRequestResolved(orderId, requestId, accepted) {
   const c = getClient(o?.clientId);
   if (!o || !req || !c) return;
   const info = orderEventInfo(req.eventType);
+  const lang = clientMessageLang(c);
+  const moved = req.type === 'reschedule' ? clientWhenText(req.requestedAt, '', lang) : '';
+  const portal = clientNoticePortalText(o);
+  if (lang !== 'ru') {
+    const text = accepted
+      ? `We accepted your request about the ${clientEventTitle(req.eventType)} for project ${o.number}.${moved ? `\nNew time: ${moved}.` : '\nYour manager will contact you with the details.'}`
+      : `We received your request for project ${o.number}. The schedule stays the same for now, and your manager will contact you.`;
+    sendClientOperationalMessage(o, `Your request for ${o.number} is ${accepted ? 'accepted' : 'received'}`, `${clientGreeting(c)}\n\n${text}${portal}\n\nRolanPRO`, accepted ? 'client_request_accepted_notice' : 'client_request_declined_notice');
+    return;
+  }
   const subject = accepted ? `Запрос по заказу ${o.number} принят` : `Запрос по заказу ${o.number} получен`;
   const body = accepted
-    ? `Здравствуйте, ${c.name || ''}!\n\nМы приняли ваш запрос по событию "${info.title}" для заказа ${o.number}.${req.type === 'reschedule' && req.requestedAt ? `\nНовое время: ${fmtDateTime(req.requestedAt)}.` : '\nМенеджер свяжется с вами для уточнения.'}${clientNoticePortalText(o)}\n\nRolanPRO`
-    : `Здравствуйте, ${c.name || ''}!\n\nМы увидели ваш запрос по заказу ${o.number}. Сейчас оставляем текущий график без изменений, менеджер свяжется с вами.${clientNoticePortalText(o)}\n\nRolanPRO`;
+    ? `${clientGreeting(c)}\n\nМы приняли ваш запрос по событию "${info.title}" для заказа ${o.number}.${moved ? `\nНовое время: ${moved}.` : '\nМенеджер свяжется с вами для уточнения.'}${portal}\n\nRolanPRO`
+    : `${clientGreeting(c)}\n\nМы увидели ваш запрос по заказу ${o.number}. Сейчас оставляем текущий график без изменений, менеджер свяжется с вами.${portal}\n\nRolanPRO`;
   sendClientOperationalMessage(o, subject, body, accepted ? 'client_request_accepted_notice' : 'client_request_declined_notice');
 }
 // Owner, 2026-10-10: the next step of a project follows its services. A
@@ -23454,7 +23584,7 @@ function requestClientScheduleChange(orderId, eventType, type) {
     type,
     eventType,
     currentAt: info.field ? o[info.field] || null : null,
-    requestedAt: type === 'reschedule' ? new Date(requestedRaw).toISOString() : null,
+    requestedAt: type === 'reschedule' ? officeInputIso(requestedRaw) : null,
     reason,
     status: 'new',
     createdAt: new Date().toISOString(),
@@ -35715,7 +35845,7 @@ function projectCardToggleCrew(oid, key, userId, checked) {
 function projectCardSetDate(oid, key, value) {
   const o = getOrder(oid);
   if (!projectCardCanPlan(o)) return;
-  const at = value ? new Date(value) : null;
+  const at = value ? new Date(typeof officeInputIso === 'function' ? officeInputIso(value) : value) : null;
   if (at && Number.isNaN(at.getTime())) return;
   const entry = projectCardSchedule(o, key);
   if (!projectCardKeepsPlan(o, entry, { ...entry, installationAt: at ? at.toISOString() : '' })) return;
@@ -36462,7 +36592,7 @@ function readProjectServiceSchedule(o) {
     const value = document.getElementById(`service-date-${index}`)?.value || '';
     const installerIds = [...new Set(Array.from(document.querySelectorAll(`.service-installer-${index}:checked`)).map(input => input.value))];
     if (!value || Number.isNaN(new Date(value).getTime()) || !installerIds.length || installerIds.some(id => !activeIds.has(id))) throw new Error(`Укажите дату и исполнителя: ${group.name}`);
-    return { id: group.id, installationAt: new Date(value).toISOString(), installerIds };
+    return { id: group.id, installationAt: typeof officeInputIso === 'function' ? officeInputIso(value) : new Date(value).toISOString(), installerIds };
   });
 }
 
@@ -41373,7 +41503,7 @@ function updateWorkItem(oid, itemId, field, value) {
   const o = getOrder(oid);
   const item = orderWorkItems(o).find(i => i.id === itemId);
   if (!item) return;
-  item[field] = field === 'at' && value ? new Date(value).toISOString() : value;
+  item[field] = field === 'at' && value ? officeInputIso(value) : value;
   save();
 }
 
@@ -50488,17 +50618,14 @@ function aiClearHistory() { _aiHistory = []; render(); }
 // ---------- SMS ----------
 function smsVars(o, statusKey = o.status) {
   const c = getClient(o.clientId) || {};
-  const scheduledAt = statusKey === 'consultation_scheduled'
-    ? o.consultationAt
-    : statusKey === 'measurement_scheduled'
-      ? o.measurementAt
-      : o.installationAt;
+  const eventType = statusKey === 'consultation_scheduled' ? 'consultation' : statusKey === 'measurement_scheduled' ? 'measure' : 'install';
   return {
-    client: c.name || '',
+    client: clientMessageName(c),
     orderNo: o.number,
-    status: T(o.status),
+    status: clientStatusText(o.status, clientMessageLang(c)),
     sum: fmtMoney(orderRevenue(o)),
-    date: !scheduledAt ? '' : statusKey === 'measurement_scheduled' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(scheduledAt) : fmtDateTime(scheduledAt),
+    // The SMS templates are in English, so the date inside them is too.
+    date: clientEventWhenText(o, eventType, clientTemplateFits(getSmsTemplate(statusKey), 'en') ? 'en' : 'ru'),
     portalUrl: clientPortalUrl(o.id),
     company: db.settings.companyName || 'RolanPRO',
     googleReview: db.settings.googleReviewUrl || clientPortalUrl(o.id),
@@ -51300,15 +51427,17 @@ async function sendComposedSms(orderId) {
 function emailVars(o) {
   const c = getClient(o.clientId) || {};
   return {
-    client: c.name || '',
+    client: clientMessageName(c),
     orderNo: o.number,
-    status: T(o.status),
+    status: clientStatusText(o.status, clientMessageLang(c)),
     sum: fmtMoney(orderRevenue(o)),
     portalUrl: clientPortalUrl(o.id),
     company: db.settings.companyName || 'RolanPRO',
   };
 }
 function fillTemplate(tpl, vars) {
+  // No name: «Hello, {client}!» becomes «Hello!», never «Hello, !».
+  if (!vars.client) tpl = tpl.replace(/,\s*\{client\}/g, '').replace(/\{client\}(?:,\s*)?/g, '');
   return tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] != null ? vars[k] : '');
 }
 function getEmailTemplate(statusKey) {
@@ -51433,7 +51562,7 @@ async function sendOrderEmail(orderId, statusKey) {
   const o = getOrder(orderId);
   const c = getClient(o.clientId);
   if (!c?.email) { alert(state.lang === 'ru' ? 'У клиента нет email' : 'Client has no email'); return; }
-  const tpl = getEmailTemplate(statusKey || o.status);
+  const tpl = clientEmailTemplate(statusKey || o.status, clientMessageLang(c));
   if (!tpl) { alert(state.lang === 'ru' ? 'Шаблон не найден' : 'Template not found'); return; }
   const vars = emailVars(o);
   const subject = fillTemplate(tpl.subject, vars);

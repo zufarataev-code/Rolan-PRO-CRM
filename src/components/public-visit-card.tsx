@@ -66,9 +66,9 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
   // the visit page itself (standalone) still shows it with the manager's phone.
   if (!standalone && visitTimePassed(visit)) return null;
   const title = TITLES[visit.type][language];
-  const start = new Date(visit.at).toLocaleString(ru ? "ru-RU" : "en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const start = new Date(visit.at).toLocaleString(ru ? "ru-RU" : "en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" });
   // A measurement booked as a window (8–9) shows the same window the manager chose.
-  const at = visit.until ? `${start}–${new Date(visit.until).toLocaleTimeString(ru ? "ru-RU" : "en-US", { hour: "numeric", minute: "2-digit" })}` : start;
+  const at = visit.until ? `${start}–${new Date(visit.until).toLocaleTimeString(ru ? "ru-RU" : "en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" })}` : start;
 
   async function send() {
     if (!mode) return;
