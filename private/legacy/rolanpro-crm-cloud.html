@@ -23593,7 +23593,8 @@ function restoreRenderPosition(snapshot) {
     if (away && field.type === 'number') { const value = field.value; field.value = ''; field.value = value; }
   }
 
-  if (snapshot.typed != null && field.value !== snapshot.typed) {
+  const refilled = snapshot.typed != null && field.value !== snapshot.typed;
+  if (refilled) {
     field.value = snapshot.typed;
     // The browser counts only what is typed after the redraw as a change, so leaving the field says it once.
     let said = false;
@@ -23602,7 +23603,9 @@ function restoreRenderPosition(snapshot) {
   }
   snapshot.typed = null;
 
-  if (snapshot.selectionStart !== null && 'setSelectionRange' in field) {
+  // The second pass comes a frame later: the field already has its cursor, and a digit may be typed by then. Moving the
+  // cursor back in front of it turned «36» into «63».
+  if ((away || refilled) && snapshot.selectionStart !== null && 'setSelectionRange' in field) {
     try {
       field.setSelectionRange(snapshot.selectionStart, snapshot.selectionEnd);
     } catch {

@@ -206,6 +206,28 @@ test("the next window takes the last film of its own direction only", () => {
   assert.equal(ctx.managerRememberedFilmId({}, "smart_film"), "");
 });
 
+test("the cursor returns once: a digit typed before the second pass of a redraw stays in front of nothing", () => {
+  let frame = () => {};
+  const page = { activeElement: null as unknown, body: {}, getElementById: (): unknown => field, querySelector: () => null };
+  const field = {
+    id: "mm-new-width", type: "text", value: "", cursor: 9,
+    focus() { page.activeElement = field; },
+    setSelectionRange(start: number) { field.cursor = Math.min(start, field.value.length); },
+  };
+  const ctx = vm.createContext({
+    window: { scrollTo: () => undefined }, requestAnimationFrame: (run: () => void) => { frame = run; },
+    document: page,
+    __keepTypedNumber: "", __typingFieldId: "",
+  });
+  vm.runInContext(`${fn("restoreRenderPosition")}\n${fn("restoreRenderPositionStable")}`, ctx);
+  ctx.restoreRenderPositionStable({ windowTop: 0, scrollers: [], focusId: field.id, focusPlaceholder: null, selectionStart: 0, selectionEnd: 0, typed: null });
+  assert.equal(field.cursor, 0, "the new field gets its cursor");
+  field.value = "3";
+  field.cursor = 1;
+  frame();
+  assert.equal(field.cursor, 1, "«36» does not become «63»");
+});
+
 test("the phone keeps its own one-hand screen; the computer has none of it", () => {
   const modal = fn("renderManagerMeasureModal");
   assert.ok(modal.indexOf("managerMeasureV2Html(") > modal.indexOf("${wide ? managerClientSizesHtml("), "inside the phone's part");
