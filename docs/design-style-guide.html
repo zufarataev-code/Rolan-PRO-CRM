@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ROLANPRO CRM — витрина дизайна</title>
+  <style>
+    :root { font-family: Inter, system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #1a1a1a; color: #f4f4f4; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    .page { padding: 16px; }
+    .lead { margin: 8px 0 16px; color: #c8c8c8; max-width: 70rem; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 980px) { .pair { grid-template-columns: 1fr; } }
+    .theme { border-radius: 12px; overflow: hidden; min-height: 100%; }
+    .theme h2 { margin: 0; padding: 12px 16px; font-size: 1rem; }
+    .theme .body { padding: 16px; display: grid; gap: 16px; }
+    .light { background: #f7f8f9; color: #002e32; }
+    .light h2 { background: #ffffff; border-bottom: 1px solid #d2e3da; }
+    .dark { background: #0d2821; color: #effbf5; }
+    .dark h2 { background: rgb(18 54 43 / .96); border-bottom: 1px solid rgb(179 235 215 / .38); }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 8px; }
+    .swatch { border-radius: 8px; overflow: hidden; border: 1px solid rgb(0 0 0 / .12); }
+    .swatch i { display: block; height: 44px; }
+    .swatch span { display: block; padding: 6px 8px; font-size: 11px; line-height: 1.3; }
+    .light .swatch span { background: #fff; color: #002e32; }
+    .dark .swatch span { background: #0f3d30; color: #f7fffb; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .chip { border-radius: 4px; font-weight: 700; font-size: 12px; padding: 6px 10px; }
+    .light .chip { background: #fff; color: #002e32; border: 1px solid #d2e3da; }
+    .dark .chip { background: #e7f6ef; color: #08372c; }
+    .chip.on-light { background: #004d4f; color: #f7f8f9; border-color: #004d4f; }
+    .chip.on-dark { background: #0f3d30; color: #f7fffb; border: 1px solid #8fd0b4; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .card { border-radius: 8px; padding: 12px; }
+    .light .card { background: #fff; border: 1px solid #d2e3da; box-shadow: 0 1px 2px rgb(0 46 50 / .06); }
+    .dark .card { background: #0f3d30; border: 1px solid #8fd0b4; color: #f7fffb; }
+    .card b { display: block; font-size: 1.25rem; }
+    .card small { opacity: .85; }
+    .board { border-radius: 8px; padding: 10px; border: 1px solid; }
+    .light .board { background: linear-gradient(165deg, color-mix(in srgb, var(--stage) 20%, #fff), color-mix(in srgb, var(--stage) 9%, #fff)); border-color: color-mix(in srgb, var(--stage) 40%, #fff); color: #002e32; }
+    .dark .board { background: linear-gradient(165deg, color-mix(in srgb, var(--stage) 34%, #08201f), color-mix(in srgb, var(--stage) 18%, #08201f)); border-color: color-mix(in srgb, var(--stage) 62%, #08201f); color: #f4fff9; }
+    .neon { display: block; height: 8px; border-radius: 99px; margin-top: 8px; background: var(--stage); box-shadow: 0 0 7px 1px color-mix(in srgb, var(--stage) 60%, transparent); }
+    button { min-height: 44px; border-radius: 8px; font-weight: 700; padding: 0 14px; cursor: default; }
+    .light .primary { background: #004d4f; color: #f7f8f9; border: 0; }
+    .dark .primary { background: #0b6b4e; color: #f7fffb; border: 0; }
+    .light .ghost { background: #fff; color: #002e32; border: 1px solid #d2e3da; }
+    .dark .ghost { background: transparent; color: #f7fffb; border: 1px solid #8fd0b4; }
+    .danger { background: #8f2027; color: #fff; border: 0; }
+    .modal { border-radius: 10px; overflow: hidden; box-shadow: 0 30px 80px -30px rgba(13,22,33,.65); }
+    .light .modal { background: #fff; color: #002e32; border: 1px solid #d2e3da; }
+    .dark .modal { background: #0f3d30; color: #f7fffb; border: 1px solid #8fd0b4; }
+    .modal header { display: flex; justify-content: space-between; gap: 8px; padding: 12px 14px; }
+    .light .modal header { background: #f7f8f9; border-bottom: 1px solid #d2e3da; }
+    .dark .modal header { background: #1c4236; border-bottom: 1px solid rgb(179 235 215 / .38); }
+    .kicker { font-size: 12px; font-weight: 700; }
+    .light .kicker { color: #004d4f; }
+    .dark .kicker { color: #a0ecd0; }
+    .tabs { display: flex; gap: 6px; padding: 8px 14px; }
+    .tab { flex: 1; text-align: center; border-radius: 6px; padding: 8px; font-size: 12px; font-weight: 700; }
+    .light .tab { background: #f7f8f9; color: #002e32; border: 1px solid #d2e3da; }
+    .dark .tab { background: #204d40; color: #effbf5; border: 1px solid rgb(179 235 215 / .38); }
+    .light .tab.current { background: #004d4f; color: #f7f8f9; border-color: #004d4f; }
+    .dark .tab.current { background: #0b6b4e; color: #f7fffb; border-color: #0b6b4e; }
+    .modal .content { padding: 12px 14px; }
+    .modal footer { padding: 12px 14px; }
+    .light .modal footer { background: #f7f8f9; border-top: 1px solid #d2e3da; }
+    .dark .modal footer { background: #1c4236; }
+    .empty { padding: 16px; text-align: center; border: 1px dashed; border-radius: 8px; }
+    .light .empty { color: #004d4f; border-color: #d2e3da; }
+    .dark .empty { color: #bad8ce; border-color: rgb(179 235 215 / .38); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; }
+    .light th { background: #f7f8f9; color: #002e32; }
+    .light td { background: #fff; border-top: 1px solid #d2e3da; }
+    .dark th { background: #1c4236; color: #f7fffb; }
+    .dark td { background: #0f3d30; color: #f7fffb; border-top: 1px solid #8fd0b4; }
+    label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+    input { min-height: 44px; border-radius: 6px; padding: 0 10px; }
+    .light input { background: #fff; border: 1px solid #d2e3da; color: #002e32; }
+    .dark input { background: #1c4236; border: 1px solid rgb(179 235 215 / .38); color: #effbf5; }
+    h3 { margin: 0 0 8px; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>ROLANPRO CRM — витрина дизайна</h1>
+    <p class="lead">Светлая тема слева (или сверху на узком экране), тёмная справа. Токены из DESIGN.md: светлая #963, тёмная emerald. Главная кнопка тёмно-зелёная.</p>
+    <div class="pair">
+      <section class="theme light">
+        <h2>Светлая тема</h2>
+        <div class="body">
+          <div>
+            <h3>Палитра</h3>
+            <div class="swatches">
+              <div class="swatch"><i style="background:#f7f8f9"></i><span>фон #f7f8f9</span></div>
+              <div class="swatch"><i style="background:#ffffff"></i><span>карточка #ffffff</span></div>
+              <div class="swatch"><i style="background:#002e32"></i><span>текст #002e32</span></div>
+              <div class="swatch"><i style="background:#004d4f"></i><span>бренд #004d4f</span></div>
+              <div class="swatch"><i style="background:#d2e3da"></i><span>линия #d2e3da</span></div>
+              <div class="swatch"><i style="background:#8f2027"></i><span>опасность #8f2027</span></div>
+            </div>
+          </div>
+          <div>
+            <h3>Индикаторы</h3>
+            <div class="row">
+              <span class="chip"><i class="dot" style="background:#2563eb"></i> Лид</span>
+              <span class="chip"><i class="dot" style="background:#0891b2"></i> Консультация</span>
+              <span class="chip"><i class="dot" style="background:#7c3aed"></i> Замер</span>
+              <span class="chip on-light">КП</span>
+              <span class="chip"><i class="dot" style="background:#059669"></i> Монтаж</span>
+              <span class="chip"><i class="dot" style="background:#dc2626"></i> Оплата</span>
+            </div>
+          </div>
+          <div>
+            <h3>Карточки дашборда</h3>
+            <div class="cards">
+              <div class="card"><small>Пришло</small><b>$12 400</b></div>
+              <div class="card"><small>Должны</small><b>$3 180</b></div>
+              <div class="board" style="--stage:#ff8400"><b>КП / согласование</b><small>литая полоска</small><i class="neon"></i></div>
+              <div class="board" style="--stage:#00cd5f"><b>Монтаж</b><small>без свечения вокруг</small><i class="neon"></i></div>
+            </div>
+          </div>
+          <div>
+            <h3>Кнопки</h3>
+            <div class="row">
+              <button class="primary" type="button">Собрать КП →</button>
+              <button class="ghost" type="button">К проекту</button>
+              <button class="danger" type="button">Удалить</button>
+            </div>
+          </div>
+          <div>
+            <h3>Окно</h3>
+            <div class="modal">
+              <header><div><div class="kicker">R-TEST · Клиент</div><strong>Коммерческое предложение</strong></div><span>$2 400</span></header>
+              <div class="tabs"><div class="tab current">1 Состав</div><div class="tab">2 Как увидит</div><div class="tab">3 Отправить</div></div>
+              <div class="content">Светлая шапка, зелёные вкладки, без синего.</div>
+              <footer><button class="primary" type="button" style="width:100%">Собрать КП →</button></footer>
+            </div>
+          </div>
+          <div>
+            <h3>Таблица, форма, пусто</h3>
+            <table><thead><tr><th>Проект</th><th>Сумма</th></tr></thead><tbody><tr><td>R-TEST</td><td>$2 400</td></tr></tbody></table>
+            <label style="margin-top:8px">Телефон <input value="(424) 325-0512" readonly></label>
+            <div class="empty" style="margin-top:8px">Пока нет проектов.</div>
+          </div>
+        </div>
+      </section>
+      <section class="theme dark">
+        <h2>Тёмная тема</h2>
+        <div class="body">
+          <div>
+            <h3>Палитра</h3>
+            <div class="swatches">
+              <div class="swatch"><i style="background:#0d2821"></i><span>фон #0d2821</span></div>
+              <div class="swatch"><i style="background:#0f3d30"></i><span>карточка #0f3d30</span></div>
+              <div class="swatch"><i style="background:#effbf5"></i><span>текст #effbf5</span></div>
+              <div class="swatch"><i style="background:#a0ecd0"></i><span>акцент #a0ecd0</span></div>
+              <div class="swatch"><i style="background:#0b6b4e"></i><span>кнопка #0b6b4e</span></div>
+              <div class="swatch"><i style="background:#8fd0b4"></i><span>кромка #8fd0b4</span></div>
+            </div>
+          </div>
+          <div>
+            <h3>Индикаторы</h3>
+            <div class="row">
+              <span class="chip"><i class="dot" style="background:#1f4bff"></i> Лид</span>
+              <span class="chip"><i class="dot" style="background:#00b8f0"></i> Консультация</span>
+              <span class="chip"><i class="dot" style="background:#9628ff"></i> Замер</span>
+              <span class="chip on-dark">КП</span>
+              <span class="chip"><i class="dot" style="background:#00cd5f"></i> Монтаж</span>
+              <span class="chip"><i class="dot" style="background:#ff2f45"></i> Оплата</span>
+            </div>
+          </div>
+          <div>
+            <h3>Карточки дашборда</h3>
+            <div class="cards">
+              <div class="card"><small>Пришло</small><b>$12 400</b></div>
+              <div class="card"><small>Должны</small><b>$3 180</b></div>
+              <div class="board" style="--stage:#ff8400"><b>КП / согласование</b><small>литая полоска</small><i class="neon"></i></div>
+              <div class="board" style="--stage:#00cd5f"><b>Монтаж</b><small>без свечения вокруг</small><i class="neon"></i></div>
+            </div>
+          </div>
+          <div>
+            <h3>Кнопки</h3>
+            <div class="row">
+              <button class="primary" type="button">Собрать КП →</button>
+              <button class="ghost" type="button">К проекту</button>
+              <button class="danger" type="button">Удалить</button>
+            </div>
+          </div>
+          <div>
+            <h3>Окно</h3>
+            <div class="modal">
+              <header><div><div class="kicker">R-TEST · Клиент</div><strong>Коммерческое предложение</strong></div><span>$2 400</span></header>
+              <div class="tabs"><div class="tab current">1 Состав</div><div class="tab">2 Как увидит</div><div class="tab">3 Отправить</div></div>
+              <div class="content">Тёмная шапка, зелёная главная кнопка.</div>
+              <footer><button class="primary" type="button" style="width:100%">Собрать КП →</button></footer>
+            </div>
+          </div>
+          <div>
+            <h3>Таблица, форма, пусто</h3>
+            <table><thead><tr><th>Проект</th><th>Сумма</th></tr></thead><tbody><tr><td>R-TEST</td><td>$2 400</td></tr></tbody></table>
+            <label style="margin-top:8px">Телефон <input value="(424) 325-0512" readonly></label>
+            <div class="empty" style="margin-top:8px">Пока нет проектов.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</body>
+</html>
