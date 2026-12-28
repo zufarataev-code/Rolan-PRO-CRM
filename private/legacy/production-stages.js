@@ -12795,16 +12795,18 @@ function projectLineOptionWindowLines(o) {
   return projectLines(o).filter(line => line.kind === 'windows' && (line.windows || []).length && !line.excluded
     && !serviceOfferingNoFilm(serviceOffering(line.offeringId)))
     .flatMap(line => {
-      const byFilm = new Map();
+      // A window the client already picked for keeps its group's key (lineOptionKey), so the pick and the group stay
+      // recognised after its film changes; the others group by their film.
+      const byKey = new Map();
       line.windows.forEach(win => {
-        const id = windowCatalog(win)?.id || '';
-        if (!byFilm.has(id)) byFilm.set(id, []);
-        byFilm.get(id).push(win);
+        const key = win.lineOptionKey || `${line.key}~${windowCatalog(win)?.id || 'none'}`;
+        if (!byKey.has(key)) byKey.set(key, []);
+        byKey.get(key).push(win);
       });
-      if (byFilm.size < 2) return [line];
-      return [...byFilm.entries()].map(([catalogId, windows]) => ({
+      if (byKey.size === 1 && !line.windows.some(win => win.lineOptionKey)) return [line];
+      return [...byKey.entries()].map(([key, windows]) => ({
         ...line,
-        key: `${line.key}~${catalogId || 'none'}`,
+        key,
         parentKey: line.key,
         windows,
         price: windows.reduce((sum, win) => sum + premiumNum(premiumWindowPrice({ selections: { products: {} } }, o, win).price), 0),
@@ -12839,7 +12841,15 @@ function projectLineOptionSplitItem(order, items, item, windowIds, calc, prop) {
   const areaShare = areaTotal > 0 ? area(mine) / areaTotal : share;
   const price = Math.round(premiumNum(item.line_price) * share * 100) / 100;
   const quantity = Math.round(premiumNum(item.quantity) * areaShare * 100) / 100;
-  const filmsOf = list => [...new Set(list.map(entry => windowCatalog(byId.get(entry.window_id) || {})).filter(Boolean).map(premiumCatalogTitleEn))];
+  const catalogsOf = list => list.map(entry => windowCatalog(byId.get(entry.window_id) || {})).filter(Boolean);
+  const filmsOf = list => [...new Set(catalogsOf(list).map(premiumCatalogTitleEn))];
+  // Each half shows only its own films' specs (the whole item's specs would list films the row doesn't offer).
+  const fieldsOf = list => {
+    const fields = { ...(item.dynamic_fields || {}), materials: filmsOf(list) };
+    const specs = typeof premiumFilmSpecsList === 'function' ? premiumFilmSpecsList(catalogsOf(list)) : [];
+    if (specs.length) fields.film_specs = specs; else delete fields.film_specs;
+    return fields;
+  };
   const roomsOf = list => [...new Set(list.map(entry => entry.room_name).filter(Boolean))].join(', ') || item.room_name;
   const describe = (list, qty) => `${list.length} opening${list.length === 1 ? '' : 's'} · ${qty} sq ft`;
   const titleOf = list => {
@@ -12855,7 +12865,7 @@ function projectLineOptionSplitItem(order, items, item, windowIds, calc, prop) {
     quantity: quantity || 1,
     line_price: price,
     measurement_snapshot: { ...(item.measurement_snapshot || {}), windows: mine },
-    dynamic_fields: { ...(item.dynamic_fields || {}), materials: filmsOf(mine) },
+    dynamic_fields: fieldsOf(mine),
   };
   const restQty = Math.round((premiumNum(item.quantity) - quantity) * 100) / 100;
   Object.assign(item, {
@@ -12865,7 +12875,7 @@ function projectLineOptionSplitItem(order, items, item, windowIds, calc, prop) {
     quantity: restQty || 1,
     line_price: Math.round((premiumNum(item.line_price) - price) * 100) / 100,
     measurement_snapshot: { ...(item.measurement_snapshot || {}), windows: rest },
-    dynamic_fields: { ...(item.dynamic_fields || {}), materials: filmsOf(rest) },
+    dynamic_fields: fieldsOf(rest),
   });
   items.splice(items.indexOf(item) + 1, 0, split);
   return split;
@@ -13072,6 +13082,8 @@ function projectApplyClientLineChoices(order, items) {
         win.catalogId = film.id;
         win.filmType = catalogLabel(film);
         win.filmOnSite = false;
+        // A split group's key follows its film: the picked windows keep it, so the pick stays theirs.
+        if (line.parentKey) win.lineOptionKey = line.key;
         if (offering) {
           // The cached rate of the old service would keep paying installers its rate (e.g. smart on a plain film).
           if (win.offeringId !== offering.id) delete win.offeringInstallerRate;
