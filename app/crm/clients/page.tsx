@@ -6,6 +6,7 @@ import { useMemo, useState, type MouseEvent } from "react";
 import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { clientMapHref } from "@/features/crm-shell/client-address";
 import { clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { money, plural } from "@/features/crm-shell/format";
@@ -33,6 +34,20 @@ function whatsappHref(phone: string) {
   return `https://wa.me/${digits.length === 10 ? `1${digits}` : digits}`;
 }
 
+/** Owner, 2026-12-28: the address is always a link to Google Maps, bold and in a visible place. */
+function AddressLink({ address, label }: { address: string; label?: string }) {
+  return (
+    <a href={clientMapHref(address)} target="_blank" rel="noreferrer" className={styles.address} title="Открыть в Google Картах" data-client-address>
+      <MapPinIcon className="size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        {label ? <span className={styles.addressLabel}>{label}</span> : null}
+        <span className={styles.addressValue}>{address}</span>
+      </span>
+      <span className={styles.addressGo}>Карта ↗</span>
+    </a>
+  );
+}
+
 type ClientHistory = { contact: string; closed: number; paid: number | null };
 function ClientCard({ client, doNotCall, onDoNotCall, onOpen, history }: { history?: ClientHistory; client: CrmClientRow; doNotCall?: DoNotCallMark; onDoNotCall: () => void; onOpen: (client: CrmClientRow) => void }) {
   const wa = whatsappHref(client.phone);
@@ -56,6 +71,18 @@ function ClientCard({ client, doNotCall, onDoNotCall, onOpen, history }: { histo
         </div>
       </div>
 
+      <div className={styles.addresses} data-client-addresses>
+        {client.address ? <AddressLink address={client.address} /> : <span className={styles.addressLabel}>Адрес не указан</span>}
+        {client.otherAddresses?.length ? (
+          <details className={styles.moreAddresses}>
+            <summary>Другие адреса: {client.otherAddresses.length}</summary>
+            {client.otherAddresses.map((item) => (
+              <AddressLink key={`${item.label}-${item.address}`} address={item.address} label={item.label} />
+            ))}
+          </details>
+        ) : null}
+      </div>
+
       <div className={styles.contacts}>
         {client.phone ? (
           <div className="flex min-w-0 items-center gap-2">
@@ -77,13 +104,6 @@ function ClientCard({ client, doNotCall, onDoNotCall, onOpen, history }: { histo
             <a href={`mailto:${client.email}`} className="hover:text-primary truncate">
               {client.email}
             </a>
-          </div>
-        ) : null}
-        {client.address ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <MapPinIcon className="text-muted-foreground size-3.5 shrink-0" />
-            <span className="truncate">{client.address}</span>
-            {client.addresses > 1 ? <span className="text-muted-foreground shrink-0">+{client.addresses - 1}</span> : null}
           </div>
         ) : null}
       </div>

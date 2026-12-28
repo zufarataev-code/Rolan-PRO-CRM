@@ -25,10 +25,12 @@ function ownerDynamicsModel(user, request) {
   // Transfers are not business income or expense; the CRM journal is separate
   // from bank statements, and unallocated/synthetic amounts are not bank proof.
   for (const row of financeAllRows()) {
-    if (row.type !== 'income' && row.type !== 'expense') continue;
-    if (row.scope !== 'business') continue;
-    const b=bucket(row.date); if (!b) continue;
-    b[row.type === 'income' ? 'journalIn' : 'journalOut']+=Number(row.amount)||0;
+    if (row.type !== 'expense' || row.scope !== 'business') continue;
+    const b=bucket(row.date); if (b) b.journalOut+=Number(row.amount)||0;
+  }
+  // Money in is what «Главная», «Деньги» and «Аналитика» show: every payment on its own day.
+  for (const row of crmShellMoneyIncomeRows(user)) {
+    const b=row.date && bucket(crmShellDayKey(row.date)); if (b) b.journalIn+=row.amount;
   }
   return { rows:[...byMonth.values()].sort((a,b)=>a.month.localeCompare(b.month)) };
 }

@@ -16,7 +16,7 @@ import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 const LEGACY_DIR = path.join(process.cwd(), "private", "legacy");
 // The modules the working CRM is composed from, plus the read models of the new interface.
-const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "crm-shell-models.js", "owner-dynamics-model.js"];
+const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "contractor-job.js", "crm-shell-models.js", "owner-dynamics-model.js"];
 export const DEFAULT_TIME_ZONE = "America/Los_Angeles";
 
 let compiled: vm.Script | null = null;
@@ -154,6 +154,8 @@ export type EngineViewer = {
 
 export type EngineRequest =
   | { model: "overview"; period?: string; shift?: number }
+  | { model: "money"; period?: string; shift?: number }
+  | { model: "analytics"; period?: string; shift?: number }
   | { model: "ownerDynamics"; from: string; to: string }
   | { model: "projects" }
   | { model: "leadLinks" }
@@ -162,6 +164,7 @@ export type EngineRequest =
   | { model: "inventory" }
   | { model: "materials" }
   | { model: "calendar"; from: string; to: string }
+  | { model: "districts"; period: string }
   | { model: "myPay"; from: string; to: string }
   | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string; historyAll?: boolean }
   | { model: "project"; projectId: string }
