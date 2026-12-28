@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
+import { createContext, useCallback, useContext, useMemo, useState, type CSSProperties } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, PlusIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { calendarEventHref } from "@/features/crm-shell/calendar-route";
+import { CreateEventWindow } from "@/features/crm-shell/create-event";
 import { CrmLink } from "@/features/crm-shell/crm-link";
 import type { CrmCalendar, CrmCalendarEvent, CrmDistricts } from "@/features/crm-shell/types";
 import { money } from "@/features/crm-shell/format";
@@ -15,6 +16,8 @@ import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useCrmRole } from "@/features/crm-shell/shell";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import { cn } from "@/lib/utils";
+
+import "../create-event.css";
 
 /** The kind's colour as the tile's variable: the glow, frame, dot and bar of the event all take it. */
 const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
@@ -27,6 +30,9 @@ function useEventHref(event: CrmCalendarEvent) {
   return calendarEventHref(event, role, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
 }
 
+/** A person's own event has no project to open: a tap opens the event itself, to change or delete it. */
+const OpenOwnEvent = createContext<(event: CrmCalendarEvent) => void>(() => undefined);
+
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
 function EventCard({ event }: { event: CrmCalendarEvent }) {
   const body = (
@@ -38,7 +44,7 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
-      <div className="mt-0.5 text-sm font-semibold wrap-anywhere">{event.client}</div>
+      {event.client ? <div className="mt-0.5 text-sm font-semibold wrap-anywhere">{event.client}</div> : null}
       {event.note ? <div className="text-muted-foreground text-xs wrap-anywhere">{event.note}</div> : null}
       <div className="mt-1 flex flex-wrap gap-1">
         {eventPeople(event).map((person) => (
@@ -60,6 +66,8 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
   const className = "bg-card crm-cal-event";
   const style = kindStyle(calendarEventColor(event));
   const href = useEventHref(event);
+  const openOwn = useContext(OpenOwnEvent);
+  if (event.ownId) return <button type="button" className={cn(className, "crm-cal-own")} style={style} onClick={() => openOwn(event)}>{body}</button>;
   return href ? <CrmLink href={href} className={className} style={style}>{body}</CrmLink> : <div className={className} style={style}>{body}</div>;
 }
 
@@ -146,6 +154,8 @@ function WeekCard({ event }: { event: CrmCalendarEvent }) {
   const className = "bg-card crm-cal-event crm-wk-card";
   const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
   const href = useEventHref(event);
+  const openOwn = useContext(OpenOwnEvent);
+  if (event.ownId) return <button type="button" className={cn(className, "crm-cal-own")} style={style} title={tip} aria-label={tip} onClick={() => openOwn(event)}>{body}</button>;
   return href ? <CrmLink href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</CrmLink> : <div className={className} style={style} title={tip}>{body}</div>;
 }
 
@@ -229,6 +239,10 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [districtPeriod, setDistrictPeriod] = useState<"3" | "6" | "12" | "all">("12");
   const [district, setDistrict] = useState("");
   const districts = useCrmData<CrmDistricts>(`/api/v1/crm-ui/districts?period=${districtPeriod}`, { enabled: office });
+  // «Создать событие» (Owner, 2026-12-28): a new event of the chosen day, or an own event opened by a tap.
+  const [eventWindow, setEventWindow] = useState<{ event?: CrmCalendarEvent } | null>(null);
+  const openOwnEvent = useCallback((event: CrmCalendarEvent) => setEventWindow({ event }), []);
+  const closeEventWindow = useCallback(() => setEventWindow(null), []);
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
@@ -254,7 +268,11 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const numberedByDay = useMemo(() => {
     if (!office) return byDay;
     const next = new Map<string, CrmCalendarEvent[]>();
-    for (const [day, events] of byDay) next.set(day, events.map((event, index) => ({ ...event, mapNumber: index + 1 })));
+    for (const [day, events] of byDay) {
+      // An own event has no address, so it takes no number of the map.
+      let number = 0;
+      next.set(day, events.map((event) => (event.ownId ? event : { ...event, mapNumber: ++number })));
+    }
     return next;
   }, [byDay, office]);
   const periodEvents = useMemo(() => [...numberedByDay.values()].flat(), [numberedByDay]);
@@ -295,7 +313,17 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     setSelected(todayKey());
   };
 
+  const ownEventSaved = (day: string) => {
+    setEventWindow(null);
+    // The event just saved is on the screen, whatever week, month or filter was open.
+    setKind("all");
+    if (!days.includes(day)) setAnchor(day);
+    setSelected(day);
+    void reload();
+  };
+
   return (
+    <OpenOwnEvent.Provider value={openOwnEvent}>
     <div className={cn("crm-projects-skin", mode === "week" && "crm-cal-week")}>
       {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
@@ -313,6 +341,11 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
             <ChevronRightIcon />
           </Button>
         </div>
+        {office ? (
+          <button type="button" className="rp-create crm-cal-create" data-create-event onClick={() => setEventWindow({})}>
+            <PlusIcon className="size-4" /> Создать событие
+          </button>
+        ) : null}
         <div className="bg-muted ml-auto flex rounded-lg p-0.5 sm:p-1" role="group" aria-label="Период">
           {(["day", "week", "month"] as const).map((value) => (
             <button
@@ -487,7 +520,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
                       <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(event))}>
-                        {event.time} {event.service || event.client}
+                        {event.time} {event.service || event.client || event.title}
                       </span>
                     ))}
                     {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}
@@ -553,6 +586,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       ) : null}
       </div>
+      {eventWindow ? <CreateEventWindow key={eventWindow.event?.id ?? "new"} day={selectedDay} event={eventWindow.event} onClose={closeEventWindow} onSaved={ownEventSaved} /> : null}
     </div>
+    </OpenOwnEvent.Provider>
   );
 }

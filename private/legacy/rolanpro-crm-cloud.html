@@ -9220,6 +9220,9 @@ const I18N = {
     measurement_scheduled: 'Замер назначен',
     measurement_accepted: 'Замерщик принял',
     measurement_booked: 'Назначен выезд замерщика',
+    consultation_booked: 'Назначена консультация',
+    extra_measurement_booked: 'Доп. замер назначен',
+    extra_measurement_cancelled: 'Доп. замер отменён',
     ai_gateway_edit: 'Изменено через ИИ-шлюз',
     measurement_done: 'Замер выполнен',
     proposal_sent: 'КП отправлено',
@@ -9653,6 +9656,9 @@ const I18N = {
     measurement_scheduled: 'Measurement scheduled',
     measurement_accepted: 'Measurer accepted',
     measurement_booked: 'Measurer visit booked',
+    consultation_booked: 'Consultation booked',
+    extra_measurement_booked: 'Additional measurement booked',
+    extra_measurement_cancelled: 'Additional measurement cancelled',
     ai_gateway_edit: 'Changed through the AI gateway',
     measurement_done: 'Measurement done',
     proposal_sent: 'Proposal sent',
@@ -41114,7 +41120,16 @@ function confirmScheduleConsultation(oid) {
   if (measurerId) o.measurerId = measurerId;
   o.consultationAt = at;
   closeModal();
-  changeStatus(oid, 'consultation_scheduled', state.currentUserId, { skipClientAuto: true }); // funnel unchanged: new → consultation_scheduled → measurement_scheduled → ...
+  // «Создать событие» books a consultation at any stage (Owner, 2026-12-28). Only a project that has not come to
+  // the measurement moves in the funnel: new → consultation_scheduled → measurement_scheduled → ...
+  if (!o.status || ['new', 'consultation_scheduled'].includes(o.status)) {
+    changeStatus(oid, 'consultation_scheduled', state.currentUserId, { skipClientAuto: true });
+  } else {
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at: new Date().toISOString(), key: 'consultation_booked', by: state.currentUserId, note: `Назначена консультация: ${fmtDateTime(at)}` });
+    save();
+    render();
+  }
   notifyClientEventScheduled(oid, 'consultation');
 }
 

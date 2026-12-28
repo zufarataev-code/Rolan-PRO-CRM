@@ -258,10 +258,16 @@ function mergeFieldClaims(currentOrder: JsonObject, submitted: unknown, identity
   });
 }
 
+/** Measurers of the project's additional measurements that still stand («Доп. замер», legacy calendar-events.js). */
+function extraMeasurerIds(order: JsonObject) {
+  const visits = Array.isArray(order.extraMeasurements) ? order.extraMeasurements.filter(isObject) : [];
+  return visits.filter((visit) => visit.at && !visit.cancelledAt && visit.measurerId).map((visit) => String(visit.measurerId));
+}
+
 function orderAssignedTo(order: JsonObject, identityIds: Set<string>, roles: readonly string[]) {
   if (
     roles.includes(ROLE_CODES.CONSULTANT) &&
-    identityIds.has(String(order.measurerId || ""))
+    [String(order.measurerId || ""), ...extraMeasurerIds(order)].some((id) => identityIds.has(id))
   ) {
     return true;
   }
@@ -376,7 +382,7 @@ export function createFieldWorkspace(
   const clientIds = new Set(assignedOrders.map((order) => String(order.clientId || "")).filter(Boolean));
   const referencedUserIds = new Set(identityIds);
   for (const order of assignedOrders) {
-    for (const id of [order.managerId, order.measurerId]) {
+    for (const id of [order.managerId, order.measurerId, ...extraMeasurerIds(order)]) {
       if (id) referencedUserIds.add(String(id));
     }
     if (Array.isArray(order.installerIds)) {

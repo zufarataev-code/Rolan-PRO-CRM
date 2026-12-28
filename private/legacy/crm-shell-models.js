@@ -893,9 +893,10 @@ function crmShellMeasurerItems(user, start, end) {
   const out = [];
   const take = (o, type) => calendarEventsForOrder(o, type).forEach(ev => { if (ev.dt >= start && ev.dt <= end) out.push(ev); });
   visibleOrdersForUser(user).forEach(o => {
-    if (!o || o.measurerId !== user.id) return;
-    take(o, 'consultation');
-    take(o, 'measure');
+    if (!o) return;
+    if (o.measurerId === user.id) take(o, 'consultation');
+    // A project may have several trips with different measurers: each measurer gets only their own.
+    calendarEventsForOrder(o, 'measure').forEach(ev => { if (ev.o.measurerId === user.id && ev.dt >= start && ev.dt <= end) out.push(ev); });
   });
   (Array.isArray(canonicalConsultations) ? canonicalConsultations : []).forEach(item => {
     const o = canonicalConsultationOrder(item);

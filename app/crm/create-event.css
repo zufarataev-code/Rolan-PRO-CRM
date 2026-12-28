@@ -1,0 +1,121 @@
+/*
+ * «Создать событие» in the calendar (Owner, 2026-12-28). The window stands on <body>, outside .rp-crm, so it
+ * carries its own colours: the light and the dark tokens of DESIGN.md §2–3, never a dark panel in the light theme.
+ */
+.rp-event {
+  --rp-ev-ground: #f7f8f9;
+  --rp-ev-card: #ffffff;
+  --rp-ev-text: #002e32;
+  --rp-ev-muted: #004d4f;
+  --rp-ev-line: #d2e3da;
+  --rp-ev-field: #ffffff;
+  --rp-ev-field-line: #3f4f4b;
+  --rp-ev-main: #004d4f;
+  --rp-ev-main-ink: #f7f8f9;
+  --rp-ev-picked: #d2e3da;
+  --rp-ev-danger: #8f2027;
+  --rp-ev-scheme: light;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(13 22 33 / .55);
+  color: var(--rp-ev-text);
+  color-scheme: var(--rp-ev-scheme);
+}
+html[data-rp-crm-theme="emerald"] .rp-event {
+  --rp-ev-ground: #0d2821;
+  --rp-ev-card: #123a30;
+  --rp-ev-text: #effbf5;
+  --rp-ev-muted: #bad8ce;
+  --rp-ev-line: rgb(179 235 215 / .38);
+  --rp-ev-field: #1c4236;
+  --rp-ev-field-line: #d5efe4;
+  --rp-ev-main: #0b6b4e;
+  --rp-ev-main-ink: #f7fffb;
+  --rp-ev-picked: #0b6b4e;
+  --rp-ev-danger: #ffb4b4;
+  --rp-ev-scheme: dark;
+}
+.rp-event *, .rp-event *::before { box-sizing: border-box; }
+.rp-event-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 520px);
+  max-height: min(100%, 760px);
+  overflow: hidden;
+  border: 1px solid var(--rp-ev-line);
+  border-radius: 10px;
+  background: var(--rp-ev-ground);
+  box-shadow: 0 30px 80px -30px rgb(13 22 33 / .65);
+  outline: none;
+}
+.rp-event-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 12px; border-bottom: 1px solid var(--rp-ev-line); }
+.rp-event-kicker { margin: 0; font-size: 12px; font-weight: 700; color: var(--rp-ev-muted); }
+.rp-event-head h2 { margin: 2px 0 0; font-size: 20px; line-height: 1.25; font-weight: 700; color: var(--rp-ev-text); }
+.rp-event button { font: inherit; color: var(--rp-ev-text); cursor: pointer; }
+.rp-event button:disabled { cursor: default; opacity: .7; }
+.rp-event :is(button, input, textarea):focus-visible { outline: 2px solid var(--rp-ev-muted); outline-offset: 2px; }
+.rp-event-close { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border: 1px solid var(--rp-ev-line); border-radius: 8px; background: var(--rp-ev-card); }
+.rp-event-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 16px 0; }
+.rp-event-switch button { min-height: 44px; border: 1px solid var(--rp-ev-line); border-radius: 8px; background: var(--rp-ev-card); font-size: 15px; font-weight: 650; }
+.rp-event-switch button[aria-pressed="true"] { border-color: var(--rp-ev-muted); background: var(--rp-ev-picked); }
+.rp-event-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin: 0; }
+.rp-event-body { display: grid; align-content: start; gap: 14px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; }
+.rp-event-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.rp-event-field > label, .rp-event-label { font-size: 14px; font-weight: 700; color: var(--rp-ev-text); }
+.rp-event-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rp-event :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rp-ev-field-line);
+  border-radius: 8px;
+  background: var(--rp-ev-field);
+  color: var(--rp-ev-text);
+  /* 16px keeps an iPhone from zooming the page in on a tap. */
+  font: inherit;
+  font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.rp-event textarea { resize: vertical; }
+.rp-event :is(input, textarea)::placeholder { color: var(--rp-ev-muted); opacity: 1; }
+.rp-event [aria-invalid="true"] { border-color: var(--rp-ev-danger); }
+.rp-event-error { margin: 0; font-size: 14px; font-weight: 650; color: var(--rp-ev-danger); }
+.rp-event-hint { margin: 0; font-size: 14px; color: var(--rp-ev-muted); }
+.rp-event-hits { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rp-event-hits button, .rp-event-picked { width: 100%; min-height: 52px; padding: 8px 12px; border: 1px solid var(--rp-ev-line); border-radius: 8px; background: var(--rp-ev-card); text-align: left; }
+.rp-event-hits button:hover { border-color: var(--rp-ev-muted); }
+.rp-event-hits :is(b, small), .rp-event-picked :is(b, small) { display: block; overflow-wrap: anywhere; }
+.rp-event-hits b, .rp-event-picked b { font-size: 15px; font-weight: 700; }
+.rp-event-hits small, .rp-event-picked small { font-size: 13px; color: var(--rp-ev-muted); }
+.rp-event-picked { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: var(--rp-ev-muted); }
+.rp-event-picked button { flex: 0 0 auto; min-height: 44px; padding: 0 12px; border: 1px solid var(--rp-ev-line); border-radius: 8px; background: var(--rp-ev-ground); font-size: 14px; font-weight: 650; }
+.rp-event-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rp-event-types button { min-height: 48px; padding: 8px 12px; border: 1px solid var(--rp-ev-line); border-left: 5px solid var(--rp-event-color); border-radius: 8px; background: var(--rp-ev-card); font-size: 15px; font-weight: 650; text-align: left; }
+.rp-event-types button[aria-pressed="true"] { border-color: var(--rp-event-color); background: var(--rp-ev-picked); box-shadow: inset 0 0 0 1px var(--rp-event-color); }
+.rp-event-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-event-colors button { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: transparent; }
+.rp-event-colors button[aria-pressed="true"] { border-color: var(--rp-ev-text); }
+.rp-event-colors i { width: 32px; height: 32px; border-radius: 6px; background: var(--rp-event-color); }
+.rp-event-foot { display: flex; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rp-ev-line); }
+.rp-event-foot button { min-height: 48px; padding: 0 16px; border-radius: 8px; font-size: 16px; font-weight: 700; }
+.rp-event button.rp-event-main { flex: 1 1 auto; border: 1px solid var(--rp-ev-main); background: var(--rp-ev-main); color: var(--rp-ev-main-ink); }
+.rp-event button.rp-event-danger { border: 1px solid var(--rp-ev-danger); background: transparent; color: var(--rp-ev-danger); }
+
+/* The window has the whole phone; the helper's round button does not lie on its fields. */
+body:has(.rp-event) .rp-crm [data-crm-ai-launcher] { display: none !important; }
+
+.rp-crm .crm-cal-create { gap: 6px; cursor: pointer; }
+
+@media (max-width: 639px) {
+  /* The arrows, «Сегодня» and the period keep their one row on a phone; the button takes the next one. */
+  .rp-crm .crm-cal-create { order: 9; flex: 1 0 100%; justify-content: center; min-height: 44px; }
+  .rp-event { place-items: end stretch; padding: 0; }
+  .rp-event-panel { width: 100%; max-height: calc(100dvh - 24px); border-radius: 10px 10px 0 0; }
+}

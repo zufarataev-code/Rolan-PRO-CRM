@@ -86,6 +86,8 @@ const WINDOWS: Array<[string, string]> = [
   ['cold company', 'openColdProspectModal()'],
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
+  ['project event', `projectEventOpen('${P}')`],
+  ['additional measurement', `projectExtraMeasurePrompt('${P}')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
   ['claim project picker', `claimOpenPicker(); setTimeout(() => { document.getElementById('claim-pick-q').value = 'QA-CONTRAST'; claimPickInput('QA-CONTRAST'); }, 200)`],
 ];

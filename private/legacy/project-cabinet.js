@@ -31,10 +31,12 @@ function projectCabinetEntryBar(o, u) {
   // Managers get the edit button too (the window checks the lock itself).
   // Owner, 2026-12-17 (voice): «нашёл клиента, повторного. Хочу создать проект. И у меня кнопка
   // редактировать проект. Зачем мне это?» — a new project for this client is one tap from its old one.
+  // Owner, 2026-12-28 (voice): «в рамках проекта… должно быть создать событие» — the window is in calendar-events.js.
+  const event = `<button type="button" class="btn-ghost text-sm" data-create-event onclick="projectEventOpen('${jsQuote(o.id)}')">Создать событие</button>`;
   const fresh = o.clientId ? `<button type="button" class="btn-ghost text-sm" data-new-project-for-client onclick="projectNewForClient('${jsQuote(o.clientId)}')">＋ Новый проект для этого клиента</button>` : '';
-  if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar">${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
+  if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar">${fresh}${event}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
-  return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
+  return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}${event}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
 }
 /** The short new-project form of /crm, with this client already chosen (no second client card). */
 function projectNewForClient(clientId) {

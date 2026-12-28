@@ -570,7 +570,7 @@ function orderMatchesCalendarRole(o, eventType) {
   const u = currentUser();
   if (!u) return true;
   if (!orderUserCanAccess(o, u)) return false;
-  if (u.role === 'measurer') return eventType === 'measure' && o.measurerId === u.id;
+  if (u.role === 'measurer') return eventType === 'measure' && calendarEventAssigneeIds(o, 'measure').includes(u.id);
   if (u.role === 'installer') {
     if (eventType === 'install') return (o.installerIds || []).includes(u.id);
     if (eventType === 'complaint') return claimList(o).some(claim => claim.assigneeId === u.id && !claim.archived);
@@ -586,8 +586,12 @@ function orderMatchesCalendarRole(o, eventType) {
   if (filter === 'complaints') return eventType === 'complaint';
   return true;
 }
+function calendarExtraMeasures(o) {
+  return (Array.isArray(o?.extraMeasurements) ? o.extraMeasurements : []).filter(visit => visit && visit.at && !visit.cancelledAt);
+}
 function calendarEventAssigneeIds(o, eventType) {
-  if (eventType === 'measure') return [o.measurerId].filter(Boolean);
+  // Additional measurements (calendar-events.js) have measurers of their own.
+  if (eventType === 'measure') return [...new Set([o.measurerId, ...calendarExtraMeasures(o).map(visit => visit.measurerId)].filter(Boolean))];
   if (eventType === 'install') return (o.installerIds || []).filter(Boolean);
   if (eventType === 'complaint') return [...new Set(claimList(o).map(claim => claim.assigneeId).filter(Boolean))];
   return [o.managerId].filter(Boolean);
@@ -620,5 +624,7 @@ function calendarEventDatesForOrder(o, type) {
     return fields.map(field => o[field] ? ({ at: o[field], source: field }) : null).filter(Boolean);
   }
   const info = orderEventInfo(type);
-  return info.field && o[info.field] ? [{ at: o[info.field], source: info.field }] : [];
+  const dates = info.field && o[info.field] ? [{ at: o[info.field], source: info.field }] : [];
+  if (type !== 'measure') return dates;
+  return dates.concat(calendarExtraMeasures(o).map(visit => ({ at: visit.at, source: visit.id, note: visit.note || '', title: 'Доп. замер', measurerId: visit.measurerId || '' })));
 }

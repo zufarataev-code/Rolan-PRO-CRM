@@ -927,7 +927,7 @@ html:has(.rp-crm-working-section.is-shown) body {
   transition: box-shadow 180ms ease;
 }
 
-:root .rp-crm a.crm-cal-event:hover {
+:root .rp-crm :is(a, button).crm-cal-event:hover {
   box-shadow: inset 0 0 0 1px var(--crm-cal), 0 0 22px color-mix(in srgb, var(--crm-cal) 65%, transparent) !important;
 }
 
@@ -957,6 +957,15 @@ html:has(.rp-crm-working-section.is-shown) body {
   box-shadow: 0 0 6px var(--crm-cal);
 }
 
+/* A person's own event is a button: it opens itself, not a project. It looks like every other card. */
+.rp-crm button.crm-cal-own {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 /* The short line of an event in a month cell: the same colour as a thin glowing frame. */
 .rp-crm .crm-cal-mini {
   border: 1px solid color-mix(in srgb, var(--crm-cal) 70%, transparent);
@@ -967,7 +976,7 @@ html:has(.rp-crm-working-section.is-shown) body {
   box-shadow: 0 0 6px color-mix(in srgb, var(--crm-cal) 35%, transparent);
 }
 
-.rp-crm a.crm-cal-event:focus-visible {
+.rp-crm :is(a, button).crm-cal-event:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--crm-cal) 60%, transparent);
   outline-offset: 2px;
 }
