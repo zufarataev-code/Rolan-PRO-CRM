@@ -981,7 +981,7 @@ function crmShellInventory(user) {
   // Film planned on an open project and not yet written off is reserved. Available is what is left after that.
   const reservedSqft = {};
   (db.orders || []).forEach(order => {
-    if (!order || order._inventoryDeducted || ['completed', 'cancelled', 'review_received'].includes(order.status)) return;
+    if (!order || order._inventoryDeducted || ['completed', 'cancelled', 'lost', 'review_received'].includes(order.status)) return;
     let usage = {};
     try { usage = filmPlanUsageByCatalog(order) || {}; } catch (error) { usage = {}; }
     Object.entries(usage).forEach(([catalogId, row]) => {

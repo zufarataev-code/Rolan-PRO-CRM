@@ -47,6 +47,27 @@ test("the warehouse table keeps SKU, roll size, reserve and the last movement of
   assert.ok((row?.availableM ?? 0) <= (row?.lengthM ?? 0));
 });
 
+test("a lost project does not reserve film that is still on the shelf", () => {
+  const catalog = JSON.parse(JSON.stringify((payload.settings as { catalog: Array<{ id: string }> }).catalog));
+  const film = catalog[0];
+  const stocked = {
+    ...payload,
+    settings: { ...(payload.settings as object), catalog },
+    inventory: [{ id: "roll-lost", catalogId: film.id, widthMm: 1524, originalLengthM: 30, remainingLengthM: 20, costTotal: 800 }],
+    orders: [{
+      id: "o-lost",
+      number: "R-TEST-LOST",
+      status: "lost",
+      managerId: "u_m1",
+      measurements: { rooms: [{ id: "r1", name: "Room", windows: [{ id: "w1", name: "W", width: 1200, height: 1500, qty: 1, catalogId: film.id }] }] },
+    }],
+  };
+  const stock = runCrmEngine<CrmInventory>(stocked, { legacyUserIds: ["u_o1"], role: "owner" }, { model: "inventory" }, script);
+  const row = stock.film.find((item) => item.id === film.id);
+  assert.equal(row?.reservedSqft, 0);
+  assert.equal(row?.availableM, row?.lengthM);
+});
+
 test("a Rolan PRO film on the shelf keeps its SKU and roll sizes for own-brand sales", () => {
   const catalog = JSON.parse(JSON.stringify((payload.settings as { catalog: Array<Record<string, unknown>> }).catalog));
   catalog[0].brand = "Rolan PRO";

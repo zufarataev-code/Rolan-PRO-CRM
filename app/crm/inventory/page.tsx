@@ -68,8 +68,8 @@ type StockRow = {
 };
 
 function filmStatus(film: CrmFilmStock): StockRow["status"] {
-  if (film.status === "critical" || film.lengthM <= 0) return "out";
-  if (film.status === "reorder") return "low";
+  if (film.lengthM <= 0) return "out";
+  if (film.status === "critical" || film.status === "reorder") return "low";
   return "ok";
 }
 
@@ -189,7 +189,7 @@ export default function CrmInventoryPage() {
       (win) => typeof (win as Window & { parseHash?: () => void }).parseHash === "function",
       (win) => {
         const crm = win as Window & { parseHash?: () => void; render?: () => void };
-        crm.location.hash = `#/section/inventory?wh=${action}`;
+        crm.location.hash = `#/section/inventory?wh=${action}&n=${Date.now()}`;
         crm.parseHash?.();
         crm.render?.();
       },
