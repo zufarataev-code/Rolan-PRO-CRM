@@ -7,6 +7,7 @@ import vm from "node:vm";
 // «Добавить размеры», and only that button opens the measurement window.
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+const handedIn = ["measurementHandedInAt", "measurementDropStaleHandIn"].map((name) => { const a = legacy.indexOf(`function ${name}(`); return legacy.slice(a, legacy.indexOf("\n}\n", a) + 3); }).join("");
 const slice = (from: string, to: string) => stages.slice(stages.indexOf(from), stages.indexOf(to, stages.indexOf(from)));
 
 function open(role: string, order: any, extra: any = {}) {
@@ -26,6 +27,7 @@ function open(role: string, order: any, extra: any = {}) {
     projectWindowsWord: () => "окно", render: () => {}, save: () => {}, ...extra,
   });
   vm.runInContext(slice("function projectSizesOrder(orderId) {", "/** The sheet of the file:"), ctx);
+  vm.runInContext(handedIn, ctx);
   vm.runInContext(stages.slice(stages.indexOf("function measureVisit(o)")), ctx);
   ctx.openProjectMeasureStage(order.id);
   return ctx;

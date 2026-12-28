@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
+
+- Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.
+- The stage «Замер» opens a card with the entered sizes; without sizes it offers «Добавить размеры».
+- A booked visit is handed in only by a hand-in made after the booking. Sizes marked «со слов клиента», or a hand-in older than the last booking, never close it (`measurementHandedInAt`). Pay rules stay as they were.
+- A visit booked without a name goes to the measurer while the team has exactly one. With several, the office chooses.
+
 ## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
 
 - The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.

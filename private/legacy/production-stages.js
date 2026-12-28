@@ -4979,7 +4979,7 @@ function projectMeasureStageVisitHtml(o) {
   const visit = measureVisit(o);
   const who = getUser(o.measurerId)?.name || '';
   const booked = [who, measureWhenText(o)].filter(Boolean).join(' · ');
-  const progress = o.measurementDoneAt ? `✓ Замер сдан ${fmtDateTime(o.measurementDoneAt)}`
+  const progress = measurementHandedInAt(o) ? `✓ Замер сдан ${fmtDateTime(o.measurementDoneAt)}`
     : visit.finishedAt ? 'Выезд закончен, замер ещё не сдан'
     : visit.startedAt ? `✓ На объекте с ${measureClockText(new Date(visit.startedAt).getTime())}`
     : visit.enRouteAt ? `🚗 Выехал в ${measureClockText(new Date(visit.enRouteAt).getTime())}` : '';
@@ -4992,7 +4992,7 @@ function projectMeasureStageButtonsHtml(o, hasSizes) {
   const notArrived = !!measureVisitCardHtml(o, getClient(o.clientId)) && !measureVisit(o).startedAt;
   // «Определить на замере»: the office does not type sizes, only the measurer's visit does (Owner, 2026-12-26).
   const byVisitOnly = typeof projectFilmDecidedOnMeasure === 'function' && projectFilmDecidedOnMeasure(o);
-  const canBook = canManage && !o.measurementDoneAt && !measureVisit(o).startedAt && PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status);
+  const canBook = canManage && !measurementHandedInAt(o) && !measureVisit(o).startedAt && PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status);
   return [
     notArrived ? `<button type="button" class="btn-primary" data-measure-stage-action="arrive" onclick="measureVisitStart('${o.id}'); openProjectMeasureStage('${o.id}')">📍 Я на объекте</button>` : '',
     (canManage || orderUserCanMeasure(o, u)) && !byVisitOnly ? `<button type="button" class="${notArrived ? 'btn-ghost' : 'btn-primary'}" data-measure-stage-action="sizes" onclick="openManagerMeasureModal('${o.id}')">${hasSizes ? '📐 Изменить или добавить' : '📐 Добавить размеры'}</button>` : '',
@@ -13225,7 +13225,7 @@ function measureVisitBarHtml(o) {
   const forgotten = !done && measureVisitMinutes(o) >= 180;
   if (forgotten) return `<div class="measure-visit-chip" data-measure-visit="running" data-visit-forgotten style="flex:1 1 100%;padding:8px 12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700">⚠ Выезд открыт с ${academyEsc(time)} (<span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>) — если уехали, нажмите «Закончил»</div>`;
   return `<div class="measure-visit-chip" data-measure-visit="${done ? 'done' : 'running'}" data-visit-start="${academyEsc(visit.startedAt)}" style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid ${done ? '#bbf7d0' : '#fde68a'};background:${done ? '#f0fdf4' : '#fffbeb'};font-weight:700">
-    <span>${done ? '✓ Выезд закончен · ' + academyEsc(endTime) + (!o.measurementDoneAt ? ' · замер ещё не сдан' : '') : '⏱ На объекте с ' + academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
+    <span>${done ? '✓ Выезд закончен · ' + academyEsc(endTime) + (!measurementHandedInAt(o) ? ' · замер ещё не сдан' : '') : '⏱ На объекте с ' + academyEsc(time)}</span><span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span></div>`;
 }
 function measureVisitRefresh(oid) {
   if (typeof document === 'undefined') return;
@@ -13314,7 +13314,7 @@ function measureArrivalState(o, now = Date.now()) {
       ? { ...w, key: 'late', tone: 'red', lateMinutes: late, label: `Опоздал на ${measureVisitDurationText(late)}` }
       : { ...w, key: 'on_time', tone: 'green', lateMinutes: 0, label: 'Приехал вовремя' };
   }
-  if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
+  if (o.status !== 'measurement_scheduled' || measurementHandedInAt(o)) return null;
   // Owner, 2026-12-18: sizes confirmed on site are proof the measurer was there, so no «Не прибыл».
   // Codex review #813: only the assigned measurer's own confirmation, made around the visit
   // (from 2 h before the window), counts; a manager confirming client sizes the evening before does not.

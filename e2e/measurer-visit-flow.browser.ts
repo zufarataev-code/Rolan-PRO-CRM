@@ -57,7 +57,8 @@ async function main() {
       {id: 'visit-c2', name: 'Борис Пример', phone: '+13105551802', email: 'boris@example.com', address: ADDRESS, createdAt: at}];
     payload.orders = [
       order(FRESH, 'QA-201', 'visit-c1', {}),
-      order(SIZED, 'QA-202', 'visit-c2', {measurements: {rooms: [{id: 'visit-room', name: 'Гостиная', windows: [
+      // The sizes were marked «со слов клиента» yesterday and the visit was booked after that: it is still ahead.
+      order(SIZED, 'QA-202', 'visit-c2', {measurementBy: 'client', measurementDoneAt: new Date(Date.now() - 86_000_000).toISOString(), timeline: [{key: 'measurement_scheduled', at: new Date(Date.now() - 3_600_000).toISOString(), by: people.owner.card.id}], measurements: {rooms: [{id: 'visit-room', name: 'Гостиная', windows: [
         {id: 'visit-w1', name: 'Окно 1', qty: 1, measureScope: 'solar_film', offeringId: 'visit-film', width: mm(36), height: mm(72), pricePerSqft: 20},
         {id: 'visit-w2', name: 'Окно 2', qty: 2, measureScope: 'solar_film', offeringId: 'visit-film', width: mm(48), height: mm(60), pricePerSqft: 20}]}]}})];
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
@@ -230,6 +231,21 @@ async function main() {
         await modules(sized).waitFor({state: 'visible', timeout: 15_000});
         const wide = await sized.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         need(wide <= 2, `the page scrolls sideways by ${wide}`);
+        // 6. The measurer's own day: both visits, also the one whose sizes were marked before the booking.
+        if (role === 'measurer') {
+          await page.goto('about:blank');
+          await page.goto(`${BASE}/legacy-crm`, {waitUntil: 'domcontentloaded'});
+          let day: any = null;
+          for (let i = 0; i < 180 && !day; i += 1) {
+            for (const item of page.frames()) if (!day && await item.locator('.field-day-hero').isVisible().catch(() => false)) day = item;
+            if (!day) await page.waitForTimeout(250);
+          }
+          need(day, 'the measurer\'s day did not open');
+          const list = day ? await day.locator('body').innerText() : '';
+          need(/Сегодня 2 выезда/.test(list), 'the measurer does not see both visits of today');
+          need(list.includes('Борис Пример'), 'a visit booked after the sizes were marked is missing from the measurer\'s day');
+          await shot('7-measurer-day');
+        }
       } catch (error) {
         failures.push(`${look}: ${String(error).split('\n').slice(0, 3).join(' ')}`);
         await shot('stopped').catch(() => {});

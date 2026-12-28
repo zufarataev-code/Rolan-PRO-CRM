@@ -5,6 +5,7 @@ import vm from "node:vm";
 
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+const handedIn = ["measurementHandedInAt", "measurementDropStaleHandIn"].map((name) => { const a = legacy.indexOf(`function ${name}(`); return legacy.slice(a, legacy.indexOf("\n}\n", a) + 3); }).join("");
 
 function context(user: any, order: any) {
   const notices: any[] = [];
@@ -18,6 +19,7 @@ function context(user: any, order: any) {
     pushInAppNotification: (...args: any[]) => notices.push(args),
     notices,
   });
+  vm.runInContext(handedIn, ctx);
   vm.runInContext(stages.slice(stages.indexOf("function measureVisit(o)")), ctx);
   return ctx;
 }
@@ -144,7 +146,7 @@ test("the return button is outside the legacy header which the active mm-v2 scre
   const modal = legacy.slice(start, legacy.indexOf("function openManagerMeasureModal", start));
   assert.ok(modal.indexOf('class="measure-visit-returnbar"') >= 0);
   assert.ok(modal.indexOf('data-measure-back-project') < modal.indexOf('class="manager-measure-header"'));
-  assert.match(modal, /!clientSizes && !o.measurementDoneAt \? 'Сдать замер' : 'Сформировать КП'/);
+  assert.match(modal, /!clientSizes && !measurementHandedInAt\(o\) \? 'Сдать замер' : 'Сформировать КП'/);
 });
 
 test("submission after checkout preserves the checkout time; submit-first also ends a running visit", () => {
