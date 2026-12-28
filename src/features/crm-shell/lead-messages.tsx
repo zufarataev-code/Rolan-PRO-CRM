@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PaperclipIcon, XIcon } from "lucide-react";
+import { MessageSquareIcon, PaperclipIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { dateTime } from "@/features/crm-shell/format";
@@ -70,8 +70,9 @@ export function fileRefusal(file: { name: string; type: string; size: number }) 
 /**
  * «Переписка» in the lead card (Owner, 2026-12-28: «когда все в одном окне»): what was written with the client in
  * Messenger, Instagram, WhatsApp and SMS, with an answer from here. Loads when the card comes into view.
+ * «Написать SMS» in the card raises writeTick: the block opens with the SMS field, also when nothing was written yet.
  */
-export function LeadMessages({ leadId, onSent }: { leadId: string; onSent?: () => void }) {
+export function LeadMessages({ leadId, onSent, writeTick = 0 }: { leadId: string; onSent?: () => void; writeTick?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   const [open, setOpen] = useState(false);
@@ -109,10 +110,18 @@ export function LeadMessages({ leadId, onSent }: { leadId: string; onSent?: () =
   }, [seen, load]);
 
   useEffect(() => {
+    if (!writeTick) return;
+    setSeen(true);
+    setOpen(true);
+  }, [writeTick]);
+
+  useEffect(() => {
     if (!open) return;
-    const timer = setInterval(() => void load(), 15_000);
+    // The phone company answers within seconds: while an SMS is on its way, the card asks more often.
+    const onTheWay = data?.messages.some((message) => message.delivery?.state === "pending" && Date.now() - Date.parse(message.at) < 3 * 60_000);
+    const timer = setInterval(() => void load(), onTheWay ? 4_000 : 15_000);
     return () => clearInterval(timer);
-  }, [open, load]);
+  }, [open, data, load]);
 
   // Opened here means read: the counter on top must not call the manager again.
   const messengerIds = (data?.reply ?? []).flatMap((item) => item.contactId ?? []).join(",");
@@ -124,18 +133,23 @@ export function LeadMessages({ leadId, onSent }: { leadId: string; onSent?: () =
 
   return (
     <div ref={ref} className="mt-2 text-xs" data-testid="lead-messages">
-      {data?.messages.length || data?.reply.some((item) => item.contactId) ? (
+      {data && (data.messages.length || data.reply.some((item) => item.contactId) || writeTick) ? (
         <>
           <button type="button" className="flex min-h-11 w-full flex-wrap items-center gap-x-2 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
             <span className="font-semibold">Переписка</span>
             <span className="text-muted-foreground min-w-0 flex-1 truncate">{conversationLine(data)}</span>
             <span className="font-medium underline-offset-2 hover:underline">{open ? "Свернуть" : "Открыть"}</span>
           </button>
-          {open ? <Dialog data={data} onSent={async () => { await load(); onSent?.(); }} /> : null}
+          {open ? <Dialog leadId={leadId} data={data} writeTick={writeTick} onSent={async () => { await load(); onSent?.(); }} /> : null}
         </>
-      ) : error ? <p className="text-muted-foreground">{error}</p> : null}
+      ) : error ? <p className="text-muted-foreground">{error}</p> : open ? <p className="text-muted-foreground">Открываем переписку…</p> : null}
     </div>
   );
+}
+
+/** «Написать SMS» beside «Позвонить»: the first word to a new lead (Owner, 2026-12-28). */
+export function LeadSmsButton({ onWrite }: { onWrite: () => void }) {
+  return <Button type="button" variant="outline" onClick={onWrite}><MessageSquareIcon /> Написать SMS</Button>;
 }
 
 /** «12 · Клиент, Messenger: Yes, Saturday works». */
@@ -145,7 +159,7 @@ export function conversationLine(data: LeadConversation) {
   return `${data.messages.length} · ${last.who}, ${CHANNEL[last.channel]}: ${last.body || last.files[0]?.name || "без текста"}`;
 }
 
-function Dialog({ data, onSent }: { data: LeadConversation; onSent: () => Promise<void> }) {
+function Dialog({ leadId, data, writeTick, onSent }: { leadId: string; data: LeadConversation; writeTick: number; onSent: () => Promise<void> }) {
   const list = useRef<HTMLDivElement>(null);
   const reading = useRef({ top: 0, up: false });
   const lastId = data.messages.at(-1)?.id;
@@ -164,9 +178,9 @@ function Dialog({ data, onSent }: { data: LeadConversation; onSent: () => Promis
   return (
     <div className="rounded-md border">
       <div ref={list} onScroll={onScroll} onLoadCapture={() => { if (!reading.current.up) toEnd(); }} className="bg-muted/40 grid max-h-96 gap-2 overflow-y-auto p-3">
-        {data.messages.map((message) => <Bubble key={message.id} message={message} />)}
+        {data.messages.length ? data.messages.map((message) => <Bubble key={message.id} message={message} />) : <p className="text-foreground text-sm">Сообщений пока нет. Напишите клиенту первым.</p>}
       </div>
-      {data.reply.length ? <ReplyBox phone={data.phone} channels={data.reply} onSent={onSent} /> : null}
+      {data.reply.length ? <ReplyBox leadId={leadId} data={data} writeTick={writeTick} onSent={onSent} /> : null}
     </div>
   );
 }
@@ -181,7 +195,7 @@ function Bubble({ message }: { message: LeadMessage }) {
           {message.files.map((file, index) => <MessageFile key={index} file={file} />)}
         </div>
       ) : null}
-      <div className="mt-1 text-[11px]">{message.who} · {CHANNEL[message.channel]} · {dateTime(message.at)}{message.failed ? ` · не отправлено: ${message.failed}` : ""}</div>
+      <div className="mt-1 text-[11px]">{message.who} · {CHANNEL[message.channel]} · {dateTime(message.at)}{message.delivery ? <> · <span data-delivery={message.delivery.state} className={cn(message.delivery.state === "failed" && "font-bold")}>{message.delivery.text}</span></> : message.failed ? ` · не отправлено: ${message.failed}` : ""}</div>
     </div>
   );
 }
@@ -199,9 +213,28 @@ function MessageFile({ file }: { file: LeadMessage["files"][number] }) {
   );
 }
 
-function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels: LeadReplyChannel[]; onSent: () => Promise<void> }) {
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** What the manager must know before an SMS: STOP, no consent on record, the number it goes from. */
+function SmsNote({ info }: { info: NonNullable<LeadConversation["sms"]> }) {
+  if (info.stopped) return <p className="text-destructive text-sm font-medium">Клиент отписался от SMS (ответил STOP). Написать нельзя, можно позвонить или отправить письмо.</p>;
+  return (
+    <div className="grid gap-1 text-sm">
+      {info.consent ? null : <p className="text-warning font-medium">В заявке нет записи, что клиент согласен на SMS. Пишите, только если он сам оставил номер или просил написать.</p>}
+      {info.sender ? <p className="text-muted-foreground">Клиент увидит номер {info.sender}</p> : null}
+    </div>
+  );
+}
+
+function ReplyBox({ leadId, data, writeTick, onSent }: { leadId: string; data: LeadConversation; writeTick: number; onSent: () => Promise<void> }) {
+  const { phone, reply: channels } = data;
   const keyOf = (item: LeadReplyChannel) => item.contactId ?? item.channel;
   const [picked, setPicked] = useState(() => keyOf(channels[0]));
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  // One key for one text: the same text sent again after a lost connection is not a second SMS.
+  const attempt = useRef({ text: "", key: "" });
+  const [sentId, setSentId] = useState("");
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState("");
@@ -209,6 +242,18 @@ function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels:
   const channel = channels.find((item) => keyOf(item) === picked) ?? channels[0];
   const takesFiles = channel.channel !== "sms";
   const going = takesFiles ? files : [];
+  const isSms = channel.channel === "sms" && !channel.contactId;
+  const answered = data.messages.some((message) => message.direction === "in");
+  const label = `${answered ? "Ответ клиенту" : "Сообщение клиенту"} в ${CHANNEL[channel.channel]}`;
+  // The line under the field follows the SMS itself: «доставлено» only when the phone company said so.
+  const sent = isSms ? data.messages.find((message) => message.id === sentId)?.delivery : null;
+
+  useEffect(() => {
+    if (!writeTick) return;
+    setPicked("sms");
+    box.current?.scrollIntoView({ block: "center" });
+    field.current?.focus({ preventScroll: true });
+  }, [writeTick]);
 
   const add = (list: FileList | null) => {
     const next = [...(list ?? [])];
@@ -221,6 +266,7 @@ function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels:
     const body = text.trim();
     if (busy || (!body && !going.length)) return;
     setNotice(null);
+    setSentId("");
     try {
       const media = [];
       for (const [index, file] of going.entries()) {
@@ -231,6 +277,12 @@ function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels:
       let result = "Отправлено";
       if (channel.contactId) {
         await ask(`/api/v1/messenger/threads/${channel.contactId}`, { action: "send", text: body, files: media });
+      } else if (isSms) {
+        if (attempt.current.text !== body) attempt.current = { text: body, key: crypto.randomUUID() };
+        const answer = await ask<{ id: string; scheduled: boolean }>(`/api/v1/leads/${encodeURIComponent(leadId)}/messages`, { text: body, clientRef: attempt.current.key });
+        attempt.current = { text: "", key: "" };
+        setSentId(answer.id);
+        result = answer.scheduled ? "Ещё не отправлено, уйдёт в часы для клиентов" : "Отправляется, доставка ещё не подтверждена";
       } else {
         const sent = await ask<{ scheduled?: boolean; send_at_label?: string }>("/api/v1/integrations/twilio/messages", {
           to: phone, body, channel: channel.channel, ...(media.length ? { media } : {}),
@@ -250,7 +302,7 @@ function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels:
   };
 
   return (
-    <div className="grid gap-2 border-t p-3">
+    <div ref={box} className="grid gap-2 border-t p-3">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Куда ответить">
         {channels.map((item) => (
           <Button key={keyOf(item)} type="button" size="sm" className="min-h-11" variant={item === channel ? "default" : "outline"} aria-pressed={item === channel} disabled={Boolean(item.blocked)} onClick={() => setPicked(keyOf(item))}>
@@ -258,13 +310,16 @@ function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels:
           </Button>
         ))}
       </div>
+      {isSms && data.sms ? <SmsNote info={data.sms} /> : null}
       <textarea
+        ref={field}
+        maxLength={isSms ? 1600 : undefined}
         className="border-input bg-background text-foreground w-full rounded-md border p-2 text-base sm:text-sm"
         rows={2}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        aria-label={`Ответ клиенту в ${CHANNEL[channel.channel]}`}
-        placeholder={`Ответ клиенту в ${CHANNEL[channel.channel]}…`}
+        aria-label={label}
+        placeholder={`${label}…`}
         disabled={Boolean(channel.blocked)}
       />
       {going.length ? (
@@ -285,7 +340,7 @@ function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels:
             <input type="file" className="sr-only" multiple disabled={Boolean(busy)} onChange={(event) => { add(event.target.files); event.target.value = ""; }} />
           </label>
         ) : null}
-        <span role="status" className={cn("text-sm", notice?.bad ? "text-destructive" : "text-muted-foreground")}>{notice?.text ?? (channel.contactId ? "После ответа Gene молчит 12 часов" : "")}</span>
+        <span role="status" className={cn("text-sm", (sent ? sent.state === "failed" : notice?.bad) ? "text-destructive" : "text-muted-foreground")}>{(sent && capital(sent.text)) ?? notice?.text ?? (channel.contactId ? "После ответа Gene молчит 12 часов" : "")}</span>
       </div>
     </div>
   );

@@ -45,6 +45,7 @@ const TOUCH_ACTIONS = [
   "lead.welcome_sms", "lead.welcome_sms_failed", "lead.auto_reply_email", "lead.auto_reply_email_failed", "lead.auto_task",
   "lead.callback_task", "lead.callback_confirm_sms", "lead.callback_confirm_sms_failed", "lead.missed_call_sms", "lead.missed_call_sms_failed",
   "lead.call_started", "lead.contact_tag_changed", "lead.sms_reply", "lead.messenger_reply",
+  "lead.manager_sms", "lead.manager_sms_failed",
   "integration.facebook_messenger.lead", "integration.facebook_messenger.booking", "integration.facebook_messenger.booking_sms",
   LEAD_CHAIN_TOUCH_ACTION, `${LEAD_CHAIN_TOUCH_ACTION}_failed`, LEAD_CHAIN_SKIPPED_ACTION, LEAD_CHAIN_STOPPED_ACTION, LEAD_EMAIL_UNSUBSCRIBED_ACTION,
   "lead.callback_scheduled", "lead.callback_done", "lead.callback_cleared",

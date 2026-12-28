@@ -19,7 +19,7 @@ import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadHistoryImport, LeadReconciledHistory } from "@/features/crm-shell/lead-reconciled-history";
 import { CallHistory, LeadCallButton, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
-import { LeadMessages } from "@/features/crm-shell/lead-messages";
+import { LeadMessages, LeadSmsButton } from "@/features/crm-shell/lead-messages";
 import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
 import { LeadCallback } from "@/features/crm-shell/lead-callback";
 import { leadToShow } from "@/features/crm-shell/task-links";
@@ -305,6 +305,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
   const [editing, setEditing] = useState(false);
   const [askedToFill, setAskedToFill] = useState(false);
   const [callTick, setCallTick] = useState(0);
+  const [writeTick, setWriteTick] = useState(0);
   const gaps = cardGaps(row);
   const ref = useRef<HTMLDivElement>(null);
   // Sent here from the working CRM (#lead=<id>) because the card is not filled: open its form and show it.
@@ -372,7 +373,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
           ) : null}
           {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           <LeadTouchTracker leadId={row.id} refreshKey={callTick} />
-          <LeadMessages leadId={row.id} onSent={() => setCallTick((tick) => tick + 1)} />
+          <LeadMessages leadId={row.id} writeTick={writeTick} onSent={() => setCallTick((tick) => tick + 1)} />
           {row.phone ? <CallHistory path={`/api/v1/leads/${encodeURIComponent(row.id)}/calls`} refreshKey={callTick} /> : null}
           {row.reconciliation ? <LeadReconciledHistory snapshot={row.reconciliation} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
@@ -405,6 +406,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
         <div className="grid content-start gap-2">
           <ContactSelect row={row} onChanged={onChanged} />
           {row.phone ? <LeadCallButton leadId={row.id} phone={row.phone} mode={callMode} onCalled={() => setCallTick((tick) => tick + 1)} /> : null}
+          {row.phone ? <LeadSmsButton onWrite={() => setWriteTick((tick) => tick + 1)} /> : null}
           {row.phone ? <DoNotCallSwitch entity="lead" id={row.id} mark={doNotCall} onChanged={onDoNotCall} /> : null}
           {!row.stageClosed ? <LeadCallback leadId={row.id} onChanged={() => setCallTick((tick) => tick + 1)} /> : null}
           {link?.archived ? (

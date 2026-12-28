@@ -394,6 +394,7 @@ export function touchEvents(logs: ChainLog[]): TouchEvent[] {
       case "integration.facebook_messenger.booking":
         events.push({ at: log.at, direction: "in", channel: "messenger", label: "Сообщение в Messenger" }); break;
       case "lead.messenger_reply": events.push({ at: log.at, direction: "out", channel: "messenger", label: "Ответ менеджера в Messenger" }); break;
+      case "lead.manager_sms": events.push({ at: log.at, direction: "out", channel: "sms", label: `SMS менеджера: «${String(m.text ?? "").slice(0, 80)}»`, result: result ?? (m.status === "scheduled" ? "уйдёт в часы для клиентов" : undefined) }); break;
       case "integration.facebook_messenger.booking_sms": events.push({ at: log.at, direction: "out", channel: "sms", label: "SMS с деталями визита", result }); break;
       case LEAD_CHAIN_TOUCH_ACTION: {
         const n = Number(m.n);

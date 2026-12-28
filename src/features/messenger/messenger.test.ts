@@ -6,7 +6,7 @@ import {
   attachmentHref, attachmentLabel, botIsSilent, canReply, planMessages, readConversations, readOutgoingFiles,
   safeAttachmentUrl, sendRefusalText, type IncomingMessage, type KnownMessage,
 } from "@/features/messenger/core";
-import { leadConversation } from "@/features/messenger/lead-conversation";
+import { leadConversation, textDelivery } from "@/features/messenger/lead-conversation";
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 11, 28, 16, minutes));
 const incoming = (change: Partial<IncomingMessage> = {}): IncomingMessage => ({
@@ -89,4 +89,26 @@ test("the lead card shows all channels in one list and answers where the client 
   assert.deepEqual(both.reply.map((item) => item.channel), ["whatsapp", "messenger", "sms"]);
   const closed = leadConversation(null, { ...messenger, threads: [{ ...messenger.threads[0], canReply: false }] }, []);
   assert.deepEqual(closed.reply, [{ channel: "messenger", contactId: "c1", blocked: "прошло 24 часа" }]);
+});
+
+test("an SMS says «доставлено» only when the phone company confirmed it", () => {
+  const out = (status: string, detail: string | null = null, sendAtLabel: string | null = null) => textDelivery({ direction: "out", status, detail, sendAtLabel });
+  for (const status of ["queued", "accepted", "sending", "sent"]) {
+    assert.equal(out(status)?.state, "pending");
+    assert.match(out(status)?.text ?? "", /доставка ещё не подтверждена/);
+  }
+  assert.deepEqual(out("delivered"), { state: "delivered", text: "доставлено" });
+  assert.deepEqual(out("undelivered", "Twilio undelivered, code 30006"), { state: "failed", text: "не доставлено: это городской номер, SMS он не принимает" });
+  assert.deepEqual(out("undelivered", "Не доставлено: файл слишком большой (Twilio 11751)"), { state: "failed", text: "не доставлено: файл слишком большой (Twilio 11751)" });
+  assert.deepEqual(out("scheduled", "", "завтра в 8:00"), { state: "scheduled", text: "ещё не отправлено, уйдёт завтра в 8:00" });
+  assert.equal(textDelivery({ direction: "in", status: "received" }), null);
+});
+
+test("a new lead can be written to first; STOP closes SMS and says so", () => {
+  const nobody = { threads: [], messages: [] };
+  const fresh = leadConversation("+13105550141", nobody, [], { sender: "+1 833 555-0100", consent: false, stopped: false });
+  assert.deepEqual(fresh.reply, [{ channel: "sms", contactId: null, blocked: null }]);
+  assert.deepEqual(fresh.sms, { sender: "+1 833 555-0100", consent: false, stopped: false });
+  assert.equal(leadConversation("+13105550141", nobody, [], { sender: null, consent: true, stopped: true }).reply[0].blocked, "клиент ответил STOP");
+  assert.deepEqual(leadConversation(null, nobody, []).reply, [], "no phone, no SMS");
 });

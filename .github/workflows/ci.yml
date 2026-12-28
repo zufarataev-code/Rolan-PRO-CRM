@@ -448,6 +448,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: First SMS to a new lead, its delivery, consent and STOP
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-sms.browser.ts
+
+      - name: First SMS screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-sms-screenshots
+          path: test-results/lead-sms/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Installer's cabinet, its helper and the owner's disputed days
         if: ${{ !cancelled() }}
         env:
