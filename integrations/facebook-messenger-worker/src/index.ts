@@ -24,6 +24,7 @@ import {
 } from "./booking";
 import { CrmRequestError, postToCrm, type CrmEnv } from "./crm";
 import { CONVERSATION_RULES, FALLBACK_PROMPT, ROLANPRO_KNOWLEDGE, SALES_PLAYBOOK } from "./knowledge";
+import { handleLessonsRequest, lessonsPrompt, readActiveLessons, runDailyLearning } from "./lessons";
 
 const ANTHROPIC_MODEL = "claude-haiku-4-5-20251001";
 const GRAPH_API = "https://graph.facebook.com/v21.0";
@@ -35,6 +36,11 @@ type KvNamespace = {
   get(key: string, options: { type: "json" }): Promise<ConversationState | null>;
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  list?(options: { prefix: string; cursor?: string; limit?: number }): Promise<{
+    keys: Array<{ name: string }>;
+    list_complete: boolean;
+    cursor?: string;
+  }>;
 };
 
 type Env = CrmEnv & {
@@ -47,6 +53,8 @@ type Env = CrmEnv & {
   HUMAN_PAUSE_MS?: string;
   MESSENGER_APP_SECRET: string;
   SYS_PROMPT?: string;
+  /** PBX extensions whose reviewed calls Gene learns from every day; default "100" (Danil). */
+  LESSON_CALL_EXTENSIONS?: string;
   CHAT: KvNamespace;
 };
 
@@ -250,6 +258,8 @@ async function askAssistant(
   lead: LeadData,
 ) {
   const storedPrompt = await env.CHAT.get("sys_prompt");
+  // Daily lessons from Danil's reviewed calls and Gene's chats; a broken record must not stop a reply.
+  const lessons = lessonsPrompt(await readActiveLessons(env).catch(() => null));
   const stateInstruction = applicationStage === "booked"
     ? "Application state: this customer already has a confirmed booking. Answer follow-up questions normally. Do not start another booking or say you are checking CRM unless the customer explicitly asks for another appointment or address."
     : `Application state: ${applicationStage || "new"}.`;
@@ -264,7 +274,7 @@ async function askAssistant(
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
       max_tokens: 800,
-      system: `${storedPrompt || env.SYS_PROMPT || FALLBACK_PROMPT}\n\n${ROLANPRO_KNOWLEDGE}\n\n${CRM_BOOKING_PROMPT}\n\n${CONVERSATION_RULES}\n\n${SALES_PLAYBOOK}\n\n${knownLeadFacts(lead)}\n\n${stateInstruction}`,
+      system: `${storedPrompt || env.SYS_PROMPT || FALLBACK_PROMPT}\n\n${ROLANPRO_KNOWLEDGE}\n\n${CRM_BOOKING_PROMPT}\n\n${CONVERSATION_RULES}\n\n${SALES_PLAYBOOK}${lessons ? `\n\n${lessons}` : ""}\n\n${knownLeadFacts(lead)}\n\n${stateInstruction}`,
       messages: history,
     }),
   });
@@ -959,6 +969,8 @@ export default {
       return new Response("forbidden", { status: 403 });
     }
     if (request.method !== "POST") return new Response("ok", { status: 200 });
+    // The CRM's signed look at the daily lessons (list, rollback, approve); not a Meta webhook.
+    if (url.pathname === "/crm/lessons") return handleLessonsRequest(request, env);
 
     if (!env.PAGE_ID || !env.MESSENGER_APP_SECRET) return new Response("unconfigured", { status: 503 });
     const signature = request.headers.get("x-hub-signature-256") || "";
@@ -978,5 +990,12 @@ export default {
       context.waitUntil(handleIncoming(env, event));
     }
     return new Response("EVENT_RECEIVED", { status: 200 });
+  },
+
+  /** Cron Trigger (wrangler.jsonc «triggers»): Gene learns once a day. */
+  async scheduled(_controller: unknown, env: Env, context: ExecutionContextLike) {
+    context.waitUntil(runDailyLearning(env).catch((error) => {
+      console.log(JSON.stringify({ event: "lessons_failed", error: String(error) }));
+    }));
   },
 };

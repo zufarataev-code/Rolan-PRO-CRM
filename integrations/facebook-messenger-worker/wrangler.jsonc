@@ -5,6 +5,10 @@
   "compatibility_date": "2026-09-23",
   "keep_vars": true,
   "preview_urls": false,
+  // Gene's daily learning: 11:00 UTC = 3 AM Pacific (4 AM in summer), after the night's call reviews.
+  "triggers": {
+    "crons": ["0 11 * * *"]
+  },
   "observability": {
     "enabled": true
   },

@@ -354,13 +354,14 @@ async function runWorker(
   deliveries: unknown[][],
   assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>,
   gapMs = 0,
-  setup: { kvWritesFail?: boolean; initialState?: Record<string, unknown>; object?: string } | string = {},
+  setup: { kvWritesFail?: boolean; initialState?: Record<string, unknown>; object?: string; kv?: Record<string, string> } | string = {},
 ) {
   const options = typeof setup === "string" ? { object: setup } : setup;
   const object = options.object ?? "page";
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
   if (options.initialState) kv.set("messenger:1", JSON.stringify(options.initialState));
+  for (const [key, value] of Object.entries(options.kv ?? {})) kv.set(key, value);
   let kvWrites = 0;
   const env = {
     ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v", HUMAN_PAUSE_MS: "0",
@@ -547,6 +548,39 @@ test("Gene gets the sales playbook on every reply, after the conversation rules"
     system.indexOf("GENE'S SALES PLAYBOOK") > system.indexOf("CONVERSATION RULES"),
     "the playbook comes after the general rules, so it wins where they disagree",
   );
+});
+
+// Dec 28: «бот должен учиться… ежедневно». The day's lessons come after the playbook, so the playbook's
+// fixed rules (no prices, «stop», «call me» = yes) still hold over them.
+test("the day's lessons reach Gene after the playbook, and a price lesson never does", async () => {
+  const lessons = {
+    day: "2026-12-28",
+    lessons: [
+      { id: "a", text: "Ask which rooms get the afternoon sun.", source: "calls", day: "2026-12-28" },
+      { id: "b", text: "Tell them the price is low.", source: "calls", day: "2026-12-28" },
+    ],
+    pending: [{ id: "c", text: "Offer a discount when they hesitate.", source: "calls", day: "2026-12-28" }],
+    added: [],
+    removed: [],
+  };
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Hi, I want tint" } }]],
+    () => ({ reply: "Hi! Which rooms get the most sun?", stage: "qualifying", lead: {} }),
+    0,
+    { kv: { "lessons:active": JSON.stringify(lessons) } },
+  );
+  const system = result.systemPrompts[0] ?? "";
+  assert.ok(system.indexOf("- Ask which rooms get the afternoon sun.") > system.indexOf("GENE'S SALES PLAYBOOK"));
+  assert.doesNotMatch(system, /price is low|Offer a discount/);
+  assert.equal(result.kvWrites, 3, "reading the lessons costs no KV write");
+
+  const broken = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Hi" } }]],
+    () => ({ reply: "Hi!", stage: "qualifying", lead: {} }),
+    0,
+    { kv: { "lessons:active": "{not json" } },
+  );
+  assert.deepEqual(broken.sent, ["Hi!"], "a broken lessons record never stops a reply");
 });
 
 test("Gene's playbook closes to a free measurement without pushing for a phone or giving discounts", async () => {
