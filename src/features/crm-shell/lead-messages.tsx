@@ -282,7 +282,7 @@ function ReplyBox({ phone, channels, onSent }: { phone: string | null; channels:
         {takesFiles && !channel.blocked ? (
           <label className="hover:bg-accent focus-within:ring-ring inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md border px-3 text-sm focus-within:ring-2">
             <PaperclipIcon className="size-4" /> Файл
-            <input type="file" className="sr-only" multiple accept="image/*,video/*,application/pdf" disabled={Boolean(busy)} onChange={(event) => { add(event.target.files); event.target.value = ""; }} />
+            <input type="file" className="sr-only" multiple disabled={Boolean(busy)} onChange={(event) => { add(event.target.files); event.target.value = ""; }} />
           </label>
         ) : null}
         <span role="status" className={cn("text-sm", notice?.bad ? "text-destructive" : "text-muted-foreground")}>{notice?.text ?? (channel.contactId ? "После ответа Gene молчит 12 часов" : "")}</span>

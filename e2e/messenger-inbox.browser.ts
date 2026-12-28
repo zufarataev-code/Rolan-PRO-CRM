@@ -189,7 +189,7 @@ async function main() {
 
       // 3. An answer with a photo: two messages for Facebook, the file opens without a CRM session, Gene goes silent.
       await page.locator('#messenger-thread-text').fill('Yes, Saturday at 10 works. Here is our recent job. (test)');
-      await page.locator('[data-messenger-thread] input[type="file"]').setInputFiles({name: 'our-job.jpg', mimeType: 'image/jpeg', buffer: photo});
+      await page.locator('[data-messenger-thread] [data-chat-pick="photo"]').setInputFiles({name: 'our-job.jpg', mimeType: 'image/jpeg', buffer: photo});
       check(/our-job\.jpg/.test(await page.locator('[data-messenger-thread] [data-messenger-files]').textContent() || ''), 'the chosen file is named before it goes');
       const send = async () => {
         await page.locator('#messenger-thread-send').click();
@@ -224,6 +224,29 @@ async function main() {
       const dialog = page.locator('.modal-content', {has: page.locator('#client-conversation-text')});
       check(await dialog.getByText('patio door').waitFor({state: 'visible', timeout: 10_000}).then(() => true, () => false), "the project's dialog shows Messenger");
       check(await page.locator('#client-conversation-messenger').isVisible(), "the project's dialog answers in Messenger");
+      // A dropped file joins the channel that is open; the files of another tab wait there. Nothing goes by itself.
+      const drop = (name: string) => page.evaluate((name: string) => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(2000)], name, {type: 'application/pdf'}));
+        document.querySelector('#client-conversation-text')!.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: data}));
+      }, name);
+      const files = async () => ({messenger: await dialog.locator('[data-messenger-files]').allTextContents().then((x: string[]) => x.join()), texts: await dialog.locator('#client-conversation-files').allTextContents().then((x: string[]) => x.join())});
+      const tab = (name: string) => page.evaluate((name: string) => (window as any).switchClientConversationChannel(name), name);
+      await drop('plan.pdf');
+      let chosen = await files();
+      check(/plan\.pdf/.test(chosen.messenger) && chosen.texts === '', `a dropped file joins Messenger: ${JSON.stringify(chosen)}`);
+      await tab('sms');
+      await drop('offer.pdf');
+      await dialog.locator('#client-conversation-files').getByText('offer.pdf').waitFor({state: 'visible', timeout: 5_000}).catch(() => {});
+      chosen = await files();
+      check(/offer\.pdf/.test(chosen.texts) && !/plan\.pdf/.test(chosen.texts) && chosen.messenger === '', `a dropped file joins SMS: ${JSON.stringify(chosen)}`);
+      await tab('messenger');
+      chosen = await files();
+      check(/plan\.pdf/.test(chosen.messenger) && !/offer\.pdf/.test(chosen.messenger), `Messenger kept its file: ${JSON.stringify(chosen)}`);
+      await tab('sms');
+      check(/offer\.pdf/.test((await files()).texts), 'SMS kept its file');
+      await tab('messenger');
+      check(asked.length === 2, 'choosing files sends nothing');
       await fits("project's dialog");
       await shot(page, `4-project-dialog-${label}`);
 

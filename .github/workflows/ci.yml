@@ -416,6 +416,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Photos and files go from the client's dialog, phone and desktop
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/chat-files.browser.ts
+
+      - name: Dialog files screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-files-screenshots
+          path: test-results/chat-files/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Messenger, WhatsApp and SMS in one list, answers and files, phone and desktop
         if: ${{ !cancelled() }}
         env:
