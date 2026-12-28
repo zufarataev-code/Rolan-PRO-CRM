@@ -24,6 +24,9 @@ export async function register() {
     // Owner, 2026-12-23: «15 касаний» — touches 5–15 until the client books, declines or writes STOP. Off by default.
     const { startLeadTouchChainScheduler } = await import("./src/features/sales/lead-touch-chain");
     startLeadTouchChainScheduler();
+    // Owner, 2026-12-28: a client's letter in the company mailbox becomes a lead with a task that opens the letter.
+    const { startGmailLeadScheduler } = await import("./src/features/gmail/mail-leads");
+    startGmailLeadScheduler();
     // The working CRM page is stitched once per release (src/features/legacy-crm/page-cache.ts).
     // Do it shortly after start, so the first person who opens the CRM does not wait for it.
     const { loadLegacyPage } = await import("./src/features/legacy-crm/page-cache");

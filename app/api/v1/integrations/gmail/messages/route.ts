@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 import { holdForClientHours } from "@/features/client-hours/queue";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
-import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
+import { loadPrimaryGmailMessage, primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -20,7 +20,10 @@ export async function GET(request: NextRequest) {
   if (labelId && !isGmailUserLabelId(labelId)) return apiError(400, "invalid_payload", "Invalid Gmail label.");
   const connection = await primaryGmailConnection();
   if (!connection?.is_active) return apiSuccess({ messages: [] });
-  const messages = await prisma.gmailMessage.findMany({
+  // «Письмо» on a task or a lead opens one letter by its id, however old it is.
+  const messageId = request.nextUrl.searchParams.get("id")?.trim() || "";
+  const single = messageId ? await loadPrimaryGmailMessage(messageId) : null;
+  const messages = messageId ? (single ? [single] : []) : await prisma.gmailMessage.findMany({
     where: {
       gmail_connection_id: connection.gmail_connection_id,
       ...(labelId ? { label_ids: { has: labelId } } : {}),

@@ -148,6 +148,10 @@ export function planTask(payload: Row, args: Row, input: { scope: TaskScope; sou
     : undefined;
   if (projectRef && !project) return { ok: false as const, code: "not_found", message: `Project «${text(args.project, 80)}» is not among the open CRM projects.` };
 
+  // The letter to answer: «Открыть письмо» on the task (Owner, 2026-12-28).
+  const mailMessageId = text(args.mail_message_id, 200);
+  if (mailMessageId && !/^[a-zA-Z0-9_-]{1,128}$/.test(mailMessageId)) return { ok: false as const, code: "invalid_payload", message: "mail_message_id must be the Gmail message id of the letter." };
+
   const names = new Map(team.map((user) => [user.id, user.name]));
   // Stored the way the CRM's own «Задачи» stores it; compared as an instant, so a task made in the browser
   // for the same moment is recognized.
@@ -175,6 +179,7 @@ export function planTask(payload: Row, args: Row, input: { scope: TaskScope; sou
     createdBy: owner?.id ?? person.id,
     doneAt: null,
     source: `ai_gateway_${input.source}`,
+    ...(mailMessageId ? { mailMessageId } : {}),
   };
   return { ok: true as const, added: true, task, names };
 }

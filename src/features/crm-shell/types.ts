@@ -392,6 +392,8 @@ export type CrmTaskRow = {
   clientId: string;
   /** The website/Facebook lead the task is about (PostgreSQL lead id); empty for other tasks. */
   leadId: string;
+  /** The letter in «Почта» the task asks to answer; empty for other tasks. */
+  mailMessageId: string;
   /** The project the task is about; `open` — the viewer may open its card. */
   project: CrmProjectRef;
   /** The cold B2B contact the task is about. */

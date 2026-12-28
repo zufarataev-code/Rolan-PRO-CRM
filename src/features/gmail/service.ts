@@ -316,6 +316,55 @@ export async function syncPrimaryGmail() {
   }
 }
 
+/** Clients' letters → leads (mail-leads.ts): brings the inbox letters of the last days that the CRM does not hold yet. */
+export async function pullNewInboxMail(connection: GmailConnection, days: number) {
+  const fresh: string[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 5; page += 1) {
+    const list = await gmailRequest<{ messages?: Array<{ id?: string }>; nextPageToken?: string }>(
+      connection,
+      `/messages?maxResults=100&q=${encodeURIComponent(`in:inbox -from:me newer_than:${days}d`)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`,
+    );
+    const ids = (list.messages || []).map((item) => item.id).filter((id): id is string => Boolean(id));
+    const stored = new Set((await prisma.gmailMessage.findMany({ where: { gmail_message_id: { in: ids } }, select: { gmail_message_id: true } })).map((item) => item.gmail_message_id));
+    fresh.push(...ids.filter((id) => !stored.has(id)));
+    pageToken = list.nextPageToken || "";
+    if (!pageToken) break;
+  }
+  for (const id of fresh) await storeMessage(connection, await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(id)}?format=full`));
+  await prisma.gmailConnection.update({
+    where: { gmail_connection_id: connection.gmail_connection_id },
+    data: { last_synced_at: new Date(), sync_error: null },
+  });
+  return fresh.length;
+}
+
+/** The conversation as it is in Gmail now: who wrote what and when, without the texts. */
+export async function gmailThreadMessages(connection: GmailConnection, threadId: string) {
+  const thread = await gmailRequest<{ messages?: GmailMessageResource[] }>(connection, `/threads/${encodeURIComponent(threadId)}?format=metadata&metadataHeaders=From`);
+  return (thread.messages || []).map((message) => ({
+    id: message.id || "",
+    labels: message.labelIds || [],
+    from: senderParts(headerValue(message.payload?.headers, "From")).email || "",
+    at: Number(message.internalDate || 0),
+  }));
+}
+
+/** One letter by its id: from the CRM, or from Gmail when the CRM does not hold it yet. Null — there is no such letter. */
+export async function loadPrimaryGmailMessage(messageId: string) {
+  if (!isGmailMessageId(messageId)) return null;
+  const connection = await primaryGmailConnection();
+  if (!connection?.is_active) return null;
+  const stored = await prisma.gmailMessage.findUnique({ where: { gmail_message_id: messageId } });
+  if (stored) return stored.gmail_connection_id === connection.gmail_connection_id ? stored : null;
+  try {
+    return await storeMessage(connection, await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(messageId)}?format=full`));
+  } catch (error) {
+    console.error("[gmail] message was not loaded", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 function safeHeader(value: string) {
   return value.replace(/[\r\n]+/g, " ").trim();
 }

@@ -28620,6 +28620,7 @@ function renderTasksView() {
           ${team.length ? `<span class="tag bg-gray-100 text-gray-600">👥 ${team.map(u=>u.name).join(', ')}</span>` : isManager ? `<span class="tag bg-gray-100 text-gray-400">Вся команда</span>` : ''}
           ${client ? `<button type="button" class="tag bg-amber-50 text-amber-700" title="Открыть клиента" onclick="openClientContactProfile('${academyEsc(jsQuote(client.id))}')">👤 ${academyEsc(client.name)}</button>` : ''}
           ${link.leadId ? `<button type="button" class="tag bg-sky-50 text-sky-700" title="Открыть лида" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(link.leadId)}')">⚡ Лид</button>` : ''}
+          ${isManager && /^[a-zA-Z0-9_-]{1,128}$/.test(t.mailMessageId || '') ? `<button type="button" class="tag bg-sky-50 text-sky-700" title="Открыть письмо в «Почте»" onclick="(window.top||window).location.assign('/crm/mail?message=${t.mailMessageId}')">✉️ Письмо</button>` : ''}
           ${link.order ? (link.orderOpen ? `<button type="button" class="tag bg-emerald-50 text-emerald-700" title="Открыть проект" onclick="openOrder('${academyEsc(jsQuote(link.order.id))}')">📁 ${academyEsc(link.order.number || 'Проект')}</button>` : `<span class="tag bg-gray-100 text-gray-600">📁 ${academyEsc(link.order.number || 'Проект')}</span>`) : ''}
           ${t.source === 'rolan_agent' ? `<span class="tag bg-violet-50 text-violet-700">✨ Агент Rolan PRO</span>` : ''}
         </div>
