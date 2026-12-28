@@ -13,6 +13,7 @@ const OUT = 'test-results/ad-spend';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const TAG = 'e2e-ad-';
 const API = `${BASE}/api/v1/crm-ui/ad-spend`;
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const digits = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
 
 /** A picture for the artifact, and for the job log where the artifact cannot be downloaded. */
@@ -56,9 +57,11 @@ async function main() {
 
     const first = await signIn(owner, 1280, 'emerald');
     const json = async (context: any, path: string) => (await (await context.request.get(BASE + path)).json()).data;
-    const report = (context: any) => json(context, '/api/v1/crm-ui/ad-spend?shift=0');
+    const report = (context: any) => json(context, '/api/v1/crm-ui/ad-spend');
     const base = await report(first);
     const month = base.month as string;
+    const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
+    const titleOf = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
     for (const [index, tag] of ['google_ads', 'google_ads', 'google_ads', 'google_ads', 'google_lead_form', 'meta', 'meta'].entries()) {
       await prisma.lead.create({data: {lead_code: `${TAG}${index}`, name: `QA ad lead ${index}`, source: 'website', source_tag: tag, pipeline_status_id: status.pipeline_status_id}});
     }
@@ -77,9 +80,15 @@ async function main() {
       const page: any = await context.newPage();
       page.on('pageerror', (error: Error) => failures.push(`${label}: ${error.message}`));
       const card: any = page.getByRole('region', {name: 'Расход на рекламу', exact: true});
+      // The section has one period filter, at the top, and the card follows it.
+      const bar: any = page.locator('[data-rp-period]');
       const open = async () => {
         await page.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
         await card.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 45_000});
+        await bar.getByRole('button', {name: 'Месяц', exact: true}).click();
+        await card.getByText('Расход считаем по месяцам').waitFor({state: 'detached', timeout: 20_000});
+        await card.locator('[data-ad-month]', {hasText: titleOf(month)}).waitFor({state: 'visible', timeout: 20_000});
+        await card.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 20_000});
         await page.waitForTimeout(400);
       };
       const line = async (channel: string): Promise<string[]> => (await card.locator(`tr[data-channel="${channel}"] td`).allInnerTexts());
@@ -140,7 +149,8 @@ async function main() {
       await card.getByRole('button', {name: 'Отмена', exact: true}).click();
 
       // Another month is empty and does not carry these figures over.
-      await card.getByRole('button', {name: 'Назад', exact: true}).click();
+      await bar.getByRole('button', {name: 'Назад', exact: true}).click();
+      await card.locator('[data-ad-month]', {hasText: titleOf(last)}).waitFor({state: 'visible', timeout: 20_000});
       await card.getByRole('button', {name: 'Внести', exact: true}).waitFor({state: 'visible', timeout: 20_000});
       if ((await line('google'))[0].trim() !== '—') failures.push(`${label}: last month shows the spend of this one`);
 
@@ -156,7 +166,9 @@ async function main() {
     const pastCard = past.getByRole('region', {name: 'Расход на рекламу', exact: true});
     await past.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
     await pastCard.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 45_000});
-    await pastCard.getByRole('button', {name: 'Назад', exact: true}).click();
+    await past.locator('[data-rp-period]').getByRole('button', {name: 'Месяц', exact: true}).click();
+    await past.locator('[data-rp-period]').getByRole('button', {name: 'Назад', exact: true}).click();
+    await pastCard.locator('[data-ad-month]', {hasText: titleOf(last)}).waitFor({state: 'visible', timeout: 20_000});
     for (const [total, smart] of [['700,40', '300'], ['299,60', '100']]) {
       await pastCard.getByRole('button', {name: /^(Внести|Изменить)$/}).click();
       assert.equal(await pastCard.locator('input[name="through"]').inputValue(), '', 'a finished month is written whole');
@@ -168,7 +180,7 @@ async function main() {
     assert.equal(digits(await pastCard.locator('[data-ad-spend] .is-total td').first().innerText()), 1000);
     await save(pastCard, 'past-emerald-1280');
     await past.close();
-    const pastReport = await json(first, '/api/v1/crm-ui/ad-spend?shift=-1');
+    const pastReport = await json(first, `/api/v1/crm-ui/ad-spend?from=${last}-01&to=${last}-28`);
     assert.deepEqual([pastReport.total.spend, pastReport.rows[0].spend.total, pastReport.rows[1].spend.total], [1000, 700.4, 299.6]);
 
     assert.equal(await cash(), cashBefore, 'profit, cash, the bank or payroll moved after the ad spend was written');
@@ -179,7 +191,7 @@ async function main() {
     const put = (context: any, data: unknown) => context.request.put(API, {data});
     assert.equal((await put(first, {channel: 'google', month, total: 100, smart: 90, protective: 20, through: null})).status(), 400);
     const other = await signIn(manager, 390, 'emerald');
-    assert.equal((await other.request.get(`${API}?shift=0`)).status(), 403, 'a manager reads the ad spend');
+    assert.equal((await other.request.get(API)).status(), 403, 'a manager reads the ad spend');
     assert.equal((await put(other, {channel: 'google', month, total: 1, smart: null, protective: null, through: null})).status(), 403, 'a manager writes the ad spend');
     const page = await other.newPage();
     await page.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
@@ -188,16 +200,15 @@ async function main() {
     await other.close();
 
     // A browser far ahead of Los Angeles still names the month the server writes to.
-    const names = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
     const away = await first.newPage();
     await away.clock.setFixedTime(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 5, 12)));
     await away.goto(BASE + '/crm/analytics', {waitUntil: 'domcontentloaded'});
     const block = away.getByRole('region', {name: 'Расход на рекламу', exact: true});
     await block.locator('[data-ad-spend]').waitFor({state: 'visible', timeout: 45_000});
-    assert.equal(await block.locator('[data-period-label]').innerText(), `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`);
+    assert.match(await block.locator('[data-ad-month]').innerText(), new RegExp(titleOf(month)));
     await away.close();
     const guest = await browser.newContext();
-    assert.equal((await guest.request.get(`${API}?shift=0`)).status(), 401);
+    assert.equal((await guest.request.get(API)).status(), 401);
     await guest.close();
     assert.equal((await report(first)).rows[0].spend.total, 1500.5, 'a refused write changed the record');
 

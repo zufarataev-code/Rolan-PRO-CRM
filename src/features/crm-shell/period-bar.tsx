@@ -1,8 +1,22 @@
 "use client";
 
-import type { ReactNode } from "react";
+import React, { useSyncExternalStore, type ReactNode } from "react";
 
 import { PROJECT_PERIOD_UNITS, projectPeriodLabel, type PeriodChoice, type ProjectPeriodUnit } from "./project-period";
+
+const subscribeNever = () => () => {};
+
+/**
+ * The range is the viewer's own week. The server clock is UTC, so from Sunday evening in Los Angeles
+ * its week is already the next one. The server leaves the label empty; the browser fills it in.
+ */
+function usePeriodRangeText(unit: string, offset: number, range?: string) {
+  return useSyncExternalStore(
+    subscribeNever,
+    () => range ?? projectPeriodLabel(unit, offset),
+    () => range ?? (unit === "all" ? "Всё время" : ""),
+  );
+}
 
 /**
  * The period bar of every section (Owner, 2026-12-26): what the date is, ‹ the range ›, and День / Неделя / Месяц /
@@ -26,13 +40,13 @@ export function PeriodBar({
   count?: number | null;
   /** The words of the range when the server gives them. */
   range?: string;
-  /** Only these units, where a section has no use for the others; none for a bar that only steps. */
+  /** Only these units, where a section has no use for the others. */
   units?: readonly ProjectPeriodUnit[];
   children?: ReactNode;
 }) {
   const { unit, offset } = value;
   const still = unit === "all";
-  const choices = PROJECT_PERIOD_UNITS.filter((item) => !units || units.includes(item.id));
+  const rangeText = usePeriodRangeText(unit, offset, range);
   const step = (direction: -1 | 1) => onChange({ unit, offset: offset + direction });
   return (
     <div className="rp-period" data-rp-period role="group" aria-label={label}>
@@ -42,7 +56,7 @@ export function PeriodBar({
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <span className="rp-period-range" aria-live="polite">
-          <b data-period-label>{range ?? projectPeriodLabel(unit, offset)}</b>
+          <b data-period-label>{rangeText}</b>
           {typeof count === "number" ? <i data-period-count>{count}</i> : null}
         </span>
         <button type="button" className="rp-period-arrow" aria-label="Вперёд" disabled={still} onClick={() => step(1)}>
@@ -52,15 +66,13 @@ export function PeriodBar({
       <button type="button" className="rp-period-today" data-off={still || !offset ? "" : undefined} onClick={() => onChange({ unit, offset: 0 })}>
         Сегодня
       </button>
-      {choices.length ? (
-        <div className="rp-period-units" role="group" aria-label="Единица периода">
-          {choices.map((item) => (
-            <button key={item.id} type="button" aria-pressed={unit === item.id} onClick={() => onChange({ unit: item.id, offset: 0 })}>
-              {item.title}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <div className="rp-period-units" role="group" aria-label="Единица периода">
+        {PROJECT_PERIOD_UNITS.filter((item) => !units || units.includes(item.id)).map((item) => (
+          <button key={item.id} type="button" aria-pressed={unit === item.id} onClick={() => onChange({ unit: item.id, offset: 0 })}>
+            {item.title}
+          </button>
+        ))}
+      </div>
       {children}
     </div>
   );

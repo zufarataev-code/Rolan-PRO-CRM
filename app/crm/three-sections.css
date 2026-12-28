@@ -134,8 +134,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .crm-m-table .is-total :is(th, td) { background: var(--m-total); font-weight: 700; }
 .rp-crm .crm-m-table .is-minus td { color: var(--m-bad); }
 
-/* A table under the period bar, with short column heads that may take two lines on a phone. */
-.rp-crm .crm-m-table.is-ads { margin-top: 0.75rem; }
+/* A table with short column heads that may take two lines on a phone. */
+.rp-crm .crm-m-form + .crm-m-table.is-ads { margin-top: 0.75rem; }
 .rp-crm .crm-m-sub + .crm-m-table.is-ads { margin-top: 0.375rem; }
 .rp-crm .crm-m-table.is-ads thead th { white-space: normal; }
 

@@ -176,7 +176,7 @@ export default function CrmAnalyticsPage() {
             </div>
             <div className="crm-m-stack">
               <Sources rows={data.sources} />
-              <AdSpendCard />
+              <AdSpendCard key={`${data.period.start}:${data.period.last}`} period={data.period} />
               <Selling data={data} />
             </div>
           </div>

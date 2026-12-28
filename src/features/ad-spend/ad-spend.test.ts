@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { adSpendOf, adSpendReport, checkAdSpend, lastDayOf, nextDay, parseAmount, shiftMonth } from "./ad-spend";
+import { adSpendOf, adSpendReport, checkAdSpend, lastDayOf, monthOfPeriod, nextDay, parseAmount } from "./ad-spend";
 
 test("a sum is read the way people write it, and an unclear one is refused", () => {
   for (const text of ["6 001,81", "6\u00a0001,81", "6,001.81", "6.001,81", "$6001.81", "6001,81"]) assert.equal(parseAmount(text), 6001.81, text);
@@ -14,10 +14,19 @@ test("a sum is read the way people write it, and an unclear one is refused", () 
 });
 
 test("months and days are plain calendar dates", () => {
-  assert.equal(shiftMonth("2026-01", -1), "2025-12");
-  assert.equal(shiftMonth("2026-12", 1), "2027-01");
   assert.equal(lastDayOf("2028-02"), "2028-02-29");
   assert.equal(nextDay("2026-12-31"), "2027-01-01");
+});
+
+test("the card shows the month of the period chosen above", () => {
+  const today = "2026-12-28";
+  for (const [from, to, month] of [
+    ["2026-12-01", "2026-12-31", "2026-12"], ["2026-11-01", "2026-11-30", "2026-11"], ["2027-01-01", "2027-01-31", "2027-01"],
+    // The week that is running when the year turns stays in December until January begins.
+    ["2026-12-28", "2027-01-03", "2026-12"], ["2026-11-30", "2026-12-06", "2026-12"], ["2026-10-05", "2026-10-05", "2026-10"],
+    ["2026-01-01", "2026-12-31", "2026-12"], ["2025-01-01", "2025-12-31", "2025-12"], ["2019-01-01", "2026-12-28", "2026-12"],
+  ]) assert.equal(monthOfPeriod(from, to, today), month, `${from} ${to}`);
+  for (const [from, to] of [[null, null], ["2026-11-31", "2026-12-01"], ["2026-11-10", "2026-11-01"], ["x", "2026-11-01"]]) assert.equal(monthOfPeriod(from, to, today), "2026-12");
 });
 
 test("only a clear record is saved", () => {
@@ -40,15 +49,15 @@ test("a lead is counted for its channel, and only up to the day the spend covers
   ];
   const google = adSpendOf({ total: 1000.5, smart: 300.1, protective: null, through: "2026-11-20" });
   assert.equal(google.other, 700.4);
-  const one = adSpendReport({ shift: -1, month: "2026-11", today: "2026-12-05", spend: { google }, leads });
+  const one = adSpendReport({ month: "2026-11", today: "2026-12-05", spend: { google }, leads });
   assert.deepEqual(one.rows.map((row) => [row.label, row.leads, row.costPerLead]), [["Google", 2, 500.25], ["Facebook", 1, null]]);
   assert.equal(one.total, null, "with one channel missing there is no total");
 
   const facebook = adSpendOf({ total: 400, smart: null, protective: null, through: null });
   assert.equal(facebook.other, null);
-  const both = adSpendReport({ shift: -1, month: "2026-11", today: "2026-12-05", spend: { google, facebook }, leads });
+  const both = adSpendReport({ month: "2026-11", today: "2026-12-05", spend: { google, facebook }, leads });
   assert.deepEqual(both.total, { spend: 1400.5, leads: 3, costPerLead: 466.83 });
-  assert.equal(adSpendReport({ shift: 0, month: "2026-10", today: "2026-10-05", spend: { facebook }, leads }).rows[1].costPerLead, null, "no leads, no price of a lead");
+  assert.equal(adSpendReport({ month: "2026-10", today: "2026-10-05", spend: { facebook }, leads }).rows[1].costPerLead, null, "no leads, no price of a lead");
 });
 
 const files = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(path.join(folder, entry.name)) : /\.tsx?$/.test(entry.name) ? [path.join(folder, entry.name)] : []));

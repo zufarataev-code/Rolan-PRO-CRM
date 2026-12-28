@@ -3,7 +3,7 @@
 ## 2026-12-28 — Ad spend by channel is an analysis figure, never a payment (Claude, waits for the owner's merge)
 
 - Owner, 2026-12-28: spend data is very important for the analysis, December goes into the CRM. The rest of this entry is the design proposed for it.
-- What Google and Facebook spent in a month is written by the owner in «Аналитика» (`ad_channel_spend`, one record per channel and month) and compared with the leads of that channel. Only the owner reads or writes it.
+- What Google and Facebook spent in a month is written by the owner in «Аналитика» (`ad_channel_spend`, one record per channel and month) and compared with the leads of that channel. Only the owner reads or writes it. The card follows the section's one period filter and shows the month of the chosen period.
 - It is never added to «Реклама» (what was paid by card), profit, cash, the bank or payroll. Spent and paid differ in time and are shown as two separate figures.
 
 ## 2026-12-27 — Form fields have a clear border, tall height, and bold values

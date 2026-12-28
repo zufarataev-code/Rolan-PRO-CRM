@@ -22,7 +22,6 @@ export type AdSpend = {
 export type AdSpendRow = { channel: AdChannelId; label: string; spend: AdSpend | null; leads: number; costPerLead: number | null };
 
 export type AdSpendReport = {
-  shift: number;
   /** «2026-12». */
   month: string;
   /** Today in Los Angeles. */
@@ -51,9 +50,10 @@ export function parseAmount(text: string): number | null | undefined {
   return value <= MAX ? value : undefined;
 }
 
-export function shiftMonth(month: string, shift: number) {
-  const [year, number] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, number - 1 + shift, 1)).toISOString().slice(0, 7);
+/** The month of a chosen period, by its first and last day: the running one while the period is not over, else the one it ends in. */
+export function monthOfPeriod(from: string | null, to: string | null, today: string) {
+  if (!from || !to || !realDay(from) || !realDay(to) || from > to) return today.slice(0, 7);
+  return (from <= today && today <= to ? today : to).slice(0, 7);
 }
 
 export function lastDayOf(month: string) {
@@ -111,7 +111,6 @@ const perLead = (spend: number, leads: number) => (leads > 0 ? fromCents(Math.ro
 
 /** `leads` holds the Los Angeles day of each lead of the month and its source tag. */
 export function adSpendReport(input: {
-  shift: number;
   month: string;
   today: string;
   spend: Partial<Record<AdChannelId, AdSpend>>;
@@ -127,5 +126,5 @@ export function adSpendReport(input: {
   const full = rows.every((row) => row.spend);
   const spend = fromCents(rows.reduce((sum, row) => sum + cents(row.spend?.total ?? 0), 0));
   const leads = rows.reduce((sum, row) => sum + row.leads, 0);
-  return { shift: input.shift, month: input.month, today: input.today, rows, total: full ? { spend, leads, costPerLead: perLead(spend, leads) } : null };
+  return { month: input.month, today: input.today, rows, total: full ? { spend, leads, costPerLead: perLead(spend, leads) } : null };
 }

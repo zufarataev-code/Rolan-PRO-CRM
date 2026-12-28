@@ -2,15 +2,15 @@ import { losAngelesMidnight } from "@/features/crm-shell/lead-sources";
 import { dateInZone } from "@/features/installer-day/ledger";
 import { prisma } from "@/lib/db";
 
-import { AD_CHANNELS, adSpendOf, adSpendReport, lastDayOf, nextDay, shiftMonth, type AdChannelId, type AdSpend, type AdSpendInput } from "./ad-spend";
+import { AD_CHANNELS, adSpendOf, adSpendReport, lastDayOf, monthOfPeriod, nextDay, type AdChannelId, type AdSpend, type AdSpendInput } from "./ad-spend";
 
 const dayOf = (value: Date) => value.toISOString().slice(0, 10);
 const plainDate = (day: string) => new Date(`${day}T00:00:00Z`);
 
-/** One month: what is written for each channel and the leads that came from it. Months are Los Angeles months. */
-export async function readAdSpend(shift: number, now = new Date()) {
+/** The month of a period («Аналитика» sends the first and the last day of its own): what is written for each channel and the leads that came from it. Months are Los Angeles months. */
+export async function readAdSpend(from: string | null, to: string | null, now = new Date()) {
   const today = dateInZone(now);
-  const month = shiftMonth(today.slice(0, 7), shift);
+  const month = monthOfPeriod(from, to, today);
   const first = `${month}-01`;
   const [records, leads] = await Promise.all([
     prisma.adChannelSpend.findMany({ where: { month: plainDate(first) } }),
@@ -30,7 +30,7 @@ export async function readAdSpend(shift: number, now = new Date()) {
       through: record.through_day ? dayOf(record.through_day) : null,
     });
   }
-  return adSpendReport({ shift, month, today, spend, leads: leads.map((lead) => ({ day: dateInZone(lead.created_at), tag: lead.source_tag })) });
+  return adSpendReport({ month, today, spend, leads: leads.map((lead) => ({ day: dateInZone(lead.created_at), tag: lead.source_tag })) });
 }
 
 export async function saveAdSpend(userId: string, input: AdSpendInput) {
