@@ -21,10 +21,16 @@ export const CRM_THEME_SCRIPT = `(() => {
   let theme = normal(saved());
   root.setAttribute(attribute, theme);
   const apply = (next) => {
-    if (theme === next) return;
+    if (theme === next && root.getAttribute(attribute) === next) return;
     theme = next;
     root.setAttribute(attribute, next);
     window.dispatchEvent(new Event(signal));
+  };
+  // React can redraw <html> after a hydration mismatch and drop this attribute.
+  // The saved choice stays, so put the attribute back before the page is read.
+  const restore = () => {
+    const next = normal(saved() ?? theme);
+    if (theme !== next || root.getAttribute(attribute) !== next) apply(next);
   };
   window.addEventListener(toggle, () => {
     const next = theme === 'emerald' ? 'light' : 'emerald';
@@ -38,6 +44,10 @@ export const CRM_THEME_SCRIPT = `(() => {
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) apply(normal(saved() ?? root.getAttribute(attribute)));
   });
+  window.addEventListener('load', restore);
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(restore).observe(root, { attributes: true, attributeFilter: [attribute] });
+  }
 })();`;
 
 export const CRM_THEME_HTML = `<script id="rolanpro-crm-theme">${CRM_THEME_SCRIPT}</script>`;

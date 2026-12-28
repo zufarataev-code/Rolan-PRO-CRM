@@ -83,6 +83,8 @@ ${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
 }
 ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* Measurement v2 stays a dark emerald sheet in the light theme too. Its body and footer are light boxes, so they need light letters here. */
+${ANY} :where(.manager-measure-modal.mm-v2-on, .manager-measure-modal.mm-v2-on .manager-measure-body, .manager-measure-modal.mm-v2-on .manager-measure-footer) { ${LIGHT_INK} ${ALIASES} }
 /* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
    (living-glass.ts), so its letters take the dark ink of that theme, and its heading needs no plate. */
 ${EMERALD} :where(.rpc) { ${LIGHT_INK} ${ALIASES} }
@@ -112,6 +114,23 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
    The document exception stays here too: it adds weight, without it the general rule above wins. */
 ${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
 ${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
+${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT},
+${EMERALD} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {
+  ${LIGHT_INK} ${ALIASES}
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  background-color: #0a221c !important;
+  border-color: #8fd0b4 !important;
+}
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-kp) { color: #0b3d30 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-badge.warn, .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn, .manager-measure-modal.mm-v2-on .mm-v2-ready.warn, .manager-measure-modal.mm-v2-on .mm-v2-waste.warn, .manager-measure-modal.mm-v2-on .mm-v2-kp-warn) { color: #fff6e8 !important; -webkit-text-fill-color: #fff6e8 !important; background: #8a4b08 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-badge.bad, .manager-measure-modal.mm-v2-on .mm-v2-ready.bad, .manager-measure-modal.mm-v2-on .mm-v2-waste.bad) { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #8f2424 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-pad .frac) { color: #fff6d8 !important; -webkit-text-fill-color: #fff6d8 !important; background: #6a4a12 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-pad .back) { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #7a3030 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-pad .go) { color: #04241c !important; -webkit-text-fill-color: #04241c !important; background: #9ef0c4 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-field.empty) { border-color: #f0c27a !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-field.filled, .manager-measure-modal.mm-v2-on .mm-v2-field.active) { border-color: #9ef0c4 !important; }
+${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-dim-label) { fill: #111 !important; color: #111 !important; -webkit-text-fill-color: #111 !important; }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;

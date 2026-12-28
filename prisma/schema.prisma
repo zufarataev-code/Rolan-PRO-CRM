@@ -1809,6 +1809,38 @@ model ZadarmaCall {
   @@map("zadarma_calls")
 }
 
+/// «Не звонить»: one row per phone number, whichever client or lead it was marked on.
+/// Cold-call companies keep their own mark in the workspace; the phone check reads both.
+model DoNotCallNumber {
+  phone      String   @id @db.VarChar(16)
+  reason     String   @default("") @db.VarChar(300)
+  created_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("do_not_call_numbers")
+}
+
+/// Finished calls that PWI Phone reports. One row per call, however many times it is sent.
+model PwiPhoneCall {
+  call_id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider_call_id String    @unique @db.VarChar(140)
+  /// client:<id> or lead:<id> chosen in PWI Phone; the cards match by number.
+  contact_id       String?   @db.VarChar(140)
+  direction        String?   @db.VarChar(10)
+  /// The other side of the call, not our number.
+  phone_number     String?   @db.VarChar(16)
+  our_number       String?   @db.VarChar(16)
+  status           String    @db.VarChar(20)
+  duration_seconds Int?
+  started_at       DateTime? @db.Timestamptz(6)
+  ended_at         DateTime? @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([phone_number])
+  @@map("pwi_phone_calls")
+}
+
 /// Monthly sequence for readable roll codes (RP-YYMM-NNNN), reserved atomically on the server.
 model RollCodeCounter {
   period     String @id @db.VarChar(4)
@@ -1866,6 +1898,22 @@ model GoogleAdsCredentials {
   @@map("google_ads_credentials")
 }
 
+/// Keys of the outside services the owner entered in «Центр управления» (owner, 2026-12-28).
+/// The values are encrypted together; the browser only ever sees the last four characters.
+model ServiceKey {
+  service_id       String    @id @db.VarChar(40)
+  secret_encrypted String    @db.Text
+  key_hint         String    @default("") @db.VarChar(4)
+  /// Answer of the service at the last check: true accepted, false refused, null did not answer.
+  check_ok         Boolean?
+  check_note       String    @default("") @db.VarChar(200)
+  expires_at       DateTime? @db.Timestamptz(6)
+  updated_by       String?   @db.Uuid
+  updated_at       DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("service_keys")
+}
+
 /// A CRM key an outside service sends with its requests (Google Ads script). Only the hash is kept.
 model IntegrationApiKey {
   key_id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -1878,6 +1926,8 @@ model IntegrationApiKey {
   revoked_at   DateTime? @db.Timestamptz(6)
   /// AI gateway keys (claude / chatgpt): may this key write into the CRM. Reading is always allowed.
   allow_writes Boolean   @default(false)
+  /// PWI Phone key only: the PWI Phone company that used it first. Any other company is refused.
+  organization_id String? @db.VarChar(140)
 
   @@index([integration])
   @@map("integration_api_keys")

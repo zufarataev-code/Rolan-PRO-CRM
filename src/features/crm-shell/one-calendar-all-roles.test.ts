@@ -99,7 +99,8 @@ test("the working CRM sends field roles to the shared calendar and never draws i
   assert.match(legacy, /const consultationHash = h\.match\(/);
   assert.match(legacy, /function openPendingConsultationCard\(\)/);
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
-  assert.match(page, /if \(field\) return event\.consultationId \? `\/legacy-crm#\/consultation\//);
+  assert.match(page, /calendarEventHref\(event, role/);
+  assert.match(readFileSync("src/features/crm-shell/calendar-route.ts", "utf8"), /if \(field\) return event\.consultationId \? `\/legacy-crm#\/consultation\//);
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /consultationId: o\._canonicalConsultationId \|\| ''/);
 });
 
