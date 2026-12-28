@@ -50,7 +50,8 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle, children }: { row
   const peak = Math.max(1, ...dynamics.buckets.map((bucket) => bucket.leads));
   return (
     <details open={open} onToggle={(event) => { if (event.target === event.currentTarget && event.currentTarget.open !== open) setOpen(event.currentTarget.open); }} className="group/analytics rp-crm-surface mb-3 rounded-xl border px-3 py-2 text-sm">
-      <summary className="flex cursor-pointer list-none flex-col gap-x-5 gap-y-1.5 2xl:flex-row 2xl:items-center [&::-webkit-details-marker]:hidden">
+      {/* The press itself keeps the choice: the browser's own toggle event comes later, and a page left at once would lose it. */}
+      <summary onClick={(event) => { event.preventDefault(); setOpen(!open); }} className="flex cursor-pointer list-none flex-col gap-x-5 gap-y-1.5 2xl:flex-row 2xl:items-center [&::-webkit-details-marker]:hidden">
         <span className="flex shrink-0 items-center gap-1.5 font-semibold">
           <ChevronDownIcon className="size-4 shrink-0 -rotate-90 group-open/analytics:rotate-0" aria-hidden="true" />
           <span>Аналитика лидов <span className="text-muted-foreground font-medium">· {periodTitle.toLowerCase()}</span></span>

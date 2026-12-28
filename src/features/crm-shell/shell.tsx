@@ -11,12 +11,13 @@ import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { GlobalSearch } from "@/features/crm-shell/global-search";
 import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
-import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, crmTeamFrame, type CrmNavItem } from "@/features/crm-shell/nav";
+import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmMoneyFrame, crmMoneyTab, crmNavigateTarget, crmProjectFrame, crmSectionSrc, crmTeamFrame, type CrmMoneyTab, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
 import { guardFieldContrast } from "@/features/crm-shell/field-contrast";
 import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
+import { CallbackReminder } from "@/features/crm-shell/callback-reminder";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
@@ -128,9 +129,9 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
 function dockFor(role: Role) {
   return role === "installer" ? [
     { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
-    { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
-    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
     { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+    { title: "Зарплата", href: "/legacy-crm#/payroll", icon: BanknoteIcon },
+    { title: "Аналитика", href: "/legacy-crm#/analytics", icon: BarChart3Icon, image: "reports" },
   ] : role === "measurer" ? [
     // The measurer's own dock, the same as in his working screens: only the calendar lives here.
     // Owner, 2026-12-24 «сделай такой же»: every dock button wears the same colour icon as the owner's dock.
@@ -353,6 +354,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const [menuOpen, setMenuOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [teamOffstaff, setTeamOffstaff] = useState(false);
+  const [moneyTab, setMoneyTab] = useState<CrmMoneyTab>("overview");
 
   // The phone bar wraps the search onto a second row. The embedded workspace is
   // fixed, so it follows the bar's real height rather than the one-row fallback.
@@ -381,6 +383,13 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     sync();
     window.addEventListener("rp-crm-team-tab", sync);
     return () => window.removeEventListener("rp-crm-team-tab", sync);
+  }, [pathname]);
+
+  useEffect(() => {
+    const sync = () => setMoneyTab(crmMoneyTab(document.documentElement.dataset.rpMoneyTab));
+    sync();
+    window.addEventListener("rp-crm-money-tab", sync);
+    return () => window.removeEventListener("rp-crm-money-tab", sync);
   }, [pathname]);
 
   useEffect(() => {
@@ -418,7 +427,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   // The short form lives on this address. The old intake window is not opened here.
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
-  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff));
+  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff) ?? crmMoneyFrame(pathname, role, moneyTab));
 
   const dock = dockFor(role);
 
@@ -456,6 +465,10 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <LivingLogo season={logoSeason} variant="on-light" enabled={holidayOn} />
           </Link>
           <ToolsSlot />
+          {role === "owner" && /^\/crm\/projects\/[^/]+\/?$/.test(pathname) && (
+            <Link href={"/crm/clients/history/project?project="+encodeURIComponent(pathname.split("/")[3])}
+              className="hidden md:inline-flex shrink-0 text-xs underline">История проекта</Link>
+          )}
           <GlobalSearch />
           <div className="rp-theme-desk ml-auto hidden lg:block">
             <CrmThemeToggle />
@@ -467,6 +480,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           </div>
         </div>
       </header>
+
+      {role === "owner" || role === "manager" ? <CallbackReminder /> : null}
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" container={root} className="w-[86%] max-w-xs gap-0 p-0">

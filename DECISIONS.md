@@ -1,5 +1,40 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-27 — Form fields have a clear border, tall height, and bold values
+
+- Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.
+
+## 2026-12-27 — KP «Состав» is one card per direction
+
+- Owner picked the direction-card layout for the commercial proposal in both themes. Each direction is a bordered card with its own line table. The card header carries the direction name and subtotal on that direction’s tint, with the direction deep colour for the letters. The sticky total stays at the bottom of the window. The earlier review switch `?kpVariant=a|b|c` is gone. Prices and proposal logic stay the same.
+
+## 2026-12-27 — DESIGN.md is the visual canon for every agent
+
+- Owner asked for one written design rule that every AI working on this repo must follow. `DESIGN.md` records the already approved live look: light theme from PR #963 / release `v2026.12.25-2`, the existing dark `emerald` theme, solid neon strips, coloured status marks and cards, brand-green primary buttons, theme-aware modals, and the New Year logo snow without a hat.
+- A new screen or modal follows `DESIGN.md` in both themes and uses the theme tokens. The KP window is the first modal brought onto that rule; other leftover blue or mint windows stay listed until their own change.
+- `AGENTS.md`, `CLAUDE.md`, and `.cursor/rules/design.mdc` point every agent at `DESIGN.md`.
+
+## 2026-12-26 — Private rates and historical recipient transfer evidence
+
+The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
+
+## 2026-12-26 — Раскрой и смета по историческим монтажам
+
+В проверяемой истории за 2026 год площадь стекла определяет базовую оплату монтажа. Стоимость плёнки считается по расходу рулона с припуском по калькулятору CRM. Отсутствующую площадь рулона нельзя заменить площадью стекла. Владелец уточнил закупку 14 mil до $2,50 за ft². Бригадная сдельная сумма делится между двумя исполнителями. Для Smart сохраняется минимум $400 каждому. Расчёт, отметка в заметке, назначение бригады и фактическая выплата имеют разные значения. Снимок не меняет зарплату, суммы договора и склад.
+
+## 2026-12-25 — Выручка выполненных проектов и поступления
+
+Для главной владельца, покрытия постоянных расходов и отчёта за период работа учитывается по фактическому монтажу или подписанию акта. Для закрытых заказов без обеих дат сохраняется запасная дата оплаты. Назначенный выезд и аванс по открытой смете сами по себе не закрывают работу. Поступления за период в обоих разделах берутся из одного финансового журнала. Это правила отображения, без пересчёта зарплат, изменения смет или создания операций.
+
+## 2026-12-24 — Минимальная оплата Smart в исторической смете
+
+По уточнению владельца минимум монтажа Smart составляет $400 на каждого монтажника. При равном делении сдельной суммы доплата равна разнице между $400 × число монтажников и $5 × площадь Smart в sq ft, если разница положительная. Доплата показывается отдельно. Для обычного заказа до 100 sq ft остаётся общий минимум $200 на бригаду. Сценарные суммы хранятся отдельно от фактических выплат. Неизвестные ставка и площадь не подменяются нулём.
+
+## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
+
+- Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
+- The claim itself (statuses, act, SLA, roles, pay for the rework) is handled only in its card in the section. The claim data stays on the project as before.
+
 
 ## 2026-12-26 — An old TintWiz order is paid before this CRM
 
@@ -40,6 +75,13 @@ Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the
 - Фактический рабочий этап и подтверждение продажи остаются каноническими. Любое несовпадение контакта/объекта и непроверенный результат звонка остаются явной неопределённостью. Следующий шаг из истории — рекомендация, не новая задача или запланированная отправка.
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
+
+## 2026-12-25 — Money is shown in three sections and counted in one place
+
+- Owner, 2026-12-25 («Собирай» on the pictures). «Главная» answers what to do today, «Деньги» what we have and who owes, «Аналитика» how the business does. «Центр управления», «Счета и карты» and the owner's «Отчёты» are no longer separate menu items; their old addresses redirect.
+- One rule for each figure, wherever it is shown. Came in: every client payment by its own day. Owed: `orderClientOwes`, the CRM's one debt rule, the same projects as «Ожидают оплаты». Bank: each real account once, also when the bank is connected twice. Payroll: the sum of «Зарплата» for this week with the carry-over. Spent: bank operations without transfers between own accounts. Profit: jobs finished in the period (`earningsOrderDoneAt`: installed or act signed, never a planned visit) minus their costs, salaries, advertising and office from the bank; unsorted operations are named, not guessed.
+- «Динамика» by months and all history (`/crm/analytics/dynamics`) opens from «Аналитика», not from the menu, and takes money in from the same rows.
+- A new screen takes a money figure from the `money`, `analytics` or `overview` model of `crm-shell-models.js`; it does not count it again.
 
 ## 2026-12-26 — The phone week is the computer week of cards, seven columns at once
 
@@ -1226,3 +1268,6 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
 - In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 
+
+## 2026-12-26 — Owner analytics sources stay separate
+- A monthly dashboard must distinguish CRM ledger transactions, value of completed work, archived TintWiz project-date invoice/recorded payment, and actual posted bank movements. None are added to one another. An incomplete historical cost or payroll reconciliation must not be represented as net profit, and ambiguous duplicate accounts are excluded rather than totaled.
