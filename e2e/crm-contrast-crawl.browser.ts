@@ -41,7 +41,7 @@ const CLIENT = 'contrast-client';
 const FILM = 'contrast-film-prime95';
 
 const ROUTES = [
-  '/crm', '/crm/leads', '/crm/projects', '/crm/money', '/crm/money?tab=accounts', '/crm/money?tab=operations', '/crm/analytics', '/crm/system', '/crm/calls', '/crm/section/coldcalls',
+  '/crm', '/crm/leads', '/crm/projects', '/crm/money', '/crm/money?tab=accounts', '/crm/money?tab=operations', '/crm/analytics', '/crm/system', '/crm/control-center', '/crm/calls', '/crm/section/coldcalls',
   '/crm/section/proposals', '/crm/clients', '/crm/mail', '/crm/section/quickEntry', '/crm/calendar', '/crm/tasks', '/crm/section/claims',
   '/crm/section/installerOps', '/crm/inventory', '/crm/contractors', '/crm/section/servicePricing',
   '/crm/section/ratesCosts', '/crm/section/paymentsdue',
@@ -488,6 +488,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     await page.goto(BASE + path, {waitUntil: 'domcontentloaded', timeout: 45_000});
     if (path.includes('#')) await page.reload({waitUntil: 'domcontentloaded', timeout: 45_000});
     await page.locator('.rp-crm-working-skeleton').first().waitFor({state: 'hidden', timeout: 45_000});
+    if (path === '/crm/control-center') await page.locator('.rp-cc .cc-card').first().waitFor({state: 'visible', timeout: 45_000});
     if (path === '/crm/system') await page.frameLocator('iframe[title="Сервисы и агенты"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
     if (path === '/crm/money?tab=operations' || path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
     if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});

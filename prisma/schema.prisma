@@ -1846,6 +1846,22 @@ model GoogleAdsCredentials {
   @@map("google_ads_credentials")
 }
 
+/// Keys of the outside services the owner entered in «Центр управления» (owner, 2026-12-28).
+/// The values are encrypted together; the browser only ever sees the last four characters.
+model ServiceKey {
+  service_id       String    @id @db.VarChar(40)
+  secret_encrypted String    @db.Text
+  key_hint         String    @default("") @db.VarChar(4)
+  /// Answer of the service at the last check: true accepted, false refused, null did not answer.
+  check_ok         Boolean?
+  check_note       String    @default("") @db.VarChar(200)
+  expires_at       DateTime? @db.Timestamptz(6)
+  updated_by       String?   @db.Uuid
+  updated_at       DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("service_keys")
+}
+
 /// A CRM key an outside service sends with its requests (Google Ads script). Only the hash is kept.
 model IntegrationApiKey {
   key_id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

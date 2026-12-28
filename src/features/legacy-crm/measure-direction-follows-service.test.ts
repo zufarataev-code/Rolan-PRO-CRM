@@ -174,10 +174,11 @@ test("the measurer's confirmation hands the measurement in and clears «Не п�
   assert.match(confirmAll, /if \(managerConfirmHandsMeasurementIn\(o\)\) completeManagerMeasurement\(oid\);/);
   let role = "measurer";
   const ctx = vm.createContext({ currentUser: () => ({ role }), completeManagerMeasurement: () => {} });
-  vm.runInContext(fn("managerConfirmHandsMeasurementIn"), ctx);
+  vm.runInContext(fn("measurementHandedInAt") + fn("managerConfirmHandsMeasurementIn"), ctx);
   const handsIn = ctx.managerConfirmHandsMeasurementIn as (o: unknown) => boolean;
   assert.equal(handsIn({ status: "measurement_scheduled" }), true);
   assert.equal(handsIn({ status: "measurement_done" }), false);
+  assert.equal(handsIn({ status: "measurement_scheduled", measurementBy: "client", measurementDoneAt: "2026-12-18T02:00:00Z" }), true, "sizes from the client do not hand in the visit");
   role = "manager";
   assert.equal(handsIn({ status: "measurement_scheduled" }), false, "a manager confirming client sizes is not handing in a visit");
 
@@ -191,7 +192,7 @@ test("the measurer's confirmation hands the measurement in and clears «Не п�
     measureClockText: () => "09:00",
     measureReminderMs: () => 3600000,
   });
-  vm.runInContext(arrival, actx);
+  vm.runInContext(fn("measurementHandedInAt") + arrival, actx);
   const state = (timeline: unknown[]) => (actx.measureArrivalState as (o: unknown, now: number) => { key: string } | null)(
     { status: "measurement_scheduled", measurerId: "u_z1", timeline }, start + 3600000);
   assert.equal(state([{ key: "measurement_verified", by: "u_z1", at: "2026-12-18T17:40:00Z" }]), null, "the measurer confirmed on site");
