@@ -750,6 +750,7 @@
   .gmailApp .mailboxArea .mailboxName small { display: none; }
   /* Chips keep the box name (info@, daniel@): an icon alone does not say whose box it is. */
   .gmailApp .mailboxArea .mailboxName, .gmailApp.sidebarCompact .mailboxArea .mailboxName { display: grid; }
+  .gmailApp .mailboxArea .mailboxName > span, .gmailApp.sidebarCompact .mailboxArea .mailboxName > span { display: block; }
   .gmailApp.sidebarCompact .mailboxArea { display: flex; }
   /* Boxes get their own row above the labels, so the two chip rows never sit on top of each other. */
   .gmailApp .sidebar .mailboxArea { grid-row: 1; }
