@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 
+import { callbackClockEvents } from "./callback-clock";
 import { pushConfig } from "./config";
 import { clip, legacyPushEvents, newLeadEvents, PG_PUSH_TYPES, pgNotificationEvents, purchaseDecisionReminderEvents, textForRecipient, type PushEvent } from "./events";
 import { measureClockEvents, type MeasureClients } from "./measure-clock";
@@ -167,6 +168,18 @@ async function queueMeasureClock(now: Date) {
   for (let index = 0; index < events.length; index += PAGE_SIZE) await queuePushEvents(events.slice(index, index + PAGE_SIZE));
 }
 
+async function queueCallbackClock(now: Date) {
+  const rows = await prisma.$queryRaw<Array<{ item: unknown }>>`
+    SELECT t AS item
+    FROM legacy_workspaces w,
+      jsonb_array_elements(CASE WHEN jsonb_typeof(w.payload->'tasks') = 'array' THEN w.payload->'tasks' ELSE '[]'::jsonb END) t
+    WHERE w.workspace_id = 'primary' AND t->>'status' = 'open' AND t->>'source' IN ('lead_recall_task', 'callback')`;
+  if (!rows.length) return;
+  const map = await legacyUserMap();
+  const events = callbackClockEvents(rows.map((row) => row.item), (legacyId) => map.get(legacyId) ?? null, now.getTime());
+  for (let index = 0; index < events.length; index += PAGE_SIZE) await queuePushEvents(events.slice(index, index + PAGE_SIZE));
+}
+
 export type DeliveryOutcome = { status: "sent" | "queued" | "failed" | "no_device"; error?: string };
 
 /** What one delivery row becomes after one try on every device of its employee. */
@@ -232,6 +245,7 @@ export async function runPushCycle(now = new Date()) {
     if (now.getTime() - lastMeasureScan >= MEASURE_SCAN_MS) {
       lastMeasureScan = now.getTime();
       await queueMeasureClock(now).catch((error) => console.error("[push] measure clock failed", error instanceof Error ? error.message : error));
+      await queueCallbackClock(now).catch((error) => console.error("[push] callback clock failed", error instanceof Error ? error.message : error));
     }
     const sent = await deliverQueued(keys, now);
     if (now.getTime() - lastCleanup > 60 * 60 * 1000) {

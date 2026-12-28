@@ -39,17 +39,26 @@ export function leadOutcome(row: LeadAnalyticsRow, given?: CrmLeadLink) {
   };
 }
 
+/**
+ * One colour per step (Owner, 2026-12-26: the bars must be coloured and neon). The colours are those of the
+ * projects board, so a stage looks the same on both screens; «Проект» is no column there and has its own.
+ * `neon` is the bright tone of the bar he approved for the board the same day; `color` is for captions.
+ */
 export const LEAD_FUNNEL_STEPS = [
-  { key: "leads", title: "Лиды" },
-  { key: "reached", title: "Контакт / проект" },
-  { key: "project", title: "Проект" },
-  { key: "measure", title: "Замер" },
-  { key: "proposal", title: "КП" },
-  { key: "ordered", title: "Заказы по этапу" },
-  { key: "paid", title: "Оплатили" },
+  { key: "leads", title: "Лиды", color: "#2563eb", neon: "#1f4bff" },
+  { key: "reached", title: "Контакт / проект", color: "#0891b2", neon: "#00b8f0" },
+  { key: "project", title: "Проект", color: "#db2777", neon: "#ff2d95" },
+  { key: "measure", title: "Замер", color: "#7c3aed", neon: "#9628ff" },
+  { key: "proposal", title: "КП", color: "#d97706", neon: "#ff8400" },
+  { key: "ordered", title: "Заказы по этапу", color: "#059669", neon: "#00cd5f" },
+  { key: "paid", title: "Оплатили", color: "#dc2626", neon: "#ff2d3d" },
 ] as const;
 
-export type LeadFunnelStep = { key: (typeof LEAD_FUNNEL_STEPS)[number]["key"]; title: string; count: number; pctOfLeads: number };
+/** The chart by day or week: the leads in the colour of «Лиды», the confirmed sales in the green of the orders. */
+export const LEAD_CHART_COLORS = { leads: "#2563eb", verifiedWon: "#059669" } as const;
+export const LEAD_CHART_NEON = { leads: "#1f4bff", verifiedWon: "#00cd5f" } as const;
+
+export type LeadFunnelStep = { key: (typeof LEAD_FUNNEL_STEPS)[number]["key"]; title: string; neon: string; count: number; pctOfLeads: number };
 
 type Totals = { leads: number; reached: number; reachedTagged: number; verifiedWon: number; project: number; measure: number; proposal: number; ordered: number; paid: number; sum: number; paidSum: number };
 
@@ -118,7 +127,7 @@ export function leadAnalytics(rows: LeadAnalyticsRow[], links: Record<string, Cr
     if (day) dated.push({ key: day, outcome });
   }
 
-  const funnel = LEAD_FUNNEL_STEPS.map((step) => ({ key: step.key, title: step.title, count: totals[step.key], pctOfLeads: pct(totals[step.key], totals.leads) }));
+  const funnel = LEAD_FUNNEL_STEPS.map((step) => ({ key: step.key, title: step.title, neon: step.neon, count: totals[step.key], pctOfLeads: pct(totals[step.key], totals.leads) }));
 
   const sources = [...bySource.entries()]
     .map(([key, value]) => ({ key, ...value, conversion: pct(value.ordered, value.leads), verifiedConversion: pct(value.verifiedWon, value.leads) }))

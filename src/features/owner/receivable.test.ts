@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 
-import { orderClientOwes, proposalBalanceDue } from "./receivable";
+import { orderClientOwes, orderPaidBeforeCrm, proposalBalanceDue } from "./receivable";
 
 test("the server's rule names the same agreed statuses as the CRM's own", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
@@ -17,6 +18,30 @@ test("money, a deposit or an online signature is the client's yes; a cancelled p
   assert.equal(orderClientOwes({ status: "proposal_sent", kpOnline: { signedAt: "2026-12-20" } }, 0), true);
   assert.equal(orderClientOwes({ status: "proposal_sent", kpOnline: { signedAt: null }, projectEstimateApprovedAt: "2026-12-20" }, 0), false);
   assert.equal(orderClientOwes({ status: "cancelled" }, 500), false);
+});
+
+test("an old TintWiz order is paid before the CRM, the same in the CRM and on the server", () => {
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const start = html.indexOf("const OLD_ORDERS_PAID_BEFORE");
+  const crm: any = vm.createContext({});
+  vm.runInContext(html.slice(start, html.indexOf("\n}", start) + 2), crm);
+  const old = { _importSource: "wiz", status: "installation_done", installationDoneAt: "2026-11-06T17:00:00.000Z" };
+  const cases: [Record<string, any>, boolean][] = [
+    [old, true],
+    [{ ...old, status: "completed", installationDoneAt: null, installationAt: "2026-01-15" }, true],
+    [{ ...old, installationDoneAt: null, createdAt: "2026-10-28T18:00:00Z" }, true],
+    [{ ...old, installationDoneAt: "2026-12-01T07:30:00.000Z" }, true],
+    [{ ...old, installationDoneAt: "2026-12-01T08:00:00.000Z" }, false],
+    [{ ...old, installationDoneAt: null, installationAt: "2026-12-01" }, false],
+    [{ ...old, installationDoneAt: null }, false],
+    [{ ...old, oldOrderStillOwed: { at: "2026-12-26", by: "owner" } }, false],
+    [{ ...old, status: "installation_scheduled" }, false],
+    [{ ...old, _importSource: undefined, importedFrom: "tintwiz" }, false],
+  ];
+  for (const [order, paid] of cases) {
+    assert.equal(orderPaidBeforeCrm(order), paid, JSON.stringify(order));
+    assert.equal(crm.orderPaidBeforeCrm(order), paid, `CRM ${JSON.stringify(order)}`);
+  }
 });
 
 test("a published КП is owed only after the client approves it or pays its deposit", () => {

@@ -1,0 +1,348 @@
+.rph {
+  color-scheme: light;
+  --ink: #102c3d;
+  --sub: #506779;
+  --accent: #006c63;
+  --edge: #d9e5e7;
+  --faint: #f0f6f6;
+  min-width: 0;
+  max-width: 1390px;
+  margin: 0 auto;
+  background: #fff;
+  color: var(--ink);
+  font:
+    15px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: clamp(12px, 2.5vw, 35px);
+  border-radius: 18px;
+  box-shadow: 0 4px 30px #06284109;
+}
+.rph *,
+.rph {
+  box-sizing: border-box;
+}
+.rph header,
+.rph nav,
+.rph .tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rph header {
+  justify-content: space-between;
+  position: static;
+  background: none;
+  color: var(--ink);
+  padding: 2px 0 18px;
+  min-height: 0;
+}
+.rph h1,
+.rph h2 {
+  font-weight: 720;
+  color: var(--ink);
+  margin: 0.2em 0;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.rph h1 {
+  font-size: clamp(24px, 3vw, 34px);
+}
+.rph h2 {
+  font-size: 21px;
+  margin-top: 20px;
+}
+.rph p {
+  margin: 10px 0 14px;
+  color: var(--sub);
+  max-width: 105ch;
+  overflow-wrap: anywhere;
+}
+.rph header p {
+  margin: 0;
+  font-size: 14px;
+}
+.rph small,
+.rph footer {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sub);
+  font-weight: 450;
+}
+.rph header small {
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--accent);
+  letter-spacing: 0.09em;
+}
+.rph footer {
+  padding-top: 24px;
+}
+.rph a,
+.rph .link {
+  font-weight: 650;
+  text-decoration: none;
+  color: var(--accent);
+}
+.rph a:hover,
+.rph .link:hover {
+  text-decoration: underline;
+}
+.rph button,
+.rph input,
+.rph select {
+  max-width: 100%;
+  font: inherit;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #c7d8dc;
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 8px 12px;
+  line-height: 1.4;
+}
+.rph button,
+.rph summary,
+.rph select {
+  cursor: pointer;
+}
+.rph button:hover,
+.rph summary:hover {
+  background: var(--faint);
+}
+.rph :focus-visible {
+  outline: 3px solid #0b8794;
+  outline-offset: 2px;
+}
+.rph nav {
+  position: static;
+  background: none;
+  border-bottom: 1px solid var(--edge);
+  padding: 0 0 12px;
+  gap: 5px;
+}
+.rph nav button {
+  font-weight: 610;
+  border-color: transparent;
+}
+.rph nav button[aria-pressed="true"] {
+  color: white;
+  background: #0d3549;
+}
+.rph details.params {
+  background: var(--faint);
+  padding: 0 14px;
+  border-radius: 10px;
+  margin-top: 14px;
+}
+.rph .params[open] {
+  padding-bottom: 6px;
+}
+.rph .params summary {
+  padding: 11px 0;
+  font-size: 14px;
+  font-weight: 620;
+  color: #204c58;
+}
+.rph .tools {
+  margin: 16px 0;
+  align-items: flex-end;
+}
+.rph label {
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+  color: var(--sub);
+}
+.rph label input {
+  width: 135px;
+}
+.rph input[type="search"] {
+  flex: 1;
+  min-width: min(240px, 100%);
+}
+.rph section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(216px, 100%), 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.rph section > div,
+.rph .parts > div {
+  padding: 15px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: #fff;
+}
+.rph strong {
+  display: block;
+  padding: 3px 0 5px;
+  font-size: clamp(19px, 2vw, 27px);
+  font-weight: 690;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.rph section > div:first-child {
+  background: #e7f6f1;
+  border-color: #c4e7de;
+}
+.rph section > div:first-child strong,
+.rph .yes {
+  color: var(--accent);
+}
+.rph .scroll {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.rph table {
+  min-width: 935px;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.rph th,
+.rph td {
+  text-align: right;
+  border-bottom: 1px solid var(--edge);
+  padding: 12px;
+  vertical-align: middle;
+}
+.rph th {
+  text-wrap: balance;
+  background: var(--faint);
+  font-size: 13px;
+  font-weight: 620;
+}
+.rph th:first-child,
+.rph td:first-child {
+  text-align: left;
+  min-width: 210px;
+  max-width: 310px;
+  overflow-wrap: anywhere;
+}
+.rph td:not(:first-child) {
+  white-space: nowrap;
+}
+.rph tr:last-child td {
+  border: 0;
+}
+.rph tr:hover td {
+  background: #f9fbfc;
+}
+.rph .link {
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 0;
+  min-height: 24px;
+  font-weight: 680;
+  color: var(--accent);
+}
+.rph meter {
+  display: block;
+  margin: 4px 0 0 auto;
+  height: 8px;
+  width: 100px;
+  accent-color: #0c998b;
+}
+.rph meter::-webkit-meter-optimum-value {
+  background: #0c998b;
+}
+.rph .order {
+  border-top: 1px solid var(--edge);
+}
+.rph .order summary {
+  display: grid;
+  grid-template-columns: 1.1fr 2.3fr 1fr 1fr 1.1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.rph .order summary::-webkit-details-marker {
+  display: none;
+}
+.rph .order summary > :first-child::before {
+  content: "▸ ";
+  color: var(--accent);
+}
+.rph .order[open] summary > :first-child::before {
+  content: "▾ ";
+}
+.rph .order[open] summary {
+  background: #e7f6f1;
+}
+.rph .order summary:has(> :last-child:nth-child(3)) {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.rph article {
+  padding: 8px 10px 16px;
+}
+.rph article > a {
+  display: inline-block;
+  margin: 10px 12px 0 0;
+}
+.rph .parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 7px;
+}
+.rph .parts > div {
+  background: #f8fafb;
+  padding: 10px;
+}
+.rph .note {
+  color: #984613;
+}
+@media (max-width: 700px) {
+  .rph section {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .rph section > div {
+    min-width: 0;
+    padding: 9px;
+  }
+  .rph .order summary {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .rph .order summary > :last-child:nth-child(5) {
+    grid-column: 1/-1;
+  }
+  .rph nav button {
+    font-size: 14px;
+    padding: 6px 8px;
+  }
+  .rph .tools {
+    gap: 6px;
+  }
+  .rph .tools select {
+    font-size: 14px;
+    flex: auto;
+  }
+  .rph .parts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rph strong {
+    font-size: clamp(15px, 4.3vw, 20px);
+  }
+  .rph .order summary:has(> :last-child:nth-child(3)) {
+    font-size: 13px;
+    grid-template-columns: 0.8fr 1fr 1fr;
+  }
+}
+.rph .annual small { display: block; font-size: 12px; margin-top: 4px; white-space: normal; }
+.rph td.annual-detail { background: var(--faint); white-space: normal; text-align: left; padding: 20px; }
+.rph .annual table { min-width: 980px; }
+.rph .annual { max-height: 72vh; }
+.rph .annual th { position: sticky; top: 0; z-index: 1; }
+.rph .annual td:nth-child(2) { min-width: 136px; }

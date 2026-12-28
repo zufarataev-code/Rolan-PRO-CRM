@@ -474,6 +474,12 @@ export async function createConsultation(
     },
   });
 
+  // A booked consultation stops the 15-touch chain and closes its open task (Owner, 2026-12-23).
+  if (input.lead_id) {
+    const { stopLeadTouchChain } = await import("@/features/sales/lead-touch-chain");
+    await stopLeadTouchChain(input.lead_id, "booked");
+  }
+
   return result;
 }
 

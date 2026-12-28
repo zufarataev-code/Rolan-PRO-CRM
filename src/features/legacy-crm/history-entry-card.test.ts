@@ -37,6 +37,7 @@ function sandbox(order: any, role = "owner") {
     calcFilmPlan: () => ({}), filmPlanUsageByCatalog: () => ({ sp70: { consumedSqft: 562 } }),
     quickFilmAllowanceFactor: () => 1.25,
   });
+  vm.runInContext(html.slice(html.indexOf("const OLD_ORDERS_PAID_BEFORE"), html.indexOf("/** What the client owes now")), ctx);
   vm.runInContext(block, ctx);
   return { ctx, saved };
 }
@@ -48,6 +49,14 @@ test("finished, imported and after-the-fact projects are history; a live one is 
   assert.equal(ctx.projectIsHistory({ status: "new", quickEntry: true }), true);
   assert.equal(ctx.projectIsHistory({ status: "new", _imported: true }), true);
   assert.equal(ctx.projectIsHistory({ status: "measurement_done" }), false);
+});
+
+test("an old TintWiz order does not ask for the rest of the money", () => {
+  const { ctx } = sandbox(order());
+  const old = { ...order(), installationDoneAt: "2026-10-30T17:00:00Z" };
+  assert.match(ctx.renderHistoryEntryCard(old), /Старый заказ, оплачен до CRM/);
+  assert.doesNotMatch(ctx.renderHistoryEntryCard(old), /Осталось: /);
+  assert.match(ctx.renderHistoryEntryCard({ ...old, oldOrderStillOwed: { at: "2026-12-26" } }), /Осталось: \$5448\.51/);
 });
 
 test("the card shows direction, film, sq ft from sizes, price, crew, expenses and payment — no stages", () => {
@@ -451,6 +460,8 @@ function measureSandbox(order: any) {
     state: {}, alert: (m: string) => calls.push(`alert:${m}`), getOrder: () => order,
     projectEditBlocked: () => false, openQuickProjectEntry: (id: string) => calls.push(`entry:${id}`),
     renderManagerMeasureModal: (id: string) => `modal:${id}`, render: () => calls.push("render"),
+    managerRestoreSizeDrafts: () => {},
+    managerMeasureFocusActive: () => {},
     measureVisitStartTicker: () => calls.push("visit-ticker"), measureVisitBarHtml: () => "<visit-bar>", measureClientSizesForm: () => false,
     projectSyncServicesFromWindows: (id: string) => calls.push(`sync:${id}`), save: () => calls.push("save"), closeModal: () => calls.push("close"),
     changeStatus: (_id: string, s: string) => calls.push(`status:${s}`), crmNotice: () => {}, preservePositionForNextRender: () => {},

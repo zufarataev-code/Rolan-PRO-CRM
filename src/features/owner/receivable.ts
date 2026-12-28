@@ -32,6 +32,20 @@ export function orderClientOwes(order: Row, paid: number) {
   return AGREED_ORDER_STATUSES.has(status) || Boolean(order?.kpOnline?.signedAt || order?.depositReceived) || paid > 0;
 }
 
+const FINISHED_ORDER_STATUSES = new Set(["installation_done", "act_signed", "payment_received", "completed", "review_received"]);
+const OLD_ORDERS_PAID_BEFORE = "2026-12-01";
+
+/**
+ * An old TintWiz order finished before December 2026 is paid before this CRM (Owner, 2026-12-26), unless he marked
+ * that the client still owes. The server's copy of the CRM's `orderPaidBeforeCrm`.
+ */
+export function orderPaidBeforeCrm(order: Row) {
+  if (order?._importSource !== "wiz" || order.oldOrderStillOwed || !FINISHED_ORDER_STATUSES.has(String(order.status ?? ""))) return false;
+  const at = String(order.installationDoneAt || order.installationAt || order.createdAt || "");
+  const day = at.length > 10 && Number.isFinite(Date.parse(at)) ? new Date(at).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }) : at;
+  return Boolean(day) && day < OLD_ORDERS_PAID_BEFORE;
+}
+
 /** Proposal statuses the client's own approval or signature leaves behind. */
 const AGREED_PROPOSAL_STATUSES = new Set(["approved", "agreement_signed", "accepted", "deposit_paid", "paid", "finalized", "converted", "completed"]);
 

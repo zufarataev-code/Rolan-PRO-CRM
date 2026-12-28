@@ -47,6 +47,7 @@ function sandbox(orders: any[], role = "owner") {
     },
     projectEstimateAddQuickLine: (oid: string) => { orders.find(o => o.id === oid).extraServices.push({ id: `new${++n}`, quickProjectLine: true, serviceType: "", qty: 0, unit: "sqft", unitPrice: 0, price: 0 }); },
   });
+  vm.runInContext(html.slice(html.indexOf("const OLD_ORDERS_PAID_BEFORE"), html.indexOf("/** What the client owes now")), ctx);
   vm.runInContext(block, ctx);
   return { ctx, saved };
 }
@@ -117,7 +118,9 @@ test("closing needs sizes or sq ft for each film service, and complete sizes", (
   assert.match(html, /\(Number\(line\.qty\) \|\| 0\) \* quickLineFilmFactor\(line\);\n    demand\[line\.catalogId\]/, "the warehouse check takes the measured sq ft");
   assert.match(fn(html, "orderQuickLineMaterialCost"), /quickLineFilmFactor\(line\)/, "and so does the film cost");
   const update = fn(html, "projectEstimateUpdateQuickLine");
-  assert.match(update, /if \(field === 'qty' && Array\.isArray\(line\.measures\) && line\.measures\.length\) return;\n  if \(field === 'measuredQty'\) field = 'qty';/, "typed sq ft cannot override sizes");
+  assert.match(update, /if \(field === 'qty' && Array\.isArray\(line\.measures\) && line\.measures\.length\) return;\n[\s\S]*?\n  if \(field === 'measuredQty'\) field = 'qty';/, "typed sq ft cannot override sizes");
+  // Owner, 2026-12-18: on a funnel project film sq ft is never typed — it comes only from measured windows.
+  assert.match(update, /if \(field === 'qty' && typeof projectFootageNeedsMeasurements === 'function' && projectFootageNeedsMeasurements\(o\) && projectLineUsesFilm\(line\)\) \{/);
   assert.match(fn(stages, "historyApplyMeasures"), /projectEstimateUpdateQuickLine\(oid, line\.id, 'measuredQty', historyMeasuresSqft\(list\)\)/);
 });
 

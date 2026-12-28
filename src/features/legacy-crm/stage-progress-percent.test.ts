@@ -21,7 +21,7 @@ function load(proposal: Row | null = null, step = 2, revenue = 0, paid = 0) {
     getOrderStatus: () => ({ step }),
     projectProductionPrepared: () => false,
     PROJECT_PRE_PROPOSAL_STATUSES: ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done'],
-    projectMeasurementSettled: () => false,
+    projectStagePastMeasurement: () => false,
     orderNeedsMeasurements: () => true,
     projectHasScheduledVisit: () => true,
     currentUser: () => ({ role: 'manager' }),
