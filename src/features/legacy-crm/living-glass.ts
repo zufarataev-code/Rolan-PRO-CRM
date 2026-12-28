@@ -453,7 +453,7 @@ ${UI} .project-command-contact {
 }
 
 ${UI} a.project-command-contact[href^="mailto:"] {
-  display: inline-block;
+  display: inline-flex;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1533,6 +1533,11 @@ ${EMERALD} .btn-primary {
   ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next :is(strong, span, small) {
     color: #eaf7f1 !important;
     -webkit-text-fill-color: #eaf7f1 !important;
+  }
+  /* The visit mark («Скоро замер — ещё не выехал») is a light pill on that dark plate: its letters are dark. */
+  ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next .measure-arrival-badge {
+    color: #14362f !important;
+    -webkit-text-fill-color: #14362f !important;
   }
 }
 /* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen
