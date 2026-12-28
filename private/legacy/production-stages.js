@@ -12946,7 +12946,7 @@ function measureVisitBarHtml(o) {
     const depart = visit.enRouteAt
       ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
       : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
-    return arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+    return arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#15803d !important;border-color:#15803d !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });

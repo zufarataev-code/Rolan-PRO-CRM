@@ -165,6 +165,10 @@ async function main() {
         need(await hero.locator('[data-client-address]').count() > 0, 'no map link in the project');
         need(await hero.getByText('WhatsApp').count() > 0, 'no way to write to the client in the project');
         await readable(frame, '.project-command-contacts', 'the client contacts');
+        await readable(frame, '.order-clean-topbar .order-clean-heading', 'the client name over the project');
+        // This line stands on a gradient, so its letters are compared with the theme: pale on dark, dark on pale.
+        const share = await frame.evaluate(() => Array.from(document.querySelectorAll('.project-command-hero .order-clean-progress-summary, .project-command-hero .order-clean-progress-summary *')).map((el) => { const c = (getComputedStyle(el).color.match(/[\d.]+/g) || []).map(Number); return (c[0] + c[1] + c[2]) / 3; })) as number[];
+        need(share.length > 0 && share.every((value) => theme === 'emerald' ? value > 190 : value < 110), `the share of work done does not suit the theme: ${share.map(Math.round).join(', ')}`);
         const act = (key: string) => frame.locator(`[data-visit-project-action="${key}"]`);
         if (role === 'manager') {
           need(await frame.locator('[data-measure-visit-project]').count() === 0, 'the office sees the measurer\'s own buttons');
@@ -189,6 +193,9 @@ async function main() {
           await modules(frame).waitFor({state: 'visible', timeout: 15_000});
           const back = frame.locator('[data-measure-back-project]');
           need(await back.isVisible(), 'no way back to the project from the measurement');
+          await readable(frame, '.manager-measure-footer .measure-visit-chip', 'the visit line of the measurement');
+          const line = await frame.evaluate(() => { const chip = document.querySelector('.manager-measure-footer .measure-visit-chip')?.getBoundingClientRect(); const foot = document.querySelector('.manager-measure-footer')?.getBoundingClientRect(); return chip && foot ? chip.width / foot.width : 1; });
+          need(!phone || line > 0.85, `the visit line is squeezed to ${Math.round(line * 100)}% of the footer`);
           await shot('4-measurement');
           await back.click();
           await modules(frame).waitFor({state: 'detached', timeout: 10_000});

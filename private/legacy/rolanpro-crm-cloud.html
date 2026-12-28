@@ -1872,6 +1872,20 @@
   html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#f7fffb !important; background:#1c4236 !important; border-color:#8fd0b4 !important; }
   html body .measure-visit-project .btn-primary { background:#004d4f !important; color:#f7f8f9 !important; border-color:#004d4f !important; -webkit-text-fill-color:currentColor !important; }
   html[data-rp-crm-theme="emerald"] body .measure-visit-project .btn-primary { background:#0b6b4e !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
+  /* Owner's rule: no pale letters on a pale box. The footer of the measurement window paints its letters light, so the
+     visit line in it stands on a dark plate; on the phone it takes its own row instead of a narrow column. */
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip { background:#0f3d30 !important; border-color:#8fd0b4 !important; border-radius:8px; color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important; }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip:is([data-visit-forgotten],[data-measure-arrival-banner="missed"]) { background:#8f2424 !important; border-color:#fecaca !important; }
+  @media (max-width:767px) {
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer:has(.measure-visit-chip,.measure-visit-start) { flex-wrap:wrap !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip { order:-1; flex:1 1 100% !important; width:100%; margin:0 !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer:has(.measure-visit-chip,.measure-visit-start) .mm-measure-saved { flex:1 1 0; }
+  }
+  /* The share of work done stands on the project panel, which is pale in the light theme and dark in the dark one. */
+  .app-shell:not(.role-installer) .project-command-hero :is(.order-clean-progress-summary,.order-clean-progress-summary-step) { color:#35544e; }
+  .app-shell:not(.role-installer) .project-command-hero .order-clean-progress-summary b { color:#10312b; }
+  html[data-rp-crm-theme="emerald"] .app-shell:not(.role-installer) .project-command-hero :is(.order-clean-progress-summary,.order-clean-progress-summary-step) { color:#d7f3e8; }
+  html[data-rp-crm-theme="emerald"] .app-shell:not(.role-installer) .project-command-hero .order-clean-progress-summary b { color:#f7fffb; }
 
 
   /* UI stage 1 (2026-12-06): «Следующий шаг» is one button whose title and hint wrap and are
@@ -8312,6 +8326,8 @@
     .app-shell.role-installer .app-content,
     .app-shell.role-measurer .app-main,
     .app-shell.role-installer .app-main { background: transparent !important; color: #EAF7F1; }
+    /* The light theme has a light page: text that names no colour of its own (the client over the project) is dark there. */
+    html:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer :is(.app-content, .app-main) { color: #10312b; }
     .app-shell.role-measurer .app-content,
     .app-shell.role-installer .app-content { overflow-x: hidden; max-width: 100%; }
     .app-shell.role-measurer .mobile-primary-nav,
