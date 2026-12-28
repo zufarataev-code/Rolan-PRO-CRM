@@ -209,6 +209,10 @@ async function main() {
       await row(ANNA.name).getByRole('button', {name: 'Открыть переписку и ответить'}).click();
       const thread = page.locator('#messenger-thread');
       await thread.getByText('Saturday').waitFor({state: 'visible', timeout: 10_000});
+      // A new lead, a letter or a call redraws the CRM behind the open window: the conversation stays in it.
+      await page.evaluate("__lastRenderedHtml = ''; renderNow()");
+      const kept = await thread.textContent() || '';
+      check(kept.includes('Saturday') && !kept.includes('Загружаем'), 'a redraw of the CRM keeps the open conversation');
       const seen = await thread.locator('img').first().evaluate(async (img: any) => { img.loading = 'eager'; await img.decode().catch(() => {}); return img.naturalWidth; }).catch(() => 0);
       check(seen === 800, `the client's photo is shown (${seen})`);
       const below = await page.waitForFunction(() => { const el = document.getElementById('messenger-thread')!; return el.scrollHeight - el.scrollTop - el.clientHeight < 4; }, null, {timeout: 5_000}).then(() => true, () => false);

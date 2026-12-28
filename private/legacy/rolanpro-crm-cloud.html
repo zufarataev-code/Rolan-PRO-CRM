@@ -24317,6 +24317,10 @@ function renderNow() {
   __lastRenderedHtml = html;
   root.innerHTML = html;
   chatFilesDraw();
+  // The window of a conversation is kept as the text it was opened with. Messages that came later are put back
+  // here: otherwise a redraw nobody started returns the open window to «Загружаем переписку…» and leaves it there.
+  refreshMessengerThread();
+  refreshClientConversationDialog();
   document.body.classList.toggle('rp-keep-modal', hadModal);
   document.body.classList.toggle('rp-keep-view', sameView);
   __lastRenderedView = state.view;
