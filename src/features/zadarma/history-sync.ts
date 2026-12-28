@@ -52,21 +52,26 @@ async function statsRequest(params: Record<string, string>) {
   return zadarmaRequest("/v1/statistics/pbx/", params);
 }
 
+// A window is read to its last short page. The cap only stops a runaway loop: 100 pages are 100,000 call legs,
+// far past a month of this company's calls, and a window that reaches it is reported and not marked as read.
+const ZADARMA_STATS_MAX_PAGES = 100;
+
 async function readWindow(from: Date, to: Date, offset: number) {
   const rows: ZadarmaPbxStatRow[] = [];
-  for (let skip = 0; skip < 20 * ZADARMA_STATS_PAGE; skip += ZADARMA_STATS_PAGE) {
+  for (let pageIndex = 0; pageIndex < ZADARMA_STATS_MAX_PAGES; pageIndex += 1) {
     const result = await statsRequest({
       start: formatZadarmaDate(from, offset),
       end: formatZadarmaDate(to, offset),
       version: "2",
-      skip: String(skip),
+      skip: String(pageIndex * ZADARMA_STATS_PAGE),
       limit: String(ZADARMA_STATS_PAGE),
     });
     const page = Array.isArray(result.stats) ? (result.stats as ZadarmaPbxStatRow[]) : [];
     rows.push(...page);
-    if (page.length < ZADARMA_STATS_PAGE) break;
+    if (page.length < ZADARMA_STATS_PAGE) return { rows, complete: true };
   }
-  return rows;
+  console.warn(`[Zadarma] ${from.toISOString()}..${to.toISOString()} has more than ${ZADARMA_STATS_MAX_PAGES} pages of calls; the rest is not read.`);
+  return { rows, complete: false };
 }
 
 /** Saves calls by their permanent id: new ones are added, saved ones only get what they were missing. */
@@ -126,10 +131,11 @@ export async function runZadarmaHistorySync(options: { now?: Date; recentOnly?: 
     const older = backfillWindows(now);
     if (!options.recentOnly && current.backfillIndex < older.length) windows.push(older[current.backfillIndex]);
     for (const [index, window] of windows.entries()) {
-      const saved = await saveSyncedCalls(mergeZadarmaPbxStats(await readWindow(window.from, window.to, offset), offset));
+      const read = await readWindow(window.from, window.to, offset);
+      const saved = await saveSyncedCalls(mergeZadarmaPbxStats(read.rows, offset));
       added += saved.added;
       updated += saved.updated;
-      if (index > 0) {
+      if (index > 0 && read.complete) {
         current.backfillIndex += 1;
         current.backfilledFrom = window.from.toISOString();
         current.backfillDone = current.backfillIndex >= older.length;

@@ -50,7 +50,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : {}) });
     await mkdir(OUT, { recursive: true });
     const lastRead = new Date(now - 4 * 60_000).toISOString();
-    for (const theme of ["light", "dark"]) {
+    for (const theme of ["light", "emerald"]) {
       for (const width of [1280, 390]) {
         const phone = width < 500;
         const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: "America/Los_Angeles", ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
@@ -77,6 +77,7 @@ async function main() {
         const errors: string[] = [];
         page.on("pageerror", (error: Error) => errors.push(error.message));
         await page.goto(base + "/crm/calls", { waitUntil: "networkidle" });
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.rpCrmTheme || "light"), theme, "the page shows another theme");
         const button = page.getByRole("button", { name: "Обновить из Zadarma" });
         await button.waitFor({ timeout: 20_000 });
         const line = page.locator("[data-zadarma-sync]");
@@ -84,7 +85,7 @@ async function main() {
         for (const phoneNumber of ["+13105550101", "+18185550102", "+14245550103"]) {
           await page.getByText(phoneNumber, { exact: false }).first().waitFor({ timeout: 20_000 });
         }
-        const name = `${theme}-${width}`;
+        const name = `${theme === "emerald" ? "dark" : theme}-${width}`;
         await shot(page, `${name}-calls`);
         await button.click();
         await page.getByText("Новых звонков из Zadarma: 2.").waitFor({ timeout: 20_000 });
