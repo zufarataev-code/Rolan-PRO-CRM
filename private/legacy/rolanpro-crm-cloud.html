@@ -4037,64 +4037,130 @@
   .manager-measure-modal.mm-v2-on .manager-window-cards,
   .manager-measure-modal.mm-v2-on .mm-window-navigator,
   .manager-measure-modal.mm-v2-on .manager-room-summary,
-  .manager-measure-modal.mm-v2-on .manager-results-panel { display:none !important; }
-  .mm-v2 { padding:8px 10px 0; color:#f7fffb; }
-  .mm-v2-status, .mm-v2-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-  .mm-v2-pill, .mm-v2-chip { min-height:32px; padding:4px 10px; border-radius:999px; border:1px solid #8fd0b4; background:#12382e; color:#f7fffb; font-weight:800; }
-  .mm-v2-chip.on, .mm-v2-pill.on { background:#0b6b4e; color:#f7fffb; }
-  .mm-v2-add { width:100%; min-height:46px; margin-top:8px; border:0; border-radius:12px; background:#0b6b4e; color:#f7fffb; font-size:17px; font-weight:900; }
-  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:14px; background:#0f3d30; color:#f7fffb; overflow:hidden; }
-  .mm-v2-photo { min-height:72px; padding:8px; background:#1c4236; color:#f7fffb; display:flex; gap:8px; align-items:center; }
-  .mm-v2-photo img { width:64px; height:56px; object-fit:cover; border-radius:8px; border:1px solid #8fd0b4; }
-  .mm-v2-meta { padding:8px 10px; }
+  .manager-measure-modal.mm-v2-on .manager-results-panel,
+  .manager-measure-modal.mm-v2-on .manager-measure-workspace { display:none !important; }
+  .manager-measure-modal.mm-v2-on .mm-v2 button,
+  .manager-measure-modal.mm-v2-on .mm-v2-chip,
+  .manager-measure-modal.mm-v2-on .mm-v2-pill,
+  .manager-measure-modal.mm-v2-on .mm-v2-add,
+  .manager-measure-modal.mm-v2-on .mm-v2-tabs,
+  .manager-measure-modal.mm-v2-on .mm-v2-kp { border-radius:999px !important; }
+  .manager-measure-modal.mm-v2-on .mm-v2-pad button { border-radius:16px !important; }
+  .manager-measure-modal.mm-v2-on .mm-v2-card,
+  .manager-measure-modal.mm-v2-on .mm-v2-row { border-radius:18px !important; }
+  .mm-v2 { padding:8px 10px 4px; color:#f7fffb; }
+  .mm-v2-status, .mm-v2-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .mm-v2-pill, .mm-v2-chip, .mm-v2-extra span, .mm-v2-amber, .mm-v2-row-actions button, .mm-v2-tabs button {
+    min-height:34px; padding:6px 12px; border-radius:999px; border:1px solid #8fd0b4; background:#12382e; color:#f7fffb; font-weight:800;
+  }
+  .mm-v2-chip.on, .mm-v2-pill.on, .mm-v2-tabs button.on { background:#0b6b4e; color:#f7fffb; border-color:#a0ecd0; }
+  .mm-v2-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; padding:4px; border-radius:999px; background:#0a221c; border:1px solid #8fd0b4; }
+  .mm-v2-tabs button { border:0; background:transparent; }
+  .mm-v2-add { width:100%; min-height:46px; margin-top:8px; border:0; border-radius:999px; background:#0b6b4e; color:#f7fffb; font-size:17px; font-weight:900; }
+  .mm-v2-card { margin-top:8px; border:1px solid #8fd0b4; border-radius:18px; background:#0f3d30; color:#f7fffb; overflow:visible; }
+  .mm-v2-draw { display:flex; align-items:center; gap:8px; padding:8px 10px 0; }
+  .mm-v2-draw svg { flex:1 1 auto; width:100%; height:78px; overflow:visible; }
+  .mm-v2-draw { overflow:visible; }
+  .mm-v2-draw rect, .mm-v2-draw line { fill:none; stroke:#a0ecd0; stroke-width:2; }
+  .mm-v2-draw text { fill:#f7fffb; font-size:12px; font-weight:800; }
+  .mm-v2-draw img, .mm-v2-thumb { width:42px; height:42px; border-radius:12px; border:1px solid #8fd0b4; background:#1c4236; object-fit:cover; flex:0 0 auto; }
+  .mm-v2-meta { padding:4px 10px 10px; }
+  .mm-v2-title { display:block; font-size:16px; }
   .mm-v2-meta b, .mm-v2-meta span, .mm-v2-hint { color:#f7fffb; }
   .mm-v2-hint { display:block; margin-top:4px; color:#d7f3e8; font-size:12px; }
-  .mm-v2-sizes { display:grid; grid-template-columns:64px 1fr 1fr auto; gap:6px; margin-top:8px; }
-  .mm-v2-field { background:#0a221c; border:1px solid #8fd0b4; border-radius:10px; padding:4px 6px; color:#f7fffb; }
+  .mm-v2-sizes { display:grid; grid-template-columns:58px 1fr 1fr auto; gap:6px; margin-top:8px; align-items:end; }
+  .mm-v2-field { background:#0a221c; border:1px solid #8fd0b4; border-radius:14px; padding:4px 8px; color:#f7fffb; }
   .mm-v2-field.active { outline:2px solid #a0ecd0; }
   .mm-v2-field span { display:block; font-size:11px; color:#d7f3e8; font-weight:800; }
-  .mm-v2-field input { width:100%; min-height:40px; border:0; background:transparent; color:#f7fffb; font-size:22px; font-weight:900; }
-  .mm-v2-sqft { color:#a0ecd0; font-weight:900; align-self:center; }
+  .mm-v2-field input { width:100%; min-height:36px; border:0; background:transparent; color:#f7fffb; font-size:20px; font-weight:900; }
+  .mm-v2-sqft { color:#a0ecd0; font-weight:900; text-align:right; min-width:52px; }
+  .mm-v2-sqft span { display:block; font-size:11px; color:#d7f3e8; }
+  .mm-v2-sqft b { display:block; font-size:18px; color:#f7fffb; }
   .mm-v2-extra { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-  .mm-v2-extra span { font-size:12px; font-weight:800; padding:4px 8px; border-radius:8px; background:#12382e; color:#f7fffb; border:1px solid #8fd0b4; }
-  .mm-v2-pad { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; }
-  .mm-v2-pad button { min-height:32px; border-radius:10px; border:1px solid #8fd0b4; background:#145a4c; color:#f7fffb; font-size:16px; font-weight:900; }
-  .mm-v2-photo { min-height:40px; }
+  .mm-v2-extra span { font-size:12px; min-height:28px; padding:4px 10px; }
+  .mm-v2-film-pick { display:block; margin-top:6px; color:#f7fffb; font-size:12px; font-weight:800; }
+  .mm-v2-film-pick select { width:100%; min-height:40px; margin-top:4px; border-radius:999px; }
+  .mm-v2-pad { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:8px; }
+  .mm-v2-pad button { min-height:42px; border-radius:16px; border:1px solid #8fd0b4; background:#145a4c; color:#f7fffb; font-size:18px; font-weight:900; }
   .mm-v2-pad .frac { font-size:14px; background:#12382e; }
-  .mm-v2-pad .go { grid-column:1 / -1; background:#0b6b4e; }
-  .mm-v2-list { margin-top:8px; }
-  .mm-v2-row { display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:6px; padding:8px; border-radius:12px; background:#0f3d30; border:1px solid #8fd0b4; color:#f7fffb; }
-  .mm-v2-row-meta { display:block; color:#d7f3e8 !important; -webkit-text-fill-color:#d7f3e8 !important; font-size:12px; }
-  .mm-v2-row, .mm-v2-row b, .mm-v2-row span { color:#f7fffb !important; background:#0f3d30 !important; }
-  .mm-v2-row-actions button { color:#f7fffb !important; background:#145a4c !important; }
-  .mm-v2-row-actions { display:flex; gap:6px; margin-top:6px; }
-  .mm-v2-row-actions button { min-height:36px; border-radius:8px; border:1px solid #8fd0b4; background:#145a4c; color:#f7fffb; font-weight:800; }
-  .manager-measure-modal.mm-v2-on { display:flex; flex-direction:column; max-height:calc(100dvh - 96px); }
-  .manager-measure-modal.mm-v2-on .manager-measure-body { flex:1 1 auto; overflow:auto; min-height:0; }
-  .manager-measure-modal.mm-v2-on .manager-measure-footer { position:relative; flex:0 0 auto; background:#0b6b4e; color:#f7fffb; }
-  html body .manager-measure-modal.mm-v2-on .mm-v2-row small,
-  html body .manager-measure-modal.mm-v2-on .mm-v2 small { color:#d7f3e8 !important; -webkit-text-fill-color:#d7f3e8 !important; }
+  .mm-v2-pad .go { grid-column:1 / -1; background:#0b6b4e; border-radius:999px; }
+  .mm-v2-list { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
+  .mm-v2-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px; border-radius:18px; background:#0f3d30; border:1px solid #8fd0b4; color:#f7fffb; }
+  .mm-v2-row-main { display:grid; grid-template-columns:12px 1fr auto; gap:8px; width:100%; border:0; background:transparent; color:#f7fffb; text-align:left; padding:0; }
+  .mm-v2-dot { width:10px; height:10px; margin-top:6px; border-radius:999px; background:#7dcea0; }
+  .mm-v2-row-copy { text-align:left; }
+  .mm-v2-row-copy b { display:block; text-align:left; }
+  .mm-v2-row-meta { display:block; color:#d7f3e8 !important; -webkit-text-fill-color:#d7f3e8 !important; font-size:12px; text-align:left; }
+  .mm-v2-amber { display:inline-flex; margin-top:4px; min-height:24px; padding:2px 8px; background:#8a4b08 !important; color:#fff6e8 !important; -webkit-text-fill-color:#fff6e8 !important; border-color:#f0c27a; font-size:12px; }
+  .mm-v2-row-sqft { align-self:start; }
+  .mm-v2-row-actions { display:flex; flex-direction:column; gap:6px; margin:0; justify-content:center; }
+  .mm-v2-desk-list { display:none; }
+  .manager-measure-modal.mm-v2-on { display:flex !important; flex-direction:column !important; max-height:calc(100dvh - 96px); overflow:hidden !important; }
+  .manager-measure-modal.mm-v2-on .manager-measure-body { flex:1 1 auto; overflow:auto; min-height:0; padding:0; }
+  .manager-measure-modal.mm-v2-on .manager-measure-footer { position:relative; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:10px; background:#0b6b4e; color:#f7fffb; margin:0; }
   .manager-measure-modal.mm-v2-on .mm-running-total, .manager-measure-modal.mm-v2-on .mm-measure-saved, .manager-measure-modal.mm-v2-on .mm-measure-saved span { color:#f7fffb; }
-  .mm-v2-kp { min-height:46px; border:0; border-radius:12px; background:#f7fffb; color:#0b3d30; font-weight:900; padding:0 12px; }
-  @media (max-width: 768px) {
-    .manager-measure-modal.mm-v2-on { max-height:calc(100dvh - 168px); }
+  .manager-measure-modal.mm-v2-on .manager-measure-finish,
+  .manager-measure-modal.mm-v2-on .manager-measure-exit { display:none; }
+  .mm-v2-kp { min-height:46px; border:0; border-radius:999px; background:#f7fffb; color:#0b3d30; font-weight:900; padding:0 16px; flex:0 0 auto; }
+  @media (min-width: 860px) {
+    .mm-v2-stage.is-entry { display:block; }
+    .mm-v2-desk-list { display:block; }
+    .manager-measure-modal.mm-v2-on .mm-v2 { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:10px; align-items:start; }
+    .mm-v2-status, .mm-v2-tabs, .mm-v2-chips, .mm-v2-add { grid-column:1 / -1; }
+    .mm-v2-desk-list { grid-column:1; }
+    .mm-v2-stage { grid-column:2; }
+    .mm-v2-stage.is-list { grid-column:1 / -1; }
+    .mm-v2:has(.mm-v2-stage.is-list) .mm-v2-desk-list { display:none; }
+    .mm-v2-draw svg { height:56px; }
+    .mm-v2-pad { gap:5px; }
+    .mm-v2-pad button { min-height:26px; font-size:14px; }
+    .mm-v2-stage.is-entry .mm-v2-pad { margin-bottom:4px; }
+    .mm-v2-add { min-height:34px; }
+    .mm-v2-status, .mm-v2-tabs, .mm-v2-chips { margin-top:4px; }
+    .manager-measure-modal.mm-v2-on { max-height:calc(100dvh - 72px) !important; height:calc(100dvh - 72px) !important; }
     .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:auto; padding-bottom:8px; }
-    .mm-v2-hint, .mm-v2-photo, .mm-v2-extra { display:none; }
-    .manager-measure-modal.mm-v2-on .manager-measure-finish,
-    .manager-measure-modal.mm-v2-on .manager-measure-exit { display:none; }
-    .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 8px; }
-    .mm-v2 { padding-top:4px; }
-    .mm-v2-status, .mm-v2-chips { margin-top:4px; }
-    .mm-v2-add { min-height:40px; margin-top:6px; }
-    .mm-v2-photo { min-height:28px; padding:4px 8px; }
-    .mm-v2-meta { padding:6px 8px; }
-    .mm-v2-hint { margin-top:2px; }
-    .mm-v2-sizes { margin-top:4px; }
-    .mm-v2-field input { min-height:34px; font-size:18px; }
-    .mm-v2-pad { gap:4px; margin-top:6px; }
-    .mm-v2-pad button { min-height:32px; font-size:15px; }
-    .manager-measure-modal.mm-v2-on .manager-measure-footer { position:relative; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 12px !important; min-height:0 !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp { min-height:40px !important; }
   }
+  @media (max-width: 768px) {
+    .modal-backdrop.manager-measure-backdrop { align-items:flex-end; padding:0; }
+    .manager-measure-modal.mm-v2-on { width:100% !important; max-width:100% !important; height:calc(100dvh - 112px) !important; max-height:calc(100dvh - 112px) !important; margin:52px 0 0 !important; border-radius:0; overflow:hidden !important; display:flex !important; flex-direction:column !important; }
+    .manager-measure-modal.mm-v2-on .manager-measure-body { overflow:auto; padding:0 0 4px; }
+    .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:6px 10px !important; }
+    .mm-v2 { padding-top:4px; }
+    .mm-v2-status, .mm-v2-chips, .mm-v2-tabs { margin-top:4px; gap:6px; }
+    .mm-v2-pill, .mm-v2-chip, .mm-v2-tabs button { min-height:28px; padding:3px 9px; }
+    .mm-v2-card { margin-top:2px; }
+    .mm-v2-add { min-height:32px; margin-top:3px; font-size:15px; }
+    .mm-v2-pad { gap:3px; margin-top:3px; }
+    .mm-v2-pad button { min-height:24px; font-size:14px; }
+    .mm-v2-pad .go { min-height:26px; }
+    .mm-v2-draw { padding-top:4px; }
+    .mm-v2-draw svg { height:34px; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer { padding:4px 8px !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp { min-height:38px !important; }
+    .mm-v2-meta { padding:2px 8px 8px; }
+    .mm-v2-field input { min-height:30px; font-size:18px; }
+    .mm-v2-extra { margin-top:6px; }
+    .mm-v2-extra span { min-height:24px; padding:2px 8px; }
+    .mm-v2-sizes { margin-top:6px; }
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer {
+    display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important;
+    align-items:center !important; justify-content:space-between !important;
+    background:#0b6b4e !important; color:#f7fffb !important; box-shadow:none !important;
+    -webkit-text-fill-color:#f7fffb !important;
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span) {
+    color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important;
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-measure-saved { margin:0 !important; min-width:0; }
+  html body .manager-measure-modal.mm-v2-on .mm-running-total { display:block; white-space:nowrap; font-size:13px; }
+  html body .manager-measure-modal.mm-v2-on .mm-measure-saved > span { display:block; font-size:11px; }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp {
+    width:auto !important; flex:0 0 auto !important; min-height:42px !important; padding:0 14px !important;
+  }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-confirm-all { display:none !important; }
   .manager-window-cards {
     display: grid;
     gap: .65rem;
@@ -8739,6 +8805,29 @@ html body .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, lab
 }
 html body .manager-measure-modal.mm-v2-on .mm-v2-row small { color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; }
 html body .manager-measure-modal.mm-v2-on .mm-v2-kp { color: #0b3d30 !important; -webkit-text-fill-color: #0b3d30 !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2 button,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-chip,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-pill,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-add,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-kp,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-tabs,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-extra span,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-amber { border-radius: 999px !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-pad button { border-radius: 16px !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-field,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-card,
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-row { border-radius: 16px !important; }
+html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-row-main { border-radius: 12px !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-field,
+html body .manager-measure-modal.mm-v2-on .mm-v2-field input,
+html[data-rp-crm-theme] body .manager-measure-modal.mm-v2-on .mm-v2-field input,
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
+}
 </style>
 <style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.flex{display:flex}.grid{display:grid}.min-h-screen{min-height:100vh}.w-auto{width:auto}.w-full{width:100%}.max-w-md{max-width:28rem}.cursor-pointer{cursor:pointer}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-2{gap:0.5rem}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:6px}.rounded-lg{border-radius:4px}.border-t{border-top-width:1px}.bg-gray-50{--tw-bg-opacity:1;background-color:rgb(249 250 251 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-blue-500{--tw-gradient-from:#3b82f6 var(--tw-gradient-from-position);--tw-gradient-to:rgb(59 130 246 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-indigo-500{--tw-gradient-from:#6366f1 var(--tw-gradient-from-position);--tw-gradient-to:rgb(99 102 241 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-purple-500{--tw-gradient-from:#a855f7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(168 85 247 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.to-blue-700{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.to-indigo-700{--tw-gradient-to:#4338ca var(--tw-gradient-to-position)}.to-purple-700{--tw-gradient-to:#7e22ce var(--tw-gradient-to-position)}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-semibold{font-weight:600}.tracking-tight{letter-spacing:-0.025em}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-90{opacity:0.9}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-105:hover{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style></head>
 <body class="bg-gray-50">
@@ -39157,11 +39246,69 @@ function measureRememberWindowCut(win) {
   win.cutWidth = measureCutMmFromGlass(win.width);
   win.cutHeight = measureCutMmFromGlass(win.height);
 }
+function measureOpeningWord(count) {
+  const n = Math.abs(Number(count) || 0);
+  const n10 = n % 10;
+  const n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return 'проём';
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return 'проёма';
+  return 'проёмов';
+}
+function measureOpeningsHaveFilm(o) {
+  return measureAllWindows(o).some(({ win }) => !!win.catalogId);
+}
+function measurePieceFitsRoll(cutW, cutH, roll) {
+  const options = [];
+  if (cutW <= roll + 0.01) options.push({ across: cutW, along: cutH });
+  if (cutH <= roll + 0.01) options.push({ across: cutH, along: cutW });
+  if (!options.length) return null;
+  options.sort((a, b) => (a.along - b.along) || (a.across - b.across));
+  return options[0];
+}
+function measureNestingWastePct(o) {
+  const roll = Number(db.settings.measureRollWidthIn || 60);
+  if (!(roll > 0)) return null;
+  const pieces = [];
+  let useful = 0;
+  let unfit = false;
+  measureAllWindows(o).forEach(({ win }) => {
+    if (!win.catalogId || !windowSizeEntered(win)) return;
+    const qty = Math.max(1, Number(win.qty) || 1);
+    const glassW = mm_to_inches(Number(win.width) || 0);
+    const glassH = mm_to_inches(Number(win.height) || 0);
+    const cutW = mm_to_inches(Number(win.cutWidth) || measureCutMmFromGlass(win.width));
+    const cutH = mm_to_inches(Number(win.cutHeight) || measureCutMmFromGlass(win.height));
+    const fit = measurePieceFitsRoll(cutW, cutH, roll);
+    if (!fit) { unfit = true; return; }
+    useful += (glassW * glassH / 144) * qty;
+    for (let i = 0; i < qty; i++) pieces.push(fit);
+  });
+  if (unfit || !pieces.length) return null;
+  pieces.sort((a, b) => (b.along - a.along) || (b.across - a.across));
+  const shelves = [];
+  pieces.forEach(item => {
+    let target = null;
+    let bestRest = Infinity;
+    shelves.forEach(shelf => {
+      if (item.along <= shelf.along + 0.01 && shelf.used + item.across <= roll + 0.01) {
+        const rest = roll - (shelf.used + item.across);
+        if (rest < bestRest) { bestRest = rest; target = shelf; }
+      }
+    });
+    if (!target) {
+      target = { along: item.along, used: 0 };
+      shelves.push(target);
+    }
+    target.used += item.across;
+  });
+  const consumed = shelves.reduce((sum, shelf) => sum + (roll * shelf.along / 144), 0);
+  if (!(consumed > 0)) return null;
+  return Math.max(0, ((consumed - useful) / consumed) * 100);
+}
 function measureWasteLabel(o) {
-  const plan = typeof calcFilmPlan === 'function' ? calcFilmPlan(o) : null;
-  const planned = Number(plan?.wastePct);
-  if (planned > 0) return planned.toFixed(1) + '%';
-  return Number(db.settings.measureWastePct ?? 12).toFixed(1) + '%';
+  if (!measureOpeningsHaveFilm(o)) return '—';
+  const pct = measureNestingWastePct(o);
+  return pct == null ? '—' : Math.round(pct) + '%';
 }
 function managerRememberedFilmId(o) {
   const wins = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
@@ -39190,37 +39337,86 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
   const photos = active && activeRoom ? managerWindowPhotos(o, activeRoom.id, active.id) : [];
   const photo = photos.find(item => item.dataUrl);
   const smart = scopeKey === 'smart_film' && active?.smart ? active.smart : null;
-  const laser = db.settings.measureLaserHidEnabled ? 'Лазер · поле готово' : 'Лазер выключен';
+  const laser = db.settings.measureLaserHidEnabled ? 'Лазер · поле готово' : 'Лазер: подключить';
   const online = typeof navigator !== 'undefined' && navigator.onLine === false ? 'Офлайн · черновик на телефоне' : '✓ Автосохранение';
   const widthVal = active ? (active.sizePlaceholder?.width ? '' : measureMmToInput(active.width || 0)) : '';
   const heightVal = active ? (active.sizePlaceholder?.height ? '' : measureMmToInput(active.height || 0)) : '';
-  const cut = active && windowSizeEntered(active) ? `${measureMmToInput(active.cutWidth || measureCutMmFromGlass(active.width))} × ${measureMmToInput(active.cutHeight || measureCutMmFromGlass(active.height))}` : '—';
-  return `<section class="mm-v2" aria-label="Замер одной рукой">
-    <div class="mm-v2-status"><span class="mm-v2-pill ${db.settings.measureLaserHidEnabled ? 'on' : ''}">${laser}</span><span class="mm-v2-pill on">${online}</span><button type="button" class="mm-v2-chip" onclick="managerToggleMeasureList('${oid}')">${listMode ? 'К вводу' : 'Список'}</button></div>
-    <div class="mm-v2-chips">${rooms.map(room => `<button type="button" class="mm-v2-chip ${activeRoom?.id === room.id ? 'on' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')">${academyEsc(room.name || 'Комната')}</button>`).join('')}<button type="button" class="mm-v2-chip" onclick="managerAddRoomFromForm('${oid}','Спальня')">+ Комната</button></div>
-    <div class="mm-v2-chips">${groups.map(group => `<button type="button" class="mm-v2-chip ${kind === group.key ? 'on' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom?.id || ''}','${group.key}')">${academyEsc(group.label)}</button>`).join('')}</div>
-    <button type="button" class="mm-v2-add" onclick="managerPhotoFirstOpening('${oid}')">Окно + · сначала фото</button>
-    ${listMode ? `<div class="mm-v2-list">${measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).map(({ room, win }) => `<button type="button" class="mm-v2-row" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerToggleMeasureList('${oid}')"><span><b>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')}</b><span class="mm-v2-row-meta">${measureMmToInput(win.width || 0)} × ${measureMmToInput(win.height || 0)} · ${academyEsc(getCatalogItem(win.catalogId)?.model || 'плёнка не выбрана')} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span></span><b>${windowActualAreaSqft(win).toFixed(2)}</b></button><div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>`).join('')}<button type="button" class="mm-v2-add" onclick="managerRepeatLastOpening('${oid}')">Повторить последнее</button></div>` : active && activeRoom ? `<article class="mm-v2-card">
-      <div class="mm-v2-photo">${photo ? `<img src="${academyEsc(photo.dataUrl)}" alt="">` : '<span>Фото этого окна</span>'}<span>${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</span></div>
-      <div class="mm-v2-meta"><b>${windowSizeEntered(active) ? windowActualAreaSqft(active).toFixed(2) : '—'} sqft</b><span class="mm-v2-hint">Стекло как замерено. Рез ${academyEsc(String(cut))} · припуск ${measureCutAllowanceIn()}" · вверх до 1/8</span><span class="mm-v2-hint">Плёнка с прошлого проёма: ${academyEsc(film ? (catalogFilmModel(film) || catalogFilmName(film) || catalogLabel(film)) : 'не выбрана')}</span>
+  const openingCount = measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).length;
+  const presetRooms = roomPresetsForOrder(o).filter(name => !isCustomRoomPreset(name) && !rooms.some(room => String(room.name || '').trim().toLowerCase() === name.toLowerCase())).slice(0, 3);
+  const filmName = film ? (catalogFilmName(film) || catalogFilmModel(film) || catalogLabel(film)) : '';
+  const ladder = active && (active.access === 'ladder' || active.access === 'step_ladder' || active.complexity === 'ladder');
+  const glassLabel = active?.glassType ? `Стекло: ${active.glassType}` : 'Стекло';
+  const drawW = widthVal || '—';
+  const drawH = heightVal || '—';
+  const listHtml = `<div class="mm-v2-list">${measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).map(({ room, win }) => {
+    const winFilm = win.catalogId ? getCatalogItem(win.catalogId) : null;
+    const winFilmName = winFilm ? (catalogFilmName(winFilm) || catalogFilmModel(winFilm) || catalogLabel(winFilm)) : '';
+    return `<article class="mm-v2-row">
+      <button type="button" class="mm-v2-row-main" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerSetMeasureList('${oid}', false)">
+        <span class="mm-v2-dot" aria-hidden="true"></span>
+        <span class="mm-v2-row-copy"><b>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')} · ${win.qty || 1} шт</b><span class="mm-v2-row-meta">${measureMmToInput(win.width || 0)} × ${measureMmToInput(win.height || 0)}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span>${winFilmName ? '' : '<span class="mm-v2-amber">плёнка не выбрана</span>'}</span>
+        <b class="mm-v2-row-sqft">${windowActualAreaSqft(win).toFixed(2)}</b>
+      </button>
+      <div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>
+    </article>`;
+  }).join('')}<button type="button" class="mm-v2-add" onclick="managerRepeatLastOpening('${oid}')">Повторить последнее</button></div>`;
+  const entryHtml = active && activeRoom ? `<article class="mm-v2-card">
+      <div class="mm-v2-draw" aria-hidden="true">
+        <svg viewBox="0 0 280 92" role="img">
+          <text x="118" y="16" text-anchor="middle">${academyEsc(String(drawW))}</text>
+          <rect x="24" y="24" width="188" height="56" rx="2"></rect>
+          <line x1="118" y1="24" x2="118" y2="80"></line>
+          <text x="248" y="56" text-anchor="middle">${academyEsc(String(drawH))}</text>
+        </svg>
+        ${photo ? `<img src="${academyEsc(photo.dataUrl)}" alt="">` : '<span class="mm-v2-thumb"></span>'}
+      </div>
+      <div class="mm-v2-meta">
+        <b class="mm-v2-title">${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</b>
+        ${filmName ? `<span class="mm-v2-hint">Плёнка с прошлого проёма: ${academyEsc(filmName)}</span>` : `<button type="button" class="mm-v2-chip" onclick="managerMeasurePickFilm('${oid}')">Плёнка: выбрать</button>`}
+        ${state._mmFilmPick === active.id ? `<label class="mm-v2-film-pick">Плёнка<select onchange="projectSetWindowSolution('${oid}','${activeRoom.id}','${active.id}','catalogId',this.value,true)"><option value="">Выбрать</option>${(db.settings.catalog || []).filter(item => !item.archived).slice(0, 40).map(item => `<option value="${academyEsc(item.id)}" ${item.id === active.catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select></label>` : ''}
         <div class="mm-v2-sizes">
           <label class="mm-v2-field"><span>Кол-во</span><input id="mm-v2-qty" inputmode="none" value="${active.qty || 1}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${active.id}','qty',parseFloat(this.value)||1)"></label>
           <label class="mm-v2-field active"><span>Ширина</span><input id="mm-width-${active.id}" aria-label="Ширина" inputmode="none" autocomplete="off" value="${academyEsc(String(widthVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','width',this.value); managerMeasureLiveSqft('${active.id}')" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','width',this.value)"></label>
           <label class="mm-v2-field"><span>Высота</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}')" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
-          <div class="mm-v2-sqft" id="mm-v2-sqft">${windowSizeEntered(active) ? windowActualAreaSqft(active).toFixed(2) : '—'}</div>
+          <div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(active) ? windowActualAreaSqft(active).toFixed(2) : '—'}</b></div>
         </div>
-        <div class="mm-v2-extra"><span>Стекло: ${academyEsc(active.glassType || 'не указано')}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
+        <div class="mm-v2-extra"><span>${academyEsc(glassLabel)}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span>${ladder ? '<span>Лестница</span>' : '<span>Лестница</span>'}<span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
       </div>
     </article>
     <div class="mm-v2-pad" aria-label="Клавиатура замера">
       ${['1','2','3','⌫','4','5','6','.','7','8','9','0','1/8','1/4','3/8','1/2','5/8','3/4','7/8',"'"].map(key => `<button type="button" class="${key.includes('/') || key === "'" ? 'frac' : ''}" onclick="managerMeasurePad('${key}')">${key}</button>`).join('')}
       <button type="button" class="go" onclick="managerMeasurePadNext('${oid}','${activeRoom.id}','${active.id}')">Далее: высота</button>
-    </div>` : '<p class="mm-v2-hint">Нажмите «Окно +», снимите окно и внесите размер.</p>'}
+    </div>` : '<p class="mm-v2-hint">Нажмите «Окно +», снимите окно и внесите размер.</p>';
+  return `<section class="mm-v2" aria-label="Замер одной рукой">
+    <div class="mm-v2-status"><span class="mm-v2-pill ${db.settings.measureLaserHidEnabled ? 'on' : ''}">${laser}</span><span class="mm-v2-pill on">${online}</span></div>
+    <div class="mm-v2-tabs" role="tablist"><button type="button" role="tab" class="${listMode ? '' : 'on'}" onclick="managerSetMeasureList('${oid}', false)">Ввод</button><button type="button" role="tab" class="${listMode ? 'on' : ''}" onclick="managerSetMeasureList('${oid}', true)">Список (${openingCount})</button></div>
+    <div class="mm-v2-chips">${rooms.map(room => `<button type="button" class="mm-v2-chip ${activeRoom?.id === room.id ? 'on' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')">${academyEsc(room.name || 'Комната')}</button>`).join('')}${presetRooms.map(name => `<button type="button" class="mm-v2-chip" onclick="managerAddRoomFromForm('${oid}','${academyEsc(jsQuote(name))}')">${academyEsc(name)}</button>`).join('')}<button type="button" class="mm-v2-chip" onclick="managerMeasureAddRoomChip('${oid}')">+ Комната</button></div>
+    <div class="mm-v2-chips">${groups.map(group => `<button type="button" class="mm-v2-chip ${kind === group.key ? 'on' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom?.id || ''}','${group.key}')">${academyEsc(group.label)}</button>`).join('')}</div>
+    <button type="button" class="mm-v2-add" onclick="managerPhotoFirstOpening('${oid}')">Окно + · сначала фото</button>
+    <div class="mm-v2-desk-list">${listHtml}</div>
+    <div class="mm-v2-stage ${listMode ? 'is-list' : 'is-entry'}">${listMode ? listHtml : entryHtml}</div>
   </section>`;
 }
-function managerToggleMeasureList(oid) {
-  state._measureListMode = !state._measureListMode;
+function managerSetMeasureList(oid, on) {
+  state._measureListMode = !!on;
   refreshManagerMeasureModal(oid);
+}
+function managerMeasureAddRoomChip(oid) {
+  const o = getOrder(oid);
+  const next = roomPresetsForOrder(o).find(name => !isCustomRoomPreset(name) && !managerFindRoomByName(o, name));
+  managerAddRoomFromForm(oid, next || '');
+}
+function managerMeasurePickFilm(oid) {
+  const o = getOrder(oid);
+  const room = managerActiveRoom(o);
+  const scope = managerActiveMeasureScope(o);
+  const wins = (room?.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scope);
+  const active = managerMobileActiveWindow(oid, room?.id || '', scope, wins);
+  state._mmFilmPick = active?.id || '';
+  refreshManagerMeasureModal(oid);
+}
+function managerToggleMeasureList(oid) {
+  managerSetMeasureList(oid, !state._measureListMode);
 }
 function managerMeasureFocusField(input) {
   state._measureActiveInput = input?.id || '';
@@ -39270,6 +39466,9 @@ function managerMeasureLiveSqft(wid) {
   const wIn = db.settings.inputUnits === 'inches' ? width.amount : mm_to_inches(width.amount);
   const hIn = db.settings.inputUnits === 'inches' ? height.amount : mm_to_inches(height.amount);
   box.textContent = ((wIn * hIn) / 144).toFixed(2);
+  const labels = document.querySelectorAll('.mm-v2-draw text');
+  if (labels[0]) labels[0].textContent = document.getElementById(`mm-width-${wid}`)?.value || '—';
+  if (labels[1]) labels[1].textContent = document.getElementById(`mm-height-${wid}`)?.value || '—';
 }
 function managerPhotoFirstOpening(oid) {
   const o = getOrder(oid);
@@ -39463,7 +39662,7 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} окон · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход ${measureWasteLabel(o)} · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'автосохранение'}</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход ${measureWasteLabel(o)} · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
         <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП</button>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>

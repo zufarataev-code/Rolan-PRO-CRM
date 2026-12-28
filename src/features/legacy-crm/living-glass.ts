@@ -196,10 +196,36 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   color: #0b3d30 !important;
   -webkit-text-fill-color: #0b3d30 !important;
 }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field input,
+${ANY_THEME} ${WORKSPACE} .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-amber {
+  color: #fff6e8 !important;
+  -webkit-text-fill-color: #fff6e8 !important;
+  background: #8a4b08 !important;
+}
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2 small,
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-row small {
   color: #d7f3e8 !important;
   -webkit-text-fill-color: #d7f3e8 !important;
+}
+html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #0a221c !important;
+  background-color: #0a221c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  caret-color: #f7fffb !important;
 }
 
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */
