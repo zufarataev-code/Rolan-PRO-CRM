@@ -256,8 +256,8 @@ async function contractorJobLoad(oid, force = false) {
 }
 function contractorJobMark(job) {
   const chips = [`<span class="cjw-chip cjw-${job.delivery.tone}">${academyEsc(job.delivery.label)}</span>`];
-  if (job.confirmedAt) chips.push('<span class="cjw-chip cjw-good">Подтвердил, приедет</span>');
-  else if (job.openedAt) chips.push('<span class="cjw-chip cjw-wait">Открыл задание</span>');
+  if (job.confirmedAt) chips.push('<span class="cjw-chip cjw-good">Приезд подтверждён</span>');
+  else if (job.openedAt) chips.push('<span class="cjw-chip cjw-wait">Задание открыто</span>');
   return chips.join('');
 }
 /** One line per contractor above «Состав проекта»: what was sent and what came back, or that nothing was sent yet. */
@@ -291,7 +291,7 @@ function contractorJobSchemeHtml(d) {
   const sides = [['', 'уточнить'], ['top', 'сверху'], ['bottom', 'снизу'], ['left', 'слева'], ['right', 'справа'], ['custom', 'особая точка']];
   const rooms = d.scheme.rooms.map((room, r) => `<fieldset class="cjw-room"><legend>${academyEsc(room.name || `Комната ${r + 1}`)}</legend>
       <label class="cjw-field">Где монтажный бокс<input value="${academyEsc(room.box)}" maxlength="160" placeholder="уточнить" oninput="contractorJobSetScheme(${r},-1,'box',this.value)"></label>
-      ${room.windows.length > 1 ? `<div class="cjw-win cjw-win-all"><b>Все окна комнаты</b>${contractorJobSelect([['', 'край подключения'], ...sides.slice(1)], '', `contractorJobSetScheme(${r},'all','side',this.value)`, 'Край подключения для всех окон')}<input aria-label="Кабель для всех окон" maxlength="160" placeholder="как идёт кабель" onchange="contractorJobSetScheme(${r},'all','cable',this.value)"></div>` : ''}
+      ${room.windows.length > 1 ? `<div class="cjw-win cjw-win-all"><b>Все окна комнаты</b>${contractorJobSelect([['', 'край'], ...sides.slice(1)], '', `contractorJobSetScheme(${r},'all','side',this.value)`, 'Край подключения для всех окон')}<input aria-label="Кабель для всех окон" maxlength="160" placeholder="как идёт кабель" onchange="contractorJobSetScheme(${r},'all','cable',this.value)"></div>` : ''}
       ${room.windows.map((win, i) => `<div class="cjw-win"><span><b>${academyEsc(win.name)}</b>${win.size ? ` <span class="cjw-muted">${academyEsc(win.size)}</span>` : ''}</span>${contractorJobSelect(sides, win.side, `contractorJobSetScheme(${r},${i},'side',this.value)`, `Край подключения: ${win.name}`)}<input aria-label="${academyEsc(`Кабель: ${win.name}`)}" value="${academyEsc(win.cable)}" maxlength="160" placeholder="кабель: уточнить" oninput="contractorJobSetScheme(${r},${i},'cable',this.value)"></div>`).join('')}
     </fieldset>`).join('');
   return `<label class="cjw-check"><input type="checkbox" ${d.withScheme ? 'checked' : ''} onchange="contractorJobToggleScheme(this.checked)"><span>Приложить схему электромонтажа</span></label>
@@ -306,7 +306,7 @@ function contractorJobEditHtml(w) {
   const when = { ...officeWallParts(d.startsAt), ...(d.when || {}) };
   if (!people.length) return w.busy ? '<p class="cjw-muted">Загружаем подрядчиков…</p>' : '<p>В «Подрядчиках» пока никого нет. Добавьте человека с телефоном, и его можно будет выбрать здесь.</p>';
   return `<label class="cjw-field">Подрядчик${contractorJobSelect([['', 'Выберите'], ...people.map(item => [item.id, academyEsc(label(item))])], d.contractorId, 'contractorJobPick(this.value)', 'Подрядчик')}</label>
-    ${person && !person.phone ? '<p class="cjw-alert">У него нет телефона. Добавьте его в «Подрядчики».</p>' : person ? `<p class="cjw-muted">SMS уйдёт на ${academyEsc(person.phone)}</p>` : ''}
+    ${person && !person.phone ? '<p class="cjw-alert">Телефона нет. Добавьте его в «Подрядчики».</p>' : person ? `<p class="cjw-muted">SMS уйдёт на ${academyEsc(person.phone)}</p>` : ''}
     <label class="cjw-field">Адрес<input value="${academyEsc(d.address)}" maxlength="240" oninput="contractorJobSet('address',this.value)"></label>
     <div class="cjw-two"><label class="cjw-field">Дата<input type="date" value="${academyEsc(when.date || '')}" onchange="contractorJobWhen('date',this.value)"></label>
       <label class="cjw-field">Время<input type="time" step="900" value="${academyEsc(when.time || '')}" onchange="contractorJobWhen('time',this.value)"></label></div>
@@ -317,10 +317,10 @@ function contractorJobEditHtml(w) {
 function contractorJobPreviewHtml(w) {
   const p = w.preview;
   return `<div class="cjw-to"><b>${academyEsc(p.to.name)}</b><span>${academyEsc(p.to.phone)}</span></div>
+    ${p.smsReady ? '' : '<p class="cjw-alert">SMS в CRM сейчас не подключены, поэтому отправить нельзя.</p>'}
     ${p.questions.length ? `<p class="cjw-alert">В схеме ещё не решено: ${p.questions.length}. Подрядчик увидит «уточнить».</p>` : ''}
     <h4 class="cjw-title">Текст SMS</h4><pre class="cjw-sms">${academyEsc(p.text)}</pre>
-    <h4 class="cjw-title">Что откроется по ссылке</h4><div class="cjw-sheet">${p.sheet}</div>
-    ${p.smsReady ? '' : '<p class="cjw-alert">SMS в CRM сейчас не подключены, поэтому отправить нельзя.</p>'}`;
+    <h4 class="cjw-title">Что откроется по ссылке</h4><div class="cjw-sheet">${p.sheet}</div>`;
 }
 function contractorJobSentHtml(w) {
   const job = contractorJobBox().byOrder[w.oid]?.jobs?.[0];
@@ -356,47 +356,48 @@ function contractorJobEnsureCss() {
   style.textContent = `
     .cjw, .cjw-bar { --cjw-ground:#ffffff; --cjw-ink:#002e32; --cjw-muted:#004d4f; --cjw-line:#d2e3da; --cjw-field:#3f4f4b; --cjw-head:#f7f8f9; --cjw-warn-bg:#fdf3dc; --cjw-warn-ink:#6b4700; --cjw-good-bg:#d2e3da; --cjw-good-ink:#002e32; --cjw-bad-bg:#fbe4e5; --cjw-bad-ink:#8f2027; --cjw-main:#004d4f; --cjw-main-ink:#f7f8f9; }
     html[data-rp-crm-theme="emerald"] :is(.cjw, .cjw-bar) { --cjw-ground:#0f3d30; --cjw-ink:#f7fffb; --cjw-muted:#bad8ce; --cjw-line:rgb(179 235 215 / .38); --cjw-field:#d5efe4; --cjw-head:#1c4236; --cjw-warn-bg:#4a3a12; --cjw-warn-ink:#ffdc9f; --cjw-good-bg:#0b6b4e; --cjw-good-ink:#f7fffb; --cjw-bad-bg:#5a1f25; --cjw-bad-ink:#ffd0d4; --cjw-main:#0b6b4e; --cjw-main-ink:#f7fffb; }
-    html body .modal-content.cjw { background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; border-radius:10px; width:min(720px, 100%); max-width:720px; overflow:hidden !important; }
-    html body .modal-backdrop .modal-content.rp-dirwin.order-workspace-modal.cjw { grid-template-rows:auto minmax(0, 1fr) auto !important; }
-    html body .cjw .rp-dirwin-head { background:var(--cjw-head) !important; color:var(--cjw-ink) !important; border-bottom:1px solid var(--cjw-line) !important; }
-    html body .cjw .rp-dirwin-body { background:var(--cjw-ground) !important; gap:12px; padding:16px; }
-    html body .cjw .rp-dirwin-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; background:var(--cjw-head) !important; border-top:1px solid var(--cjw-line) !important; padding:12px 16px; }
-    html body .cjw :is(h3, h4, b, p, label, legend, span, .workspace-back) { color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor; }
-    html body .cjw p { margin:0; font-size:15px; }
-    html body :is(.cjw, .cjw-bar) .cjw-muted { color:var(--cjw-muted) !important; font-size:14px; font-weight:400; }
+    html:not(#_#_#_) body .modal-content.cjw { background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; border-radius:10px; width:min(720px, 100%); max-width:720px; overflow:hidden !important; }
+    html:not(#_#_#_) body .modal-backdrop .modal-content.rp-dirwin.order-workspace-modal.cjw { grid-template-rows:auto minmax(0, 1fr) auto !important; }
+    html:not(#_#_#_) body .cjw .rp-dirwin-head { background:var(--cjw-head) !important; color:var(--cjw-ink) !important; border-bottom:1px solid var(--cjw-line) !important; }
+    html:not(#_#_#_) body .cjw .rp-dirwin-body { background:var(--cjw-ground) !important; gap:12px; padding:16px; }
+    html:not(#_#_#_) body .cjw .rp-dirwin-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; background:var(--cjw-head) !important; border-top:1px solid var(--cjw-line) !important; padding:12px 16px; }
+    html:not(#_#_#_) body .cjw :is(h2, h3, h4, b, p, li, label, legend, span, .workspace-back) { color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor; }
+    html:not(#_#_#_) body .cjw p { margin:0; font-size:15px; }
+    html:not(#_#_#_) body :is(.cjw, .cjw-bar) .cjw-muted { color:var(--cjw-muted) !important; font-size:14px; font-weight:400; }
+    html:not(#_#_#_) body .cjw .workspace-back { min-height:44px; background:var(--cjw-ground) !important; border:1px solid var(--cjw-field) !important; border-radius:8px !important; }
     .cjw-title { margin:4px 0 -4px; font-size:16px; font-weight:700; }
     .cjw-field { display:flex; flex-direction:column; gap:4px; font-size:14px; font-weight:700; }
     .cjw-two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-    html body .cjw :is(input:not([type="checkbox"]), select, textarea) { width:100%; min-width:0; min-height:44px; padding:8px 12px !important; box-sizing:border-box; border:1px solid var(--cjw-field) !important; border-radius:8px !important; background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor; font-size:16px !important; font-weight:400; }
-    html body .cjw select option { background:var(--cjw-ground); color:var(--cjw-ink); }
-    html body .cjw :is(input, textarea)::placeholder { color:var(--cjw-muted) !important; -webkit-text-fill-color:var(--cjw-muted); opacity:1; }
+    html:not(#_#_#_) body .cjw :is(input:not([type="checkbox"]), select, textarea) { width:100%; min-width:0; min-height:44px; padding:8px 12px !important; box-sizing:border-box; border:1px solid var(--cjw-field) !important; border-radius:8px !important; background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; -webkit-text-fill-color:currentColor; font-size:16px !important; font-weight:400; }
+    html:not(#_#_#_) body .cjw select option { background:var(--cjw-ground); color:var(--cjw-ink); }
+    html:not(#_#_#_) body .cjw :is(input, textarea)::placeholder { color:var(--cjw-muted) !important; -webkit-text-fill-color:var(--cjw-muted); opacity:1; }
     .cjw textarea { line-height:1.45; }
     .cjw-check { display:flex; align-items:center; gap:10px; min-height:44px; font-weight:700; }
-    html body .cjw .cjw-check input { width:22px; height:22px; min-height:22px; flex:none; accent-color:var(--cjw-main); }
+    html:not(#_#_#_) body .cjw .cjw-check input { width:22px; height:22px; min-height:22px; flex:none; accent-color:var(--cjw-main); }
     .cjw-room { margin:0; padding:12px; border:1px solid var(--cjw-line); border-radius:8px; display:grid; gap:10px; min-width:0; }
     .cjw-room legend { padding:0 6px; font-weight:700; }
     .cjw-win { display:grid; grid-template-columns:minmax(0,1.1fr) 150px minmax(0,1.4fr); gap:8px; align-items:center; font-size:15px; }
     .cjw-win-all { padding-bottom:10px; border-bottom:1px solid var(--cjw-line); }
-    html body .cjw .cjw-alert { padding:10px 12px; border-radius:8px; background:var(--cjw-warn-bg); color:var(--cjw-warn-ink) !important; font-weight:700; }
+    html:not(#_#_#_) body .cjw .cjw-alert { padding:10px 12px; border-radius:8px; background:var(--cjw-warn-bg); color:var(--cjw-warn-ink) !important; font-weight:700; }
     .cjw-to { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:17px; }
-    html body .cjw .cjw-sms { margin:0; padding:12px; border:1px solid var(--cjw-line); border-radius:8px; background:var(--cjw-head) !important; color:var(--cjw-ink) !important; font:inherit; font-size:15px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; }
+    html:not(#_#_#_) body .cjw .cjw-sms { margin:0; padding:12px; border:1px solid var(--cjw-line); border-radius:8px; background:var(--cjw-head) !important; color:var(--cjw-ink) !important; font:inherit; font-size:15px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; }
     .cjw-sheet { padding:14px; border:1px solid var(--cjw-line); border-radius:8px; }
-    html body .cjw .cjw-sheet .cj-unknown { color:var(--cj-ask-ink) !important; }
+    html:not(#_#_#_) body .cjw .cjw-sheet .cj-unknown { color:var(--cj-ask-ink) !important; }
     .cjw-foot :is(.btn-primary, .btn-ghost) { min-height:44px; }
-    html body .cjw .cjw-foot .btn-primary { background:var(--cjw-main) !important; border-color:var(--cjw-main) !important; color:var(--cjw-main-ink) !important; }
-    html body .cjw .cjw-foot .btn-ghost { background:var(--cjw-ground) !important; border:1px solid var(--cjw-field) !important; color:var(--cjw-ink) !important; }
+    html:not(#_#_#_) body .cjw .cjw-foot .btn-primary { background:var(--cjw-main) !important; border-color:var(--cjw-main) !important; color:var(--cjw-main-ink) !important; }
+    html:not(#_#_#_) body .cjw .cjw-foot .btn-ghost { background:var(--cjw-ground) !important; border:1px solid var(--cjw-field) !important; color:var(--cjw-ink) !important; }
     .cjw-foot button:disabled { opacity:.6; }
     .cjw-chips { display:flex; flex-wrap:wrap; gap:6px; }
-    html body :is(.cjw, .cjw-bar) .cjw-chip { padding:3px 8px; border-radius:4px; font-size:13px; font-weight:700; background:var(--cjw-warn-bg); color:var(--cjw-warn-ink) !important; }
-    html body :is(.cjw, .cjw-bar) .cjw-good { background:var(--cjw-good-bg); color:var(--cjw-good-ink) !important; }
-    html body :is(.cjw, .cjw-bar) .cjw-bad { background:var(--cjw-bad-bg); color:var(--cjw-bad-ink) !important; }
+    html:not(#_#_#_) body :is(.cjw, .cjw-bar) .cjw-chip { padding:3px 8px; border-radius:4px; font-size:13px; font-weight:700; background:var(--cjw-warn-bg); color:var(--cjw-warn-ink) !important; }
+    html:not(#_#_#_) body :is(.cjw, .cjw-bar) .cjw-good { background:var(--cjw-good-bg); color:var(--cjw-good-ink) !important; }
+    html:not(#_#_#_) body :is(.cjw, .cjw-bar) .cjw-bad { background:var(--cjw-bad-bg); color:var(--cjw-bad-ink) !important; }
     .cjw-bar { display:grid; gap:8px; margin:8px 0; }
-    html body .cjw-bar .cjw-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--cjw-line); border-radius:8px; background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; text-align:left; font-size:15px; cursor:pointer; }
-    html body .cjw-bar .cjw-line b { color:var(--cjw-ink) !important; }
+    html:not(#_#_#_) body .cjw-bar .cjw-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--cjw-line); border-radius:8px; background:var(--cjw-ground) !important; color:var(--cjw-ink) !important; text-align:left; font-size:15px; cursor:pointer; }
+    html:not(#_#_#_) body .cjw-bar .cjw-line b { color:var(--cjw-ink) !important; }
     .cjw-line-main { display:flex; flex-wrap:wrap; gap:2px 12px; align-items:baseline; min-width:0; overflow-wrap:anywhere; }
-    html body .cjw-bar .cjw-line-go { text-decoration:underline; text-underline-offset:3px; }
-    html body .cjw-bar .cjw-line-note { flex:1 0 100%; color:var(--cjw-bad-ink) !important; font-size:14px; }
-    html[data-rp-crm-theme="emerald"] body .cjw-bar .cjw-line-note { color:#ffb3b8 !important; }
+    html:not(#_#_#_) body .cjw-bar .cjw-line-go { text-decoration:underline; text-underline-offset:3px; }
+    html:not(#_#_#_) body .cjw-bar .cjw-line-note { flex:1 0 100%; color:var(--cjw-bad-ink) !important; font-size:14px; }
+    html[data-rp-crm-theme="emerald"]:not(#_#_#_) body .cjw-bar .cjw-line-note { color:#ffb3b8 !important; }
     @media (max-width:640px) {
       .cjw-win { grid-template-columns:1fr; }
       .cjw-foot > button { flex:1 1 auto; }

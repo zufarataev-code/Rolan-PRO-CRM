@@ -8,7 +8,7 @@ import {
 } from "@/features/contractor-jobs/model";
 import { jobUrl } from "@/features/contractor-jobs/token";
 import { COMPANY_PHONE_DISPLAY } from "@/features/sales/lead-first-touch-core";
-import { getTwilioConfig, sendSms, twilioErrorDetail, websiteServiceSmsBlocked } from "@/features/twilio/service";
+import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
 
 type Failure = { ok: false; status: number; code: string; message: string };
@@ -114,7 +114,7 @@ export async function listContractorJobs(orderId: string, deps: Pick<JobDeps, "s
       const message = job.message_sid ? bySid.get(job.message_sid) : null;
       const status = job.message_sid ? message?.status ?? "queued" : null;
       const delivery = jobDelivery(status, Boolean(job.send_error));
-      const reason = job.send_error || (delivery.tone === "bad" && status ? twilioErrorDetail(status, message?.error_code ?? null) : "");
+      const reason = job.send_error || (delivery.tone === "bad" && status ? jobFailureText(message?.error_code ?? null) : "");
       return {
         id: job.job_id,
         contractorId: job.contractor_id,

@@ -184,12 +184,13 @@ async function main() {
       assert.doesNotMatch(await dialog.innerText(), /\$|ящик/i);
       await readable(dialog, 'the preview');
       await seen('[data-contractor-job-send]');
-      await shot('4-preview-sms');
-      await dialog.locator('.cjw-sheet').evaluate((el: HTMLElement) => el.scrollIntoView({block: 'start'}));
-      await shot('5-preview-sheet');
       // The test server has no operator, so the button is closed there; the press itself is answered above.
       assert.equal(await send.isDisabled(), true, `${look}: SMS can leave from the test server`);
       await frame.evaluate('state.contractorJob.window.preview.smsReady = true; contractorJobShow()');
+      await page.waitForTimeout(400);
+      await shot('4-preview-sms');
+      await dialog.locator('.cjw-sheet').evaluate((el: HTMLElement) => el.scrollIntoView({block: 'start'}));
+      await shot('5-preview-sheet');
       await send.click();
       await dialog.getByText('Отправлено, доставка ещё не подтверждена').waitFor({state: 'visible', timeout: 15_000});
       assert.equal(presses, 1);
@@ -215,7 +216,7 @@ async function main() {
       const after = await project(ORDER);
       const line = after.locator(`[data-contractor-job="${job.job_id}"]`);
       await line.waitFor({state: 'visible', timeout: 15_000});
-      assert.match(await line.innerText(), /Доставлено[\s\S]*Подтвердил, приедет/);
+      assert.match(await line.innerText(), /Доставлено[\s\S]*Приезд подтверждён/);
       await line.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
       await readable(after.locator('.cjw-bar'), 'the bar after the answer');
       await shot('8-project-confirmed');

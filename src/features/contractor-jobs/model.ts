@@ -188,7 +188,7 @@ export function jobSheetHtml(job: Pick<JobDraft, "works" | "note" | "scheme">) {
     ${scheme ? `<section><h2>Схема электромонтажа</h2><p class="cj-legend"><span class="cj-key cj-key-edge"></span>край подключения <span class="cj-key cj-key-cable"></span>слаботочный кабель</p>${rooms}
       <p><b>Розетка для питания:</b> ${value(scheme.outlet)}</p></section>` : ""}
     ${questions.length ? `<section class="cj-ask"><h2>Уточнить до начала</h2><ul>${questions.map((question) => `<li>${esc(question)}</li>`).join("")}</ul></section>` : ""}
-    ${scheme ? '<p class="cj-foot">Схема без масштаба. Плёнку и подключение зон делает RolanPRO.</p>' : ""}
+    ${scheme ? '<p class="cj-foot">Схема без масштаба: где стоит бокс, написано под рисунком. Плёнку и подключение зон делает RolanPRO.</p>' : ""}
   </div>`;
 }
 
@@ -205,4 +205,18 @@ export function jobDelivery(status: string | null, failed: boolean): JobDelivery
 
 export function jobLinkOpen(startsAt: Date, now = new Date()) {
   return now.getTime() < startsAt.getTime() + JOB_LINK_DAYS * 86_400_000;
+}
+
+const FAILURES: Record<string, string> = {
+  "30003": "Телефон выключен или вне сети",
+  "30004": "Номер не принимает наши SMS",
+  "30005": "Такого номера нет",
+  "30006": "На этот номер SMS не приходят, похоже на городской",
+  "30007": "Оператор связи отфильтровал сообщение",
+};
+
+/** Why the SMS did not arrive, in words the office can act on. The code stays for support. */
+export function jobFailureText(code: string | null) {
+  const known = code ? FAILURES[code] : "";
+  return `${known || "Оператор связи не доставил SMS"}. Лучше позвонить${code ? ` (код ${code})` : ""}`;
 }

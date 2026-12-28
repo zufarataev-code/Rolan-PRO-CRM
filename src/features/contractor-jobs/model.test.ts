@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { jobDelivery, jobLinkOpen, jobOpenQuestions, jobRoomSvg, jobSheetHtml, jobSmsText, jobWhen, normalizeJobDraft, type JobDraft } from "@/features/contractor-jobs/model";
+import { jobDelivery, jobFailureText, jobLinkOpen, jobOpenQuestions, jobRoomSvg, jobSheetHtml, jobSmsText, jobWhen, normalizeJobDraft, type JobDraft } from "@/features/contractor-jobs/model";
 import { jobIdFromToken, jobToken, jobUrl } from "@/features/contractor-jobs/token";
 
 const NOW = new Date("2027-01-10T18:00:00Z");
@@ -113,4 +113,10 @@ test("the link is signed and closes two weeks after the job", () => {
   const starts = new Date(raw.startsAt);
   assert.equal(jobLinkOpen(starts, new Date("2027-01-26T00:00:00Z")), true);
   assert.equal(jobLinkOpen(starts, new Date("2027-01-27T00:00:00Z")), false);
+});
+
+test("a failed SMS is explained in plain words", () => {
+  assert.equal(jobFailureText("30003"), "Телефон выключен или вне сети. Лучше позвонить (код 30003)");
+  assert.equal(jobFailureText("39999"), "Оператор связи не доставил SMS. Лучше позвонить (код 39999)");
+  assert.equal(jobFailureText(null), "Оператор связи не доставил SMS. Лучше позвонить");
 });

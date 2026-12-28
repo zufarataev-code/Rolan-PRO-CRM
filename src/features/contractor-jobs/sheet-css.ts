@@ -25,7 +25,7 @@ export const JOB_SHEET_CSS = `
 .cj-sheet .cj-svg .cj-svg-edge { fill: none; stroke: var(--cj-ink); stroke-width: 7; }
 .cj-sheet .cj-svg .cj-svg-cable { fill: none; stroke: var(--cj-cable); stroke-width: 2; stroke-dasharray: 6 4; }
 .cj-sheet .cj-svg .cj-svg-box { fill: var(--cj-ink); }
-.cj-sheet .cj-svg text.cj-svg-boxtext { fill: var(--cj-box-ink, #f7f8f9); font-size: 10.5px; font-weight: 700; }
+.cj-sheet .cj-svg text.cj-svg-boxtext { fill: var(--cj-box-ink, #f7f8f9); font-size: 9.5px; font-weight: 700; }
 /* The CRM window in the dark theme. The contractor's own page never carries this attribute. */
 html[data-rp-crm-theme="emerald"] .cj-sheet { --cj-ink: #effbf5; --cj-muted: #bad8ce; --cj-line: rgb(179 235 215 / .38); --cj-ask-bg: #4a3a12; --cj-ask-ink: #ffdc9f; --cj-cable: #ffb676; --cj-box-ink: #0d2821; }
 `;
