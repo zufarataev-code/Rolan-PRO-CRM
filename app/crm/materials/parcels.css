@@ -1,0 +1,62 @@
+/*
+ * «Ожидают материал»: the owner's parcels and the days of the film. Colours are the theme tokens of DESIGN.md; the
+ * status chips are the shell's own (.crm-pill).
+ */
+.rp-crm {
+  --fp-ink: #002e32;
+  --fp-muted: #004d4f;
+  --fp-card: #ffffff;
+  --fp-line: #d2e3da;
+  --fp-field: #ffffff;
+  --fp-edge: #3f4f4b;
+  --fp-main: #004d4f;
+  --fp-main-ink: #f7f8f9;
+  --fp-soft: #eef5f1;
+  --fp-bad: #8f2027;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm {
+  --fp-ink: #f7fffb;
+  --fp-muted: #d7f3e8;
+  --fp-card: #0f3d30;
+  --fp-line: rgb(179 235 215 / .38);
+  --fp-field: #1c4236;
+  --fp-edge: #d5efe4;
+  --fp-main: #0b6b4e;
+  --fp-main-ink: #f7fffb;
+  --fp-soft: #1c4236;
+  --fp-bad: #ffb3b8;
+}
+
+.rp-crm .fp { display: grid; gap: 1rem; margin-bottom: 1.5rem; color: var(--fp-ink); }
+.rp-crm .fp-title { margin: 0; color: var(--fp-ink); font-size: 1.0625rem; font-weight: 700; line-height: 1.3; }
+.rp-crm .fp-card { display: grid; gap: .75rem; min-width: 0; padding: 1rem; border: 1px solid var(--fp-line); border-radius: .75rem; background: var(--fp-card); color: var(--fp-ink); box-shadow: 0 1px 2px rgb(0 46 50 / .06); }
+.rp-crm .fp-card.is-ask { border-color: var(--fp-edge); }
+.rp-crm .fp-card p { margin: 0; color: var(--fp-muted); font-size: .875rem; line-height: 1.45; overflow-wrap: anywhere; }
+.rp-crm .fp-card b { color: var(--fp-ink); }
+.rp-crm .fp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.rp-crm .fp-head > b { font-size: 1.0625rem; font-weight: 700; }
+.rp-crm .fp-number { color: var(--fp-ink); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.rp-crm .fp-list { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .rp-crm .fp-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+
+.rp-crm .fp-form { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); align-items: end; }
+@media (min-width: 900px) { .rp-crm .fp-form { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; } }
+.rp-crm .fp label { display: grid; gap: .25rem; min-width: 0; color: var(--fp-ink); font-size: .875rem; font-weight: 700; }
+.rp-crm .fp :is(input[type="text"], select) { width: 100%; min-width: 0; min-height: 2.875rem; padding: .5rem .75rem; border: 1px solid var(--fp-edge); border-radius: .5rem; background-color: var(--fp-field); color: var(--fp-ink); font-size: 1rem; font-weight: 700; }
+.rp-crm .fp input::placeholder { color: var(--fp-muted); font-weight: 500; opacity: 1; }
+.rp-crm .fp option { background: var(--fp-field); color: var(--fp-ink); }
+
+.rp-crm .fp-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.rp-crm .fp-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .25rem .875rem; border: 1px solid var(--fp-edge); border-radius: .5rem; background: var(--fp-field); color: var(--fp-ink); font-size: .875rem; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
+.rp-crm .fp-btn.is-main { border-color: var(--fp-main); background: var(--fp-main); color: var(--fp-main-ink); }
+html[data-rp-crm-theme="emerald"] .rp-crm .fp-btn.is-main { border-color: #8fd0b4; }
+.rp-crm .fp-btn:disabled { opacity: .7; cursor: default; }
+.rp-crm .fp :is(.fp-btn, input, select, summary):focus-visible { outline: 2px solid var(--fp-edge); outline-offset: 2px; }
+.rp-crm .fp-chosen { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .25rem .75rem; border: 1px solid var(--fp-edge); border-radius: .5rem; background: var(--fp-soft); color: var(--fp-ink); font-size: .875rem; font-weight: 700; cursor: pointer; }
+.rp-crm .fp-error { margin: 0; color: var(--fp-bad) !important; font-size: .9375rem !important; font-weight: 700; }
+.rp-crm .fp details > summary { min-height: 2.75rem; display: flex; align-items: center; color: var(--fp-ink); font-size: .9375rem; font-weight: 700; cursor: pointer; }
+.rp-crm .fp-letter { margin: 0 0 .75rem; padding: .75rem; border: 1px solid var(--fp-line); border-radius: .5rem; background: var(--fp-soft); color: var(--fp-ink); font: inherit; font-size: .875rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.rp-crm .fp-wait { display: grid; gap: .375rem; padding: .75rem 1rem; border: 1px solid var(--fp-line); border-radius: .75rem; background: var(--fp-card); color: var(--fp-ink); box-shadow: 0 1px 2px rgb(0 46 50 / .06); text-decoration: none; }
+.rp-crm .fp-wait b { color: var(--fp-ink); font-size: .9375rem; }
+.rp-crm .fp-wait span:not(.crm-pill) { color: var(--fp-muted); font-size: .8125rem; line-height: 1.4; }
