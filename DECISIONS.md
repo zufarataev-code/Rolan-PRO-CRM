@@ -7,6 +7,12 @@
 - A booked visit is handed in only by a hand-in made after the booking. Sizes marked «со слов клиента», or a hand-in older than the last booking, never close it (`measurementHandedInAt`). Pay rules stay as they were.
 - A visit booked without a name goes to the measurer while the team has exactly one. With several, the office chooses.
 
+## 2026-12-28 — «Центр управления» is back as the place for outside services and their keys
+
+- The owner asked for a separate owner-only section that manages only the outside services the company uses (Twilio, WhatsApp, Zadarma, Meta, Google Ads, Cloudflare, DigitalOcean, GitHub, Stripe and others) and the access of the assistants. It is not the CRM settings and not «Сервисы и агенты». The boards, the money figures, the server and the project map of the former screen do not return, and the three sections stay as they are.
+- This changes the August 2026 decision to keep no keys on that page. A key is entered by the owner in the CRM form, checked by one read-only request to the service, and stored encrypted (AES-256-GCM, table `service_keys`). Only the last four characters are ever shown. A key never appears in the repository, the logs, an error, a chat or an answer of the assistants' connector. Passwords are still not stored.
+- An assistant acts through the CRM server and never sees a key. Any change in a service, any spend and any message to a client still needs the owner's separate word. Keys that already stand on the server are shown as standing and are not replaced from the page. Banks and card issuers have no place here.
+
 ## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
 
 - The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
