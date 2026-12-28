@@ -4090,8 +4090,35 @@
   .mm-v2-film-pick select { width:100%; min-height:40px; margin-top:4px; border-radius:999px; }
   .mm-v2-pad { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:8px; }
   .mm-v2-pad button { min-height:48px; border-radius:16px; border:1px solid #8fd0b4; background:#145a4c; color:#f7fffb; font-size:18px; font-weight:900; }
-  .mm-v2-pad .frac { font-size:14px; background:#12382e; }
-  .mm-v2-pad .go { grid-column:1 / -1; background:#0b6b4e; border-radius:999px; }
+  .mm-v2-pad .frac { font-size:14px; background:#6a4a12; border-color:#f0c27a; color:#fff6d8; }
+  .mm-v2-pad .back { background:#7a3030; border-color:#f0a0a0; color:#fff5f5; }
+  .mm-v2-pad .go { grid-column:1 / -1; background:#9ef0c4; border-color:#9ef0c4; color:#04241c; border-radius:999px; }
+  .mm-v2-badge { display:inline-flex; align-items:center; margin-top:4px; min-height:22px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:800; }
+  .mm-v2-badge.ok, .mm-v2-film.is-ok, .mm-v2-ready.ok, .mm-v2-waste.ok { background:#0b6b4e; color:#f7fffb; }
+  .mm-v2-badge.warn, .mm-v2-film.is-warn, .mm-v2-ready.warn, .mm-v2-waste.warn, .mm-v2-kp-warn { background:#8a4b08; color:#fff6e8; }
+  .mm-v2-badge.bad, .mm-v2-ready.bad, .mm-v2-waste.bad { background:#8f2424; color:#fff5f5; }
+  .mm-v2-film { display:inline-flex; margin-top:4px; min-height:24px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:800; border:0; }
+  .mm-v2-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .mm-v2-card.is-ok { box-shadow: inset 4px 0 0 #9ef0c4; }
+  .mm-v2-card.is-warn { box-shadow: inset 4px 0 0 #f0c27a; }
+  .mm-v2-card.is-bad { box-shadow: inset 4px 0 0 #f0a0a0; }
+  .mm-v2-row.is-ok { border-left:4px solid #9ef0c4; }
+  .mm-v2-row.is-warn { border-left:4px solid #f0c27a; }
+  .mm-v2-row.is-bad { border-left:4px solid #f0a0a0; }
+  .mm-v2-dot.ok { background:#9ef0c4; }
+  .mm-v2-dot.warn { background:#f0c27a; }
+  .mm-v2-dot.bad { background:#f0a0a0; }
+  .mm-v2-room-dot { display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:999px; vertical-align:middle; }
+  .mm-v2-field.filled { border-color:#9ef0c4; }
+  .mm-v2-field.empty { border-color:#f0c27a; }
+  .mm-v2-field.active { outline:2px solid #9ef0c4; box-shadow:0 0 0 3px rgba(158,240,196,.45); border-color:#9ef0c4; }
+  .mm-v2-check { color:#9ef0c4; font-weight:900; }
+  .mm-v2-photo.is-empty { border-color:#f0c27a; }
+  .mm-v2-photo.is-set { border-color:#9ef0c4; }
+  .mm-v2-photo .mm-v2-check { position:absolute; }
+  .mm-v2-photo { position:relative; }
+  .mm-v2-ready, .mm-v2-waste, .mm-v2-kp-warn { display:inline-flex; align-items:center; min-height:22px; margin-left:6px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:800; }
+  .mm-v2-kp { display:inline-flex; align-items:center; gap:6px; }
   .mm-v2-list { margin-top:8px; display:flex; flex-direction:column; gap:8px; }
   .mm-v2-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px; border-radius:18px; background:#0f3d30; border:1px solid #8fd0b4; color:#f7fffb; }
   .mm-v2-row-main { display:grid; grid-template-columns:12px 1fr auto; gap:8px; width:100%; border:0; background:transparent; color:#f7fffb; text-align:left; padding:0; }
@@ -8823,6 +8850,26 @@ html body .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, lab
 }
 html body .manager-measure-modal.mm-v2-on .mm-v2-row small { color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; }
 html body .manager-measure-modal.mm-v2-on .mm-v2-kp { color: #0b3d30 !important; -webkit-text-fill-color: #0b3d30 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-badge.ok,
+html body .manager-measure-modal.mm-v2-on .mm-v2-film.is-ok { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; background: #0b6b4e !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-badge.warn,
+html body .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn,
+html body .manager-measure-modal.mm-v2-on .mm-v2-amber { color: #fff6e8 !important; -webkit-text-fill-color: #fff6e8 !important; background: #8a4b08 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-badge.bad { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #8f2424 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-pad .frac { color: #fff6d8 !important; -webkit-text-fill-color: #fff6d8 !important; background: #6a4a12 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-pad .back { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #7a3030 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-pad .go { color: #04241c !important; -webkit-text-fill-color: #04241c !important; background: #9ef0c4 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-check { color: #9ef0c4 !important; -webkit-text-fill-color: #9ef0c4 !important; }
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-ready.ok,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-waste.ok { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; background: #0b6b4e !important; }
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-ready.warn,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-waste.warn,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-kp-warn { color: #fff6e8 !important; -webkit-text-fill-color: #fff6e8 !important; background: #8a4b08 !important; }
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-ready.bad,
+html body .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-waste.bad { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #8f2424 !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-field.empty { border-color: #f0c27a !important; }
+html body .manager-measure-modal.mm-v2-on .mm-v2-field.filled,
+html body .manager-measure-modal.mm-v2-on .mm-v2-field.active { border-color: #9ef0c4 !important; }
 html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2 button,
 html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-chip,
 html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-pill,
@@ -10897,6 +10944,8 @@ function migrateSchema() {
   if (s.measureCutAllowanceIn == null) s.measureCutAllowanceIn = 1;
   if (s.measureRollWidthIn == null) s.measureRollWidthIn = 60;
   if (s.measureWastePct == null) s.measureWastePct = 12;
+  if (s.measureWasteAmberPct == null) s.measureWasteAmberPct = 15;
+  if (s.measureWasteRedPct == null) s.measureWasteRedPct = 25;
   if (s.measureLaserHidEnabled == null) s.measureLaserHidEnabled = false;
 
   // ---- COMPLEXITY COEFFICIENTS ----
@@ -29921,6 +29970,8 @@ function renderSettings() {
       <p class="text-xs text-gray-500">Стекло хранится как замерено. Размер реза = стекло + припуск, вверх до 1/8". По умолчанию 1".</p>
       <label class="mt-2">Ширина рулона для замера, дюймы<input type="number" min="12" step="1" value="${Number(s.measureRollWidthIn ?? 60)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureRollWidthIn=Math.max(12, Number(this.value)||60); save();}"></label>
       <label class="mt-2">Отход на экране замера, %<input type="number" min="0" max="80" step="0.1" value="${Number(s.measureWastePct ?? 12)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureWastePct=Math.max(0, Number(this.value)||0); save();}"></label>
+      <label class="mt-2">Отход янтарный от, %<input type="number" min="0" max="80" step="1" value="${Number(s.measureWasteAmberPct ?? 15)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureWasteAmberPct=Math.max(0, Number(this.value)||15); save();}"></label>
+      <label class="mt-2">Отход красный выше, %<input type="number" min="0" max="90" step="1" value="${Number(s.measureWasteRedPct ?? 25)}" onchange="if(currentUser()?.role==='owner'){db.settings.measureWasteRedPct=Math.max(0, Number(this.value)||25); save();}"></label>
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measureLaserHidEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measureLaserHidEnabled=this.checked; save(); render();}"><span>Лазер как клавиатура<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Тогда активное поле размера принимает ввод лазерной рулетки.</span></span></label>
     </div>
 
@@ -39342,6 +39393,33 @@ function measureWasteLabel(o) {
   const pct = measureNestingWastePct(o);
   return pct == null ? '—' : Math.round(pct) + '%';
 }
+function measureWasteTone(pct) {
+  if (pct == null || !Number.isFinite(pct)) return '';
+  const amber = Number(db.settings.measureWasteAmberPct ?? 15);
+  const red = Number(db.settings.measureWasteRedPct ?? 25);
+  if (pct > red) return 'bad';
+  if (pct >= amber) return 'warn';
+  return 'ok';
+}
+function measureRoomTone(roomId, rooms) {
+  const palette = ['#9ef0c4', '#f0c27a', '#f0a36b', '#e0b0ff', '#b8f28a', '#ffd0a8'];
+  const index = Math.max(0, (rooms || []).findIndex(room => room.id === roomId));
+  return palette[index % palette.length];
+}
+function measureOpeningTone(o, room, win) {
+  const widthOk = windowSizeEntered(win) && Number(win.width) > 0;
+  const heightOk = windowSizeEntered(win) && Number(win.height) > 0;
+  if (!widthOk || !heightOk) return { tone: 'bad', badge: 'нет размера' };
+  const missing = [];
+  if (!managerWindowPhotoCount(o, room.id, win.id)) missing.push('нет фото');
+  if (!win.catalogId) missing.push('плёнка не выбрана');
+  if (missing.length) return { tone: 'warn', badge: missing.join(' · ') };
+  return { tone: 'ok', badge: 'готово' };
+}
+function measureReadyCount(o, scopeKey) {
+  const items = measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey);
+  return { ready: items.filter(item => measureOpeningTone(o, item.room, item.win).tone === 'ok').length, total: items.length };
+}
 function managerRememberedFilmId(o) {
   const wins = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
   for (let i = wins.length - 1; i >= 0; i--) {
@@ -39422,44 +39500,47 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
   const listHtml = `<div class="mm-v2-list">${measureAllWindows(o).filter(item => (item.win.measureScope || orderMeasureScope(o)) === scopeKey).map(({ room, win }) => {
     const winFilm = win.catalogId ? getCatalogItem(win.catalogId) : null;
     const winFilmName = winFilm ? (catalogFilmName(winFilm) || catalogFilmModel(winFilm) || catalogLabel(winFilm)) : '';
-    return `<article class="mm-v2-row">
+    const tone = measureOpeningTone(o, room, win);
+    const roomTone = measureRoomTone(room.id, rooms);
+    return `<article class="mm-v2-row is-${tone.tone}">
       <button type="button" class="mm-v2-row-main" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerSetMeasureList('${oid}', false)">
-        <span class="mm-v2-dot" aria-hidden="true"></span>
-        <span class="mm-v2-row-copy"><b>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')} · ${win.qty || 1} шт</b><span class="mm-v2-row-meta">${measureMmToField(win.width || 0)} × ${measureMmToField(win.height || 0)}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span>${winFilmName ? '' : '<span class="mm-v2-amber">плёнка не выбрана</span>'}</span>
-        <b class="mm-v2-row-sqft">${windowActualAreaSqft(win).toFixed(2)}</b>
+        <span class="mm-v2-dot ${tone.tone}" aria-hidden="true"></span>
+        <span class="mm-v2-row-copy"><b><i class="mm-v2-room-dot" style="background:${roomTone}" aria-hidden="true"></i>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')} · ${win.qty || 1} шт</b><span class="mm-v2-row-meta">${windowSizeEntered(win) ? `${measureMmToField(win.width || 0)} × ${win.sizePlaceholder?.height ? '—' : measureMmToField(win.height || 0)}` : '—'}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span><span class="mm-v2-badge ${tone.tone}">${academyEsc(tone.badge)}</span></span>
+        <b class="mm-v2-row-sqft">${windowSizeEntered(win) && !win.sizePlaceholder?.height ? windowActualAreaSqft(win).toFixed(2) : '—'}</b>
       </button>
       <div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>
     </article>`;
   }).join('')}<button type="button" class="mm-v2-add" onclick="managerRepeatLastOpening('${oid}')">Повторить последнее</button></div>`;
-  const entryHtml = active && activeRoom ? `<article class="mm-v2-card">
+  const activeTone = active && activeRoom ? measureOpeningTone(o, activeRoom, active) : null;
+  const entryHtml = active && activeRoom ? `<article class="mm-v2-card is-${activeTone.tone}">
       <div class="mm-v2-draw">
         ${measureWindowDrawingSvg(drawW === '—' ? '' : drawW, drawH === '—' ? '' : drawH)}
-        <button type="button" class="mm-v2-photo" onclick="addWindowMeasurementPhoto('${oid}','${activeRoom.id}','${active.id}',true)" aria-label="Фото">
-          ${photo ? `<img src="${academyEsc(photo.dataUrl)}" alt="">` : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg>'}
-          <span>Фото</span>
+        <button type="button" class="mm-v2-photo ${photo ? 'is-set' : 'is-empty'}" onclick="addWindowMeasurementPhoto('${oid}','${activeRoom.id}','${active.id}',true)" aria-label="${photo ? 'Фото' : 'добавь фото'}">
+          ${photo ? `<img src="${academyEsc(photo.dataUrl)}" alt=""><span class="mm-v2-check">✓</span>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg>'}
+          <span>${photo ? 'Фото' : 'добавь фото'}</span>
         </button>
       </div>
       <div class="mm-v2-meta">
-        <b class="mm-v2-title">${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</b>
-        ${filmName ? `<span class="mm-v2-hint">Плёнка с прошлого проёма: ${academyEsc(filmName)}</span>` : `<button type="button" class="mm-v2-chip" onclick="managerMeasurePickFilm('${oid}')">Плёнка: выбрать</button>`}
+        <div class="mm-v2-head"><b class="mm-v2-title"><i class="mm-v2-room-dot" style="background:${measureRoomTone(activeRoom.id, rooms)}" aria-hidden="true"></i>${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</b><span class="mm-v2-badge ${activeTone.tone}">${academyEsc(activeTone.badge)}</span></div>
+        ${filmName ? `<button type="button" class="mm-v2-film is-ok" onclick="managerMeasurePickFilm('${oid}')">Плёнка: ${academyEsc(filmName)}</button>` : `<button type="button" class="mm-v2-film is-warn" onclick="managerMeasurePickFilm('${oid}')">плёнка не выбрана</button>`}
         ${state._mmFilmPick === active.id ? `<label class="mm-v2-film-pick">Плёнка<select onchange="projectSetWindowSolution('${oid}','${activeRoom.id}','${active.id}','catalogId',this.value,true)"><option value="">Выбрать</option>${(db.settings.catalog || []).filter(item => !item.archived).slice(0, 40).map(item => `<option value="${academyEsc(item.id)}" ${item.id === active.catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select></label>` : ''}
         <div class="mm-v2-sizes">
-          <label class="mm-v2-field"><span>Кол-во</span><input id="mm-v2-qty" inputmode="none" value="${active.qty || 1}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${active.id}','qty',parseFloat(this.value)||1)"></label>
-          <label class="mm-v2-field active"><span>Ширина</span><input id="mm-width-${active.id}" aria-label="Ширина" inputmode="none" autocomplete="off" value="${academyEsc(String(widthVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','width',this.value); managerMeasureLiveSqft('${active.id}')" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','width',this.value)"></label>
-          <label class="mm-v2-field"><span>Высота</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}')" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
-          <div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(active) ? windowActualAreaSqft(active).toFixed(2) : '—'}</b></div>
+          <label class="mm-v2-field ${Number(active.qty) > 0 ? 'filled' : 'empty'}"><span>Кол-во${Number(active.qty) > 0 ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-v2-qty" inputmode="none" value="${active.qty || 1}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${active.id}','qty',parseFloat(this.value)||1)"></label>
+          <label class="mm-v2-field active ${widthVal ? 'filled' : 'empty'}"><span>Ширина${widthVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-width-${active.id}" aria-label="Ширина" inputmode="none" autocomplete="off" value="${academyEsc(String(widthVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','width',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','width',this.value)"></label>
+          <label class="mm-v2-field ${heightVal ? 'filled' : 'empty'}"><span>Высота${heightVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
+          <div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(active) && heightVal ? windowActualAreaSqft(active).toFixed(2) : '—'}</b></div>
         </div>
         <div class="mm-v2-extra"><span>${academyEsc(glassLabel)}</span><span>${active.side === 'out' ? 'Снаружи' : 'Изнутри'}</span><span>Лестница</span><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}"</span>${smart ? `<span>Шина: ${academyEsc(smart.busbarSide || smart.connectionPointSide || 'сверху')}</span><span>Выход: ${academyEsc(smart.wireExit || smart.connectionPointDetail || 'не указан')}</span>` : ''}</div>
       </div>
     </article>
     <div class="mm-v2-pad" aria-label="Клавиатура замера">
-      ${['1','2','3','⌫','4','5','6','.','7','8','9','0','1/8','1/4','3/8','1/2','5/8','3/4','7/8',"'"].map(key => `<button type="button" class="${key.includes('/') || key === "'" ? 'frac' : ''}" onclick="managerMeasurePad('${key}')">${key}</button>`).join('')}
+      ${['1','2','3','⌫','4','5','6','.','7','8','9','0','1/8','1/4','3/8','1/2','5/8','3/4','7/8',"'"].map(key => `<button type="button" class="${key === '⌫' ? 'back' : key.includes('/') || key === "'" ? 'frac' : ''}" onclick="managerMeasurePad('${key}')">${key}</button>`).join('')}
       <button type="button" class="go" onclick="managerMeasurePadNext('${oid}','${activeRoom.id}','${active.id}')">Далее: высота</button>
     </div>` : '<p class="mm-v2-hint">Нажмите «Окно +», снимите окно и внесите размер.</p>';
   return `<section class="mm-v2" aria-label="Замер одной рукой">
     <div class="mm-v2-status"><span class="mm-v2-pill ${db.settings.measureLaserHidEnabled ? 'on' : ''}">${laser}</span><span class="mm-v2-pill on">${online}</span></div>
     <div class="mm-v2-tabs" role="tablist"><button type="button" role="tab" class="${listMode ? '' : 'on'}" onclick="managerSetMeasureList('${oid}', false)">Ввод</button><button type="button" role="tab" class="${listMode ? 'on' : ''}" onclick="managerSetMeasureList('${oid}', true)">Список (${openingCount})</button></div>
-    <div class="mm-v2-chips">${rooms.map(room => `<button type="button" class="mm-v2-chip ${activeRoom?.id === room.id ? 'on' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')">${academyEsc(room.name || 'Комната')}</button>`).join('')}${presetRooms.map(name => `<button type="button" class="mm-v2-chip" onclick="managerAddRoomFromForm('${oid}','${academyEsc(jsQuote(name))}')">${academyEsc(name)}</button>`).join('')}<button type="button" class="mm-v2-chip" onclick="managerMeasureAddRoomChip('${oid}')">+ Комната</button></div>
+    <div class="mm-v2-chips">${rooms.map(room => `<button type="button" class="mm-v2-chip ${activeRoom?.id === room.id ? 'on' : ''}" onclick="managerSelectRoom('${oid}','${room.id}')"><i class="mm-v2-room-dot" style="background:${measureRoomTone(room.id, rooms)}" aria-hidden="true"></i>${academyEsc(room.name || 'Комната')}</button>`).join('')}${presetRooms.map(name => `<button type="button" class="mm-v2-chip" onclick="managerAddRoomFromForm('${oid}','${academyEsc(jsQuote(name))}')">${academyEsc(name)}</button>`).join('')}<button type="button" class="mm-v2-chip" onclick="managerMeasureAddRoomChip('${oid}')">+ Комната</button></div>
     <div class="mm-v2-chips">${groups.map(group => `<button type="button" class="mm-v2-chip ${kind === group.key ? 'on' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom?.id || ''}','${group.key}')">${academyEsc(group.label)}</button>`).join('')}</div>
     <button type="button" class="mm-v2-add" onclick="managerPhotoFirstOpening('${oid}')">Окно + · сначала фото</button>
     <div class="mm-v2-desk-list">${listHtml}</div>
@@ -39487,9 +39568,17 @@ function managerMeasurePickFilm(oid) {
 function managerToggleMeasureList(oid) {
   managerSetMeasureList(oid, !state._measureListMode);
 }
+function managerMeasurePaintField(input) {
+  const field = input?.closest('.mm-v2-field');
+  if (!field) return;
+  const filled = String(input.value || '').trim() !== '';
+  field.classList.toggle('filled', filled);
+  field.classList.toggle('empty', !filled);
+}
 function managerMeasureFocusField(input) {
   state._measureActiveInput = input?.id || '';
   document.querySelectorAll('.mm-v2-field').forEach(field => field.classList.toggle('active', field.contains(input)));
+  managerMeasurePaintField(input);
 }
 function managerMeasurePad(key) {
   const input = document.getElementById(state._measureActiveInput) || document.querySelector('.mm-v2-field.active input');
@@ -39498,6 +39587,7 @@ function managerMeasurePad(key) {
   else if (key === "'" || key.includes('/')) input.value = `${String(input.value || '').trim()} ${key}`.trim();
   else input.value = `${input.value || ''}${key}`;
   input.dispatchEvent(new Event('input', { bubbles: true }));
+  managerMeasurePaintField(input);
   input.focus();
 }
 function managerMeasurePadNext(oid, rid, wid) {
@@ -39730,8 +39820,8 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход ${measureWasteLabel(o)} · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
-        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП</button>
+        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход <i class="mm-v2-waste ${measureWasteTone(measureOpeningsHaveFilm(o) ? measureNestingWastePct(o) : null)}">${measureWasteLabel(o)}</i> · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span><span class="mm-v2-ready ${(() => { const ready = measureReadyCount(o, activeScopeKey); return ready.total && ready.ready === ready.total ? 'ok' : ready.ready ? 'warn' : 'bad'; })()}">${measureReadyCount(o, activeScopeKey).ready} из ${measureReadyCount(o, activeScopeKey).total} готово</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>

@@ -58,7 +58,8 @@ test("phone measurement keeps one opening card, duplicate copies, and draft size
   assert.match(html, /sqft стекла/);
   assert.match(html, /Список \(\$\{openingCount\}\)/);
   assert.match(html, /function measureOpeningWord/);
-  assert.match(html, /отход \$\{measureWasteLabel\(o\)\}/);
+  assert.match(html, /отход <i class="mm-v2-waste/);
+  assert.match(html, /measureWasteLabel\(o\)/);
   assert.match(html, /function measurePieceFitsRoll/);
   assert.match(html, /if \(!win.catalogId \|\| !windowSizeEntered\(win\)\) return;/);
   assert.match(html, /Сформировать КП/);

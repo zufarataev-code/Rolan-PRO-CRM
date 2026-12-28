@@ -287,12 +287,17 @@ test("the entry drawing is an architectural sheet and the keypad keys stay finge
   assert.match(legacyCrm, /marker-start="url\(#mm-v2-arrow\)"/);
   assert.match(legacyCrm, /\.mm-v2-dim-label \{ fill:#111; font-size:14px;/);
   assert.match(legacyCrm, /\.mm-v2-pad button \{ min-height:48px;/);
-  assert.match(legacyCrm, /class="mm-v2-photo"/);
-  assert.match(legacyCrm, /<span>Фото<\/span>/);
+  assert.match(legacyCrm, /class="mm-v2-photo \$\{photo \? 'is-set' : 'is-empty'\}"/);
+  assert.match(legacyCrm, /добавь фото/);
   assert.match(legacyCrm, /function measureMmToField/);
   assert.match(legacyCrm, /\.mm-v2-stage\.is-entry \.mm-v2-card \{ flex:0 0 auto; height:auto; overflow:visible; \}/);
   assert.match(legacyCrm, /\.mm-v2-chips \+ \.mm-v2-chips \{ margin-top:8px; \}/);
   assert.match(legacyCrm, /\.mm-v2-extra \{[^}]*overflow-x:auto/);
+  assert.match(legacyCrm, /function measureOpeningTone/);
+  assert.match(legacyCrm, /нет размера/);
+  assert.match(legacyCrm, /добавь фото/);
+  assert.match(legacyCrm, /measureWasteAmberPct/);
+  assert.match(legacyCrm, /готово/);
 });
 
 test("measure studio size fields open the decimal keypad", () => {

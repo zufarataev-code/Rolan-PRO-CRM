@@ -210,15 +210,49 @@ ${ANY_THEME} ${WORKSPACE} .manager-measure-modal.mm-v2-on .mm-v2-field input {
   -webkit-text-fill-color: #f7fffb !important;
   caret-color: #f7fffb !important;
 }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.empty { border-color: #f0c27a !important; }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.filled,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field.active { border-color: #9ef0c4 !important; }
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer,
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span) {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-amber {
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-amber,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-waste.warn,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp-warn {
   color: #fff6e8 !important;
   -webkit-text-fill-color: #fff6e8 !important;
   background: #8a4b08 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.bad,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.bad,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-waste.bad {
+  color: #fff5f5 !important;
+  -webkit-text-fill-color: #fff5f5 !important;
+  background: #8f2424 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .frac {
+  color: #fff6d8 !important;
+  -webkit-text-fill-color: #fff6d8 !important;
+  background: #6a4a12 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .back {
+  color: #fff5f5 !important;
+  -webkit-text-fill-color: #fff5f5 !important;
+  background: #7a3030 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .go {
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+  background: #9ef0c4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-check {
+  color: #9ef0c4 !important;
+  -webkit-text-fill-color: #9ef0c4 !important;
 }
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2 small,
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-row small {
