@@ -50,7 +50,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .fp-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .25rem .875rem; border: 1px solid var(--fp-edge); border-radius: .5rem; background: var(--fp-field); color: var(--fp-ink); font-size: .875rem; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
 .rp-crm .fp-btn.is-main { border-color: var(--fp-main); background: var(--fp-main); color: var(--fp-main-ink); }
 html[data-rp-crm-theme="emerald"] .rp-crm .fp-btn.is-main { border-color: #8fd0b4; }
-.rp-crm .fp-btn:disabled { opacity: .7; cursor: default; }
+/* A button that waits for a choice stays readable: it loses the fill, not the letters. */
+.rp-crm .fp .fp-btn:disabled { border-style: dashed; background: var(--fp-soft); color: var(--fp-muted); cursor: default; }
 .rp-crm .fp :is(.fp-btn, input, select, summary):focus-visible { outline: 2px solid var(--fp-edge); outline-offset: 2px; }
 .rp-crm .fp-chosen { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .25rem .75rem; border: 1px solid var(--fp-edge); border-radius: .5rem; background: var(--fp-soft); color: var(--fp-ink); font-size: .875rem; font-weight: 700; cursor: pointer; }
 .rp-crm .fp-error { margin: 0; color: var(--fp-bad) !important; font-size: .9375rem !important; font-weight: 700; }

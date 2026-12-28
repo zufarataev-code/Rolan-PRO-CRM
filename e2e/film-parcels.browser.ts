@@ -95,10 +95,12 @@ async function main() {
   assert.equal(await prisma.gmailConnection.count(), 0, 'the test database must have no mailbox of its own');
   process.env.GMAIL_TOKEN_ENCRYPTION_KEY = randomBytes(32).toString('base64');
   const failures: string[] = [];
+  const password = randomUUID();
   const restoreFetch = replaceGmail();
   let browser: any;
   const payloadNow = async () => (await prisma.legacyWorkspace.findUniqueOrThrow({where: {workspace_id: 'primary'}})).payload as any;
   try {
+    for (const {user, card} of Object.values(people)) await prisma.user.update({where: {user_id: user.user_id}, data: {must_change_password: false, password_hash: hashPassword(password), legacy_user_ids: [card.id]}});
     const payload = structuredClone(original.payload) as any;
     const day = (n: number) => new Date(NOW + n * DAY).toISOString();
     const client = (id: string, name: string, n: number) => ({id, name, phone: `(310) 555-01${n}`, email: `${id}@example.com`, address: `${n} Test Street, Los Angeles, CA 90017`, createdAt: day(-20)});
@@ -106,6 +108,8 @@ async function main() {
       installerIds: [], installationAt: `${new Date(NOW + install * DAY).toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'})}T10:00:00`, extraServices: [], extraExpenses: [], timeline: [], paid: 0, measurements: {rooms: []}});
     payload.clients = [...(payload.clients || []), client('fp-c1', 'Anna Example', 41), client('fp-c2', 'Boris Example', 42), client('fp-c3', 'Clara Example', 43)];
     payload.orders = [...(payload.orders || []), order('fp-o1', 'R-261201-901', 'fp-c1', 8), order('fp-o2', 'R-261201-902', 'fp-c2', 5), order('fp-o3', 'R-261201-903', 'fp-c3', 9)];
+    // The demo manager's card is switched off in the test data; a late film goes to a manager who works.
+    payload.users = payload.users.map((card: any) => card.id === people.manager.card.id ? {...card, active: true} : card);
     payload.vendors = [...(payload.vendors || []), {id: 'fp-v1', name: 'QA supplier', email: 'sales@far-film.test', active: true}];
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
     const token = encryptGmailToken('made-up-token');
@@ -148,8 +152,6 @@ async function main() {
     console.log('Film parcels: the rounds passed');
 
     // 3. The screens.
-    const password = randomUUID();
-    for (const {user, card} of Object.values(people)) await prisma.user.update({where: {user_id: user.user_id}, data: {must_change_password: false, password_hash: hashPassword(password), legacy_user_ids: [card.id]}});
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
     const looks = (['owner', 'manager'] as const).flatMap((role) => ([['emerald', 1440], ['light', 1440], ['emerald', 390], ['light', 390]] as const).map(([theme, width]) => ({role, theme, width})));
