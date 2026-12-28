@@ -9,6 +9,9 @@ import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import { choiceLabelOfFields, choiceOptionOfFields, pickChoiceOption } from "@/features/proposals/choice-groups";
 import { OfferDiscountLines, ProposalOfferBlock, offerPrintNote } from "./proposal-offer-block";
+import { ProposalScenarioTotals } from "./proposal-scenario-totals";
+import { promoLineDollars } from "@/features/proposals/promo-offer";
+import { proposalScenarioTotals } from "@/features/proposals/scenario-totals";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
@@ -593,7 +596,11 @@ export function ClientProposalView({
   const clientOptions = (Array.isArray(proposal.options) ? proposal.options : []) as ComponentProps<typeof ProposalOfferBlock>["options"];
   // Owner, 2026-12-28: a discount on the client's picks follows the picks: the per-sq-ft promo first, then
   // the percent or the flat discount, recounted here as he picks (the server counts the same way).
-  const promoOnly = clientOffer?.active ? Math.min(localSelectedTotal, Math.max(0, clientOffer.promo_discount ?? clientOffer.discount)) : 0;
+  // Owner, 2026-12-28: a promo by line (solar $12, smart $45) is counted off the lines the client keeps now.
+  const linePromo = clientOffer?.by_line
+    ? Math.round(proposal.items.reduce((sum: number, item: any) => sum + (item.client_selected ? promoLineDollars(item, clientOffer.line_promo_per_sqft) : 0), 0) * 100) / 100
+    : null;
+  const promoOnly = clientOffer?.active ? Math.min(localSelectedTotal, Math.max(0, linePromo ?? clientOffer.promo_discount ?? clientOffer.discount)) : 0;
   const afterPromo = Math.round((localSelectedTotal - promoOnly) * 100) / 100;
   const pickDiscount = clientOffer?.active && clientOffer.discount_label
     ? clientOffer.discount_percent
@@ -602,7 +609,14 @@ export function ClientProposalView({
     : 0;
   const promoDiscount = Math.round((promoOnly + pickDiscount) * 100) / 100;
   const effectiveTotal = Math.round((localSelectedTotal - promoDiscount) * 100) / 100;
-  const offerBlock = <ProposalOfferBlock offer={clientOffer} options={clientOptions} />;
+  const scenarioTotals = proposalScenarioTotals(proposal.items, clientOffer);
+  const smartPicked = proposal.items.some((item: any) => item.client_selected && item.dynamic_fields?.choice_group && (item.dynamic_fields?.smart_role || /smart/i.test(String(item.service_type?.service_code ?? ""))));
+  const offerBlock = (
+    <>
+      <ProposalOfferBlock offer={clientOffer} options={clientOptions} />
+      <ProposalScenarioTotals totals={scenarioTotals} smartPicked={smartPicked} />
+    </>
+  );
   const printableItems = proposal.items.filter((item: any) => item.client_selected);
   const selectedCount = printableItems.length;
   // Owner's rule: before approval the window sizes stay hidden, but the client sees the total sq ft;

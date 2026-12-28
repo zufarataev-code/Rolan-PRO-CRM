@@ -104,9 +104,15 @@ export function ChoiceGroups({
                     </div>
                     {bundle ? (
                       <div className="spc-sub">
-                        {option.lines.map((line) => (
+                        {/* Owner, 2026-12-28: the switch and the voice control are part of the smart block, not $0 lines. */}
+                        {option.lines.filter((line) => Number(line.amount) > 0).map((line) => (
                           <div key={line.id}><span>{line.title}</span><span>{line.price}</span></div>
                         ))}
+                        {option.lines.some((line) => !(Number(line.amount) > 0)) ? (
+                          <div className="spc-included" data-included-lines>
+                            <span>Included: {option.lines.filter((line) => !(Number(line.amount) > 0)).map((line) => line.title).join(", ")}</span>
+                          </div>
+                        ) : null}
                       </div>
                     ) : null}
                   </button>
