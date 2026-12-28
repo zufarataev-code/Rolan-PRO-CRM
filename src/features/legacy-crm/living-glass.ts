@@ -53,7 +53,7 @@ export const LIGHT_BOXES = [
   "qe-summary-profit", "qe-supply", "qe-supply-auto", "qe-svc", "quick-production-details", "rates-back",
   "rates-group", "rates-row", "rates-row-missing", "rates-tile", "rates-tile-warn", "rp-dirwin-foot",
   "rp-dirwin-owner", "rp-dirwin-pick", "rp-dirwin-row", "rp-dirwin-steps", "rp-intake-service", "rp-kpsum",
-  "rp-kpsum-contact", "rp-kpwin-dir", "rp-kpwin-frame", "rp-kpwin-full-btn", "rp-kpwin-views", "rp-service-mode",
+  "rp-kpsum-contact", "rp-kpwin-dir", "rp-kpwin-frame", "rp-kpwin-full-btn", "rp-kpwin-views", "rp-lineopt-add", "rp-lineopt-chip", "rp-service-mode",
   "rp-wiz-direction", "service-direction-card-icon", "service-directory-body", "service-directory-head",
   "service-directory-row", "service-editor-panel", "service-pricing-block-icon", "service-pricing-costs",
   "service-pricing-metric", "smart-install-inline", "smart-install-plan", "smart-kp-row", "smart-room-diagram",

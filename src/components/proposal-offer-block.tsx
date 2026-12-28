@@ -21,6 +21,12 @@ type ClientOffer = {
   days_from_send: number | null;
   includes: string | null;
   video: { src: string; poster: string; title: string } | null;
+  /** Owner, 2026-12-28: the discount on the client's picks, shown as its own line. */
+  discount_label?: string | null;
+  discount_percent?: number | null;
+  discount_amount?: number | null;
+  promo_discount?: number;
+  client_discount?: number;
 };
 
 type ClientOption = {
@@ -72,8 +78,46 @@ export function offerPrintNote(offer: ClientOffer | null, baseTotal: number): { 
   if (!offer?.active || !(offer.discount > 0)) return null;
   const until = untilText(offer.ends_at, offer.days_from_send);
   const rates = offer.promo_per_sqft && offer.base_per_sqft ? `${rate(offer.promo_per_sqft)} instead of ${rate(offer.base_per_sqft)}` : "";
-  const parts = [`Promo price${rates ? ` ${rates}` : ""}${until ? ` ${until}` : ""}`, `You save ${usd(offer.discount)}`];
-  return { was: usd(baseTotal), note: `${parts.join(". ")}.` };
+  const promo = (offer.promo_discount ?? offer.discount) > 0 && offer.promo_per_sqft;
+  const parts = [
+    promo ? `Promo price${rates ? ` ${rates}` : ""}` : "",
+    offer.discount_label && offer.client_discount ? `${offer.discount_label}: −${usd(offer.client_discount)}` : "",
+  ].filter(Boolean);
+  const head = `${parts.join(". ")}${until ? ` ${until}` : ""}`;
+  return { was: usd(baseTotal), note: `${head ? `${head}. ` : ""}You save ${usd(offer.discount)}.` };
+}
+
+/**
+ * Owner, 2026-12-28: «чтобы он скидку тоже увидел, какую мы ему скидку дали». Under the total: the regular
+ * total struck, the discount line with its dollars, the new total. Recounted from the client's live picks.
+ */
+export function OfferDiscountLines({ offer, selectedTotal }: { offer: ClientOffer | null; selectedTotal: number }) {
+  if (!offer?.active || !offer.discount_label) return null;
+  const base = Math.max(0, Math.round(selectedTotal * 100) / 100);
+  const promo = Math.min(base, Math.max(0, offer.promo_discount ?? 0));
+  const after = Math.round((base - promo) * 100) / 100;
+  const off = offer.discount_percent
+    ? Math.min(after, Math.round(after * offer.discount_percent) / 100)
+    : Math.min(after, Math.max(0, offer.discount_amount ?? 0));
+  if (!(off > 0)) return null;
+  const until = untilText(offer.ends_at, offer.days_from_send);
+  return (
+    <div className="pob-discount" data-client-discount>
+      <div className="pob-discount-row">
+        <span>Regular total</span>
+        <s>{usd(after)}</s>
+      </div>
+      <div className="pob-discount-row is-off">
+        <span>{offer.discount_label}</span>
+        <b>−{usd(off)}</b>
+      </div>
+      <div className="pob-discount-row is-total">
+        <span>Your price</span>
+        <strong>{usd(Math.round((after - off) * 100) / 100)}</strong>
+      </div>
+      {until ? <p className="pob-until">Discount {until}</p> : null}
+    </div>
+  );
 }
 
 function OptionCard({ option }: { option: ClientOption }) {
@@ -113,7 +157,7 @@ function OptionCard({ option }: { option: ClientOption }) {
 
 export function ProposalOfferBlock({ offer, options }: { offer: ClientOffer | null; options: ClientOption[] }) {
   const sideBySide = options.length >= 2;
-  const promoUntil = offer?.active && offer.discount > 0 ? untilText(offer.ends_at, offer.days_from_send) : "";
+  const promoUntil = offer?.active && offer.promo_per_sqft && offer.discount > 0 ? untilText(offer.ends_at, offer.days_from_send) : "";
   if (!sideBySide && !offer) return null;
   return (
     <div className="pob" data-proposal-offer>
@@ -141,7 +185,7 @@ export function ProposalOfferBlock({ offer, options }: { offer: ClientOffer | nu
               )}
             </p>
           ) : null}
-          {offer.active && offer.discount > 0 ? (
+          {offer.active && (offer.promo_discount ?? offer.discount) > 0 && offer.promo_per_sqft ? (
             <p className="pob-sum">
               <s>{usd(offer.base_total)}</s> <strong>You save {usd(offer.discount)}</strong>
             </p>

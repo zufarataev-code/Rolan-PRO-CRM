@@ -1771,6 +1771,14 @@
   .rp-kpwin-option { display:flex; align-items:center; gap:8px; min-height:44px; font-size:14px; border-bottom:1px solid #eef1f5; }
   .rp-kpwin-option input { width:20px; height:20px; }
   .rp-kpwin-option .rp-kpwin-dot { background:var(--dir-color); }
+  /* Owner, 2026-12-28: options per group of windows in one КП (DESIGN.md chips: mint selected, dark ink). */
+  .rp-kpwin-option-row { display:flex; flex-direction:column; gap:6px; padding:8px 0; border-bottom:1px solid #d2e3da; }
+  .rp-lineopt-list { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .rp-lineopt-chip { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 8px; border:1px solid #d2e3da; border-radius:4px; background:#fff; color:#002e32; font-size:13px; font-weight:700; }
+  .rp-lineopt-chip.is-rec { background:#d2e3da; border-color:#004d4f; }
+  .rp-lineopt-letter { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:99px; background:#004d4f; color:#f7f8f9; font-size:11px; }
+  .rp-lineopt-same { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:#3f4f4b; }
+  .rp-lineopt-add { min-height:36px; border:1px dashed #004d4f; border-radius:4px; background:#fff; color:#002e32; font-size:13px; padding:4px 8px; }
   .project-feed { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
   /* Owner, 2026-11-06: «Следующий шаг» — не полоса на весь экран, а компактная строка; «До монтажа» рядом. */
   .measure-paths { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:6px 0 12px; }
@@ -45953,7 +45961,14 @@ function premiumOfferClean(raw) {
     includes: String(raw.includes || '').trim().slice(0, 160) || null,
     video: raw.video === 'none' || PREMIUM_OFFER_VIDEOS[raw.video] ? raw.video : '',
   };
-  return clean.film || clean.promoPerSqft || clean.includes || clean.video ? clean : null;
+  // Owner, 2026-12-28: «чтобы мы могли ему потом применить какую-то скидку, чтобы он скидку тоже увидел».
+  // A discount on whatever the client picks: a percent (1–50) or a flat amount, with its English line.
+  const percent = Math.round(Number(raw.discountPercent) * 100) / 100;
+  const amount = Math.round(Number(raw.discountAmount) * 100) / 100;
+  clean.discountPercent = Number.isFinite(percent) && percent > 0 && percent <= 50 ? percent : null;
+  clean.discountAmount = !clean.discountPercent && Number.isFinite(amount) && amount > 0 ? amount : null;
+  clean.discountLabel = clean.discountPercent || clean.discountAmount ? (String(raw.discountLabel || '').trim().slice(0, 60) || null) : null;
+  return clean.film || clean.promoPerSqft || clean.includes || clean.video || clean.discountPercent || clean.discountAmount ? clean : null;
 }
 /** The film the client reads for this КП: the manager's English name, else the catalog brand and model. */
 function premiumOfferFilmName(prop, order) {
@@ -45998,7 +46013,18 @@ function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
     until: offer?.until || null,
     includes: offer?.includes || null,
     video,
+    discount_percent: offer?.discountPercent || null,
+    discount_amount: offer?.discountAmount || null,
+    discount_label: offer?.discountLabel || null,
   };
+}
+/** The client's total with the promo and the discount, for the manager's preview (the server counts the same). */
+function premiumOfferClientTotal(total, offer) {
+  const base = Math.max(0, Math.round((Number(total) || 0) * 100) / 100);
+  if (!offer) return base;
+  const afterPromo = Math.max(0, Math.round((base - Math.min(Number(offer.discount) || 0, base)) * 100) / 100);
+  const off = offer.discount_percent ? Math.min(afterPromo, Math.round(afterPromo * offer.discount_percent) / 100) : Math.min(afterPromo, Number(offer.discount_amount) || 0);
+  return Math.max(0, Math.round((afterPromo - off) * 100) / 100);
 }
 /** «Ещё вариант КП»: a copy of the project's published КП with its own rooms and coefficient. */
 async function createPremiumProposalVariant(orderId, opts = {}) {
@@ -47530,6 +47556,8 @@ function premiumCanonicalSnapshot(prop) {
   // Owner, 2026-11-12: 2–3 film variants become one client choice in the KP.
   // An option with its own film offers that film only, not the project's film choice.
   if (typeof projectFilmVariantsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
+  // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
+  if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
   const offer = typeof premiumOfferCalc === 'function' ? premiumOfferCalc(prop, calc) : null;
   return {
