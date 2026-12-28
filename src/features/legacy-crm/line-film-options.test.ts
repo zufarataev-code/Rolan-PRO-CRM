@@ -21,12 +21,14 @@ function makeContext() {
     { id: "smart", retailPerSqft: 60, brand: "Rolan PRO", model: "Smart PDLC" },
     { id: "silver", retailPerSqft: 15, brand: "Rolan PRO", model: "Silver 15" },
     { id: "ns15", retailPerSqft: 15, brand: "Rolan PRO", model: "NS 15" },
+    { id: "dark", retailPerSqft: 15, brand: "Rolan PRO", model: "Dark Mirror" },
+    { id: "smart2", retailPerSqft: 55, brand: "Rolan PRO", model: "Smart Gray" },
   ];
   const offerings = [
-    { id: "of-smart", direction: "smart", unit: "sqft", pricePerSqft: 60, films: ["smart"] },
-    { id: "of-solar", direction: "solar", unit: "sqft", pricePerSqft: 15, films: ["silver", "ns15"] },
+    { id: "of-smart", direction: "smart", unit: "sqft", pricePerSqft: 60, films: ["smart", "smart2"] },
+    { id: "of-solar", direction: "solar", unit: "sqft", pricePerSqft: 15, films: ["silver", "ns15", "dark"] },
   ];
-  const kitchen = [{ id: "k1", catalogId: "smart", offeringId: "of-smart", measureScope: "smart_film", pricePerSqft: 60, area: 10 }];
+  const kitchen = [{ id: "k1", catalogId: "smart", offeringId: "of-smart", offeringInstallerRate: 12, measureScope: "smart_film", pricePerSqft: 60, area: 10 }];
   const stairs = [{ id: "s1", catalogId: "silver", offeringId: "of-solar", measureScope: "solar_film", pricePerSqft: 15, area: 20 }];
   const order: any = {
     id: "o1",
@@ -101,7 +103,7 @@ test("each group of windows becomes one «pick one» in the КП; the smart opti
   const [bundleA, , , plain] = kitchen;
   assert.ok(kitchen.slice(0, 3).every((item) => item.dynamic_fields.choice_option === bundleA.dynamic_fields.choice_option));
   assert.ok(kitchen.slice(0, 3).every((item) => item.client_selected && item.is_optional));
-  assert.equal(bundleA.dynamic_fields.choice_title, "Smart film, ready to switch");
+  assert.equal(bundleA.dynamic_fields.choice_title, "Smart PDLC, ready to switch");
   assert.equal(plain.client_selected, false);
   assert.equal(plain.dynamic_fields.catalog_id, "ns15");
   assert.equal(plain.dynamic_fields.line_offering_id, "of-solar");
@@ -137,6 +139,7 @@ test("the client's pick goes onto the windows: film, service, price; the only sm
   assert.equal(k1.offeringId, "of-solar");
   assert.equal(k1.measureScope, "solar_film");
   assert.equal(k1.pricePerSqft, 15, "purchase, crew pay and the total follow the new film's service");
+  assert.equal("offeringInstallerRate" in k1, false, "the smart service's cached installer rate no longer pays the plain film");
   assert.deepEqual([...order.excludedProjectDirections], ["smart_film"]);
   assert.equal(order.lineFilmOptionsChosenId["line-kitchen"], "ns15");
   assert.equal(context.reapproved.length, 1, "the approved estimate is re-approved with the client's choice");
@@ -163,18 +166,43 @@ test("«та же цена» keeps the window's price when the client picks the 
 test("the manager adds at most two options per group, only films some service sells", () => {
   const { context, order } = makeContext();
   context.projectLineOptionSet("o1", "line-stairs", "smart", "add");
-  assert.deepEqual([...order.lineFilmOptions["line-stairs"].map((opt: any) => opt.catalogId)], ["ns15", "smart"]);
+  assert.equal(order.lineFilmOptions["line-stairs"].length, 1, "a plain line offers no smart film: it has no electrics to carry");
+  context.projectLineOptionSet("o1", "line-stairs", "dark", "add");
+  assert.deepEqual([...order.lineFilmOptions["line-stairs"].map((opt: any) => opt.catalogId)], ["ns15", "dark"]);
   context.projectLineOptionSet("o1", "line-stairs", "ns15", "samePrice");
   assert.equal(order.lineFilmOptions["line-stairs"][0].samePrice, false);
   context.projectLineOptionSet("o1", "line-stairs", "nope", "add");
   assert.equal(order.lineFilmOptions["line-stairs"].length, 2);
-  context.projectLineOptionSet("o1", "line-stairs", "smart", "remove");
+  context.projectLineOptionSet("o1", "line-stairs", "dark", "remove");
   context.projectLineOptionSet("o1", "line-stairs", "ns15", "remove");
   assert.equal(order.lineFilmOptions["line-stairs"], undefined);
   const html = context.projectLineOptionsHtml(order);
   assert.match(html, /Варианты по окнам — клиент выбирает в КП/);
   assert.match(html, /со всей электрикой/);
   assert.doesNotMatch(html, /#2563eb|#eff6ff/);
+});
+
+test("another smart film on the smart line carries its own electrics, so picking it keeps them", () => {
+  const { context, order } = makeContext();
+  order.lineFilmOptions = { "line-kitchen": [{ catalogId: "ns15" }, { catalogId: "smart2" }] };
+  const items: any[] = kpItems();
+  context.projectLineOptionsApply(order, items, {}, { selections: { products: {} } });
+  const kitchen = items.filter((item) => item.dynamic_fields.choice_label === "Kitchen");
+  const optionC = kitchen.filter((item) => item.dynamic_fields.choice_option.endsWith(":c"));
+  assert.equal(optionC.length, 3, "Smart Gray, electrical and zone");
+  assert.equal(optionC[0].dynamic_fields.catalog_id, "smart2");
+  assert.equal(optionC[0].dynamic_fields.choice_title, "Smart Gray, ready to switch");
+  assert.deepEqual(optionC.slice(1).map((item) => item.dynamic_fields.smart_role), ["electric", "zone"]);
+  assert.ok(optionC.every((item) => item.client_selected === false));
+  const members = items.map((item, index) => ({ id: String(index), fields: item.dynamic_fields, selected: item.client_selected }));
+  const picked = resolveChoiceSelection(members, [String(items.indexOf(optionC[0]))]);
+  const total = items.reduce((sum, item, index) => sum + (picked.get(String(index)) !== false ? item.line_price : 0), 0);
+  // Smart Gray at its service price: 10 sq ft × $60 × 0.9, + electrical 270 + zone 22.5 + stairs 270.
+  assert.equal(total, 540 + 270 + 22.5 + 270, "the electrics stay in the client's total");
+  items.forEach((item, index) => { item.client_selected = picked.get(String(index)) !== false; });
+  context.projectApplyClientLineChoices(order, items);
+  assert.equal(order.measurements.rooms[0].windows[0].catalogId, "smart2");
+  assert.equal(order.excludedProjectDirections, undefined, "still smart: the smart services stay");
 });
 
 test("the wizard's discount: percent or amount with its English line, counted after the promo", () => {
