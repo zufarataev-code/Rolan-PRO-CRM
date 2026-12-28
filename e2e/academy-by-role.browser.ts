@@ -125,7 +125,8 @@ async function main() {
               await home.scrollIntoViewIfNeeded();
               await page.waitForTimeout(300);
               await shot('cabinet-home');
-              await home.getByRole('button', {name: 'Короткий тест'}).click();
+              // The second theme opens it for the same person, who has passed the test by then.
+              await home.getByRole('button', {name: /Короткий тест|Тест сдан/}).click();
               await frame.locator('.modal-content', {hasText: 'Работа в доме клиента'}).waitFor({state: 'visible', timeout: 10_000});
               await readable('.modal-content', 'home test from the cabinet');
               await frame.evaluate('closeModal(); renderNow();');
@@ -192,7 +193,7 @@ async function main() {
             })`);
             await frame.evaluate(`academyOpenVideoLesson('installer-client-home'); renderNow();`);
             await whole('home-lesson');
-            await frame.getByRole('button', {name: 'Короткий тест'}).last().click();
+            await frame.locator('.modal-content').getByRole('button', {name: /Короткий тест|Пройти тест ещё раз/}).click();
             await frame.getByRole('button', {name: 'Проверить ответы'}).waitFor({state: 'visible', timeout: 10_000});
             await whole('home-test');
             await frame.getByRole('button', {name: 'Проверить ответы'}).click();
