@@ -23,8 +23,8 @@ test("the directly opened project card shows the /crm menu, Projects marked open
 });
 
 test("a manager does not see owner-only items; the owner does", () => {
-  assert.doesNotMatch(menuOf(directProjectMenuHtml("manager")), /Центр управления|Счета и карты/);
-  assert.match(menuOf(directProjectMenuHtml("owner")), /Центр управления/);
+  assert.doesNotMatch(menuOf(directProjectMenuHtml("manager")), /Деньги|Аналитика/);
+  assert.match(menuOf(directProjectMenuHtml("owner")), /Аналитика/);
 });
 
 test("leaving by the menu waits for unsent changes, like the card's other exits", () => {
