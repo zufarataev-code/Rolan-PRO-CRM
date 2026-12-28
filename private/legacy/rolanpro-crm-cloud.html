@@ -39997,7 +39997,7 @@ function managerMeasureFooterActionHtml(o) {
   if (open) {
     // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
     const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
-    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
+    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
     const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
@@ -40346,7 +40346,7 @@ async function managerConfirmAllWindowMeasurements(oid) {
   const persisted = await managerPersistVerifiedMeasurements(oid);
   // Owner, 2026-12-18: sizes confirmed on site, yet the portal kept «Не прибыл к 09:00» and «Выехал на
   // замер». The measurer's confirmation hands the measurement in at once; what is still missing is
-  // listed in the form, as with «Закончил — сдать замер».
+  // listed in the form, as with «Сдать замер».
   if (managerConfirmHandsMeasurementIn(o)) completeManagerMeasurement(oid);
   return persisted;
 }
