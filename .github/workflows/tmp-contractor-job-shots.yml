@@ -1,0 +1,51 @@
+# Temporary: pictures of «Задание подрядчику» while the branch is in work. Removed before the PR is ready.
+name: Contractor job pictures
+on:
+  push:
+    branches: [claude/project-thread-7hrscl]
+permissions:
+  contents: read
+concurrency:
+  group: contractor-job-pictures
+  cancel-in-progress: true
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rolanpro_ci
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rolanpro_ci
+      AUTH_SECRET: ci-only-auth-secret-that-is-longer-than-thirty-two-characters
+      ENABLE_DEMO_LOGIN: "false"
+      WEBSITE_LEAD_INGEST_SECRET: ci-only-website-ingest-secret-not-for-production
+      GOOGLE_ADS_AUTO_SYNC: "off"
+      APP_URL: http://127.0.0.1:3000
+      E2E_BASE_URL: http://127.0.0.1:3000
+      E2E_ALLOW_WRITES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run db:generate
+      - run: node scripts/db-bootstrap-empty.mjs
+      - run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d rolanpro_ci -c "CREATE TABLE e2e_disposable_marker (created_at timestamptz NOT NULL DEFAULT now()); INSERT INTO e2e_disposable_marker DEFAULT VALUES;"
+      - run: npm run db:seed
+      - run: npm run build
+      - run: |
+          npm install --prefix /tmp/rolanpro-browser --no-audit --no-fund playwright@1.56.1
+          node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
+          nohup npx next start -H 127.0.0.1 -p 3000 > next.log 2>&1 &
+          for i in $(seq 60); do curl -fs http://127.0.0.1:3000/login >/dev/null && break; sleep 1; done
+      - env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/contractor-job.browser.ts
