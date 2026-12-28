@@ -282,7 +282,10 @@ test("the owner's menu has one «Главная», one «Деньги» and one 
   assert.deepEqual(href("Главная"), ["/crm"]);
   assert.deepEqual(href("Деньги"), ["/crm/money"]);
   assert.deepEqual(href("Аналитика"), ["/crm/analytics"]);
-  for (const gone of ["Центр управления", "Счета и карты", "Отчёты"]) assert.deepEqual(href(gone), [], gone);
+  // Owner, 2026-12-28: «Центр управления» is back, with the outside services only.
+  assert.deepEqual(href("Центр управления"), ["/crm/control-center"]);
+  assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"), "the keys are the owner's");
+  for (const gone of ["Счета и карты", "Отчёты"]) assert.deepEqual(href(gone), [], gone);
   assert.ok(!items("manager").some((item) => ["/crm/money", "/crm/analytics"].includes(item.href)));
   assert.ok(items("manager").some((item) => item.title === "Отчёты"), "a manager keeps the reports");
 });
@@ -295,7 +298,6 @@ test("the old addresses open the new screens", () => {
   assert.equal(crmSectionSrc("reportsFull", "owner")?.src, "/legacy-crm#/section/reports");
   assert.equal(crmSectionSrc("reportsFull", "manager"), null);
   assert.match(readFileSync("app/crm/bank/page.tsx", "utf8"), /redirect\("\/crm\/money\?tab=accounts"\)/);
-  assert.match(readFileSync("app/crm/control-center/page.tsx", "utf8"), /redirect\("\/crm\/projects"\)/);
   assert.equal(crmMoneyTab("нет такой"), "overview");
   assert.equal(crmMoneyFrame("/crm/money", "owner", "operations")?.src, "/legacy-crm#/section/accounting");
   assert.equal(crmMoneyFrame("/crm/money", "owner", "overview"), null);
