@@ -54467,6 +54467,8 @@ async function cloudBoot() {
     startLeadAutoProjects();
     // Owner, 2026-12-18: the measurement reminder and the red flag reach the bell.
     if (typeof measureArrivalStartSweep === 'function') measureArrivalStartSweep();
+    // Owner, 2026-12-28: the client's pick in the КП goes onto the windows by itself.
+    if (typeof premiumClientChoiceStartSweep === 'function') premiumClientChoiceStartSweep();
     if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.

@@ -4534,7 +4534,7 @@ function projectFeedFilmRows(o) {
 // Owner, 2026-10-24: «логика оплаты из КП не работает». The client signed the KP
 // online and chose Zelle; the project still waited for «Отправить КП». Opening
 // the project reads the KP from the server: viewed, signed, payment chosen, paid.
-function premiumSyncClientProposal(oid) {
+function premiumSyncClientProposal(oid, { background = false } = {}) {
   const o = getOrder(oid);
   const prop = o && typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!prop?.canonicalProposalId || typeof fetch !== 'function' || !orderUserCanSeeMoney(o, currentUser())) return;
@@ -4545,9 +4545,52 @@ function premiumSyncClientProposal(oid) {
   const requestedId = prop.canonicalProposalId;
   fetch(`/api/v1/proposals/${encodeURIComponent(requestedId)}`, { credentials: 'include' })
     .then(response => (response.ok ? response.json() : null))
-    .then(payload => { const server = payload?.data?.proposal; if (server) premiumApplyServerProposalState(oid, server, requestedId); })
+    .then(payload => { const server = payload?.data?.proposal; if (server) premiumApplyServerProposalState(oid, server, requestedId, { background }); })
     .catch(() => {});
   premiumSyncClientVariants(oid);
+}
+// Owner, 2026-12-28 (Roger's project): the measurer puts one film on each window, the КП offers
+// options per group of windows, and the client's pick goes onto those windows by itself. It used to
+// come in only when someone opened the project; while the CRM is open, a quiet check reads every
+// КП that waits on the client, so the signature brings his pick onto the windows, the price,
+// the purchase and the installers' pay without anyone opening the project.
+function projectLinePicksPending(o) {
+  return Object.keys(o?.lineFilmOptions || {}).some(key => projectLineOptions(o, key).length && !o.lineFilmOptionsChosenAt?.[key]);
+}
+function premiumClientChoiceSweepOrders(orders) {
+  return (orders || []).filter(o => {
+    if (!o || o.archived || o.deleted) return false;
+    const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+    if (!prop?.canonicalProposalId) return false;
+    if (['Sent', 'Viewed'].includes(prop.status)) return true;
+    // Accepted before this check existed (or while nobody had the CRM open): the pick still waits.
+    // Only before the crew is booked: later the windows are the crew's plan, not the client's options.
+    return prop.status === 'Accepted' && o.status === 'proposal_accepted' && projectLinePicksPending(o);
+  });
+}
+function premiumClientChoiceSweep(now = Date.now()) {
+  if (typeof db === 'undefined' || !db || typeof fetch !== 'function') return 0;
+  const user = currentUser();
+  const due = premiumClientChoiceSweepOrders(db.orders).filter(o => orderUserCanSeeMoney(o, user));
+  state._kpPickApplyAt = state._kpPickApplyAt || {};
+  // A few projects per round: the server is asked about each one, at most once a minute per project.
+  due.slice(0, 15).forEach(o => {
+    const prop = getPremiumProposalByOrder(o.id);
+    if (prop.status === 'Accepted') {
+      if (now - (state._kpPickApplyAt[o.id] || 0) < 10 * 60000) return;
+      state._kpPickApplyAt[o.id] = now;
+      premiumApplyClientOptions(o.id, { quiet: true });
+    } else {
+      premiumSyncClientProposal(o.id, { background: true });
+    }
+  });
+  return due.length;
+}
+function premiumClientChoiceStartSweep() {
+  if (typeof setInterval !== 'function' || state._kpClientChoiceSweep) return;
+  const tick = () => { try { premiumClientChoiceSweep(); } catch (error) { console.warn('[kp-client-choice]', error); } };
+  setTimeout(tick, 20000);
+  state._kpClientChoiceSweep = setInterval(tick, 3 * 60000);
 }
 // Owner, 2026-12-18: several КП options of one project. The client approves one option on his page: the CRM
 // reads each open option from the server, and the approved one becomes the project's КП (the others close).
@@ -4577,7 +4620,7 @@ function premiumSyncClientVariants(oid) {
       .catch(() => {});
   });
 }
-function premiumApplyServerProposalState(oid, server, requestedId = '') {
+function premiumApplyServerProposalState(oid, server, requestedId = '', { background = false } = {}) {
   const o = getOrder(oid);
   const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!o || !prop || !server) return false;
@@ -4656,7 +4699,8 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
     markOrderDepositReceived(o, amount);
     changed = true;
   }
-  if (changed) { save(); render(); }
+  // The quiet check redraws only once nobody is typing, so an open form keeps its edits.
+  if (changed) { save(); if (background && typeof renderBackground === 'function') renderBackground(); else render(); }
   return changed;
 }
 
@@ -5326,7 +5370,8 @@ async function premiumApplyClientOptions(oid, { quiet = false } = {}) {
     fresh.kpClientOptions = chosen.map(item => ({ offeringId: item.dynamic_fields.offering_id, title: item.title_en, billing: item.dynamic_fields.billing || 'one_time', monthly: item.dynamic_fields.monthly_price || null }));
     fresh.kpClientOptionsAt = new Date().toISOString();
     if (added) { fresh.timeline = fresh.timeline || []; fresh.timeline.push({ at: fresh.kpClientOptionsAt, key: 'kp_client_options', by: state.currentUserId, note: `Клиент выбрал в КП: ${chosen.map(item => item.title_en).join(', ')}` }); }
-    save(); render();
+    save();
+    if (quiet && typeof renderBackground === 'function') renderBackground(); else render();
     if (!quiet && linePicks.length) alert(`Клиент выбрал по окнам: ${linePicks.join('; ')}. Окна, сумма и выплаты обновлены.`);
     if (!quiet && filmChosen) alert(`Клиент выбрал плёнку: ${catalogLabel(getCatalogItem(fresh.filmVariantChosenId))}. Окна и расчёт обновлены.`);
     if (!quiet) alert(added ? `Добавлено в проект: ${added}. ${chosen.map(item => item.title_en).join(', ')}` : chosen.length ? 'Выбранные клиентом опции уже в проекте.' : 'Клиент пока не отметил ни одной опции.');
