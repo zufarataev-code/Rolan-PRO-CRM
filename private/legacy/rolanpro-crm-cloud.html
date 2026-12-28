@@ -692,6 +692,32 @@
     box-shadow: var(--shadow-lg);
     animation: slideUp 0.25s cubic-bezier(.4,0,.2,1);
   }
+  /* === Files of a message to the client (chatFilesDraw) === */
+  .chat-files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; max-height: 148px; overflow-y: auto; }
+  .chat-files.hidden { display: none; }
+  .chat-file { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 4px 4px 6px; border: 1px solid #d2e3da; border-radius: 8px; background: #ffffff; color: #002e32; }
+  .chat-file img, .chat-file-icon { flex: none; width: 48px; height: 48px; border-radius: 6px; object-fit: cover; }
+  .chat-file-icon { display: grid; place-items: center; font-size: 24px; }
+  .chat-file-name { min-width: 0; max-width: 11rem; display: grid; font-size: 13px; line-height: 1.3; }
+  .chat-file-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .chat-file-name small { font-size: 12px; color: #004d4f; }
+  .chat-file button { flex: none; width: 44px; height: 44px; border: 0; background: transparent; color: inherit; font-size: 16px; cursor: pointer; }
+  .chat-file button:disabled { opacity: .4; cursor: default; }
+  .chat-drop-hint { display: block; margin-top: 2px; }
+  .chat-hint { flex: 1 1 16rem; min-width: 0; }
+  @media (hover: none), (max-width: 640px) {
+    .chat-drop-hint { display: none; }
+    .chat-file-button { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 10px !important; }
+    /* !important: the phone layout turns every sideways scroller into a block ([data-rolanpro-mobile-scroll]). */
+    .chat-files:not(.hidden) { display: flex !important; flex-wrap: nowrap; overflow: auto hidden; }
+    .chat-file { flex: none; max-width: 85%; }
+    .chat-file-name { max-width: 9rem; }
+    #client-conversation-notice, #whatsapp-phone-thread-notice { max-height: 116px; overflow-y: auto; }
+  }
+  .chat-drop { position: fixed; z-index: 100000; pointer-events: none; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; font-weight: 700; border: 2px dashed #004d4f; border-radius: 8px; background: rgb(240 250 246 / .95); color: #004d4f; }
+  html[data-rp-crm-theme="emerald"] .chat-file { background: #1c4236; color: #effbf5; border-color: rgb(179 235 215 / .38); }
+  html[data-rp-crm-theme="emerald"] .chat-file-name small { color: #a0ecd0; }
+  html[data-rp-crm-theme="emerald"] .chat-drop { background: rgb(28 66 54 / .96); color: #effbf5; border-color: #a0ecd0; }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   /* Re-renders keep already-visible modals and cards still (see renderNow). */
   body.rp-keep-modal .modal-backdrop,
@@ -1745,6 +1771,14 @@
   .rp-kpwin-option { display:flex; align-items:center; gap:8px; min-height:44px; font-size:14px; border-bottom:1px solid #eef1f5; }
   .rp-kpwin-option input { width:20px; height:20px; }
   .rp-kpwin-option .rp-kpwin-dot { background:var(--dir-color); }
+  /* Owner, 2026-12-28: options per group of windows in one КП (DESIGN.md chips: mint selected, dark ink). */
+  .rp-kpwin-option-row { display:flex; flex-direction:column; gap:6px; padding:8px 0; border-bottom:1px solid #d2e3da; }
+  .rp-lineopt-list { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .rp-lineopt-chip { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 8px; border:1px solid #d2e3da; border-radius:4px; background:#fff; color:#002e32; font-size:13px; font-weight:700; }
+  .rp-lineopt-chip.is-rec { background:#d2e3da; border-color:#004d4f; }
+  .rp-lineopt-letter { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:99px; background:#004d4f; color:#f7f8f9; font-size:11px; }
+  .rp-lineopt-same { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:#3f4f4b; }
+  .rp-lineopt-add { min-height:36px; border:1px dashed #004d4f; border-radius:4px; background:#fff; color:#002e32; font-size:13px; padding:4px 8px; }
   .project-feed { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
   /* Owner, 2026-11-06: «Следующий шаг» — не полоса на весь экран, а компактная строка; «До монтажа» рядом. */
   .measure-paths { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:6px 0 12px; }
@@ -1823,9 +1857,45 @@
   .project-command-contacts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; width:100%; max-width:100%; }
   .project-command-contact { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:4px; min-height:30px; min-width:0; padding:2px 6px; border:1px solid #e2e8f0; border-radius:6px; background:#fff; color:#0f172a; font-size:11px; font-weight:700; text-decoration:none; cursor:pointer; line-height:1.1; }
   .project-command-contact > span:first-child { font-size:13px; line-height:1; }
+  @media (max-width:640px) { .project-command-contact { min-height:44px; } }
   .project-command-contact.wa { border-color:#bbf7d0; background:#f0fdf4; color:#15803d; }
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
+  .measure-visit-project { display:grid; gap:8px; margin:8px 0; padding:10px; border:1px solid currentColor; border-radius:8px; min-width:0; }
+  .measure-visit-project-contact { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .measure-visit-project-contact a { display:inline-flex; min-height:44px; align-items:center; color:inherit; text-decoration:underline; font-weight:700; }
+  .measure-visit-project-status { font-size:14px; line-height:1.4; }
+  .measure-visit-project-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+  .measure-visit-project-buttons > button { flex:1 1 180px; }
+  .measure-visit-project-buttons > .measure-visit-main { flex-basis:220px; min-height:52px !important; font-size:16px; }
+  .measure-visit-project button { width:100%; min-height:44px !important; white-space:normal; overflow-wrap:anywhere; font-weight:700; }
+  .measure-visit-returnbar { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; border-bottom:1px solid currentColor; min-width:0; }
+  .measure-visit-returnbar .measure-project-back { flex:0 0 auto; min-height:44px !important; white-space:nowrap; }
+  .measure-visit-returnbar > span { min-width:0; text-align:right; overflow-wrap:anywhere; font-weight:700; }
+  /* Keep these two surfaces and the clock buttons readable on both themes, even on a mobile field card. */
+  html body :is(.measure-visit-project,.measure-visit-returnbar) { background:#f7f8f9 !important; color:#002e32 !important; border-color:#3f4f4b !important; }
+  html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) { background:#0f3d30 !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
+  html body :is(.measure-visit-project,.measure-visit-returnbar) :is(span,b,a) { color:inherit !important; -webkit-text-fill-color:currentColor !important; }
+  html body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#002e32 !important; background:#fff !important; border:1px solid #3f4f4b !important; -webkit-text-fill-color:currentColor !important; }
+  html[data-rp-crm-theme="emerald"] body :is(.measure-visit-project,.measure-visit-returnbar) .btn-ghost { color:#f7fffb !important; background:#1c4236 !important; border-color:#8fd0b4 !important; }
+  html body .measure-visit-project .btn-primary { background:#004d4f !important; color:#f7f8f9 !important; border-color:#004d4f !important; -webkit-text-fill-color:currentColor !important; }
+  html[data-rp-crm-theme="emerald"] body .measure-visit-project .btn-primary { background:#0b6b4e !important; color:#f7fffb !important; border-color:#8fd0b4 !important; }
+  /* Owner's rule: no pale letters on a pale box. The footer of the measurement window paints its letters light, so the
+     visit line in it stands on a dark plate; on the phone it takes its own row instead of a narrow column. */
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip { background:#0f3d30 !important; border-color:#8fd0b4 !important; border-radius:8px; color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important; }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip:is([data-visit-forgotten],[data-measure-arrival-banner="missed"]) { background:#8f2424 !important; border-color:#fecaca !important; }
+  @media (max-width:767px) {
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer:has(.measure-visit-chip,.measure-visit-start) { flex-wrap:wrap !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip { order:-1; flex:1 1 100% !important; width:100%; margin:0 !important; }
+    html body .manager-measure-modal.mm-v2-on .manager-measure-footer:has(.measure-visit-chip,.measure-visit-start) .mm-measure-saved { flex:1 1 0; }
+  }
+  /* The share of work done stands on the project panel, which is pale in the light theme and dark in the dark one. */
+  .app-shell:not(.role-installer) .project-command-hero :is(.order-clean-progress-summary,.order-clean-progress-summary-step) { color:#35544e; }
+  .app-shell:not(.role-installer) .project-command-hero .order-clean-progress-summary b { color:#10312b; }
+  html[data-rp-crm-theme="emerald"] .app-shell:not(.role-installer) .project-command-hero :is(.order-clean-progress-summary,.order-clean-progress-summary-step) { color:#d7f3e8; }
+  html[data-rp-crm-theme="emerald"] .app-shell:not(.role-installer) .project-command-hero .order-clean-progress-summary b { color:#f7fffb; }
+
+
   /* UI stage 1 (2026-12-06): «Следующий шаг» is one button whose title and hint wrap and are
      never cut — in a narrow desktop column and on a phone alike. */
   .project-feed-next .order-action-card { max-height:none; overflow:visible; height:auto; }
@@ -1921,6 +1991,14 @@
   .project-sizes-room span { white-space:nowrap; font-variant-numeric:tabular-nums; }
   .project-sizes-total { flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 18px; border-top:1px solid color-mix(in srgb,currentColor 30%,transparent); font-size:16px; font-weight:700; }
   .project-sizes-total b { font-size:19px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  /* «Замер» stage card (2026-12-28): who measures and when, the sizes or «Размеров пока нет», and the buttons. */
+  .project-sizes-modal.project-stage-empty { max-width:40rem; }
+  .project-stage-visit { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:4px 16px; padding:10px 18px; font-size:14px; line-height:1.4; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+  .project-stage-none { display:grid; gap:4px; padding:22px 18px 6px; font-size:14px; line-height:1.45; }
+  .project-stage-none b { font-size:17px; }
+  .project-stage-actions { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; padding:12px 18px; }
+  .project-stage-actions > button { flex:1 1 180px; min-height:48px; justify-content:center; white-space:normal; font-weight:700; }
+  .project-stage-empty .project-stage-actions { padding-bottom:18px; }
   .project-sizes-modal.work-order-modal { width:min(97vw,112rem) !important; max-width:112rem !important; height:94svh; max-height:94svh; }
   .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
   .work-order-screen > * + * { margin-top:14px; }
@@ -8256,6 +8334,8 @@
     .app-shell.role-installer .app-content,
     .app-shell.role-measurer .app-main,
     .app-shell.role-installer .app-main { background: transparent !important; color: #EAF7F1; }
+    /* The light theme has a light page: text that names no colour of its own (the client over the project) is dark there. */
+    html:not([data-rp-crm-theme="emerald"]) .app-shell.role-measurer :is(.app-content, .app-main) { color: #10312b; }
     .app-shell.role-measurer .app-content,
     .app-shell.role-installer .app-content { overflow-x: hidden; max-width: 100%; }
     .app-shell.role-measurer .mobile-primary-nav,
@@ -8605,6 +8685,26 @@
   .orders-empty-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding: 12px 14px; border: 1px solid #f0c36d; background: #fff8e6; color: #5c3d00; font-size: 14px; }
   .client-project-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 1px solid #e5eeec; background: #fff; text-align: left; font-size: 13px; cursor: pointer; margin-top: 4px; min-height: 40px; align-items: center; }
   .client-project-row:hover { background: #eff8f8; border-color: #9fd3cc; }
+  /* Owner, 2026-12-28: the client's address is always a link to Google Maps, bold and in a visible place. */
+  .client-address-block { display: grid; gap: 6px; min-width: 0; }
+  .client-address-link { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 48px; padding: 6px 10px; border: 1px solid var(--lg-line, #d2e3da); border-radius: 8px; color: var(--ink-accent, var(--lg-accent, #004d4f)); font-size: 1rem; line-height: 1.3; text-decoration: none; }
+  .client-address-text { display: grid; flex: 1 1 auto; min-width: 0; }
+  .client-address-value { font-weight: 800; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+  .client-address-label { color: var(--ink-muted, var(--lg-muted, #004d4f)); font-size: .75rem; font-weight: 600; }
+  .client-address-go { flex: none; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+  .client-address-link:hover { border-color: currentcolor; }
+  .client-address-link:focus-visible { outline: 2px solid currentcolor; outline-offset: 2px; }
+  .client-address-empty { color: var(--ink-muted, var(--lg-muted, #004d4f)); font-size: .875rem; }
+  .client-address-more > summary { min-height: 44px; display: flex; align-items: center; color: var(--ink-accent, var(--lg-accent, #004d4f)); font-size: .875rem; font-weight: 700; cursor: pointer; }
+  .client-address-more > .client-address-link + .client-address-link { margin-top: 6px; }
+  .client-passport-details.without-address { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-command-hero .client-address-link { width: auto; max-width: 100%; min-height: 34px; margin-top: 2px; padding: 0; border: 0; }
+  @media (max-width: 760px), (pointer: coarse) {
+    .project-command-hero .client-address-link { min-height: 44px; }
+  }
+  @media (max-width: 760px) {
+    .client-passport-details.without-address { grid-template-columns: 1fr; }
+  }
   .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
   .hist-list-row:hover, .hist-list-row.is-open { background: #eff8f8; }
   .hist-list-when { font-size: .82rem; color: #475569; }
@@ -14120,6 +14220,7 @@ function applyMeasurerV25DataToOrder(oid, data) {
       return syncWindowPanelsForType(mapped, scopeKey);
     }),
   })) };
+  measurementDropStaleHandIn(o);
   o.measurementDoneAt = o.measurementDoneAt || new Date().toISOString();
   const v25Done = ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (v25Done) o.status = 'measurement_done';
@@ -15490,7 +15591,7 @@ function measureStudioClose(orderId) {
 // только по будущим задачам». A measurement whose planned day has passed is handed in with the day it
 // was really done; the client gets no «Замер выполнен» for it, the manager still hears of it.
 function measurementOverdueDayKey(o, now = new Date()) {
-  if (!o?.measurementAt || o.measurementDoneAt) return '';
+  if (!o?.measurementAt || measurementHandedInAt(o)) return '';
   const key = localDateKey(o.measurementAt);
   return key && key < localDateKey(now) ? key : '';
 }
@@ -15542,6 +15643,7 @@ function measureStudioFinish(orderId, backdateDay) {
     backdateDay = measurementOverdueDayKey(o);
   }
   if (u?.role === 'measurer' && o.measurerId === u.id && !o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
+  measurementDropStaleHandIn(o);
   if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
   const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
   closeModal();
@@ -17326,8 +17428,9 @@ function openPhoneThread(phone, channel) {
         <div id="whatsapp-phone-thread" class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-2">${renderWhatsAppPhoneThread(phone)}</div>
         <div class="border-t bg-white p-4">
           <div id="whatsapp-phone-thread-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
+          <div id="whatsapp-phone-thread-files" class="chat-files hidden"></div>
           <textarea id="whatsapp-phone-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту ${whatsapp ? 'в WhatsApp' : 'по SMS'}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendWhatsAppPhoneThreadMessage();}"></textarea>
-          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка</span><div class="flex-1"></div>${whatsapp ? `<label class="btn-ghost text-sm cursor-pointer" title="Фото, видео или PDF">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="whatsappThreadSendFiles(this)"></label>` : ''}<button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">${whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'}</button></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">${whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'}</button></div>
         </div>
       </div>
     </div>`;
@@ -17349,6 +17452,7 @@ function refreshWhatsAppPhoneThread() {
   if (header) header.innerHTML = phoneThreadHeaderHtml(state.whatsappThreadPhone, state.phoneThreadChannel || 'whatsapp');
 }
 async function sendWhatsAppPhoneThreadMessage() {
+  if (chatTray?.items.length) return chatFilesSend();
   const phone = state.whatsappThreadPhone;
   const whatsapp = state.phoneThreadChannel !== 'sms';
   const input = document.getElementById('whatsapp-phone-thread-text');
@@ -17356,6 +17460,7 @@ async function sendWhatsAppPhoneThreadMessage() {
   const body = input?.value.trim() || '';
   // Enter pressed twice must not send the text twice.
   if (!phone || !body || button?.disabled) return;
+  if (chatTray) chatFilesSay(chatTray, '', '');
   // The window may be drawn again while the text goes, so the notice line is found when it is needed.
   const say = (look, text) => {
     const notice = document.getElementById('whatsapp-phone-thread-notice');
@@ -17465,41 +17570,275 @@ function messageMediaHtml(message, light = false) {
     return `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold ${light ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}">${label} — открыть</a>`;
   }).join('')}</div>`;
 }
-async function whatsappUploadFiles(fileList) {
-  const files = Array.from(fileList || []).slice(0, 10);
-  const media = [];
-  for (const file of files) {
-    const uploaded = await crmUploadMedia(file, 'whatsapp');
-    media.push({ key: uploaded.key, contentType: uploaded.mime });
+// Owner, 2026-12-28: «не могу фотографии отправлять в диалоге… кнопка есть, но с компьютера она не выбирается».
+// The Mac file window can leave «Фото» library pictures grey, so a file has three more ways in: a button that asks for
+// photos and videos only, dragging it onto the dialog and pasting it. All of them put the file into a tray above the
+// text; nothing goes to the client before «Отправить». The tray lives outside state.modal, so a redraw keeps it.
+const CHAT_FILES_MAX = 10;
+const CHAT_PHOTO_MAX = 5 * 1024 * 1024;   // Twilio, WhatsApp: photos JPG/PNG up to 5 MB…
+const CHAT_FILE_MAX = 16 * 1024 * 1024;   // …PDF and MP4 up to 16 MB, no other video format.
+// Owner, 2026-12-28: «смс и WhatsApp». Twilio, SMS (MMS): a message with its files is under 5 MB, and Twilio itself makes
+// a photo as small as the phone company wants. A PDF or a video it does not touch: from a toll-free number over 600 KB
+// they are not delivered (Twilio 11751).
+const CHAT_SMS_PHOTO_MAX = 4 * 1024 * 1024;
+const CHAT_SMS_FILE_MAX = 580 * 1024;   // a little under it
+const CHAT_DROP_HINT = '<span class="chat-drop-hint">Фото и файлы можно перетащить сюда или вставить</span>';
+let chatTray = null;
+function chatFilesPlace() {
+  if (state.clientConversationOrderId && document.getElementById('client-conversation-text')) {
+    const client = getClient(getOrder(state.clientConversationOrderId)?.clientId);
+    const whatsapp = state.clientConversationChannel === 'whatsapp';
+    return { key: 'order:' + state.clientConversationOrderId, prefix: 'client-conversation', whatsapp,
+      phone: (whatsapp ? client?.whatsappPhone || client?.phone : client?.phone) || '', orderId: state.clientConversationOrderId, clientId: client?.id || null, refresh: refreshClientConversationDialog };
   }
-  return media;
+  if (state.whatsappThreadPhone && document.getElementById('whatsapp-phone-thread-text')) {
+    const whatsapp = state.phoneThreadChannel !== 'sms';
+    const order = whatsapp ? null : phoneThreadOrder(state.whatsappThreadPhone, 'sms');
+    return { key: 'phone:' + state.whatsappThreadPhone, prefix: 'whatsapp-phone-thread', whatsapp,
+      phone: state.whatsappThreadPhone, orderId: order?.id || null, clientId: order?.clientId || null, refresh: refreshWhatsAppPhoneThread };
+  }
+  return null;
 }
-async function sendWhatsAppFiles(inputEl, phone, context, onDone) {
-  const files = inputEl?.files;
-  if (!files?.length || !phone) return;
-  const caption = (context.captionEl?.value || '').trim();
+function chatFilesTray(place) {
+  if (!chatTray || chatTray.key !== place.key) { chatFilesClear(); chatTray = { key: place.key, items: [], notice: null, sending: false }; }
+  return chatTray;
+}
+function chatFilesClear() {
+  chatTray?.items.forEach(item => { if (item.url) URL.revokeObjectURL(item.url); });
+  chatTray = null;
+}
+function chatFilesSay(tray, look, text) {
+  tray.notice = text ? { look, text } : null;
+  if (tray !== chatTray) return;
+  const place = chatFilesPlace();
+  const node = place && place.key === tray.key ? document.getElementById(place.prefix + '-notice') : null;
+  if (!node) return;
+  node.className = text ? `mb-2 rounded-lg p-2 text-sm whitespace-pre-line ${look}` : 'hidden mb-2 rounded-lg p-2 text-sm';
+  node.textContent = text || '';
+}
+function chatFileSizeLabel(bytes) {
+  return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round(bytes / 1024)) + ' КБ';
+}
+/** Puts the tray, its notice and the state of the send button back into the dialog. Runs after every redraw of the CRM. */
+function chatFilesDraw() {
+  if (!chatTray) return;
+  const place = chatFilesPlace();
+  if (!place || place.key !== chatTray.key) { chatFilesClear(); return; }
+  const box = document.getElementById(place.prefix + '-files');
+  if (box) {
+    box.innerHTML = chatTray.items.map(item => `<div class="chat-file" data-chat-file="${item.id}">
+      ${item.url && item.kind === 'photo' ? `<img src="${item.url}" alt="">` : `<span class="chat-file-icon">${item.file ? (item.kind === 'pdf' ? '📄' : item.kind === 'video' ? '🎬' : '🖼') : '⏳'}</span>`}
+      <span class="chat-file-name"><b>${academyEsc(item.name)}</b><small>${item.file ? chatFileSizeLabel(item.file.size) : 'готовлю…'}</small></span>
+      <button type="button" aria-label="Убрать файл ${academyEsc(item.name)}" title="Убрать" onclick="chatFilesRemove('${item.id}')" ${chatTray.sending ? 'disabled' : ''}>✕</button>
+    </div>`).join('');
+    box.classList.toggle('hidden', !chatTray.items.length);
+  }
+  if (chatTray.notice) chatFilesSay(chatTray, chatTray.notice.look, chatTray.notice.text);
+  const button = document.getElementById(place.prefix + '-send');
+  if (button && chatTray.sending) { button.disabled = true; button.textContent = 'Отправляем…'; }
+}
+function chatFilesRemove(id) {
+  if (!chatTray || chatTray.sending) return;
+  const item = chatTray.items.find(x => x.id === id);
+  if (item?.url) URL.revokeObjectURL(item.url);
+  chatTray.items = chatTray.items.filter(x => x.id !== id);
+  chatFilesSay(chatTray, '', '');
+  chatFilesDraw();
+}
+/** The file as WhatsApp or SMS takes it, or an error with the reason in plain words. */
+async function chatFilePrepare(file, whatsapp) {
+  const type = crmFileType(file).replace('image/jpg', 'image/jpeg');
+  const base = String(file.name || 'файл').replace(/\.[^.]+$/, '');
+  if (!file.size) throw new Error('файл пустой');
+  if (type.startsWith('image/') && type !== 'image/svg+xml') {
+    if ((type === 'image/jpeg' || type === 'image/png') && file.size <= (whatsapp ? CHAT_PHOTO_MAX : CHAT_SMS_PHOTO_MAX)) return { kind: 'photo', file: new File([file], file.name, { type }) };
+    // iPhone HEIC, WebP and heavy photos go as JPEG. Chrome cannot open HEIC by itself, so the server converts it.
+    let photo = await crmShrinkPhoto(file);
+    if (!photo) {
+      if (file.size > 20 * 1024 * 1024) throw new Error('фото больше 20 МБ, выберите снимок поменьше');
+      const form = new FormData();
+      form.append('photo', file);
+      const response = await fetch('/api/v1/legacy-crm/claim-photo', { method: 'POST', credentials: 'same-origin', body: form });
+      const json = await response.json().catch(() => null);
+      photo = json?.data?.photo || '';
+      if (!response.ok || !photo) throw new Error(json?.errors?.[0]?.message || 'не удалось прочитать фото');
+    }
+    const blob = await (await fetch(photo)).blob();
+    return { kind: 'photo', file: new File([blob], base + '.jpg', { type: 'image/jpeg' }) };
+  }
+  if (type === 'application/pdf') {
+    chatFileFits(file, whatsapp, 'PDF');
+    return { kind: 'pdf', file: new File([file], file.name, { type }) };
+  }
+  if (type.startsWith('video/')) {
+    if (type !== 'video/mp4') throw new Error('клиенту уходит видео только в формате MP4');
+    chatFileFits(file, whatsapp, 'видео');
+    return { kind: 'video', file: new File([file], file.name, { type }) };
+  }
+  throw new Error('отправить можно фото, видео MP4 или PDF');
+}
+function chatFileFits(file, whatsapp, what) {
+  if (file.size > CHAT_FILE_MAX) throw new Error(`WhatsApp принимает ${what} до 16 МБ, а здесь ${chatFileSizeLabel(file.size)}`);
+  if (!whatsapp && file.size > CHAT_SMS_FILE_MAX) throw new Error(`по SMS проходит ${what} до 580 КБ, а здесь ${chatFileSizeLabel(file.size)}. Такой файл можно отправить в WhatsApp`);
+}
+function chatFilesAdd(fileList) {
+  const files = Array.from(fileList || []);
+  const place = chatFilesPlace();
+  if (!files.length || !place) return;
+  const tray = chatFilesTray(place);
+  if (tray.sending) return;
+  const errors = [];
+  const free = Math.max(0, CHAT_FILES_MAX - tray.items.length);
+  if (files.length > free) errors.push(`За один раз можно отправить не больше ${CHAT_FILES_MAX} файлов, лишние не добавлены.`);
+  const report = () => {
+    if (errors.length) chatFilesSay(tray, 'bg-rose-50 text-rose-700', errors.join('\n'));
+    else if (!place.whatsapp && tray.items.some(x => x.kind === 'pdf' || x.kind === 'video')) chatFilesSay(tray, 'bg-amber-50 text-amber-800', 'PDF и видео по SMS открываются не на всех телефонах: клиент может получить только текст. В WhatsApp надёжнее.');
+    else chatFilesSay(tray, '', '');
+  };
+  files.slice(0, free).forEach(file => {
+    const item = { id: 'cf' + uid(), name: file.name || 'файл', kind: '', file: null, url: '', media: null, whatsapp: place.whatsapp };
+    tray.items.push(item);
+    item.ready = chatFilePrepare(file, place.whatsapp).then(done => {
+      item.kind = done.kind;
+      item.file = done.file;
+      item.name = done.file.name;
+      if (tray === chatTray && tray.items.includes(item) && done.kind === 'photo') item.url = URL.createObjectURL(done.file);
+      if (tray.items.includes(item) && done.kind !== 'photo') report();
+      return true;
+    }, error => {
+      tray.items = tray.items.filter(x => x !== item);
+      errors.push(`${item.name}: ${error.message || error}.`);
+      report();
+      return false;
+    }).then(ok => { if (tray === chatTray) chatFilesDraw(); return ok; });
+  });
+  report();
+  chatFilesDraw();
+}
+function chatFilesPick(inputEl) {
+  const files = Array.from(inputEl?.files || []);
+  if (inputEl) inputEl.value = '';
+  chatFilesAdd(files);
+}
+/** Sends the tray: one file per message, the text goes with the first of them. WhatsApp drops the text of a PDF, so there it waits for a photo or a video. */
+async function chatFilesSend() {
+  const place = chatFilesPlace();
+  const tray = place && chatTray?.key === place.key ? chatTray : null;
+  if (!tray || !tray.items.length || tray.sending) return;
+  if (!place.phone) { chatFilesSay(tray, 'bg-rose-50 text-rose-700', 'Не отправлено: в карточке клиента нет телефона.'); return; }
+  const channel = place.whatsapp ? 'whatsapp' : 'sms';
+  const field = () => (chatFilesPlace()?.key === tray.key ? document.getElementById(place.prefix + '-text') : null);
+  const typed = field()?.value || '';
+  let text = typed.trim();
+  let sent = 0;
+  let later = '';
+  const textGone = () => {
+    text = '';
+    const input = field();
+    if (input && input.value === typed) input.value = '';
+    if (place.orderId) state.clientConversationDraft = '';
+  };
+  // The same clientRef on a second try: if the first one went and only its answer was lost, the server does not send it again.
+  const sendText = async body => {
+    if (tray.textRef?.body !== body) tray.textRef = { body, ref: uid() + uid() };
+    await send(body, [], '', tray.textRef.ref);
+    tray.textRef = null;
+  };
+  const send = async (body, media, label, clientRef) => {
+    const result = await twilioApi('/messages', { method: 'POST', body: JSON.stringify({ to: place.phone, body, channel, orderId: place.orderId, clientId: place.clientId, media, clientRef }) });
+    // The file went on the first try, and the text was changed or added since.
+    if (result?.already_sent && media.length && body && result.body !== body) return sendText(body);
+    const waits = clientHoursScheduledLabel(result);
+    if (!waits) return;
+    later = waits;
+    const order = getOrder(place.orderId);
+    if (order) { recordCommunicationDispatch(order, channel, 'scheduled', body || label, `Ждёт рабочего времени, уйдёт ${waits} → ${place.phone}`, { sendAt: result.send_at, queueId: result.queue_id }); save(); }
+  };
+  tray.sending = true;
+  chatFilesSay(tray, 'bg-slate-50 text-slate-600', 'Отправляю файлы…');
+  chatFilesDraw();
   try {
-    if (context.statusEl) { context.statusEl.className = 'mb-2 rounded-lg p-2 text-sm bg-slate-50 text-slate-600'; context.statusEl.textContent = `Загружаю файлы: ${files.length}…`; }
-    const media = await whatsappUploadFiles(files);
-    await twilioApi('/messages', { method: 'POST', body: JSON.stringify({ to: phone, body: caption, channel: 'whatsapp', orderId: context.orderId || null, clientId: context.clientId || null, media }) });
-    if (context.captionEl) context.captionEl.value = '';
-    if (context.statusEl) { context.statusEl.className = 'mb-2 rounded-lg p-2 text-sm bg-emerald-50 text-emerald-700'; context.statusEl.textContent = `Отправлено файлов: ${media.length}`; }
-    await syncTwilioMessages();
-    onDone?.();
+    const ready = await Promise.all(tray.items.map(item => item.ready));
+    if (ready.includes(false)) return;
+    const items = [...tray.items];
+    // Added on the other tab: SMS takes smaller files than WhatsApp. If one does not fit, nothing goes.
+    for (const item of items.filter(x => x.whatsapp !== place.whatsapp)) {
+      const done = await chatFilePrepare(item.file, place.whatsapp).catch(error => { throw new Error(`${item.name}: ${error.message || error}`); });
+      if (done.file.size !== item.file.size) { item.file = done.file; item.name = done.file.name; item.media = null; }
+      item.whatsapp = place.whatsapp;
+    }
+    const captionItem = items.find(item => !place.whatsapp || item.kind !== 'pdf');
+    if (text && !captionItem) { await sendText(text); textGone(); }
+    for (const item of items) {
+      chatFilesSay(tray, 'bg-slate-50 text-slate-600', `Отправляю файл ${sent + 1} из ${items.length}…`);
+      if (!item.media) { const uploaded = await crmUploadMedia(item.file, 'whatsapp'); item.media = { key: uploaded.key, contentType: uploaded.mime }; }
+      const caption = item === captionItem ? text : '';
+      await send(caption, [item.media], '📎 ' + item.name, item.media.key);
+      if (caption) textGone();
+      sent += 1;
+      tray.items = tray.items.filter(x => x !== item);
+      if (item.url) URL.revokeObjectURL(item.url);
+      chatFilesDraw();
+    }
+    if (later) chatFilesSay(tray, 'bg-amber-50 text-amber-800', `Пока не отправлено. Сейчас нерабочее время: файлы (${sent}) уйдут клиенту ${later}.`);
+    else chatFilesSay(tray, 'bg-emerald-50 text-emerald-700', `Отправлено файлов: ${sent}`);
   } catch (e) {
-    if (context.statusEl) { context.statusEl.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; context.statusEl.textContent = 'Файл не отправился: ' + (e.message || e); }
+    chatFilesSay(tray, 'bg-rose-50 text-rose-700', `${sent ? (later ? `Поставлено в очередь: ${sent}. ` : `Отправлено: ${sent}. `) : ''}Файл не отправился: ${String(e.message || e).replace(/\.$/, '')}. Он остался здесь, можно нажать «Отправить» ещё раз.`);
   } finally {
-    if (inputEl) inputEl.value = '';
+    tray.sending = false;
+    const button = chatFilesPlace()?.key === tray.key ? document.getElementById(place.prefix + '-send') : null;
+    if (button) { button.disabled = false; button.textContent = chatFilesPlace().whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'; }
+    if (tray === chatTray) chatFilesDraw();
   }
+  await syncTwilioMessages();
+  place.refresh();
 }
-function clientConversationSendFiles(inputEl) {
-  const o = getOrder(state.clientConversationOrderId);
-  const c = getClient(o?.clientId);
-  sendWhatsAppFiles(inputEl, c?.whatsappPhone || c?.phone, { orderId: o?.id, clientId: c?.id, captionEl: document.getElementById('client-conversation-text'), statusEl: document.getElementById('client-conversation-notice') }, refreshClientConversationDialog);
+function chatFilesButtonsHtml() {
+  return `<label class="btn-ghost text-sm cursor-pointer chat-file-button" title="Фото и видео MP4">🖼 Фото<input type="file" accept="image/*,video/*" multiple class="hidden" data-chat-pick="photo" onchange="chatFilesPick(this)"></label><label class="btn-ghost text-sm cursor-pointer chat-file-button" title="PDF, фото или видео MP4">📎 Файл<input type="file" multiple class="hidden" data-chat-pick="file" onchange="chatFilesPick(this)"></label>`;
 }
-function whatsappThreadSendFiles(inputEl) {
-  sendWhatsAppFiles(inputEl, state.whatsappThreadPhone, { captionEl: document.getElementById('whatsapp-phone-thread-text'), statusEl: document.getElementById('whatsapp-phone-thread-notice') }, refreshWhatsAppPhoneThread);
+let chatDropTimer = null;
+function chatDropHide() {
+  clearTimeout(chatDropTimer);
+  document.getElementById('chat-drop')?.remove();
 }
+function chatDropOver(event) {
+  if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+  const place = chatFilesPlace();
+  if (!place) return;
+  // Without this the browser opens the dropped file instead of the CRM.
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  const box = document.getElementById(place.prefix + '-text')?.closest('.modal-content');
+  if (box && !document.getElementById('chat-drop')) {
+    const rect = box.getBoundingClientRect();
+    const zone = document.createElement('div');
+    zone.id = 'chat-drop';
+    zone.className = 'chat-drop';
+    zone.style.cssText = `left:${rect.left + 8}px;top:${rect.top + 8}px;width:${rect.width - 16}px;height:${rect.height - 16}px`;
+    zone.textContent = 'Отпустите файл здесь: он добавится к сообщению';
+    document.body.appendChild(zone);
+  }
+  clearTimeout(chatDropTimer);
+  chatDropTimer = setTimeout(chatDropHide, 700);
+}
+function chatDropFiles(event) {
+  chatDropHide();
+  if (!Array.from(event.dataTransfer?.types || []).includes('Files') || !chatFilesPlace()) return;
+  event.preventDefault();
+  chatFilesAdd(event.dataTransfer.files);
+}
+function chatPasteFiles(event) {
+  const data = event.clipboardData;
+  if (!data?.files?.length || !chatFilesPlace()) return;
+  // A cell copied from a spreadsheet carries its own picture: there the text is what is being pasted.
+  if (data.getData('text/html') && data.getData('text/plain').trim()) return;
+  event.preventDefault();
+  chatFilesAdd(data.files);
+}
+document.addEventListener('dragenter', chatDropOver);
+document.addEventListener('dragover', chatDropOver);
+document.addEventListener('drop', chatDropFiles);
+document.addEventListener('paste', chatPasteFiles);
 // The project's messages plus what the same number wrote before there was a project (the message has no order,
 // or an order that is gone), and our texts that still wait in the queue.
 function clientConversationMessages(orderId) {
@@ -17560,8 +17899,9 @@ function openClientConversation(orderId, preferredChannel = 'sms') {
         <div id="client-conversation-history" class="flex-1 overflow-y-auto bg-slate-100 p-5">${renderClientConversationMessages(orderId)}</div>
         <div class="border-t bg-white p-4">
           <div id="client-conversation-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
+          <div id="client-conversation-files" class="chat-files hidden"></div>
           <textarea id="client-conversation-text" rows="3" class="w-full" placeholder="Напишите сообщение клиенту…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendClientConversationMessage();}">${academyEsc(state.clientConversationDraft || '')}</textarea>
-          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка</span><div class="flex-1"></div>${channel === 'whatsapp' ? `<label class="btn-ghost text-sm cursor-pointer" title="Фото, видео или PDF — отправится в WhatsApp, текст из поля станет подписью">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="clientConversationSendFiles(this)"></label>` : ''}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
         </div>
       </div>
     </div>`;
@@ -17580,6 +17920,7 @@ function closeClientConversation() {
   closeModal();
 }
 async function sendClientConversationMessage() {
+  if (chatTray?.items.length) return chatFilesSend();
   const o = getOrder(state.clientConversationOrderId);
   const c = getClient(o?.clientId);
   const channel = state.clientConversationChannel === 'whatsapp' ? 'whatsapp' : 'sms';
@@ -17589,6 +17930,7 @@ async function sendClientConversationMessage() {
   const button = document.getElementById('client-conversation-send');
   const notice = document.getElementById('client-conversation-notice');
   if (!o || !c || !body || button?.disabled) return;
+  if (chatTray) chatFilesSay(chatTray, '', '');
   if (!phone) {
     if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправлено: в карточке клиента нет телефона.'; }
     return;
@@ -18532,6 +18874,26 @@ function renderOrderCommunicationHub(o, c) {
 function emailAnchor(email) {
   if (!email) return '—';
   return `<a class="text-blue-600 hover:underline" href="${academyEsc(emailLink(email))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">✉️ ${academyEsc(email)}</a>`;
+}
+/** The address to show and to look for on the map: with the unit, when the saved line has none. */
+function clientAddressLine(record) {
+  const address = String(record?.address || '').trim();
+  const unit = String(record?.unit || '').trim();
+  return address && unit && !addressContainsUnit(address, unit) ? `${address}, ${unit}` : address;
+}
+/** Owner, 2026-12-28: «чтобы она всегда была как ссылка» — in the client card the maps switch does not turn it off. */
+function clientAddressLinkHtml(address, label = '') {
+  const value = String(address || '').trim();
+  if (!value) return '<div class="client-address-empty" data-client-address-empty>Адрес не указан</div>';
+  return `<a class="client-address-link" data-client-address href="${academyEsc(mapLink(value))}" target="_blank" rel="noopener" title="Открыть в Google Картах" onclick="event.stopPropagation()"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span class="client-address-text">${label ? `<span class="client-address-label">${academyEsc(label)}</span>` : ''}<span class="client-address-value">${academyEsc(value)}</span></span><span class="client-address-go">Карта ↗</span></a>`;
+}
+/** The main address first; the client's other addresses open under it, each one its own link. */
+function clientAddressesHtml(c) {
+  const book = clientAddressBook(c).filter(clientAddressLine);
+  const primary = clientAddressById(c, c?.primaryAddressId);
+  const main = clientAddressLine(primary) || String(c?.address || '').trim();
+  const others = book.filter(record => clientAddressLine(record) !== main);
+  return `<div class="client-address-block" data-client-addresses>${clientAddressLinkHtml(main)}${others.length ? `<details class="client-address-more" onclick="event.stopPropagation()"><summary>Другие адреса: ${others.length}</summary>${others.map(record => clientAddressLinkHtml(clientAddressLine(record), record.label)).join('')}</details>` : ''}</div>`;
 }
 function addressAnchor(address) {
   if (!address) return '—';
@@ -21919,6 +22281,12 @@ function focusExistingClientCard(client) {
 }
 function getOrder(id) { return db.orders.find(o => o.id === id); }
 function getOrderStatus(order) { return STATUSES.find(s => s.key === order.status) || STATUSES[0]; }
+/** Owner, 2026-12-28: «по умолчанию, если назначаешь замер, он должен приходить ко мне, пока других людей у меня
+ * нет». While the team has one active measurer, a booked visit goes to them; with several the person is chosen. */
+function defaultMeasurerId() {
+  const measurers = usersByRole('measurer');
+  return measurers.length === 1 ? measurers[0].id : '';
+}
 function usersByRole(role) { return db.users.filter(u => userHasRole(u, role) && u.active !== false); }
 // Owner, 2026-12-17: «у нас должна быть возможность добавлять несколько ролей, например Зуфар —
 // он и замерщик, и монтажник». The main role (u.role) still decides menus, access and pay;
@@ -22219,6 +22587,8 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
     }
   }
   if (!opts.importing && statusBefore === 'new' && newStatus !== 'new' && typeof projectDimensionGaps === 'function' && projectDimensionGaps(o).length) { alert('Нельзя запустить проект в работу без размеров: ' + projectDimensionGaps(o).join(', ') + '. Замер на объекте не обязателен. Проект задним числом размеры не требует.'); return false; }
+  // A backdated hand-in has already written its real day; any other one replaces a mark older than the booking.
+  if (newStatus === 'measurement_done' && !opts.skipClientAuto && typeof measurementDropStaleHandIn === 'function') measurementDropStaleHandIn(o);
   if (closesInstallation && PROJECT_SCHEDULED_STATUSES.includes(o.status)) {
     // A field specialist closes only their own services; the project closes
     // once nothing is left. The owner/manager closing by hand finishes all.
@@ -22875,11 +23245,14 @@ function orderPrimaryNextAction(o) {
     const when = typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt);
     // Owner, 2026-12-18: the window is open — yellow «Ждём»; the window is over — red flag.
     const arrival = typeof measureArrivalState === 'function' ? measureArrivalState(o) : null;
-    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openMeasurerV25ForOrder('${o.id}')` };
-    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openProjectMeasureStage('${o.id}')` };
+    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
+    // Owner, 2026-12-28: «Я на объекте» works without accepting first, so an arrival speaks before «ещё не принял».
+    const onSiteAt = typeof measureVisit === 'function' && (!arrival || ['on_time', 'late'].includes(arrival.key)) ? measureVisit(o).startedAt : '';
+    if (onSiteAt) return { icon: '📍', title: 'Замерщик на объекте', sub: `${who} на месте с ${fmtDateTime(onSiteAt)}. Размеры появятся здесь, когда он их внесёт.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
     return o.measurementAcceptedAt
-      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
-      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` }
+      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openProjectMeasureStage('${o.id}')` };
   }
   if (o.status === 'measurement_scheduled') return { icon: '👷', title: 'Назначить замерщика', sub: 'Без ответственного замерщик не увидит задачу в своём кабинете.', variant: 'warning', onclick: `openAssignTeam('${o.id}')` };
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
@@ -22943,9 +23316,9 @@ function measurerOrderPrimaryAction(o) {
   if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
   // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Откроется навигация, клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
-  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '▶', title: 'Я на объекте — начал', sub: 'CRM засечёт время замера и откроет окно замера.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openMeasurerV25ForOrder('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '📍', title: 'Я на объекте', sub: 'CRM отметит приезд и откроет проект. Замер откроется отдельной кнопкой.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openProjectCardFromVisit('${o.id}')` };
   if (o.status === 'measurement_scheduled') return { icon: '📐', title: measureAllWindows(o).length ? 'Продолжить замер' : 'Начать замер', sub: 'Окна, размеры и стекло. «Завершить замер» — внизу замера.', variant: 'primary', onclick: `openMeasurerV25ForOrder('${o.id}')` };
-  return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+  return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openProjectMeasureStage('${o.id}')` };
 }
 function installerOrderPrimaryAction(o) {
   if (o.status === 'installation_scheduled') return { icon: '✅', title: 'Принять задачу', sub: 'Подтвердите, что увидели назначенный монтаж.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_accepted')` };
@@ -23269,6 +23642,8 @@ function parseHash() {
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   const o = h.match(/^#\/order\/([^/]+)/);
   if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // An explicit calendar-card link must not restore the previous measurement modal.
+  if (/^#\/order\/[^/]+\/card\/?$/.test(h)) { state.modal = null; state._directionWindow = null; state.plainEditOrderId = null; }
   // A material-stage notice opens the project with the tracker expanded.
   const materialOpen = h.match(/^#\/order\/([^/]+)\/material\/?$/);
   state._materialTrackerOpen = materialOpen ? materialOpen[1] : (state._materialTrackerOpen === o?.[1] ? state._materialTrackerOpen : null);
@@ -23536,6 +23911,7 @@ function renderNow() {
   const sameView = __lastRenderedView === state.view;
   __lastRenderedHtml = html;
   root.innerHTML = html;
+  chatFilesDraw();
   document.body.classList.toggle('rp-keep-modal', hadModal);
   document.body.classList.toggle('rp-keep-view', sameView);
   __lastRenderedView = state.view;
@@ -26798,7 +27174,6 @@ function renderClients() {
       const relationship = clientRelationshipType(c);
       const isB2B = accountType === 'b2b';
       const addresses = clientAddressBook(c);
-      const primary = clientAddressById(c, c.primaryAddressId);
       const revenue = clientOrders.reduce((s,o)=>s+orderRevenue(o),0);
       const debt = clientOrders.reduce((s,o)=>s+orderDebt(o),0);
       return `
@@ -26813,7 +27188,7 @@ function renderClients() {
           </div>
           <span class="tag ${isB2B?'bg-blue-100 text-blue-800':'bg-emerald-100 text-emerald-800'}">${isB2B?'B2B':'B2C'}</span>
         </div>
-        <div class="text-sm text-gray-600 mt-2">${addressAnchor(primary?.address || c.address)}</div>
+        <div class="mt-2">${clientAddressesHtml(c)}</div>
         <div class="flex items-center gap-2 mt-2 text-xs">
           <span class="tag">${academyEsc(sourceDisplayLabel(c.source))}</span>
           <span class="tag"><i class="bi bi-gift-fill cc-gift" aria-hidden="true"></i> ${c.referralCode}</span>
@@ -29994,6 +30369,12 @@ function renderSettings() {
       </div>
       <button class="btn-primary mt-3" onclick="detectOfficeLocation()">📍 Определить через геолокацию</button>
       <button class="btn-ghost mt-3 ml-2" onclick="(async()=>{const c=await geocodeAddress(db.settings.officeAddress); if(c){db.settings.defaultMapCenter={lat:c.lat,lon:c.lon,zoom:13}; save(); render();}})()">🔎 Найти по адресу</button>
+      <label class="mt-3">Map ID тёмной карты</label>
+      <p class="text-xs text-gray-500 mb-1">Если задан, календарь владельца и менеджера берёт стиль из Google Map ID. Ключ и оплата Maps здесь не меняются.</p>
+      <input value="${s.calendarMapId||''}" placeholder="необязательно" onchange="if(currentUser()?.role==='owner'){db.settings.calendarMapId=this.value.trim(); save();}">
+      <label class="mt-3">Стили карты (JSON)</label>
+      <p class="text-xs text-gray-500 mb-1">Пусто — тёмный изумрудный стиль календаря. Неверный JSON не сохраняется.</p>
+      <textarea rows="4" onchange="if(currentUser()?.role==='owner'){const text=this.value.trim(); if(!text){db.settings.calendarMapStyles=null; save(); return;} try{const parsed=JSON.parse(text); if(!Array.isArray(parsed)) throw new Error('styles'); db.settings.calendarMapStyles=parsed; save();}catch(error){alert('Стили карты должны быть JSON-массивом.');}}">${Array.isArray(s.calendarMapStyles)?JSON.stringify(s.calendarMapStyles):''}</textarea>
     </div>
 
     <div ${settingsPanelAttrs('stripe')}>
@@ -30416,7 +30797,26 @@ function fieldDayLabel(value) {
 function orderMeasuredSqft(o) {
   return measureAllWindows(o).reduce((sum, { win }) => sum + (windowActualAreaSqft(win) || 0), 0);
 }
-function measurerTaskOpen(o) { return o.status === 'measurement_scheduled' && !o.measurementDoneAt; }
+/**
+ * When the booked visit was handed in; '' while it is still ahead. Owner, 2026-12-28: «замерщик до сих пор не
+ * видит замеры, где я был утром» — the manager had marked the sizes «со слов клиента» and then booked the visit,
+ * and that earlier mark closed it. Sizes from the client's words never close a booked visit, and neither does
+ * a hand-in that is older than the booking. The server twin is measurementHandedInAt in push/measure-clock.ts.
+ */
+function measurementHandedInAt(o) {
+  if (!o?.measurementDoneAt) return '';
+  if (o.status !== 'measurement_scheduled') return o.measurementDoneAt;
+  if (o.measurementBy === 'client' && !o.measurementSurveyAt) return '';
+  const booked = (Array.isArray(o.timeline) ? o.timeline : []).reduce((last, entry) => entry?.key === 'measurement_scheduled' ? Math.max(last, Date.parse(entry.at) || 0) : last, 0);
+  return booked > Date.parse(o.measurementDoneAt) ? '' : o.measurementDoneAt;
+}
+/** Called right before a visit is handed in: the earlier date goes, so the real one is written. */
+function measurementDropStaleHandIn(o) {
+  if (!o?.measurementDoneAt || measurementHandedInAt(o)) return;
+  delete o.measurementDoneAt;
+  delete o.measurementBackdated;
+}
+function measurerTaskOpen(o) { return o.status === 'measurement_scheduled' && !measurementHandedInAt(o); }
 function measurerVisibleOrders(userId) {
   return db.orders.filter(o => o.measurerId === userId && !orderIsHistoricalDraft(o));
 }
@@ -30464,7 +30864,7 @@ function renderMeasurerDashboard() {
   const nextClient = nextTask ? getClient(nextTask.clientId) : null;
   const waitingAccept = open.filter(o => !o.measurementAcceptedAt).length;
   const overdue = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) < todayKey).length;
-  const completedThisMonth = assigned.filter(o => o.measurementDoneAt && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
+  const completedThisMonth = assigned.filter(o => measurementHandedInAt(o) && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
   const nextAction = nextTask ? measurerOrderPrimaryAction(nextTask) : null;
   const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'выезд' : 'выезда'}` : nextTask ? `Ближайший замер — ${fieldDayLabel(nextTask.measurementAt)}` : 'Замеров пока нет';
   const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : '', archive.length ? `в архиве: ${archive.length}` : ''].filter(Boolean).join(' · ');
@@ -30514,7 +30914,7 @@ function renderMeasurerTasks() {
 function buildMeasurerRouteBar(u) {
   const today = localDateKey();
   const todays = measurerVisibleOrders(u.id)
-    .filter(o => o.measurementAt && localDateKey(o.measurementAt) === today && !o.measurementDoneAt)
+    .filter(o => o.measurementAt && localDateKey(o.measurementAt) === today && !measurementHandedInAt(o))
     .sort((a,b) => a.measurementAt.localeCompare(b.measurementAt));
   const addrs = todays.map(o => orderAddress(o, getClient(o.clientId))).filter(Boolean);
   if (!addrs.length) return '';
@@ -30579,7 +30979,7 @@ function renderMeasurerList(tasks) {
 // only: measurements he handed in, windows, sq ft, how many on the planned day, by direction.
 function measurerStatsRows(orders, from, to) {
   return (orders || []).filter(o => {
-    if (!o?.measurementDoneAt) return false;
+    if (!measurementHandedInAt(o)) return false;
     const done = new Date(o.measurementDoneAt);
     return (!from || done >= from) && (!to || done < to);
   }).map(o => {
@@ -31709,6 +32109,15 @@ function openOrder(id) {
   render();
 }
 
+function openProjectCardFromVisit(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanAccess(o, currentUser())) return;
+  state.modal = null;
+  state._directionWindow = null;
+  state.plainEditOrderId = null;
+  openOrder(oid);
+}
+
 function renderOrderPassportAction({ icon = '•', title = '', sub = '', onclick = '', href = '', disabled = false, primary = false }) {
   const cls = `order-passport-action ${primary ? 'primary' : ''} ${disabled ? 'disabled' : ''}`;
   const inner = `<span class="text-xl">${icon}</span><b>${academyEsc(title)}</b>${sub ? `<small>${academyEsc(sub)}</small>` : ''}`;
@@ -31987,7 +32396,7 @@ function renderOrderCleanProgress(o) {
   const stages = [
     { color: '#64748b', onclick: canManage ? ws('client') : '' },
     { color: '#f59e0b', onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
-    { color: '#0891b2', onclick: canManage ? (windowsCount || o.status === 'measurement_scheduled' || !PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status) ? `openManagerMeasureModal('${o.id}')` : `scheduleMeasurementPrompt('${o.id}')`) : canMeasure ? `openMeasurerV25ForOrder('${o.id}')` : `openWorkOrder('${o.id}')` },
+    { color: '#0891b2', onclick: canMeasure ? `openProjectMeasureStage('${o.id}')` : `openWorkOrder('${o.id}')` },
     { color: '#d97706', onclick: canManage ? `openProposalWizard('${o.id}')` : '' },
     { color: '#7c3aed', onclick: canManage ? `openProjectProductionWorkspace('${o.id}')` : '' },
     { color: '#10b981', onclick: canManage ? `if(!projectCardOpenWorkspace('schedule')) scheduleInstallationPrompt('${o.id}')` : `openWorkOrder('${o.id}')` },
@@ -32109,6 +32518,7 @@ function openClientContactProfile(clientId, orderId = '') {
       </div>
       ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(clientId) : ''}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
+        <div class="md:col-span-2">${clientAddressesHtml(c)}</div>
         <div class="md:col-span-2 space-y-2">${clientIdentityFieldsHtml('client-contact', c)}</div>
         <div><label>Телефон</label><input id="client-contact-phone" type="tel" value="${academyEsc(formatClientPhoneDisplay(c.phone || ''))}" placeholder="+1 (818) 416-6773"></div>
         <div><label>Email</label><input id="client-contact-email" type="email" value="${academyEsc(c.email || '')}" placeholder="client@email.com"></div>
@@ -36001,10 +36411,10 @@ function projectCommandContactsHtml(o, c) {
   return `<div class="project-command-contacts" data-project-contacts>${items.join('')}</div>`;
 }
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
-  const address = orderAddress(o, c) || 'адрес объекта не указан';
   // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
-  const addressHtml = orderAddress(o, c) || !c || !orderUserCanManage(currentUser())
-    ? academyEsc(address)
+  const address = orderAddress(o, c);
+  const addressHtml = address ? '' : !c || !orderUserCanManage(currentUser())
+    ? 'адрес объекта не указан'
     : `<button type="button" class="project-command-client" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
@@ -36015,7 +36425,8 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${address ? clientAddressLinkHtml(address) : ''}<div class="project-command-meta">${addressHtml ? `${addressHtml} · ` : ''}${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -37539,10 +37950,10 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
         </div>
         ${canManage ? `<button type="button" class="btn-ghost text-sm" onclick="openClientContactProfile('${c?.id || ''}','${o.id}')"><i class="bi bi-pencil mr-1"></i>Редактировать</button>` : ''}
       </div>
-      <div class="client-passport-details">
+      <div class="client-address-block">${clientAddressLinkHtml(projectAddress, 'Адрес объекта')}</div>
+      <div class="client-passport-details without-address">
         <div class="client-passport-detail"><span>Телефон</span><strong>${academyEsc(c?.phone || 'не заполнен')}</strong></div>
         <div class="client-passport-detail"><span>Email</span><strong>${academyEsc(c?.email || 'не заполнен')}</strong></div>
-        <div class="client-passport-detail"><span>Адрес объекта</span><strong>${projectAddress ? addressAnchor(projectAddress) : 'не заполнен'}</strong></div>
       </div>
       ${renderClientChannelDock(o, c, canManage)}
       ${renderCallbackPauseControl(o, canManage)}
@@ -39431,7 +39842,7 @@ function managerRememberedFilmId(o) {
 function managerMeasureFormKp(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
+  const open = !measurementHandedInAt(o) && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) { completeManagerMeasurement(oid); return; }
   if (typeof projectEstimateIsApproved === 'function' && projectEstimateIsApproved(o) && typeof openProposalWizard === 'function') { openProposalWizard(oid); return; }
   if (typeof openProjectEstimateWorkspace === 'function') openProjectEstimateWorkspace(oid);
@@ -39674,6 +40085,7 @@ function renderManagerMeasureModal(oid) {
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal manager-measure-modal mm-v2-on ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
+      <div class="measure-visit-returnbar" aria-label="Навигация проекта"><button type="button" class="btn-ghost measure-project-back" data-measure-back-project onclick="${orderIsHistoricalDraft(o) ? `managerMeasureBackToHistoryEntry('${oid}')` : `managerMeasureBackToProject('${oid}')`}">← Проект</button><span>${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</span></div>
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
@@ -39820,7 +40232,7 @@ function renderManagerMeasureModal(oid) {
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
         <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход <i class="mm-v2-waste ${measureWasteTone(measureOpeningsHaveFilm(o) ? measureNestingWastePct(o) : null)}">${measureWasteLabel(o)}</i> · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span><span class="mm-v2-ready ${(() => { const ready = measureReadyCount(o, activeScopeKey); return ready.total && ready.ready === ready.total ? 'ok' : ready.ready ? 'warn' : 'bad'; })()}">${measureReadyCount(o, activeScopeKey).ready} из ${measureReadyCount(o, activeScopeKey).total} готово</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
-        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">Сформировать КП${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
+        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">${!clientSizes && !measurementHandedInAt(o) ? 'Сдать замер' : 'Сформировать КП'}${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -39892,6 +40304,7 @@ function completeManagerMeasurement(oid, backdateDay) {
       backdateDay = measurementOverdueDayKey(o);
     }
     if (!o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
+    measurementDropStaleHandIn(o);
     if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
     if (typeof measureMarkSurvey === 'function') measureMarkSurvey(o);
     const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
@@ -39953,11 +40366,11 @@ function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
   // A past order being typed in: sizes only, back to its entry card — never «сдать замер» (that moves the funnel).
   if (orderIsHistoricalDraft(o)) return `<button class="btn-primary manager-measure-exit" data-history-measure-done style="min-height:48px;flex:1 1 100%" onclick="managerMeasureBackToHistoryEntry('${oid}')">Готово — вернуться в карточку проекта</button>`;
-  const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
+  const open = !measurementHandedInAt(o) && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) {
     // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
     const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
-    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
+    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
     const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
@@ -39970,6 +40383,16 @@ function managerMeasureBackToHistoryEntry(oid) {
   save();
   closeModal();
   openQuickProjectEntry(oid);
+}
+/** Return to this project's contact card, even if the measure was opened from a list.
+ * No status transition, no approval, no payroll and no customer notification. */
+function managerMeasureBackToProject(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanAccess(o, currentUser())) return;
+  if (orderIsHistoricalDraft(o)) return managerMeasureBackToHistoryEntry(oid);
+  save();
+  openProjectCardFromVisit(oid);
+  if (typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 /** Every field is saved as it changes; the button says so and leaves (Owner, 2026-10-24). */
 function managerMeasureSaveAndExit(oid) {
@@ -40296,13 +40719,13 @@ async function managerConfirmAllWindowMeasurements(oid) {
   const persisted = await managerPersistVerifiedMeasurements(oid);
   // Owner, 2026-12-18: sizes confirmed on site, yet the portal kept «Не прибыл к 09:00» and «Выехал на
   // замер». The measurer's confirmation hands the measurement in at once; what is still missing is
-  // listed in the form, as with «Закончил — сдать замер».
+  // listed in the form, as with «Сдать замер».
   if (managerConfirmHandsMeasurementIn(o)) completeManagerMeasurement(oid);
   return persisted;
 }
 /** The measurer confirming every size of an open measurement also hands it in. */
 function managerConfirmHandsMeasurementIn(o) {
-  if (!o || o.measurementDoneAt || o.status !== 'measurement_scheduled') return false;
+  if (!o || o.status !== 'measurement_scheduled' || measurementHandedInAt(o)) return false;
   if (typeof currentUser !== 'function' || currentUser()?.role !== 'measurer') return false;
   return typeof completeManagerMeasurement === 'function';
 }
@@ -40686,7 +41109,7 @@ function confirmScheduleConsultation(oid) {
   // Owner, 2026-10-25: a consultation is never booked without its time.
   const at = scheduleReadDateTime('csch', 'консультации');
   if (!at) return;
-  const measurerId = document.getElementById('csch-measurer').value;
+  const measurerId = document.getElementById('csch-measurer').value || defaultMeasurerId();
   if (measurerId) o.measurerId = measurerId;
   o.consultationAt = at;
   closeModal();
@@ -40799,7 +41222,7 @@ function confirmScheduleMeasurement(oid) {
   const windowEnd = typeof measureReadWindowEnd === 'function' ? measureReadWindowEnd('msch', at) : '';
   if (windowEnd === null) return;
   if (!measurementAddressReady(o)) return;
-  const measurerId = document.getElementById('msch-measurer').value;
+  const measurerId = document.getElementById('msch-measurer').value || defaultMeasurerId();
   if (!measurementCardReady(o)) return;
   o.measurerId = measurerId;
   delete o.measurementAcceptedAt;
@@ -42402,7 +42825,7 @@ function openClientAddressOverlay(clientId) {
           <section>
             <div class="font-black text-slate-900 mb-2">Сохранённые объекты — ${addresses.length}</div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-              ${addresses.length ? addresses.map(address => `<div class="rounded-lg border p-3"><div class="flex items-start justify-between gap-2"><div><div class="font-semibold">${address.isPrimary ? '★ ' : ''}${academyEsc(address.label || 'Объект')}</div><div class="text-sm text-gray-600 mt-1">${academyEsc(address.address || '')}</div>${address.contactName ? `<div class="text-xs text-gray-500 mt-1">Контакт: ${academyEsc(address.contactName)} ${academyEsc(address.contactPhone || '')}</div>` : ''}</div>${address.isPrimary ? '<span class="tag bg-blue-100 text-blue-800">Основной</span>' : `<button class="btn-ghost text-xs" onclick="setClientPrimaryAddressFromOverlay('${clientId}','${address.id}')">Сделать основным</button>`}</div></div>`).join('') : '<div class="text-sm text-gray-500">Адресов объектов пока нет.</div>'}
+              ${addresses.length ? addresses.map(address => `<div class="rounded-lg border p-3"><div class="flex items-start justify-between gap-2"><div><div class="font-semibold">${address.isPrimary ? '★ ' : ''}${academyEsc(address.label || 'Объект')}</div><div class="mt-1">${clientAddressLinkHtml(clientAddressLine(address))}</div>${address.contactName ? `<div class="text-xs text-gray-500 mt-1">Контакт: ${academyEsc(address.contactName)} ${academyEsc(address.contactPhone || '')}</div>` : ''}</div>${address.isPrimary ? '<span class="tag bg-blue-100 text-blue-800">Основной</span>' : `<button class="btn-ghost text-xs" onclick="setClientPrimaryAddressFromOverlay('${clientId}','${address.id}')">Сделать основным</button>`}</div></div>`).join('') : '<div class="text-sm text-gray-500">Адресов объектов пока нет.</div>'}
             </div>
           </section>
           <section class="border-t pt-4">
@@ -43674,7 +44097,11 @@ async function crmShrinkPhoto(file, maxSide = 2048, quality = 0.82) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const pen = canvas.getContext('2d');
+    // JPEG has no transparency: a clear background would turn black.
+    pen.fillStyle = '#ffffff';
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(img, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/jpeg', quality);
   } catch (e) {
     return '';
@@ -45615,12 +46042,21 @@ function premiumOfferClean(raw) {
   const clean = {
     film: String(raw.film || '').trim().slice(0, 80) || null,
     promoPerSqft: Number.isFinite(promo) && promo > 0 ? Math.round(promo * 100) / 100 : null,
+    // Owner, 2026-12-28 (Roger): each direction has its own promo price — solar $15 → $12, smart $65 → $45.
+    promoSmartPerSqft: Number.isFinite(Number(raw.promoSmartPerSqft)) && Number(raw.promoSmartPerSqft) > 0 ? Math.round(Number(raw.promoSmartPerSqft) * 100) / 100 : null,
     days: !until && Number.isInteger(days) && days >= 1 && days <= 60 ? days : null,
     until,
     includes: String(raw.includes || '').trim().slice(0, 160) || null,
     video: raw.video === 'none' || PREMIUM_OFFER_VIDEOS[raw.video] ? raw.video : '',
   };
-  return clean.film || clean.promoPerSqft || clean.includes || clean.video ? clean : null;
+  // Owner, 2026-12-28: «чтобы мы могли ему потом применить какую-то скидку, чтобы он скидку тоже увидел».
+  // A discount on whatever the client picks: a percent (1–50) or a flat amount, with its English line.
+  const percent = Math.round(Number(raw.discountPercent) * 100) / 100;
+  const amount = Math.round(Number(raw.discountAmount) * 100) / 100;
+  clean.discountPercent = Number.isFinite(percent) && percent > 0 && percent <= 50 ? percent : null;
+  clean.discountAmount = !clean.discountPercent && Number.isFinite(amount) && amount > 0 ? amount : null;
+  clean.discountLabel = clean.discountPercent || clean.discountAmount ? (String(raw.discountLabel || '').trim().slice(0, 60) || null) : null;
+  return clean.film || clean.promoPerSqft || clean.promoSmartPerSqft || clean.includes || clean.video || clean.discountPercent || clean.discountAmount ? clean : null;
 }
 /** The film the client reads for this КП: the manager's English name, else the catalog brand and model. */
 function premiumOfferFilmName(prop, order) {
@@ -45647,12 +46083,19 @@ function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
   const order = calc.order;
   const video = order ? premiumOfferVideo(prop, order) : null;
   if (!offer && !video) return null;
+  // Owner, 2026-12-28 (Roger): the solar promo price is for the plain film only; smart film has its own
+  // promo price (or none). The regular price per sq ft the client reads is the plain film's.
+  const smartIds = new Set(order && typeof windowIsSmartFilm === 'function' ? measureAllWindows(order).filter(({ win }) => windowIsSmartFilm(order, win)).map(({ win }) => String(win.id)) : []);
+  const windows = Object.entries(calc.byWindow || {}).filter(([, w]) => w.included && w.area > 0);
+  const hasPlain = windows.some(([id]) => !smartIds.has(String(id)));
   let area = 0, rateArea = 0, discount = 0;
-  Object.values(calc.byWindow || {}).forEach(w => {
-    if (!w.included || !(w.area > 0)) return;
+  windows.forEach(([id, w]) => {
+    const smart = smartIds.has(String(id));
+    const rate = smart ? offer?.promoSmartPerSqft : offer?.promoPerSqft;
+    if (rate && w.perSqft > rate) discount += w.price * (1 - rate / w.perSqft);
+    if (smart && hasPlain) return;
     area += w.area;
     rateArea += w.area * w.perSqft;
-    if (offer?.promoPerSqft && w.perSqft > offer.promoPerSqft) discount += w.price * (1 - offer.promoPerSqft / w.perSqft);
   });
   const basePerSqft = area > 0 ? Math.round(rateArea / area * 100) / 100 : null;
   return {
@@ -45665,7 +46108,43 @@ function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
     until: offer?.until || null,
     includes: offer?.includes || null,
     video,
+    discount_percent: offer?.discountPercent || null,
+    discount_amount: offer?.discountAmount || null,
+    discount_label: offer?.discountLabel || null,
+    promo_smart_per_sqft: offer?.promoSmartPerSqft || null,
   };
+}
+/**
+ * Owner, 2026-12-28 (Roger): the promo follows the client's picks (smart or plain film in the kitchen).
+ * Each film line the promo covers carries its sq ft and its own promo price; the server and the client's
+ * page count the dollars off the lines the client keeps. The offer's discount is the default picks'.
+ */
+function premiumOfferPromoLines(items, offer) {
+  if (!offer || !Array.isArray(items)) return offer;
+  const solar = Number(offer.promo_per_sqft) || 0;
+  const smart = Number(offer.promo_smart_per_sqft) || 0;
+  if (!solar && !smart) return offer;
+  let marked = 0, discount = 0;
+  items.forEach(item => {
+    const sqft = Number(item.quantity);
+    if (item.item_kind !== 'film' || !/sq\.?\s*ft/i.test(item.unit_label || '') || !(sqft > 0)) return;
+    const rate = item.service_code === 'SMART_FILM' ? smart : solar;
+    const price = Number(item.line_price) || 0;
+    if (!(rate > 0) || !(price > rate * sqft)) return;
+    item.dynamic_fields = { ...(item.dynamic_fields || {}), promo_sqft: Math.round(sqft * 100) / 100, promo_per_sqft: rate };
+    marked++;
+    if (item.client_selected !== false) discount += price - rate * sqft;
+  });
+  if (!marked) return offer;
+  return { ...offer, by_line: true, discount: Math.round(discount * 100) / 100 };
+}
+/** The client's total with the promo and the discount, for the manager's preview (the server counts the same). */
+function premiumOfferClientTotal(total, offer) {
+  const base = Math.max(0, Math.round((Number(total) || 0) * 100) / 100);
+  if (!offer) return base;
+  const afterPromo = Math.max(0, Math.round((base - Math.min(Number(offer.discount) || 0, base)) * 100) / 100);
+  const off = offer.discount_percent ? Math.min(afterPromo, Math.round(afterPromo * offer.discount_percent) / 100) : Math.min(afterPromo, Number(offer.discount_amount) || 0);
+  return Math.max(0, Math.round((afterPromo - off) * 100) / 100);
 }
 /** «Ещё вариант КП»: a copy of the project's published КП with its own rooms and coefficient. */
 async function createPremiumProposalVariant(orderId, opts = {}) {
@@ -47197,8 +47676,10 @@ function premiumCanonicalSnapshot(prop) {
   // Owner, 2026-11-12: 2–3 film variants become one client choice in the KP.
   // An option with its own film offers that film only, not the project's film choice.
   if (typeof projectFilmVariantsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
+  // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
+  if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
-  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferCalc(prop, calc) : null;
+  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
   return {
     token: prop.token,
     // Owner, 2026-12-24: the КП's promo (regular price on the lines, the promo with its end, the video).
@@ -49737,7 +50218,7 @@ function agentInsights() {
   });
   if (user.role === 'measurer') {
     const measurements = orders
-      .filter(order => order.measurementAt && !order.measurementDoneAt)
+      .filter(order => order.measurementAt && !measurementHandedInAt(order))
       .sort((a,b)=>String(a.measurementAt).localeCompare(String(b.measurementAt)));
     const futureMeasurements = measurements.filter(order => new Date(order.measurementAt).getTime() >= now.getTime());
     const pending = futureMeasurements.length ? futureMeasurements : measurements.slice(-1);
@@ -51143,7 +51624,7 @@ function calendarClientForOrder(order) {
 function calendarOpenAction(order) {
   return order?._canonicalConsultationId
     ? `openCanonicalConsultationCard('${order._canonicalConsultationId}')`
-    : `openOrder('${order.id}')`;
+    : `openProjectCardFromVisit('${order.id}')`;
 }
 function openCanonicalConsultationCard(consultationId) {
   const item = canonicalConsultations.find(row => row.consultation_id === consultationId);
@@ -54122,6 +54603,8 @@ async function cloudBoot() {
     startLeadAutoProjects();
     // Owner, 2026-12-18: the measurement reminder and the red flag reach the bell.
     if (typeof measureArrivalStartSweep === 'function') measureArrivalStartSweep();
+    // Owner, 2026-12-28: the client's pick in the КП goes onto the windows by itself.
+    if (typeof premiumClientChoiceStartSweep === 'function') premiumClientChoiceStartSweep();
     if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
