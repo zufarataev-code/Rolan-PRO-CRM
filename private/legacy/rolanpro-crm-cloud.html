@@ -45999,6 +45999,8 @@ function premiumOfferClean(raw) {
   const clean = {
     film: String(raw.film || '').trim().slice(0, 80) || null,
     promoPerSqft: Number.isFinite(promo) && promo > 0 ? Math.round(promo * 100) / 100 : null,
+    // Owner, 2026-12-28 (Roger): each direction has its own promo price — solar $15 → $12, smart $65 → $45.
+    promoSmartPerSqft: Number.isFinite(Number(raw.promoSmartPerSqft)) && Number(raw.promoSmartPerSqft) > 0 ? Math.round(Number(raw.promoSmartPerSqft) * 100) / 100 : null,
     days: !until && Number.isInteger(days) && days >= 1 && days <= 60 ? days : null,
     until,
     includes: String(raw.includes || '').trim().slice(0, 160) || null,
@@ -46011,7 +46013,7 @@ function premiumOfferClean(raw) {
   clean.discountPercent = Number.isFinite(percent) && percent > 0 && percent <= 50 ? percent : null;
   clean.discountAmount = !clean.discountPercent && Number.isFinite(amount) && amount > 0 ? amount : null;
   clean.discountLabel = clean.discountPercent || clean.discountAmount ? (String(raw.discountLabel || '').trim().slice(0, 60) || null) : null;
-  return clean.film || clean.promoPerSqft || clean.includes || clean.video || clean.discountPercent || clean.discountAmount ? clean : null;
+  return clean.film || clean.promoPerSqft || clean.promoSmartPerSqft || clean.includes || clean.video || clean.discountPercent || clean.discountAmount ? clean : null;
 }
 /** The film the client reads for this КП: the manager's English name, else the catalog brand and model. */
 function premiumOfferFilmName(prop, order) {
@@ -46038,12 +46040,19 @@ function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
   const order = calc.order;
   const video = order ? premiumOfferVideo(prop, order) : null;
   if (!offer && !video) return null;
+  // Owner, 2026-12-28 (Roger): the solar promo price is for the plain film only; smart film has its own
+  // promo price (or none). The regular price per sq ft the client reads is the plain film's.
+  const smartIds = new Set(order && typeof windowIsSmartFilm === 'function' ? measureAllWindows(order).filter(({ win }) => windowIsSmartFilm(order, win)).map(({ win }) => String(win.id)) : []);
+  const windows = Object.entries(calc.byWindow || {}).filter(([, w]) => w.included && w.area > 0);
+  const hasPlain = windows.some(([id]) => !smartIds.has(String(id)));
   let area = 0, rateArea = 0, discount = 0;
-  Object.values(calc.byWindow || {}).forEach(w => {
-    if (!w.included || !(w.area > 0)) return;
+  windows.forEach(([id, w]) => {
+    const smart = smartIds.has(String(id));
+    const rate = smart ? offer?.promoSmartPerSqft : offer?.promoPerSqft;
+    if (rate && w.perSqft > rate) discount += w.price * (1 - rate / w.perSqft);
+    if (smart && hasPlain) return;
     area += w.area;
     rateArea += w.area * w.perSqft;
-    if (offer?.promoPerSqft && w.perSqft > offer.promoPerSqft) discount += w.price * (1 - offer.promoPerSqft / w.perSqft);
   });
   const basePerSqft = area > 0 ? Math.round(rateArea / area * 100) / 100 : null;
   return {
@@ -46059,7 +46068,32 @@ function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
     discount_percent: offer?.discountPercent || null,
     discount_amount: offer?.discountAmount || null,
     discount_label: offer?.discountLabel || null,
+    promo_smart_per_sqft: offer?.promoSmartPerSqft || null,
   };
+}
+/**
+ * Owner, 2026-12-28 (Roger): the promo follows the client's picks (smart or plain film in the kitchen).
+ * Each film line the promo covers carries its sq ft and its own promo price; the server and the client's
+ * page count the dollars off the lines the client keeps. The offer's discount is the default picks'.
+ */
+function premiumOfferPromoLines(items, offer) {
+  if (!offer || !Array.isArray(items)) return offer;
+  const solar = Number(offer.promo_per_sqft) || 0;
+  const smart = Number(offer.promo_smart_per_sqft) || 0;
+  if (!solar && !smart) return offer;
+  let marked = 0, discount = 0;
+  items.forEach(item => {
+    const sqft = Number(item.quantity);
+    if (item.item_kind !== 'film' || !/sq\.?\s*ft/i.test(item.unit_label || '') || !(sqft > 0)) return;
+    const rate = item.service_code === 'SMART_FILM' ? smart : solar;
+    const price = Number(item.line_price) || 0;
+    if (!(rate > 0) || !(price > rate * sqft)) return;
+    item.dynamic_fields = { ...(item.dynamic_fields || {}), promo_sqft: Math.round(sqft * 100) / 100, promo_per_sqft: rate };
+    marked++;
+    if (item.client_selected !== false) discount += price - rate * sqft;
+  });
+  if (!marked) return offer;
+  return { ...offer, by_line: true, discount: Math.round(discount * 100) / 100 };
 }
 /** The client's total with the promo and the discount, for the manager's preview (the server counts the same). */
 function premiumOfferClientTotal(total, offer) {
@@ -47602,7 +47636,7 @@ function premiumCanonicalSnapshot(prop) {
   // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
   if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
-  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferCalc(prop, calc) : null;
+  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
   return {
     token: prop.token,
     // Owner, 2026-12-24: the КП's promo (regular price on the lines, the promo with its end, the video).
@@ -54519,6 +54553,8 @@ async function cloudBoot() {
     startLeadAutoProjects();
     // Owner, 2026-12-18: the measurement reminder and the red flag reach the bell.
     if (typeof measureArrivalStartSweep === 'function') measureArrivalStartSweep();
+    // Owner, 2026-12-28: the client's pick in the КП goes onto the windows by itself.
+    if (typeof premiumClientChoiceStartSweep === 'function') premiumClientChoiceStartSweep();
     if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.

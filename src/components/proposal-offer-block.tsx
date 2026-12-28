@@ -27,6 +27,9 @@ type ClientOffer = {
   discount_amount?: number | null;
   promo_discount?: number;
   client_discount?: number;
+  /** Owner, 2026-12-28: each line carries its own promo price (solar $12, smart $45); dollars follow the picks. */
+  by_line?: boolean;
+  line_promo_per_sqft?: number | null;
 };
 
 type ClientOption = {
