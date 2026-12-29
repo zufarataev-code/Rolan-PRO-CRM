@@ -275,6 +275,14 @@ async function audit(page: any): Promise<{measured: number; bad: Bad[]}> {
     if (result) return result;
     await page.waitForTimeout(300);
   }
+  const frames = await visibleFrames(page);
+  const empty = [];
+  for (const item of frames) {
+    if (item.main) continue;
+    const nodes = await item.frame.evaluate(COLLECT).catch(() => []);
+    if (!nodes.length) empty.push(item.frame.url());
+  }
+  if (empty.length) throw new Error(`a frame on the screen is empty: ${empty.join(', ')}`);
   throw new Error('the page does not stand still');
 }
 
@@ -294,8 +302,8 @@ async function look(page: any): Promise<{measured: number; bad: Bad[]} | null> {
     }
   }
   if (moved) return null;
-  // An empty frame inside a drawn shell is not a checked screen.
-  if (groups.some((group) => !group.main && !group.nodes.length)) throw new Error('a frame on the screen is empty');
+  // An empty frame inside a drawn shell is not a checked screen. A tall resize can redraw the frame: look again.
+  if (groups.some((group) => !group.main && !group.nodes.length)) return null;
   const places = (nodes: any[]) => nodes.map((node) => node.text + node.points.join(';')).join('|');
   for (const group of groups) if (places(group.nodes) !== places(await group.frame.evaluate(COLLECT))) return null;
   const bad: Bad[] = [];
@@ -452,7 +460,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const tall = Math.min(MAX_HEIGHT, Math.ceil(Math.max(...need)) + 160);
     if (tall > height + 170) {
       await page.setViewportSize({width, height: tall});
-      await page.waitForTimeout(200);
+      await settle(page);
     }
     let result: {measured: number; bad: Bad[]};
     try {
