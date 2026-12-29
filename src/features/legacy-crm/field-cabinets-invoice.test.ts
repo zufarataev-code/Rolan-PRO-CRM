@@ -39,7 +39,7 @@ test('«Завершить замер» is inside the studio; the measurer may l
 
 test('field days are local: «сегодня/завтра/просрочен» and project numbers by the local date', () => {
   const c: any = vm.createContext({ Date });
-  vm.runInContext(slice(html, 'function localDateKey(value = new Date()) {', 'function taskDueDateKey(') + slice(html, 'function fieldDayLabel(value) {', 'function orderMeasuredSqft('), c);
+  vm.runInContext(slice(stages, 'function fieldDayKey(', 'function measureVisitCanAct(') + slice(html, 'function localDateKey(value = new Date()) {', 'function taskDueDateKey(') + slice(html, 'function fieldDayLabel(value) {', 'function orderMeasuredSqft('), c);
   const now = new Date();
   assert.equal(c.fieldDayLabel(now.toISOString()), 'сегодня');
   assert.equal(c.fieldDayLabel(new Date(now.getTime() + 86400000).toISOString()), 'завтра');

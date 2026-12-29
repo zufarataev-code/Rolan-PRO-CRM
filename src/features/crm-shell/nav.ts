@@ -32,7 +32,7 @@ import {
   ZapIcon,
 } from "lucide-react";
 
-import { INSTALLER_GROUPS, INSTALLER_SECTIONS, installerFrame } from "@/features/crm-shell/installer-sections";
+import { FIELD_GROUPS, FIELD_SECTIONS, fieldFrame, isFieldRole, type FieldRole } from "@/features/crm-shell/field-sections";
 
 export type CrmNavItem = {
   title: string;
@@ -139,24 +139,25 @@ export const CRM_NAV: CrmNavGroup[] = [
   },
 ];
 
-const INSTALLER_ICONS: Record<string, LucideIcon> = {
+const FIELD_ICONS: Record<string, LucideIcon> = {
   today: LayoutDashboardIcon, calendar: CalendarDaysIcon, jobs: HardHatIcon, tasks: CheckSquareIcon, payroll: BanknoteIcon, analytics: BarChart3Icon,
-  documents: FileTextIcon, taxes: LandmarkIcon, academy: GraduationCapIcon, gena: SparklesIcon, profile: UserRoundIcon,
+  documents: FileTextIcon, taxes: LandmarkIcon, academy: GraduationCapIcon, gena: SparklesIcon, agent: SparklesIcon, profile: UserRoundIcon,
 };
 
 /**
- * The installer's menu. Owner, 2026-12-28: «это у тебя всё должно быть не в „Ещё“, а слева полностью, чтобы он это
- * видел». The sections live in installer-sections.ts; there is no «Ещё» and no second menu.
+ * The menu of the installer and of the measurer. Owner, 2026-12-28: «это у тебя всё должно быть не в „Ещё“, а слева
+ * полностью, чтобы он это видел». The sections live in field-sections.ts; there is no «Ещё» and no second menu.
  */
-export const INSTALLER_NAV: CrmNavGroup[] = INSTALLER_GROUPS.map((title) => ({
+const fieldNav = (role: FieldRole): CrmNavGroup[] => FIELD_GROUPS.map((title) => ({
   title,
-  items: INSTALLER_SECTIONS.filter((entry) => entry.group === title && !entry.offMenu).map((entry) => ({
+  items: FIELD_SECTIONS[role].filter((entry) => entry.group === title && !entry.offMenu).map((entry) => ({
     title: entry.title,
     href: entry.href,
-    icon: INSTALLER_ICONS[entry.key] ?? BadgeCheckIcon,
+    icon: FIELD_ICONS[entry.key] ?? BadgeCheckIcon,
     image: entry.image,
   })),
 }));
+export const FIELD_NAV: Readonly<Record<FieldRole, CrmNavGroup[]>> = { installer: fieldNav("installer"), measurer: fieldNav("measurer") };
 
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
@@ -173,8 +174,7 @@ export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section),
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
 export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer" | "measurer") {
-  if (role === "installer") return installerFrame(`/crm/section/${key}`);
-  if (role === "measurer") return null;
+  if (isFieldRole(role)) return fieldFrame(role, `/crm/section/${key}`);
   const kept = KEPT[key] ?? KEPT_OWNER[key];
   const item = kept ? { title: kept, ownerOnly: Boolean(KEPT_OWNER[key]) } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
@@ -182,8 +182,7 @@ export function crmSectionSrc(key: string, role: "owner" | "manager" | "installe
 }
 
 export function crmNavFor(role: "owner" | "manager" | "installer" | "measurer" | undefined): CrmNavGroup[] {
-  if (role === "installer") return INSTALLER_NAV;
-  if (role === "measurer") return [];
+  if (isFieldRole(role)) return FIELD_NAV[role];
   return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => (role === "owner" ? !item.managerOnly : !item.ownerOnly)) })).filter(
     (group) => group.items.length,
   );
@@ -261,7 +260,7 @@ export function crmMoneyFrame(pathname: string, role: "owner" | "manager" | "ins
 
 /** Sections with a screen of their own in /crm: an old address or bookmark opens the new one. */
 export function crmSectionMoved(key: string, role: "owner" | "manager" | "installer" | "measurer"): { title: string; href: string } | null {
-  if (role === "installer") return null;
+  if (isFieldRole(role)) return null;
   if (key === "team") return { title: "Команда", href: "/crm/team" };
   if (role !== "owner") return null;
   if (key === "accounting") return { title: "Деньги", href: "/crm/money?tab=operations" };

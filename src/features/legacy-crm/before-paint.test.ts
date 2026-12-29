@@ -6,7 +6,6 @@ import vm from "node:vm";
 import { BEFORE_PAINT_SCRIPT } from "./before-paint";
 
 const PATCH_SOURCES = [
-  "src/features/legacy-crm/surveyor-task-actions.ts",
   "src/features/legacy-crm/mobile-proposals-core.ts",
   "src/features/legacy-crm/order-intake-cleanup.ts",
   "src/features/legacy-crm/mobile-workspace.ts",

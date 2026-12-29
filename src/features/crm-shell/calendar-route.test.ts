@@ -34,11 +34,11 @@ test("events sort by time without changing the list they came from", () => {
 
 test("calendar cards and map use role-aware full project links; lead consultations remain separate", () => {
   const project = { projectId: "p-1", consultationId: "", leadId: "" };
-  assert.equal(calendarEventHref(project, "measurer"), "/legacy-crm#/order/p-1/card");
+  assert.equal(calendarEventHref(project, "measurer"), "/crm/projects/p-1");
   assert.equal(calendarEventHref(project, "installer"), "/crm/projects/p-1");
   assert.equal(calendarEventHref(project, "owner"), "/crm/projects/p-1?returnTo=%2Fcrm%2Fcalendar");
   assert.equal(calendarEventHref(project, "manager"), "/crm/projects/p-1?returnTo=%2Fcrm%2Fcalendar");
-  assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "measurer"), "/legacy-crm#/consultation/c-1");
+  assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "measurer"), "/crm/visits/c-1");
   assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "owner"), "/crm/leads#show=l-1");
 });
 

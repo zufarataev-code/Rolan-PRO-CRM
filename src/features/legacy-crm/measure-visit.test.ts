@@ -71,7 +71,7 @@ test("a visit left open for 3+ hours is flagged to the measurer", () => {
 });
 
 test("the top project card exposes the site's contact and independent check-in/out", () => {
-  const order: any = { id: "o1", number: "R-1", status: "measurement_scheduled", measurerId: "m1", timeline: [], measurements: {rooms: []} };
+  const order: any = { id: "o1", number: "R-1", status: "measurement_scheduled", measurementAt: new Date().toISOString(), measurerId: "m1", timeline: [], measurements: {rooms: []} };
   const ctx = context({ id: "m1", role: "measurer" }, order);
   ctx.projectSiteInfo = () => ({ contactName: "Site Contact", contactPhone: "+1 (310) 555-0101" });
   const client = {name: "Customer", phone: "+1 310 555 0102"};

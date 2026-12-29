@@ -15,7 +15,6 @@ test("phone and desktop use the same complete CRM document", () => {
 
 test("mobile navigation is a shortcut layer over the full role navigation", () => {
   assert.match(legacy, /const mobileNavItems =/);
-  assert.match(legacy, /\['dashboard', 'Сегодня'/);
   assert.match(legacy, /\['dashboard', 'Пульс бизнеса'/);
   assert.match(legacy, /navItems\.find\(\(\[navKey\]\) => navKey === key\)/);
   assert.doesNotMatch(legacy, /\['orders', 'Продажи'/);
@@ -51,11 +50,9 @@ test("the full sidebar still exposes every owner and manager function", () => {
   assert.match(legacy, /onclick="logout\(\)"/);
 });
 
-test("mobile shortcuts preserve the measurer's work; the installer's are in /crm", () => {
-  assert.match(legacy, /role === 'measurer'/);
-  assert.match(legacy, /\['tasks', 'Мои задачи'/);
-  assert.match(legacy, /\['measurements', 'Замеры'/);
-  assert.match(legacy, /\['payroll', 'Зарплата'/);
+test("the menus of the field roles are in /crm only", () => {
+  const menus = legacy.slice(legacy.indexOf("const navItems ="), legacy.indexOf("const compactViewport ="));
+  assert.doesNotMatch(menus, /role === '(measurer|installer)'/);
 });
 
 test("mobile dock keeps iPhone safe areas and accessible touch targets", () => {

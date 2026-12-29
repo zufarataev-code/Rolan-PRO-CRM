@@ -140,7 +140,7 @@ test("«Выехал» for the measurer and the crew send the client the visit l
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   const auto = html.slice(html.indexOf("async function autoNotifyClient("), html.indexOf("// ---------- NOTIFICATIONS ----------"));
   assert.match(auto, /statusKey === 'installation_en_route' \? await clientVisitLink\(o\.id\)/);
-  assert.match(html, /title: 'Выехал на замер'.*measureVisitDepart/);
+  assert.match(html, /title: 'Выехал на объект'.*measureVisitDepart/);
   const stages = readFileSync("private/legacy/production-stages.js", "utf8");
   const depart = stages.slice(stages.indexOf("function measureVisitDepart("), stages.indexOf("/** Stamped when the measurement is handed in"));
   assert.match(depart, /enRouteAt: at/);

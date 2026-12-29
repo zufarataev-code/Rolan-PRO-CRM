@@ -83,11 +83,8 @@ test("a visit booked without a name goes to the only measurer; with several the 
 
 test("the measurer dashboard and list use the ordered tasks and show the archive apart", () => {
   const dashboard = fnOf(html, "renderMeasurerDashboard");
-  assert.match(dashboard, /measurerOpenTasksOrdered\(assigned\)/);
-  assert.match(dashboard, /в архиве: \$\{archive\.length\}/);
-  const tasks = fnOf(html, "renderMeasurerTasks");
-  assert.match(tasks, /measurerOpenTasksOrdered\(mine\)/);
-  assert.match(tasks, /measurerArchiveHtml\(archive\)/);
+  assert.match(dashboard, /measurerOpenTasksOrdered\(mine\)/);
+  assert.match(dashboard, /measurerArchiveHtml\(archive\)/);
   assert.match(fnOf(html, "measurerArchiveHtml"), /Архив просроченных/);
 });
 

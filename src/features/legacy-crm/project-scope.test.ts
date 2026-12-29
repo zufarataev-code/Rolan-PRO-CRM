@@ -77,6 +77,7 @@ test("the browser shows the project first, locked, and never keeps or saves it",
 test("the project link and the card are read like the full open does", () => {
   const store: Record<string, string> = { rolanpro_cloud_card: "u_i1" };
   const sandbox: Record<string, unknown> = {
+    window: {},
     location: { hash: "#/order/o%201/edit" },
     localStorage: { getItem: (key: string) => store[key] ?? null },
     teamLegacyRoleFromServer: (roles: string[]) => (roles?.length === 1 && roles[0] === "INSTALLER" ? "installer" : null),

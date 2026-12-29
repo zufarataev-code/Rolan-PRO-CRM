@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { getRequestSession } from "@/lib/auth/server";
 import { FIELD_CARD_COOKIE, fieldCabinet } from "@/features/crm-shell/field-cabinet";
-import { installerMayOpen } from "@/features/crm-shell/installer-sections";
+import { fieldMayOpen } from "@/features/crm-shell/field-sections";
 import { CrmShell } from "@/features/crm-shell/shell";
 import { PERIOD_BAR_CSS } from "@/features/period-bar/period-bar-css";
 
@@ -26,14 +26,13 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
   const session = await getRequestSession(request);
   if (!session) redirect("/login");
   const office = session.roles.includes(ROLE_CODES.OWNER) || session.roles.includes(ROLE_CODES.MANAGER);
-  // Owner, 2026-12-28: «опять у монтажников два каких-то кабинета… удали старую». The installer's whole cabinet is
-  // here. A measurer still opens only the shared calendar here (2026-12-24: «календарь у всех единый»).
+  // Owner, 2026-12-28: «опять у монтажников два каких-то кабинета… удали старую». The whole cabinet of the installer
+  // and of the measurer is here.
   const field = office ? null : fieldCabinet(session.roles, cookieList.get(FIELD_CARD_COOKIE)?.value);
   if (!office && !field) redirect("/legacy-crm");
   if (session.user.must_change_password && !session.preview) redirect("/change-password");
   const path = headerList.get("x-pathname") || headerList.get("next-url") || "";
-  if (field === "installer" && path.startsWith("/crm") && !installerMayOpen(path)) redirect("/crm");
-  if (field === "measurer" && path && !path.startsWith("/crm/calendar")) redirect("/legacy-crm");
+  if (field && path.startsWith("/crm") && !fieldMayOpen(field, path)) redirect("/crm");
 
   return (
     <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : (field ?? "manager")} userName={session.user.full_name} preview={Boolean(session.preview)}>

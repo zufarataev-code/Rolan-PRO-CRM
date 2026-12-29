@@ -1,5 +1,5 @@
 export const CRM_ROLE_ROUTES = {
-  consultant: "/legacy-crm",
+  consultant: "/crm",
   installer: "/crm",
   installerJobs: "/crm/section/jobs",
   owner: "/crm",
@@ -7,15 +7,14 @@ export const CRM_ROLE_ROUTES = {
 } as const;
 
 export function notificationPathForRoles(roles: string[]) {
-  if (roles.includes("INSTALLER")) return "/crm/section/notifications";
-  if (roles.includes("CONSULTANT")) return "/legacy-crm";
+  if (roles.includes("INSTALLER") || roles.includes("CONSULTANT")) return "/crm/section/notifications";
   return "/notifications";
 }
 
 /**
  * Старые и экспериментальные role-specific адреса остаются только
- * совместимыми входами: владелец, менеджер и специалист по установке попадают
- * в /crm, замерщик — в рабочую CRM /legacy-crm.
+ * совместимыми входами: владелец, менеджер, специалист по установке и замерщик
+ * попадают в /crm.
  */
 export function canonicalRolePath(pathname: string) {
   if (pathname === "/owner" || pathname.startsWith("/owner/")) {

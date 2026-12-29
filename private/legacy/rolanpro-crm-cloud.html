@@ -4,7 +4,7 @@
 <title>RolanPRO CRM</title>
 <!-- PWA: install as mobile app -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="RolanPRO">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a2b4a">
@@ -23350,6 +23350,11 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   const o = getOrder(orderId);
   if (!o) return false;
   const statusBefore = o.status;
+  // Nobody of the crew leaves for a job before its day; the server refuses the same save (field-workspace.ts).
+  if (newStatus === 'installation_en_route' && currentUser()?.role === 'installer' && !fieldDayReached(o.installationAt)) {
+    alert('Выехать можно в день монтажа' + (o.installationAt ? ': ' + fmtDateTime(o.installationAt) : '. Дата ещё не назначена'));
+    return false;
+  }
   if (o?.quickEntryDraft === true && o?.quickProjectImportedCompleted !== true) {
     alert('Это черновик переноса старого проекта. Сначала завершите его в разделе «Выполненные проекты».');
     openQuickProjectEntry(o.id);
@@ -24136,14 +24141,18 @@ function orderPrimaryNextAction(o) {
 /** The measurer's own step on the project card (Owner, 2026-10-24: the card spoke to the manager). */
 function measurerOrderPrimaryAction(o) {
   if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
+  // Owner, 2026-12-28: «если я завтра выезжаю, я же не могу сейчас выехать туда». Before the day of the measure its
+  // date, time and address stand where the button will be.
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !fieldDayReached(o.measurementAt)) return { icon: '📅', title: o.measurementAt ? `Замер ${fieldDayLabel(o.measurementAt).toLowerCase()}, ${typeof measureWindowTimeText === 'function' ? measureWindowTimeText(o) : fmtDateTime(o.measurementAt)}` : 'Дата замера не назначена', sub: `${orderAddress(o, getClient(o.clientId)) || 'Адрес не указан'}. «Выехал на объект» появится в день замера.`, variant: 'soft', disabled: true };
   // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
-  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Откроется навигация, клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на объект', sub: 'Откроется навигация, клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '📍', title: 'Я на объекте', sub: 'CRM отметит приезд и откроет проект. Замер откроется отдельной кнопкой.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openProjectCardFromVisit('${o.id}')` };
   if (o.status === 'measurement_scheduled') return { icon: '📐', title: measureAllWindows(o).length ? 'Продолжить замер' : 'Начать замер', sub: 'Окна, размеры и стекло. «Завершить замер» — внизу замера.', variant: 'primary', onclick: `openMeasurerV25ForOrder('${o.id}')` };
   return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openProjectMeasureStage('${o.id}')` };
 }
 function installerOrderPrimaryAction(o) {
   if (o.status === 'installation_scheduled') return { icon: '✅', title: 'Принять задачу', sub: 'Подтвердите, что увидели назначенный монтаж.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_accepted')` };
+  if (o.status === 'installation_accepted' && !fieldDayReached(o.installationAt)) return { icon: '📅', title: o.installationAt ? `Монтаж ${fmtDateTime(o.installationAt)}` : 'Дата монтажа не назначена', sub: `${orderAddress(o, getClient(o.clientId)) || 'Адрес не указан'}. «Выехал на объект» появится в день монтажа.`, variant: 'soft', disabled: true };
   if (o.status === 'installation_accepted') return { icon: '🚗', title: 'Выехал на объект', sub: 'Зафиксировать начало поездки.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_en_route')` };
   if (o.status === 'installation_en_route') return { icon: '▶', title: 'Начать монтаж', sub: 'Перед началом заполните приёмку и сделайте фото.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_in_progress')` };
   if (o.status === 'installation_in_progress') return { icon: '✓', title: 'Отметить мои услуги выполненными', sub: 'Сначала фото после работы. Можно отмечать и по одной услуге — ниже, в «Мои услуги».', variant: 'success', onclick: `projectMarkMyServicesDone('${o.id}')` };
@@ -24493,17 +24502,13 @@ function parseHash() {
   if (/^#\/service-pricing\/?$/.test(h)) { state.view = 'servicePricing'; }
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
-  // The installer's sections stand in the one menu of /crm (src/features/crm-shell/installer-sections.ts).
-  const installerView = h.match(/^#\/(tasks|payroll|analytics|documents|taxes|academy|gena|profile)\/?$/);
-  if (installerView && currentUser()?.role === 'installer') { state.view = installerView[1]; state.openOrderId = null; }
-  if (/^#\/analytics\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'analytics'; state.openOrderId = null; }
-  // The measurer's dock on the shared calendar (/crm/calendar) comes back to his own sections by these addresses.
-  const measurerView = h.match(/^#\/(payroll|tasks|measurements)\/?$/);
-  if (measurerView && currentUser()?.role === 'measurer') { state.view = measurerView[1]; state.openOrderId = null; }
+  // The sections of the installer and of the measurer stand in the one menu of /crm (src/features/crm-shell/field-sections.ts).
+  const fieldView = h.match(/^#\/(tasks|payroll|analytics|documents|taxes|academy|gena|profile)\/?$/)?.[1];
+  const fieldViewRole = currentUser()?.role;
+  if (fieldView && (fieldViewRole === 'installer' || (fieldViewRole === 'measurer' && ['tasks', 'payroll', 'analytics', 'academy'].includes(fieldView)))) { state.view = fieldView; state.openOrderId = null; }
   // A consultation booked from a lead, tapped on the shared calendar: the field screens open its card.
   const consultationHash = h.match(/^#\/consultation\/([^/?#]+)\/?$/);
   if (consultationHash) { state.view = 'dashboard'; state.openOrderId = null; pendingConsultationCard = decodeURIComponent(consultationHash[1]); openPendingConsultationCard(); }
-  if (/^#\/menu\/?$/.test(h) && currentUser()?.role === 'measurer') { state.view = 'dashboard'; state.openOrderId = null; state.mobileSidebarOpen = true; }
   if (/^#\/dashboard\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   // The new interface (/crm) has one menu for every section; a section it has
   // not redrawn yet opens here by its address: #/section/<key>.
@@ -24515,7 +24520,7 @@ function parseHash() {
   // „Новый проект“». The button of the new interface opens the window itself: #/new-project.
   // Owner, 2026-12-07: «ты убрала колокольчик и сообщения сверху — где им читать сообщения?». The bell and the
   // client messages of the new interface (/crm) open the same two screens the old top bar opened.
-  if (/^#\/notifications\/?$/.test(h) && (crmSectionOpenAllowed('orders') || currentUser()?.role === 'installer')) {
+  if (/^#\/notifications\/?$/.test(h) && (crmSectionOpenAllowed('orders') || ['installer', 'measurer'].includes(currentUser()?.role))) {
     state.view = 'notifications'; state.openOrderId = null; state.modal = null;
     try { markAllRead(); } catch (error) { console.warn('[CRM] notifications', error); }
   }
@@ -24867,12 +24872,12 @@ function loginAsUser(u) {
       state.view = 'orderDetails';
       state.openOrderId = targetOrder.id;
     } else {
-      state.view = u.role === 'measurer' ? 'measurements' : 'dashboard';
+      state.view = 'dashboard';
       if (history.replaceState) history.replaceState(null, '', location.pathname + location.search);
       else location.hash = '';
     }
   } else {
-    state.view = u.role === 'measurer' ? 'measurements' : 'dashboard';
+    state.view = 'dashboard';
   }
   save(); render();
   return true;
@@ -24952,15 +24957,15 @@ function closeMobileSidebar() {
 function openFieldCalendar() {
   state.view = 'dashboard';
   state.openOrderId = null;
-  // The installer is already inside /crm: the page around this frame moves, nothing is loaded again.
-  if (currentUser()?.role === 'installer' && typeof window.crmStay === 'function') window.crmStay('/crm/calendar');
+  // The field employee is already inside /crm: the page around this frame moves, nothing is loaded again.
+  if (typeof window.crmStay === 'function') window.crmStay('/crm/calendar');
   else location.assign('/crm/calendar');
   return '<div class="card">Открываем календарь…</div>';
 }
 
-/** A section of the installer's cabinet has one address, in /crm: a button inside this frame moves the page to it. */
-function installerOpenSection(key) {
-  const path = (window.__RP_INSTALLER_PATHS__ || {})[key];
+/** A section of a field employee's cabinet has one address, in /crm: a button inside this frame moves the page to it. */
+function fieldOpenSection(key) {
+  const path = (window.__RP_FIELD_PATHS__ || {})[key];
   let here = '';
   try { here = window.top !== window.self ? String(window.parent.location.pathname || '') : ''; } catch (error) { here = ''; }
   if (path && here && here !== path && typeof window.crmStay === 'function') { window.crmStay(path); return; }
@@ -24973,7 +24978,7 @@ function selectAppView(key) {
   if (state.installerDay) { state.installerDay.sub = ''; state.installerDay.form = {}; }
   // Owner, 2026-12-23/24: one calendar for everyone. Installers and measurers open the unified CRM calendar.
   if (key === 'calendar' && (user?.role === 'installer' || user?.role === 'measurer')) { openFieldCalendar(); return; }
-  if (user?.role === 'installer') { installerOpenSection(key === 'workday' ? 'dashboard' : key); return; }
+  if (user?.role === 'installer' || user?.role === 'measurer') { fieldOpenSection(key === 'workday' || key === 'measurements' ? 'dashboard' : key); return; }
   if (key === 'roleTesting' && user?.role === 'owner') { window.openRoleTesting?.(); return; }
   if (key === 'installerOps' && (user?.role === 'owner' || user?.role === 'manager')) {
     location.hash = '#/installer-operations';
@@ -25181,15 +25186,16 @@ async function saveManualLead(event) {
 function renderAppShell() {
   const u = currentUser();
   const role = u.role;
-  // Owner, 2026-12-28: «опять у монтажников два каких-то кабинета… удали старую». The menu, the header, the search
-  // and Гена of the installer are the ones of /crm; this page draws only what stands inside the section.
-  if (role === 'installer') return `
-  <div class="app-shell role-installer view-${academyEsc(state.view)}" data-view="${academyEsc(state.view)}" data-role="installer">
+  // Owner, 2026-12-28: «опять у монтажников два каких-то кабинета… удали старую», the same for the measurer. The menu,
+  // the header and the search are the ones of /crm; this page draws only what stands inside the section.
+  if (role === 'installer' || role === 'measurer') return `
+  <div class="app-shell role-${role} view-${academyEsc(state.view)}" data-view="${academyEsc(state.view)}" data-role="${role}">
     <main class="app-main" data-scroll-key="app-main">
       <div class="app-content" data-scroll-key="app-content">${renderView()}</div>
     </main>
   </div>
   ${state.modal || ''}
+  ${role === 'measurer' ? renderAiSidebar() : ''}
   `;
   const navItems = (role === 'manager' || role === 'owner') ? [
     ['dashboard', 'Пульс бизнеса', '📊'],
@@ -25216,23 +25222,12 @@ function renderAppShell() {
     ['referrals', T('referralProgram'), '🎁'],
     ['reviews', T('reviews'), '⭐'],
     ...(role === 'owner' ? [['roleTesting', 'Проверка ролей', '👁'], ['settings', T('settings'), '⚙️']] : []),
-  ] : (role === 'measurer') ? [
-    // Owner, 2026-12-19/20: «Календарь, Статистика, Зарплата, Задачи», all under the thumb (variant A).
-    ['dashboard', 'Сегодня', '📊'],
-    ['measurements', 'Замеры', '📐'],
-    ['calendar', T('calendar'), '📅'],
-    ['analytics', 'Статистика', '📈'],
-    ['payroll', 'Зарплата', '💰'],
-    ['tasks', 'Мои задачи', '✅'],
-    ['academy', 'Академия', '🎓'],
   ] : [];
 
   // The phone dock is a shortcut to sidebar sections, so it reads the sidebar's own
   // names: one section, one name on every screen (audit, 2026-11-17).
   const mobileNavShortcuts = (role === 'manager' || role === 'owner') ? [
     ['dashboard', '⌂'], ['orders', '▣'], ['tasks', '✓'],
-  ] : (role === 'measurer') ? [
-    ['dashboard', '⌂'], ['calendar', '□'], ['analytics', '▥'], ['payroll', '$'], ['tasks', '✓'],
   ] : [];
   const mobileNavItems = mobileNavShortcuts
     .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
@@ -25271,7 +25266,6 @@ function renderAppShell() {
           </a>` : ''}`}
       </nav>
       <div class="p-3 border-t border-slate-700">
-          ${role === 'measurer' ? `<button type="button" class="nav-item w-full text-left" onclick="toggleAiSidebar()"><span class="nav-icon">✦</span><span class="nav-label">Агент</span></button>` : ''}
           <div class="sidebar-user">
           <div class="sidebar-avatar">${u.photo
             ? `<img src="${u.photo}" alt="" style="width:100%;height:100%;border-radius:inherit;object-fit:cover;display:block;">`
@@ -25344,7 +25338,7 @@ function renderAppShell() {
           <span>${academyEsc(label)}</span>
         </button>
       `).join('')}
-      ${mobileNavItems.length < 5 || role === 'measurer' ? `<button type="button" class="${mobileOpen?'active':''}" onclick="toggleSidebar()" aria-label="Открыть все разделы">
+      ${mobileNavItems.length < 5 ? `<button type="button" class="${mobileOpen?'active':''}" onclick="toggleSidebar()" aria-label="Открыть все разделы">
         <span class="mobile-primary-nav-icon">${navIconSvg('more', '•••')}</span>
         <span>Ещё</span>
       </button>` : ''}
@@ -25452,7 +25446,6 @@ function renderView() {
       case 'dashboard': return renderMeasurerDashboard();
       case 'canonicalProjects': return renderCanonicalProjects();
       case 'paymentsdue': return renderPaymentsDue();
-      case 'measurements': return renderMeasurerTasks();
       case 'calendar': return openFieldCalendar();
       case 'analytics': return renderMeasurerStats();
       case 'payroll': return renderMeasurerPay();
@@ -31531,13 +31524,13 @@ async function testLeadBackend() {
 // the numbers are about measurements, the area is sq ft.
 function fieldDayLabel(value) {
   if (!value) return 'без даты';
-  const key = localDateKey(value);
-  const today = localDateKey();
-  const tomorrow = localDateKey(new Date(Date.now() + 86400000));
+  const key = fieldDayKey(value);
+  const today = fieldDayKey();
+  const tomorrow = fieldDayKey(new Date(Date.now() + 86400000));
   if (key === today) return 'сегодня';
   if (key === tomorrow) return 'завтра';
-  if (key < today) return 'просрочен · ' + new Date(value).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
-  return new Date(value).toLocaleDateString('ru-RU', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  if (key < today) return 'просрочен · ' + new Date(value).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'America/Los_Angeles' });
+  return new Date(value).toLocaleDateString('ru-RU', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'America/Los_Angeles' });
 }
 /** The day of an installer's job. A finished or closed one is never late (owner, 2026-12-29, «Работы»). */
 function installerWhenLabel(order) {
@@ -31606,82 +31599,28 @@ function measurerArchiveHtml(archive) {
   if (!archive.length) return '';
   return `<details class="mt-4" data-measurer-archive><summary class="field-section-head" style="cursor:pointer;list-style:none"><h3>🗄 Архив просроченных (${archive.length})</h3><span class="text-xs text-gray-500">старше ${measurerArchiveDays()} дней</span></summary>${renderMeasurerList(archive)}</details>`;
 }
+/**
+ * Owner, 2026-12-28: «если я захожу в „Сегодня“, мои замеры, да, и просто я, открывая этот замер, проваливаюсь в
+ * проект, и там уже у меня эти функции появляются». So this is a list and nothing else: the steps of the visit stand
+ * inside the project. It is also the only list of his measures.
+ */
 function renderMeasurerDashboard() {
-  const u = currentUser();
-  const now = new Date();
-  const todayKey = localDateKey();
-  const assigned = measurerVisibleOrders(u.id);
-  const { main: open, archive } = measurerOpenTasksOrdered(assigned);
-  const todayTasks = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) === todayKey);
-  const nextTask = open.find(o => o.measurementAt && localDateKey(o.measurementAt) >= todayKey) || open[0] || null;
-  const nextClient = nextTask ? getClient(nextTask.clientId) : null;
-  const waitingAccept = open.filter(o => !o.measurementAcceptedAt).length;
-  const overdue = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) < todayKey).length;
-  const completedThisMonth = assigned.filter(o => measurementHandedInAt(o) && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
-  const nextAction = nextTask ? measurerOrderPrimaryAction(nextTask) : null;
-  const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'выезд' : 'выезда'}` : nextTask ? `Ближайший замер — ${fieldDayLabel(nextTask.measurementAt)}` : 'Замеров пока нет';
-  const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : '', archive.length ? `в архиве: ${archive.length}` : ''].filter(Boolean).join(' · ');
-  return `
-  <section class="field-day-hero" aria-label="Рабочий день замерщика">
-    <div class="field-day-overline">${academyEsc(u.name)} · замерщик</div>
-    <h2>${title}</h2>
-    <p>${notes ? academyEsc(notes[0].toUpperCase() + notes.slice(1)) : 'Все замеры приняты'}</p>
-    ${nextTask ? `
-      <div class="field-day-next">
-        <div class="field-day-time">${nextTask.measurementAt ? (typeof measureWindowTimeText === 'function' ? measureWindowTimeText(nextTask) : new Date(nextTask.measurementAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})) : '—'}<small style="display:block;font-size:11px;font-weight:600;opacity:.8">${academyEsc(fieldDayLabel(nextTask.measurementAt))}</small></div>
-        <div>
-          ${typeof measureArrivalBadgeHtml === 'function' ? measureArrivalBadgeHtml(nextTask) : ''}
-          <strong>${academyEsc(nextClient?.name || nextTask.number)}</strong>
-          <span>${academyEsc(orderAddress(nextTask, nextClient) || 'Адрес не указан')}</span>
-        </div>
-        <button type="button" onclick="${nextAction.onclick}">${academyEsc(nextAction.title)}</button>
-      </div>` : `
-      <div class="field-day-next">
-        <div class="field-day-time">✓</div>
-        <div><strong>Свободно</strong><span>Новые назначения появятся здесь автоматически</span></div>
-        <button type="button" onclick="selectAppView('calendar')">Открыть календарь</button>
-      </div>`}
-  </section>
-
-  <div class="field-metric-strip" aria-label="Сводка замерщика">
-    <div><small>Сегодня</small><strong>${todayTasks.length}</strong></div>
-    <div><small>Впереди</small><strong>${open.length}</strong></div>
-    <div><small>Сдано за месяц</small><strong>${completedThisMonth}</strong></div>
-  </div>
-
-  ${buildMeasurerRouteBar(u)}
-  <div class="field-section-head"><h3>Ближайшие замеры</h3><button type="button" onclick="selectAppView('measurements')">Все замеры →</button></div>
-  ${renderMeasurerList(open.slice(0,4))}
-  `;
-}
-function renderMeasurerTasks() {
-  const u = currentUser();
-  const mine = measurerVisibleOrders(u.id);
-  // Today and the coming days first; overdue over 3 days in the archive; done ones after, newest first.
+  const mine = measurerVisibleOrders(currentUser().id);
   const { main: open, archive } = measurerOpenTasksOrdered(mine);
   const done = mine.filter(o => !measurerTaskOpen(o)).sort((a,b) => String(b.measurementDoneAt || b.createdAt || '').localeCompare(String(a.measurementDoneAt || a.createdAt || '')));
-  return `<div class="field-section-head"><h3>Мои замеры</h3><button type="button" onclick="selectAppView('calendar')">Календарь →</button></div>` + buildMeasurerRouteBar(u) + renderMeasurerList(open)
-    + measurerArchiveHtml(archive)
-    + (done.length ? `<div class="field-section-head mt-4"><h3>Сданные</h3></div>` + renderMeasurerList(done.slice(0, 20)) : '');
-}
-function buildMeasurerRouteBar(u) {
-  const today = localDateKey();
-  const todays = measurerVisibleOrders(u.id)
-    .filter(o => o.measurementAt && localDateKey(o.measurementAt) === today && !measurementHandedInAt(o))
-    .sort((a,b) => a.measurementAt.localeCompare(b.measurementAt));
-  const addrs = todays.map(o => orderAddress(o, getClient(o.clientId))).filter(Boolean);
-  if (!addrs.length) return '';
-  const origin = encodeURIComponent(db.settings.officeAddress || 'Los Angeles, CA');
-  const dest = encodeURIComponent(addrs[addrs.length-1]);
-  const waypoints = addrs.slice(0,-1).map(a => encodeURIComponent(a)).join('%7C');
-  const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${waypoints ? '&waypoints=' + waypoints : ''}&travelmode=driving`;
-  return `
-  <div class="card mb-4 flex items-center justify-between flex-wrap gap-2">
-    <div>
-      <div class="font-semibold text-sm">🗺 Замеры сегодня: ${addrs.length}</div>
-      <div class="text-xs text-gray-500">${todays.map(o => `${new Date(o.measurementAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})} — ${getClient(o.clientId)?.name || o.number}`).join(' → ')}</div>
-    </div>
-    <a class="btn-primary text-sm" href="${url}" target="_blank" rel="noopener">🚗 Маршрут в Google Maps</a>
+  const dayKey = o => o.measurementAt ? fieldDayKey(o.measurementAt) : '';
+  const todayKey = fieldDayKey();
+  const today = open.filter(o => dayKey(o) === todayKey);
+  const late = open.filter(o => dayKey(o) && dayKey(o) < todayKey);
+  const ahead = open.filter(o => !dayKey(o) || dayKey(o) > todayKey);
+  const head = (title, count) => `<div class="field-section-head"><h3>${title}</h3>${count ? `<span class="text-sm text-gray-500">${count}</span>` : ''}</div>`;
+  return `<div data-measurer-today>
+    ${head('Сегодня', today.length)}
+    ${today.length ? renderMeasurerList(today) : '<div class="card text-center text-gray-500">На сегодня замеров нет</div>'}
+    ${late.length ? head('Прошёл день, не сданы', late.length) + renderMeasurerList(late) : ''}
+    ${ahead.length ? head('Ближайшие замеры', ahead.length) + renderMeasurerList(ahead) : ''}
+    ${measurerArchiveHtml(archive)}
+    ${done.length ? head('Сданные', done.length) + renderMeasurerList(done.slice(0, 20)) : ''}
   </div>`;
 }
 function renderMeasurerList(tasks) {
@@ -31692,18 +31631,17 @@ function renderMeasurerList(tasks) {
       const c = getClient(o.clientId);
       const accepted = !!o.measurementAcceptedAt;
       const open = measurerTaskOpen(o);
-      const action = measurerOrderPrimaryAction(o);
       const scopes = [...new Set([...orderMeasureScopes(o), ...measureAllWindows(o).map(({ win }) => win.measureScope).filter(Boolean)])];
       const sqft = orderMeasuredSqft(o);
       const windows = measureAllWindows(o).length;
       return `
-      <article class="field-task-card">
+      <article class="field-task-card field-task-open" role="link" tabindex="0" data-measure-open="${academyEsc(o.id)}" aria-label="Открыть проект ${academyEsc(c?.name || o.number)}" onclick="openOrder('${o.id}')" onkeydown="if (event.key === 'Enter') openOrder('${o.id}')">
         <div class="field-task-card-main">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <div class="field-task-kicker">${academyEsc(o.number)}</div>
             <h3>${academyEsc(c?.name || 'Клиент')}</h3>
-            <div class="field-task-meta">${addressAnchor(orderAddress(o, c) || 'Адрес не указан')}</div>
+            <div class="field-task-meta">${academyEsc(orderAddress(o, c) || 'Адрес не указан')}</div>
           </div>
           <span class="tag ${!open ? 'bg-emerald-100 text-emerald-800' : accepted ? 'bg-blue-50 text-blue-800' : 'bg-amber-100 text-amber-800'}">${!open ? '✓ Сдан' : accepted ? 'Принят' : 'Ждёт принятия'}</span>
         </div>
@@ -31715,12 +31653,6 @@ function renderMeasurerList(tasks) {
         </div>
         ${typeof measureArrivalBadgeHtml === 'function' && measureArrivalBadgeHtml(o) ? `<div class="mt-2">${measureArrivalBadgeHtml(o)}</div>` : ''}
         ${windows ? `<div class="mt-2 text-sm text-gray-600">${windows} ${windows === 1 ? 'окно' : windows < 5 ? 'окна' : 'окон'} · <b>${sqft.toFixed(1)} sq ft</b></div>` : ''}
-        </div>
-        <div class="field-task-actions" data-rp-keep-layout>
-          <button type="button" class="field-primary-action" onclick="${action.onclick}">${academyEsc(action.title)}</button>
-          <button type="button" onclick="openOrder('${o.id}')">Проект</button>
-          <button type="button" aria-label="Позвонить" onclick="startCall('${academyEsc(c?.phone || '')}','${academyEsc(c?.id || '')}','${o.id}')">📞</button>
-          <a href="${whatsappLink(c?.phone || '', 'Здравствуйте, я замерщик Rolan PRO, еду к вам на замер.')}" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
         </div>
       </article>`;
     }).join('')}
@@ -38353,7 +38285,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
+      <button class="btn-ghost order-clean-back" onclick="${u?.role === 'measurer' ? `selectAppView('dashboard')` : `state.view='${isInstaller ? 'installations' : 'orders'}'; location.hash=''; render();`}">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Сегодня' : T('orders')}</button>
       <div class="order-clean-heading">${academyEsc(c?.name || o.number || 'Проект')}</div>
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
@@ -40987,7 +40919,7 @@ function completeManagerMeasurement(oid, backdateDay) {
     const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
     closeModal();
     changeStatus(oid, 'measurement_done', undefined, backdated ? { skipClientAuto: true } : {});
-    state.view = 'measurements';
+    state.view = 'dashboard';
     render();
     return;
   }
@@ -45865,7 +45797,7 @@ const ACADEMY_LESSONS = [
     'Накрыть плёнкой пол и мебель рядом с окнами: от воды пол вздувается.',
     'Отодвигать вещи от окна только с разрешения хозяина. Его нет: спросить через менеджера проекта.',
     'Работать аккуратно: инструмент держать на плёнке, воду с пола вытирать сразу.',
-    'Что-то повредили: остановиться, снять и сразу сказать старшему и менеджеру проекта.',
+    'Что-то повредили: остановиться, снять и сразу сказать менеджеру проекта.',
     'После работы убрать за собой, снять «Фото после» и показать хозяину каждое окно.',
     'Хозяин сам проверяет работу и подписывает акт на телефоне. За него не подписывает никто.',
     'Хозяина нет: сообщить менеджеру проекта, ссылка на акт уйдёт клиенту.',
@@ -55006,25 +54938,21 @@ function cloudSelectRole(userId) {
   render();
 }
 /**
- * One person may hold both field cards. The installer's cabinet stands in /crm, the measurer's still in the working
- * CRM, so the chosen card is written where /crm reads it (src/features/crm-shell/field-cabinet.ts).
+ * One person may hold both field cards. Both cabinets stand in /crm, so the chosen card is written where /crm reads it
+ * (src/features/crm-shell/field-cabinet.ts), and the page around this frame is drawn again for that card.
  */
 function cloudOpenFieldCabinet(role) {
   if (role !== 'installer' && role !== 'measurer') return false;
   try { document.cookie = `rp_field_card=${role}; path=/; max-age=31536000; SameSite=Lax`; } catch (_) {}
   if (!ROLANPRO_CLOUD) return false;
-  let framed = false;
-  try { framed = window.top !== window.self; } catch (_) { framed = true; }
-  if (role === 'installer' && !framed) { location.assign('/crm'); return true; }
-  if (role === 'measurer' && framed) { window.top.location.assign('/legacy-crm'); return true; }
-  return false;
+  if (window.__RP_FIELD_ROLE__ === role) return false;
+  window.top.location.assign('/crm');
+  return true;
 }
-/** Which of his field cards the page around this one is for: /crm is the installer's cabinet. */
+/** Which of his field cards the page around this one is for: the server says it (app/legacy-crm/route.ts). */
 function cloudFieldCard(cards, rememberedId) {
-  let framed = false;
-  try { framed = window.top !== window.self && /^\/crm(\/|$)/.test(window.parent.location.pathname); } catch (_) { framed = false; }
-  const both = cards.some(card => card.role === 'installer') && cards.some(card => card.role === 'measurer');
-  if (framed && both) return cards.find(card => card.role === 'installer');
+  const own = cards.find(card => card.role === window.__RP_FIELD_ROLE__);
+  if (own) return own;
   return cards.find(card => card.id === rememberedId) || cards[0];
 }
 

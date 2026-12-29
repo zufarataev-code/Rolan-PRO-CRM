@@ -10,11 +10,16 @@ import {assertServerUsesTestDatabase} from './guard';
 // Owner, 2026-12-28: a measurement in the calendar opens the client and the project, not the measurement window.
 // «Я на объекте» comes first and works without «Выехал»; the measurement opens from its own button and always leads
 // back to the project; the stage «Замер» opens a card with the sizes, or «Добавить размеры» when there are none.
+// Owner, 2026-12-29: one cabinet. «Сегодня» is a list and nothing else, «Выехал на объект» stands inside the project
+// and only on the day of the measure, one «неделя, месяц» switch, coloured icons below, the header under the clock.
 // Invented clients. A save is answered here, nothing is sent to anyone, the workspace is restored after.
 const OUT = 'test-results/measurer-visit-flow';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const FRESH = 'visit-fresh';
 const SIZED = 'visit-sized';
+const AHEAD = 'visit-ahead';
+/** The clock and the battery of his iPhone take this much of the top, the home line this much of the bottom. */
+const NOTCH = {top: 59, topMax: 59, bottom: 34, bottomMax: 34};
 const ADDRESS = '100 Test Street, Los Angeles, CA 90017';
 const mm = (inches: number) => Math.round(inches * 2540) / 100;
 type Role = 'measurer' | 'owner' | 'manager';
@@ -47,6 +52,7 @@ async function main() {
     // Today in Los Angeles, close to now, so the visit is neither late nor on another calendar day.
     const hour = Number(new Date().toLocaleString('en-US', {hour: '2-digit', hourCycle: 'h23', timeZone: 'America/Los_Angeles'}));
     const at = new Date(Date.now() + (hour === 23 ? 0 : 15) * 60_000).toISOString();
+    const ahead = new Date(Date.now() + 2 * 86_400_000).toISOString();
     const order = (id: string, number: string, clientId: string, extra: any) => ({
       id, number, clientId, address: ADDRESS, title: 'QA', status: 'measurement_scheduled', createdAt: new Date(Date.now() - 86_400_000).toISOString(),
       managerId: people.manager.card.id, measurerId: people.measurer.card.id, measurementAt: at, serviceType: 'solar_film', serviceTypes: ['solar_film'],
@@ -54,9 +60,11 @@ async function main() {
     payload.settings = {...payload.settings, serviceOfferings: [...(payload.settings?.serviceOfferings || []), {id: 'visit-film', name: 'Солнцезащитная плёнка', unit: 'sqft', serviceType: 'solar_film', pricePerSqft: 20, active: true}]};
     payload.clients = [
       {id: 'visit-c1', name: 'Анна Тестова', phone: '+13105551801', email: 'anna@example.com', address: ADDRESS, createdAt: at},
-      {id: 'visit-c2', name: 'Борис Пример', phone: '+13105551802', email: 'boris@example.com', address: ADDRESS, createdAt: at}];
+      {id: 'visit-c2', name: 'Борис Пример', phone: '+13105551802', email: 'boris@example.com', address: ADDRESS, createdAt: at},
+      {id: 'visit-c3', name: 'Вера Образцова', phone: '+13105551803', email: 'vera@example.com', address: ADDRESS, createdAt: at}];
     payload.orders = [
       order(FRESH, 'QA-201', 'visit-c1', {}),
+      order(AHEAD, 'QA-203', 'visit-c3', {measurementAt: ahead}),
       // The sizes were marked «со слов клиента» yesterday and the visit was booked after that: it is still ahead.
       order(SIZED, 'QA-202', 'visit-c2', {measurementBy: 'client', measurementDoneAt: new Date(Date.now() - 86_000_000).toISOString(), timeline: [{key: 'measurement_scheduled', at: new Date(Date.now() - 3_600_000).toISOString(), by: people.owner.card.id}], measurements: {rooms: [{id: 'visit-room', name: 'Гостиная', windows: [
         {id: 'visit-w1', name: 'Окно 1', qty: 1, measureScope: 'solar_film', offeringId: 'visit-film', width: mm(36), height: mm(72), pricePerSqft: 20},
@@ -68,7 +76,8 @@ async function main() {
     for (const [role, theme, width] of LOOKS) {
       const phone = width < 500;
       const look = `${role}-${phone ? 'phone' : 'desktop'}-${theme === 'light' ? 'light' : 'dark'}`;
-      const context = await browser.newContext({viewport: {width, height: phone ? 844 : 900}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
+      const iphone = phone && role === 'measurer';
+      const context = await browser.newContext({viewport: iphone ? {width: 430, height: 932} : {width, height: phone ? 844 : 900}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
       await context.addInitScript(`window.__name = window.__name || ((fn) => fn); try { localStorage.setItem('rolanpro.crm.theme.v1', '${theme}'); } catch { /* about:blank has no storage */ }`);
       const login = await context.request.post(BASE + '/api/v1/auth/login', {data: {email: people[role].user.email, password}});
       assert.equal(login.status(), 200, `${look}: login failed`);
@@ -87,6 +96,7 @@ async function main() {
       });
       await context.route(/^https:\/\/(photon\.komoot\.io|nominatim\.openstreetmap\.org|router\.project-osrm\.org)\//, (route: any) => route.abort());
       const page = await context.newPage();
+      if (iphone) await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', {insets: NOTCH});
       page.on('pageerror', (error: Error) => failures.push(`${look}: page error ${error.message}`));
       page.on('dialog', (dialog: any) => { failures.push(`${look}: a message «${dialog.message()}»`); dialog.dismiss().catch(() => {}); });
       const need = (ok: unknown, text: string) => { if (!ok) failures.push(`${look}: ${text}`); };
@@ -99,7 +109,7 @@ async function main() {
         console.log(`@@SHOT ${name}-${look} ${data.length}`);
         for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name}-${look} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
       };
-      // The project page: the field role gets the CRM itself, the office gets it inside the new shell.
+      // The project page: the same one inside the same shell for every role.
       const crm = async (id: string) => {
         for (let i = 0; i < 180; i += 1) {
           for (const frame of page.frames()) {
@@ -177,6 +187,7 @@ async function main() {
         } else {
           // 2. «Я на объекте» without «Выехал», before the measurement.
           need(await act('arrive').isVisible(), 'no «Я на объекте»');
+          need(/Выехал на объект/.test(await act('depart').innerText()), 'no «Выехал на объект» on the day of the measure');
           need(await act('measure').count() === 0, 'the measurement is offered before the arrival');
           await readable(frame, '[data-measure-visit-project]', 'before the arrival');
           await shot('2-project');
@@ -222,7 +233,7 @@ async function main() {
         }
         // 5. The stage «Замер» with sizes: the sizes themselves.
         await page.goto('about:blank');
-        await page.goto(role === 'measurer' ? `${BASE}/legacy-crm#/order/${SIZED}/card` : `${BASE}/crm/projects/${SIZED}`, {waitUntil: 'domcontentloaded'});
+        await page.goto(`${BASE}/crm/projects/${SIZED}`, {waitUntil: 'domcontentloaded'});
         const sized = await crm(SIZED);
         await page.waitForTimeout(600);
         await stageOf(sized);
@@ -241,21 +252,75 @@ async function main() {
         await sized.locator('[data-measure-back-project]').click();
         await modules(sized).waitFor({state: 'detached', timeout: 10_000});
         need(await sized.locator('.project-command-hero').isVisible(), 'the way back from the sizes does not lead to the project');
-        // 6. The measurer's own day: both visits, also the one whose sizes were marked before the booking.
+        // 6. The measurer's one cabinet: the old address leads into it, «Сегодня» is only a list, the steps are in the project.
         if (role === 'measurer') {
           await page.goto('about:blank');
           await page.goto(`${BASE}/legacy-crm`, {waitUntil: 'domcontentloaded'});
-          let day: any = null;
-          for (let i = 0; i < 180 && !day; i += 1) {
-            for (const item of page.frames()) if (!day && await item.locator('.field-day-hero').isVisible().catch(() => false)) day = item;
-            if (!day) await page.waitForTimeout(250);
-          }
-          need(day, 'the measurer\'s day did not open');
-          const list = day ? await day.locator('body').innerText() : '';
-          need(/Сегодня 2 выезда/.test(list), 'the measurer does not see both visits of today');
-          need(list.includes('Борис Пример'), 'a visit booked after the sizes were marked is missing from the measurer\'s day');
-          if (day) await readable(day, '.field-day-next .measure-arrival-badge', 'the visit mark of the day');
+          const view = async (selector: string, where: string) => {
+            for (let i = 0; i < 180; i += 1) {
+              for (const item of page.frames()) if (await item.locator(selector).first().isVisible().catch(() => false)) return item;
+              await page.waitForTimeout(250);
+            }
+            throw new Error(`${where} did not open, the address is ${page.url()}: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)}`);
+          };
+          const day = await view('[data-measurer-today]', '«Сегодня»');
+          need(new URL(page.url()).pathname === '/crm', `the old address stays open: ${page.url()}`);
+          const list = day.locator('[data-measurer-today]');
+          const [now, later = ''] = (await list.innerText()).split('Ближайшие замеры');
+          need(now.includes('Анна Тестова') && now.includes('Борис Пример') && !now.includes('Вера'), `the measures of today are wrong: ${now.replace(/\s+/g, ' ').slice(0, 300)}`);
+          need(later.includes('Вера Образцова'), 'the measure of another day is not listed ahead');
+          need(await list.locator('button').count() === 0, 'there are working buttons on «Сегодня»');
+          await readable(day, '[data-measurer-today]', '«Сегодня»');
           await shot('7-measurer-day');
+          // One shell from here on: a menu tap never loads the page again and never brings a second menu.
+          await page.evaluate('window.sameShell = true');
+          const oneShell = async (where: string) => {
+            need(await page.evaluate('window.sameShell === true'), `${where}: the page was loaded again`);
+            need(new URL(page.url()).pathname.startsWith('/crm'), `${where}: left the CRM for ${page.url()}`);
+            for (const item of page.frames().filter((frame) => frame !== page.mainFrame())) {
+              need(!(await item.evaluate(() => [...document.querySelectorAll('.app-topbar, .mobile-primary-nav, .app-sidebar')].some((node) => (node as HTMLElement).getBoundingClientRect().height > 0)).catch(() => false)), `${where}: a second menu or header`);
+            }
+            if (iphone) {
+              const top = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.rp-crm-topbar img, .rp-crm-topbar button, .rp-crm-topbar a')].map((node) => node.getBoundingClientRect()).filter((box) => box.height > 0).map((box) => box.top)));
+              need(top >= NOTCH.top, `${where}: the header starts at ${top}, under the clock`);
+            }
+          };
+          await oneShell('«Сегодня»');
+          await day.locator(`[data-measure-open="${AHEAD}"]`).click();
+          const early = await crm(AHEAD);
+          await page.waitForURL(`**/crm/projects/${AHEAD}`, {timeout: 15_000});
+          const waits = early.locator('[data-visit-waits]');
+          await waits.waitFor({state: 'visible', timeout: 15_000});
+          need((await waits.innerText()).includes('100 Test Street') && /\d{1,2}:\d{2}/.test(await waits.innerText()), `no date, time and address before the day: ${await waits.innerText()}`);
+          need(await early.locator('[data-visit-project-action]').count() === 0, 'the visit can be started before its day');
+          await readable(early, '[data-measure-visit-project]', 'before the day of the measure');
+          await oneShell('the project ahead');
+          await shot('8-project-ahead');
+          const sections: Array<[string, string, string]> = [['Календарь', 'calendar', ''], ['Статистика', 'analytics', '#app'], ['Зарплата', 'payroll', '#app'], ['Задачи', 'tasks', '#app']];
+          const menu = phone ? page.locator('.rp-crm-dock') : page.locator('nav[aria-label="Разделы CRM"]:visible').first();
+          if (phone) {
+            const icons = await menu.locator('img').evaluateAll((nodes: any[]) => nodes.filter((node) => node.complete && node.naturalWidth > 0).map((node) => decodeURIComponent(node.currentSrc || node.src)));
+            need(icons.length === 5 && icons.every((src: string) => src.includes('/brand/menu/')), `the icons below are not the coloured ones: ${icons.join(', ')}`);
+          }
+          for (const [label, name, inside] of sections) {
+            await menu.getByRole('link', {name: new RegExp(label)}).first().click();
+            await page.waitForURL((url: URL) => url.pathname !== '/crm' && !url.pathname.includes(AHEAD), {timeout: 15_000});
+            if (inside) {
+              await page.waitForTimeout(2_500);
+              await view(inside, `«${label}»`);
+            } else {
+              const week = page.getByRole('button', {name: 'Неделя', exact: true});
+              await week.first().waitFor({state: 'visible', timeout: 45_000});
+              await week.first().click();
+              const map = page.getByRole('button', {name: 'Показать карту'}).filter({visible: true}).first();
+              if (await map.count()) await map.click();
+              await page.waitForTimeout(1_500);
+              need(await page.locator('button:visible').filter({hasText: /недел/i}).count() === 1, `«неделя» stands ${await page.locator('button:visible').filter({hasText: /недел/i}).count()} times on the calendar`);
+              need(await page.locator('button:visible').filter({hasText: /месяц/i}).count() === 1, '«месяц» is repeated on the calendar');
+            }
+            await oneShell(`«${label}»`);
+            await shot(`9-${name}`);
+          }
         }
       } catch (error) {
         failures.push(`${look}: ${String(error).split('\n').slice(0, 3).join(' ')}`);

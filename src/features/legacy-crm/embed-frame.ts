@@ -404,7 +404,7 @@ export const EMBED_FRAME_SCRIPT = `
               const decoded = decodeURIComponent(raw);
               if (/^\\/crm(?:\\/[A-Za-z0-9_%.-]+)*\\/?(?:\\?[A-Za-z0-9_.=&%-]*)?$/.test(decoded) && !/^\\/crm\\/projects\\/[^/]+/.test(decoded.split('?')[0])) return decoded;
             } catch (error) { /* stay with the list */ }
-            return window.__RP_INSTALLER_PATHS__ ? '/crm/section/jobs' : '/crm/projects';
+            return window.__RP_FIELD_ROLE__ ? (window.__RP_FIELD_ROLE__ === 'installer' ? '/crm/section/jobs' : '/crm') : '/crm/projects';
           };
           window.addEventListener('hashchange', () => {
             // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,

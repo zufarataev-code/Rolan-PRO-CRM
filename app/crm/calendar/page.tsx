@@ -367,7 +367,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       {data ? (
         <div className="order-last lg:order-none">
           <div className="crm-cal-map-bar mb-1 flex flex-wrap items-center gap-2">
-          {showMap ? (
+          {/* Owner, 2026-12-28: one «неделя, месяц» switch for the field roles; their map follows it. */}
+          {showMap && office ? (
           <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
             {(["period", "day"] as const).map((value) => (
               <button
@@ -377,7 +378,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                 onClick={() => setMapScope(value)}
                 className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mapScope === value ? "bg-card shadow-xs" : "text-muted-foreground")}
               >
-                {value === "period" ? (office ? (mode === "week" ? "Неделя" : "Месяц") : mode === "week" ? "Вся неделя" : "Весь месяц") : office ? dayParts(selectedDay).long : dayParts(selectedDay).long}
+                {value === "period" ? (mode === "week" ? "Неделя" : "Месяц") : dayParts(selectedDay).long}
               </button>
             ))}
           </div>

@@ -15,13 +15,11 @@ export const ROUTE_ROLE_RULES: Array<{
   { prefix: "/api/v1/field", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT] },
   { prefix: "/installer", roles: [ROLE_CODES.INSTALLER] },
   { prefix: "/installer-app", roles: [ROLE_CODES.INSTALLER] },
-  // Owner, 2026-12-24: one calendar for everyone. A measurer opens only it under /crm.
-  { prefix: "/crm/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] },
   {
-    // Owner, 2026-12-28: one cabinet for the installer, in the same /crm as the office. The shell opens only his own
-    // sections (installer-sections.ts), and the office's data stays closed to him by /api/v1/crm-ui below.
+    // Owner, 2026-12-28: one cabinet for the installer and one for the measurer, in the same /crm as the office. The
+    // shell opens only their own sections (field-sections.ts), and the office's data stays closed to them by /api/v1/crm-ui below.
     prefix: "/crm",
-    roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER],
+    roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT],
   },
   { prefix: "/api/v1/crm-ui/calendar", roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] },
   // Read models of the new interface under /crm (one admin template for every screen).

@@ -670,6 +670,18 @@ function ownerTaskRecipient(payload: JsonObject, id: string) {
   return isObject(user) && (user.role === "owner" || user.role === "manager");
 }
 
+/** The day in Los Angeles of a moment, «2026-12-29»; empty when there is no moment. */
+function laDay(value: number | string) {
+  const at = new Date(value);
+  return Number.isFinite(at.getTime()) ? at.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }) : "";
+}
+
+/** Owner, 2026-12-28: «если я завтра выезжаю, я же не могу сейчас выехать туда». A visit with no date has no departure. */
+function dayReached(visitAt: unknown, at: number) {
+  const day = typeof visitAt === "string" && visitAt ? laDay(visitAt) : "";
+  return Boolean(day) && laDay(at) >= day;
+}
+
 const MEASURE_VISIT_EVENT_KEYS = new Set(["measure_en_route", "measure_visit_started", "measure_visit_finished"]);
 
 /** Keep the first real field stamps when a phone retries or saves a stale copy.
@@ -693,7 +705,7 @@ function mergeFieldMeasureVisit(current: JsonObject, submitted: unknown, roles: 
   const depart = stamp(submitted.enRouteAt);
   const start = stamp(submitted.startedAt);
   if (!visit.enRouteAt && !visit.startedAt && depart !== null && submitted.enRouteBy === actor &&
-      (start === null || depart <= start)) {
+      dayReached(current.measurementAt, depart) && (start === null || depart <= start)) {
     visit.enRouteAt = new Date(depart).toISOString();
     visit.enRouteBy = actor;
     append("measure_en_route", depart, "Замерщик выехал к клиенту");
@@ -765,7 +777,9 @@ export function mergeFieldWorkspace(
       }
       if (key === "status") {
         const status = String(submitted.status || "");
-        if (allowedStatuses.has(status)) next.status = status;
+        // The crew leaves for a job on its day, not before.
+        const early = status === "installation_en_route" && currentOrder.status !== status && !dayReached(currentOrder.installationAt, Date.now());
+        if (allowedStatuses.has(status) && !early) next.status = status;
         continue;
       }
       if (key === "serviceProgress") {

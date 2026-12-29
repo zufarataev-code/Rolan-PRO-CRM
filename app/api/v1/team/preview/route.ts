@@ -72,8 +72,8 @@ export async function POST(request: NextRequest) {
       userId: subject.user_id,
       fullName: subject.full_name,
       roles,
-      // An installer's cabinet is a set of pages in /crm.
-      redirectTo: !office && fieldCabinet(roles, request.cookies.get(FIELD_CARD_COOKIE)?.value) === "installer" ? "/crm" : "/legacy-crm",
+      // The cabinets of the installer and the measurer are pages of /crm.
+      redirectTo: !office && fieldCabinet(roles, request.cookies.get(FIELD_CARD_COOKIE)?.value) ? "/crm" : "/legacy-crm",
     },
     meta: {},
     errors: [],

@@ -21,7 +21,7 @@ function navFor(role: string) {
   return JSON.parse(JSON.stringify(context.out)) as { navItems: string[][]; mobileNavItems: string[][] };
 }
 
-for (const role of ["owner", "manager", "measurer"]) {
+for (const role of ["owner", "manager"]) {
   test(`${role}: every phone dock section has the same name as in the sidebar`, () => {
     const { navItems, mobileNavItems } = navFor(role);
     assert.ok(mobileNavItems.length >= 3);
@@ -40,12 +40,12 @@ test("owner and manager see Пульс бизнеса and Проекты, not О
   }
 });
 
-test("the measurer keeps the short dock names in the sidebar too; the installer's menu is in /crm", () => {
-  assert.deepEqual(navFor("measurer").mobileNavItems.map(([, label]) => label), ["Сегодня", "Календарь", "Статистика", "Зарплата", "Мои задачи"]);
+test("the field roles have no menu here: theirs is in /crm", () => {
+  for (const role of ["measurer", "installer"]) assert.deepEqual(navFor(role), { navItems: [], mobileNavItems: [] });
 });
 
 test("the back button inside a project names the same section as the menu", () => {
-  assert.ok(legacy.includes("← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>"));
+  assert.ok(legacy.includes("← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Сегодня' : T('orders')}</button>"));
   assert.ok(!legacy.includes("← ${isInstaller ? 'Мои задачи'"));
 });
 

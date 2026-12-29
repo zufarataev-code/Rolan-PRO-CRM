@@ -66,7 +66,7 @@ function themeCss(theme: keyof typeof THEMES) {
  * the owner's sections have, in both themes. Only their layout is the installer's own; the dark layer that used to repaint
  * them (installer-cabinet.ts) is gone (Owner, 2026-12-28: one cabinet, nothing laid on top).
  */
-const SHELL = "#app > .app-shell.role-installer";
+const SHELL = "#app > .app-shell:is(.role-installer, .role-measurer)";
 export const INSTALLER_LAYOUT_CSS = `
 ${SHELL} .app-content{max-width:100%;overflow-x:hidden}
 ${SHELL} .installer-pay-breakdown{margin-top:8px}

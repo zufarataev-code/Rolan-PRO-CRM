@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { installerPathFor } from "../crm-shell/installer-sections";
+import { fieldPathFor } from "../crm-shell/field-sections";
 
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 test("the installer reaches salary from the menu, and the old week address still opens it", () => {
   assert.match(html, /case 'payroll': return renderInstallerDayPay\(\);/);
-  assert.equal(installerPathFor("#/payroll"), "/crm/section/payroll");
-  assert.equal(installerPathFor("#/analytics"), "/crm/section/analytics");
+  assert.equal(fieldPathFor("installer", "#/payroll"), "/crm/section/payroll");
+  assert.equal(fieldPathFor("installer", "#/analytics"), "/crm/section/analytics");
 });
 
 test("the installer title is «Специалист по установке» everywhere", () => {

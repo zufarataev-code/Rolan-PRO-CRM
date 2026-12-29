@@ -179,9 +179,7 @@ test('unfinished historical imports stay out of surveyor work and route views', 
   });
   vm.runInContext(`${fn(html, 'measurerVisibleOrders')}; result = measurerVisibleOrders('measurer').map(order => order.id);`, context);
   assert.deepEqual(Array.from(context.result), ['closed']);
-  assert.match(fn(html, 'renderMeasurerDashboard'), /measurerVisibleOrders\(u\.id\)/);
-  assert.match(fn(html, 'renderMeasurerTasks'), /measurerVisibleOrders\(u\.id\)/);
-  assert.match(fn(html, 'buildMeasurerRouteBar'), /measurerVisibleOrders\(u\.id\)/);
+  assert.match(fn(html, 'renderMeasurerDashboard'), /measurerVisibleOrders\(currentUser\(\)\.id\)/);
 });
 
 test('unfinished historical imports cannot leak into the live project funnel', () => {

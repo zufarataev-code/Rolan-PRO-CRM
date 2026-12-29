@@ -13243,6 +13243,16 @@ function measureVisitDurationText(minutes) {
   const m = minutes % 60;
   return h ? `${h} ч ${m} мин` : `${m} мин`;
 }
+/** The day in Los Angeles, whatever the phone's own clock zone is: 2026-12-29. */
+function fieldDayKey(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : '';
+}
+/** Owner, 2026-12-28: «Выехал» only on the day of the visit in Los Angeles, or after it. No date, no departure. */
+function fieldDayReached(at, now = new Date()) {
+  const day = at ? fieldDayKey(at) : '';
+  return Boolean(day) && fieldDayKey(now) >= day;
+}
 function measureVisitCanAct(o) {
   const u = currentUser();
   return Boolean(o && u && o.status === 'measurement_scheduled' && (u.role === 'owner' || u.role === 'manager' || o.measurerId === u.id));
@@ -13271,7 +13281,7 @@ function measureVisitStart(oid) {
  */
 function measureVisitDepart(oid) {
   const o = getOrder(oid);
-  if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt) return;
+  if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt || !fieldDayReached(o.measurementAt)) return;
   // Owner, 2026-12-18: «Выехал» also opens the route — opened right in the tap, or the phone blocks it.
   if (o.measurerId === state.currentUserId) measureVisitOpenRoute(o);
   const at = new Date().toISOString();
@@ -13321,7 +13331,7 @@ function measureVisitCheckOut(oid) {
 /**
  * The project is the first screen of a visit. Owner, 2026-12-28: «я приехал на объект — у меня должна быть возможность
  * нажать, что я на объекте… перед замером он должен нажать. И все, он на объекте, потом у него через отдельную кнопку
- * должен открываться модуль замера». So: «Я на объекте» first (it never waits for «Выехал»), then «Внести замер» as a
+ * должен открываться модуль замера». So: «Я на объекте» never waits for «Выехал», then «Внести замер» as a
  * button of its own, then «Закончил». Only the owner or the assigned measurer clocks a visit here.
  */
 function measureVisitCardHtml(o, c) {
@@ -13340,22 +13350,27 @@ function measureVisitCardHtml(o, c) {
   const canFinish = arrived && !finished && (u.role === 'owner' || !v.startedBy || v.startedBy === u.id);
   const button = (key, cls, label, onclick) => `<button type="button" class="${cls}" data-visit-project-action="${key}" onclick="${onclick}">${label}</button>`;
   const hasSizes = typeof projectHasEnteredSizes === 'function' && projectHasEnteredSizes(o);
-  const buttons = !arrived
-    ? button('arrive', 'btn-primary measure-visit-main', '📍 Я на объекте', `measureVisitStart('${oid}')`)
-      + (v.enRouteAt ? '' : button('depart', 'btn-ghost', '🚗 Выехал, сообщить клиенту', `measureVisitDepart('${oid}')`))
+  const dayReached = fieldDayReached(o.measurementAt);
+  const waits = !arrived && !v.enRouteAt && !dayReached;
+  // Before the day of the measure there is nothing to press for the trip: date, time and address stand there instead.
+  const buttons = waits ? '' : !arrived
+    ? (v.enRouteAt ? '' : button('depart', 'btn-primary measure-visit-main', '🚗 Выехал на объект', `measureVisitDepart('${oid}')`))
+      + button('arrive', v.enRouteAt ? 'btn-primary measure-visit-main' : 'btn-ghost', '📍 Я на объекте', `measureVisitStart('${oid}')`)
     : button('measure', 'btn-primary measure-visit-main', hasSizes ? '📐 Продолжить замер' : '📐 Внести замер', `openMeasurerV25ForOrder('${oid}')`)
       + (canFinish ? button('finish', 'btn-ghost', '✓ Закончил', `measureVisitCheckOut('${oid}')`) : '');
   const status = finished
     ? `✓ Выезд закончен в ${academyEsc(time(v.finishedAt))} · на объекте ${measureVisitDurationText(measureVisitMinutes(o))} · замер ещё не сдан`
     : arrived
       ? `✓ На объекте с ${academyEsc(time(v.startedAt))} · <span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>`
-      : `${v.enRouteAt ? `🚗 Выехал в ${academyEsc(time(v.enRouteAt))}. ` : ''}Нажмите, когда приехали. После этого откроется «Внести замер».`;
+      : waits
+      ? `<span data-visit-waits>📅 ${o.measurementAt ? academyEsc(measureWhenText(o)) : 'Дата замера не назначена'}<br>📍 ${academyEsc((typeof orderAddress === 'function' && orderAddress(o, c)) || 'Адрес не указан')}<br>«Выехал на объект» появится в день замера.</span>`
+      : `${v.enRouteAt ? `🚗 Выехал в ${academyEsc(time(v.enRouteAt))}. Нажмите «Я на объекте», когда приехали.` : 'Нажмите «Выехал на объект»: клиент узнает, кто к нему едет.'} После приезда откроется «Внести замер».`;
   return `<section class="measure-visit-project" data-measure-visit-project data-measure-visit="${finished ? 'done' : arrived ? 'running' : 'ready'}" aria-label="Выезд на замер">
     <div class="measure-visit-project-contact"><b>Выезд на замер · ${academyEsc(name)}</b>
       ${tel ? `<a href="tel:${academyEsc(tel)}" aria-label="Позвонить контакту объекта">${academyEsc(phone)}</a>` : '<span>Телефон не указан</span>'}
     </div>
     <div class="measure-visit-project-status">${status}</div>
-    <div class="measure-visit-project-buttons">${buttons}</div>
+    ${buttons ? `<div class="measure-visit-project-buttons">${buttons}</div>` : ''}
   </section>`;
 }
 function measureVisitBarHtml(o) {
@@ -13365,8 +13380,10 @@ function measureVisitBarHtml(o) {
     const arrival = typeof measureArrivalBannerHtml === 'function' ? measureArrivalBannerHtml(o) : '';
     const depart = visit.enRouteAt
       ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
-      : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
-    return arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#15803d !important;border-color:#15803d !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+      : !fieldDayReached(o.measurementAt)
+      ? `<div class="measure-visit-chip" data-measure-visit="waits" style="flex:1 1 100%;padding:8px 12px">📅 ${o.measurementAt ? academyEsc(measureWhenText(o)) : 'Дата замера не назначена'}. «Выехал на объект» появится в день замера.</div>`
+      : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на объект — сообщить клиенту</button>`;
+    return fieldDayReached(o.measurementAt) || visit.enRouteAt ? arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#15803d !important;border-color:#15803d !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>` : depart;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });

@@ -16,10 +16,11 @@ export const PHONE_TOPBAR_CSS = `
     grid-template-rows: 56px !important;
     align-items: center !important;
     gap: 8px !important;
-    height: 56px !important;
-    min-height: 56px !important;
-    max-height: 56px !important;
-    padding: 0 10px !important;
+    height: calc(56px + env(safe-area-inset-top)) !important;
+    min-height: calc(56px + env(safe-area-inset-top)) !important;
+    max-height: calc(56px + env(safe-area-inset-top)) !important;
+    /* Owner, 2026-12-28: on the iPhone the row hid behind the clock and the battery. */
+    padding: env(safe-area-inset-top) 10px 0 !important;
     overflow: visible !important;
     background: #002024 !important;
     color: #F4FFF9 !important;

@@ -5,9 +5,9 @@ import test from "node:test";
 import { EMBED_FRAME_CSS } from "./embed-frame";
 import { PHONE_TOPBAR_CSS, PHONE_TOPBAR_HTML } from "./phone-topbar";
 
-test("the phone top bar is one 56px row for every role, with a photo slot", () => {
+test("the phone top bar is one 56px row below the status bar for every role, with a photo slot", () => {
   assert.match(PHONE_TOPBAR_CSS, /html\[data-rp-embed="1"\] body \.app-shell \.app-topbar \{ display: none !important; \}/);
-  assert.match(PHONE_TOPBAR_CSS, /height: 56px/);
+  assert.match(PHONE_TOPBAR_CSS, /\n    height: calc\(56px \+ env\(safe-area-inset-top\)\) !important;/, "below the clock and the battery of an iPhone");
   assert.match(PHONE_TOPBAR_CSS, /html\[data-rp-embed="1"\] body \.app-shell \.app-topbar \{ display: none !important; \}/);
   assert.match(PHONE_TOPBAR_CSS, /border-radius: 12px/);
   assert.match(PHONE_TOPBAR_CSS, /width: 40px/);

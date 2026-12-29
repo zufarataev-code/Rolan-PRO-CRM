@@ -88,7 +88,7 @@ async function main() {
           const page = await context.newPage();
           page.on('pageerror', (error: Error) => failures.push(`pageerror@${at}: ${error.message}`));
           const office = person.role === 'owner' || person.role === 'manager';
-          await page.goto(base + (office ? '/crm/section/academy' : '/legacy-crm'), {waitUntil: 'domcontentloaded'});
+          await page.goto(base + '/crm/section/academy', {waitUntil: 'domcontentloaded'});
           let frame: any = null;
           for (let attempt = 0; attempt < 80 && !frame; attempt += 1) {
             const candidate = page.frames().find((item: any) => item.url().includes('legacy-crm'));
@@ -111,10 +111,9 @@ async function main() {
           need(await frame.evaluate('currentUser().role') === person.role, `${at}: opened as ${await frame.evaluate('currentUser().role')}`);
           // A field role goes there by its own menu item, not only by a direct call.
           if (!office) {
-            need(await frame.evaluate(`[...document.querySelectorAll('.app-sidebar [onclick], .app-sidebar button')].some(item => /Академия/.test(item.textContent || ''))`), `${at}: no Академия in the menu`);
+            need(await page.locator('nav[aria-label="Разделы CRM"] a[href="/crm/section/academy"]').count() > 0, `${at}: no Академия in the menu`);
             if (person.role === 'installer') {
               // His cabinet has lessons of its own: they speak only of the installation too and lead on to his whole section.
-              await frame.evaluate(`selectAppView('installerMore'); installerDayGo('academy');`);
               const all = frame.getByRole('button', {name: 'Все материалы академии'});
               await all.waitFor({state: 'visible', timeout: 20_000});
               const lessons = await frame.evaluate(`document.querySelector('#iday').textContent`) as string;

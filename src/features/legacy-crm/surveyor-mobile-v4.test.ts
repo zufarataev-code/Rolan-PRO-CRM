@@ -4,59 +4,33 @@ import test from "node:test";
 
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
-test("surveyor mobile dock exposes today, calendar, statistics, pay and personal tasks", () => {
-  const mobileNav = legacy.slice(
-    legacy.indexOf("const mobileNavShortcuts ="),
-    legacy.indexOf("const compactViewport ="),
-  );
-  const sidebar = legacy.slice(legacy.indexOf("const navItems ="), legacy.indexOf("const mobileNavShortcuts ="));
+// Owner, 2026-12-28: «у меня должны быть мои замеры, и просто я, открывая этот замер, проваливаюсь в проект,
+// и там уже у меня вот эти функции появляются».
+const fnOf = (name: string) => {
+  const from = legacy.indexOf(`function ${name}(`);
+  assert.ok(from >= 0, name);
+  return legacy.slice(from, legacy.indexOf("\n}\n", from) + 2);
+};
 
-  // The dock lists the sections; their names come from the sidebar (nav-names.test.ts).
-  // Owner, 2026-12-19/20: «Календарь, Статистика, Зарплата, Задачи»; «Замеры» stay in the sidebar and on «Сегодня».
-  assert.match(mobileNav, /role === 'measurer'\) \? \[\s*\['dashboard', '⌂'\], \['calendar', '□'\], \['analytics', '▥'\], \['payroll', '\$'\], \['tasks', '✓'\]/);
-  assert.match(
-    sidebar,
-    /role === 'measurer'[\s\S]*?\['dashboard', 'Сегодня'[\s\S]*?\['measurements', 'Замеры'[\s\S]*?\['tasks', 'Мои задачи'/,
-  );
-  assert.match(legacy, /onclick="toggleSidebar\(\)" aria-label="Открыть все разделы"/);
-  assert.match(legacy, /mobileNavItems\.length < 5 \|\| role === 'measurer'/, "the measurer keeps «Ещё» for every section and logout");
+test("«Сегодня» of the measurer is the list of his measures: a tap opens the project, no working buttons", () => {
+  const dashboard = fnOf("renderMeasurerDashboard");
+  assert.match(dashboard, /const mine = measurerVisibleOrders\(currentUser\(\)\.id\);/);
+  assert.match(dashboard, /const todayKey = fieldDayKey\(\);/, "the day of Los Angeles");
+  assert.match(dashboard, /Ближайшие замеры/);
+  assert.doesNotMatch(dashboard, /<button|onclick=/);
+  const list = fnOf("renderMeasurerList");
+  assert.match(list, /data-measure-open/);
+  assert.match(list, /openOrder\('\$\{o\.id\}'\)/);
+  assert.match(list, /sq ft/);
+  assert.doesNotMatch(list, /<button|measurerOrderPrimaryAction|measureVisitDepart|startCall|whatsappLink/, "every action is inside the project");
+  assert.ok(!legacy.includes("function renderMeasurerTasks("), "one list, not two");
 });
 
-test("surveyor today view uses assigned work and resumes the canonical measurement", () => {
-  const dashboard = legacy.slice(
-    legacy.indexOf("function renderMeasurerDashboard()"),
-    legacy.indexOf("function renderMeasurerTasks()"),
-  );
-
-  assert.match(dashboard, /field-day-hero/);
-  assert.match(dashboard, /const assigned = measurerVisibleOrders\(u\.id\)/);
-  // One button: accept, start or continue — the same step as on the card.
-  assert.match(dashboard, /const nextAction = nextTask \? measurerOrderPrimaryAction\(nextTask\) : null;/);
-  assert.match(dashboard, /onclick="\$\{nextAction\.onclick\}"/);
-  assert.match(dashboard, /localDateKey\(o\.measurementAt\) === todayKey/, 'today in local time');
-  assert.match(dashboard, /Сдано за месяц/);
+test("inside the project the measurer takes the job, goes on site and measures", () => {
   // Owner, 2026-12-17: «Принять замер» only takes the job; the measure window opens on site.
   assert.match(legacy, /acceptMeasurementTask\('\$\{o\.id\}'\)/);
   assert.doesNotMatch(legacy, /acceptMeasurementTask\('\$\{o\.id\}', true\)/);
   assert.match(legacy, /title: measureAllWindows\(o\)\.length \? 'Продолжить замер' : 'Начать замер'/);
-  assert.match(dashboard, /selectAppView\('calendar'\)/);
-  assert.match(dashboard, /selectAppView\('measurements'\)/);
-});
-
-test("surveyor task cards keep the existing operational actions", () => {
-  const tasks = legacy.slice(
-    legacy.indexOf("function renderMeasurerList(tasks)"),
-    legacy.indexOf("// ---------- INSTALLER VIEWS ----------"),
-  );
-
-  // Accept / start / continue come from measurerOrderPrimaryAction; «Завершить
-  // замер» moved into the measurement, where missing items are shown in place.
-  assert.match(tasks, /const action = measurerOrderPrimaryAction\(o\);/);
-  assert.match(tasks, /openOrder\('\$\{o\.id\}'\)/);
-  assert.match(tasks, /startCall/);
-  assert.match(tasks, /whatsappLink/);
-  assert.match(tasks, /sq ft/);
-  assert.doesNotMatch(tasks, /T\('m2'\)/);
   assert.match(legacy, /function measureStudioFinish\(orderId, backdateDay\)/);
 });
 

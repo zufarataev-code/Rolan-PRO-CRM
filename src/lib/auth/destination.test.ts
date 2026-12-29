@@ -8,8 +8,8 @@ test("владелец и менеджер попадают в новый инт
   assert.equal(destinationForRoles(["MANAGER"]), "/crm");
 });
 
-test("специалист по установке попадает в свой кабинет в /crm, замерщик пока в рабочую CRM", () => {
-  assert.equal(destinationForRoles(["CONSULTANT"]), "/legacy-crm");
+test("специалист по установке и замерщик попадают в свой кабинет в /crm", () => {
+  assert.equal(destinationForRoles(["CONSULTANT"]), "/crm");
   assert.equal(destinationForRoles(["INSTALLER"]), "/crm");
 });
 
