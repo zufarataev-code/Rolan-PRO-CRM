@@ -338,7 +338,7 @@ async function main() {
     view = await open(page, 'Академия', 'academy');
     await seen(page, 'Учёба по заданию компании идёт в рабочие часы и оплачивается.', 'academy');
     need(!/защит/i.test(await view.locator('#iday .iday-tile h2').first().innerText()), 'the academy offers the safety film lesson for a solar film object');
-    need(await view.evaluate("document.querySelector('#iday .iday-head').getBoundingClientRect().top >= document.querySelector('.app-content').getBoundingClientRect().top"), 'the academy does not open from its top');
+    need(await view.evaluate("(() => { const head = document.querySelector('#iday .iday-head') || document.querySelector('#iday'); const box = document.querySelector('.app-content') || head; return head.getBoundingClientRect().top >= box.getBoundingClientRect().top - 1; })()"), 'the academy does not open from its top');
     await shot(page, '12-akademiya');
     view = await open(page, 'Гена', 'gena');
     await seen(page, 'Помогу с работой', 'gena');

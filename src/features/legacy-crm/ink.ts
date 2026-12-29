@@ -49,14 +49,14 @@ const MORE_LIGHT_BOXES = [
 
 /** Dark in both themes: their own rules paint them so. */
 const ALWAYS_DARK = [
-  ".rates-hero", ".ops-hero", ".rp-cashier-crumb.current",
+  ".ops-hero", ".rp-cashier-crumb.current",
   ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
-  // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
-  ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
 ];
+/** Dark only in the dark theme. Owner, 2026-12-29: the light theme paints these white, so their letters stay dark. */
+const DARK_THEME_ONLY = [".rates-hero", ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown"];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
 const PLATES = [
@@ -85,6 +85,8 @@ ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 /* One window or room opened beside the list of sizes: its light boxes stand on the panel's own dark ground. */
 ${EMERALD} .mm-cs-panel :is(.manager-window-card, .manager-window-card-head, .manager-window-service-bar, .manager-room-focus-head, .manager-measure-services, .manager-size-placeholder) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+${EMERALD} :where(${DARK_THEME_ONLY.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(${DARK_THEME_ONLY.join(", ")}) { ${DARK_INK} ${ALIASES} }
 /* Measurement v2 stays a dark emerald sheet in the light theme too. Its body and footer are light boxes, so they need light letters here. */
 ${ANY} :where(.manager-measure-modal.mm-v2-on, .manager-measure-modal.mm-v2-on .manager-measure-body, .manager-measure-modal.mm-v2-on .manager-measure-footer) { ${LIGHT_INK} ${ALIASES} }
 /* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
@@ -115,7 +117,7 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
 /* The window of an extra payment stays dark in both themes, and so do its fields.
    The claim window is white in the light theme, so its fields keep the dark letters of that theme.
    The document exception stays here too: it adds weight, without it the general rule above wins. */
-${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT},
 ${EMERALD} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {

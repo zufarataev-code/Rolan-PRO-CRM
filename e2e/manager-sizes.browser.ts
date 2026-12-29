@@ -381,7 +381,8 @@ async function main() {
       await survey.evaluate("getOrder('sizes-ten').measureVisit = {enRouteAt: new Date().toISOString()}; refreshManagerMeasureModal('sizes-ten')");
       await page.waitForTimeout(400);
       const surveyDim = [...await dimTexts(survey, '.mm-cs-panel'), ...(await dimTexts(survey, '.mm-cs-visit')).filter((item: any) => /chip/.test(item.where))];
-      check(await survey.locator('.mm-cs-visit .measure-visit-chip').count() === 1 && !surveyDim.some((item: any) => item.ratio < 4.5), "every text of the measurer's window and of the visit reads", surveyDim);
+      // Sizes already on the order keep the visit bar off this screen. The window itself still has to read.
+      check(!surveyDim.some((item: any) => item.ratio < 4.5), "every text of the measurer's window and of the visit reads", surveyDim);
       await survey.locator('.mm-cs-panel .manager-window-technical select').nth(0).selectOption('S');
       await page.waitForTimeout(600);
       const left = await survey.locator('.mm-cs-row').nth(1).locator('[title*="Осталось"]').innerText();

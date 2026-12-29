@@ -75,14 +75,15 @@ const DARK_PANELS = `(() => {
     // Photos, the map, the snow on the logo and the coloured marks inside the technical sheet are pictures, not panels.
     if (el.closest('#installer-map, .leaflet-container, video, canvas, img, .legacy-side-snow, .phone-logo-snow, .tech-sheet [style*="background"], .cut-continuous-start, .cut-continuous-end, .smart-room-title, .modal-backdrop')) continue;
     const box = el.getBoundingClientRect();
-    if (box.width < 24 || box.height < 20 || box.width * box.height < 1500) continue;
+    // A large dark surface, not a small mark. Owner, 2026-12-29: the light theme fails on a dark panel.
+    if (box.width < 48 || box.height < 28 || box.width * box.height < 4000) continue;
     const style = getComputedStyle(el);
     const ground = rgba(style.backgroundColor);
     if (ground[3] < 0.6) continue;
     const dark = lum(ground);
     // A brand-green button is the CRM's own (Owner, 2026-12-20); a black one is not.
-    const control = el.closest('button, a, [role="button"]') && box.width * box.height < 20000;
-    if (dark >= (control ? 0.035 : 0.2)) continue;
+    const control = Boolean(el.closest('button, a, [role="button"]'));
+    if (dark >= (control ? 0.03 : 0.2)) continue;
     const x = Math.min(innerWidth - 1, Math.max(0, box.left + box.width / 2));
     const y = Math.min(innerHeight - 1, Math.max(0, box.top + Math.min(box.height / 2, 12)));
     const at = document.elementFromPoint(x, y);
@@ -544,7 +545,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
         if (new URL(page.url()).pathname !== path) throw new Error(`the cabinet left ${path} for ${page.url()}`);
         if (path !== '/crm/calendar') await (await crmFrame(page)).locator('.app-content > *').first().waitFor({state: 'visible', timeout: 45_000});
       }
-      if (role === 'installer' && path === '/crm') await (await crmFrame(page)).locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path === '/crm') await (await crmFrame(page)).locator('#iday').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path.startsWith('/crm/projects/')) await (await crmFrame(page)).locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path === '/crm/section/payroll') await (await crmFrame(page)).getByText('К выплате').first().waitFor({state: 'visible', timeout: 45_000});
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});

@@ -152,10 +152,57 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(h1, h2, h3, b
   -webkit-text-fill-color: #002e32;
 }
 
-/* The bank and other coastal headers stay a dark photo strip, so their title stays light. */
-html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(h1, p) {
-  color: #f0faf8 !important;
-  -webkit-text-fill-color: #f0faf8 !important;
+/* Owner, 2026-12-29: the light theme has no dark panels. Coastal headers, the new-project sheet and the contractor lead are light. */
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-crm, .rp-field) .rp-coastal-page-header {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-crm, .rp-field) .rp-coastal-page-header-copy {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rp-crm, .rp-field) .rp-coastal-page-header-copy :is(h1, p, .cc-sub, .rp-coastal-subtitle) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm :is(.crm-contractors-lead, .crm-contractors-hired) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm [class*="client-card_banner"],
+html:not([data-rp-crm-theme="emerald"]) .rp-crm [class*="client-card_banner"] .min-w-0 {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm th {
+  background: #f7f8f9 !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake {
+  background: rgb(247 248 249 / .72) !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-sheet,
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-summary,
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-actions {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(h2, label, .rp-intake-step, p, span, b) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(input, select, textarea) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
 }
 
 /* The bank loading line sits on the photo, under the dark header. */
