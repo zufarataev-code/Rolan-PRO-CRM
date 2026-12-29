@@ -195,7 +195,9 @@ day must agree in Los Angeles. Resolve an unverified date or conflicting
 amount against the original evidence before proceeding.
 
 The operation handles a single USD receipt on a completed import with one
-linked deal and an unambiguous production website GCLID. It records the
+linked deal and an unambiguous production website GCLID. The campaign account
+must own the conversion action. Cross-account conversion tracking requires a
+separate review and is deliberately excluded. The operation records the
 owner's review in the immutable event snapshot. It never rewrites the project.
 The ordinary worker sends the approved GCLID only, with the recorded consent
 state. Unknown consent stays unknown. Missing or denied ad-user-data consent

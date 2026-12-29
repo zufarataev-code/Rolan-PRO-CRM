@@ -113,8 +113,9 @@ test("one verified import uses the existing deal and one click-only upload, with
   replace(prisma.googleAdsIntegrationSetting, "findUnique", tx.googleAdsIntegrationSetting.findUnique);
   replace(prisma.consentSnapshot, "findFirst", tx.consentSnapshot.findFirst);
   replace(prisma.legacyWorkspace, "findUnique", async () => ({ payload: workspace }));
-  replace(prisma.conversionUploadOutbox, "findMany", async () => outbox);
-  replace(prisma.conversionUploadOutbox, "updateMany", async () => {
+  replace(prisma.conversionUploadOutbox, "findMany", async () => outbox.map(row => ({ ...row })));
+  replace(prisma.conversionUploadOutbox, "updateMany", async ({ where }: any) => {
+    if (outbox[0].processing_status !== where.processing_status || outbox[0].attempts !== where.attempts) return { count: 0 };
     outbox[0].attempts++; outbox[0].processing_status = "submitting"; outbox[0].last_error = null;
     return { count: 1 };
   });
@@ -138,6 +139,9 @@ test("one verified import uses the existing deal and one click-only upload, with
   const confirm = (values = review) => confirmPaidImport(values, "owner");
   assert.equal((await confirm({ ...review, action_id: "other" })).error, "destination_mismatch");
   assert.equal((await confirm({ ...review, campaign_id: "other" })).error, "unverified_click");
+  point.google_ads_customer_id = "different-leaf";
+  assert.equal((await confirm()).error, "unverified_click");
+  point.google_ads_customer_id = review.customer_id;
   consent.ad_user_data = "DENIED";
   assert.equal((await confirm()).error, "consent_blocked");
   consent.ad_user_data = "UNKNOWN";
@@ -187,7 +191,8 @@ test("one verified import uses the existing deal and one click-only upload, with
   assert.equal(posts.length, 0);
   outbox[0] = { ...queued };
   tokenFailures = 1;
-  assert.equal((await processNextConversionUpload()).status, "retry");
+  const race = await Promise.all([processNextConversionUpload(), processNextConversionUpload()]);
+  assert.deepEqual(race.map(r => r.status).sort(), ["idle", "retry"]);
   assert.equal(posts.length, 0);
   assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
   assert.equal(outbox[0].last_error.code, "paid_import_unconfirmed");
