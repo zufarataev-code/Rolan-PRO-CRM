@@ -173,7 +173,7 @@ test("measurement actions preserve the active scroll position across a full moda
     /function refreshManagerMeasureModal\(oid\) \{[\s\S]*?preservePositionForNextRender\(\);[\s\S]*?render\(\);/,
   );
   assert.match(legacyCrm, /const snapshot = __pendingRenderPosition \|\| captureRenderPosition\(\)/);
-  assert.match(legacyCrm, /function restoreRenderPositionStable\(snapshot\)[\s\S]*?requestAnimationFrame\(\(\) => restoreRenderPosition\(snapshot\)\)/);
+  assert.match(legacyCrm, /function restoreRenderPositionStable\(snapshot\)[\s\S]*?requestAnimationFrame\(\(\) => \{[\s\S]*?const moved = active && active !== placed[\s\S]*?restoreRenderPosition\(moved \? \{ \.\.\.snapshot, focusId: null, focusPlaceholder: null \} : snapshot\);/);
   assert.match(legacyCrm, /\.manager-measure-modal \{[\s\S]*?overflow-anchor: none/);
   assert.match(legacyCrm, /\.manager-measure-body \{[\s\S]*?overflow-anchor: none/);
 });
@@ -312,13 +312,17 @@ test("a number field selects its value on focus, so typing 5 replaces the defaul
   const handler = legacyFn("selectNumberFieldOnFocus");
   assert.match(legacyCrm, /document\.addEventListener\('focusin', selectNumberFieldOnFocus\);/);
   let selected = 0;
-  class HTMLInputElement { type = "number"; readOnly = false; disabled = false; value = "1"; select() { selected++; } }
+  class HTMLInputElement { id = "mm-new-width"; type = "number"; readOnly = false; disabled = false; value = "1"; select() { selected++; } }
   const field = new HTMLInputElement();
-  const ctx = { HTMLInputElement, document: { activeElement: field }, setTimeout: (cb: () => void) => cb() };
+  const ctx: Record<string, unknown> = { HTMLInputElement, document: { activeElement: field }, setTimeout: (cb: () => void) => cb(), __keepTypedNumber: "" };
   vm.createContext(ctx);
   vm.runInContext(handler, ctx);
   (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
   assert.equal(selected, 1);
+  ctx.__keepTypedNumber = "mm-new-width";
+  (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
+  assert.equal(selected, 1, "the redraw puts the cursor back without selecting the digits typed so far");
+  ctx.__keepTypedNumber = "";
   field.readOnly = true;
   (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
   assert.equal(selected, 1, "read-only fields are left alone");

@@ -122,7 +122,11 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
       await context.route(/\/api\/v1\/crm-ui\/projects(\?|$)/, async (route: any) => {
         if (route.request().method() !== 'GET') return route.continue();
-        const response = await route.fetch();
+        // Four looks open the screen together. One dropped connection must not fail the finished check.
+        const response = await route.fetch().catch(async (error: unknown) => {
+          if (!String(error).includes('ECONNRESET')) throw error;
+          return route.fetch();
+        });
         const body = await response.json();
         return route.fulfill({response, json: {...body, data: {...body.data, columns: COLUMNS}}});
       });
