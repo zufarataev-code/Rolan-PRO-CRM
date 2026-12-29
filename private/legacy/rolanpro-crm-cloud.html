@@ -2441,10 +2441,47 @@
   .project-cashier-map.compact .project-cashier-add-toggle { margin-top:0;padding:4px 0; }
   /* Печатные документы внутри CRM (заказ-наряд, ТЗ-лист, раскрой, КП, акт, счёт) */
   #rp-print-overlay { position:fixed;inset:0;z-index:2147483646;background:#0f172a;display:flex;flex-direction:column; }
-  #rp-print-overlay .rp-print-bar { flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top, 0px));background:#fff;border-bottom:1px solid #e2e8f0;color:#0f172a;font-size:15px; }
-  #rp-print-overlay .rp-print-bar b { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-  #rp-print-overlay .rp-print-actions { display:flex;gap:8px;flex:none; }
-  #rp-print-overlay iframe { flex:1;width:100%;border:0;background:#fff; }
+  #rp-print-overlay .rp-print-bar { flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top, 0px));background:#fff;border-bottom:1px solid #d2e3da;color:#002e32;font-size:15px; }
+  #rp-print-overlay .rp-print-bar b { min-width:0;flex:1 1 8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#002e32; }
+  #rp-print-overlay .rp-print-actions { display:flex;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end; }
+  #rp-print-overlay .rp-print-back, #rp-print-overlay .rp-print-close, .rp-doc-back, .rp-doc-close { min-height:44px;min-width:44px; }
+  #rp-print-overlay .rp-print-back { flex:none; }
+  #rp-print-overlay iframe, #rp-print-overlay .rp-print-file { flex:1;width:100%;border:0;background:#fff; }
+  #rp-print-overlay .rp-print-file { display:flex;align-items:center;justify-content:center;overflow:auto;padding:12px; }
+  #rp-print-overlay .rp-print-file img, #rp-print-overlay .rp-print-file video { max-width:100%;max-height:100%;object-fit:contain; }
+  html[data-rp-crm-theme="emerald"] #rp-print-overlay .rp-print-bar { background:#1c4236;border-bottom-color:rgb(179 235 215 / .38);color:#effbf5; }
+  html[data-rp-crm-theme="emerald"] #rp-print-overlay .rp-print-bar b { color:#effbf5; }
+  html[data-rp-crm-theme="emerald"] #rp-print-overlay .btn-ghost { color:#effbf5;border-color:#8fd0b4; }
+  html:not([data-rp-crm-theme="emerald"]) #rp-print-overlay .btn-primary { background:#004d4f;color:#f7f8f9; }
+  html[data-rp-crm-theme="emerald"] #rp-print-overlay .btn-primary { background:#0b6b4e;color:#f7fffb; }
+  html body .modal-content .measure-head.rp-doc-bar,
+  html body .modal-content .rp-doc-bar,
+  html body .rp-doc-bar { position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top, 0px));background:#ffffff !important;border-bottom:1px solid #d2e3da !important;color:#002e32 !important; }
+  html body .modal-content .measure-head.rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close),
+  html body .modal-content .rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close),
+  html body .rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close) { color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; }
+  html body .modal-content .measure-head.rp-doc-bar :is(button, .btn-ghost),
+  html body .rp-doc-bar :is(button, .btn-ghost) { background:#ffffff !important; border:1px solid #3f4f4b !important; }
+  html body .modal-content .measure-head.rp-doc-bar h3, html body .rp-doc-bar h3, html body .rp-doc-bar b { background:transparent !important; border:0 !important; color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; }
+  html body .modal-content .rp-doc-bar .btn-primary, html body .rp-doc-bar .btn-primary { background:#004d4f !important; color:#f7f8f9 !important; -webkit-text-fill-color:#f7f8f9 !important; border-color:#004d4f !important; }
+  html[data-rp-crm-theme="emerald"] body .modal-content .measure-head.rp-doc-bar,
+  html[data-rp-crm-theme="emerald"] body .modal-content .rp-doc-bar,
+  html[data-rp-crm-theme="emerald"] body .rp-doc-bar { background:#1c4236 !important;border-bottom-color:rgb(179 235 215 / .38) !important;color:#effbf5 !important; }
+  html[data-rp-crm-theme="emerald"] body .modal-content .measure-head.rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close),
+  html[data-rp-crm-theme="emerald"] body .rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close) { color:#effbf5 !important; -webkit-text-fill-color:#effbf5 !important; }
+  html[data-rp-crm-theme="emerald"] body .modal-content .measure-head.rp-doc-bar :is(button, .btn-ghost),
+  html[data-rp-crm-theme="emerald"] body .rp-doc-bar :is(button, .btn-ghost) { background:#1c4236 !important; border-color:#8fd0b4 !important; }
+  html[data-rp-crm-theme="emerald"] body .rp-doc-bar h3, html[data-rp-crm-theme="emerald"] body .rp-doc-bar b { background:transparent !important; border:0 !important; color:#effbf5 !important; -webkit-text-fill-color:#effbf5 !important; }
+  html[data-rp-crm-theme="emerald"] body .modal-content .rp-doc-bar .btn-primary, html[data-rp-crm-theme="emerald"] body .rp-doc-bar .btn-primary { background:#0b6b4e !important; color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important; }
+  @media (max-width: 767px) {
+    .modal-backdrop[data-rp-doc-view] { padding:0 !important; align-items:stretch !important; top:0 !important; }
+    .modal-backdrop[data-rp-doc-view] .modal-content { width:100% !important; max-width:100% !important; height:100dvh !important; max-height:100dvh !important; border-radius:0 !important; }
+    html body .modal-content .rp-doc-bar, html body .rp-doc-bar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
+    html body .rp-doc-bar .rp-doc-back { grid-column:1; }
+    html body .rp-doc-bar > div:has(h3), html body .rp-doc-bar > b, html body .rp-doc-bar .project-sizes-title { grid-column:2; min-width:0; }
+    html body .rp-doc-bar .rp-doc-close, html body .rp-doc-bar .project-sizes-close { grid-column:3; }
+    html body .rp-doc-bar .flex, html body .rp-doc-bar .project-sizes-actions { grid-column:1 / -1; }
+  }
   @media print { #rp-print-overlay { display:none !important; } }
   /* Ширины рулона у модели плёнки (склад): отмеченные — в которых модель выпускается; 72″ — широкая */
   .catalog-roll-widths { display:inline-flex;gap:4px;flex-wrap:wrap; }
@@ -16583,13 +16620,15 @@ function renderWorkOrderCut(order) {
 function openWorkOrder(orderId) {
   const order = getOrder(orderId);
   if (!order) return;
+  rpBeginDocView();
   state.modal = `
-  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+  <div class="modal-backdrop" data-rp-doc-view onclick="if(event.target===this) rpDocBack()">
     <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-rp-keep-layout>
       <style>${workOrderBodyCss()}</style>
-      <div class="project-sizes-head">
+      <div class="project-sizes-head rp-doc-bar" data-rp-doc-view>
+        <button type="button" class="btn-ghost rp-doc-back" onclick="rpDocBack()">← Назад</button>
         <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(orderServiceSummaryLabel(order))}</p></div>
-        <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
+        <button type="button" class="btn-ghost project-sizes-close rp-doc-close" aria-label="Закрыть" onclick="rpDocBack()">✕</button>
         <div class="project-sizes-actions">
           <button type="button" class="btn-primary" data-work-order-pdf onclick="saveWorkOrderPdf('${order.id}', this)">Скачать PDF</button>
           <button type="button" class="btn-ghost" data-work-order-print onclick="${rpPdfOpensPhoneMenu() ? `saveWorkOrderPdf('${order.id}', this)` : `printWorkOrder('${order.id}')`}">Печать</button>
@@ -16607,25 +16646,169 @@ function openWorkOrder(orderId) {
 }
 
 // Owner, 2026-11-10 (iPad): «ТЗ для монтажников открывается белым экраном, с которого не выйти».
-// window.open('') + document.write opens a blank tab; in the installed app (PWA) on iPad it is a
-// blank sheet with no address bar and no close button. Printable documents now open INSIDE the
-// CRM — an overlay with an iframe, «Печать / PDF» and «Закрыть». Works everywhere, nothing to allow.
+// Owner, 2026-12-29 (phone, PWA): a document opened from the field cabinet filled the screen
+// with no way back. Printable documents stay INSIDE the CRM, with «← Назад», × and the phone
+// back gesture. Download and share stay explicit buttons; they do not navigate away.
+const rpDocReturn = { place: null, pushed: false, closing: false };
+function rpCaptureDocPlace() {
+  const content = document.querySelector('.app-content, .app-main');
+  return {
+    view: state.view,
+    openOrderId: state.openOrderId,
+    hash: location.hash,
+    windowTop: window.scrollY || document.documentElement.scrollTop || 0,
+    contentTop: content ? content.scrollTop : 0,
+    snapshot: typeof captureRenderPosition === 'function' ? captureRenderPosition() : null,
+  };
+}
+function rpRestoreDocPlace(place) {
+  const target = place || rpDocReturn.place;
+  if (!target) {
+    state.view = 'dashboard';
+    state.openOrderId = null;
+    render();
+    return;
+  }
+  state.view = target.view || 'dashboard';
+  state.openOrderId = target.openOrderId || null;
+  render();
+  const apply = () => {
+    window.scrollTo(0, target.windowTop || 0);
+    const content = document.querySelector('.app-content, .app-main');
+    if (content) content.scrollTop = target.contentTop || 0;
+    if (target.snapshot && typeof restoreRenderPosition === 'function') restoreRenderPosition(target.snapshot);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(apply));
+}
+function rpBeginDocView() {
+  if (!rpDocReturn.place) rpDocReturn.place = rpCaptureDocPlace();
+  if (rpDocReturn.pushed) return;
+  try { history.pushState({ rpDoc: 1 }, ''); rpDocReturn.pushed = true; } catch (_) {}
+}
+function rpDocViewStillOpen() {
+  return Boolean(document.getElementById('rp-print-overlay') || (typeof state?.modal === 'string' && state.modal.includes('data-rp-doc-view')));
+}
+function rpEndDocView({ fromPop = false, restore = true } = {}) {
+  if (rpDocViewStillOpen()) return;
+  const place = rpDocReturn.place;
+  rpDocReturn.place = null;
+  const pushed = rpDocReturn.pushed;
+  rpDocReturn.pushed = false;
+  if (restore) rpRestoreDocPlace(place);
+  if (!fromPop && pushed) {
+    rpDocReturn.closing = true;
+    try { history.back(); } catch (_) { rpDocReturn.closing = false; }
+  }
+}
+function rpDocBack() {
+  if (document.getElementById('rp-print-overlay')) { rpClosePrintableDocument(); return; }
+  if (state.modal) { closeModal(); return; }
+  rpRestoreDocPlace(null);
+}
+function rpClosePrintableDocument({ fromPop = false } = {}) {
+  const overlay = document.getElementById('rp-print-overlay');
+  if (!overlay) return;
+  overlay.remove();
+  document.removeEventListener('keydown', rpPrintOverlayKey);
+  rpEndDocView({ fromPop });
+}
+function rpPrintOverlayKey(event) { if (event.key === 'Escape') rpClosePrintableDocument(); }
+function rpIsInAppFileHref(href) {
+  const value = String(href || '');
+  if (!value || /^(tel:|sms:|mailto:|javascript:)/i.test(value)) return false;
+  if (/maps\.google|google\.com\/maps|maps\.apple|wa\.me|whatsapp|t\.me|instagram|facebook|stripe|chase/i.test(value)) return false;
+  return /\.pdf($|[?#])/i.test(value) || /\/api\/v1\/(files|media)\b/i.test(value) || value.startsWith('blob:') || /^data:(application\/pdf|image\/|video\/)/i.test(value);
+}
+function rpOpenFileViewer(url, title = 'Документ') {
+  const safe = String(url || '');
+  if (!safe) return;
+  rpOpenPrintableDocument(title, '', { fileUrl: safe, fileTitle: title });
+}
+async function rpShareOrDownloadFile(file, button) {
+  if (!file) return;
+  if (typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))) {
+    try { await navigator.share({ files: [file] }); return; } catch (error) { if (error?.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url; link.download = file.name; link.rel = 'noopener';
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  if (button) button.disabled = false;
+}
+async function rpDownloadHtmlPdf(html, title, button) {
+  const label = button?.textContent || 'Скачать PDF';
+  if (button) { button.disabled = true; button.textContent = 'Готовлю PDF…'; }
+  try {
+    const bytes = await rpHtmlToPdf(html, title);
+    const file = new File([bytes], `${String(title || 'Документ').replace(/[\\/:*?"<>|]+/g, '-')}.pdf`, { type: 'application/pdf' });
+    await rpShareOrDownloadFile(file, button);
+  } catch (error) {
+    console.error('document pdf', error);
+    alert('PDF не собрался. Нажмите «Скачать PDF» ещё раз.');
+  }
+  if (button) { button.disabled = false; button.textContent = label; }
+}
 function rpOpenPrintableDocument(title, html, options = {}) {
   const prev = document.getElementById('rp-print-overlay');
-  if (prev) prev.remove();
+  if (prev) {
+    prev.remove();
+    document.removeEventListener('keydown', rpPrintOverlayKey);
+  } else {
+    rpBeginDocView();
+  }
   const overlay = document.createElement('div');
   overlay.id = 'rp-print-overlay';
-  overlay.innerHTML = `<div class="rp-print-bar"><b>${academyEsc(title || 'Документ')}</b><div class="rp-print-actions">${typeof options.pdf === 'function' ? '<button type="button" class="btn-primary" data-pdf>Скачать PDF</button>' : ''}<button type="button" class="${typeof options.pdf === 'function' ? 'btn-ghost' : 'btn-primary'}" data-print>${typeof options.pdf === 'function' ? 'Печать' : 'Печать / PDF'}</button><button type="button" class="btn-ghost" data-close>Закрыть</button></div></div><iframe title="${academyEsc(title || 'Документ')}"></iframe>`;
+  overlay.setAttribute('data-rp-doc-view', '1');
+  const canShare = typeof navigator.share === 'function';
+  const pdfBtn = typeof options.pdf === 'function' || html ? '<button type="button" class="btn-primary" data-pdf>Скачать PDF</button>' : '';
+  const shareBtn = canShare ? '<button type="button" class="btn-ghost" data-share>Поделиться</button>' : '';
+  const printBtn = options.fileUrl ? '' : `<button type="button" class="btn-ghost" data-print>Печать</button>`;
+  overlay.innerHTML = `<div class="rp-print-bar"><button type="button" class="btn-ghost rp-print-back" data-back>← Назад</button><b>${academyEsc(title || 'Документ')}</b><div class="rp-print-actions">${pdfBtn}${shareBtn}${printBtn}<button type="button" class="btn-ghost rp-print-close" data-close aria-label="Закрыть">×</button></div></div>${options.fileUrl ? `<div class="rp-print-file" data-file></div>` : `<iframe title="${academyEsc(title || 'Документ')}"></iframe>`}`;
   document.body.appendChild(overlay);
   const frame = overlay.querySelector('iframe');
-  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = event => { if (event.key === 'Escape') close(); };
-  document.addEventListener('keydown', onKey);
-  overlay.querySelector('[data-close]').addEventListener('click', close);
-  overlay.querySelector('[data-pdf]')?.addEventListener('click', event => options.pdf(event.currentTarget));
-  overlay.querySelector('[data-print]').addEventListener('click', () => {
+  document.addEventListener('keydown', rpPrintOverlayKey);
+  overlay.querySelector('[data-back]').addEventListener('click', () => rpClosePrintableDocument());
+  overlay.querySelector('[data-close]').addEventListener('click', () => rpClosePrintableDocument());
+  overlay.querySelector('[data-pdf]')?.addEventListener('click', async event => {
+    if (typeof options.pdf === 'function') { options.pdf(event.currentTarget); return; }
+    if (options.fileUrl) {
+      try {
+        const response = await fetch(options.fileUrl);
+        const blob = await response.blob();
+        await rpShareOrDownloadFile(new File([blob], `${title || 'document'}.pdf`.replace(/\.pdf\.pdf$/i, '.pdf'), { type: blob.type || 'application/pdf' }), event.currentTarget);
+      } catch (_) {
+        const link = document.createElement('a');
+        link.href = options.fileUrl; link.download = title || 'document'; link.rel = 'noopener';
+        document.body.appendChild(link); link.click(); link.remove();
+      }
+      return;
+    }
+    rpDownloadHtmlPdf(html, title, event.currentTarget);
+  });
+  overlay.querySelector('[data-share]')?.addEventListener('click', async event => {
+    if (typeof options.pdf === 'function') { options.pdf(event.currentTarget); return; }
+    if (options.fileUrl) {
+      try {
+        const response = await fetch(options.fileUrl);
+        const blob = await response.blob();
+        await rpShareOrDownloadFile(new File([blob], title || 'document', { type: blob.type || 'application/octet-stream' }), event.currentTarget);
+      } catch (_) { alert('Не удалось открыть меню телефона. Нажмите «Скачать PDF».'); }
+      return;
+    }
+    rpDownloadHtmlPdf(html, title, event.currentTarget);
+  });
+  overlay.querySelector('[data-print]')?.addEventListener('click', () => {
     try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (_) { try { window.print(); } catch (__) {} }
   });
+  if (options.fileUrl) {
+    const box = overlay.querySelector('[data-file]');
+    const url = academyEsc(options.fileUrl);
+    if (/\.(png|jpe?g|gif|webp|heic)($|[?#])/i.test(options.fileUrl) || /^data:image\//i.test(options.fileUrl)) box.innerHTML = `<img src="${url}" alt="${academyEsc(title || 'Фото')}">`;
+    else if (/\.(mp4|mov|webm)($|[?#])/i.test(options.fileUrl) || /^data:video\//i.test(options.fileUrl)) box.innerHTML = `<video src="${url}" controls playsinline></video>`;
+    else box.innerHTML = `<iframe title="${academyEsc(title || 'Документ')}" src="${url}"></iframe>`;
+    return overlay;
+  }
   // Scripts of the printed page that call print() on load would fire inside the frame; strip them.
   // «<\\/script>» in a template literal yields «<\/script>», which the HTML parser does not take as a
   // closing tag: the rest of the page was swallowed by the Tailwind <script> — that WAS the white screen.
@@ -17240,17 +17423,19 @@ function openCutSheet(orderId) {
   if (!order) return;
   const viewer = currentUser();
   if (!orderUserCanAccess(order, viewer)) { alert('Нет доступа к этому заказу'); return; }
+  rpBeginDocView();
   state.modal = `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-backdrop" data-rp-doc-view onclick="if(event.target===this) rpDocBack()">
       <div class="modal-content workspace-modal p-0" style="max-width: 76rem; width: 96vw;">
-        <div class="measure-head">
+        <div class="measure-head rp-doc-bar">
+          <button type="button" class="btn-ghost rp-doc-back" onclick="rpDocBack()">← Назад</button>
           <div>
             <h3 class="text-xl font-black">🎞 Лист раскроя для специалистов по установке</h3>
           </div>
           <div class="flex gap-2 flex-wrap justify-end">
             <button class="btn-ghost" onclick="printCutSheet('${order.id}')">🖨 Печать</button>
             <button class="btn-ghost" onclick="openWorkOrder('${order.id}')">Заказ-наряд</button>
-            <button class="btn-ghost" onclick="closeModal()">✕</button>
+            <button class="btn-ghost rp-doc-close" aria-label="Закрыть" onclick="rpDocBack()">✕</button>
           </div>
         </div>
         <div style="max-height:82vh;overflow:auto;">${renderCutSheetHtml(order)}</div>
@@ -17276,18 +17461,20 @@ function openTechnicalSheet(orderId) {
   const viewer = currentUser();
   if (!orderUserCanAccess(order, viewer)) { alert('Нет доступа к этому заказу'); return; }
   const canManage = orderUserCanManage(viewer);
+  rpBeginDocView();
   state.modal = `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-backdrop" data-rp-doc-view onclick="if(event.target===this) rpDocBack()">
       <div class="modal-content workspace-modal p-0" style="max-width: 72rem; width: 94vw;">
-        <div class="measure-head">
+        <div class="measure-head rp-doc-bar">
+          <button type="button" class="btn-ghost rp-doc-back" onclick="rpDocBack()">← Назад</button>
           <div>
             <h3 class="text-xl font-black">ТЗ-лист монтажа</h3>
           </div>
           <div class="flex gap-2 flex-wrap justify-end">
             <button class="btn-ghost" onclick="printTechnicalSheet('${order.id}')">📄 PDF / Печать</button>
             <button class="btn-ghost" onclick="openCutSheet('${order.id}')">🎞 Лист раскроя</button>
-            ${canManage ? `<button class="btn-primary bg-slate-900 hover:bg-slate-800" onclick="generatePremiumProposal('${order.id}')">✦ Передать в КП</button>` : ''}
-            <button class="btn-ghost" onclick="closeModal()">✕</button>
+            ${canManage ? `<button class="btn-primary" onclick="generatePremiumProposal('${order.id}')">✦ Передать в КП</button>` : ''}
+            <button class="btn-ghost rp-doc-close" aria-label="Закрыть" onclick="rpDocBack()">✕</button>
           </div>
         </div>
         <div style="max-height:82vh;overflow:auto;">${renderTechnicalSheetHtml(order)}</div>
@@ -18130,9 +18317,9 @@ function messageMediaHtml(message, light = false) {
   return `<div class="flex flex-wrap gap-2 mt-2">${media.map(item => {
     const url = academyEsc(item.url || '');
     const type = String(item.contentType || '');
-    if (type.startsWith('image/')) return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="фото" loading="lazy" style="max-width:220px;max-height:220px;border-radius:10px;display:block"></a>`;
+    if (type.startsWith('image/')) return `<button type="button" class="btn-ghost p-0" onclick="rpOpenFileViewer('${url}','Фото')"><img src="${url}" alt="фото" loading="lazy" style="max-width:220px;max-height:220px;border-radius:10px;display:block"></button>`;
     const label = type === 'application/pdf' ? '📄 PDF' : type.startsWith('video/') ? '🎬 Видео' : '📎 Файл';
-    return `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold ${light ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}">${label} — открыть</a>`;
+    return `<button type="button" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold ${light ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}" onclick="rpOpenFileViewer('${url}','${label}')">${label} — открыть</button>`;
   }).join('')}</div>`;
 }
 // Owner, 2026-12-28: «не могу фотографии отправлять в диалоге… кнопка есть, но с компьютера она не выбирается».
@@ -18517,8 +18704,8 @@ function messengerFilesHtml(files, mine = false) {
     const word = file.type === 'image' ? 'Фото' : file.type === 'video' ? 'Видео' : file.type === 'audio' ? 'Голосовое сообщение' : 'Файл';
     const gone = `<span class="text-sm">${word}: здесь больше не открывается, оно есть в самом Messenger</span>`;
     if (!url) return gone;
-    if (file.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Фото" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.outerHTML='${academyEsc(gone.replace(/'/g, ''))}'" style="max-width:220px;max-height:220px;border-radius:10px;display:block"></a>`;
-    return `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold ${mine ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}">📎 ${academyEsc(file.name || word)}: открыть</a>`;
+    if (file.type === 'image') return `<button type="button" class="btn-ghost p-0" onclick="rpOpenFileViewer('${url}','Фото')"><img src="${url}" alt="Фото" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.outerHTML='${academyEsc(gone.replace(/'/g, ''))}'" style="max-width:220px;max-height:220px;border-radius:10px;display:block"></button>`;
+    return `<button type="button" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold ${mine ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}" onclick="rpOpenFileViewer('${url}','${academyEsc(file.name || word)}')">📎 ${academyEsc(file.name || word)}: открыть</button>`;
   }).join('')}</div>`;
 }
 // A photo gets its height only when it loads: the conversation stays at its last message
@@ -24621,6 +24808,20 @@ function crmSectionOpenAllowed(key) {
   return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews', 'claims'].includes(key);
 }
 window.addEventListener('hashchange', () => { parseHash(); render(); });
+window.addEventListener('popstate', () => {
+  if (rpDocReturn.closing) { rpDocReturn.closing = false; return; }
+  if (document.getElementById('rp-print-overlay')) { rpClosePrintableDocument({ fromPop: true }); return; }
+  if (typeof state?.modal === 'string' && state.modal.includes('data-rp-doc-view')) closeModal({ fromPop: true });
+});
+document.addEventListener('click', event => {
+  const link = event.target.closest?.('a[href]');
+  if (!link || link.hasAttribute('download')) return;
+  const href = link.getAttribute('href') || '';
+  if (!rpIsInAppFileHref(href) && link.target !== '_blank') return;
+  if (!rpIsInAppFileHref(link.href) && !rpIsInAppFileHref(href)) return;
+  event.preventDefault();
+  rpOpenFileViewer(link.href, (link.textContent || '').trim() || 'Документ');
+}, true);
 
 // ---------- RENDER ----------
 /**
@@ -32847,9 +33048,9 @@ function staffOwnerRecordsHtml(user) {
     <h4 class="font-semibold mt-3">История реквизитов</h4>
     ${history.length ? history.slice().reverse().map(item => `<div class="text-xs">${academyEsc(fmtDateTime(item.at))} · ${academyEsc(item.method || '')} · ${academyEsc(item.masked || '')}</div>`).join('') : '<div class="text-xs text-gray-500">Изменений пока нет.</div>'}
     <h4 class="font-semibold mt-3">Документы сотрудника</h4>
-    ${docs.length ? docs.map(doc => `<div class="text-sm">${academyEsc(doc.type)} · ${academyEsc(doc.name || '')}${doc.expiresAt ? ` · до ${academyEsc(doc.expiresAt)}` : ''} ${doc.url ? `<a href="${academyEsc(doc.url)}" target="_blank" rel="noopener">открыть</a>` : ''}</div>`).join('') : '<div class="text-xs text-gray-500">Документов нет.</div>'}
+    ${docs.length ? docs.map(doc => `<div class="text-sm">${academyEsc(doc.type)} · ${academyEsc(doc.name || '')}${doc.expiresAt ? ` · до ${academyEsc(doc.expiresAt)}` : ''} ${doc.url ? `<button type="button" class="btn-ghost text-sm" onclick="rpOpenFileViewer('${academyEsc(doc.url)}','${academyEsc(doc.name || 'Документ')}')">открыть</button>` : ''}</div>`).join('') : '<div class="text-xs text-gray-500">Документов нет.</div>'}
     <h4 class="font-semibold mt-3">Договоры</h4>
-    ${contracts.length ? contracts.map(doc => `<div class="text-sm">${academyEsc(doc.name || 'Договор')} ${doc.url ? `<a href="${academyEsc(doc.url)}" target="_blank" rel="noopener">скачать</a>` : ''}</div>`).join('') : '<div class="text-xs text-gray-500">Договоров нет.</div>'}
+    ${contracts.length ? contracts.map(doc => `<div class="text-sm">${academyEsc(doc.name || 'Договор')} ${doc.url ? `<button type="button" class="btn-ghost text-sm" onclick="rpOpenFileViewer('${academyEsc(doc.url)}','${academyEsc(doc.name || 'Договор')}')">открыть</button>` : ''}</div>`).join('') : '<div class="text-xs text-gray-500">Договоров нет.</div>'}
     <label class="mt-2">Загрузить договор<input type="file" accept="image/*,application/pdf" onchange="staffOwnerUploadContract('${user.id}', this.files && this.files[0])"></label>
   </section>`;
 }
@@ -32908,7 +33109,7 @@ function renderInstallerProfile() {
       ${Object.keys(labels).map(key => `<div class="installer-week-line"><span>${labels[key]}</span><b>$${Number(rates[key] || pc.ratePerSqft || 0).toFixed(2)} / sq ft</b></div>`).join('')}
       ${Object.entries(INSTALLER_COMPLEXITY_LABELS).map(([key, label]) => `<div class="installer-week-line"><span>${academyEsc(label)}</span><b>×${Number(coefs[key] || 1)}</b></div>`).join('')}
       <h3>Договоры</h3>
-      ${contracts.length ? contracts.map(doc => `<a class="btn-ghost" href="${academyEsc(doc.url || '#')}" target="_blank" rel="noopener">${academyEsc(doc.name || 'Договор')}</a>`).join('') : '<p>Подписанных договоров пока нет.</p>'}
+      ${contracts.length ? contracts.map(doc => `<button type="button" class="btn-ghost" onclick="rpOpenFileViewer('${academyEsc(doc.url || '')}','${academyEsc(doc.name || 'Договор')}')">${academyEsc(doc.name || 'Договор')}</button>`).join('') : '<p>Подписанных договоров пока нет.</p>'}
     </div>
   </section>`;
 }
@@ -44955,7 +45156,14 @@ function createClient() {
   save(); closeModal();
 }
 
-function closeModal() { state.modal = null; state.pendingColdProspectId = null; render(); }
+function closeModal() {
+  const opts = arguments[0] || {};
+  const docView = typeof state.modal === 'string' && state.modal.includes('data-rp-doc-view');
+  state.modal = null;
+  state.pendingColdProspectId = null;
+  render();
+  if (docView) rpEndDocView({ fromPop: !!opts.fromPop });
+}
 
 // ---------- СООБЩЕНИЯ CRM ВНУТРИ CRM (Owner, 2026-10-23) ----------
 // Every alert() of the CRM used to be the browser's grey system window.
@@ -45856,9 +46064,15 @@ function openPhotoLightbox(oid, pid) {
   const o = getOrder(oid);
   const p = (o.photos || []).find(x => x.id === pid);
   if (!p) return;
+  rpBeginDocView();
   state.modal = `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-backdrop" data-rp-doc-view onclick="if(event.target===this) rpDocBack()">
       <div class="modal-content workspace-modal p-2" style="max-width: 90vw;">
+        <div class="rp-doc-bar">
+          <button type="button" class="btn-ghost rp-doc-back" onclick="rpDocBack()">← Назад</button>
+          <b>${academyEsc(p.name || 'Фото')}</b>
+          <button type="button" class="btn-ghost rp-doc-close" aria-label="Закрыть" onclick="rpDocBack()">✕</button>
+        </div>
         ${p.url && p.kind === 'video'
           ? `<video src="${p.url}" controls playsinline style="max-height: 80vh; max-width: 100%; display: block; margin: auto;"></video>`
           : `<img src="${p.url || p.dataUrl}" style="max-height: 80vh; max-width: 100%; object-fit: contain; display: block; margin: auto;">`}
@@ -45868,10 +46082,10 @@ function openPhotoLightbox(oid, pid) {
             <div class="text-xs text-gray-500">${T('photo' + p.category.charAt(0).toUpperCase() + p.category.slice(1))} • ${fmtDateTime(p.uploadedAt)}</div>
           </div>
           <div class="flex gap-2 flex-wrap">
-            <button class="btn-ghost text-sm" onclick="aiParsePhotoMeasurement('${oid}','${pid}')" style="background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);">✨ Распознать размеры</button>
+            <button class="btn-ghost text-sm" onclick="aiParsePhotoMeasurement('${oid}','${pid}')">✨ Распознать размеры</button>
             <a class="btn-ghost text-sm" href="${p.url ? p.url + '&download=' + encodeURIComponent(p.name) : p.dataUrl}" download="${p.name}">⬇</a>
-            <button class="btn-ghost text-red-600 text-sm" onclick="closeModal(); deleteOrderPhoto('${oid}','${pid}');">${T('delete')}</button>
-            <button class="btn-ghost text-sm" onclick="closeModal()">${T('close')}</button>
+            <button class="btn-ghost text-sm" onclick="rpDocBack(); deleteOrderPhoto('${oid}','${pid}');">${T('delete')}</button>
+            <button class="btn-ghost text-sm" onclick="rpDocBack()">${T('close')}</button>
           </div>
         </div>
       </div>
