@@ -21,7 +21,7 @@ export type ServiceId =
   | "meta" | "google_ads" | "marketing_email"
   | "cloudflare" | "digitalocean" | "github"
   | "stripe" | "openai" | "anthropic"
-  | "netlify" | "webnames" | "plaud";
+  | "netlify" | "webnames" | "plaud" | "ups";
 
 export type ServiceGroup = "comms" | "ads" | "site" | "tools" | "login";
 
@@ -134,6 +134,16 @@ export const EXTERNAL_SERVICES: ExternalService[] = [
     fields: [{ name: "token", label: "API key", placeholder: "sk-ant-…", ...TOKEN }],
     rights: ["Отдельный Workspace «CRM» с лимитом расхода"],
     steps: ["Откройте Console → API keys → Create key", "Выберите Workspace «CRM»", "Скопируйте ключ сюда"],
+  },
+  {
+    id: "ups", name: "UPS", group: "tools", purpose: "Когда приедет плёнка: дата по трек-номеру", link: "https://www.ups.com/", keyPage: "https://developer.ups.com/",
+    fields: [
+      { name: "client_id", label: "Client ID", open: true, pattern: /^[\x21-\x7e]{16,200}$/, wrong: "Client ID вставлен не целиком или с пробелом внутри." },
+      { name: "client_secret", label: "Client Secret", pattern: /^[\x21-\x7e]{16,200}$/, wrong: "Client Secret вставлен не целиком или с пробелом внутри." },
+    ],
+    rights: ["Только Tracking: смотреть, где посылка", "Без отправки посылок, оплаты и адресов"],
+    steps: ["Откройте developer.ups.com и войдите в свой UPS", "Apps → Add App, выберите свой UPS account", "Добавьте продукт Tracking и примите условия UPS", "Скопируйте Client ID и Client Secret сюда"],
+    note: "Без ключа CRM узнаёт дату из писем UPS на info@.",
   },
   { id: "netlify", name: "Netlify", group: "login", purpose: "Правовые страницы для Facebook", link: "https://app.netlify.com/", fields: [], rights: [], steps: [], note: "Нужен редко: ассистент входит при вас, вы подтверждаете вход с телефона." },
   { id: "webnames", name: "Webnames", group: "login", purpose: "Домен rolan-pro.com", link: "https://www.webnames.ru/my/account", fields: [], rights: [], steps: [], note: "Ассистент входит при вас, вы подтверждаете вход с телефона." },

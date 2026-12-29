@@ -81,7 +81,7 @@ test("a manager cannot approve, and a declined request keeps the lock", () => {
 test("the card hides editing for a locked manager and shows the edit button", () => {
   assert.match(html, /const canManage = orderUserCanManage\(u\) && !editLocked;/);
   assert.match(html, /return editBanner \+ projectCabinetHtml/);
-  assert.match(cabinet, /onclick="projectEditStart\('\$\{oid\}'\)">✏️ Редактировать проект<\/button>/);
+  assert.match(cabinet, /onclick="projectEditStart\('\$\{oid\}'\)">✏️ Редактировать<span class="project-entry-long"> проект<\/span><\/button>/);
 });
 
 test("cancelling the prompt sends nothing", () => {

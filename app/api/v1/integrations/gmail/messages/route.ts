@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { holdForClientHours } from "@/features/client-hours/queue";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
+import { managerMailFilter } from "@/features/gmail/manager-mail";
 import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
 import { gmailAliasMailboxes, gmailAliasReadFilter, gmailRowMailbox } from "@/features/mail/gmail-aliases-core";
 import { sendingMailbox } from "@/features/mail/mailflare-core";
@@ -32,9 +33,10 @@ export async function GET(request: NextRequest) {
   const access = mailflare
     ? mailboxReadFilter(mailflare, viewer, mailbox || null)
     : aliasBoxes ? gmailAliasReadFilter(aliasBoxes, viewer, mailbox || null) : {};
+  const hidden = auth.session.roles.includes(ROLE_CODES.OWNER) ? {} : managerMailFilter();
   const messages = await prisma.gmailMessage.findMany({
     where: {
-      AND: [access],
+      AND: [access, hidden],
       gmail_connection_id: connection.gmail_connection_id,
       ...(labelId ? { label_ids: { has: labelId } } : {}),
       ...(orderId ? { legacy_order_id: orderId } : {}),

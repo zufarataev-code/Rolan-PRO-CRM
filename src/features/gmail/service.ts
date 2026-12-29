@@ -611,3 +611,57 @@ export async function fetchPlaudEmails(isKnown: (gmailId: string) => Promise<boo
   }
   return { alias, messages };
 }
+
+export type ParcelLetter = { id: string; from: string; subject: string; body: string; sentAt: Date; headers: Record<string, string> };
+
+/**
+ * Film on its way (Owner, 2026-12-28): the letters of the last days that may be about a parcel, from UPS itself and from
+ * suppliers. Reading only. The letters the CRM already keeps are looked at too, whatever mailbox brought them.
+ */
+export async function fetchParcelLetters(days: number, isKnown: (messageId: string) => Promise<boolean>) {
+  const found = new Map<string, ParcelLetter>();
+  const connection = await primaryGmailConnection();
+  if (connection?.is_active) {
+    const queries = [
+      `from:(pkginfo@ups.com OR mcinfo@ups.com) newer_than:${days}d`,
+      `newer_than:${days}d -in:sent -from:ups.com -category:promotions (tracking OR shipped OR shipment OR UPS OR трек OR трекер)`,
+    ];
+    for (const query of queries) {
+      let pageToken = "";
+      for (let page = 0; page < 3; page += 1) {
+        const list = await gmailRequest<{ messages?: Array<{ id?: string }>; nextPageToken?: string }>(
+          connection, `/messages?maxResults=100&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+        for (const item of list.messages || []) {
+          if (!item.id || found.has(item.id) || await isKnown(item.id)) continue;
+          const message = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(item.id)}?format=full`);
+          const headers = message.payload?.headers || [];
+          found.set(item.id, {
+            id: item.id,
+            from: senderParts(headerValue(headers, "From")).email || "",
+            subject: headerValue(headers, "Subject"),
+            body: gmailPartText(message.payload),
+            sentAt: new Date(Number(message.internalDate || Date.now())),
+            headers: Object.fromEntries(headers.filter(h => h.name).map(h => [h.name!, h.value || ""])),
+          });
+        }
+        pageToken = list.nextPageToken || "";
+        if (!pageToken) break;
+      }
+    }
+  }
+  const stored = await prisma.gmailMessage.findMany({
+    where: {
+      direction: "inbound", sent_at: { gte: new Date(Date.now() - days * 86_400_000) },
+      OR: [{ sender_email: { endsWith: "@ups.com" } }, { body_text: { contains: "1Z" } }, { subject: { contains: "1Z" } }],
+    },
+    orderBy: { sent_at: "desc" }, take: 300,
+  });
+  for (const message of stored) {
+    if (found.has(message.gmail_message_id) || await isKnown(message.gmail_message_id)) continue;
+    found.set(message.gmail_message_id, {
+      id: message.gmail_message_id, from: message.sender_email || "", subject: message.subject, body: message.body_text, sentAt: message.sent_at,
+      headers: message.raw_headers && typeof message.raw_headers === "object" && !Array.isArray(message.raw_headers) ? message.raw_headers as Record<string, string> : {},
+    });
+  }
+  return [...found.values()];
+}
