@@ -34,6 +34,7 @@ test("the server starts the review cycle and it uses the owner's review path, no
   assert.match(readFileSync("instrumentation.ts", "utf8"), /startAutoCallReviewScheduler\(\);/);
   const cycle = readFileSync("src/features/zadarma/auto-review.ts", "utf8");
   assert.match(cycle, /await analyzeZadarmaCall\(id, \{ tags: normalizeAnalysisTags\(null\) \}\);/);
+  assert.match(cycle, /transcription\.provider === "local"/);
   assert.match(cycle, /waitsForNight\(AUTO_REVIEW_MIN_SECONDS, now\)/);
   assert.match(cycle, /transcriberHasHeadroom\(\)/);
 });

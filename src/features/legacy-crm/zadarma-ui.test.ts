@@ -47,7 +47,10 @@ test("call review waits for the free self-hosted transcriber and polls while the
   assert.match(html, /const stillShown = coldAnalysisWaitingFor === pbxCallId/, "a late reply for an earlier call must not touch the window of the call opened since");
   assert.match(html, /на нашем сервере, бесплатно/);
   const analysis = readFileSync("src/features/zadarma/call-analysis.ts", "utf8");
-  assert.match(analysis, /env\("CALL_TRANSCRIBE_PROVIDER"\)\.toLowerCase\(\) === "openai" \? "openai" : "local"/);
+  assert.match(analysis, /choice\.provider/);
+  assert.match(readFileSync("src/features/zadarma/cloud-transcription.ts", "utf8"), /return openaiKey \? "cloud" : "local"/);
+  assert.match(html, /data-call-transcription-settings/);
+  assert.match(html, /Облако OpenAI — сразу после звонка/);
   const worker = readFileSync("deploy/transcriber/worker.py", "utf8");
   assert.match(worker, /fcntl\.flock\(lock_file, fcntl\.LOCK_EX \| fcntl\.LOCK_NB\)/);
   assert.match(worker, /BUSY_MARKERS = \("next build", "npm ci"/);

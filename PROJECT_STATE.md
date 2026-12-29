@@ -1,5 +1,13 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-29 — Call transcription moves to OpenAI cloud (Cursor)
+
+- Same branch `cursor/prod-slowdown-throttle-b01f`, PR #1083. Owner approved 29.12 14:53 PST: transcribe off the CRM server. Do not merge without the owner's word.
+- Настройки → Интеграции: «Расшифровка звонков» — облако OpenAI or night-only local worker, language auto/ru/en. Default is cloud when `OPENAI_API_KEY` is set.
+- Cloud path streams the Zadarma recording with a size cap, splits files over 24 MB, retries with backoff, keeps at most 2 transcriptions at once, and stores the text on `zadarma_calls.transcript`. Automatic review uses that text during the day. CallRail still stores no recording.
+- Needs `OPENAI_API_KEY` on the server. Latest successful deploy `52622960608` ran «Sync protected OpenAI voice key», which refuses a missing key. Current Server diagnose does not yet print the OpenAI count; this PR adds that count only. Claude review still needs `ANTHROPIC_API_KEY`.
+- Not merged.
+
 ## 2026-12-29 — CRM again answers during the work day (Cursor)
 
 - Branch `cursor/prod-slowdown-throttle-b01f` from `main` (`07ebabc8`). Do not merge without the owner's word.

@@ -4,6 +4,10 @@
 
 - The live CRM shares a 2-core / 4 GB server with the free Whisper worker. During the Los Angeles work day the worker stays idle unless `CALL_TRANSCRIBE_DAYTIME=on`. It uses one thread and starts only when at least 2200 MB of memory is free. Call review, Zadarma import and Google Ads reconciliation stay in place; they no longer take the work-day CPU and RAM the CRM needs.
 
+## 2026-12-29 — Call transcription defaults to cloud speech recognition
+
+- Owner, 2026-12-29. Managers' calls are transcribed right after the call by OpenAI audio transcription (`whisper-1`, about $0.006 per minute), so the CRM server does no speech work during the day. The owner can switch back to the night-only local worker in Настройки → Интеграции. With no choice saved, cloud is used when `OPENAI_API_KEY` is on the server; otherwise the local worker stays. The transcript is stored on the same call row as before. Language is automatic unless the owner picks Russian or English. CallRail still does not keep recordings, so only Zadarma recordings are transcribed.
+
 ## 2026-12-29 — Staff notes stay on the existing comment and activity records
 
 - A project note is the existing order comment: a timeline event with `key: "notes"`. A lead note is a row of the existing activity log, `lead.staff_note`. The lead's intake text in `Lead.notes` is unchanged. When a lead becomes a project, its notes are copied onto that project and marked «из лида». Notes are archived, not deleted. The owner and managers write; field roles read notes on their assigned projects. No client message is sent.

@@ -70,6 +70,11 @@ jobs:
           echo "== speed samples (seconds of work per second of audio)"; cat "$T/spool/stats.json" 2>/dev/null || echo none
           echo "== worker log tail"; tail -n 25 "$T/worker.log" 2>/dev/null || echo "no worker log yet"
           echo "== review key set"; grep -cE '^ANTHROPIC_API_KEY=["'"'"']?sk-ant-' "$ENV_FILE" 2>/dev/null || echo 0
+          echo "== openai key set"
+          for key_file in /home/runcloud/.rolanpro-crm.env.production.local "$ENV_FILE"; do
+            printf '%s: ' "$key_file"
+            grep -cE '^OPENAI_API_KEY=["'"'"']?sk-' "$key_file" 2>/dev/null || echo 0
+          done
           echo "== automatic review switched off"; grep -ciE '^ZADARMA_AUTO_REVIEW=["'"'"']?(off|0|false|no)' "$ENV_FILE" 2>/dev/null || echo 0
           echo "== CRM: automatic review lines"; grep -E "automatic call review" /home/runcloud/logs/rolanpro-crm-supervisor.log 2>/dev/null | tail -n 20 || echo none
           REMOTE
