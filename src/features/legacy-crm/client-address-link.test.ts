@@ -73,7 +73,7 @@ test("every client card of the working CRM shows the address through this link",
   assert.match(fn("renderClients"), /\$\{clientAddressesHtml\(c\)\}/);
   assert.match(fn("openClientContactProfile"), /\$\{clientAddressesHtml\(c\)\}/);
   assert.match(fn("openClientAddressOverlay"), /clientAddressLinkHtml\(clientAddressLine\(address\)\)/);
-  assert.match(fn("renderProjectCommandHeader"), /clientAddressLinkHtml\(address\)/);
+  assert.match(fn("projectPassHtml"), /clientAddressLinkHtml\(address\)/);
   assert.match(html, /clientAddressLinkHtml\(projectAddress, 'Адрес объекта'\)/);
 });
 
