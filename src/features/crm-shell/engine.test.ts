@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
 import { composeEngineSource, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
-import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
+import { CRM_LEGACY_SECTIONS, crmMoneyFrame, crmMoneyTab, crmNavFor, crmSectionMoved, crmSectionSrc } from "./nav";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
 const source = composeEngineSource();
@@ -141,13 +142,13 @@ test("calendar events carry the coordinates the working map already found, and t
   assert.deepEqual([booked?.lat, booked?.lon], [34.1425, -118.255]);
   const other = result.events.find((event) => event.client !== "Lead Ten" && event.address !== "Glendale, CA, 5 Lead St");
   if (other) assert.deepEqual([other.lat, other.lon], [null, null], "an address the map never found has no point yet");
-  assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA" });
+  assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA", mapId: "", styles: null });
 });
 
 test("clients are the working «Клиенты» list: own projects, money and addresses; a manager sees only clients of their projects", () => {
   const all = runCrmEngine<CrmClients>(payload, owner, { model: "clients" }, script);
   assert.deepEqual(all.counts, { all: 4, b2c: 2, b2b: 2, regular: 0 });
-  assert.deepEqual(all.clients.map((client) => client.id), ["c2", "c1", "c3", "c4"], "the latest project first, a client without projects last");
+  assert.deepEqual(all.clients.map((client) => client.id), ["c4", "c3", "c2", "c1"], "Owner, 2026-12-18: the client added last first");
   const acme = all.clients.find((client) => client.id === "c1");
   assert.deepEqual([acme?.b2b, acme?.projects, acme?.addresses, Math.round(acme?.debt ?? 0)], [true, 1, 1, 3236]);
   assert.deepEqual(acme?.recent, [{ id: "o1", number: "R-2604-001", status: "Монтаж назначен" }]);
@@ -264,7 +265,7 @@ test("every old section in the new menu is one the working CRM agrees to open by
   const ownerOnly = allowed.match(/if \(\[(.*?)\]\.includes\(key\)\) return role === 'owner'/)?.[1] ?? "";
   for (const item of CRM_LEGACY_SECTIONS.filter((entry) => entry.ownerOnly)) assert.ok(ownerOnly.includes(`'${item.key}'`), item.key);
   const managerTitles = crmNavFor("manager").flatMap((group) => group.items).map((item) => item.title);
-  assert.ok(!managerTitles.includes("Деньги") && !managerTitles.includes("Настройки"));
+  assert.ok(!managerTitles.includes("Деньги") && !managerTitles.includes("Аналитика") && !managerTitles.includes("Настройки"));
   assert.ok(CRM_LEGACY_SECTIONS.some((item) => item.key === "orders"));
   assert.equal(crmSectionSrc("leads", "manager")?.src, "/legacy-crm#/section/leads");
   assert.equal(crmSectionSrc("calendar", "manager")?.src, "/legacy-crm#/section/calendar");
@@ -274,24 +275,39 @@ test("every old section in the new menu is one the working CRM agrees to open by
   assert.equal(crmSectionSrc("anything", "owner"), null);
 });
 
-test("the owner reaches the control center from the new menu; a manager does not see it", () => {
+// Owner, 2026-12-25: five sections about the same money became three.
+test("the owner's menu has one «Главная», one «Деньги» and one «Аналитика»; a manager sees no company money", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
-  const owner = items("owner").find((item) => item.title === "Центр управления");
-  assert.equal(owner?.href, "/crm/control-center");
-  assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"));
-  assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
+  const href = (title: string) => items("owner").filter((item) => item.title === title).map((item) => item.href);
+  assert.deepEqual(href("Главная"), ["/crm"]);
+  assert.deepEqual(href("Деньги"), ["/crm/money"]);
+  assert.deepEqual(href("Аналитика"), ["/crm/analytics"]);
+  // Owner, 2026-12-28: «Центр управления» is back, with the outside services only.
+  assert.deepEqual(href("Центр управления"), ["/crm/control-center"]);
+  assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"), "the keys are the owner's");
+  for (const gone of ["Счета и карты", "Отчёты"]) assert.deepEqual(href(gone), [], gone);
+  assert.ok(!items("manager").some((item) => ["/crm/money", "/crm/analytics"].includes(item.href)));
+  assert.ok(items("manager").some((item) => item.title === "Отчёты"), "a manager keeps the reports");
+});
+
+test("the old addresses open the new screens", () => {
+  assert.equal(crmSectionMoved("accounting", "owner")?.href, "/crm/money?tab=operations");
+  assert.equal(crmSectionMoved("reports", "owner")?.href, "/crm/analytics");
+  assert.equal(crmSectionMoved("reports", "manager"), null);
+  // The owner's lists of low margin and discounts stay one tap away from «Аналитика».
+  assert.equal(crmSectionSrc("reportsFull", "owner")?.src, "/legacy-crm#/section/reports");
+  assert.equal(crmSectionSrc("reportsFull", "manager"), null);
+  assert.match(readFileSync("app/crm/bank/page.tsx", "utf8"), /redirect\("\/crm\/money\?tab=accounts"\)/);
+  assert.equal(crmMoneyTab("нет такой"), "overview");
+  assert.equal(crmMoneyFrame("/crm/money", "owner", "operations")?.src, "/legacy-crm#/section/accounting");
+  assert.equal(crmMoneyFrame("/crm/money", "owner", "overview"), null);
+  assert.equal(crmMoneyFrame("/crm/money", "manager", "operations"), null);
 });
 
 test("the owner opens «Звонки команды» from the new menu; a manager does not see it", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
   assert.equal(items("owner").find((item) => item.title === "Звонки команды")?.href, "/crm/calls");
   assert.ok(!items("manager").some((item) => item.href === "/crm/calls"));
-});
-
-test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
-  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
-  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/crm/bank");
-  assert.ok(!items("manager").some((item) => item.href === "/crm/bank"));
 });
 
 // Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a few seconds.
@@ -368,4 +384,64 @@ test("a manager gets his own pay counted from the real costs, and nobody else's"
   const text = JSON.stringify(pay);
   for (const other of changed.users.filter((user) => user.id !== "u_m1")) assert.ok(!text.includes(`"${other.id}"`), other.id);
   assert.ok(!/installerPay|laborRate|payConfig|payouts/i.test(text));
+});
+
+test("owner overview and Reports agree on work, deposits, split receipts and fixed-cost coverage", () => {
+  const compare = new vm.Script(`${source}
+    crmShellRun = function () {
+      const start = new Date(2026, 11, 1), end = new Date(2027, 0, 1);
+      const now = new Date(), shift = (2026 - now.getFullYear()) * 12 + 11 - now.getMonth();
+      const at = '2026-12-02T12:00:00Z';
+      db = { users: [], settings: { automations: { fixedCosts: true } }, orders: [
+        {id:'a', status:'measurement_done', paidAt:at, installationAt:at, revenue:6000},
+        {id:'b', status:'completed', actSignedAt:at, revenue:2000},
+        {id:'c', status:'cancelled', installationDoneAt:at, revenue:700},
+        {id:'d', status:'installation_done', installationDoneAt:at, revenue:1500},
+        {id:'e', status:'completed', quickEntryDraft:true, paidAt:at, revenue:400}
+      ] };
+      visibleOrdersForUser = () => db.orders;
+      orderRevenue = o => o.revenue;
+      orderPSS = () => ({total:300});
+      financeAllRows = () => [
+        {type:'income', date:'2026-12-01', amount:1000},
+        {type:'income', date:'2026-12-22', amount:600},
+        {type:'income', date:'2027-01-01', amount:500},
+        {type:'expense', date:at, amount:100},
+        {type:'transfer', date:at, amount:50}
+      ];
+      const owner = {role:'owner'};
+      const pulse = crmShellPeriodPulse(owner, 'month', shift);
+      const report = companyPeriodEarnings(start, new Date(end.getTime()-1));
+      const fixed = crmShellFixedPulse(owner);
+      return JSON.stringify({pulse, report, fixed, shift});
+    };`);
+  const result = runCrmEngine<{
+    pulse: NonNullable<CrmOverview["periodPulse"]>;
+    report: { revenue: number; collected: number; profit: number };
+    fixed: { revenue: number; contribution: number }; shift: number;
+  }>(payload, owner, { model: "overview" }, compare);
+  assert.equal(result.pulse.totals.revenue, 3500);
+  assert.equal(result.pulse.totals.received, 1600);
+  assert.equal(result.pulse.totals.installs, 1);
+  assert.equal(result.pulse.totals.revenue, result.report.revenue);
+  assert.equal(result.pulse.totals.received, result.report.collected);
+  assert.equal(result.pulse.totals.net, result.report.profit);
+  assert.equal(result.fixed.revenue, result.shift ? 0 : 3500);
+  assert.equal(result.fixed.contribution, result.shift ? 0 : 2900);
+});
+
+test("owner timeline records actual event dates, separates journal and installation value, denies a manager",()=>{
+  const result=runCrmEngine<{rows:{month:string;created:number;installed:number;journalIn:number;journalOut:number;projectValue:number}[]}>(payload,owner,{model:"ownerDynamics",from:"2026-01-01",to:"2026-12-31"},script);
+  assert.ok(result.rows.length>0);
+  assert.ok(result.rows.every(r=>/^2026-\d{2}$/.test(r.month)));
+  assert.ok(result.rows.some(r=>r.created>0));
+  const denied=runCrmEngine<{error:string}>(payload,{legacyUserIds:["u_m1"],role:"manager"},{model:"ownerDynamics",from:"2026-01-01",to:"2026-12-31"},script);
+  assert.equal(denied.error,"forbidden");
+});
+
+test("the owner opens the monthly dynamics from «Аналитика»; a manager is not shown it and gets no data", () => {
+  const link = "/crm/analytics/dynamics";
+  assert.ok(crmNavFor("owner").flatMap((group) => group.items).some((item) => item.href === "/crm/analytics"));
+  assert.ok(readFileSync("app/crm/analytics/page.tsx", "utf8").includes(`href="${link}"`));
+  assert.ok(!crmNavFor("manager").flatMap((group) => group.items).some((item) => item.href.startsWith("/crm/analytics")));
 });

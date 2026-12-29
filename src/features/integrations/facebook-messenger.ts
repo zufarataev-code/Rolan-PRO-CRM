@@ -4,6 +4,8 @@ import { onConsultationScheduled } from "@/features/core/events";
 import { messengerReferral } from "./messaging-referral";
 import { sendSms } from "@/features/twilio/service";
 import { notifyLeadCallbackRequest, sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
+import { stopLeadTouchChain } from "@/features/sales/lead-touch-chain";
+import { MESSENGER_STOP_MARK } from "@/features/sales/lead-touch-chain-core";
 import { prisma } from "@/lib/db";
 
 import {
@@ -245,8 +247,12 @@ export async function captureFacebookMessengerLead(
     return result;
   });
 
+  // Gene marks a client who asked not to be messaged (STOP). Owner, 2026-12-23: then nothing more goes to him —
+  // no welcome SMS, and the «15 касаний» chain stops with its call tasks.
+  const messengerStop = String(payload.message ?? "").includes(MESSENGER_STOP_MARK);
+  if (!captured.idempotent_replay && messengerStop) await stopLeadTouchChain(captured.lead_id, "stop");
   if (!captured.idempotent_replay) {
-    if (captured.created) {
+    if (captured.created && !messengerStop) {
       await sendLeadFirstTouch({
         leadId: captured.lead_id,
         name: payload.name,
@@ -527,6 +533,8 @@ export async function bookFacebookMessengerConsultation(
     return result;
   });
 
+  // Booked from Messenger: the 15-touch chain stops and its open task closes.
+  if (!booking.idempotent_replay) await stopLeadTouchChain(booking.lead_id, "booked");
   const { actor, manager } = await prisma.$transaction(
     async (tx: FacebookMessengerDbClient) => resolveFacebookMessengerActorAndManager(tx),
   );

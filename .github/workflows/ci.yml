@@ -83,6 +83,9 @@ jobs:
       ENABLE_DEMO_LOGIN: "false"
       WEBSITE_LEAD_INGEST_SECRET: ci-only-website-ingest-secret-not-for-production
       CALLRAIL_WEBHOOK_SIGNING_KEY: ci-only-callrail-signing-key-not-for-production
+      # The Messenger test plays the bot's Worker itself: CI never calls the live one.
+      FACEBOOK_MESSENGER_SHARED_SECRET: ci-only-messenger-shared-secret-not-for-production
+      FACEBOOK_MESSENGER_WORKER_URL: http://127.0.0.1:3199
       CALLRAIL_COMPANY_ID: "900000001"
       GOOGLE_ADS_AUTO_SYNC: "off"
       APP_URL: http://127.0.0.1:3000
@@ -152,6 +155,102 @@ jobs:
           # A stalled Ubuntu mirror must retry instead of sitting until the job timeout.
           echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
+
+      - name: A booked measurement is not a finished one, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/measurement-stage.browser.ts
+
+      - name: Measurement stage screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measurement-stage-screenshots
+          path: test-results/measurement-stage/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Light theme, project overview and sea-view photograph, both themes, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+          LIGHT_PHOTO_CHECK: '1'
+        run: node --import tsx e2e/light-theme-photo.browser.ts
+
+      - name: Projects board, coloured cards and solid neon strips, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/board-neon.browser.ts
+
+      - name: Projects board screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: board-neon-screenshots
+          path: test-results/board-neon/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Neon bars and chart of the leads analytics, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-neon.browser.ts
+
+      - name: Leads analytics screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-neon-screenshots
+          path: test-results/lead-neon/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Call-back screens (Перезвонить)
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-callback.browser.ts
+
+      - name: Call-back screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-callback-screenshots
+          path: test-results/lead-callback/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Team calls read from Zadarma's statistics, both themes, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/team-calls-sync.browser.ts
+
+      - name: Team calls screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: team-calls-sync-screenshots
+          path: test-results/team-calls-sync/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Leads screen, the list starts in the upper half
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-compact.browser.ts
+
+      - name: Leads screen screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-compact-screenshots
+          path: test-results/lead-compact/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Smart film general scheme for the client
         env:
@@ -332,11 +431,134 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Photos and files go from the client's dialog, phone and desktop
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/chat-files.browser.ts
+
+      - name: Dialog files screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-files-screenshots
+          path: test-results/chat-files/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Messenger, WhatsApp and SMS in one list, answers and files, phone and desktop
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/messenger-inbox.browser.ts
+
+      - name: Messenger inbox screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: messenger-inbox-screenshots
+          path: test-results/messenger-inbox/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Installer's cabinet, its helper and the owner's disputed days
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/installer-day.browser.ts
+
+      - name: Installer's cabinet screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-day-screenshots
+          path: test-results/installer-day/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: New /crm interface is the landing page (#578)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-shell.browser.ts
+
+      - name: «Главная», «Деньги», «Аналитика» show the same figures
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/crm-three-sections.browser.ts
+
+      - name: Three sections screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-three-sections-screenshots
+          path: test-results/crm-three-sections/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Claims are added in their own section, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/claims-place.browser.ts
+
+      - name: Claims screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: claims-place-screenshots
+          path: test-results/claims-place/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: The client's address opens Google Maps, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/client-address.browser.ts
+
+      - name: Client address screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-address-screenshots
+          path: test-results/client-address/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: The measurer's visit from the calendar to the sizes, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/measurer-visit-flow.browser.ts
+
+      - name: Measurer visit screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measurer-visit-flow-screenshots
+          path: test-results/measurer-visit-flow/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: A job notice for a hired contractor, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/contractor-job.browser.ts
+
+      - name: Contractor job screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contractor-job-screenshots
+          path: test-results/contractor-job/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Payroll modal contrast
         env:
@@ -478,6 +700,36 @@ jobs:
         with:
           name: client-debt-screenshots
           path: test-results/client-debt/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Only the client accepts a funnel KP, phone and desktop, both themes
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/client-accepts-proposal.browser.ts
+
+      - name: Client accepts KP screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-accepts-proposal-screenshots
+          path: test-results/client-accepts-proposal/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: All sizes of a project in one list, with the file and the client sheet
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/project-sizes.browser.ts
+
+      - name: Project sizes screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-sizes-screenshots
+          path: test-results/project-sizes/
           if-no-files-found: ignore
           retention-days: 7
 

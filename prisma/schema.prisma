@@ -27,6 +27,10 @@ model User {
   installer_jobs          InstallerJob[]   @relation("installer_job_user")
   installer_work_sessions InstallerWorkSession[] @relation("installer_work_session_user")
   installer_payroll_accruals InstallerPayrollAccrual[] @relation("installer_payroll_user")
+  installer_day_events    InstallerDayEvent[] @relation("installer_day_event_user")
+  installer_day_reviews   InstallerDayReview[] @relation("installer_day_review_user")
+  installer_pay_terms     InstallerPayTerm[] @relation("installer_pay_term_user")
+  installer_paper_marks   InstallerPaperMark[] @relation("installer_paper_mark_user")
   uploaded_files          AttachmentFile[] @relation("attachment_uploaded_by")
   created_documents       Document[]       @relation("document_created_by")
   activity_logs           ActivityLog[]    @relation("activity_actor")
@@ -379,6 +383,7 @@ model ServiceSmsAdExclusion {
 
 model Lead {
   website_service_sms_consent  WebsiteServiceSmsConsent?
+  messenger_contacts           MessengerContact[]
   lead_id                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   lead_code                    String?           @unique @db.VarChar(40)
   name                         String            @db.VarChar(160)
@@ -1014,6 +1019,86 @@ model InstallerPayrollAccrual {
   @@map("installer_payroll_accruals")
 }
 
+/// What the installer pressed during the day. Rows are only added; a mistaken start is marked voided.
+model InstallerDayEvent {
+  day_event_id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  work_date                    DateTime       @db.Date
+  kind                         String         @db.VarChar(16)
+  activity                     String?        @db.VarChar(16)
+  occurred_at                  DateTime       @default(now()) @db.Timestamptz(6)
+  legacy_order_id              String?        @db.VarChar(120)
+  order_label                  String?        @db.VarChar(200)
+  latitude                     Decimal?       @db.Decimal(10, 7)
+  longitude                    Decimal?       @db.Decimal(10, 7)
+  accuracy_meters              Decimal?       @db.Decimal(10, 2)
+  away_miles                   Decimal?       @db.Decimal(8, 2)
+  trip_miles                   Decimal?       @db.Decimal(8, 1)
+  trip_purpose                 String?        @db.VarChar(60)
+  note                         String?        @db.VarChar(300)
+  windows_done                 Int?
+  meal_free                    Boolean?
+  voided_at                    DateTime?      @db.Timestamptz(6)
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_day_event_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@index([user_id, work_date])
+  @@index([work_date])
+  @@map("installer_day_events")
+}
+
+/// A correction or a confirmation of a day. The old time stays in the row, and both sides see it.
+model InstallerDayReview {
+  day_review_id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  work_date                    DateTime       @db.Date
+  kind                         String         @db.VarChar(16)
+  status                       String         @default("pending") @db.VarChar(16)
+  old_at                       DateTime?      @db.Timestamptz(6)
+  new_at                       DateTime?      @db.Timestamptz(6)
+  new_until                    DateTime?      @db.Timestamptz(6)
+  reason                       String?        @db.VarChar(300)
+  created_by                   String         @db.Uuid
+  decided_by                   String?        @db.Uuid
+  decided_at                   DateTime?      @db.Timestamptz(6)
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_day_review_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@index([user_id, work_date])
+  @@index([status])
+  @@map("installer_day_reviews")
+}
+
+/// The promised hourly pay. Only the owner writes it; the last row that has started is in force.
+model InstallerPayTerm {
+  pay_term_id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  hourly_rate                  Decimal        @db.Decimal(8, 2)
+  weekly_hours                 Decimal        @default(40) @db.Decimal(5, 2)
+  starts_on                    DateTime       @db.Date
+  created_by                   String         @db.Uuid
+  created_at                   DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_pay_term_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@unique([user_id, starts_on])
+  @@map("installer_pay_terms")
+}
+
+/// Only a mark that a paper was handed in. No SSN, no form and no ID photo is stored here.
+model InstallerPaperMark {
+  paper_mark_id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                      String         @db.Uuid
+  paper                        String         @db.VarChar(16)
+  tax_year                     Int            @default(0)
+  status                       String         @default("done") @db.VarChar(16)
+  marked_by                    String         @db.Uuid
+  marked_at                    DateTime       @default(now()) @db.Timestamptz(6)
+  user                         User           @relation("installer_paper_mark_user", fields: [user_id], references: [user_id], onDelete: Restrict)
+
+  @@unique([user_id, paper, tax_year])
+  @@map("installer_paper_marks")
+}
+
 model Consultation {
   consultation_id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   calendar_event_id            String?     @unique @db.Uuid
@@ -1604,6 +1689,64 @@ model TwilioMessage {
   @@map("twilio_messages")
 }
 
+/// A person who writes to the Rolan PRO page in Messenger or Instagram (2026-12-28).
+model MessengerContact {
+  contact_id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform            String             @db.VarChar(20)
+  page_id             String             @db.VarChar(64)
+  external_contact_id String             @db.VarChar(128)
+  name                String?            @db.VarChar(160)
+  lead_id             String?            @db.Uuid
+  /// While it is in the future the bot Gene stays silent: a manager is talking to the client.
+  bot_paused_until    DateTime?          @db.Timestamptz(6)
+  last_inbound_at     DateTime?          @db.Timestamptz(6)
+  last_message_at     DateTime?          @db.Timestamptz(6)
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime           @updatedAt @db.Timestamptz(6)
+  lead                Lead?              @relation(fields: [lead_id], references: [lead_id], onDelete: SetNull)
+  messages            MessengerMessage[]
+  reads               MessengerRead[]
+
+  @@unique([platform, page_id, external_contact_id])
+  @@index([lead_id])
+  @@index([last_message_at])
+  @@map("messenger_contacts")
+}
+
+model MessengerMessage {
+  message_id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contact_id          String           @db.Uuid
+  /// Meta's own id of the message: the same message never gets in twice.
+  external_message_id String?          @unique @db.VarChar(255)
+  direction           String           @db.VarChar(3)
+  /// client, bot, manager (written in the CRM) or page (written on the Facebook page, by hand).
+  author              String           @db.VarChar(10)
+  actor_user_id       String?          @db.Uuid
+  body                String           @db.Text
+  attachments         Json?
+  status              String           @default("sent") @db.VarChar(20)
+  error_detail        String?          @db.VarChar(500)
+  /// Loaded from the page's history: it never counts as unread.
+  from_history        Boolean          @default(false)
+  sent_at             DateTime         @db.Timestamptz(6)
+  created_at          DateTime         @default(now()) @db.Timestamptz(6)
+  contact             MessengerContact @relation(fields: [contact_id], references: [contact_id], onDelete: Cascade)
+
+  @@index([contact_id, sent_at])
+  @@map("messenger_messages")
+}
+
+/// Up to what moment a person of the team has read a conversation.
+model MessengerRead {
+  contact_id String           @db.Uuid
+  user_id    String           @db.Uuid
+  read_at    DateTime         @db.Timestamptz(6)
+  contact    MessengerContact @relation(fields: [contact_id], references: [contact_id], onDelete: Cascade)
+
+  @@id([contact_id, user_id])
+  @@map("messenger_reads")
+}
+
 model GoogleAdsDailyCost {
   google_ads_daily_cost_id String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   customer_id              String   @db.VarChar(64)
@@ -1702,6 +1845,38 @@ model ZadarmaCall {
   @@map("zadarma_calls")
 }
 
+/// «Не звонить»: one row per phone number, whichever client or lead it was marked on.
+/// Cold-call companies keep their own mark in the workspace; the phone check reads both.
+model DoNotCallNumber {
+  phone      String   @id @db.VarChar(16)
+  reason     String   @default("") @db.VarChar(300)
+  created_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("do_not_call_numbers")
+}
+
+/// Finished calls that PWI Phone reports. One row per call, however many times it is sent.
+model PwiPhoneCall {
+  call_id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider_call_id String    @unique @db.VarChar(140)
+  /// client:<id> or lead:<id> chosen in PWI Phone; the cards match by number.
+  contact_id       String?   @db.VarChar(140)
+  direction        String?   @db.VarChar(10)
+  /// The other side of the call, not our number.
+  phone_number     String?   @db.VarChar(16)
+  our_number       String?   @db.VarChar(16)
+  status           String    @db.VarChar(20)
+  duration_seconds Int?
+  started_at       DateTime? @db.Timestamptz(6)
+  ended_at         DateTime? @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([phone_number])
+  @@map("pwi_phone_calls")
+}
+
 /// Monthly sequence for readable roll codes (RP-YYMM-NNNN), reserved atomically on the server.
 model RollCodeCounter {
   period     String @id @db.VarChar(4)
@@ -1759,6 +1934,22 @@ model GoogleAdsCredentials {
   @@map("google_ads_credentials")
 }
 
+/// Keys of the outside services the owner entered in «Центр управления» (owner, 2026-12-28).
+/// The values are encrypted together; the browser only ever sees the last four characters.
+model ServiceKey {
+  service_id       String    @id @db.VarChar(40)
+  secret_encrypted String    @db.Text
+  key_hint         String    @default("") @db.VarChar(4)
+  /// Answer of the service at the last check: true accepted, false refused, null did not answer.
+  check_ok         Boolean?
+  check_note       String    @default("") @db.VarChar(200)
+  expires_at       DateTime? @db.Timestamptz(6)
+  updated_by       String?   @db.Uuid
+  updated_at       DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("service_keys")
+}
+
 /// A CRM key an outside service sends with its requests (Google Ads script). Only the hash is kept.
 model IntegrationApiKey {
   key_id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -1771,6 +1962,8 @@ model IntegrationApiKey {
   revoked_at   DateTime? @db.Timestamptz(6)
   /// AI gateway keys (claude / chatgpt): may this key write into the CRM. Reading is always allowed.
   allow_writes Boolean   @default(false)
+  /// PWI Phone key only: the PWI Phone company that used it first. Any other company is refused.
+  organization_id String? @db.VarChar(140)
 
   @@index([integration])
   @@map("integration_api_keys")
@@ -1962,6 +2155,30 @@ model Contractor {
 
   @@index([created_at])
   @@map("contractors")
+}
+
+/// «Задание подрядчику»: a job notice sent by SMS to an outside worker, with a link to the sheet and «Подтверждаю».
+/// Holds no prices. The delivery status is read from twilio_messages by message_sid, never assumed.
+model ContractorJob {
+  job_id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contractor_id   String    @db.Uuid
+  contractor_name String    @default("") @db.VarChar(160)
+  phone           String    @default("") @db.VarChar(40)
+  legacy_order_id String    @db.VarChar(120)
+  starts_at       DateTime  @db.Timestamptz(6)
+  details         Json
+  text            String    @db.Text
+  message_sid     String?   @db.VarChar(80)
+  send_error      String?   @db.VarChar(300)
+  sent_at         DateTime? @db.Timestamptz(6)
+  opened_at       DateTime? @db.Timestamptz(6)
+  confirmed_at    DateTime? @db.Timestamptz(6)
+  created_by      String?   @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([legacy_order_id, created_at])
+  @@map("contractor_jobs")
 }
 
 /// Owner switch for the AI assistant connector. Off until the owner turns it on.

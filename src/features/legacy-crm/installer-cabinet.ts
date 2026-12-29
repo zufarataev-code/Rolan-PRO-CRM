@@ -555,6 +555,12 @@ html body .installer-pay-breakdown {
 }
 html body .installer-room summary { cursor: pointer; font-weight: 800; }
 html body .installer-pay-breakdown { margin-top: 6px; font-size: 13px; }
+html:not(#_#_#_) body .modal-content:has(.cut-sheet) .measure-head :is(h2, h3, div, .font-black),
+html:not(#_#_#_) body .modal-content .cut-sheet:not(.mt-5) > div:first-child :is(h1, div),
+html:not(#_#_#_) body .modal-content .cut-sheet .cut-roll-run-head .text-gray-500 {
+  color: #F4FFF9 !important;
+  -webkit-text-fill-color: #F4FFF9 !important;
+}
 html body .modal-content .cut-sheet-help {
   background: #0d3a32 !important;
   color: #F4FFF9 !important;
@@ -806,13 +812,13 @@ html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installe
 export const INSTALLER_CABINET_HTML = `<style id="rolanpro-installer-cabinet">${INSTALLER_CABINET_CSS}</style>
 <script id="rolanpro-installer-cabinet-script">
 (() => {
-  const icons = { dashboard: "home", installations: "installers", payroll: "payroll", calendar: "calendar", more: "team" };
+  const icons = { dashboard: "home", installations: "installers", payroll: "payroll", calendar: "calendar", analytics: "reports", more: "control" };
   const paint = () => {
     const shell = document.querySelector(".app-shell.role-installer");
     if (!shell) return;
     shell.querySelectorAll(".mobile-primary-nav button").forEach((button) => {
       const label = (button.getAttribute("aria-label") || "").trim();
-      const key = label === "Сегодня" ? "dashboard" : label === "Работы" ? "installations" : label === "Зарплата" ? "payroll" : label === "Календарь" ? "calendar" : label === "Ещё" || label === "Открыть все разделы" ? "more" : "";
+      const key = label === "Сегодня" ? "dashboard" : label === "Работы" ? "installations" : label === "Зарплата" ? "payroll" : label === "Календарь" ? "calendar" : label === "Аналитика" ? "analytics" : label === "Ещё" || label === "Открыть все разделы" ? "more" : "";
       const slot = button.querySelector(".mobile-primary-nav-icon");
       const file = icons[key];
       if (!slot || !file || slot.querySelector("img")) return;

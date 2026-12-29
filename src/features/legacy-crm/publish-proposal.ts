@@ -4,7 +4,8 @@ import { Prisma } from "@prisma/client";
 
 import { calculatePercentDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { depositPercentFromMode } from "@/features/proposals/approval-policy";
-import { normalizePromoOffer, promoActive, promoSelectedTotal, type PromoOffer } from "@/features/proposals/promo-offer";
+import { normalizePromoOffer, offerForSelection, promoActive, promoSelectedTotal, type PromoOffer } from "@/features/proposals/promo-offer";
+import { resolveChoiceSelection } from "@/features/proposals/choice-groups";
 import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 import { prisma } from "@/lib/db";
 import { buildClientReuseWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
@@ -103,6 +104,32 @@ export function choiceGroupOf(fields: unknown) {
   return typeof value === "string" ? value.trim().slice(0, 60) : "";
 }
 
+/**
+ * Owner, 2026-12-18: «метраж без замеров нельзя отправить… это жёсткое табу». A film line priced by sq ft
+ * reaches the client only with the measured windows it was counted from (width and height of each), and
+ * the windows add up to its footage. A typed total with no windows is refused here, not only in the CRM.
+ */
+export function filmFootageBackedByMeasurements(item: {
+  itemKind: string;
+  unitLabel: string;
+  quantity: number;
+  measurementSnapshot?: unknown;
+}): boolean {
+  if (item.itemKind !== "film" || !/sq\.?\s*ft/i.test(item.unitLabel)) return true;
+  const snapshot = item.measurementSnapshot as { windows?: unknown } | undefined;
+  const windows = Array.isArray(snapshot?.windows) ? (snapshot.windows as Record<string, unknown>[]) : [];
+  if (!windows.length) return false;
+  const num = (value: unknown) => (typeof value === "number" ? value : Number(value));
+  // Codex review (PR 836): every window carries its measured area (the CRM always sends `sqft`, worked out
+  // from width × height). A window without it is refused rather than skipping the check, and the line's
+  // footage must match the sum of the measured areas.
+  if (!windows.every((win) => win && num(win.width) > 0 && num(win.height) > 0 && Number.isFinite(num(win.sqft)) && num(win.sqft) > 0)) {
+    return false;
+  }
+  const total = windows.reduce((sum, win) => sum + num(win.sqft), 0);
+  return Math.abs(total - item.quantity) <= Math.max(1, item.quantity * 0.03);
+}
+
 function normalizeSnapshot(input: LegacyProposalSnapshot) {
   const token = cleanText(input.token, 120);
   const legacyOrderId = cleanText(input.legacy_order_id, 120);
@@ -164,12 +191,17 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     item.isOptional = true;
     groups.set(group, [...(groups.get(group) ?? []), item]);
   });
-  groups.forEach((members) => {
-    const keep = members.find((item) => item.clientSelected) ?? members[0];
-    members.forEach((item) => { item.clientSelected = item === keep; });
-  });
+  // Owner, 2026-12-28: an option may be several lines (smart film = four); a group keeps one whole option.
+  const selection = resolveChoiceSelection(
+    [...groups.values()].flat().map((item, index) => ({ id: String(index), fields: item.dynamicFields, selected: item.clientSelected })),
+  );
+  [...groups.values()].flat().forEach((item, index) => { item.clientSelected = selection.get(String(index)) === true; });
   if (!items.some((item) => !item.isOptional || choiceGroupOf(item.dynamicFields))) {
     throw new Error("The proposal has no billable lines.");
+  }
+  const unmeasured = items.find((item) => !filmFootageBackedByMeasurements(item));
+  if (unmeasured) {
+    throw new Error(`КП не опубликовано: метраж «${unmeasured.titleEn}» не подтверждён размерами окон. Внесите окна с шириной и высотой в замер — метраж посчитается сам.`);
   }
 
   return {
@@ -424,10 +456,15 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
       .filter((item) => !item.isOptional || (choiceGroupOf(item.dynamicFields) && item.clientSelected))
       .reduce((sum, item) => sum + item.linePrice, 0);
     // Owner, 2026-12-24: the lines stay at the base price; a running promo comes off what the client pays.
+    // A line-by-line promo (solar film only, 2026-12-28) counts its dollars from the lines the client keeps.
+    const selectionOffer = offerForSelection(
+      snapshot.offer,
+      snapshot.items.map((item) => ({ line_price: item.linePrice, client_selected: item.clientSelected, dynamic_fields: item.dynamicFields })),
+    );
     const selectedTotal = promoSelectedTotal(
       snapshot.items.filter((item) => item.clientSelected).reduce((sum, item) => sum + item.linePrice, 0),
-      snapshot.offer,
-      promoActive(snapshot.offer, existing ?? {}),
+      selectionOffer,
+      promoActive(selectionOffer, existing ?? {}),
     );
     const promoOffer = snapshot.offer ? (snapshot.offer as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
     const proposal = existing

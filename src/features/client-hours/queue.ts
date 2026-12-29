@@ -20,7 +20,7 @@ import {
   LIVE_CONVERSATION_MINUTES,
   type ClientHoursSettings,
 } from "./core";
-import { QUEUE_UNRECORDED_ERROR, clientMessageDedupeKey, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
+import { CALLBACK_HELD_KINDS, QUEUE_UNRECORDED_ERROR, clientMessageDedupeKey, queueRowHeldByCallback, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
 
 const WORKSPACE_ID = "primary";
 type Row = Record<string, unknown>;
@@ -225,11 +225,29 @@ const store: QueueStore = {
   async markFailed(id, result) {
     await prisma.clientMessageQueue.update({ where: { client_message_queue_id: id }, data: { status: "failed", last_error: result.error } });
   },
+  async markCancelled(id, result) {
+    await prisma.clientMessageQueue.updateMany({ where: { client_message_queue_id: id, status: "queued" }, data: { status: "cancelled", last_error: result.error } });
+  },
 };
+
+/** One read of the working CRM per pass, only if an automatic message is due. */
+function callbackHoldBack(now: Date) {
+  let payload: Promise<Row | null> | null = null;
+  return async (row: QueueRow) => {
+    if (!CALLBACK_HELD_KINDS.includes(row.kind) || !row.legacyOrderId) return null;
+    payload ??= workspacePayload();
+    return queueRowHeldByCallback(row, await payload, now);
+  };
+}
 
 function metaString(row: QueueRow, key: string) {
   const value = row.meta?.[key];
   return typeof value === "string" && value ? value : null;
+}
+
+/** Files attached in the CRM dialog (storage keys), kept with the waiting message. */
+function rowMedia(row: QueueRow) {
+  return Array.isArray(row.meta?.media) ? (row.meta?.media as Array<{ key: string; contentType: string }>) : [];
 }
 
 const senders = {
@@ -238,11 +256,12 @@ const senders = {
     const sent = await sendSms({
       to: row.to, body: row.body, orderId: row.legacyOrderId, clientId: row.legacyClientId, actorUserId: row.actorUserId,
       rawPayload: { client_hours_queue_id: row.id, ...(proposalId ? { proposal_id: proposalId } : {}) },
+      media: rowMedia(row),
     });
     return sent.sid;
   },
   async whatsapp(row: QueueRow) {
-    const media = Array.isArray(row.meta?.media) ? (row.meta?.media as Array<{ key: string; contentType: string }>) : [];
+    const media = rowMedia(row);
     // Twilio 63016: outside the client's 24-hour WhatsApp window the message would only come back undelivered,
     // so a message with an SMS fallback goes as an SMS straight away (the worker catches this and sends it).
     if (row.fallbackChannel === "sms" && !(await whatsappSessionOpen(row.to))) throw new Error(WHATSAPP_WINDOW_CLOSED);
@@ -291,7 +310,7 @@ export async function runClientMessageQueueCycle(now = new Date()) {
   if (running) return null;
   running = true;
   try {
-    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders, clock: () => new Date() });
+    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders, clock: () => new Date(), holdBack: callbackHoldBack(now) });
   } finally {
     running = false;
   }

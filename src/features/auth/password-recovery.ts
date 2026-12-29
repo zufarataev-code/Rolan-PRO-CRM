@@ -1,7 +1,7 @@
 import { PASSWORD_MIN_LENGTH } from "@/lib/auth/password-policy";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
+import { PASSWORD_RESET_SUBJECT, primaryGmailConnection, sendPrivatePrimaryGmail } from "@/features/gmail/service";
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
@@ -160,9 +160,12 @@ export async function requestPasswordReset(rawEmail: string) {
   const link = buildResetLink(token);
 
   try {
-    await sendPrimaryGmail({
+    // Owner, 2026-12-11: the link must not be readable in the shared work mailbox in the CRM
+    // (managers read «Почта»): private mail, not stored, its sent copy moved to the trash.
+    await sendPrivatePrimaryGmail({
+      privateKind: "password-reset",
       to: user.email,
-      subject: "ROLANPRO CRM — восстановление пароля",
+      subject: PASSWORD_RESET_SUBJECT,
       body: [
         `Здравствуйте, ${user.full_name}.`,
         "",

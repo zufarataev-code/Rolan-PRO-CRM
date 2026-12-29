@@ -31,6 +31,7 @@ test('solution price/name is copied into measured scope without changing old est
   const {c,db}=load(); c.addServiceOffering('solar'); c.updateServiceOffering('svc_id1','name','Solution A'); c.updateServiceOffering('svc_id1','pricePerSqft',12); c.toggleServiceOfferingFilm('svc_id1','film',true);
   const win:any={id:'w',measureScope:'solar_film',catalogId:'other'};
   const o:any={id:'o',measurements:{rooms:[{id:'r',windows:[win]}]}}; db.orders.push(o);
+  c.projectFilmPickerFold=()=>{};
   c.projectSetWindowSolution('o','r','w','offeringId','svc_id1');
   assert.equal(win.pricePerSqft,12); assert.equal(win.catalogId,'');
   c.projectSetWindowSolution('o','r','w','catalogId','other'); assert.equal(win.catalogId,'', 'an unlinked film of another category is not selectable');

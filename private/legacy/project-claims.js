@@ -83,6 +83,16 @@ function claimEnsureCss() {
     .claim-check { display:flex; gap:8px; align-items:center; min-height:44px; color:#F7FFFB !important; -webkit-text-fill-color:#F7FFFB; }
     .claim-check input[type="checkbox"] { width:20px !important; height:20px !important; min-height:20px !important; flex:0 0 20px; accent-color:#8FD0B4; }
     .claim-list { display:grid; gap:10px; }
+    .claim-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+    .claim-head h3 { margin:0; }
+    .claim-whose { display:flex; align-items:baseline; gap:4px 10px; flex-wrap:wrap; margin-bottom:8px; }
+    .claim-dialog #claim-pick-q { padding:0 12px !important; }
+    .claim-line { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; margin:8px 0; padding:8px 12px; text-align:left; font-size:14px; cursor:pointer; }
+    .claim-line > * { flex:none; white-space:nowrap; }
+    .claim-line > .claim-line-text { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    .claim-pick-results { display:grid; gap:8px; margin-top:10px; }
+    .claim-pick { display:block; width:100%; min-height:44px; padding:8px 12px; text-align:left; cursor:pointer; }
+    .claim-pick .claim-muted { display:block; overflow-wrap:anywhere; }
     html:not([data-rp-crm-theme="emerald"]) .claim-card,
     html:not([data-rp-crm-theme="emerald"]) .claim-dialog,
     html:not([data-rp-crm-theme="emerald"]) .modal-content.claim-dialog {
@@ -98,7 +108,7 @@ function claimEnsureCss() {
       background:#ffffff !important; background-color:#ffffff !important; color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; border-color:#d2e3da !important;
     }
     html:not([data-rp-crm-theme="emerald"]) .claim-dialog select option { background:#ffffff; color:#002e32; }
-    html:not([data-rp-crm-theme="emerald"]) .claim-file-btn,
+    html:not([data-rp-crm-theme="emerald"]) .claim-dialog .claim-file .claim-file-btn,
     html:not([data-rp-crm-theme="emerald"]) .claim-status {
       background:#004d4f !important; color:#f7f8f9 !important; -webkit-text-fill-color:#f7f8f9 !important; border-color:#004d4f !important;
     }
@@ -106,17 +116,43 @@ function claimEnsureCss() {
   `;
   document.head.appendChild(style);
 }
+// Owner, 2026-12-26: the permanent claims bar on top of a project is gone, a claim is added in its own section.
+// A project with an open claim shows one line that leads to it; without one it shows nothing.
 function claimProjectBarHtml(order) {
   if (!order || !claimCanManage()) return '';
+  const open = claimOpenOnes(order);
+  if (!open.length) return '';
   claimEnsureCss();
-  const open = claimOpenOnes(order).length;
-  return `<div class="claim-card" data-claim-project="${academyEsc(order.id)}" style="margin:8px 0">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
-      <b>Рекламации${open ? ` · открыто ${open}` : ''}</b>
-      <button type="button" class="btn-primary text-sm" onclick="claimOpenCreate('${order.id}')">+ Рекламация</button>
-    </div>
-    ${claimList(order).filter(item => !item.archived).map(item => claimCardHtml(order, item)).join('') || '<div class="claim-muted" style="margin-top:6px">Рекламаций пока нет.</div>'}
-  </div>`;
+  const claim = open[0];
+  const late = open.some(item => claimSla(item).overdue);
+  return `<button type="button" class="claim-card claim-line" data-claim-project="${academyEsc(order.id)}" onclick="claimOpenInSection('${order.id}')">
+    <b>${open.length > 1 ? `Рекламации: ${open.length}` : 'Рекламация'}</b>
+    <span class="claim-status">${late ? 'Срок вышел' : academyEsc(claimStatusLabel(claim.status))}</span>
+    <span class="claim-muted claim-line-text">${open.length > 1 ? '' : academyEsc(claim.description || '')}</span>
+    <b class="claim-line-go">Открыть ›</b>
+  </button>`;
+}
+/** From a project to its open claim in the section. The shell changes its own address; the old page changes the view. */
+function claimOpenInSection(orderId) {
+  const claim = claimOpenOnes(getOrder(orderId))[0];
+  if (!claim) return;
+  state.claimFocus = { id: claim.id, at: Date.now() };
+  state.claimShowArchive = false;
+  const embedded = typeof document !== 'undefined' && document.documentElement?.dataset?.rpEmbed === '1';
+  if (embedded && typeof window !== 'undefined' && typeof window.crmStay === 'function') window.crmStay('/crm/section/claims');
+  else selectAppView('claims');
+}
+/** Brings the claim the person came for into view, once. */
+function claimShowFocused() {
+  const focus = state.claimFocus;
+  if (!focus || typeof document === 'undefined') return;
+  if (Date.now() - focus.at > 15000) { state.claimFocus = null; return; }
+  setTimeout(() => {
+    const card = [...document.querySelectorAll('[data-claims-list] [data-claim-id]')].find(item => item.dataset.claimId === focus.id);
+    if (!card || state.claimFocus !== focus) return;
+    state.claimFocus = null;
+    card.scrollIntoView({ block: 'center' });
+  }, 60);
 }
 function claimClientBarHtml(clientId) {
   if (!clientId || !claimCanManage()) return '';
@@ -137,7 +173,8 @@ function claimDayKey(value) {
 function claimCardHtml(order, claim) {
   const sla = claimSla(claim);
   const who = (claim.responsibleInstallerIds || []).map(id => getUser(id)?.name || 'монтажник').join(', ');
-  return `<article class="claim-card" data-claim-id="${academyEsc(claim.id)}" style="margin-top:8px">
+  return `<article class="claim-card" data-claim-id="${academyEsc(claim.id)}">
+    <div class="claim-whose"><b>${academyEsc(getClient(order.clientId)?.name || 'Без клиента')}</b><span class="claim-muted">${academyEsc(order.number || '')}</span></div>
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="claim-status">${academyEsc(claimStatusLabel(claim.status))}</span><span class="claim-sla ${sla.overdue ? 'overdue' : ''}">SLA ${academyEsc(sla.label)}</span></div>
     <p style="margin:8px 0">${academyEsc(claim.description || '')}</p>
     <div class="claim-muted">${claim.type === 'paid' ? 'Платно' : 'Гарантия'} · ${academyEsc(claimCauseLabel(claim.cause))} · ${claim.source === 'inspection' ? 'осмотр' : 'звонок клиента'}${who ? ` · ${academyEsc(who)}` : ''}</div>
@@ -167,6 +204,50 @@ function claimShowFileNames(input) {
   const label = document.getElementById('claim-file-name');
   if (label) label.textContent = names.length ? names.join(', ') : 'Файлы не выбраны';
 }
+/** Projects this person may open, by client, company, address, phone or number: every typed word must match. */
+function claimPickMatches(query) {
+  const plain = value => String(value || '').toLowerCase().replace(/ё/g, 'е');
+  const text = plain(query).trim();
+  if (text.length < 2) return [];
+  const words = text.split(/[\s,]+/).filter(Boolean);
+  const digits = text.replace(/\D/g, '');
+  const byPhone = digits.length >= 4 && !/[^\d\s()+.-]/.test(text);
+  return visibleOrdersForUser().filter(order => {
+    const client = getClient(order.clientId);
+    if (byPhone && String(client?.phone || '').replace(/\D/g, '').includes(digits)) return true;
+    const where = plain([order.number, client?.name, client?.company, orderAddress(order, client)].filter(Boolean).join(' '));
+    return words.every(word => where.includes(word));
+  }).sort((a, b) => new Date(b.installationAt || b.createdAt || 0) - new Date(a.installationAt || a.createdAt || 0));
+}
+function claimPickResultsHtml(query) {
+  if (String(query || '').trim().length < 2) return '<div class="claim-muted">Введите имя клиента, адрес, телефон или номер проекта.</div>';
+  const found = claimPickMatches(query);
+  if (!found.length) return '<div class="claim-muted">Проект не найден. Попробуйте другое слово.</div>';
+  return found.slice(0, 8).map(order => {
+    const client = getClient(order.clientId);
+    const line = [order.number, orderAddress(order, client), order.installationAt ? `монтаж ${fmtDate(order.installationAt)}` : ''].filter(Boolean).join(' · ');
+    return `<button type="button" class="claim-card claim-pick" data-claim-pick="${academyEsc(order.id)}" onclick="claimOpenCreate('${order.id}')"><b>${academyEsc(client?.name || 'Без клиента')}</b><span class="claim-muted">${academyEsc(line)}</span></button>`;
+  }).join('') + (found.length > 8 ? `<div class="claim-muted">Показаны 8 из ${found.length}. Уточните запрос.</div>` : '');
+}
+function claimPickInput(value) {
+  const box = document.getElementById('claim-pick-results');
+  if (box) box.innerHTML = claimPickResultsHtml(value);
+}
+/** «+ Рекламация» in the section: first the project, then the usual form. */
+function claimOpenPicker() {
+  if (!claimCanManage()) return alert('Рекламацию открывает владелец или менеджер.');
+  claimEnsureCss();
+  state.claimShowArchive = false;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content claim-dialog" style="max-width:36rem" data-claim-picker>
+    <h3>Новая рекламация</h3>
+    <label for="claim-pick-q">По какому проекту</label>
+    <input id="claim-pick-q" type="search" autocomplete="off" placeholder="Клиент, адрес или номер" oninput="claimPickInput(this.value)">
+    <div class="claim-pick-results" id="claim-pick-results">${claimPickResultsHtml('')}</div>
+    <div class="claim-actions"><button type="button" class="btn-ghost" onclick="closeModal()">Отмена</button></div>
+  </div></div>`;
+  render();
+  setTimeout(() => document.getElementById('claim-pick-q')?.focus(), 60);
+}
 function claimOpenCreate(orderId) {
   if (!claimCanManage()) return alert('Рекламацию открывает владелец или менеджер.');
   const order = getOrder(orderId);
@@ -176,7 +257,7 @@ function claimOpenCreate(orderId) {
   const crew = [...new Set([...(order.installerIds || []), ...lines.flatMap(line => line.installerIds || [])])];
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content claim-dialog" style="max-width:36rem" data-claim-create="${academyEsc(orderId)}">
     <h3>Новая рекламация</h3>
-    <p class="claim-muted">${academyEsc(order.number || '')}. Клиенту ничего не уходит: уведомления выключены, пока владелец не скажет «да».</p>
+    <p class="claim-muted">${academyEsc([order.number, getClient(order.clientId)?.name].filter(Boolean).join(' · '))}. Клиенту ничего не уходит: уведомления выключены, пока владелец не скажет «да».</p>
     <label>Что случилось<textarea id="claim-description" placeholder="Опишите дефект"></textarea></label>
     <label>Тип<select id="claim-type"><option value="warranty">Гарантия</option><option value="paid">Платно</option></select></label>
     <label>Источник<select id="claim-source">${CLAIM_SOURCES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
@@ -430,10 +511,11 @@ function renderClaims() {
   const showArchive = !!state.claimShowArchive;
   const rows = claimAll().filter(item => showArchive ? item.claim.archived : !item.claim.archived);
   const open = rows.filter(item => !['resolved', 'rejected'].includes(item.claim.status));
+  claimShowFocused();
   return `<section class="claim-list" data-claims-list>
-    <div class="claim-card"><h3>Рекламации</h3><div class="claim-muted">Открыто ${open.length}. SLA ${claimSettings().slaHours} ч. Уведомления клиенту выключены.</div>
+    <div class="claim-card"><div class="claim-head"><h3>Рекламации</h3><button type="button" class="btn-primary text-sm" onclick="claimOpenPicker()">+ Рекламация</button></div><div class="claim-muted">Открыто ${open.length}. SLA ${claimSettings().slaHours} ч. Уведомления клиенту выключены.</div>
       <label class="claim-check"><input type="checkbox" ${showArchive ? 'checked' : ''} onchange="state.claimShowArchive=this.checked;render()"> Показать архив</label></div>
-    ${rows.map(({ order, claim }) => `<div><div class="claim-muted">${academyEsc(order.number || '')} · ${academyEsc(getClient(order.clientId)?.name || '')}</div>${claimCardHtml(order, claim)}</div>`).join('') || '<div class="claim-card">Рекламаций нет.</div>'}
+    ${rows.map(({ order, claim }) => claimCardHtml(order, claim)).join('') || '<div class="claim-card">Рекламаций нет.</div>'}
   </section>`;
 }
 function claimPulseHtml() {

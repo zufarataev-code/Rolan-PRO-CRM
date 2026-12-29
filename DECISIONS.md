@@ -1,5 +1,74 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — One «Сообщения» section for every channel (Owner)
+
+- Owner, 2026-12-28 (voice): Messenger conversations must be visible in the CRM, in one place with WhatsApp and SMS, and files must be sendable from the conversation.
+- There is one list with a channel icon on each row, not a button per channel. The client's window and the lead's card show the same conversations next to the touches.
+- PostgreSQL keeps the conversation (`messenger_contacts`, `messenger_messages`, `messenger_reads`). The Facebook page token stays in the Worker; the CRM asks the Worker to send.
+- A manager's answer from the CRM silences the bot for that customer for 12 hours. An answer typed in Facebook itself does not.
+
+## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
+
+- Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.
+- The stage «Замер» opens a card with the entered sizes; without sizes it offers «Добавить размеры».
+- A booked visit is handed in only by a hand-in made after the booking. Sizes marked «со слов клиента», or a hand-in older than the last booking, never close it (`measurementHandedInAt`). Pay rules stay as they were.
+- A visit booked without a name goes to the measurer while the team has exactly one. With several, the office chooses.
+
+## 2026-12-28 — «Центр управления» is back as the place for outside services and their keys
+
+- The owner asked for a separate owner-only section that manages only the outside services the company uses (Twilio, WhatsApp, Zadarma, Meta, Google Ads, Cloudflare, DigitalOcean, GitHub, Stripe and others) and the access of the assistants. It is not the CRM settings and not «Сервисы и агенты». The boards, the money figures, the server and the project map of the former screen do not return, and the three sections stay as they are.
+- This changes the August 2026 decision to keep no keys on that page. A key is entered by the owner in the CRM form, checked by one read-only request to the service, and stored encrypted (AES-256-GCM, table `service_keys`). Only the last four characters are ever shown. A key never appears in the repository, the logs, an error, a chat or an answer of the assistants' connector. Passwords are still not stored.
+- An assistant acts through the CRM server and never sees a key. Any change in a service, any spend and any message to a client still needs the owner's separate word. Keys that already stand on the server are shown as standing and are not replaced from the page. Banks and card issuers have no place here.
+
+## 2026-12-28 — Metabase counts canonical CRM leads separately from ad credits
+
+Use one pseudonymous row per lead with the CRM source, Pacific intake date, stage and verified outcome. Airbyte replaces the dedicated snapshot hourly so deletions, attribution corrections and sale retractions reach reporting even when the lead timestamp stays unchanged. Keep contact details, free text, click IDs and raw provider data in the CRM.
+
+## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
+
+- The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
+
+## 2026-12-27 — Form fields have a clear border, tall height, and bold values
+
+- Owner set the field look from his reference: 1px border (`#3f4f4b` or darker in the light theme, a visible light border in the dark theme), about 8px radius, solid field background, height 44–48px, bold value, bold label above the field, a clear chevron on selects, and secondary buttons outlined with the same border. `DESIGN.md` records this as the standard for every CRM form. This change applies it to the KP window inputs. Other forms follow in later changes.
+
+## 2026-12-27 — KP «Состав» is one card per direction
+
+- Owner picked the direction-card layout for the commercial proposal in both themes. Each direction is a bordered card with its own line table. The card header carries the direction name and subtotal on that direction’s tint, with the direction deep colour for the letters. The sticky total stays at the bottom of the window. The earlier review switch `?kpVariant=a|b|c` is gone. Prices and proposal logic stay the same.
+
+## 2026-12-27 — DESIGN.md is the visual canon for every agent
+
+- Owner asked for one written design rule that every AI working on this repo must follow. `DESIGN.md` records the already approved live look: light theme from PR #963 / release `v2026.12.25-2`, the existing dark `emerald` theme, solid neon strips, coloured status marks and cards, brand-green primary buttons, theme-aware modals, and the New Year logo snow without a hat.
+- A new screen or modal follows `DESIGN.md` in both themes and uses the theme tokens. The KP window is the first modal brought onto that rule; other leftover blue or mint windows stay listed until their own change.
+- `AGENTS.md`, `CLAUDE.md`, and `.cursor/rules/design.mdc` point every agent at `DESIGN.md`.
+
+## 2026-12-26 — Private rates and historical recipient transfer evidence
+
+The owner-only historical report can accept a private rate profile from the authenticated snapshot, without committing business rates to the repository. Material costs are based on reviewed roll measurements; installation is a single-dispatch scenario, not payroll accrual. Unknown extra expenses prevent a full margin. Recipient transfer evidence is a separate owner-only dataset with a unique reference, classification and source; bank funding is not an additional payment. Import does not change the primary workspace or trigger lifecycle effects.
+
+## 2026-12-26 — Раскрой и смета по историческим монтажам
+
+В проверяемой истории за 2026 год площадь стекла определяет базовую оплату монтажа. Стоимость плёнки считается по расходу рулона с припуском по калькулятору CRM. Отсутствующую площадь рулона нельзя заменить площадью стекла. Владелец уточнил закупку 14 mil до $2,50 за ft². Бригадная сдельная сумма делится между двумя исполнителями. Для Smart сохраняется минимум $400 каждому. Расчёт, отметка в заметке, назначение бригады и фактическая выплата имеют разные значения. Снимок не меняет зарплату, суммы договора и склад.
+
+## 2026-12-25 — Выручка выполненных проектов и поступления
+
+Для главной владельца, покрытия постоянных расходов и отчёта за период работа учитывается по фактическому монтажу или подписанию акта. Для закрытых заказов без обеих дат сохраняется запасная дата оплаты. Назначенный выезд и аванс по открытой смете сами по себе не закрывают работу. Поступления за период в обоих разделах берутся из одного финансового журнала. Это правила отображения, без пересчёта зарплат, изменения смет или создания операций.
+
+## 2026-12-24 — Минимальная оплата Smart в исторической смете
+
+По уточнению владельца минимум монтажа Smart составляет $400 на каждого монтажника. При равном делении сдельной суммы доплата равна разнице между $400 × число монтажников и $5 × площадь Smart в sq ft, если разница положительная. Доплата показывается отдельно. Для обычного заказа до 100 sq ft остаётся общий минимум $200 на бригаду. Сценарные суммы хранятся отдельно от фактических выплат. Неизвестные ставка и площадь не подменяются нулём.
+
+## 2026-12-26 — A claim is added in the section «Рекламации», not on the project
+
+- Owner, 2026-12-26. The project page and the entry card carry no claims block. A project with an open claim shows one line that leads to it in the section; a project without one shows nothing. «+ Рекламация» stands in the section and starts with a search for the project.
+- The claim itself (statuses, act, SLA, roles, pay for the rework) is handled only in its card in the section. The claim data stays on the project as before.
+
+
+## 2026-12-26 — An old TintWiz order is paid before this CRM
+
+- Owner, 2026-12-26: the November orders are paid in full and the money of the older ones was received, except one client. A TintWiz import (`_importSource: 'wiz'`) finished before December 1, 2026 (Los Angeles) owes nothing, with or without an advance on record. One rule, `orderPaidBeforeCrm`; `orderDebt` and the server's receivables use it, a test keeps the two copies equal.
+- No payment, date or method is invented and the orders are not rewritten, so income, profit and payroll of past months stay as they were. Such an order is not closed as «Оплачен».
+- The owner returns a client who still owes with «Ещё должен» in «Ожидают оплаты» (`oldOrderStillOwed`). Client names never go into the code.
 
 ## 2026-12-26 — One period filter in every section, except the funnel
 
@@ -12,10 +81,20 @@
 - One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
 - The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
 
-## 2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph
+## 2026-12-26 — Light theme: light cards on the sea-view photograph; dark theme unchanged
 
-- Owner. Light mode uses a light ground, light cards, dark text, and a light sidebar. Brand greens `#002E32`, `#004D4F`, `#D2E3DA`, and `#F7F8F9` stay as accents. The dark theme keeps the current ocean photograph, dark sidebar, and dark cards.
-- The measurer and installer phone chrome follows the same rule: light theme is a light ground with dark letters; dark theme keeps the ocean photograph.
+- Owner: «убрал фон со светлой темы, а должен быть мой вид окна, который был». The light theme shows the same sea-view photograph as before 25 Dec behind the page: `bg-ocean` in /crm (no dark veil, phone included) and `crm-panoramic-reference` with a light veil inside the working CRM. Cards, menus, panels and the sidebar stay light with dark text; there are no dark blocks in the light theme.
+- Owner, same day: «в светлой теме обзор тёмный, что за бред». The project overview («Обзор проекта») is dark only in the dark theme; in the light theme it has white cards and the normal card's light stage buttons.
+- The dark theme keeps the ocean photograph, dark sidebar, and dark cards, pixel for pixel.
+- The measurer and installer phone chrome keeps its light bars with dark letters in the light theme.
+
+Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph», which took the photograph away from the light theme.
+
+## 2026-12-24 — PWI Phone получает отдельный узкий ключ, «Не звонить» хранится по номеру
+
+- Предложено в PR `claude/pwi-phone-connection`, действует после слияния. PWI Phone ходит только в `/phone-crm/v1/*` со своим ключом `pwi_phone`; ключ ассистента там не подходит, а этот ключ не открывает `/api/v1`. Ответы — без обёртки `{data,meta,errors}`: формат задан опубликованным договором PWI Phone.
+- «Не звонить» относится к номеру, а не к карточке: отметка на одной карточке видна на всех с тем же номером. Отметки холодной базы не копируются, проверка читает их вживую. Если CRM не может ответить полностью, она отвечает ошибкой, и телефон не звонит. Отметка отдельна от ответа STOP на SMS.
+- Клиенты и лиды видны в телефоне всем его сотрудникам; компании холодной базы не показываются и участвуют только в проверке «Не звонить». Переписка из PWI Phone в CRM не передаётся.
 
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 
@@ -24,9 +103,20 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-25 — Money is shown in three sections and counted in one place
+
+- Owner, 2026-12-25 («Собирай» on the pictures). «Главная» answers what to do today, «Деньги» what we have and who owes, «Аналитика» how the business does. «Центр управления», «Счета и карты» and the owner's «Отчёты» are no longer separate menu items; their old addresses redirect.
+- One rule for each figure, wherever it is shown. Came in: every client payment by its own day. Owed: `orderClientOwes`, the CRM's one debt rule, the same projects as «Ожидают оплаты». Bank: each real account once, also when the bank is connected twice. Payroll: the sum of «Зарплата» for this week with the carry-over. Spent: bank operations without transfers between own accounts. Profit: jobs finished in the period (`earningsOrderDoneAt`: installed or act signed, never a planned visit) minus their costs, salaries, advertising and office from the bank; unsorted operations are named, not guessed.
+- «Динамика» by months and all history (`/crm/analytics/dynamics`) opens from «Аналитика», not from the menu, and takes money in from the same rows.
+- A new screen takes a money figure from the `money`, `analytics` or `overview` model of `crm-shell-models.js`; it does not count it again.
+
 ## 2026-12-26 — The phone week is the computer week of cards, seven columns at once
 
 - Owner, 2026-12-20: «неделя то 7 дней 7 столбов и в каждом столбе количество карточек»; 2026-12-26 he turned down a week like the day view, day columns that scroll sideways, and a grid by the hour («у нас дизайн карточный»). On a phone the week is the computer week brought over: seven day columns Mon–Sun on screen at once, each with its day, weekday and count on top, holding the same glowing CRM cards (kind dot and name, time, client, neon line). Only sizes and the layout change; people and address stay on the full card. Every role gets the same week. Owner, same day: «фон должен быть полностью цветным» — the phone week's cards are filled with their kind's colour, letters in the ink that reads at 5:1 or better, and (his «неоновые») glowing like the main screen's neon tiles: a fill brightening to the top edge, a pale glowing rim, a halo of its colour and a white glowing bar; the computer week, day and month keep their glass for now.
+
+## 2026-12-26 — Owner and manager calendar map and districts
+
+- Owner, 2026-12-26. The owner and manager calendar shows a dark emerald orders map and a «Районы» block. Marker numbers match the day cards. Districts use real project addresses, default to 12 months, and hide revenue when the manager cannot see money. QA, META TEST, and the owner's and Galina's client cards stay out of the district totals. If Google Maps cannot load, the calendar shows «Карта временно недоступна» and keeps working. The installer calendar stays the owner's screen with only his installs, as shipped in #980.
 
 ## 2026-12-25 — Installer calendar shows only his installs, filtered by work type
 
@@ -1209,3 +1299,11 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
 - In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 
+
+## 2026-12-26 — Owner analytics sources stay separate
+- A monthly dashboard must distinguish CRM ledger transactions, value of completed work, archived TintWiz project-date invoice/recorded payment, and actual posted bank movements. None are added to one another. An incomplete historical cost or payroll reconciliation must not be represented as net profit, and ambiguous duplicate accounts are excluded rather than totaled.
+
+### 2026-12-28 — Measurement dispatch opens the project first
+- Calendar taps open the actual project for the user's role, where the site contact and visit buttons «Прибыл» / «Закончил» are immediately available. The measurement form has a direct return to that project without changing workflow status.
+- Physical checkout timestamps the end of the visit; it does not substitute for submitting dimensions. Existing on-site measurement validation and the separation between client-provided dimensions and surveyor work remain unchanged.
+- Owner, 2026-12-28 (same day): the arrival button is «Я на объекте», stands before the measurement and never requires «Выехал». The stage «Замер» opens a card with the entered sizes, or «Добавить размеры» when there are none; the measurement window opens only from an explicit button, for every role.
