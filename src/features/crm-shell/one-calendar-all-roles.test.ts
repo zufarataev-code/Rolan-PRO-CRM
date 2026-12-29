@@ -46,6 +46,8 @@ test("installers and measurers may open the calendar and nothing else of /crm", 
   assert.equal(crmViewerRole([ROLE_CODES.CONSULTANT]), "measurer");
   assert.equal(crmViewerRole([ROLE_CODES.INSTALLER]), "installer");
   assert.equal(crmViewerRole([ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT]), "manager");
+  assert.equal(crmViewerRole(["manager"]), "manager");
+  assert.equal(crmViewerRole(["Менеджер"]), "manager");
   assert.deepEqual(crmNavFor("measurer"), []);
   assert.equal(crmSectionSrc("orders", "measurer"), null);
 });
