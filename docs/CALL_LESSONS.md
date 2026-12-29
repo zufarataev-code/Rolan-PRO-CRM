@@ -40,4 +40,4 @@ Answer (`data`):
 }
 ```
 
-Lessons come from Danil's extension `100` only, unless `ZADARMA_LESSON_EXTENSIONS` lists others. Better calls come first, repeats are dropped, at most 60 lessons a pack. The bot decides what it keeps; prices and promises to clients are never changed by the bot itself.
+Lessons come from Danil's extension `100` only, unless `ZADARMA_LESSON_EXTENSIONS` lists others. Calls inside the team (the other side is an internal number, a phone on a staff card in the CRM, or a number in `ZADARMA_TEAM_PHONES`) get no automatic paid review and never give lessons. Better calls come first, repeats are dropped, at most 60 lessons a pack. The bot decides what it keeps; prices and promises to clients are never changed by the bot itself.

@@ -3,6 +3,7 @@
 // Pure: no database here, so what leaves the CRM is unit-tested.
 
 import { CALL_LESSON_KINDS, type CallAnalysis, type CallLesson, scrubLessonText } from "./call-analysis-core";
+import { isTeamCall } from "./team-phones-core";
 
 /** Danil's extension: the bot learns from the person who really sells on the phone. */
 export const DEFAULT_LESSON_EXTENSIONS = ["100"];
@@ -32,6 +33,7 @@ export function lessonWindow(input: unknown, now = new Date()) {
 export type ReviewedCallRow = {
   pbx_call_id: string;
   internal_number: string | null;
+  phone_number: string | null;
   started_at: Date;
   analyzed_at: Date | null;
   analysis: unknown;
@@ -54,11 +56,12 @@ function key(lesson: CallLesson) {
   return `${lesson.kind}|${lesson.question}|${lesson.answer}`.toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, " ").trim();
 }
 
-/** Lessons of the reviewed calls of the given extensions, scrubbed again, without repeats; better calls first. */
+/** Lessons of the reviewed client calls of the given extensions, scrubbed again, without repeats; better calls first. */
 export function buildCallLessonPack(
   rows: ReviewedCallRow[],
   window: { since: Date; until: Date },
   extensions: string[],
+  teamKeys: ReadonlySet<string> = new Set(),
 ): CallLessonPack {
   const allowed = new Set(extensions);
   const seen = new Set<string>();
@@ -67,6 +70,8 @@ export function buildCallLessonPack(
   let cost = 0;
   const calls = rows
     .filter((row) => row.analysis && row.internal_number && allowed.has(row.internal_number))
+    // A talk with a colleague teaches the client bot nothing.
+    .filter((row) => !isTeamCall(row, teamKeys))
     .map((row) => ({ row, analysis: row.analysis as CallAnalysis }))
     .sort((a, b) => (b.analysis.score ?? 0) - (a.analysis.score ?? 0) || b.row.started_at.getTime() - a.row.started_at.getTime());
   for (const { row, analysis } of calls) {

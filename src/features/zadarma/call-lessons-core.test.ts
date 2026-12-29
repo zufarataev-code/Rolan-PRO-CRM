@@ -7,7 +7,7 @@ import { buildCallLessonPack, lessonExtensions, lessonWindow } from "@/features/
 const now = new Date("2026-12-28T20:00:00Z");
 const window = { since: new Date("2026-12-27T20:00:00Z"), until: now };
 const row = (id: string, ext: string | null, analysis: unknown) => ({
-  pbx_call_id: id, internal_number: ext, started_at: new Date("2026-12-28T18:00:00Z"), analyzed_at: now, analysis,
+  pbx_call_id: id, internal_number: ext, phone_number: "+13105550101", started_at: new Date("2026-12-28T18:00:00Z"), analyzed_at: now, analysis,
 });
 
 test("the review asks for lessons for the Facebook bot, without client details or prices", () => {
@@ -65,6 +65,15 @@ test("the pack takes Danil's calls only, best first, without repeats, and adds u
   assert.deepEqual(pack.lessons.map((lesson) => [lesson.callId, lesson.kind]), [["b", "phrase"], ["b", "answer"]]);
   assert.equal(pack.lessons[0].score, 9);
   assert.equal(JSON.stringify(pack).includes("transcript"), false);
+});
+
+test("Danil's talks with the owner or a colleague teach the bot nothing", () => {
+  const team = { ...row("t", "100", { score: 10, lessons: [{ kind: "phrase", question: "", answer: "Зуфар, перезвони клиенту из Энсино." }] }), phone_number: "+18055551212" };
+  const inside = { ...row("i", "100", { score: 10, lessons: [{ kind: "phrase", question: "", answer: "Миша, возьми замер на завтра." }] }), phone_number: "101" };
+  const client = row("k", "100", { score: 5, lessons: [{ kind: "answer", question: "Сколько длится монтаж?", answer: "Обычный офис клеим за один день." }] });
+  const pack = buildCallLessonPack([team, inside, client], window, ["100"], new Set(["8055551212"]));
+  assert.equal(pack.callsReviewed, 1);
+  assert.deepEqual(pack.lessons.map((lesson) => lesson.callId), ["k"]);
 });
 
 test("Danil is the default teacher; the window is the last day, never more than a week", () => {
