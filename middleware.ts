@@ -91,6 +91,7 @@ export function isPublicPath(pathname: string) {
     pathname.startsWith("/api/oauth/") ||
     pathname === "/api/v1/e2e/sentinel" ||
     pathname.startsWith("/api/v1/public/company-intake/") ||
+    pathname.startsWith("/api/v1/public/cabinet") ||
     // The client's form from the SMS link: the signed token in the path is checked in the route.
     pathname.startsWith("/api/v1/public/lead-card/") ||
     // Twilio, CallRail, Telegram and the other providers post here with no session.

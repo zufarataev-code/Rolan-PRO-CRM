@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Client cabinet stays behind an owner switch, and serviced buildings live in Clients
+
+- Owner, 2026-12-29. Regular and B2B clients get a personal cabinet: completed work, orders and payments, and a bonus ledger the owner writes by hand. The client opens a magic link or a code tied to the client card. Nothing is sent automatically.
+- The existing tokenized account access stays the one client login. The public page is `/cabinet/<token>`, because `/legacy-crm` asks for a staff sign-in. Client text is English; CRM text stays Russian. Internal cost, margin and payroll stay out of the cabinet.
+- The global switch «Кабинет клиента» ships OFF. Link lifetime, code lifetime, code length and who may enter are settings, not hardcoded rules.
+- Buildings where Rolan Pro is the exclusive film contractor are a tab inside «Клиенты», not a second section. A new project can pick such a building and a unit. The owner enters the real buildings himself.
+
 ## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
 
 - Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».

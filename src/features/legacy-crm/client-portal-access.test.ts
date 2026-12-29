@@ -7,7 +7,7 @@ const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 test("client account access is explicit, tokenized, renewable and revocable", () => {
   assert.match(html, /function issueClientPortalAccess\(clientId, rotate = false\)/);
   assert.match(html, /function revokeClientPortalAccess\(clientId\)/);
-  assert.match(html, /#\/account\/[^`]+encodeURIComponent\(access\.token\)/);
+  assert.match(html, /\/cabinet\/' \+ encodeURIComponent\(access\.token\)/);
   assert.match(html, /access\.token !== state\.clientAccountPortalToken/);
   assert.match(html, /Доступ к кабинету закрыт/);
   assert.match(html, /Перевыпустить ссылку/);

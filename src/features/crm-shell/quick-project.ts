@@ -88,6 +88,9 @@ export type QuickProjectInput = {
   fromTintwiz?: boolean;
   /** Where the project came from, for its history. The shell's form leaves it empty. */
   createdNote?: string;
+  /** Serviced building this project belongs to, if the manager picked one. */
+  buildingId?: string;
+  unit?: string;
 };
 
 /** One row of the fast order: a service from the price list, with a size the manager typed or a quantity. */
@@ -618,6 +621,7 @@ export function buildQuickProject(
     addressCity: text(chosenAddress.city) || parts.city,
     addressState: text(chosenAddress.state) || parts.state,
     addressZip: text(chosenAddress.zip) || parts.zip,
+    ...(text(input.buildingId) ? { buildingId: text(input.buildingId), unit: text(input.unit) } : {}),
   };
   return { client, updatedClient, order };
 }import { joinAddress, splitAddress, stateCode, type AddressParts } from "./address-suggest";

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,19 @@ import { cn } from "@/lib/utils";
 
 import styles from "./client-card.module.css";
 
-type Segment = "all" | "b2c" | "b2b" | "regular";
+type Segment = "all" | "b2c" | "b2b" | "regular" | "buildings";
+
+type BuildingRow = {
+  id: string;
+  name: string;
+  typeLabel: string;
+  address: string;
+  managerName: string;
+  exclusive: boolean;
+  projects: number;
+  sqft: number;
+  revenue: number;
+};
 
 /** The working «Клиенты» section: adding a client, addresses, the portal and edits still live there. */
 const LEGACY_CLIENTS = "/crm/section/clients";
@@ -147,6 +159,9 @@ function ClientCard({ client, doNotCall, onDoNotCall, onOpen, history }: { histo
       <Button asChild className="w-full" data-new-project-for-client>
         <Link href={`/crm/new-project/${encodeURIComponent(client.id)}`}>＋ Новый проект</Link>
       </Button>
+      <Button asChild variant="outline" className="w-full" data-open-client-card>
+        <Link href={`/crm/clients/${encodeURIComponent(client.id)}`} onClick={(event) => event.stopPropagation()}>Карточка и кабинет</Link>
+      </Button>
       <Button type="button" variant="outline" className="w-full" data-ask-client-details onClick={(event) => {
         event.stopPropagation();
         void fetch("/api/v1/crm-ui/contact-fill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: client.id }) })
@@ -190,7 +205,10 @@ export default function CrmClientsPage() {
     });
   };
   const [query] = useCrmSearchQuery();
-  const [segment, setSegment] = useState<Segment>("all");
+  const [segment, setSegment] = useState<Segment>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "buildings" ? "buildings" : "all"));
+  const [buildings, setBuildings] = useState<BuildingRow[]>([]);
+  const [buildingOwner, setBuildingOwner] = useState(false);
+  const [newBuilding, setNewBuilding] = useState({ name: "", type: "business_center", address: "", managerClientId: "" });
 
   // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — clients by the day they were added.
   const allClients = useMemo(() => data?.clients ?? [], [data]);
@@ -208,6 +226,16 @@ export default function CrmClientsPage() {
   }, [data, query, segment, periodState.rows]);
 
   const owner = data?.user.role === "owner";
+  const loadBuildings = () => {
+    void fetch("/api/v1/crm-ui/serviced-buildings", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((body) => {
+        setBuildings(body?.data?.buildings ?? []);
+        setBuildingOwner(Boolean(body?.data?.owner));
+      })
+      .catch(() => undefined);
+  };
+  useEffect(() => { loadBuildings(); }, []);
   const history = useCrmData<{ clients: Record<string, ClientHistory> }>(
     "/api/v1/crm-ui/clients/history?view=summary", { enabled: owner },
   );
@@ -217,6 +245,7 @@ export default function CrmClientsPage() {
         ["b2c", "B2C", data.counts.b2c],
         ["b2b", "B2B", data.counts.b2b],
         ["regular", "Постоянные", data.counts.regular],
+        ["buildings", "Объекты на обслуживании", buildings.length],
       ]
     : [];
 
@@ -238,7 +267,7 @@ export default function CrmClientsPage() {
               </Button>
             </div>
           ) : null}
-          <CrmPeriodFilter state={periodState} label="Добавлен" />
+          {segment !== "buildings" ? <CrmPeriodFilter state={periodState} label="Добавлен" /> : null}
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Группы клиентов">
             {segments.map(([key, title, count]) => {
               const active = key === segment;
@@ -261,7 +290,55 @@ export default function CrmClientsPage() {
             })}
           </div>
 
-          {clients.length ? (
+          {segment === "buildings" ? (
+            <div className="pb-28" data-serviced-buildings>
+              <form className="mb-3 grid gap-2 rounded-lg border bg-card p-3 text-card-foreground" onSubmit={(event) => {
+                event.preventDefault();
+                void fetch("/api/v1/crm-ui/serviced-buildings", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify(newBuilding),
+                }).then((response) => response.json()).then((body) => {
+                  if (body?.data?.id) {
+                    setNewBuilding({ name: "", type: "business_center", address: "", managerClientId: "" });
+                    loadBuildings();
+                  }
+                });
+              }}>
+                <div className="font-bold">Новый объект на обслуживании</div>
+                <input className="min-h-11 rounded-md border px-2 font-semibold" placeholder="Название" value={newBuilding.name} onChange={(event) => setNewBuilding({ ...newBuilding, name: event.target.value })} />
+                <select className="min-h-11 rounded-md border px-2 font-semibold" value={newBuilding.type} onChange={(event) => setNewBuilding({ ...newBuilding, type: event.target.value })}>
+                  <option value="business_center">Бизнес-центр</option>
+                  <option value="residential">ЖК</option>
+                </select>
+                <input className="min-h-11 rounded-md border px-2 font-semibold" placeholder="Адрес" value={newBuilding.address} onChange={(event) => setNewBuilding({ ...newBuilding, address: event.target.value })} />
+                <select className="min-h-11 rounded-md border px-2 font-semibold" value={newBuilding.managerClientId} onChange={(event) => setNewBuilding({ ...newBuilding, managerClientId: event.target.value })}>
+                  <option value="">Управляющая компания</option>
+                  {allClients.filter((client) => client.b2b || client.regular).map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+                </select>
+                <Button type="submit">Добавить объект</Button>
+              </form>
+              {buildings.length ? (
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {buildings.map((building) => (
+                    <Link key={building.id} href={`/crm/clients/buildings/${encodeURIComponent(building.id)}`} className="rounded-lg border bg-card p-4 text-card-foreground" data-building-list-card>
+                      <div className="font-bold">{building.name}</div>
+                      <div className="text-muted-foreground mt-1 text-sm">{building.typeLabel}{building.exclusive ? " · эксклюзив" : ""}</div>
+                      <div className="mt-2 text-sm font-semibold">{building.address || "Адрес не указан"}</div>
+                      <div className="text-muted-foreground mt-1 text-sm">{building.managerName || "Компания не указана"}</div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Pill>{building.projects} {plural(building.projects, "проект", "проекта", "проектов")}</Pill>
+                        <Pill>{building.sqft} sq ft</Pill>
+                        {buildingOwner ? <Pill tone="ok">{money(building.revenue)}</Pill> : null}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">Объектов на обслуживании пока нет. Добавьте бизнес-центр или ЖК.</p>
+              )}
+            </div>
+          ) : clients.length ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {clients.map((client) => (
                 <ClientCard history={owner ? history.data?.clients[client.id] : undefined} key={client.id} client={client} doNotCall={doNotCall.data?.marks[client.id]} onDoNotCall={doNotCall.reload} onOpen={openClient} />
