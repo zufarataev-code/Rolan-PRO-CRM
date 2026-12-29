@@ -29,7 +29,7 @@ const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="rang
 export const LIGHT_BOXES = [
   "account-order-card", "account-stat", "act-signature-pad", "addr-suggest-box", "addr-suggest-item",
   "address-card-mini", "address-overlay-card", "address-overlay-head", "client-autofill-note", "client-request-card",
-  "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
+  "crm-notice-card", "crm-notes", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
   "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",
   "install-quick", "manager-add-room-card", "manager-glass-card", "manager-measure-body",
   "manager-measure-confirm-one", "manager-measure-confirm-row", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
@@ -1626,6 +1626,12 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
   ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next .measure-arrival-badge {
     color: #14362f !important;
     -webkit-text-fill-color: #14362f !important;
+  }
+  /* Notes sit on a white card on the installer's phone, whose page ink is light. */
+  ${ANY_THEME} .app-shell:is(.role-measurer, .role-installer) .crm-notes,
+  ${ANY_THEME} .app-shell:is(.role-measurer, .role-installer) .crm-notes :is(.crm-notes-title, .crm-note-meta, .crm-note p, .crm-notes-more, .crm-note-actions button) {
+    color: #153339 !important;
+    -webkit-text-fill-color: #153339 !important;
   }
 }
 /* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen

@@ -27920,7 +27920,7 @@ function renderOrderKanbanCard(o) {
         </div>
         ${typeof projectTagsHtml === 'function' ? `<div class="mt-1">${projectTagsHtml(o)}</div>` : ''}
         <div class="kanban-card-chips mt-2 flex flex-wrap gap-1">
-          <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
+          <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}${typeof staffNotesChipHtml === 'function' ? staffNotesChipHtml(o) : ''}
           ${urgency ? `<span class="kanban-chip ${urgency.cls}">${urgency.label}</span>` : ''}
         </div>
         <div class="kanban-card-stripes">${typeof installStripesHtml === 'function' ? installStripesHtml(o) : ''}</div>
@@ -30913,6 +30913,10 @@ async function convertLeadOnce(leadId, options = {}) {
     if (addr) stampOrderAddress(o, addr);
   }
   db.orders.push(o);
+  if (canonical && typeof staffNotesCarryFromLead === 'function') {
+    o._staffNotesCarried = true;
+    await staffNotesCarryFromLead(o);
+  }
   save();
   if (canonical) {
     // The lead is closed only after the server confirmed the project. If the
@@ -37916,6 +37920,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
+    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
   </section>`;
 }
 
@@ -39635,6 +39640,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
         </div>
       </section>
       ${renderInstallerServiceProgress(o, u)}
+      ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
       <div class="card p-0 overflow-hidden">
         ${renderTechnicalSheetHtml(o)}
       </div>
