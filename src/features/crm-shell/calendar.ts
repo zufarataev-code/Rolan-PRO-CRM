@@ -80,6 +80,7 @@ export const CALENDAR_KIND_COLORS = {
   measure: "#f5b82e",
   install: "#22c55e",
   complaint: "#ef4444",
+  task: "#7c3aed",
 } as const;
 
 export type CalendarKind = keyof typeof CALENDAR_KIND_COLORS;
@@ -90,6 +91,7 @@ export const CALENDAR_KINDS = [
   { id: "measure", title: "Замеры", color: CALENDAR_KIND_COLORS.measure },
   { id: "install", title: "Монтажи", color: CALENDAR_KIND_COLORS.install },
   { id: "complaint", title: "Рекламации", color: CALENDAR_KIND_COLORS.complaint },
+  { id: "task", title: "Задачи", color: CALENDAR_KIND_COLORS.task },
 ] as const;
 
 /** The colour of an event: its kind's colour, whatever an older record carried. */
@@ -159,10 +161,15 @@ export function calendarEventColor(event: { kind: string; color?: string; workKi
  * services on the same day do they stay compact, together inside that project. A group stands where the
  * project's first visit is, and events without a project are never joined.
  */
-export function groupCalendarDay<T extends { projectId: string }>(events: T[]): T[][] {
+export function groupCalendarDay<T extends { projectId: string; kind?: string }>(events: T[]): T[][] {
   const groups: T[][] = [];
   const byProject = new Map<string, T[]>();
   for (const event of events) {
+    // A task is its own card. It does not join the project's visit rows.
+    if (event.kind === "task") {
+      groups.push([event]);
+      continue;
+    }
     const known = event.projectId ? byProject.get(event.projectId) : undefined;
     if (known) {
       known.push(event);
