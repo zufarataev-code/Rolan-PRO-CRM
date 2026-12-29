@@ -167,6 +167,21 @@ touchpoint. Older click captures missing a leaf-account ID remain in the legacy
 `/roas` report only when its cost feed identifies exactly one account.
 Retractions are final, including backdated retractions; reopening a retracted sale needs operator review.
 
+### Reviewing one completed import
+
+Closing a historical job can record cash before any proposal was signed.
+An estimate approval, a draft proposal, a deposit flag and a completed status
+cannot establish client acceptance. Keep the original payment and proposal.
+An owner can separately verify acceptance by full payment against the receipt
+for one project. Use the payment's actual time in Pacific time, never the
+import time, the date of a later review or a placeholder time.
+
+The review must match one existing payment, its approved sale amount, the
+original lead, deal and Google click. Hold missing or conflicting evidence,
+refunds, opt-outs and prior sales for investigation. Use the normal immutable
+sale and Google outbox only. Never post a second payment, move the deal,
+approve a draft, notify the customer or batch-convert historical projects.
+
 Corrections recorded before destination setup receive missing delivery rows
 after configuration, through both the native worker and the owner adjustment
 processor. Replays retain the original financial facts and any existing delivery
