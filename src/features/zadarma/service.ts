@@ -58,7 +58,7 @@ export function createZadarmaApiSignature(method: string, params: Record<string,
   return zadarmaHmacSignature(`${method}${paramsString}${md5}`, secret);
 }
 
-async function zadarmaRequest(method: string, params: Record<string, string> = {}) {
+export async function zadarmaRequest(method: string, params: Record<string, string> = {}) {
   const config = getZadarmaConfig();
   if (!config.ready) throw new Error("Zadarma credentials are not configured on the CRM server.");
   const query = sortedParams(params);
