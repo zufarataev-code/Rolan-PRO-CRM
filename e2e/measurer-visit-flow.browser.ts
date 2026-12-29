@@ -303,7 +303,7 @@ async function main() {
             need(icons.length === 5 && icons.every((src: string) => src.includes('/brand/menu/')), `the icons below are not the coloured ones: ${icons.join(', ')}`);
           }
           for (const [label, name, inside] of sections) {
-            await menu.getByRole('link', {name: new RegExp(label)}).first().click();
+            await menu.getByRole('link', {name: label}).first().click();
             await page.waitForURL((url: URL) => url.pathname !== '/crm' && !url.pathname.includes(AHEAD), {timeout: 15_000});
             if (inside) {
               await page.waitForTimeout(2_500);

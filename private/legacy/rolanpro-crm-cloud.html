@@ -1910,6 +1910,7 @@
   /* Owner's rule: no pale letters on a pale box. The footer of the measurement window paints its letters light, so the
      visit line in it stands on a dark plate; on the phone it takes its own row instead of a narrow column. */
   html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip { background:#0f3d30 !important; border-color:#8fd0b4 !important; border-radius:8px; color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important; }
+  html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip * { color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important; }
   html body .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip:is([data-visit-forgotten],[data-measure-arrival-banner="missed"]) { background:#8f2424 !important; border-color:#fecaca !important; }
   @media (max-width:767px) {
     html body .manager-measure-modal.mm-v2-on .manager-measure-footer:has(.measure-visit-chip,.measure-visit-start) { flex-wrap:wrap !important; }

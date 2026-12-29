@@ -164,12 +164,19 @@ html[data-rp-embed="1"] .app-main {
   html[data-rp-embed="1"] .app-shell:is(.role-owner, .role-manager) .app-main { padding-bottom: 0; }
   html[data-rp-embed="1"]:not(#_) .app-shell:is(.role-owner, .role-manager) .app-content { padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
 }
-html[data-rp-embed="1"] .order-clean-topbar .order-clean-heading,
-html[data-rp-embed="1"] .order-clean-heading[data-rp-contrast],
-html[data-rp-embed="1"] .project-command-hero .project-command-title,
-html[data-rp-embed="1"] .hist-hero .project-command-title {
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .order-clean-topbar .order-clean-heading,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .order-clean-heading[data-rp-contrast],
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-hero .project-command-title,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .hist-hero .project-command-title {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .order-clean-topbar .order-clean-heading,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .order-clean-heading[data-rp-contrast],
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .project-command-hero .project-command-title,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .hist-hero .project-command-title {
+  color: #10312b !important;
+  -webkit-text-fill-color: #10312b !important;
 }
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-hero .project-command-client {
   color: #f7fffb !important;

@@ -287,6 +287,11 @@ ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-row small {
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
 }
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip :is(b, span) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pill,
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-chip,
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs,
