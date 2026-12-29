@@ -9394,6 +9394,7 @@ const I18N = {
     extra_measurement_cancelled: 'Доп. замер отменён',
     ai_gateway_edit: 'Изменено через ИИ-шлюз',
     measurement_done: 'Замер выполнен',
+    film_delivery: 'Доставка плёнки',
     proposal_sent: 'КП отправлено',
     proposal_accepted: 'КП принято',
     installation_forced: 'Монтаж начат без полной готовности (владелец)',
@@ -9830,6 +9831,7 @@ const I18N = {
     extra_measurement_cancelled: 'Additional measurement cancelled',
     ai_gateway_edit: 'Changed through the AI gateway',
     measurement_done: 'Measurement done',
+    film_delivery: 'Film delivery',
     proposal_sent: 'Proposal sent',
     proposal_accepted: 'Proposal accepted',
     installation_forced: 'Installation started before full readiness (owner)',
@@ -43908,7 +43910,7 @@ function renderNotifications() {
     ${renderPushCard()}
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
-        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link || String(n.id).startsWith('client_message_notice_') ? `location.hash='${n.link || '#/inbox'}';` : '')}">
+        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'film_parcel' && !n.orderId ? `(window.top||window).location.assign('/crm/materials')` : n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link || String(n.id).startsWith('client_message_notice_') ? `location.hash='${n.link || '#/inbox'}';` : '')}">
           <div class="font-medium">${n.title}</div>
           <div class="text-sm text-gray-600 mt-1">${n.body}</div>
           <div class="text-xs text-gray-400 mt-2">${fmtDateTime(n.createdAt)}</div>
