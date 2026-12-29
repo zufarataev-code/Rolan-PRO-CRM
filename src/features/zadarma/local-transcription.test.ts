@@ -27,9 +27,20 @@ test("night window wraps midnight and long calls wait for it", () => {
   // 21:00 UTC = 13:00 in Los Angeles in December.
   const afternoon = new Date("2026-12-07T21:00:00Z");
   const night = new Date("2026-12-08T07:00:00Z");
-  assert.equal(waitsForNight(120, afternoon, 600, "22-7"), false);
-  assert.equal(waitsForNight(900, afternoon, 600, "22-7"), true);
-  assert.equal(waitsForNight(900, night, 600, "22-7"), false);
+  const previous = process.env.CALL_TRANSCRIBE_DAYTIME;
+  delete process.env.CALL_TRANSCRIBE_DAYTIME;
+  try {
+    assert.equal(waitsForNight(120, afternoon, 600, "22-7"), true, "the work day leaves every recording for night");
+    assert.equal(waitsForNight(900, afternoon, 600, "22-7"), true);
+    assert.equal(waitsForNight(120, night, 600, "22-7"), false);
+    process.env.CALL_TRANSCRIBE_DAYTIME = "on";
+    assert.equal(waitsForNight(120, afternoon, 600, "22-7"), false);
+    assert.equal(waitsForNight(900, afternoon, 600, "22-7"), true);
+    assert.equal(waitsForNight(900, night, 600, "22-7"), false);
+  } finally {
+    if (previous === undefined) delete process.env.CALL_TRANSCRIBE_DAYTIME;
+    else process.env.CALL_TRANSCRIBE_DAYTIME = previous;
+  }
 });
 
 test("wait estimate uses the measured server speed", () => {

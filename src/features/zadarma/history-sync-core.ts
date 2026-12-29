@@ -87,6 +87,22 @@ export function recentSyncWindow(now: Date) {
   return { from: new Date(now.getTime() - ZADARMA_SYNC_RECENT_HOURS * 60 * MINUTE), to: now };
 }
 
+/**
+ * After a completed backfill, a gap longer than the recent window would otherwise drop calls.
+ * One catch-up window covers from the last successful read up to the recent window, at most 30 days.
+ */
+export function catchUpWindow(now: Date, lastSuccessAt: string | null) {
+  if (!lastSuccessAt) return null;
+  const last = new Date(lastSuccessAt);
+  if (Number.isNaN(last.getTime())) return null;
+  const recent = recentSyncWindow(now);
+  if (last.getTime() >= recent.from.getTime()) return null;
+  const oldest = now.getTime() - ZADARMA_BACKFILL_DAYS * DAY;
+  const from = Math.max(oldest, last.getTime());
+  const to = Math.min(recent.from.getTime(), from + ZADARMA_BACKFILL_CHUNK_DAYS * DAY);
+  return to > from ? { from: new Date(from), to: new Date(to) } : null;
+}
+
 /** Older windows, newest first, that end where the recent window starts. */
 export function backfillWindows(now: Date) {
   const windows: { from: Date; to: Date }[] = [];

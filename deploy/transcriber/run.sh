@@ -2,7 +2,8 @@
 # Cron entry point for the call transcriber (installed by setup.sh, runs every minute).
 # Lowest CPU priority and idle disk class, so the CRM and PostgreSQL always come
 # first on the 2-core droplet. The worker itself exits at once when the queue is
-# empty, another run holds the lock, a release is building or memory is short.
+# empty, another run holds the lock, a release is building, memory is short, or
+# it is still the Los Angeles work day.
 set -uo pipefail
 
 HOME_DIR="/home/runcloud/rolanpro-transcriber"

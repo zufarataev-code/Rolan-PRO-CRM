@@ -22,6 +22,8 @@ pressure before:
   * one job at a time (lock), nice 19 + idle I/O class (set by run.sh);
   * skips the run while a release builds (npm ci / next build) or while free
     memory is below CALL_TRANSCRIBE_MIN_FREE_MB;
+  * during the Los Angeles work day the worker stays idle unless
+    CALL_TRANSCRIBE_DAYTIME=on, so Whisper cannot take the CRM's CPU and RAM;
   * recordings longer than CALL_TRANSCRIBE_DAY_MAX_SECONDS wait for the night
     window (CALL_TRANSCRIBE_NIGHT_HOURS, Los Angeles time);
   * recordings longer than CALL_TRANSCRIBE_MAX_SECONDS are refused;
@@ -61,13 +63,14 @@ SPOOL = Path(env_str("CALL_TRANSCRIBE_SPOOL_DIR", "/home/runcloud/rolanpro-trans
 MODEL_NAME = env_str("CALL_TRANSCRIBE_MODEL", "small")
 MODEL_DIR = env_str("CALL_TRANSCRIBE_MODEL_DIR", "/home/runcloud/rolanpro-transcriber/models")
 LANGUAGE = os.environ.get("CALL_TRANSCRIBE_LANGUAGE", "").strip() or None  # None = detect (ru / en calls)
-THREADS = max(1, env_int("CALL_TRANSCRIBE_THREADS", 2))
+THREADS = max(1, env_int("CALL_TRANSCRIBE_THREADS", 1))
 BEAM = max(1, env_int("CALL_TRANSCRIBE_BEAM", 2))
 DAY_MAX_SECONDS = env_int("CALL_TRANSCRIBE_DAY_MAX_SECONDS", 600)
 MAX_SECONDS = env_int("CALL_TRANSCRIBE_MAX_SECONDS", 3600)
 NIGHT_HOURS = env_str("CALL_TRANSCRIBE_NIGHT_HOURS", "22-7")
 TIMEZONE = env_str("CALL_TRANSCRIBE_TIMEZONE", "America/Los_Angeles")
-MIN_FREE_MB = env_int("CALL_TRANSCRIBE_MIN_FREE_MB", 1500)
+MIN_FREE_MB = env_int("CALL_TRANSCRIBE_MIN_FREE_MB", 2200)
+DAYTIME = env_str("CALL_TRANSCRIBE_DAYTIME", "off").lower() in {"on", "1", "true", "yes"}
 RUN_BUDGET_SECONDS = env_int("CALL_TRANSCRIBE_RUN_BUDGET_SECONDS", 3000)
 MAX_ATTEMPTS = 2
 KEEP_RESULTS_DAYS = 14
@@ -110,8 +113,10 @@ def local_hour(now: dt.datetime | None = None) -> int:
     return now.astimezone().hour
 
 
-def job_is_eligible(duration_seconds: int, hour: int, day_max: int = DAY_MAX_SECONDS, spec: str = NIGHT_HOURS) -> bool:
-    """Short calls go any time; long ones wait for the night window."""
+def job_is_eligible(duration_seconds: int, hour: int, day_max: int = DAY_MAX_SECONDS, spec: str = NIGHT_HOURS, daytime: bool = DAYTIME) -> bool:
+    """On the 4 GB CRM droplet every recording waits for night unless daytime work is switched on."""
+    if not daytime and not is_night(hour, spec):
+        return False
     if duration_seconds <= 0 or duration_seconds <= day_max:
         return True
     return is_night(hour, spec)

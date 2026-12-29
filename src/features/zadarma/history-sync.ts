@@ -3,6 +3,7 @@ import {
   ZADARMA_STATS_PAGE,
   ZADARMA_SYNC_INTERVAL_MS,
   backfillWindows,
+  catchUpWindow,
   formatZadarmaDate,
   mergeZadarmaPbxStats,
   recentSyncWindow,
@@ -11,6 +12,10 @@ import {
   type SyncedZadarmaCall,
   type ZadarmaPbxStatRow,
 } from "@/features/zadarma/history-sync-core";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
 import { getZadarmaConfig, zadarmaRequest } from "@/features/zadarma/service";
 import { prisma } from "@/lib/db";
 
@@ -33,6 +38,43 @@ const holder = globalThis as unknown as Holder;
 function state() {
   holder.__rolanproZadarmaSyncState ??= { lastSuccessAt: null, lastError: "", backfilledFrom: null, backfillDone: false, running: false, backfillIndex: 0, lastStatsAt: 0 };
   return holder.__rolanproZadarmaSyncState;
+}
+
+function syncStatePath() {
+  return process.env.ZADARMA_SYNC_STATE_PATH?.trim()
+    || (existsSync("/home/runcloud")
+      ? "/home/runcloud/rolanpro-zadarma-sync.json"
+      : path.join("/tmp", "rolanpro-zadarma-sync.json"));
+}
+
+async function loadPersistedBackfill() {
+  const current = state();
+  if (current.backfillDone || current.backfillIndex > 0 || current.lastSuccessAt) return;
+  try {
+    const saved = JSON.parse(await readFile(syncStatePath(), "utf8")) as { backfillIndex?: unknown; backfilledFrom?: unknown; backfillDone?: unknown; lastSuccessAt?: unknown };
+    if (typeof saved.backfillIndex === "number" && saved.backfillIndex >= 0) current.backfillIndex = saved.backfillIndex;
+    if (typeof saved.backfilledFrom === "string") current.backfilledFrom = saved.backfilledFrom;
+    if (typeof saved.lastSuccessAt === "string") current.lastSuccessAt = saved.lastSuccessAt;
+    current.backfillDone = saved.backfillDone === true;
+  } catch {
+    // First run, or the file is not writable yet: the in-memory cursor still works for this process.
+  }
+}
+
+async function savePersistedBackfill() {
+  const current = state();
+  const file = syncStatePath();
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify({
+      backfillIndex: current.backfillIndex,
+      backfilledFrom: current.backfilledFrom,
+      backfillDone: current.backfillDone,
+      lastSuccessAt: current.lastSuccessAt,
+    }));
+  } catch {
+    // A missing state file only means the next restart reads the three months again.
+  }
 }
 
 /** What the owner's page shows about the reading of Zadarma. */
@@ -78,33 +120,36 @@ async function readWindow(from: Date, to: Date, offset: number) {
 export async function saveSyncedCalls(calls: SyncedZadarmaCall[]) {
   let added = 0;
   let updated = 0;
-  for (const call of calls) {
-    const existing = await prisma.zadarmaCall.findUnique({
-      where: { pbx_call_id: call.pbx_call_id },
-      select: { internal_number: true, disposition: true, duration_seconds: true, is_recorded: true, recording_id: true, ended_at: true },
+  if (!calls.length) return { added, updated };
+  const existingRows = await prisma.zadarmaCall.findMany({
+    where: { pbx_call_id: { in: calls.map((call) => call.pbx_call_id) } },
+    select: { pbx_call_id: true, internal_number: true, disposition: true, duration_seconds: true, is_recorded: true, recording_id: true, ended_at: true },
+  });
+  const existingById = new Map(existingRows.map((row) => [row.pbx_call_id, row]));
+  const fresh = calls.filter((call) => !existingById.has(call.pbx_call_id));
+  if (fresh.length) {
+    const created = await prisma.zadarmaCall.createMany({
+      data: fresh.map((call) => ({
+        pbx_call_id: call.pbx_call_id,
+        direction: call.direction,
+        phone_number: call.phone_number,
+        internal_number: call.internal_number,
+        disposition: call.disposition,
+        duration_seconds: call.duration_seconds,
+        is_recorded: call.is_recorded,
+        recording_id: call.recording_id,
+        started_at: call.started_at,
+        answered_at: call.duration_seconds > 0 ? call.started_at : null,
+        ended_at: call.ended_at,
+        raw_payload: { source: "zadarma_statistics", legs: call.legs },
+      })),
+      skipDuplicates: true,
     });
-    if (!existing) {
-      await prisma.zadarmaCall.create({
-        data: {
-          pbx_call_id: call.pbx_call_id,
-          direction: call.direction,
-          phone_number: call.phone_number,
-          internal_number: call.internal_number,
-          disposition: call.disposition,
-          duration_seconds: call.duration_seconds,
-          is_recorded: call.is_recorded,
-          recording_id: call.recording_id,
-          started_at: call.started_at,
-          answered_at: call.duration_seconds > 0 ? call.started_at : null,
-          ended_at: call.ended_at,
-          raw_payload: { source: "zadarma_statistics", legs: call.legs },
-        },
-      }).then(() => { added += 1; }).catch((error: unknown) => {
-        // A notification saved the same call a moment ago; the next cycle fills what it lacks.
-        if ((error as { code?: string })?.code !== "P2002") throw error;
-      });
-      continue;
-    }
+    added += created.count;
+  }
+  for (const call of calls) {
+    const existing = existingById.get(call.pbx_call_id);
+    if (!existing) continue;
     const update = syncedCallUpdate(existing, call);
     if (Object.keys(update).length) {
       await prisma.zadarmaCall.update({ where: { pbx_call_id: call.pbx_call_id }, data: update });
@@ -126,23 +171,35 @@ export async function runZadarmaHistorySync(options: { now?: Date; recentOnly?: 
   let added = 0;
   let updated = 0;
   try {
+    await loadPersistedBackfill();
     const offset = zadarmaOffsetMinutes(await zadarmaRequest("/v1/info/timezone/"));
     const windows = [recentSyncWindow(now)];
     const older = backfillWindows(now);
-    if (!options.recentOnly && current.backfillIndex < older.length) windows.push(older[current.backfillIndex]);
+    const catchUp = !options.recentOnly && current.backfillDone ? catchUpWindow(now, current.lastSuccessAt) : null;
+    if (catchUp) windows.push(catchUp);
+    else if (!options.recentOnly && current.backfillIndex < older.length) windows.push(older[current.backfillIndex]);
+    let complete = true;
     for (const [index, window] of windows.entries()) {
       const read = await readWindow(window.from, window.to, offset);
       const saved = await saveSyncedCalls(mergeZadarmaPbxStats(read.rows, offset));
       added += saved.added;
       updated += saved.updated;
-      if (index > 0 && read.complete) {
+      if (!read.complete) complete = false;
+      if (index > 0 && !catchUp && read.complete) {
         current.backfillIndex += 1;
         current.backfilledFrom = window.from.toISOString();
         current.backfillDone = current.backfillIndex >= older.length;
+        await savePersistedBackfill();
       }
     }
-    current.lastSuccessAt = new Date().toISOString();
-    current.lastError = "";
+    if (complete) {
+      // A gap longer than 30 days is caught up one slice at a time; otherwise the watermark is now.
+      current.lastSuccessAt = catchUp && catchUp.to.getTime() < recentSyncWindow(now).from.getTime()
+        ? catchUp.to.toISOString()
+        : new Date().toISOString();
+      current.lastError = "";
+      await savePersistedBackfill();
+    }
     if (added || updated) console.info(`[Zadarma] calls from statistics: ${added} new, ${updated} completed`);
     return { added, updated, skipped: false };
   } catch (error) {

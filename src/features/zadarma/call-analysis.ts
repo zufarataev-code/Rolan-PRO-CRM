@@ -20,6 +20,11 @@ import {
   readLocalTranscriptionJob,
   waitsForNight,
 } from "./local-transcription";
+import {
+  downloadRecordingCapped,
+  loadCallTranscriptionChoice,
+  transcribeRecordingUrl,
+} from "./cloud-transcription";
 import { getZadarmaRecordingLink } from "./service";
 
 const MAX_AUDIO_BYTES = 24 * 1024 * 1024;
@@ -38,14 +43,11 @@ function env(name: string) {
   return (process.env[name] ?? "").trim();
 }
 
-export type TranscribeProvider = "local" | "openai";
+export type TranscribeProvider = "local" | "cloud";
 
 export function callAnalysisConfig() {
   const anthropicKey = env("ANTHROPIC_API_KEY");
   const openaiKey = env("OPENAI_API_KEY");
-  // Free self-hosted Whisper on the CRM server is the default (owner's choice, Dec 7 2026);
-  // the paid OpenAI API is used only when CALL_TRANSCRIBE_PROVIDER=openai.
-  const provider: TranscribeProvider = env("CALL_TRANSCRIBE_PROVIDER").toLowerCase() === "openai" ? "openai" : "local";
   const requested = env("ANTHROPIC_CALL_REVIEW_MODEL");
   const model: AnthropicModel = ANTHROPIC_MODELS.includes(requested as AnthropicModel)
     ? (requested as AnthropicModel)
@@ -54,9 +56,19 @@ export function callAnalysisConfig() {
     anthropicKey,
     openaiKey,
     model,
-    provider,
     transcribeModel: env("OPENAI_TRANSCRIBE_MODEL") || "whisper-1",
-    ready: anthropicKey.startsWith("sk-ant-") && (provider === "local" || Boolean(openaiKey)),
+  };
+}
+
+export async function callAnalysisRuntime() {
+  const config = callAnalysisConfig();
+  const choice = await loadCallTranscriptionChoice();
+  const provider: TranscribeProvider = choice.provider;
+  return {
+    ...config,
+    provider,
+    language: choice.language,
+    ready: config.anthropicKey.startsWith("sk-ant-") && (provider === "local" || Boolean(config.openaiKey)),
   };
 }
 
@@ -97,46 +109,30 @@ export async function getStoredCallAnalysis(pbxCallId: string) {
   return row ? toStored(row) : null;
 }
 
-async function downloadRecording(url: string) {
-  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
-  if (!response.ok) throw new CallAnalysisError("recording_download_failed", "Не удалось скачать запись звонка из Zadarma.", 502);
-  const declared = Number(response.headers.get("content-length") || 0);
-  if (declared > MAX_AUDIO_BYTES) throw new CallAnalysisError("recording_too_large", "Запись слишком длинная для разбора.", 413);
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_AUDIO_BYTES) throw new CallAnalysisError("recording_too_large", "Запись слишком длинная для разбора.", 413);
-  if (buffer.byteLength < 1000) throw new CallAnalysisError("recording_empty", "Запись пустая.", 422);
-  return { buffer, type: response.headers.get("content-type") || "audio/mpeg" };
-}
-
-async function transcribe(audio: { buffer: ArrayBuffer; type: string }, config: ReturnType<typeof callAnalysisConfig>) {
-  const form = new FormData();
-  const extension = audio.type.includes("wav") ? "wav" : "mp3";
-  form.append("file", new Blob([audio.buffer], { type: audio.type }), `call.${extension}`);
-  form.append("model", config.transcribeModel);
-  form.append("response_format", "text");
-  const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${config.openaiKey}` },
-    body: form,
-    signal: AbortSignal.timeout(120_000),
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    const message = response.status === 401
-      ? "OpenAI не принял ключ на сервере."
-      : response.status === 429
-        ? "У OpenAI закончился баланс или лимит."
-        : "Расшифровка не удалась.";
-    throw new CallAnalysisError("transcription_failed", message, response.status >= 500 ? 502 : response.status);
-  }
-  return (await response.text()).trim();
-}
-
 async function fetchRecording(pbxCallId: string) {
   const link = await getZadarmaRecordingLink(pbxCallId, 600).catch((error: unknown) => {
     throw new CallAnalysisError("recording_unavailable", error instanceof Error ? error.message : "Запись недоступна.", 404);
   });
-  return downloadRecording(link.url);
+  return link.url;
+}
+
+async function cloudTranscript(pbxCallId: string, language: "auto" | "ru" | "en") {
+  const stored = await prisma.zadarmaCall.findUnique({ where: { pbx_call_id: pbxCallId }, select: { transcript: true } });
+  if (stored?.transcript) return stored.transcript;
+  try {
+    const transcript = await transcribeRecordingUrl(pbxCallId, await fetchRecording(pbxCallId), language);
+    await prisma.zadarmaCall.updateMany({ where: { pbx_call_id: pbxCallId, transcript: null }, data: { transcript } });
+    const saved = await prisma.zadarmaCall.findUnique({ where: { pbx_call_id: pbxCallId }, select: { transcript: true } });
+    return saved?.transcript || transcript;
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    if (code === "recording_too_large") throw new CallAnalysisError("recording_too_large", "Запись слишком длинная для разбора.", 413);
+    if (code === "recording_empty") throw new CallAnalysisError("recording_empty", "Запись пустая.", 422);
+    if (code === "recording_download_failed") throw new CallAnalysisError("recording_download_failed", "Не удалось скачать запись звонка из Zadarma.", 502);
+    if (code === "openai_key_rejected") throw new CallAnalysisError("transcription_failed", "OpenAI не принял ключ на сервере.", 502);
+    if (code === "openai_rate_limited") throw new CallAnalysisError("transcription_failed", "У OpenAI закончился баланс или лимит.", 429);
+    throw new CallAnalysisError("transcription_failed", "Расшифровка не удалась.", 502);
+  }
 }
 
 async function queuedResult(pbxCallId: string, stage: "queued" | "working", durationSeconds: number, aheadSeconds: number): Promise<QueuedCallAnalysis> {
@@ -166,7 +162,13 @@ async function localTranscript(pbxCallId: string, durationSeconds: number): Prom
   }
   if (job.state === "queued") return queuedResult(pbxCallId, "queued", job.durationSeconds, job.ahead);
   if (job.state === "working") return queuedResult(pbxCallId, "working", job.durationSeconds, 0);
-  await enqueueLocalTranscription(pbxCallId, await fetchRecording(pbxCallId), durationSeconds);
+  const recording = await downloadRecordingCapped(await fetchRecording(pbxCallId), MAX_AUDIO_BYTES).catch((error: unknown) => {
+    const code = error instanceof Error ? error.message : "";
+    if (code === "recording_too_large") throw new CallAnalysisError("recording_too_large", "Запись слишком длинная для разбора.", 413);
+    if (code === "recording_empty") throw new CallAnalysisError("recording_empty", "Запись пустая.", 422);
+    throw new CallAnalysisError("recording_download_failed", "Не удалось скачать запись звонка из Zadarma.", 502);
+  });
+  await enqueueLocalTranscription(pbxCallId, { buffer: recording.bytes.buffer.slice(recording.bytes.byteOffset, recording.bytes.byteOffset + recording.bytes.byteLength), type: recording.type }, durationSeconds);
   const queued = await readLocalTranscriptionJob(pbxCallId);
   return queuedResult(pbxCallId, "queued", durationSeconds, queued.state === "queued" ? queued.ahead : 0);
 }
@@ -184,21 +186,21 @@ export async function analyzeZadarmaCall(
   if (!row) throw new CallAnalysisError("call_not_found", "Этого звонка ещё нет в CRM.", 404);
   if (row.analysis && !options.force) return toStored(row);
 
-  const config = callAnalysisConfig();
+  const config = await callAnalysisRuntime();
   if (!config.ready) {
     throw new CallAnalysisError(
       "analysis_not_configured",
-      config.provider === "openai"
+      config.provider === "cloud"
         ? "Для разбора на сервере CRM нужны ключи ANTHROPIC_API_KEY и OPENAI_API_KEY."
         : "Для разбора на сервере CRM нужен ключ ANTHROPIC_API_KEY.",
       503,
     );
   }
 
-  let transcript = options.force && config.provider === "openai" ? "" : (row.transcript ?? "");
+  let transcript = options.force && config.provider === "cloud" ? "" : (row.transcript ?? "");
   if (!transcript) {
-    if (config.provider === "openai") {
-      transcript = await transcribe(await fetchRecording(pbxCallId), config);
+    if (config.provider === "cloud") {
+      transcript = await cloudTranscript(pbxCallId, config.language);
     } else {
       const local = await localTranscript(pbxCallId, row.duration_seconds ?? 0);
       if (typeof local !== "string") return local;

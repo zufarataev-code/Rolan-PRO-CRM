@@ -2,11 +2,69 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { reconcileLegacyGoogleAdsOutcomes } from "./legacy-outcomes";
+import { reconcileLegacyGoogleAdsOutcomes, resetLegacyReconcileStateForTests } from "./legacy-outcomes";
+
+test("a timed-out pass backs off and a concurrent pass does not start a second scan", async t => {
+  resetLegacyReconcileStateForTests();
+  t.after(() => resetLegacyReconcileStateForTests());
+  const originals = { workspace: prisma.legacyWorkspace.findUnique, points: prisma.acquisitionTouchpoint.findMany, transaction: prisma.$transaction, sales: prisma.conversionEvent.findMany };
+  t.after(() => {
+    prisma.legacyWorkspace.findUnique = originals.workspace;
+    prisma.acquisitionTouchpoint.findMany = originals.points;
+    prisma.$transaction = originals.transaction;
+    prisma.conversionEvent.findMany = originals.sales;
+  });
+  (prisma.legacyWorkspace as any).findUnique = async () => ({ payload: { orders: [{ id: "slow-project" }] } });
+  (prisma.acquisitionTouchpoint as any).findMany = async () => [{ legacy_order_id: "slow-project", lead_id: "lead-1", acquisition_touchpoint_id: "touch-1" }];
+  (prisma.conversionEvent as any).findMany = async () => [];
+  let started = 0;
+  (prisma as any).$transaction = async () => {
+    started += 1;
+    throw new Prisma.PrismaClientKnownRequestError("transaction timed out", { code: "P2028", clientVersion: "test" });
+  };
+  assert.deepEqual(await reconcileLegacyGoogleAdsOutcomes(), { recorded: 0, failed: 1 });
+  assert.equal(started, 1);
+  assert.deepEqual(await reconcileLegacyGoogleAdsOutcomes(), { recorded: 0, failed: 0 }, "the next cycle waits instead of opening more timed-out transactions");
+  assert.equal(started, 1);
+  resetLegacyReconcileStateForTests();
+  (prisma.legacyWorkspace as any).findUnique = async () => ({ payload: { orders: [{ id: "slow-a" }, { id: "slow-b" }] } });
+  (prisma.acquisitionTouchpoint as any).findMany = async () => [
+    { legacy_order_id: "slow-a", lead_id: "lead-1", acquisition_touchpoint_id: "touch-a" },
+    { legacy_order_id: "slow-b", lead_id: "lead-2", acquisition_touchpoint_id: "touch-b" },
+  ];
+  const attempted: string[] = [];
+  (prisma as any).$transaction = async () => {
+    attempted.push("try");
+    throw new Prisma.PrismaClientKnownRequestError("transaction timed out", { code: "P2028", clientVersion: "test" });
+  };
+  assert.equal((await reconcileLegacyGoogleAdsOutcomes()).failed, 1);
+  assert.equal(attempted.length, 1, "a timeout stops the batch instead of skipping the rest");
+
+  resetLegacyReconcileStateForTests();
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  (prisma as any).$transaction = async (callback: any) => {
+    started += 1;
+    await held;
+    return callback({
+      $executeRaw: async () => 1,
+      deal: { findFirst: async () => null },
+      conversionEvent: { findFirst: async () => null },
+      conversionAdjustment: { findFirst: async () => null },
+    });
+  };
+  const first = reconcileLegacyGoogleAdsOutcomes();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(await reconcileLegacyGoogleAdsOutcomes(), { recorded: 0, failed: 0 });
+  release();
+  await first;
+});
 
 test("a missing lead link never borrows another project's attribution", async t => {
-  const originals = { workspace: prisma.legacyWorkspace.findUnique, points: prisma.acquisitionTouchpoint.findMany, transaction: prisma.$transaction };
-  t.after(() => { prisma.legacyWorkspace.findUnique = originals.workspace; prisma.acquisitionTouchpoint.findMany = originals.points; prisma.$transaction = originals.transaction; });
+  resetLegacyReconcileStateForTests();
+  const originals = { workspace: prisma.legacyWorkspace.findUnique, points: prisma.acquisitionTouchpoint.findMany, transaction: prisma.$transaction, sales: prisma.conversionEvent.findMany };
+  t.after(() => { prisma.legacyWorkspace.findUnique = originals.workspace; prisma.acquisitionTouchpoint.findMany = originals.points; prisma.$transaction = originals.transaction; prisma.conversionEvent.findMany = originals.sales; });
+  (prisma.conversionEvent as any).findMany = async () => [];
   for (const leadId of [null, "11111111-1111-4111-8111-111111111111"]) {
     (prisma.legacyWorkspace as any).findUnique = async () => ({ payload: { orders: [{ id: "unlinked-order", canonicalLeadId: leadId, timeline: [{ key: "proposal_sent", at: new Date().toISOString() }] }] } });
     (prisma.acquisitionTouchpoint as any).findMany = async () => [{ legacy_order_id: "different-order", lead_id: leadId, acquisition_touchpoint_id: "unrelated-click" }];
@@ -58,6 +116,7 @@ test("actual proposal sharing qualifies once, while publishing its link does not
   };
   replace(prisma.legacyWorkspace, "findUnique", async () => ({ payload: { orders: [order] } }));
   replace(prisma.acquisitionTouchpoint, "findMany", async () => [point]);
+  replace(prisma.conversionEvent, "findMany", async () => []);
   replace(prisma, "$transaction", async (callback: any) => callback(tx));
   const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("This test must stay offline."); });
   assert.equal((await reconcileLegacyGoogleAdsOutcomes()).failed, 0);
@@ -94,6 +153,7 @@ function fixture(t: TestContext) {
   replace(prisma.acquisitionTouchpoint, "findMany", async () => []);
   replace(prisma.conversionEvent, "findFirst", async () => original);
   replace(prisma.conversionEvent, "findUnique", async () => original);
+  replace(prisma.conversionEvent, "findMany", async () => [{ transaction_id: original.transaction_id, deal: { legacy_order_id: order.id } }]);
   replace(prisma.conversionAdjustment, "findFirst", async ({ orderBy }: any) => {
     assert.deepEqual(orderBy, [{ adjustment_type: "desc" }, { occurred_at: "desc" }, { created_at: "desc" }]);
     return [...adjustments].reverse().sort((left, right) =>
@@ -122,6 +182,7 @@ function fixture(t: TestContext) {
   });
   const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("This test must stay offline."); });
   t.after(() => { assert.equal(network.mock.callCount(), 0); });
+  resetLegacyReconcileStateForTests();
   return { order, payload, original, adjustments, outboxes };
 }
 
@@ -242,6 +303,7 @@ function contactOnly(t: TestContext) {
   };
   replace(prisma.legacyWorkspace, "findUnique", async () => ({ payload: { orders: state.orders } }));
   replace(prisma.acquisitionTouchpoint, "findMany", async (args: any) => { pointQueries.push(args); return state.points; });
+  replace(prisma.conversionEvent, "findMany", async () => events.filter(event => event.event_type === "converted_lead").map(event => ({ transaction_id: event.transaction_id, deal: null })));
   // Applies the query's own filters, newest-consent ordering and limit, so the tests exercise what was asked of the database.
   replace(prisma.lead, "findMany", async (args: any) => {
     leadQueries.push(args);
@@ -256,6 +318,7 @@ function contactOnly(t: TestContext) {
   replace(prisma, "$transaction", async (callback: any) => callback(tx));
   const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("This test must stay offline."); });
   t.after(() => assert.equal(network.mock.callCount(), 0));
+  resetLegacyReconcileStateForTests();
   return {
     events, outboxes, leadQueries, pointQueries, meta,
     again: () => reconcileLegacyGoogleAdsOutcomes(),

@@ -20,10 +20,16 @@ class PureHelpers(unittest.TestCase):
         self.assertFalse(worker.is_night(14, "bad"))
 
     def test_long_calls_wait_for_night(self):
-        self.assertTrue(worker.job_is_eligible(120, 14, 600, "22-7"))
-        self.assertFalse(worker.job_is_eligible(900, 14, 600, "22-7"))
-        self.assertTrue(worker.job_is_eligible(900, 23, 600, "22-7"))
-        self.assertTrue(worker.job_is_eligible(0, 14, 600, "22-7"))
+        self.assertTrue(worker.job_is_eligible(120, 14, 600, "22-7", True))
+        self.assertFalse(worker.job_is_eligible(900, 14, 600, "22-7", True))
+        self.assertTrue(worker.job_is_eligible(900, 23, 600, "22-7", True))
+        self.assertTrue(worker.job_is_eligible(0, 14, 600, "22-7", True))
+
+    def test_work_day_leaves_the_crm_alone(self):
+        self.assertFalse(worker.job_is_eligible(120, 14, 600, "22-7", False))
+        self.assertTrue(worker.job_is_eligible(120, 23, 600, "22-7", False))
+        self.assertEqual(worker.THREADS, 1)
+        self.assertGreaterEqual(worker.MIN_FREE_MB, 2200)
 
     def test_transcript_has_timestamps(self):
         self.assertEqual(worker.format_transcript([(0.4, " Hello "), (75.2, "Да, слушаю"), (80, " ")]),
@@ -58,11 +64,16 @@ class Spool(unittest.TestCase):
         (inbox / "big.json").write_text(json.dumps({"pbx_call_id": "big", "audio_file": "big.mp3", "duration_seconds": 99999}))
         (inbox / "long.mp3").write_bytes(b"x")
         (inbox / "long.json").write_text(json.dumps({"pbx_call_id": "long", "audio_file": "long.mp3", "duration_seconds": 1200}))
-        self.assertIsNone(worker.next_job(14))
-        self.assertTrue((worker.SPOOL / "failed" / "big.json").exists())
-        job = worker.next_job(23)
-        self.assertIsNotNone(job)
-        self.assertEqual(job[1]["pbx_call_id"], "long")
+        previous = worker.DAYTIME
+        worker.DAYTIME = True
+        try:
+            self.assertIsNone(worker.next_job(14))
+            self.assertTrue((worker.SPOOL / "failed" / "big.json").exists())
+            job = worker.next_job(23)
+            self.assertIsNotNone(job)
+            self.assertEqual(job[1]["pbx_call_id"], "long")
+        finally:
+            worker.DAYTIME = previous
 
 
 if __name__ == "__main__":

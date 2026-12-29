@@ -33,6 +33,7 @@ jobs:
           echo "== disk"; df -h / /home 2>/dev/null
           echo "== listening"; ss -tln 2>/dev/null | grep -E ':(80|443|3000|3001|3002|5433) ' || true
           echo "== top cpu"; ps -eo pid,pcpu,pmem,etime,comm --sort=-pcpu | head -12
+          echo "== top cpu full command"; ps -eo pid,pcpu,pmem,rss,etime,args --sort=-pcpu | head -20 | cut -c1-200
           echo "== active release"; head -n 1 /home/runcloud/.rolanpro-crm-active-release 2>/dev/null
           echo "== app :3000"; curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' --max-time 10 http://127.0.0.1:3000/ || echo fail
           echo "== nginx :443 local"; curl -sk -o /dev/null -w '%{http_code} %{time_total}s\n' --max-time 10 --resolve rolanpro-crm.143-110-136-211.sslip.io:443:127.0.0.1 https://rolanpro-crm.143-110-136-211.sslip.io/ || echo fail
@@ -46,6 +47,9 @@ jobs:
           echo "== CRM watcher: crashes, restarts, deploys"; grep -nE "exited|killed by signal|unresponsive|Restarting|restart failed|health check|Starting Next|healthy|failed|Rolling back|Memory:" "$CRM_LOG" 2>/dev/null | tail -n 50 || echo "no $CRM_LOG"
           echo "== CRM watcher log tail"; tail -n 20 "$CRM_LOG" 2>/dev/null || true
           echo "== kernel out-of-memory kills"; sudo -n dmesg -T 2>/dev/null | grep -iE "out of memory|killed process|oom-kill" | tail -n 20 || echo "dmesg not readable"
+          echo "== cron"; crontab -l 2>/dev/null | sed '/^#/d;/^$/d' || echo "no crontab"
+          echo "== postgres long queries (no SQL text, no client data)"
+          sudo -n -u postgres psql -Atqc "SELECT pid, datname, state, wait_event_type, wait_event, EXTRACT(EPOCH FROM (now()-query_start))::int AS seconds FROM pg_stat_activity WHERE datname IS NOT NULL AND state <> 'idle' AND query_start < now() - interval '2 seconds' ORDER BY query_start ASC LIMIT 20;" 2>/dev/null || echo "pg_stat_activity not readable"
           REMOTE
       - name: Call transcriber and automatic reviews (no call content)
         run: |
@@ -53,16 +57,24 @@ jobs:
           # Read-only: counts, sizes and log lines only; no recording, transcript, phone or key is printed.
           T=/home/runcloud/rolanpro-transcriber
           ENV_FILE=/home/runcloud/webapps/rolanpro-crm/.env.production.local
-          echo "== memory free for the worker (needs 1500 MB)"; awk '/MemAvailable/ {printf "%d MB\n", $2/1024}' /proc/meminfo
+          echo "== memory free for the worker (needs 2200 MB)"; awk '/MemAvailable/ {printf "%d MB\n", $2/1024}' /proc/meminfo
           echo "== cron job"; crontab -l 2>/dev/null | grep -c rolanpro-call-transcriber || true
           echo "== worker python"; test -x "$T/venv/bin/python" && echo installed || echo missing
+          echo "== worker process"; pgrep -af 'deploy/transcriber/worker.py' | cut -c1-160 || echo none
+          echo "== worker lock"; test -f "$T/spool/worker.lock" && echo present || echo none
           echo "== speech model on disk"; du -sh "$T/models" 2>/dev/null || echo none
           for folder in inbox working done failed; do
             printf '== spool %s: ' "$folder"; ls "$T/spool/$folder"/*.json 2>/dev/null | wc -l
           done
+          echo "== zadarma backfill state"; cat /home/runcloud/rolanpro-zadarma-sync.json 2>/dev/null || echo none
           echo "== speed samples (seconds of work per second of audio)"; cat "$T/spool/stats.json" 2>/dev/null || echo none
           echo "== worker log tail"; tail -n 25 "$T/worker.log" 2>/dev/null || echo "no worker log yet"
           echo "== review key set"; grep -cE '^ANTHROPIC_API_KEY=["'"'"']?sk-ant-' "$ENV_FILE" 2>/dev/null || echo 0
+          echo "== openai key set"
+          for key_file in /home/runcloud/.rolanpro-crm.env.production.local "$ENV_FILE"; do
+            printf '%s: ' "$key_file"
+            grep -cE '^OPENAI_API_KEY=["'"'"']?sk-' "$key_file" 2>/dev/null || echo 0
+          done
           echo "== automatic review switched off"; grep -ciE '^ZADARMA_AUTO_REVIEW=["'"'"']?(off|0|false|no)' "$ENV_FILE" 2>/dev/null || echo 0
           echo "== CRM: automatic review lines"; grep -E "automatic call review" /home/runcloud/logs/rolanpro-crm-supervisor.log 2>/dev/null | tail -n 20 || echo none
           REMOTE

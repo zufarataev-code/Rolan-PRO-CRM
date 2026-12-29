@@ -31461,6 +31461,25 @@ function renderSettings() {
           </div>
         </div>
 
+        <div class="p-4 border rounded-lg" data-call-transcription-settings>
+          <div class="font-semibold text-sm mb-1">Расшифровка звонков</div>
+          <p class="text-xs text-gray-600 mb-2">Облако расшифровывает запись сразу после звонка и не нагружает сервер CRM. Сервер расшифровывает бесплатно, но только ночью.</p>
+          <label class="text-xs">Где расшифровывать
+            <select class="mt-1" onchange="setCallTranscriptionProvider(this.value)">
+              <option value="" ${!callTranscriptionSettings().provider ? 'selected' : ''}>По ключу сервера: облако, если ключ OpenAI есть</option>
+              <option value="cloud" ${callTranscriptionSettings().provider === 'cloud' ? 'selected' : ''}>Облако OpenAI — сразу после звонка</option>
+              <option value="local" ${callTranscriptionSettings().provider === 'local' ? 'selected' : ''}>На сервере CRM — ночью</option>
+            </select>
+          </label>
+          <label class="text-xs mt-2">Язык записи
+            <select class="mt-1" onchange="setCallTranscriptionLanguage(this.value)">
+              <option value="auto" ${callTranscriptionSettings().language === 'auto' ? 'selected' : ''}>Сам: русский или английский</option>
+              <option value="ru" ${callTranscriptionSettings().language === 'ru' ? 'selected' : ''}>Русский</option>
+              <option value="en" ${callTranscriptionSettings().language === 'en' ? 'selected' : ''}>Английский</option>
+            </select>
+          </label>
+        </div>
+
         <div class="p-3 border rounded-lg">
           <div class="font-medium text-sm mb-1">📞 Google Voice (запасной вариант)</div>
           <p class="text-xs text-gray-500 mb-2">Используется, пока Zadarma не подключена или сотруднику не назначен внутренний номер.</p>
@@ -52970,6 +52989,23 @@ async function refreshZadarmaStatus() {
   try { zadarmaServerStatus = await zadarmaApi('/status'); }
   catch (e) { zadarmaServerStatus = {connected:false,error:e.message}; }
   render();
+}
+function callTranscriptionSettings() {
+  const raw = db.settings.callTranscription && typeof db.settings.callTranscription === 'object' ? db.settings.callTranscription : {};
+  return {
+    provider: raw.provider === 'cloud' || raw.provider === 'local' ? raw.provider : '',
+    language: raw.language === 'ru' || raw.language === 'en' ? raw.language : 'auto',
+  };
+}
+function setCallTranscriptionProvider(value) {
+  const current = callTranscriptionSettings();
+  db.settings.callTranscription = { ...current, provider: value === 'cloud' || value === 'local' ? value : '' };
+  save(); render();
+}
+function setCallTranscriptionLanguage(value) {
+  const current = callTranscriptionSettings();
+  db.settings.callTranscription = { ...current, language: value === 'ru' || value === 'en' ? value : 'auto' };
+  save(); render();
 }
 function setZadarmaExtension(userId, extension) {
   const user = getUser(userId); if (!user) return;

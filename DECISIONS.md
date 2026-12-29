@@ -1,5 +1,13 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Call transcription waits for the night on the production droplet
+
+- The live CRM shares a 2-core / 4 GB server with the free Whisper worker. During the Los Angeles work day the worker stays idle unless `CALL_TRANSCRIBE_DAYTIME=on`. It uses one thread and starts only when at least 2200 MB of memory is free. Call review, Zadarma import and Google Ads reconciliation stay in place; they no longer take the work-day CPU and RAM the CRM needs.
+
+## 2026-12-29 — Call transcription defaults to cloud speech recognition
+
+- Owner, 2026-12-29. Managers' calls are transcribed right after the call by OpenAI audio transcription (`whisper-1`, about $0.006 per minute), so the CRM server does no speech work during the day. The owner can switch back to the night-only local worker in Настройки → Интеграции. With no choice saved, cloud is used when `OPENAI_API_KEY` is on the server; otherwise the local worker stays. The transcript is stored on the same call row as before. Language is automatic unless the owner picks Russian or English. CallRail still does not keep recordings, so only Zadarma recordings are transcribed.
+
 ## 2026-12-29 — The shared calendar is open to every office login; field logins see only their own visits
 
 - Owner, 2026-12-29. A login that is only an installer, only a measurer, or only those field roles sees its own installs or measurements. Every other staff login, including a manager who also has a field flag and a role the CRM does not recognise, sees every measurement, install and consultation. A missing staff card does not hide the office calendar.

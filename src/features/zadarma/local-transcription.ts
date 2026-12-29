@@ -10,6 +10,7 @@ import path from "node:path";
 export const DEFAULT_TRANSCRIBE_SPOOL_DIR = "/home/runcloud/rolanpro-transcriber/spool";
 export const DEFAULT_DAY_MAX_SECONDS = 600;
 export const DEFAULT_NIGHT_HOURS = "22-7";
+export const DEFAULT_MIN_FREE_MB = 2200;
 // Rough guess for a 2-core server until the worker has measured itself (seconds of work per second of audio).
 export const FALLBACK_SPEED_RATIO = 0.6;
 
@@ -60,11 +61,32 @@ export function isNightHour(hour: number, spec = DEFAULT_NIGHT_HOURS) {
   return start < end ? hour >= start && hour < end : hour >= start || hour < end;
 }
 
-/** Long calls are transcribed only at night (Los Angeles time), so the CRM stays fast during the work day. */
+export function transcribeDaytimeEnabled() {
+  return ["on", "1", "true", "yes"].includes(env("CALL_TRANSCRIBE_DAYTIME").toLowerCase());
+}
+
+export function transcribeMinFreeMb() {
+  const value = Number(env("CALL_TRANSCRIBE_MIN_FREE_MB"));
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_MIN_FREE_MB;
+}
+
+/** The worker stays off the CRM's CPU and RAM during the Los Angeles work day unless daytime work is switched on. */
 export function waitsForNight(durationSeconds: number, now = new Date(), dayMax = transcribeDayMaxSeconds(), spec = env("CALL_TRANSCRIBE_NIGHT_HOURS") || DEFAULT_NIGHT_HOURS) {
-  if (!durationSeconds || durationSeconds <= dayMax) return false;
   const hour = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(now));
+  if (!transcribeDaytimeEnabled()) return !isNightHour(hour, spec);
+  if (!durationSeconds || durationSeconds <= dayMax) return false;
   return !isNightHour(hour, spec);
+}
+
+export async function transcriberHasHeadroom(minFreeMb = transcribeMinFreeMb()) {
+  try {
+    const meminfo = await fs.readFile("/proc/meminfo", "utf8");
+    const line = meminfo.split("\n").find((item) => item.startsWith("MemAvailable:"));
+    const available = line ? Math.floor(Number(line.split(/\s+/)[1]) / 1024) : 0;
+    return available >= minFreeMb;
+  } catch {
+    return true;
+  }
 }
 
 export function averageSpeedRatio(samples: unknown): number | null {
