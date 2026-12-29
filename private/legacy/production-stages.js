@@ -5268,6 +5268,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${projectPastProjectsHtml(o, money)}
     ${projectRunningDepositHtml(o, { canManage, money })}
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
+    ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
@@ -15469,7 +15470,9 @@ function projectOpenFilmRequests(o) {
 }
 /** The earliest installation day: the latest delivery date of the film still on its way, plus one day. */
 function filmOrderEarliestInstallKey(o) {
-  const etas = projectOpenFilmRequests(o).filter(p => p.offer?.eta && p.decision?.choice !== 'no').map(p => p.offer.eta).sort();
+  const etas = projectOpenFilmRequests(o).filter(p => p.offer?.eta && p.decision?.choice !== 'no').map(p => p.offer.eta);
+  if (o?.filmDelivery?.eta && o.filmDelivery.status !== 'delivered') etas.push(o.filmDelivery.eta);
+  etas.sort();
   return etas.length ? filmOrderNextDayKey(etas[etas.length - 1]) : '';
 }
 /** true when the installation may be saved; an earlier date than the film allows asks first. */
@@ -15519,12 +15522,62 @@ function projectFilmOrdersFeedHtml(o, { money = false } = {}) {
 /** For the installer's job card: is the film in (no money). */
 function projectFilmMaterialBadgeHtml(o) {
   const all = (db.purchaseRequests || []).filter(p => p && p.kind === 'film' && p.orderId === o?.id && p.status !== 'cancelled');
+  if (!all.length && o?.filmDelivery) {
+    const view = projectFilmDeliveryView(o);
+    return `<div class="mt-2 text-sm p-2 rounded ${view.tone === 'good' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}" data-film-material="${view.tone === 'good' ? 'in' : 'waiting'}">${academyEsc(view.title)}${view.day ? ` · ${academyEsc(view.day)}` : ''}</div>`;
+  }
   if (!all.length) return '';
   const open = all.filter(p => p.status !== 'received');
   if (!open.length) return '<div class="mt-2 text-sm p-2 rounded bg-emerald-50 text-emerald-800" data-film-material="in">🎞 Плёнка пришла — на складе</div>';
   const etas = open.map(p => p.offer?.eta).filter(Boolean).sort();
   const onTheWay = open.every(p => ['paid', 'ordered'].includes(p.status)) && etas.length;
   return `<div class="mt-2 text-sm p-2 rounded bg-amber-50 text-amber-800" data-film-material="waiting">${onTheWay ? `🚚 Плёнка в пути — привезут ${filmOrderDateText(etas[etas.length - 1])}` : '⏳ Плёнку ещё заказывают'}</div>`;
+}
+/**
+ * The film on its way, for everyone in the office (Owner, 2026-12-28): «чтобы менеджер мог видеть, когда прибудет плёнка».
+ * The server keeps o.filmDelivery by the letters of UPS (src/features/film-parcels). It holds the day and the state only:
+ * the supplier, the tracking number and the letters are the owner's and are not in this data at all.
+ */
+/** The nearest installation still ahead; a service done in stages is read by its unfinished stages (server: installDayOf). */
+function projectFilmInstallDay(o) {
+  const today = localDateKey(new Date());
+  const stages = Array.isArray(o.productionStages) ? o.productionStages : [];
+  const staged = new Set(stages.map(stage => stage.serviceId));
+  const done = id => o.serviceProgress?.[id]?.status === 'done';
+  const plans = [
+    ...stages.filter(stage => stage.startsAt && stage.status !== 'done' && !done(stage.serviceId)).map(stage => stage.startsAt),
+    ...(Array.isArray(o.serviceSchedules) ? o.serviceSchedules : []).filter(plan => plan.installationAt && !staged.has(plan.id) && !done(plan.id)).map(plan => plan.installationAt),
+  ];
+  return (plans.length ? plans : [o.installationAt]).filter(value => value && !Number.isNaN(Date.parse(value)))
+    .map(value => localDateKey(new Date(value))).filter(day => day >= today).sort()[0] || '';
+}
+function projectFilmDeliveryView(o) {
+  const d = o?.filmDelivery;
+  if (!d) return null;
+  const today = localDateKey(new Date());
+  const day = key => { const [y, m, n] = String(key || '').split('-').map(Number); return y && m && n ? new Date(y, m - 1, n).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }) : ''; };
+  const parts = d.total > 1 && d.arrived > 0 && d.arrived < d.total ? `пришло ${d.arrived} из ${d.total}` : '';
+  if (d.status === 'delivered') return { title: 'Плёнка приехала', day: day(d.eta), note: '', tone: 'good' };
+  const install = projectFilmInstallDay(o);
+  const eta = d.eta && d.eta < today ? today : d.eta;
+  const risk = !!(install && eta && eta >= install);
+  const moved = d.movedFrom && d.movedFrom !== d.eta ? `раньше обещали ${day(d.movedFrom)}` : '';
+  const title = !d.eta ? 'Плёнка в пути' : d.eta < today ? 'Плёнка задерживается' : d.eta === today ? 'Плёнка приедет сегодня' : risk || d.status === 'late' ? 'Плёнка задерживается' : 'Плёнка в пути';
+  return { title, day: d.eta ? (d.eta < today ? `ждали ${day(d.eta)}` : d.eta === today ? (d.time || '') : `${day(d.eta)}${d.time ? `, ${d.time}` : ''}`) : 'даты пока нет',
+    note: [parts, moved, risk ? `монтаж стоит на ${day(install)}, плёнка нужна за день до него` : ''].filter(Boolean).join(' · '), tone: risk ? 'bad' : title === 'Плёнка задерживается' ? 'warn' : 'plain' };
+}
+function projectFilmDeliveryHtml(o) {
+  const view = projectFilmDeliveryView(o);
+  if (!view) return '';
+  const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled'];
+  if (view.tone === 'good' && closed.includes(o.status)) return '';
+  const owner = currentUser()?.role === 'owner';
+  const box = view.tone === 'bad' ? 'bg-red-50 text-red-800' : view.tone === 'warn' ? 'bg-amber-50 text-amber-800' : '';
+  return `<div class="project-feed-services" data-project-feed="film-delivery" data-film-delivery-tone="${view.tone}">
+    <div class="project-feed-head"><h3>${academyEsc(view.title)}</h3>${view.day ? `<b>${academyEsc(view.day)}</b>` : ''}</div>
+    ${view.note ? (box ? `<div class="text-sm p-2 rounded ${box}">${academyEsc(view.note)}</div>` : `<div class="project-feed-row quiet"><span>${academyEsc(view.note)}</span></div>`) : ''}
+    ${owner ? `<div class="project-feed-chips">${projectFeedBtn('Посылка и трек', `(window.top||window).location.assign('/crm/materials')`)}</div>` : ''}
+  </div>`;
 }
 /** «Заказы в производстве»: projects whose film is being ordered or is on its way. */
 function projectWaitingOnFilm(o) {
@@ -16612,16 +16665,17 @@ function materialReadinessTrackerHtml(o) {
     return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:${done ? '#f4fff9' : '#9bb8b0'}"><span>${done ? '●' : '○'} ${academyEsc(materialReadinessStageLabel(stage.id, view.stockReserved && stage.id === 'order'))}</span><span>${mark?.at ? academyEsc(String(mark.at).slice(0, 10)) : ''}</span></div>`;
   }).join('');
   const who = view.responsibleId && typeof getUser === 'function' ? (getUser(view.responsibleId)?.name || '') : '';
+  // Owner, 2026-12-28: «Менеджер не должен видеть, откуда приходит плёнка». The server does not send these to him either.
+  const owner = typeof currentUser === 'function' && currentUser()?.role === 'owner';
+  const origin = (id, label, value, attrs = '') => owner ? `<label style="font-size:.75rem;color:#c9e7dc">${label}<input id="${id}" ${attrs} value="${academyEsc(value || '')}" style="display:block;width:100%;min-height:40px"></label>` : '';
   return `<div class="project-feed-services" data-material-tracker="open" style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:rgba(6,28,32,.72);border:1px solid rgba(143,208,180,.35)">
     ${chip}
     <div style="color:#8FD0B4;font-size:.75rem">Подготовка материала · ${academyEsc(who || 'ответственный не назначен')}</div>
     ${stages}
     <label style="font-size:.75rem;color:#c9e7dc">Дата готовности<input id="mr-ready" type="date" value="${academyEsc(view.readyDate || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Поставщик<input id="mr-supplier" value="${academyEsc(view.supplier || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Заказ / PO<input id="mr-po" value="${academyEsc(view.po || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Стоимость<input id="mr-cost" inputmode="decimal" value="${academyEsc(view.cost || '')}" style="display:block;width:100%;min-height:40px"></label>
+    ${origin('mr-supplier', 'Поставщик', view.supplier)}${origin('mr-po', 'Заказ / PO', view.po)}${origin('mr-cost', 'Стоимость', view.cost, 'inputmode="decimal"')}
     <label style="font-size:.75rem;color:#c9e7dc">ETA<input id="mr-eta" type="date" value="${academyEsc(view.eta || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Трек-номер<input id="mr-tracking" value="${academyEsc(view.tracking || '')}" style="display:block;width:100%;min-height:40px"></label>
+    ${origin('mr-tracking', 'Трек-номер', view.tracking)}
     <label style="font-size:.75rem;color:#c9e7dc">Принято, кол-во<input id="mr-qty" inputmode="decimal" value="${academyEsc(view.receivedQty || '')}" style="display:block;width:100%;min-height:40px"></label>
     ${view.clientDraft ? `<div data-material-draft style="font-size:.75rem;color:#ffe7a3">${academyEsc(view.clientDraft)}</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -16653,9 +16707,13 @@ function materialReadinessSetNotify(on) {
 function crmShellMaterialsWait(user) {
   const today = typeof localDateKey === 'function' ? localDateKey(new Date()) : '';
   const orders = typeof crmShellOrders === 'function' ? crmShellOrders(user) : (db.orders || []);
-  const rows = orders.filter(order => order?.materialReadiness && order.materialReadiness.stage !== 'ready').map(order => {
-    const tracker = order.materialReadiness;
-    const eta = materialReadinessDateKey(tracker.eta || tracker.readyDate);
+  const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled'];
+  // Film followed by UPS stands here too, with or without the tracker of «Подготовка материала».
+  const coming = order => !!order.filmDelivery && order.filmDelivery.status !== 'delivered' && !closed.includes(order.status);
+  const rows = orders.filter(order => order && ((order.materialReadiness && order.materialReadiness.stage !== 'ready') || coming(order))).map(order => {
+    const delivery = coming(order) ? projectFilmDeliveryView(order) : null;
+    const tracker = order.materialReadiness && order.materialReadiness.stage ? order.materialReadiness : { stage: 'transit' };
+    const eta = materialReadinessDateKey((delivery && order.filmDelivery.eta) || tracker.eta || tracker.readyDate);
     const client = typeof getClient === 'function' ? getClient(order.clientId) : null;
     return {
       id: order.id,
@@ -16667,6 +16725,7 @@ function crmShellMaterialsWait(user) {
       late: !!tracker.late,
       progress: materialReadinessProgress(tracker),
       installAt: order.installationAt || '',
+      delivery: delivery ? { title: delivery.title, day: delivery.day, note: delivery.note, tone: delivery.tone } : null,
     };
   }).sort((a, b) => b.daysLate - a.daysLate || String(a.eta).localeCompare(String(b.eta)));
   return { user: typeof crmShellUser === 'function' ? crmShellUser(user) : user, enabled: materialReadinessSettings().enabled, rows };

@@ -40,9 +40,14 @@ export type CrmProjectCard = {
   missing?: string[];
   /** Material tracker on the kanban card: stage, ETA and neon progress. */
   material?: { stage: string; eta: string; progress: number; late: boolean } | null;
+  /** Film on its way (Owner, 2026-12-28): the state and the day, never the supplier or the number. */
+  delivery?: { title: string; day: string; tone: CrmDeliveryTone } | null;
 };
 
+export type CrmDeliveryTone = "good" | "plain" | "warn" | "bad";
+
 export type CrmMaterialWaitRow = {
+  delivery?: { title: string; day: string; note: string; tone: CrmDeliveryTone } | null;
   id: string;
   number: string;
   client: string;
