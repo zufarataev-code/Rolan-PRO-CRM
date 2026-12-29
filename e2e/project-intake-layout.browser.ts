@@ -131,6 +131,18 @@ async function main() {
       page.on('request', (r: any) => { waiting.set(r, `${r.method()} ${r.url().slice(0, 200)} from ${Date.now()}`); });
       for (const end of ['requestfinished', 'requestfailed']) page.on(end, (r: any) => { waiting.delete(r); });
       const label = `${viewport.width}`;
+      // The page being left can ask for the icon font once more at the very moment of the reload. That request never gets
+      // an end event, and «networkidle» of the new page waited its whole 30 seconds for it (main, Dec 29 2026, twice).
+      // So the new page answers for its fonts itself, and every other request still has to end before the check goes on.
+      const reload = async () => {
+        await page.reload({waitUntil: 'load'});
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        const open = () => [...pending].filter(([request]) => request.resourceType() !== 'font');
+        for (let quiet = 0, until = Date.now() + 30_000; quiet < 5; await page.waitForTimeout(100)) {
+          quiet = open().length ? 0 : quiet + 1;
+          if (Date.now() > until) throw new Error(`The page never became quiet after a reload. unfinished=${JSON.stringify(open().map(([request, at]) => `${short(request.url())} ${Date.now() - at}ms`))} last=${JSON.stringify(asked.slice(-25))}`);
+        }
+      };
       const check = async (name: string, scope?: string) => {
         const result = await overflowOf(page, scope);
         report.push(`${name}@${label}: scrollWidth=${result.scroll} innerWidth=${result.inner} offenders=${JSON.stringify(result.offenders)}`);
@@ -168,11 +180,7 @@ async function main() {
       // Project card: made from a Google lead with no services yet, and with two services.
       for (const [id, name] of [[EMPTY_ID, 'card-from-lead'], [TWO_ID, 'card-two-services']]) {
         await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'networkidle'});
-        try {
-          await page.reload({waitUntil: 'networkidle'});
-        } catch (error) {
-          throw new Error(`Project card ${id} never became quiet. unfinished=${JSON.stringify([...pending].map(([request, at]) => `${short(request.url())} ${Date.now() - at}ms`))} last=${JSON.stringify(asked.slice(-25))}`, {cause: error});
-        }
+        await reload();
         try {
           await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
         } catch (error) {
@@ -216,12 +224,12 @@ async function main() {
       if (phone) {
         for (const [hash, name] of [['#/section/leads', 'leads'], ['#/section/calendar', 'calendar']]) {
           await page.goto(`${base}/legacy-crm?workspace=project&check=1${hash}`, {waitUntil: 'networkidle'});
-          await page.reload({waitUntil: 'networkidle'});
+          await reload();
           await page.waitForTimeout(300);
           await check(name);
         }
         await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${TWO_ID}`, {waitUntil: 'networkidle'});
-        await page.reload({waitUntil: 'networkidle'});
+        await reload();
         await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
         await page.evaluate((id: string) => (window as any).openManagerMeasureModal(id), TWO_ID);
         await page.waitForTimeout(300);
