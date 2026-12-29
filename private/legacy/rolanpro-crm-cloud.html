@@ -16357,7 +16357,10 @@ function workOrderFingerprint(order) {
     id: String(room.id || ''), name: String(room.name || ''),
     windows: (room.windows || []).map(win => ({
       id: String(win.id || ''), name: String(win.name || ''), width: Number(win.width) || 0, height: Number(win.height) || 0,
-      qty: Number(win.qty) || 1, glassType: String(win.glassType || ''), orientation: String(win.orientation || ''),
+      qty: Number(win.qty) || 1, actualWidth: Number(win.actualWidth) || 0, actualHeight: Number(win.actualHeight) || 0, actualQty: Number(win.actualQty) || 0,
+      panelCount: Number(win.panelCount) || 0, frenchCols: Number(win.frenchCols) || 0, frenchRows: Number(win.frenchRows) || 0,
+      panels: (win.panels || []).map(panel => ({ label: String(panel.label || ''), width: Number(panel.actualWidth || panel.width) || 0, height: Number(panel.actualHeight || panel.height) || 0 })),
+      glassType: String(win.glassType || ''), orientation: String(win.orientation || ''),
       side: String(win.side || ''), access: String(win.access || ''), catalogId: String(win.catalogId || ''),
       filmType: String(win.filmType || ''), winType: String(win.winType || ''),
     })),
@@ -16587,7 +16590,9 @@ function renderWorkOrderWindows(order, rows) {
       `Доступ: ${managerSolarAccessOption(w.access)?.label || 'НЕ УКАЗАНО'}`,
     ] : [];
     const film = sizes[idx]?.film || '';
-    return { ...sizes[idx], win: w, room: r.room?.name || sizes[idx]?.room || '', technical, smart: windowIsSmartFilm(order, w), type: measureWindowTypeShortName(winTypeInfo(w.winType)), frame: windowFrameLabel(w), film, draw: windowSizeEntered(w) ? windowSVG({ id: `wo_${w.id}`, width: w.width, height: w.height, winType: w.winType, panelCount: w.panelCount, panels: w.panels, frenchCols: w.frenchCols, frenchRows: w.frenchRows }, { maxPx: 220, showDims: true, drafting: true }) : '' };
+    const drawW = Number(w.actualWidth) > 0 ? Number(w.actualWidth) : w.width;
+    const drawH = Number(w.actualHeight) > 0 ? Number(w.actualHeight) : w.height;
+    return { ...sizes[idx], win: w, room: r.room?.name || sizes[idx]?.room || '', technical, smart: windowIsSmartFilm(order, w), type: measureWindowTypeShortName(winTypeInfo(w.winType)), frame: windowFrameLabel(w), film, draw: windowSizeEntered(w) ? windowSVG({ id: `wo_${w.id}`, width: drawW, height: drawH, winType: w.winType, panelCount: w.panelCount, panels: w.panels, frenchCols: w.frenchCols, frenchRows: w.frenchRows }, { maxPx: 220, showDims: true, drafting: true }) : '' };
   });
   const counted = items.filter(item => !item.excluded);
   const area = counted.reduce((sum, item) => sum + (Number(item.area) || 0), 0);
@@ -16600,6 +16605,7 @@ function renderWorkOrderWindows(order, rows) {
         <div>
           <b>${academyEsc(item.room)} · ${academyEsc(item.name)}</b>
           <small>${academyEsc([item.type, item.frame ? `рама: ${item.frame.toLowerCase()}` : ''].filter(Boolean).join(' · '))} · ${Number(item.area || 0).toFixed(2)} sq ft</small>
+          ${item.note ? `<small class="wo-window-note">${academyEsc(item.note)}</small>` : ''}
         </div>
       </header>
       ${item.draw ? `<div class="wo-draw-lg">${item.draw}</div>` : '<div class="wo-missing">Размеры не внесены</div>'}
@@ -16687,6 +16693,10 @@ async function sendWorkOrderToInstallers(orderId, button) {
   const label = button?.textContent || 'Отправить монтажникам';
   if (button) { button.disabled = true; button.textContent = 'Отправляю…'; }
   try {
+    if (typeof cloudPersistConfirmed === 'function' && !(await cloudPersistConfirmed())) {
+      alert('Заказ-наряд не сохранился. Нажмите «Отправить монтажникам» ещё раз.');
+      return;
+    }
     const response = await fetch('/api/v1/work-orders/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: orderId }) });
     const body = await response.json().catch(() => null);
     const message = body?.data?.message || body?.errors?.[0]?.message || (response.ok ? 'Заказ-наряд отправлен.' : 'Не удалось отправить заказ-наряд.');
@@ -17062,6 +17072,8 @@ function workOrderBodyCss() {
     .wo-volume { font-size: 16px; font-weight: 900; letter-spacing: .02em; margin: 4px 0 10px; }
     .wo-windows { display: grid; gap: 10px; }
     .wo-window { border: 1px solid ${line(24)}; border-radius: 10px; padding: 12px; max-width: 100%; overflow: hidden; }
+    .wo-window.off { opacity: .72; }
+    .wo-window-note { display: block; margin-top: 2px; font-weight: 800; }
     .wo-window-head { display: flex; gap: 10px; align-items: flex-start; }
     .wo-badge { flex: 0 0 32px; height: 32px; border-radius: 8px; background: #004d4f; color: #f7f8f9; display: grid; place-items: center; font-weight: 900; }
     .wo-window-head b { display: block; font-size: 16px; }

@@ -40,6 +40,11 @@ test("confirming the installation creates work order version 1, and a later date
   const same = { orders: [structuredClone(moved.orders[0])] };
   assert.deepEqual(issueWorkOrders(moved, same, NOW), []);
   assert.equal((same.orders[0] as unknown as { workOrder: { version: number } }).workOrder.version, 2);
+
+  const resized = { orders: [structuredClone(same.orders[0])] };
+  (resized.orders[0] as unknown as { measurements: { rooms: { windows: { actualWidth?: number }[] }[] } }).measurements.rooms[0].windows[0].actualWidth = 940;
+  const third = issueWorkOrders(same, resized, NOW);
+  assert.deepEqual(third, [{ orderId: "o1", version: 3, created: false, bumped: true }]);
 });
 
 test("a draft plan before confirmation does not create a work order", () => {

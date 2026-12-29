@@ -41,6 +41,9 @@ test("work order services show the name once and the crew, date and area as sepa
 test("confirming installation issues the work order in the working CRM", () => {
   assert.match(html, /ensureProjectWorkOrder\(getOrder\(oid\) \|\| o\)/);
   assert.match(html, /typeof ensureProjectWorkOrder === 'function'/);
+  assert.match(html, /item\.note/);
+  assert.match(html, /cloudPersistConfirmed/);
+  assert.match(html, /actualWidth/);
   const context: Record<string, unknown> = {};
   vm.createContext(context);
   vm.runInContext(["workOrderFingerprint", "ensureProjectWorkOrder"].map(fn).join("\n") + "\nconst WORK_ORDER_LIVE = ['installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress'];", context);
