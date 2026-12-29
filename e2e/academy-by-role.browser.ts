@@ -119,6 +119,17 @@ async function main() {
               await all.waitFor({state: 'visible', timeout: 20_000});
               const lessons = await frame.evaluate(`document.querySelector('#iday').textContent`) as string;
               need(!FOREIGN.test(lessons), `${at}: the cabinet's lessons speak of «${(lessons.match(FOREIGN) || [])[0]}»`);
+              // Owner, 2026-12-28: how to behave in the client's home, with a short test right here.
+              const home = frame.locator('#iday .iday-lesson', {hasText: 'Работа в доме клиента'});
+              await home.locator('summary').click();
+              await home.scrollIntoViewIfNeeded();
+              await page.waitForTimeout(300);
+              await shot('cabinet-home');
+              // The second theme opens it for the same person, who has passed the test by then.
+              await home.getByRole('button', {name: /Короткий тест|Тест сдан/}).click();
+              await frame.locator('.modal-content', {hasText: 'Работа в доме клиента'}).waitFor({state: 'visible', timeout: 10_000});
+              await readable('.modal-content', 'home test from the cabinet');
+              await frame.evaluate('closeModal(); renderNow();');
               await all.click();
             } else await frame.evaluate(`state.view = 'academy'; renderNow();`);
           }
@@ -166,6 +177,39 @@ async function main() {
           await readable('.modal-content', 'result');
           await frame.evaluate('closeModal(); renderNow();');
 
+          if (person.role === 'installer') {
+            const whole = async (name: string) => {
+              await readable('.modal-content', name);
+              const height = Number(await frame.evaluate(`document.querySelector('.modal-content').scrollHeight`)) + 160;
+              await page.setViewportSize({width: viewport.width, height: Math.max(viewport.height, Math.min(height, 4_000))});
+              await page.waitForTimeout(500);
+              await shot(name);
+              await page.setViewportSize(viewport);
+            };
+            // One wrong answer of six: 83% is a pass.
+            const answer = () => frame.evaluate(`academyLessons().find(l => l.id === 'installer-client-home').test.forEach((question, index) => {
+              const pick = document.querySelector('input[name="academy-exam-' + index + '"][value="' + (index ? question.correct : (question.correct + 1) % 3) + '"]');
+              pick.checked = true;
+            })`);
+            await frame.evaluate(`academyOpenVideoLesson('installer-client-home'); renderNow();`);
+            await whole('home-lesson');
+            await frame.locator('.modal-content').getByRole('button', {name: /Короткий тест|Пройти тест ещё раз/}).click();
+            await frame.getByRole('button', {name: 'Проверить ответы'}).waitFor({state: 'visible', timeout: 10_000});
+            await whole('home-test');
+            await frame.getByRole('button', {name: 'Проверить ответы'}).click();
+            await frame.getByRole('button', {name: 'Пересдать'}).waitFor({state: 'visible', timeout: 10_000});
+            await readable('.modal-content', 'home-repeat');
+            need(/Нужно повторить урок/.test(await frame.locator('.modal-content').innerText()), `${at}: an empty test is passed`);
+            await frame.getByRole('button', {name: 'Пересдать'}).click();
+            await frame.locator('input[name="academy-exam-0"]').first().waitFor({state: 'attached', timeout: 10_000});
+            await answer();
+            await frame.getByRole('button', {name: 'Проверить ответы'}).click();
+            await frame.getByRole('button', {name: 'Пересдать'}).waitFor({state: 'visible', timeout: 10_000});
+            await whole('home-result');
+            need(/Урок пройден/.test(await frame.locator('.modal-content').innerText()), `${at}: five right answers of six do not pass`);
+            await frame.evaluate('closeModal(); renderNow();');
+          }
+
           if (person.role === 'installer' && phone && theme === 'emerald') {
             const lesson = await frame.evaluate('academyLessons()[0].id');
             await frame.evaluate(`academyProgress()['${lesson}'] || academyToggleLesson('${lesson}')`);
@@ -173,6 +217,7 @@ async function main() {
             const saved = ((await prisma.legacyWorkspace.findUniqueOrThrow({where: {workspace_id: 'primary'}})).payload as any).users.find((card: any) => String(card.email || '').toLowerCase() === person.email);
             need(saved?.academyRecord?.lessons?.[lesson] === true, `${at}: the passed lesson is not saved: ${JSON.stringify(saved?.academyRecord || null)}`);
             need(saved?.academyRecord?.exams?.stage2?.total === 3, `${at}: the exam is not saved`);
+            need(saved?.academyRecord?.lessons?.['installer-client-home'] === true && saved?.academyRecord?.exams?.['installer-client-home']?.correct === 5, `${at}: the short test is not saved: ${JSON.stringify(saved?.academyRecord || null)}`);
             await page.reload({waitUntil: 'networkidle'});
             await page.waitForTimeout(2_000);
             need(await page.mainFrame().evaluate(`academyProgress()['${lesson}'] === true`), `${at}: the passed lesson is gone after a reload`);
