@@ -6,6 +6,13 @@
 - A client gets English unless Russian is chosen in the client's card. A Russian template from the settings never goes to an English client: the built-in English text goes instead.
 - A placeholder name («-», «Без имени») is not a name: the greeting goes without one.
 
+## 2026-12-28 — One «Сообщения» section for every channel (Owner)
+
+- Owner, 2026-12-28 (voice): Messenger conversations must be visible in the CRM, in one place with WhatsApp and SMS, and files must be sendable from the conversation.
+- There is one list with a channel icon on each row, not a button per channel. The client's window and the lead's card show the same conversations next to the touches.
+- PostgreSQL keeps the conversation (`messenger_contacts`, `messenger_messages`, `messenger_reads`). The Facebook page token stays in the Worker; the CRM asks the Worker to send.
+- A manager's answer from the CRM silences the bot for that customer for 12 hours. An answer typed in Facebook itself does not.
+
 ## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
 
 - Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.
