@@ -62,6 +62,12 @@ test("field cabinet of a multi-role person does not get lead notices; the checkb
   assert.equal(canReceiveLeadNotice({ ...measurer, notifyNewLeads: true }), true);
 });
 
+test("a role checkbox still decides when the person has no saved choice", () => {
+  assert.equal(canReceiveLeadNotice({ ...manager, notifyNewLeads: null }, { ...DEFAULT_LEAD_NOTICE_RULES, manager: false }), false);
+  assert.equal(canReceiveLeadNotice({ ...owner, notifyNewLeads: null }, { ...DEFAULT_LEAD_NOTICE_RULES, owner: false }), false);
+  assert.equal(canReceiveLeadNotice({ ...manager, notifyNewLeads: null }), true);
+});
+
 test("the owner checkbox turns a person's lead notices off without changing the role default for others", () => {
   assert.equal(canReceiveLeadNotice({ ...manager, notifyNewLeads: false }), false);
   assert.deepEqual(

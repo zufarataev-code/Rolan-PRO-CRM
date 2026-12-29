@@ -13,9 +13,26 @@ function toIsoDate(value: Date | null | undefined) {
 }
 
 export async function getNotificationSummaryForSession(session: NotificationSession) {
-  const listed = await listNotificationsForSession(session, 200);
+  const { loadStaffNoticePeople, readLeadNoticeRules } = await import("@/features/notifications/staff-prefs");
+  const { canReceiveNotice } = await import("@/features/notifications/staff-routing");
+  const [people, rules, unread] = await Promise.all([
+    loadStaffNoticePeople([session.user.user_id]),
+    readLeadNoticeRules(),
+    prisma.notification.findMany({
+      where: {
+        recipient_user_id: session.user.user_id,
+        is_read: false,
+      },
+      select: {
+        type_key: true,
+        title: true,
+      },
+    }),
+  ]);
+  const person = people[0] ?? { userId: session.user.user_id, roles: session.roles, notifyNewLeads: null, activeCabinet: null };
+
   return {
-    unread: listed.items.filter((item) => item.is_new).length,
+    unread: unread.filter((notification) => canReceiveNotice(person, { typeKey: notification.type_key, title: notification.title }, rules)).length,
   };
 }
 

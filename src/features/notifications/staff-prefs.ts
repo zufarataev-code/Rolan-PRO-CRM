@@ -38,6 +38,12 @@ export async function loadStaffNoticePeople(userIds?: string[]): Promise<StaffNo
   }));
 }
 
+export async function viewerLeadNoticesAllowed(userId: string, roles: readonly string[], cabinet?: string | null) {
+  const [people, rules] = await Promise.all([loadStaffNoticePeople([userId]), readLeadNoticeRules()]);
+  const person = people[0] ?? { userId, roles, notifyNewLeads: null, activeCabinet: cabinet ?? null };
+  return canReceiveLeadNotice({ ...person, activeCabinet: cabinet ?? person.activeCabinet }, rules);
+}
+
 export async function leadNoticeRecipientIds(candidateIds?: string[]) {
   const [people, rules] = await Promise.all([loadStaffNoticePeople(candidateIds), readLeadNoticeRules()]);
   return people.filter((person) => canReceiveLeadNotice(person, rules)).map((person) => person.userId);

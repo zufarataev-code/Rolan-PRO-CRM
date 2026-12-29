@@ -43,6 +43,7 @@ import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/featu
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
+import { viewerLeadNoticesAllowed } from "@/features/notifications/staff-prefs";
 
 import { businessRules, contactFieldRules, requiredFieldRules, rulesAudit } from "@/features/crm-shell/contact-field-rules";
 
@@ -112,6 +113,7 @@ export async function GET(request: NextRequest) {
       auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : [], legacyUserIds),
     revision: workspace.revision,
     updated_at: workspace.updated_at,
+    staff_lead_notices: await viewerLeadNoticesAllowed(auth.session.user.user_id, auth.session.roles),
   };
   // Owner, 2026-12-18 («Делай все»): a project opened by its link is shown first from the
   // viewer's own workspace cut to that project (project-scope.ts); never cached, never saved.

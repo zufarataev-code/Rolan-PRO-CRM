@@ -10154,6 +10154,7 @@ const ROLANPRO_PRODUCTION_URL = 'https://rolanpro-crm.143-110-136-211.sslip.io/l
 const ROLANPRO_LOCAL_FILE = location.protocol === 'file:';
 const ROLANPRO_CLOUD = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 let cloudRevision = 0;
+let cloudStaffLeadNotices = null;
 let cloudReady = false;
 let cloudSaveTimer = null;
 let cloudSaveInFlight = false;
@@ -23632,14 +23633,16 @@ function staffNoticeIsLeadEvent(n) {
 }
 function staffLeadNoticesAllowed() {
   const role = currentUser()?.role;
+  // The open field cabinet does not show lead events, even for an owner who also measures.
+  if (role === 'measurer' || role === 'installer') return false;
+  if (typeof cloudStaffLeadNotices !== 'undefined' && typeof cloudStaffLeadNotices === 'boolean') return cloudStaffLeadNotices;
   const rules = db.settings?.staffNotifications || {};
-  const byUser = rules.byUser && typeof rules.byUser === 'object' ? rules.byUser : {};
-  const saved = byUser[state.currentUserId];
-  if (role === 'measurer' || role === 'installer') return saved === true;
-  if (saved === false) return false;
   if (role === 'owner') return rules.owner !== false;
   if (role === 'manager') return rules.manager !== false;
   return false;
+}
+function rememberStaffLeadNotices(data) {
+  if (data && typeof data.staff_lead_notices === 'boolean') cloudStaffLeadNotices = data.staff_lead_notices;
 }
 function myNotifications() {
   return db.notifications.filter(n => n.userId === state.currentUserId && (!staffNoticeIsLeadEvent(n) || staffLeadNoticesAllowed())).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
@@ -52632,7 +52635,11 @@ async function setStaffLeadUser(userId, on) {
 function reportStaffCabinet() {
   const role = currentUser()?.role;
   if (!role || !ROLANPRO_CLOUD) return;
-  fetch('/api/v1/notifications/cabinet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cabinet: role }) }).catch(() => null);
+  fetch('/api/v1/notifications/cabinet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cabinet: role }) })
+    .then(() => fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }))
+    .then(response => response.ok ? response.json() : null)
+    .then(result => { if (result?.data && typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(result.data); })
+    .catch(() => null);
 }
 
 function leadAutoReplyCardHtml() {
@@ -56227,6 +56234,7 @@ async function cloudPersist(options = {}) {
         // The other crew may have finished the last open service meanwhile.
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
+        if (typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(latestResult.data);
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
         cacheCrmWorkspace();
         continue;
@@ -56440,6 +56448,7 @@ async function cloudBoot() {
     cloudCurrentUser = meResult.data.user;
     cloudAllowedLegacyIds = Array.isArray(cloudCurrentUser.legacy_user_ids) ? cloudCurrentUser.legacy_user_ids : [];
     cloudRevision = stateResult.data.revision;
+    if (typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(stateResult.data);
     db = stateResult.data.payload;
     cloudBaseSnapshot = cloneCloudWorkspaceValue(db);
     if (Array.isArray(db._allowedLegacyUserIds)) {
@@ -56562,7 +56571,12 @@ async function cloudPullRemoteChanges() {
   if (response.status === 401) { location.assign('/login'); return false; }
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');
-  if (!(result.data.revision > cloudRevision)) return false;
+  const previousLeadNotices = typeof cloudStaffLeadNotices === 'undefined' ? null : cloudStaffLeadNotices;
+  if (typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(result.data);
+  if (!(result.data.revision > cloudRevision)) {
+    if (previousLeadNotices !== (typeof cloudStaffLeadNotices === 'undefined' ? null : cloudStaffLeadNotices)) renderBackground();
+    return false;
+  }
   const remotePayload = result.data.payload;
   projectYieldTakenFollowUps(remotePayload);
   const merged = mergeCloudWorkspaceSnapshots(cloudBaseSnapshot, JSON.parse(JSON.stringify(db)), remotePayload);
