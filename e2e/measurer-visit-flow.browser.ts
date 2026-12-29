@@ -209,10 +209,17 @@ async function main() {
         need(await modules(frame).count() === 0, 'the stage still opens the measurement window');
         await readable(frame, '[data-measure-stage="empty"]', 'the empty stage card');
         await shot('5-stage-empty');
-        await empty.locator('[data-measure-stage-action="sizes"]').click();
-        await modules(frame).waitFor({state: 'visible', timeout: 15_000});
-        await frame.locator('[data-measure-back-project]').click();
-        await modules(frame).waitFor({state: 'detached', timeout: 10_000});
+        if (role === 'manager') {
+          // The film is still «определить на замере»: the office only books the visit (Owner, 2026-12-26).
+          need(await empty.locator('[data-measure-stage-action="sizes"]').count() === 0, 'the office is asked for sizes the visit has to bring');
+          need(await empty.locator('[data-measure-stage-action="book"]').isVisible(), 'the office cannot change the visit');
+          await empty.locator('.project-sizes-close').click();
+        } else {
+          await empty.locator('[data-measure-stage-action="sizes"]').click();
+          await modules(frame).waitFor({state: 'visible', timeout: 15_000});
+          await frame.locator('[data-measure-back-project]').click();
+          await modules(frame).waitFor({state: 'detached', timeout: 10_000});
+        }
         // 5. The stage «Замер» with sizes: the sizes themselves.
         await page.goto('about:blank');
         await page.goto(role === 'measurer' ? `${BASE}/legacy-crm#/order/${SIZED}/card` : `${BASE}/crm/projects/${SIZED}`, {waitUntil: 'domcontentloaded'});
@@ -231,6 +238,9 @@ async function main() {
         await modules(sized).waitFor({state: 'visible', timeout: 15_000});
         const wide = await sized.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         need(wide <= 2, `the page scrolls sideways by ${wide}`);
+        await sized.locator('[data-measure-back-project]').click();
+        await modules(sized).waitFor({state: 'detached', timeout: 10_000});
+        need(await sized.locator('.project-command-hero').isVisible(), 'the way back from the sizes does not lead to the project');
         // 6. The measurer's own day: both visits, also the one whose sizes were marked before the booking.
         if (role === 'measurer') {
           await page.goto('about:blank');
