@@ -12,7 +12,8 @@ export const INTEGRATION_KEY_PREFIX = "rpk_";
 // The assistant key acts as the owner who issued it, on every /api/v1 route.
 // Owner, 2026-12-07: «чтобы тебе CRM была доступна… и талисман… GPT». One key per AI
 // connector of the CRM gateway (/api/mcp); each reads, and writes only when the owner allows.
-export const INTEGRATIONS = ["google_ads", "assistant", "claude", "chatgpt"] as const;
+// The pwi_phone key opens only /phone-crm/v1 (contacts, Do Not Call, finished calls).
+export const INTEGRATIONS = ["google_ads", "assistant", "claude", "chatgpt", "pwi_phone"] as const;
 export type IntegrationName = (typeof INTEGRATIONS)[number];
 export const AI_GATEWAY_INTEGRATIONS = ["claude", "chatgpt"] as const;
 export type AiGatewayIntegration = (typeof AI_GATEWAY_INTEGRATIONS)[number];
@@ -112,6 +113,14 @@ export async function verifyIntegrationKey(integration: IntegrationName, key: st
   if (!timingSafeEqual(Buffer.from(row.key_hash, "utf8"), Buffer.from(hash, "utf8"))) return false;
   await prisma.integrationApiKey.update({ where: { key_id: row.key_id }, data: { last_used_at: new Date() } });
   return true;
+}
+
+/** Ties the PWI Phone key to the first PWI Phone company that uses it; false for any other company. */
+export async function pinIntegrationKeyOrganization(key: string, organizationId: string) {
+  const key_hash = hashIntegrationKey(key);
+  await prisma.integrationApiKey.updateMany({ where: { key_hash, organization_id: null }, data: { organization_id: organizationId } });
+  const row = await prisma.integrationApiKey.findUnique({ where: { key_hash }, select: { organization_id: true } });
+  return row?.organization_id === organizationId;
 }
 
 /** The owner an assistant key acts for, or null (wrong, revoked, or the owner is gone). */
