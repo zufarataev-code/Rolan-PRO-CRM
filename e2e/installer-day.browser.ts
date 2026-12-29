@@ -336,7 +336,7 @@ async function main() {
     await seen(page, 'История заказов', 'stats month');
     await shot(page, '09-analitika');
     view = await open(page, 'Академия', 'academy');
-    await seen(page, 'Все материалы академии', 'academy');
+    await seen(page, 'Учёба по заданию компании идёт в рабочие часы и оплачивается.', 'academy');
     need(!/защит/i.test(await view.locator('#iday .iday-tile h2').first().innerText()), 'the academy offers the safety film lesson for a solar film object');
     need(await view.evaluate("document.querySelector('#iday .iday-head').getBoundingClientRect().top >= document.querySelector('.app-content').getBoundingClientRect().top"), 'the academy does not open from its top');
     await shot(page, '12-akademiya');
@@ -387,7 +387,7 @@ async function main() {
         await one.waitForTimeout(300);
         const sections: Array<[string, string, (string | RegExp)[]]> = [
           ['Зарплата', 'payroll', [/К выплате/, 'Доплаты и вычеты', 'Часы по объектам']], ['Аналитика', 'analytics', ['История заказов']], ['Документы', 'documents', [/Договор/]],
-          ['Налоги', 'taxes', ['Форма W-4']], ['Академия', 'academy', ['Все материалы академии']], ['Гена', 'gena', ['Помогу с работой']], ['Профиль', 'profile', ['Сообщить о проблеме']],
+          ['Налоги', 'taxes', ['Форма W-4']], ['Академия', 'academy', ['Учёба по заданию компании идёт в рабочие часы и оплачивается.']], ['Гена', 'gena', ['Помогу с работой']], ['Профиль', 'profile', ['Сообщить о проблеме']],
         ];
         for (const [index, [title, key, texts]] of sections.entries()) {
           const view = await open(one, title, key);

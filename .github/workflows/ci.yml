@@ -131,6 +131,9 @@ jobs:
         run: npm run build
 
       - name: Start application
+        env:
+          # An installer starts his day from 8:00 to 18:00; the checks run at any hour.
+          INSTALLER_DAY_START_HOURS: '0-24'
         run: |
           nohup npx next start -H 127.0.0.1 -p 3000 > next.log 2>&1 &
           for i in $(seq 1 60); do
@@ -602,6 +605,21 @@ jobs:
         with:
           name: measurer-visit-flow-screenshots
           path: test-results/measurer-visit-flow/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Film on its way by the letters of UPS, owner and manager
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/film-parcels.browser.ts
+
+      - name: Film on its way screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-parcels-screenshots
+          path: test-results/film-parcels/
           if-no-files-found: ignore
           retention-days: 7
 

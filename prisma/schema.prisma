@@ -1973,6 +1973,48 @@ model ServiceKey {
   @@map("service_keys")
 }
 
+/// Film on its way: one UPS parcel. Owner only: the supplier, the number and the letters never reach a manager.
+model FilmParcel {
+  parcel_id   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tracking    String             @unique @db.VarChar(40)
+  shipper     String?            @db.VarChar(160)
+  status      String             @default("new") @db.VarChar(20)
+  /// Day UPS expects to deliver, YYYY-MM-DD in Los Angeles.
+  eta         String?            @db.VarChar(10)
+  eta_time    String             @default("") @db.VarChar(20)
+  moved_from  String?            @db.VarChar(10)
+  moved_at    DateTime?          @db.Timestamptz(6)
+  delivered_on String?           @db.VarChar(10)
+  reference_numbers String[]     @default([])
+  /// unsorted (the owner is asked), project, stock, hidden (not film).
+  place       String             @default("unsorted") @db.VarChar(20)
+  legacy_order_ids String[]      @default([])
+  /// Projects a letter named but could not settle: offered to the owner first.
+  suggested_order_ids String[]   @default([])
+  source      String             @default("ups_mail") @db.VarChar(20)
+  news_at     DateTime?          @db.Timestamptz(6)
+  checked_at  DateTime?          @db.Timestamptz(6)
+  asked_at    DateTime?          @db.Timestamptz(6)
+  created_at  DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime           @updatedAt @db.Timestamptz(6)
+  letters     FilmParcelLetter[]
+
+  @@index([place, status])
+  @@map("film_parcels")
+}
+
+/// Letters already looked at, so each is read once. parcel_id is empty when the letter is not about a parcel.
+model FilmParcelLetter {
+  message_id String      @id @db.VarChar(120)
+  parcel_id  String?     @db.Uuid
+  sent_at    DateTime    @db.Timestamptz(6)
+  created_at DateTime    @default(now()) @db.Timestamptz(6)
+  parcel     FilmParcel? @relation(fields: [parcel_id], references: [parcel_id], onDelete: SetNull)
+
+  @@index([parcel_id])
+  @@map("film_parcel_letters")
+}
+
 /// A CRM key an outside service sends with its requests (Google Ads script). Only the hash is kept.
 model IntegrationApiKey {
   key_id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

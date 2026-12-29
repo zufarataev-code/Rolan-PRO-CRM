@@ -102,7 +102,7 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     const payload = structuredClone(original.payload) as any;
     payload.clients = [{id: 'sizes-client', name: 'Orchid Studio', phone: '+13105551700', email: '', createdAt: new Date().toISOString()}];
-    payload.orders = [order('sizes-ten', 'QA-010', TEN), order('sizes-many', 'QA-026', MANY), order('sizes-empty', 'QA-000', {}),
+    payload.orders = [order('sizes-ten', 'QA-010', TEN, {measurementAt: new Date().toISOString()}), order('sizes-many', 'QA-026', MANY), order('sizes-empty', 'QA-000', {}),
       order('sizes-path', 'QA-003', {}, service), order('sizes-wait', 'QA-517', {}, {...service, filmPickedOnSite: false, filmChoicePending: true, status: 'new'})];
     payload.settings ||= {};
     payload.settings.serviceOfferings = [...(payload.settings.serviceOfferings || []), MAGNETRON];
