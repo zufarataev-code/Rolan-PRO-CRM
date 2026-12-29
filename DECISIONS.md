@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — New-lead notices follow the office role and the open cabinet
+
+- New leads, lead replies and cadence events go to the owner and the managers. A measurer gets only his own measurements and visits. An installer gets only his installs, work orders and shifts.
+- The owner sets this in Settings → «Уведомления сотрудникам». The checkbox «Получать уведомления о новых лидах» is on by default for the owner and managers, and off and disabled for field roles. A field cabinet does not ring for new leads.
+- Defaults live in `staff-routing.ts`. Saved role rules and the per-user checkbox override them. The migration only adds the two user columns and the default values.
+
 ## 2026-12-29 — A manager login sees the shared calendar even when the role or the staff card is written differently
 
 - The office calendar is one schedule for the owner and every manager. A login whose role is stored as `manager`, `sales`, `office` or `Менеджер` is a manager. A login whose staff card is linked only while the calendar is opening still gets that card. Field roles stay on their own visits.

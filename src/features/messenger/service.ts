@@ -167,9 +167,12 @@ async function tellManager(contact: MessengerContact, message: { text: string; a
     select: { actor_user_id: true },
   });
   if (!last?.actor_user_id) return;
+  const { filterUserIdsForNotice } = await import("@/features/notifications/staff-prefs");
+  const allowed = await filterUserIdsForNotice([last.actor_user_id], { typeKey: "messenger.client_message", title: "Новое сообщение Messenger", kind: "lead" });
+  if (!allowed.length) return;
   await prisma.notification.create({
     data: {
-      recipient_user_id: last.actor_user_id,
+      recipient_user_id: allowed[0],
       entity_type: "messenger_contact",
       entity_id: contact.contact_id,
       type_key: "messenger.client_message",

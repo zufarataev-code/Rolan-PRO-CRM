@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
+import { filterUserIdsForNotice, leadNoticeRecipientIds } from "@/features/notifications/staff-prefs";
 import { resolveFacebookMessengerActorAndManager } from "@/features/integrations/facebook-messenger-db";
 import { activeHoliday, holidayGreetingLine, normalizeHolidayDecorSettings } from "@/features/holidays/holiday-calendar";
 import { telegramNotice } from "@/features/telegram/core";
@@ -275,10 +276,11 @@ async function notify(
   message: string,
 ) {
   await notifyLeadTeamTelegram(title, message);
-  if (!recipientUserId) return;
+  const allowed = await filterUserIdsForNotice([recipientUserId], { typeKey, title, kind: "lead" });
+  if (!allowed.length) return;
   await prisma.notification.create({
     data: {
-      recipient_user_id: recipientUserId,
+      recipient_user_id: allowed[0],
       entity_type: "lead",
       entity_id: leadId,
       type_key: typeKey,
@@ -298,7 +300,14 @@ async function notifyLeadTeamTelegram(title: string, message: string) {
     if (!payload) return;
     const { team } = pickTaskTeam(payload, settings.taskResponsibleId);
     const owners = teamOf(payload).filter((user) => user.role === "owner");
-    await sendTelegramToUsers([...team, ...owners].map((user) => user.id), telegramNotice(title, message));
+    const legacyIds = [...team, ...owners].map((user) => user.id);
+    const users = await prisma.user.findMany({
+      where: { is_active: true, legacy_user_ids: { hasSome: legacyIds } },
+      select: { user_id: true, legacy_user_ids: true },
+    });
+    const allowed = new Set(await leadNoticeRecipientIds(users.map((user) => user.user_id)));
+    const allowedLegacy = users.filter((user) => allowed.has(user.user_id)).flatMap((user) => user.legacy_user_ids);
+    await sendTelegramToUsers(allowedLegacy.length ? allowedLegacy : [], telegramNotice(title, message));
   } catch (error) {
     console.error("lead_telegram_notice_failed", error instanceof Error ? error.message : error);
   }

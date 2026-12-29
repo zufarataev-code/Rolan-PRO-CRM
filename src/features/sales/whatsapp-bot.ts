@@ -36,10 +36,12 @@ type InboundWhatsApp = {
 };
 
 async function notify(recipientUserId: string | null, leadId: string, typeKey: string, title: string, message: string) {
-  if (!recipientUserId) return;
+  const { filterUserIdsForNotice } = await import("@/features/notifications/staff-prefs");
+  const allowed = await filterUserIdsForNotice([recipientUserId], { typeKey, title, kind: "lead" });
+  if (!allowed.length) return;
   await prisma.notification.create({
     data: {
-      recipient_user_id: recipientUserId,
+      recipient_user_id: allowed[0],
       entity_type: "lead",
       entity_id: leadId,
       type_key: typeKey,
