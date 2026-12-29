@@ -55,11 +55,14 @@ async function main() {
     if (manager) await prisma.user.update({where: {user_id: manager.user_id}, data: {must_change_password: false, password_hash: hashPassword(managerPassword)}});
     browser = await webkit.launch({headless: true});
     await mkdir(OUT, {recursive: true});
-    const context = await browser.newContext({...devices['iPhone 13']});
+    // The CRM's own service worker takes over the page, and WebKit then sends the page's requests past the answers set
+    // below, to the real map service. Its refusal is a page error here. This test does not check the worker.
+    const context = await browser.newContext({...devices['iPhone 13'], serviceWorkers: 'block'});
     await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
-    // The address search of the map service is outside the CRM: when it answers late, leaving the screen cancels the
-    // request and WebKit reports the same "due to access control checks". The test answers it here, at once.
-    await context.route('https://nominatim.openstreetmap.org/**', (route: any) => route.fulfill({status: 200, contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: '[]'}));
+    // The address services are outside the CRM: when one answers late or refuses, WebKit reports a page error "due to
+    // access control checks". The test answers them here, at once.
+    await context.route(/^https:\/\/(photon\.komoot\.io|nominatim\.openstreetmap\.org|router\.project-osrm\.org)\//, (route: any) =>
+      route.fulfill({headers: {'access-control-allow-origin': '*'}, json: route.request().url().includes('photon') ? {features: []} : route.request().url().includes('nominatim') ? [] : {code: 'NoRoute', routes: []}}));
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error: Error) => errors.push(error.message));
