@@ -890,7 +890,7 @@ function renderInstallerDayAcademy() {
   if (!state.academyRole) state.academyRole = 'installer';
   const orders = installerDayOrders(user);
   const next = orders[0] || installerVisibleOrders(user.id).filter(order => INSTALLER_OPEN_STATUSES.includes(order.status) && order.installationAt).sort((a, b) => String(a.installationAt).localeCompare(String(b.installationAt)))[0];
-  const lessons = ACADEMY_LESSONS.filter(item => item.role === 'installer');
+  const lessons = academyLessons();
   const names = next ? installerDayWork(next, user).toLowerCase() : '';
   const direction = /смарт|smart/.test(names) ? 'smart' : /(^|[^а-яё])защит|safety|security/.test(names) ? 'protective' : '';
   const today = lessons.find(item => item.direction === direction) || lessons[0];

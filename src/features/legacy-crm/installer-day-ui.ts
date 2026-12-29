@@ -142,6 +142,7 @@ export const INSTALLER_DAY_CSS = `
 #iday .iday-lesson summary>span{display:inline-block!important;max-width:calc(100% - 24px)!important;vertical-align:top!important}
 #iday .iday-lesson ul{margin:10px 0!important;padding-left:20px!important;list-style:disc!important}
 #iday .iday-lesson li{margin:0 0 8px!important;font-size:15px!important}
+#iday .iday-lesson .iday-gh{margin-top:10px!important}
 #iday .iday-gena{flex:0 0 64px!important;width:64px!important;height:64px!important;object-fit:contain!important;border-radius:4px!important}
 #iday .iday-chat{display:flex!important;flex-direction:column!important;gap:10px!important;margin:0 0 14px!important}
 #iday .iday-say{align-self:flex-start!important;max-width:88%!important;padding:10px 12px!important;border-radius:6px!important;overflow-wrap:anywhere!important}
