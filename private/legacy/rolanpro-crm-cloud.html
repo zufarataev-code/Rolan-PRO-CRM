@@ -2047,7 +2047,9 @@
   .work-order-screen .wo-checklist label { display:flex; gap:8px; align-items:flex-start; min-height:32px; margin:0; }
   .work-order-screen .wo-sign { display:none; }
   @media (max-width:760px) {
-    .project-sizes-modal.work-order-modal { width:100vw !important; max-width:100vw !important; height:calc(100dvh - 24px); }
+    .project-sizes-modal.work-order-modal { width:100% !important; max-width:100% !important; height:calc(100dvh - 24px); margin:0; }
+    .work-order-modal .work-order, .work-order-modal .wo-draw-lg svg, .work-order-modal svg { max-width:100% !important; height:auto; }
+    .work-order-modal .project-sizes-list, .work-order-modal .work-order { overflow-x:hidden; width:100%; }
     .work-order-screen { padding:12px 14px 20px; }
     .work-order-screen .wo-size { grid-template-columns:20px minmax(0,1fr) 50px 50px 22px 46px; gap:0 6px; padding:5px 10px; }
     .work-order-screen .wo-name { overflow-wrap:break-word; }
@@ -16659,7 +16661,8 @@ function renderWorkOrderCut(order) {
 
 function openWorkOrder(orderId) {
   const order = getOrder(orderId);
-  if (!order) return;
+  if (!order) { alert('Заказ-наряд этого проекта сейчас недоступен.'); return; }
+  if (!orderUserCanAccess(order)) { alert('Нет доступа к заказ-наряду этого проекта.'); return; }
   ensureProjectWorkOrder(order);
   const office = ['owner', 'manager'].includes(currentUser()?.role);
   state.modal = `
@@ -16755,8 +16758,8 @@ function workOrderDocumentHtml(order) {
 // document that is printed, and handed to the phone's own menu (save, send, print) or downloaded.
 function rpPdfOpensPhoneMenu() {
   const nav = typeof navigator === 'undefined' ? {} : navigator;
-  const apple = /iP(hone|ad|od)/.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
-  return apple && typeof nav.share === 'function';
+  const phone = /iP(hone|ad|od)|Android/i.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  return phone && typeof nav.share === 'function';
 }
 function workOrderPdfFile(order) {
   const html = workOrderDocumentHtml(order);
@@ -16785,7 +16788,7 @@ async function saveWorkOrderPdf(orderId, button) {
     return;
   }
   setButton(label, false);
-  if (rpPdfOpensPhoneMenu() && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))) {
+  if (typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))) {
     try {
       await navigator.share({ files: [file] });
       if (button) delete button.dataset.retried;
@@ -32511,7 +32514,7 @@ function renderInstallerDashboard() {
     ${nextTask ? installerServiceRingsHtml(nextTask, u.id) : ''}
     ${nextTask ? installerRoomPhotosHtml(nextTask) : ''}
     ${nextTask ? `<div class="installer-doc-actions">
-      <button type="button" class="btn-ghost" onclick="openTechnicalSheet('${nextTask.id}')">ТЗ</button>
+      <button type="button" class="btn-ghost" onclick="openWorkOrder('${nextTask.id}')">ТЗ</button>
       <button type="button" class="btn-ghost" onclick="openCutSheet('${nextTask.id}')">Раскрой</button>
       ${installerManagerCallHtml(nextTask)}
       <button type="button" class="btn-ghost" onclick="installerOpenProblem()">Проблема на объекте</button>
@@ -39354,6 +39357,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 function renderInstallerTechnicalWorkspace(o, c, u) {
   const projectAddress = orderAddress(o, c);
   const hasMeasurements = measureAllWindows(o).length > 0;
+  const hasWorkScope = hasMeasurements || projectLines(o).length > 0;
   const primary = installerOrderPrimaryAction(o);
   return `
     <div class="order-clean-topbar">
@@ -39373,7 +39377,8 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
         </div>
         <div class="order-clean-actions mt-3">
           ${renderOrderActionCard(primary)}
-          ${renderOrderActionCard({ icon: '🖨', title: 'Распечатать ТЗ', sub: hasMeasurements ? 'размеры, схема и раскрой' : 'услуги и количество', onclick: `printTechnicalSheet('${o.id}')`, disabled: !hasMeasurements && !projectLines(o).length })}
+          ${renderOrderActionCard({ icon: '📋', title: 'Заказ-наряд', sub: hasMeasurements ? 'размеры, схема и раскрой' : 'услуги и количество', onclick: `openWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
+          ${renderOrderActionCard({ icon: '🖨', title: 'Скачать PDF', sub: 'файл заказ-наряда', onclick: `openWorkOrder('${o.id}')`, disabled: !hasWorkScope })}
           ${projectAddress ? renderOrderActionCard({ icon: '🧭', title: 'Маршрут', sub: projectAddress, href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(projectAddress)}` }) : ''}
           ${renderOrderActionCard({ icon: '📷', title: 'Добавить фото', sub: 'до или после монтажа', onclick: `addOrderPhoto('${o.id}')` })}
         </div>

@@ -104,6 +104,99 @@ async function main() {
     await page.setViewportSize({width: 816, height: 1056});
     await page.screenshot({path: `${OUT}/pdf-page-1.png`, fullPage: false});
     await context.close();
+
+    const measurerUser = await prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.CONSULTANT}}}}, orderBy: {email: 'asc'}});
+    const measurerCard = (payload.users || []).find((user: any) => user.role === 'measurer');
+    assert.ok(measurerCard, 'measurer card');
+    const measurerPassword = randomUUID();
+    const measurerBefore = {password_hash: measurerUser.password_hash, must_change_password: measurerUser.must_change_password, legacy_user_ids: measurerUser.legacy_user_ids};
+    await prisma.user.update({where: {user_id: measurerUser.user_id}, data: {must_change_password: false, password_hash: hashPassword(measurerPassword), legacy_user_ids: [measurerCard.id]}});
+    payload.orders[0].measurerId = measurerCard.id;
+    await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
+    const measurerContext = await browser.newContext({viewport: {width: 390, height: 844}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', isMobile: true, hasTouch: true, deviceScaleFactor: 2, acceptDownloads: true});
+    await measurerContext.addInitScript(`localStorage.setItem('rolanpro.crm.theme.v1', 'light');`);
+    const measurerLogin = await measurerContext.request.post(BASE + '/api/v1/auth/login', {data: {email: measurerUser.email, password: measurerPassword}});
+    assert.equal(measurerLogin.status(), 200, 'measurer login failed');
+    await measurerContext.addCookies((await measurerContext.cookies()).map((cookie: any) => ({...cookie, secure: false})));
+    await measurerContext.route('**/api/v1/legacy-crm/state', (route: any) => route.request().method() === 'GET' ? route.continue()
+      : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
+    const measurerPage = await measurerContext.newPage();
+    measurerPage.on('pageerror', (error: Error) => failures.push(`measurer: ${error.message}`));
+    await measurerPage.goto(`${BASE}/legacy-crm#/order/${ORDER}`, {waitUntil: 'domcontentloaded'});
+    await measurerPage.waitForFunction('typeof db !== "undefined" && db && (db.orders || []).length > 0 && document.readyState === "complete"', undefined, {timeout: 30_000});
+    const cardButton = measurerPage.locator('[data-project-work-order]');
+    await cardButton.waitFor({state: 'visible', timeout: 20_000});
+    await cardButton.click();
+    const measurerWork = measurerPage.locator('.work-order-modal');
+    await measurerWork.waitFor({state: 'visible'});
+    await measurerPage.waitForTimeout(500);
+    const measurerText = (await measurerWork.innerText()).replace(/\s+/g, ' ');
+    for (const part of ['ЗАКАЗ-НАРЯД', 'R-2612-014', 'ВЫЕЗД', 'КУДА ЕХАТЬ', 'Скачать PDF']) if (!measurerText.includes(part) && !(await measurerWork.getByRole('button', {name: part}).count())) failures.push(`measurer missing ${part}`);
+    if (await measurerWork.getByRole('button', {name: 'Отправить монтажникам'}).count()) failures.push('measurer sees the send button');
+    const fit = await measurerPage.evaluate(`(() => ({
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      scale: window.visualViewport ? window.visualViewport.scale : 1,
+      modal: document.querySelector('.work-order-modal')?.getBoundingClientRect().width || 0,
+      inner: window.innerWidth,
+    }))()`) as {page: number; scale: number; modal: number; inner: number};
+    if (fit.page > 1) failures.push(`measurer page overflows by ${fit.page}`);
+    if (fit.scale > 1.01) failures.push(`measurer page zoomed to ${fit.scale}`);
+    if (fit.modal > fit.inner + 1) failures.push(`measurer modal is ${fit.modal}px on a ${fit.inner}px screen`);
+    await measurerPage.screenshot({path: `${OUT}/measurer-390-light.png`, fullPage: false});
+    const [download] = await Promise.all([
+      measurerPage.waitForEvent('download', {timeout: 20_000}),
+      measurerWork.getByRole('button', {name: 'Скачать PDF'}).click(),
+    ]);
+    if (!/\.pdf$/i.test(download.suggestedFilename())) failures.push(`measurer pdf name ${download.suggestedFilename()}`);
+    await measurerContext.close();
+    await prisma.user.update({where: {user_id: measurerUser.user_id}, data: measurerBefore});
+
+    for (const role of [{code: ROLE_CODES.INSTALLER, card: 'installer'}, {code: ROLE_CODES.OWNER, card: 'owner'}] as const) {
+      const user = await prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code: role.code}}}}, orderBy: {email: 'asc'}});
+      const card = (payload.users || []).find((item: any) => item.role === role.card);
+      assert.ok(card, `${role.card} card`);
+      const before = {password_hash: user.password_hash, must_change_password: user.must_change_password, legacy_user_ids: user.legacy_user_ids};
+      const rolePassword = randomUUID();
+      await prisma.user.update({where: {user_id: user.user_id}, data: {must_change_password: false, password_hash: hashPassword(rolePassword), legacy_user_ids: [card.id]}});
+      if (role.card === 'installer') payload.orders[0].installerIds = [card.id];
+      await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
+      const roleContext = await browser.newContext({viewport: {width: 390, height: 844}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', isMobile: true, hasTouch: true, deviceScaleFactor: 2});
+      try {
+        await roleContext.addInitScript(`localStorage.setItem('rolanpro.crm.theme.v1', 'light');`);
+        const roleLogin = await roleContext.request.post(BASE + '/api/v1/auth/login', {data: {email: user.email, password: rolePassword}});
+        assert.equal(roleLogin.status(), 200, `${role.card} login failed`);
+        await roleContext.addCookies((await roleContext.cookies()).map((cookie: any) => ({...cookie, secure: false})));
+        await roleContext.route('**/api/v1/legacy-crm/state', (route: any) => route.request().method() === 'GET' ? route.continue()
+          : route.fulfill({json: {data: {revision: route.request().postDataJSON()?.revision, updated_at: new Date().toISOString()}}}));
+        const rolePage = await roleContext.newPage();
+        rolePage.on('pageerror', (error: Error) => failures.push(`${role.card}: ${error.message}`));
+        const office = role.card === 'owner';
+        await rolePage.goto(office ? `${BASE}/crm/projects/${ORDER}` : `${BASE}/legacy-crm#/order/${ORDER}`, {waitUntil: 'domcontentloaded'});
+        let host: any = rolePage;
+        if (office) {
+          for (let i = 0; i < 80 && host === rolePage; i += 1) {
+            for (const frame of rolePage.frames()) {
+              if (await frame.evaluate(`typeof db !== "undefined" && db && (db.orders || []).some(item => item.id === "${ORDER}")`).catch(() => false)) host = frame;
+            }
+            if (host === rolePage) await rolePage.waitForTimeout(250);
+          }
+          if (host === rolePage) throw new Error('owner project card did not open');
+        } else {
+          await rolePage.waitForFunction('typeof db !== "undefined" && db && (db.orders || []).length > 0 && document.readyState === "complete"', undefined, {timeout: 30_000});
+        }
+        const open = host.locator('[data-project-work-order], button:has-text("Заказ-наряд")').first();
+        await open.waitFor({state: 'visible', timeout: 20_000});
+        await open.click();
+        const sheet = host.locator('.work-order-modal');
+        await sheet.waitFor({state: 'visible'});
+        const wide = await rolePage.evaluate(`document.documentElement.scrollWidth - window.innerWidth`) as number;
+        if (wide > 1) failures.push(`${role.card} page overflows by ${wide}`);
+        if (!(await sheet.getByRole('button', {name: 'Скачать PDF'}).count())) failures.push(`${role.card} missing PDF`);
+      } finally {
+        await roleContext.close();
+        await prisma.user.update({where: {user_id: user.user_id}, data: before});
+      }
+    }
   } finally {
     await prisma.user.update({where: {user_id: manager.user_id}, data: {password_hash: manager.password_hash, must_change_password: manager.must_change_password, legacy_user_ids: manager.legacy_user_ids}});
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: {increment: 1}}});

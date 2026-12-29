@@ -524,7 +524,7 @@ test('the crew sees every service of the project in the work order and tech shee
   assert.match(html, /<div class="wo-block-title">УСЛУГИ ПРОЕКТА<\/div>/);
   assert.match(html, /\$\{projectLines\(order\)\.length \? `<div class="mb-5"><h3 class="font-black mb-2">Услуги проекта<\/h3>/);
   assert.match(html, /onclick: `openWorkOrder\('\$\{o\.id\}'\)`, disabled: !ctx\.hasMeasurements && !projectLines\(o\)\.length, primary: true/);
-  assert.match(html, /onclick: `printTechnicalSheet\('\$\{o\.id\}'\)`, disabled: !hasMeasurements && !projectLines\(o\)\.length/);
+  assert.match(html, /title: 'Заказ-наряд', sub: hasMeasurements \? 'размеры, схема и раскрой'/);
   // The field payload drops every money key of these lines (price, unitPrice, material cost).
   const field = readFileSync('src/features/legacy-crm/field-workspace.ts', 'utf8');
   assert.match(field, /const FINANCIAL_KEY = \/\(\?:price\|[^/]*cost[^/]*\)\/i;/);
@@ -568,7 +568,7 @@ test('managers open the work order of a size-free project from the passport, the
   assert.ok(card.length > 0);
   assert.doesNotMatch(card, /openWorkOrder\('\$\{o\.id\}'\)`, disabled: !hasMeasurements/);
   assert.doesNotMatch(card, /openTechnicalSheet\('\$\{o\.id\}'\)`, disabled: !hasMeasurements/);
-  assert.equal((html.match(/openWorkOrder\('\$\{o\.id\}'\)`, disabled: !hasWorkScope/g) || []).length, 3);
+  assert.equal((html.match(/openWorkOrder\('\$\{o\.id\}'\)`, disabled: !hasWorkScope/g) || []).length, 5);
   const passportWorkOrder = html.slice(html.indexOf("{ key: 'workorder', icon: '📋', title: 'Заказ-наряд',"), html.indexOf("{ key: 'route', icon: '🧭'"));
   assert.match(passportWorkOrder, /disabled: !ctx\.hasMeasurements && !projectLines\(o\)\.length/);
   const production = html.slice(html.indexOf('function openProjectProductionWorkspace('), html.indexOf('function openProjectProductionWorkspace(') + 6000);
