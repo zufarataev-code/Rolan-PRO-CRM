@@ -203,8 +203,10 @@ blocks this operation. Queued means local booking only. Check the saved
 request status and Google reporting separately. A transient failure getting
 an OAuth token permits up to three attempts to authenticate before sending.
 The worker rechecks the original destination and evidence each time.
-Changed destinations or validation mode require review. Investigate an uncertain
-attempt before taking any other action. A later close cannot redirect this
+Changed destinations, validation mode, permanent credential errors or exhausted
+authentication retries intentionally stop the job for investigation. There is
+no automatic or owner requeue from that state. Never clear attempts or infer
+that a missing request ID proves Google received nothing. A later close cannot redirect this
 sale to a different action or upload it again.
 
 Corrections recorded before destination setup receive missing delivery rows

@@ -99,7 +99,7 @@ export async function confirmPaidImport(review: Row, owner: string) {
     ] } });
     if (existing || await tx.conversionUploadOutbox.findFirst({ where: { transaction_id: { in: ids } } })) return { error: "sale_already_recorded" };
 
-    await ensureClosedWonConversion(tx, {
+    const result = await ensureClosedWonConversion(tx, {
       ...sale, legacyOrderId: id, dealId: deal.deal_id, clientId: deal.client_id, currency: "USD",
       attributionTouchpointId: point.acquisition_touchpoint_id, skipMeta: true,
       paidImport: { order_id: id, payment_id: review.payment_id, reviewed_by: owner, reviewed_at: now.toISOString(),
@@ -107,6 +107,7 @@ export async function confirmPaidImport(review: Row, owner: string) {
         campaign_id: point.google_ads_campaign_id, confirmation: review.confirmation, receipt_verified: true,
         click_fingerprint: clickFingerprint(point.gclid) },
     });
+    if (!result.outbox || result.deliveryState !== "queued") throw new Error("paid_import_missing_delivery");
     return { error: null, status: "queued" };
   });
 }

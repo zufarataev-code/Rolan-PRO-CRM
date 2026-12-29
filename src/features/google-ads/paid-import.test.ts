@@ -97,7 +97,8 @@ test("one verified import uses the existing deal and one click-only upload, with
     consentSnapshot: { findFirst: async () => consent },
     conversionEvent: { findFirst: async () => events[0], upsert: async ({ create }: any) => {
       if (events.length) return events[0];
-      const event = { ...create, conversion_event_id: "event", attribution_touchpoint: point, lead: { email: "test@example.com" } };
+      const event = { ...create, conversion_event_id: "event", attribution_touchpoint: point,
+        lead: { email: "test@example.com", phone: "+12025550123" } };
       events.push(event); return event;
     } },
     conversionUploadOutbox: { findFirst: async () => outbox[0], upsert: async ({ create }: any) => {
@@ -140,6 +141,11 @@ test("one verified import uses the existing deal and one click-only upload, with
   consent.ad_user_data = "DENIED";
   assert.equal((await confirm()).error, "consent_blocked");
   consent.ad_user_data = "UNKNOWN";
+  const createDelivery = tx.conversionUploadOutbox.upsert;
+  tx.conversionUploadOutbox.upsert = async () => null as any;
+  await assert.rejects(confirm(), /paid_import_missing_delivery/);
+  events.length = 0; // Simulate the transaction rollback.
+  tx.conversionUploadOutbox.upsert = createDelivery;
   assert.equal((await confirm()).status, "queued");
   assert.equal((await confirm()).error, "sale_already_recorded");
   assert.equal(events.length, 1);
@@ -192,7 +198,11 @@ test("one verified import uses the existing deal and one click-only upload, with
     consent: { adUserData: "CONSENT_STATUS_UNSPECIFIED", adPersonalization: "CONSENT_STATUS_UNSPECIFIED" } }]);
   outbox[0] = { ...queued };
   missingReceipt = true;
+  consent.ad_user_data = "GRANTED";
   assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
+  assert.deepEqual(posts[1].events[0].adIdentifiers, { gclid: point.gclid });
+  assert.equal(posts[1].events[0].userData, undefined);
+  assert.equal(posts[1].events[0].consent.adUserData, "CONSENT_GRANTED");
   assert.ok(outbox[0].submitted_at);
   assert.equal(outbox[0].request_id, null);
   assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
