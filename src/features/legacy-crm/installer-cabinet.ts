@@ -801,6 +801,12 @@ html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installe
 html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-title {
   background-image: url("/brand/rolan-pro-logo-dark.svg") !important;
 }
+html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-search input {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #b9d3c7 !important;
+}
 #rolanpro-cloud-status {
   background: #0d2821 !important;
   color: #F4FFF9 !important;
