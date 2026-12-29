@@ -225,7 +225,7 @@ export async function syncProjects(now = new Date()) {
       if (result.notice && manager) addNotice(payload, { userId: manager, orderId: String(order.id), id: noticeId(), now, ...result.notice });
       if (result.notice && owner) {
         if (String(owner.id) !== manager) addNotice(payload, { userId: String(owner.id), orderId: String(order.id), id: noticeId(), now, ...result.notice });
-        told.push({ key: `film-parcel:day:${order.id}:${delivery?.status ?? ""}:${delivery?.eta ?? ""}:${laDay(now)}`, ...result.notice, url: `/legacy-crm#/order/${encodeURIComponent(String(order.id))}` });
+        told.push({ key: `film-parcel:day:${order.id}:${delivery?.status ?? ""}:${delivery?.eta ?? ""}:${laDay(now)}`, ...result.notice, url: `/crm/projects/${encodeURIComponent(String(order.id))}` });
       }
       const task = syncLateTask(order, payload, { responsibleId: manager, now, id: `t_film_${randomUUID().slice(0, 12)}` });
       if (task) changed = true;
@@ -259,7 +259,7 @@ export async function syncProjects(now = new Date()) {
     const users = await legacyUserMap();
     await queuePushEvents(late.flatMap((item) => {
       const user = users.get(item.responsibleId);
-      return user ? [{ key: `film-parcel:late:${item.orderId}:${item.eta}`, kind: "film_parcel" as const, title: "Плёнка опаздывает к монтажу", body: `${item.number} · свяжитесь с клиентом`, url: `/legacy-crm#/order/${encodeURIComponent(item.orderId)}`, recipients: [user] }] : [];
+      return user ? [{ key: `film-parcel:late:${item.orderId}:${item.eta}`, kind: "film_parcel" as const, title: "Плёнка опаздывает к монтажу", body: `${item.number} · свяжитесь с клиентом`, url: `/crm/projects/${encodeURIComponent(item.orderId)}`, recipients: [user] }] : [];
     }));
     kickPushCycle();
   }
