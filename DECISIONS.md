@@ -4,7 +4,7 @@
 
 - New leads, lead replies and cadence events go to the owner and the managers. A measurer gets only his own measurements and visits. An installer gets only his installs, work orders and shifts.
 - The owner sets this in Settings → «Уведомления сотрудникам». The checkbox «Получать уведомления о новых лидах» is on by default for the owner and managers, and off and disabled for field roles. A field cabinet does not ring for new leads.
-- Defaults live in `staff-routing.ts`. Saved role rules and the per-user checkbox override them. The migration only adds the two user columns and the default values.
+- Defaults live in `staff-routing.ts`. Saved role rules and the per-user checkbox override them. The migration only adds the two user columns. A person with no saved choice follows the role checkbox.
 
 ## 2026-12-29 — A manager login sees the shared calendar even when the role or the staff card is written differently
 
