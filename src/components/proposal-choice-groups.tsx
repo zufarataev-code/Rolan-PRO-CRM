@@ -44,6 +44,18 @@ export function groupChoiceLines(lines: SmartStoryLine[]): Group[] {
   return groups;
 }
 
+/**
+ * The $0 lines of a bundle the client reads as «Included: …». A $0 line a paid line already names
+ * («Smart power block with voice control and wall switch») is left out, so nothing is said twice.
+ */
+export function includedNames(lines: { title: string; amount?: number | null }[]) {
+  const paid = lines.filter((line) => Number(line.amount) > 0).map((line) => line.title.toLowerCase());
+  return lines
+    .filter((line) => !(Number(line.amount) > 0))
+    .map((line) => line.title)
+    .filter((title) => !paid.some((name) => name.includes(title.trim().toLowerCase())));
+}
+
 export function ChoiceGroups({
   lines,
   disabled,
@@ -108,9 +120,9 @@ export function ChoiceGroups({
                         {option.lines.filter((line) => Number(line.amount) > 0).map((line) => (
                           <div key={line.id}><span>{line.title}</span><span>{line.price}</span></div>
                         ))}
-                        {option.lines.some((line) => !(Number(line.amount) > 0)) ? (
+                        {includedNames(option.lines).length ? (
                           <div className="spc-included" data-included-lines>
-                            <span>Included: {option.lines.filter((line) => !(Number(line.amount) > 0)).map((line) => line.title).join(", ")}</span>
+                            <span>Included: {includedNames(option.lines).join(", ")}</span>
                           </div>
                         ) : null}
                       </div>
