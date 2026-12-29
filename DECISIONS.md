@@ -81,6 +81,12 @@ The owner-only historical report can accept a private rate profile from the auth
 - One rule, `orderClientOwes`, decides it for every screen, total, board and message; `orderDebt` is zero without it. `src/features/owner/receivable.ts` is the server's copy, and a test keeps the two status lists equal. `orderAmountDue` stays the price minus the money received, for recording a payment before the client agrees.
 - The current status decides, not a leftover acceptance date: a project moved back to the КП stage owes again only when its new КП is signed.
 
+## 2026-12-29 — Colours are fixed in the core only; no dark boxes in the light theme
+
+- Owner, 2026-12-28 and 29: «у нас есть ядро. И если мы что-то меняем, ты не делай дублирующе, ты меняй»; «если меняешь в кабинете что-то, ты не накладываешь сверху, ты меняешь в корень». A screen's colours are changed in the core (`app/crm`, `components`, `src/features/crm-shell`). Nothing new is laid over the old shell (`/legacy-crm`, `private/legacy`, the snippets in `src/features/legacy-crm`). A screen that still lives in the old shell is moved into `/crm`, and its old version is removed in the same pull request.
+- Owner, 2026-12-26: «снова тёмное на тёмном, я просил это убрать во всей CRM». The contrast check also reads every large box from the picture: in the light theme none may be dark, in the dark theme none may be white. Photographs, the dimming behind an open window in the dark theme and the brand-green main button do not count. A wrong box in the core fails the check; a wrong box drawn by the old shell is printed as `OLD SHELL`, the list of screens still to move.
+- Light theme, core: the chosen menu item, the page header over the sea photograph, the note on «Подрядчики», the new project sheet, the client card's sea header and the dimming behind the shell's own windows are light with dark letters. Dark theme, core: the account menu is emerald with light letters.
+
 ## 2026-12-26 — Light theme: light cards on the sea-view photograph; dark theme unchanged
 
 - Owner: «убрал фон со светлой темы, а должен быть мой вид окна, который был». The light theme shows the same sea-view photograph as before 25 Dec behind the page: `bg-ocean` in /crm (no dark veil, phone included) and `crm-panoramic-reference` with a light veil inside the working CRM. Cards, menus, panels and the sidebar stay light with dark text; there are no dark blocks in the light theme.

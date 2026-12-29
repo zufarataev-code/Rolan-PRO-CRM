@@ -86,7 +86,7 @@ export function NewLeadButton({ onCreated }: { onCreated: () => void }) {
       </button>
       {open
         ? createPortal(
-            <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onClick={close}>
+            <div className="rp-new-lead-overlay fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onClick={close}>
               <form
                 className="bg-card text-foreground grid w-full max-w-md gap-3 rounded-xl border p-4 shadow-xl"
                 onClick={(event) => event.stopPropagation()}
