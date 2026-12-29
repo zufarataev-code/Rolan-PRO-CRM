@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { CabinetView } from "@/features/client-cabinet/cabinet-view";
 import type { CabinetContact, ClientCabinetSettings, ClientCabinetView } from "@/features/client-cabinet/types";
 
+import "./clients-forms.css";
+
 type CabinetStaff = {
   settings: ClientCabinetSettings;
   eligible: boolean;
@@ -81,8 +83,8 @@ export function ClientCabinetBlock({ clientId }: { clientId: string }) {
         <h3 className="font-bold">Контакты компании</h3>
         {contacts.map((item, index) => (
           <div key={item.id || index} className="mt-2 grid gap-2 sm:grid-cols-2">
-            <input className="min-h-11 rounded-md border px-2 font-semibold" value={item.name} placeholder="Имя" onChange={(event) => setContacts(contacts.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} />
-            <input className="min-h-11 rounded-md border px-2 font-semibold" value={item.role} placeholder="Роль" onChange={(event) => setContacts(contacts.map((row, i) => i === index ? { ...row, role: event.target.value } : row))} />
+            <input className="rp-client-field" value={item.name} placeholder="Имя" onChange={(event) => setContacts(contacts.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} />
+            <input className="rp-client-field" value={item.role} placeholder="Роль" onChange={(event) => setContacts(contacts.map((row, i) => i === index ? { ...row, role: event.target.value } : row))} />
           </div>
         ))}
         <div className="mt-2 flex flex-wrap gap-2">
@@ -96,12 +98,12 @@ export function ClientCabinetBlock({ clientId }: { clientId: string }) {
           <h3 className="font-bold">Бонусы</h3>
           <p className="text-muted-foreground text-sm">Владелец записывает начисление или выплату. Деньги сами не двигаются.</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <select className="min-h-11 rounded-md border px-2 font-semibold" value={kind} onChange={(event) => setKind(event.target.value === "paid" ? "paid" : "accrued")}>
+            <select className="rp-client-field" value={kind} onChange={(event) => setKind(event.target.value === "paid" ? "paid" : "accrued")}>
               <option value="accrued">Начислено</option>
               <option value="paid">Выплачено</option>
             </select>
-            <input className="min-h-11 rounded-md border px-2 font-semibold" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Сумма" inputMode="decimal" />
-            <input className="min-h-11 min-w-40 flex-1 rounded-md border px-2 font-semibold" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Заметка" />
+            <input className="rp-client-field" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Сумма" inputMode="decimal" />
+            <input className="rp-client-field min-w-40 flex-1" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Заметка" />
             <Button type="button" onClick={() => void act("add_bonus", { kind, amount, note })}>Записать</Button>
           </div>
         </div>

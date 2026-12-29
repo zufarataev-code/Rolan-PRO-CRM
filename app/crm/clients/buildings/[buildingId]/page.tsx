@@ -9,6 +9,8 @@ import { money, plural } from "@/features/crm-shell/format";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { LoadError, PageHeader, Pill } from "@/features/crm-shell/ui";
 
+import "../../clients-forms.css";
+
 type Building = {
   id: string;
   name: string;
@@ -90,25 +92,25 @@ export default function ServicedBuildingPage({ params }: { params: Promise<{ bui
 
           <h2 className="mt-5 font-bold">Изменить карточку</h2>
           <div className="mt-2 grid gap-2">
-            <label className="grid gap-1 text-sm font-bold">Название<input className="min-h-11 rounded-md border px-2" value={draft.name || ""} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+            <label className="grid gap-1 text-sm font-bold">Название<input className="rp-client-field" value={draft.name || ""} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
             <label className="grid gap-1 text-sm font-bold">Тип
-              <select className="min-h-11 rounded-md border px-2" value={draft.type || "business_center"} onChange={(event) => setDraft({ ...draft, type: event.target.value === "residential" ? "residential" : "business_center" })}>
+              <select className="rp-client-field" value={draft.type || "business_center"} onChange={(event) => setDraft({ ...draft, type: event.target.value === "residential" ? "residential" : "business_center" })}>
                 <option value="business_center">Бизнес-центр</option>
                 <option value="residential">ЖК</option>
               </select>
             </label>
-            <label className="grid gap-1 text-sm font-bold">Адрес<input className="min-h-11 rounded-md border px-2" value={draft.address || ""} onChange={(event) => setDraft({ ...draft, address: event.target.value })} /></label>
+            <label className="grid gap-1 text-sm font-bold">Адрес<input className="rp-client-field" value={draft.address || ""} onChange={(event) => setDraft({ ...draft, address: event.target.value })} /></label>
             <label className="grid gap-1 text-sm font-bold">Управляющая компания
-              <select className="min-h-11 rounded-md border px-2" value={draft.managerClientId || ""} onChange={(event) => setDraft({ ...draft, managerClientId: event.target.value })}>
+              <select className="rp-client-field" value={draft.managerClientId || ""} onChange={(event) => setDraft({ ...draft, managerClientId: event.target.value })}>
                 <option value="">Не выбрана</option>
                 {managers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
             <label className="flex min-h-11 items-center gap-2 text-sm font-bold"><input type="checkbox" checked={draft.exclusive !== false} onChange={(event) => setDraft({ ...draft, exclusive: event.target.checked })} /> Эксклюзивный подрядчик</label>
-            <label className="grid gap-1 text-sm font-bold">Договор с<input className="min-h-11 rounded-md border px-2" type="date" value={draft.contractFrom || ""} onChange={(event) => setDraft({ ...draft, contractFrom: event.target.value })} /></label>
-            <label className="grid gap-1 text-sm font-bold">Договор по<input className="min-h-11 rounded-md border px-2" type="date" value={draft.contractTo || ""} onChange={(event) => setDraft({ ...draft, contractTo: event.target.value })} /></label>
-            <label className="grid gap-1 text-sm font-bold">Помещения<input className="min-h-11 rounded-md border px-2" value={draft.unitsText || ""} onChange={(event) => setDraft({ ...draft, unitsText: event.target.value })} /></label>
-            <label className="grid gap-1 text-sm font-bold">Заметки<textarea className="min-h-20 rounded-md border px-2 py-2" value={draft.notes || ""} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></label>
+            <label className="grid gap-1 text-sm font-bold">Договор с<input className="rp-client-field" type="date" value={draft.contractFrom || ""} onChange={(event) => setDraft({ ...draft, contractFrom: event.target.value })} /></label>
+            <label className="grid gap-1 text-sm font-bold">Договор по<input className="rp-client-field" type="date" value={draft.contractTo || ""} onChange={(event) => setDraft({ ...draft, contractTo: event.target.value })} /></label>
+            <label className="grid gap-1 text-sm font-bold">Помещения<input className="rp-client-field" value={draft.unitsText || ""} onChange={(event) => setDraft({ ...draft, unitsText: event.target.value })} /></label>
+            <label className="grid gap-1 text-sm font-bold">Заметки<textarea className="rp-client-field" value={draft.notes || ""} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></label>
             <Button type="button" onClick={() => void save()}>Сохранить</Button>
             <Button asChild variant="outline"><Link href="/crm/clients?tab=buildings">К объектам</Link></Button>
           </div>

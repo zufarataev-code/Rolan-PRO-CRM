@@ -22,6 +22,7 @@ import type { DoNotCallMark } from "@/features/pwi-phone/service";
 import { cn } from "@/lib/utils";
 
 import styles from "./client-card.module.css";
+import "./clients-forms.css";
 
 type Segment = "all" | "b2c" | "b2b" | "regular" | "buildings";
 
@@ -306,13 +307,13 @@ export default function CrmClientsPage() {
                 });
               }}>
                 <div className="font-bold">Новый объект на обслуживании</div>
-                <input className="min-h-11 rounded-md border px-2 font-semibold" placeholder="Название" value={newBuilding.name} onChange={(event) => setNewBuilding({ ...newBuilding, name: event.target.value })} />
-                <select className="min-h-11 rounded-md border px-2 font-semibold" value={newBuilding.type} onChange={(event) => setNewBuilding({ ...newBuilding, type: event.target.value })}>
+                <input className="rp-client-field" placeholder="Название" value={newBuilding.name} onChange={(event) => setNewBuilding({ ...newBuilding, name: event.target.value })} />
+                <select className="rp-client-field" value={newBuilding.type} onChange={(event) => setNewBuilding({ ...newBuilding, type: event.target.value })}>
                   <option value="business_center">Бизнес-центр</option>
                   <option value="residential">ЖК</option>
                 </select>
-                <input className="min-h-11 rounded-md border px-2 font-semibold" placeholder="Адрес" value={newBuilding.address} onChange={(event) => setNewBuilding({ ...newBuilding, address: event.target.value })} />
-                <select className="min-h-11 rounded-md border px-2 font-semibold" value={newBuilding.managerClientId} onChange={(event) => setNewBuilding({ ...newBuilding, managerClientId: event.target.value })}>
+                <input className="rp-client-field" placeholder="Адрес" value={newBuilding.address} onChange={(event) => setNewBuilding({ ...newBuilding, address: event.target.value })} />
+                <select className="rp-client-field" value={newBuilding.managerClientId} onChange={(event) => setNewBuilding({ ...newBuilding, managerClientId: event.target.value })}>
                   <option value="">Управляющая компания</option>
                   {allClients.filter((client) => client.b2b || client.regular).map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
                 </select>
