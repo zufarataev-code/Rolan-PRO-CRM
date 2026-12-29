@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Measurement property type chooses the room names
+
+- Owner, 2026-12-29. A measurement starts with «Резиденция» or «Коммерческое». The choice is stored on the measurement and can be changed later. A new measurement for a B2B client or a company defaults to commercial; otherwise residential. An existing measurement without a stored type stays residential and is not rewritten.
+- This replaces, for the operating measurement, the older rule that site type is never inferred from B2B/B2C. New Order still asks for the site type itself.
+- Room-name lists are owner settings, not a hard-coded catalog beyond the starting defaults. Commercial offices and meeting rooms number themselves. Facade windows may add a side and a floor.
+
 ## 2026-12-29 — A manager login sees the shared calendar even when the role or the staff card is written differently
 
 - The office calendar is one schedule for the owner and every manager. A login whose role is stored as `manager`, `sales`, `office` or `Менеджер` is a manager. A login whose staff card is linked only while the calendar is opening still gets that card. Field roles stay on their own visits.

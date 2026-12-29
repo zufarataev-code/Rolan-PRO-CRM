@@ -254,6 +254,17 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-check {
   color: #9ef0c4 !important;
   -webkit-text-fill-color: #9ef0c4 !important;
 }
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-property-pill,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-facade-floor,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-facade-floor input,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-custom-room input {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-property-pill.on {
+  background: #0b6b4e !important;
+  color: #f7fffb !important;
+}
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2 small,
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-row small {
   color: #d7f3e8 !important;
