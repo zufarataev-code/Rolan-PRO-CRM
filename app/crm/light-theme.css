@@ -204,6 +204,27 @@ html:not([data-rp-crm-theme="emerald"]) .rp-intake :is(input, select, textarea) 
   color: #002e32 !important;
   border-color: #d2e3da !important;
 }
+html:not([data-rp-crm-theme="emerald"]) .rp-intake-actions button {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-glass-route .rp-coastal-page-header,
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-glass-route .rp-coastal-page-header-copy,
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header-copy {
+  background: #ffffff !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-glass-route .rp-coastal-page-header-copy :is(h1, p),
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header-copy :is(h1, p, .cc-sub) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
 
 /* The bank loading line sits on the photo, under the dark header. */
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-glass-route main > [class*="bank-feeds_muted"] {

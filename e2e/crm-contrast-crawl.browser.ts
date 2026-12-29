@@ -543,7 +543,8 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       if (role !== 'manager' && path !== '/field/measure') {
         await page.locator('.rp-crm-topbar').first().waitFor({state: 'visible', timeout: 45_000});
         if (new URL(page.url()).pathname !== path) throw new Error(`the cabinet left ${path} for ${page.url()}`);
-        if (path !== '/crm/calendar') await (await crmFrame(page)).locator('.app-content > *').first().waitFor({state: 'visible', timeout: 45_000});
+        if (path !== '/crm/calendar' && path !== '/crm/agent') await (await crmFrame(page)).locator('.app-content > *').first().waitFor({state: 'visible', timeout: 45_000});
+        if (path === '/crm/agent') await (await crmFrame(page)).locator('.ai-agent-panel').first().waitFor({state: 'visible', timeout: 45_000});
       }
       if (role === 'installer' && path === '/crm') await (await crmFrame(page)).locator('#iday').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'installer' && path.startsWith('/crm/projects/')) await (await crmFrame(page)).locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});

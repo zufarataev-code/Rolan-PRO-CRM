@@ -368,6 +368,21 @@ html[data-rp-crm-theme="emerald"] :is(.cc-col h3 b, .cc-agent h3 span:last-child
   color: #f7fffb;
 }
 
+/* Light theme: the coastal header is a light panel, not a dark photo strip (Owner, 2026-12-29). */
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header-copy {
+  background: #ffffff !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .cc .rp-coastal-page-header-copy :is(h1, p, .cc-sub) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+
 /* Light theme: headings and notes stood straight on the photo. */
 html:not([data-rp-crm-theme="emerald"]) .cc { --lg-muted: #2c4a48; --ok: #17583f; --warn: #6b3a06; --down: #8a1c24; }
 html:not([data-rp-crm-theme="emerald"]) .cc :is(h2, .cc-note, .cc-more) {

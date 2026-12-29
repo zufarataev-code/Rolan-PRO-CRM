@@ -41,6 +41,7 @@ function themeCss(theme: keyof typeof THEMES) {
     `${scope} :is(.iday-head h2,.iday-title,.iday-over){background:${c.card}!important;border:1px solid ${c.line}!important}`,
     `${scope} .iday-line+.iday-line{border-top:1px solid ${c.separator}!important}`,
     `${scope} :is(.iday-gh,input:not([type=checkbox]),textarea){background:${c.control}!important;border:1px solid ${c.line}!important;${text(c.ink)}}`,
+    `${scope} .iday-ask input{background:${c.control}!important;${text(c.ink)}}`,
     `${scope} :is(input,textarea)::placeholder{${text(c.muted)};opacity:1!important}`,
     `${scope} .iday-gh.iday-on{background:${c.on}!important;border-color:${DAY_COLOURS.film}!important}`,
     `${scope} .iday-gh.iday-alarm{border-color:${DAY_COLOURS.bad}!important}`,

@@ -108,7 +108,30 @@ html[data-rp-embed="1"] h1,
 html[data-rp-embed="1"] h2,
 html[data-rp-embed="1"] h3 {
   font-family: Unbounded, "Wix Madefor Display", sans-serif !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h1,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h2,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h3 {
   color: #071f1b !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h1,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h2,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h3 {
+  color: #f4fff9 !important;
+}
+html[data-rp-embed="1"] .app-content h3.font-semibold {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .app-content h3.font-semibold {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .app-content h3.font-semibold {
+  background: #0f3d30 !important;
+  color: #f4fff9 !important;
 }
 html[data-rp-embed="1"] .bg-white,
 html[data-rp-embed="1"] .card,
@@ -201,6 +224,16 @@ html:not([data-rp-crm-theme="emerald"]) th {
   background: #f7f8f9 !important;
   color: #002e32 !important;
 }
+html:not([data-rp-crm-theme="emerald"]) .installer-adjust-modal :is(input, select, textarea) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .installer-adjust-modal :is(h3, label) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
 @media (max-width: 767px) {
   html[data-rp-embed="1"] body,
   html[data-rp-embed="1"] .app-main,
@@ -225,8 +258,17 @@ html:not([data-rp-crm-theme="emerald"]) th {
   html[data-rp-embed="1"] h1,
   html[data-rp-embed="1"] h2,
   html[data-rp-embed="1"] h3 {
-    color: #071f1b !important;
     overflow-wrap: break-word;
+  }
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h1,
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h2,
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h3 {
+    color: #071f1b !important;
+  }
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h1,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h2,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h3 {
+    color: #f4fff9 !important;
   }
   /* Dark figures for the light boxes of the light theme; the dark theme paints these boxes dark, where the
      figures keep the theme's own ink (owner, 2026-12-20: «$0» dark on dark in the project card). */

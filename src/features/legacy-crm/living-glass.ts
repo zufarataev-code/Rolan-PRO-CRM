@@ -1506,6 +1506,13 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
   ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
     color: #002e32 !important;
     -webkit-text-fill-color: #002e32 !important;
+    background: #ffffff !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
+  }
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
   }
   ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
     color: #004d4f !important;
