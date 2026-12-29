@@ -1442,6 +1442,17 @@ ${EMERALD} .btn-primary {
   -webkit-text-fill-color: #f7fffb !important;
   border: 1px solid #8fd0b4 !important;
 }
+/* The project's main buttons are filled in the dark theme too, so they differ from the plain ones next to them. */
+${EMERALD}:not(#_#_#_) .btn-primary:is(.project-pass-order, [data-work-order-pdf]):not(:disabled) { background: #0b6b4e !important; }
+/* 2026-12-29: «Следующий шаг» stayed a white box in the dark theme. */
+${EMERALD}:not(#_#_#_) .project-feed-next { background: #0f3d30 !important; border-color: #8fd0b4 !important; }
+${EMERALD}:not(#_#_#_) .project-feed-next .project-feed-next-kicker { color: #ffe08a !important; -webkit-text-fill-color: #ffe08a !important; }
+${EMERALD}:not(#_#_#_) .project-feed-next .order-action-card { background: #145a4c !important; border-color: #8fd0b4 !important; }
+${EMERALD}:not(#_#_#_) .project-feed-next .order-action-card :is(.order-action-title, .order-action-sub) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; opacity: 1 !important; }
+/* The buttons above the project card lie on the photo: a white sheet under the words in the light theme. */
+${LIGHT_THEME}:not(#_#_#_) :is(.order-clean-topbar, .project-entry-bar) .btn-ghost { background: #ffffff !important; color: #17211f !important; -webkit-text-fill-color: #17211f !important; border-color: #3f4f4b !important; }
+/* White letters on the light green of the overview's buttons did not read (DESIGN.md: main button #0b6b4e). */
+${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
 /* Owner, 2026-12-25: he opens the measurer's and the installer's cabinets from «Команда». In the dark theme the
    employee's name was dark ink on the dark top bar; on a phone the task card keeps its light ground, so its number and
    address need dark ink, and the bottom bar keeps its dark ground, so its captions need light ink. */

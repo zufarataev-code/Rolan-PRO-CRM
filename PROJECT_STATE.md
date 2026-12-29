@@ -12,6 +12,31 @@
 - Пересекается с открытыми #992, #991, #961, #958 журналом и `ci.yml`.
 - Проверка телефона `e2e/crm-iphone.browser.ts` упала на адресах карты: запросы страницы дошли до настоящего сервиса мимо ответов теста. Вероятная причина: их ведёт служебный скрипт `sw.js`. В этом тесте он выключен, все три адресных сервиса отвечают из теста. Экраны CRM это не меняет.
 
+## 2026-12-29 — Карточка проекта первой и «Скачать PDF» в заказ-наряде (Claude)
+
+- Ветка `claude/project-card-first` от `main` (`beb89e6`). Не сливать и не выпускать без слова владельца.
+- Владелец, 29.12, с телефона: «Я должен видеть карточку проекта. Адрес, контакт», «жму печать заказ-наряд, он не печатается». Причины: в «Обзоре проекта» не было ни контакта, ни адреса, ни заказ-наряда; файла PDF не существовало, обе кнопки только звали окно печати браузера из страницы внутри CRM.
+- Одна карточка (`projectPassHtml`) стоит первой на странице проекта и в «Обзоре»: клиент, адрес с картой, телефон, SMS, WhatsApp, почта, ближайший монтаж с бригадой, кнопка «Заказ-наряд». Предупреждения стоят под карточкой.
+- «Следующий шаг», карточка и заказ-наряд называют один и тот же ближайший выезд (`projectNextInstallPlan`), а не прошедший выезд электрика.
+- «Скачать PDF» собирает файл на самом устройстве (`rpHtmlToPdf`), без сервера и новых библиотек. На iPhone и «Скачать PDF», и «Печать» открывают меню телефона с файлом.
+- На компьютере убрана пустая полоса внизу, которая обрезала страницу; «Следующий шаг» в тёмной теме больше не белый.
+- Схема базы, расчёты, зарплата и сообщения клиентам не менялись. Личные номера монтажников в карточку не попадают.
+- Проверка: `project-pass.test.ts` и тесты карточки, снимки 390 и 1190 px в обеих темах на тестовых данных в WebKit. Не проверено: меню на настоящем iPhone.
+- Дальше: зелёный CI, слово владельца. PR #995 (компактный вид) правит те же файлы: второй из них соединяется с `main` заново.
+
+## 2026-12-28 — Плёнка в пути: посылки UPS в проектах (Claude)
+
+- Ветка `claude/project-thread-sobl14` от `main` (`00dee87c`). Владелец, 28.12 (звонок): выпускать PR #1058.
+- Просьба владельца 28.12 (звонок): трек приходит на почту или он даёт его сам, CRM цепляет посылку к проекту, каждый день проверяет дату, менеджер видит, когда приедет плёнка. Если дата сдвинулась и монтаж под угрозой: задача менеджеру и письмо клиенту с извинением.
+- `src/features/film-parcels`: `core.ts` (что сказано в письме UPS, какие проекты названы), `ups-api.ts` (официальный UPS Tracking по номеру), `delivery.ts` (что видит проект, задача, письмо), `service.ts` (раунд каждые 10 минут, `FILM_PARCELS_ENABLED=false` выключает). Таблицы `film_parcels` и `film_parcel_letters` (миграция `20261228210000_film_parcels`, только добавляет).
+- Источники: письма `pkginfo@ups.com` и `mcinfo@ups.com` на info@, письма поставщиков с номером 1Z, номер от владельца. Страницу отслеживания UPS программа не читает: условия сайта UPS это запрещают. Для номеров, о которых UPS не пишет, нужен ключ UPS в «Центре управления» (сервис `ups`).
+- Проект находится по номеру (`R-261223-502` или «project 502») в письме поставщика или в UPS Reference. Неясное и номера двух проектов сразу CRM не угадывает: спрашивает владельца в `/crm/materials`.
+- Правило владельца: менеджер не видит, откуда плёнка. В данные CRM (`order.filmDelivery`) пишутся только состояние и день. Поставщик, PO, стоимость и трек в «Подготовке материала» менеджеру не отдаёт сервер (`film-origin.ts`), письма самой UPS скрыты у него в «Почте» (`src/features/gmail/manager-mail.ts`, единственное место этого правила), письма поставщиков в info@ он видит (владелец, 28.12, звонок: «инфо это общая почта, они должны видеть»), `/api/v1/film-parcels` отвечает только владельцу.
+- Письмо клиенту выключено (`settings.filmDelivery.clientLetter`), включает владелец в `/crm/materials`. Одно письмо на один день монтажа, новая дата UPS должна продержаться 6 часов (за 2 дня до монтажа без ожидания), только в часы для клиентов.
+- В письмо-заявку поставщику добавлены номер проекта и просьба указать его в UPS (`shippingRequest`), в маршруте, а не в `procurement.ts`: тот файл меняет PR #1005.
+- Не менялось: заявки на закупку и склад по-прежнему показывают менеджеру поставщика (там он сам заказывает плёнку), FedEx не отслеживается.
+- Проверка: `core.test.ts`, `delivery.test.ts`, `ups-api.test.ts`, `film-origin.test.ts`, `e2e/film-parcels.browser.ts` (выдуманные письма, владелец и менеджер, 390 и 1440, обе темы).
+
 ## 2026-12-28 — Раздел «Сообщения»: Messenger, WhatsApp и SMS вместе (Claude)
 
 - Ветка `claude/project-thread-rhv7qy`, PR #1037. Владелец, 28.12: «выпускай сейчас» (WhatsApp и SMS, Messenger после обновления бота).
@@ -24,6 +49,14 @@
 - Проверено: тесты переписки и воркера, снимки в тёмной и светлой теме делает CI (`e2e/messenger-inbox.browser.ts`). Клиентам ничего не отправлялось.
 - Мешает: воркер выкладывается отдельно от CRM, нужен вход в Cloudflare и секрет `MESSENGER_APP_SECRET`. До этого переписка Messenger в CRM пустая, WhatsApp и SMS работают. Файлы воркера трогают также PR #843 и #619.
 - Дальше: зелёный CI, выпуск CRM (слово владельца есть), воркер отдельно по его слову.
+
+## 2026-12-28 — Академия монтажника: урок «Работа в доме клиента» (Claude)
+
+- Ветка `claude/installer-client-home-lesson-d28h7`, поверх PR #976 (`claude/academy-by-role-k7nps8`). Владелец по телефону: бахилы, обход с хозяином и приёмка стёкол, повреждения без хозяина фотографируем и шлём менеджеру проекта, пол и мебель накрываем плёнкой, вещи двигаем с разрешения, сдача и подпись акта (клиента нет: ссылка), благодарность и отзыв.
+- Новый урок монтажника с коротким тестом из 6 вопросов, проходной балл 80%. Урок отмечается пройденным только тестом, результат хранится на карточке человека, как экзамен. Урок и тест есть в Академии и в кабинете монтажника. Формулировки взяты из сценариев роликов, расхождений нет.
+- Оплата монтажнику в уроке не упоминается: выполненная работа оплачивается и без подписи клиента.
+- Проверка: `academy-by-role.test.ts`, `e2e/academy-by-role.browser.ts` (обе темы, 1440 и 390). Слито в ветку #976, выпускается вместе с ним: владелец 29.12 ответил «Да».
+- Второй Академии нет: правится тот же раздел (`renderAcademy`, `installerDayAcademyHtml`), уроки берутся из одного списка `ACADEMY_LESSONS`. Правило владельца 29.12: новое только в `/crm`. Раздел переезжает туда вместе с кабинетом монтажника, старый тогда удаляется.
 
 ## 2026-12-28 — Путь замерщика: карточка клиента, «Я на объекте», потом замер (Claude)
 
@@ -463,6 +496,18 @@
 - Найдено в живой CRM после релиза v2026.12.25-6 под владельцем, светлая тема: в карточке с несколькими услугами («2 услуги») строки услуг были тёмной плашкой с тёмными буквами `#002e32` (тёмное на тёмном). Так было и до #945.
 - Теперь в светлой теме строка услуги — бледный оттенок цвета своего вида на белом, буквы тёмные; кружки с инициалами светлые. Тёмная тема и монтажник с видом #977 не меняются.
 - Проверки: новый `calendar-rows-light.test.ts`; `crm-shell` 214 из 214.
+
+## 2026-12-25 — Академия: каждой роли свой раздел (Claude)
+
+- Ветка `claude/academy-by-role-k7nps8`. Просьба Zufar: «академия у монтажников только про монтаж», каждой роли свой раздел, и опять тёмный текст на тёмном.
+- Что видит роль, записано в одном месте: `ACADEMY_ROLE_ACCESS` в `private/legacy/rolanpro-crm-cloud.html`. Монтажник: «Монтаж» (сначала работа на объекте, потом сдача и подготовка) и «Видео и экзамены». Замерщик: «Замер», «Видео и экзамены», «База знаний», и у него появился пункт «Академия» в меню. Менеджер: «Воронка», «Направления», «Видео и экзамены», «База знаний». Владелец видит всё, как раньше.
+- Ограничение держится и при прямом вызове вкладки, урока, экзамена, и в поиске. Ссылки на видео добавляют владелец и менеджер.
+- Пройденные уроки и экзамен теперь у каждого свои, в `academyRecord` его карточки; раньше отметки монтажника и замерщика сервер не сохранял. Общий прогресс владельца остался на месте.
+- Читаемый текст Академии для кабинетов вне `/crm`: `src/features/legacy-crm/academy-readable.ts`.
+- 26 декабря: на светлой теме Академия светлая у всех ролей, включая шапку, карточки монтажника и пустую рамку видео («на светлой теме не должно быть тёмных экранов»). Тёмная тема прежняя. Тёмный блок на светлой теме теперь роняет `e2e/academy-by-role.browser.ts`.
+- 27 декабря: сведено с новым кабинетом монтажника (#982). Уроки в «Ещё → Академия» берутся из того же раздела роли, поэтому там тоже только монтаж, без слов о деньгах; кнопка «Все материалы академии» открывает полный раздел монтажника.
+- Новых уроков нет: курс монтажа с фотографиями лежит в PR 951 и ждёт просмотра владельца.
+- Проверки: `academy-by-role.test.ts`, `field-workspace.test.ts`, `e2e/academy-by-role.browser.ts` (четыре роли, две темы, 390 и 1440).
 
 ## 2026-12-25 — Контраст, сплошная шапка и макет нового кабинета монтажника (Cursor)
 
@@ -4818,3 +4863,9 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - PR #1044 follow-up QA: after independent checkout, the re-opened form now says «Выезд закончен · [время] · замер ещё не сдан» rather than claiming the measurement was finished, and the old footer also says «Сдать замер». Existing valid hand-in still closes a running timer, and hand-in after physical checkout preserves its original time; invalid submission stays scheduled. All 36 focused visit/unblock/field tests passed, and the offline 390px fixture (light and emerald) passed arrival → form → back → checkout → reload → reopen → back with the same checkout stamp and no browser errors. This is not a real iPhone test. Current draft must pass refreshed CI; no production or unrelated PR merge. Preserve this distinction when subsequently rebasing the held #1014 measurement UI.
 
 - 2026-12-28 release follow-up for approved #1045: cherry-picked its exact functional files into `codex/metabase-lead-sync-release-20261228` from `2686918` (#957); only the two documentation conflicts were resolved, retaining both authors' entries. Original branch unchanged. Read-only production schema preflight: migration role can create schemas, reporting schema absent, all four source tables exist and SHA-256 available. Disposable PostgreSQL 17 CI bootstrap applied all 73 migrations with no Prisma drift; dedicated reader can select the view but not raw leads, touchpoints or activity log. No external connector, reader credentials or production data changed. Existing owner approval for #1045 covers the identical functional change; full fresh CI and ordinary release sequence still required.
+
+## 2026-12-28 PT — Work mail switch Gmail → Mailflare (Claude, branch `claude/project-thread-2r0i8o`)
+- Owner is leaving Google Workspace. One server switch `CRM_MAIL_PROVIDER=mailflare` (+ `CRM_MAILFLARE_*`) sends every CRM letter through Mailflare and pulls incoming mail via a signed webhook `/api/webhooks/mailflare`; letters stay in `gmail_messages` with `mf_` ids. Default and any incomplete setup = Gmail, so merging changes nothing live. Details: [docs/MAIL-PROVIDER.md](docs/MAIL-PROVIDER.md).
+- Decision: Mailflare on Cloudflare Workers ($5/mo Workers Paid for sending), not on the CRM droplet (2 GB RAM, DigitalOcean blocks SMTP). Codex PRs 867/866 (read-only pilots) are not needed for this path.
+- Verification: `npm test` 3205/3205, `tsc --noEmit` clean, `npm run build` OK.
+- Not done / needs owner's yes: Cloudflare sign-in, Workers Paid, Mailflare install, server variables, Takeout import, MX switch, Workspace cancel. Merge only on «сливай».

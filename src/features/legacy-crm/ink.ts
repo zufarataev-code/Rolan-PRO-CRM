@@ -106,7 +106,8 @@ ${ANY} :where(${PLATES.join(", ")}) {
 ${EMERALD} :where(${PLATES.join(", ")}) { ${LIGHT_INK} ${ALIASES} background: #0f3d30 !important; }
 
 /* A table shows the box it stands in; the phone layer paints its rows white. Tinted rows keep their tint. */
-${EMERALD} :where(.card, .modal-content) :where(table, tbody, thead, tr, td, th):not([class*="bg-"]) { background: transparent !important; }
+${EMERALD} :where(.card, .ops-card, .modal-content) :where(table, tbody, thead, tr, td, th):not([class*="bg-"]) { background: transparent !important; }
+${EMERALD} :where(.ops-card) td[data-mobile-label]::before { color: var(--ink-muted) !important; }
 
 /* Half transparent pale boxes («bg-amber-50/40») on a dark card were a grey fog under light letters: they show the card. */
 ${EMERALD} :where(.order-full-view .card [class*="-50/"]) { background: transparent !important; border-color: #8fd0b4 !important; }
@@ -151,13 +152,13 @@ ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
 ${ANY} *${NOT_DOCUMENT} { -webkit-text-fill-color: currentcolor !important; }
 ${ANY} :where(h1, h2, h3, h4, td, .kpi-value, .rates-tile-title, .erp-intake-card-title, .order-clean-heading, .project-command-title,
   .project-command-fact strong, .project-command-metric strong, .manager-measure-title, .rp-dirwin-sum, .rp-kpwin-options-head,
-  .hist-stat b, .rates-tile b, .rpe b, .project-command-hero b, .modal-content [style*="color:#0F2440" i],
+  .hist-stat b, .rates-tile b, .rpe b, .project-command-hero b:not(.project-pass-notices b), .modal-content [style*="color:#0F2440" i],
   ${HUES(NEUTRAL, "950 900 800")})${NOT_DOCUMENT} { color: var(--ink) !important; }
 ${ANY} :where(label:not(.claim-file-btn, [class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
   .settings-hub-description, .rp-dirwin-hint, .rp-dirwin-sub, .rp-dirwin-step.locked, .project-feed-deposit-label, .project-service-meta,
   .project-feed-doc.muted, .project-feed-gate-cnt, .manager-room-tab-meta, .order-workspace-modal-kicker, .order-clean-progress-summary-step, .rpe small, .rpe h4,
   .rpe-field, .rpe-field > span, .project-command-meta, .project-command-fact span, .rp-kpwin-price small, .rp-kpwin-sizes small,
-  .rp-dirwin-pick span, .rp-dirwin-who span, .hist-list-row small, small, .hist-stat span, .service-direction-card p, .settings-hub p, .project-command-hero span:not([class]),
+  .rp-dirwin-pick span, .rp-dirwin-who span, .hist-list-row small, small, .hist-stat span, .service-direction-card p, .settings-hub p, .project-command-hero span:not([class], .project-pass-notices span),
   .rp-dirwin-toggle, .catalog-roll-widths label, .install-travel-edit,
   ${HUES(NEUTRAL, "700 600 500 400")})${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
 /* On a phone each table cell writes its column name itself (td::before): one grey for both themes was dark on dark. */
