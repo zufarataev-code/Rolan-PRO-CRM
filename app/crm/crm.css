@@ -2126,8 +2126,8 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
  */
 @media (max-width: 1023px) {
   .rp-crm .crm-cal-week .crm-cal-kinds:not(.crm-cal-work-chips) {
-    /* «Все» holds a short word and «Консультации» the longest, so the columns follow the words. */
-    grid-template-columns: minmax(0, 0.55fr) minmax(0, 1.2fr) repeat(4, minmax(0, 0.9fr));
+    /* Six kinds, «Задачи» included: two rows of three, so «Рекламации» and «Консультации» stay whole. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.2rem;
     margin-bottom: 0.45rem;
     padding-bottom: 0;
