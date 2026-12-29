@@ -16374,13 +16374,19 @@ function workOrderVisits(order) {
 function workOrderVisitsHtml(visits) {
   return `<div class="wo-visits">${visits.map(item => `<div class="wo-visit-row"><b>${academyEsc(item.when)}</b><span>${academyEsc([...new Set(item.services)].join(', '))}</span><small>${academyEsc(item.crew)}</small></div>`).join('')}</div>`;
 }
+/** The printed work order and its PDF are handed to the crew: sums from the project's notes stay in the office. Same rule as stripMoney on the server. */
+function workOrderNotesWithoutMoney(notes) {
+  return [/(?:US)?\$\s?\d[\d\s,.]*(?:\s?(?:k|K|тыс\.?))?/g, /\d[\d\s,.]*\s?(?:\$|USD|долларов|доллара|доллар|долл\.?|dollars?)/gi, /\bUSD\b/g]
+    .reduce((text, pattern) => text.replace(pattern, ''), String(notes || ''))
+    .replace(/\s+([,.;:·])/g, '$1').replace(/(?:\s*[·,;:]\s*){2,}/g, ' · ').replace(/\s{2,}/g, ' ').replace(/^[\s·,;:]+|[\s·,;:]+$/g, '').trim();
+}
 function renderWorkOrderHtml(order, printMode = false) {
   const client = getClient(order.clientId) || {};
   const site = projectSiteInfo(order, client);
   const siteSummary = projectSiteSummary(order, client);
   const rows = measureAllWindows(order);
   const photos = Array.isArray(order.photos) ? order.photos : [];
-  const notes = order.notes || '';
+  const notes = printMode ? workOrderNotesWithoutMoney(order.notes) : order.notes || '';
   const workPlan = orderWorkPlanRows(order);
   const smart = technicalSheetSmartSummary(order);
   const technicalWarnings = orderInstallationTechnicalWarnings(order);
@@ -16830,7 +16836,8 @@ async function rpHtmlToPdf(html, title) {
   const width = page.width - page.margin * 2, height = page.height - page.margin * 2;
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
-  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;border:0;opacity:0;pointer-events:none`;
+  // On a phone the CRM caps every iframe at the screen's width (`max-width:100% !important`): the sheet came out half empty.
+  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;max-width:none!important;max-height:none!important;border:0;opacity:0;pointer-events:none`;
   try {
     await new Promise((resolve, reject) => {
       frame.addEventListener('load', resolve, { once: true });

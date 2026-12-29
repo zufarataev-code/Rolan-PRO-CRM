@@ -351,9 +351,9 @@ export function performerPlan(payload: unknown, order: Row | undefined, performe
   if (!order || !SCHEDULED_STATUSES.has(String(order.status ?? ""))) return null;
   const sheet = workOrderSheet(row(payload), order, performerKey);
   if (!sheet || sheet.performer.kind !== "employee") return null;
-  const plan = sheet.services.filter((service) => !service.done).flatMap((service) => service.visits.map((visit) => ({ key: `${service.id}|${visit.title}|${visit.at}`, at: visit.at })));
-  // Yesterday's work entered afterwards is not news, and a visit without a date is not a plan yet.
-  if (!plan.some((item) => item.at && Date.parse(item.at) >= now - DAY_MS)) return null;
+  const plan = sheet.services.filter((service) => !service.done).flatMap((service) => service.visits.map((visit) => ({ key: `${service.id}|${visit.title}|${visit.at}|${visit.endsAt}`, at: visit.at, until: visit.endsAt > visit.at ? visit.endsAt : visit.at })));
+  // Yesterday's work entered afterwards is not news, and a visit without a date is not a plan yet. A visit of several days counts until its end.
+  if (!plan.some((item) => item.at && Date.parse(item.until) >= now - DAY_MS)) return null;
   return `${plan.map((item) => item.key).sort().join("\n")}\n@${sheet.address}`;
 }
 
@@ -385,7 +385,7 @@ export function workOrderNoticeText(sheet: WorkOrderSheet) {
     for (const visit of service.visits) {
       const title = visit.title && visit.title !== service.name ? `${service.name}, ${visit.title}` : service.name;
       const what = [service.film, service.pieces ? `окон: ${service.pieces}` : service.quantity].filter(Boolean).join(", ");
-      lines.push(`• ${visitWhen(visit.at)}: ${title}${what ? ` (${what})` : ""}`);
+      lines.push(`• ${visitWhen(visit.at, visit.endsAt)}: ${title}${what ? ` (${what})` : ""}`);
     }
   }
   return lines.join("\n").slice(0, 3000);

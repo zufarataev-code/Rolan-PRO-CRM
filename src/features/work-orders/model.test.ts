@@ -73,6 +73,13 @@ test("the bot speaks when a person is put on a service or their own hour moves, 
   assert.deepEqual(keys(make(), electric), [], "the electrician's hour is nobody else's news");
   const moved = make(); moved.orders[0].address = "200 Example Avenue";
   assert.deepEqual(keys(make(), moved), ["u_anna", "u_boris"]);
+  const longer = make(); longer.orders[0].serviceSchedules[0].endsAt = "2030-01-31T00:00:00.000Z";
+  assert.deepEqual(keys(make(), longer), ["u_anna", "u_boris"], "a longer day is news too");
+  const started = make(), joined = make();
+  started.orders[0].serviceSchedules[0].installationAt = joined.orders[0].serviceSchedules[0].installationAt = new Date(NOW - 3 * 86_400_000).toISOString();
+  started.orders[0].serviceSchedules[0].endsAt = joined.orders[0].serviceSchedules[0].endsAt = new Date(NOW + 3 * 86_400_000).toISOString();
+  started.orders[0].serviceSchedules[0].installerIds = ["u_anna"];
+  assert.deepEqual(keys(started, joined), ["u_boris"], "a person who joins a job that is under way gets the link");
 });
 
 test("finished work, past dates and an import are not news", () => {

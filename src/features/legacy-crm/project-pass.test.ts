@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
+import { stripMoney } from "../push/events";
+
 // Owner, 2026-12-29: «Я должен видеть карточку проекта. Адрес, контакт», «я жму печать заказ-наряд, он не
 // печатается» (from his phone). The card stands first on the project page and in its overview; the work order
 // is a real PDF file, because a phone does not open the browser's print window from inside the CRM.
@@ -85,6 +87,17 @@ test("«Скачать PDF» makes a file; on an iPhone «Печать» goes th
   assert.equal(phone({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", share: () => undefined }), true);
   assert.equal(phone({ userAgent: "Mozilla/5.0 (iPhone)" }), false, "no menu in this browser: the file is saved");
   assert.equal(phone({ userAgent: "Windows NT 10.0", share: () => undefined }), false);
+});
+
+test("the PDF is a full sheet on a phone too, and carries no sums from the notes", () => {
+  assert.match(readFileSync("src/features/legacy-crm/mobile-workspace.ts", "utf8"), /video,\s*iframe \{\s*max-width: 100% !important/, "the CRM caps iframes on a phone");
+  assert.match(fn(html, "rpHtmlToPdf"), /max-width:none!important;max-height:none!important/);
+  assert.match(fn(html, "renderWorkOrderHtml"), /printMode \? workOrderNotesWithoutMoney\(order\.notes\)/);
+  const c: any = vm.createContext({});
+  vm.runInContext(fn(html, "workOrderNotesWithoutMoney"), c);
+  for (const note of ["КП одобрено: $5,290. Окно 42x78.5, код 4321", "Аванс 2 645 долларов, собака во дворе", "", "Монтаж в 8:00"])
+    assert.equal(c.workOrderNotesWithoutMoney(note), stripMoney(note), note);
+  assert.equal(c.workOrderNotesWithoutMoney("Собака во дворе. Сумма $5,290"), "Собака во дворе. Сумма");
 });
 
 test("the PDF: rows are not cut between pages, the file is well formed, mixed colours are drawn", () => {
