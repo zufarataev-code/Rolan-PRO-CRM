@@ -51191,7 +51191,9 @@ function calendarEventAssigneeIds(o, eventType) {
 function orderUserCanSeeSchedule(o, user = currentUser()) {
   if (!o || !user) return false;
   // The office calendar is one shared schedule. A manager sees every visit, not only his own projects.
-  if (user.role === 'owner' || user.role === 'manager') return true;
+  // The card may say manager, MANAGER, sales, office or Менеджер: those are the same office role.
+  const role = String(user.role || '').trim().toLowerCase();
+  if (role === 'owner' || role === 'manager' || role === 'sales' || role === 'office' || role === 'менеджер' || role === 'владелец') return true;
   return orderUserCanAccess(o, user);
 }
 function orderMatchesCalendarRole(o, eventType) {
