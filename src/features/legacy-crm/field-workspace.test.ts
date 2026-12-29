@@ -240,14 +240,6 @@ test("field roles never read «estimate approved» or «accepted by payment»; a
   assert.deepEqual(ctx.orderTimelineForUser(priced.orders[0], { role: "measurer" }).map((event: { key: string }) => event.key), ["measurement_scheduled"]);
 });
 
-test("installer workday stays inside the actual legacy CRM after duplicate shell removal", () => {
-  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /key === 'workday' && user\?\.role === 'installer'/);
-  assert.match(html, /function renderCanonicalInstallerWorkday\(\)/);
-  assert.match(html, /\/api\/v1\/installer-work-sessions/);
-  assert.match(html, /Рабочая геолокация/);
-});
-
 test("an employee with surveyor and installer cards keeps both roles in their workspace", async () => {
   const { createFieldWorkspace } = await import("./field-workspace");
   const payload = {
@@ -609,4 +601,25 @@ test("foreign actors and installation-only users cannot create measurement stamp
     assert.equal(result.orders[0].measureVisit, undefined);
     assert.equal(result.orders[0].timeline.some((x: any) => x.key === "measure_visit_started"), false);
   }
+});
+
+// Owner, 2026-12-29: a measurer cannot leave today for tomorrow's measure; the crew's «Выехал» follows the same rule.
+test("the server takes a departure only on the day of the visit", () => {
+  const now = new Date().toISOString(), later = new Date(Date.now() + 26 * 3_600_000).toISOString();
+  const leave = (at: string) => {
+    const current = structuredClone(workspace) as any, input = structuredClone(workspace) as any;
+    for (const data of [current, input]) data.orders[0].measurementAt = at;
+    input.orders[0].measureVisit = { enRouteAt: now, enRouteBy: "measure" };
+    return (mergeFieldWorkspace(current, input, [ROLE_CODES.CONSULTANT], ["measure"]) as any).orders[0].measureVisit?.enRouteAt;
+  };
+  assert.equal(leave(later), undefined);
+  assert.equal(leave(now), now);
+  const crew = (at: string) => {
+    const current = structuredClone(workspace) as any, input = structuredClone(workspace) as any;
+    for (const data of [current, input]) Object.assign(data.orders[0], { status: "installation_scheduled", installationAt: at });
+    input.orders[0].status = "installation_en_route";
+    return (mergeFieldWorkspace(current, input, [ROLE_CODES.INSTALLER], ["install"]) as any).orders[0].status;
+  };
+  assert.equal(crew(later), "installation_scheduled");
+  assert.equal(crew(now), "installation_en_route");
 });

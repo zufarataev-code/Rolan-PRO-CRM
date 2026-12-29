@@ -85,7 +85,6 @@ test("the server keeps the road compensation the owner's and shows an installer 
 test("payroll, the cabinet and the project profit show the road compensation", () => {
   assert.match(load("payrollAddExtras"), /projectTravelCompensationItems\(user, startDate, endDate\)/);
   assert.match(load("payrollWeekStatementHtml"), /item\.kind === 'travel_comp' \? 'Компенсация за дорогу'/);
-  assert.match(load("renderInstallerPayExtras"), /data-installer-travel-compensation/);
   assert.match(load("historyEconomics"), /gross - managerPay - road/);
   assert.match(load("installTravelHtml"), /data-travel-compensation-line/);
 });

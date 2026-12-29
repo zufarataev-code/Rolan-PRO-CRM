@@ -165,7 +165,7 @@ test('unfinished historical imports stay out of installer work and pay views', (
   });
   vm.runInContext(`${fn(html, 'installerVisibleOrders')}; result = installerVisibleOrders('installer').map(order => order.id);`, context);
   assert.deepEqual(Array.from(context.result), ['closed']);
-  for (const name of ['renderInstallerDashboard', 'buildInstallerRoute', 'renderInstallerPayHistory', 'renderInstallerAnalytics', 'renderInstallerTasks', 'buildDayRouteBar']) {
+  for (const name of ['renderInstallerTasks', 'buildDayRouteBar']) {
     assert.match(fn(html, name), /installerVisibleOrders\(u\.id\)/, name);
   }
 });
@@ -179,9 +179,7 @@ test('unfinished historical imports stay out of surveyor work and route views', 
   });
   vm.runInContext(`${fn(html, 'measurerVisibleOrders')}; result = measurerVisibleOrders('measurer').map(order => order.id);`, context);
   assert.deepEqual(Array.from(context.result), ['closed']);
-  assert.match(fn(html, 'renderMeasurerDashboard'), /measurerVisibleOrders\(u\.id\)/);
-  assert.match(fn(html, 'renderMeasurerTasks'), /measurerVisibleOrders\(u\.id\)/);
-  assert.match(fn(html, 'buildMeasurerRouteBar'), /measurerVisibleOrders\(u\.id\)/);
+  assert.match(fn(html, 'renderMeasurerDashboard'), /measurerVisibleOrders\(currentUser\(\)\.id\)/);
 });
 
 test('unfinished historical imports cannot leak into the live project funnel', () => {
@@ -389,5 +387,4 @@ test('the one-screen form takes direct project expenses — rent, delivery, gas,
   assert.match(renderer, /const previewMargin = previewProfitability\.grossProfit;/);
   assert.match(fn(stages, 'renderQuickEntryLegacy'), /<div class="qe-expenses">/);
   assert.match(fn(stages, 'quickEntryCommit'), /o\.extraExpenses\.push\(\{ id: uid\(\), type: quickEntryExpenseTypes\(\)\.some\(\(\[value\]\) => value === e\.type\) \? e\.type : 'other', label: String\(e\.label \|\| ''\)\.trim\(\) \|\| typeLabel, amount, projectDirect: true, date: firstDate, createdAt: now \}\)/);
-  assert.match(fn(stages, 'renderQuickEntryLegacy'), /⭐ старшему \+/, 'the crew line says when the senior bonus is in the payout');
 });

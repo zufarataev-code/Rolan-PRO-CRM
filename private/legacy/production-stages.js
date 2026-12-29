@@ -1,4 +1,8 @@
 // Service production module. Loaded into the established CRM script before boot.
+/** Light theme buttons stay the brand green. The dark theme keeps the colour the window already uses. */
+function rpLightFill(color) {
+  return document.documentElement.getAttribute('data-rp-crm-theme') === 'emerald' ? color : '#004d4f';
+}
 function projectStages(o, serviceId) {
   return (o?.productionStages || []).filter(s => !serviceId || s.serviceId === serviceId);
 }
@@ -374,7 +378,7 @@ function projectStagesCompactHtml(o,key) {
 }
 
 function orderInstallerPayoutForUser(o, userId) {
-  if (projectStages(o).length && getUser(userId)?.payConfig?.type === 'per_sqft') return projectStages(o).reduce((sum,s) => sum + projectStageEmployeeAmount(o,s,userId),0) * installerSeniorFactor(getUser(userId)) + orderInstallerPayoutForUser(projectStageUnstagedOrder(o),userId);
+  if (projectStages(o).length && getUser(userId)?.payConfig?.type === 'per_sqft') return projectStages(o).reduce((sum,s) => sum + projectStageEmployeeAmount(o,s,userId),0) + orderInstallerPayoutForUser(projectStageUnstagedOrder(o),userId);
   const historicalUser = getUser(userId);
   if ((typeof historyPayrollProject === 'function' ? historyPayrollProject(o) : o?.quickProjectImportedCompleted === true) && typeof historicalProjectInstallerAccruals === 'function') {
     const historical = historicalProjectInstallerAccruals(o, historicalUser);
@@ -389,15 +393,15 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type !== 'per_sqft') return 0;
   // #928: each installer gets their share of every service (quantity × rate × coefficient ÷ its crew).
   // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
-  // pays that sum, split equally between its crew, without the senior bonus on top.
+  // pays that sum, split equally between its crew.
   const typedPayout = typeof installerTypedServiceShare === 'function' ? installerTypedServiceShare(o, userId) : 0;
   let base = (typeof installerServiceShare === 'function' ? installerServiceShare(o, userId) : 0) - typedPayout;
   // A stage is a share of its service budget; the visit minimum and the road
   // are paid once, on the project (Owner, 2026-10-30).
-  if (o._stageScope) return base * installerSeniorFactor(user) + typedPayout;
+  if (o._stageScope) return base + typedPayout;
   const extra = typeof installerVisitExtras === 'function' ? installerVisitExtras(o) : { topUp: 0, travel: { perPerson: 0 } };
   base += extra.topUp / installerIds.length;
-  return base * installerSeniorFactor(user) + typedPayout + extra.travel.perPerson;
+  return base + typedPayout + extra.travel.perPerson;
 }
 
 /** Owner, 2026-12-21: the crew's pay for one service typed by the owner («Монтажникам за услугу, $»);
@@ -483,12 +487,11 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
       date: latest.date,
     }];
   }
-  const seniorFactor = installerSeniorFactor(user);
   const accruals = userLines.map(({ line, date }) => {
     const crewCount = Math.max(1, new Set(line.installerIds || []).size);
-    // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets: split equally,
-    // no senior bonus on top (Owner, 2026-12-22: the typed sum is split equally).
-    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
+    // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets, split equally
+    // (Owner, 2026-12-22).
+    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount;
     return {
       kind: pc.type,
       orderId: o.id,
@@ -521,7 +524,7 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
   visits.forEach(visit => {
     if (!visit.crew.has(user.id)) return;
     const topUp = Math.max(0, Math.max(0, Number(rules.minimumPerVisit) || 0) - visit.brigadeBase);
-    const amount = topUp / Math.max(1, visit.crew.size) * seniorFactor + travelPerVisit;
+    const amount = topUp / Math.max(1, visit.crew.size) + travelPerVisit;
     if (amount <= 0) return;
     accruals.push({
       kind: pc.type,
@@ -713,59 +716,6 @@ function payrollRemoveBonus(bonusId, fromCard = false) {
 // The employee's own cabinet: the week's minimum and the owner's bonuses, each on its own line.
 // The cabinet counts the piece pay the specialist already sees here (their share of each finished
 // installation); the owner's «Зарплата» is what is paid.
-function installerPayExtras(user, now = new Date(), weeksBack = 8) {
-  const weekly = payrollGuaranteedWeekly(user);
-  const bonuses = (db.payrollBonuses || []).filter(b => b && b.userId === user.id && Number(b.amount) > 0)
-    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  const weeks = [];
-  if (weekly > 0) {
-    const sinceKey = String(user.payConfig?.guaranteedSince || '').slice(0, 10);
-    const since = /^\d{4}-\d{2}-\d{2}$/.test(sinceKey) ? payrollWeekMonday(`${sinceKey}T12:00:00`) : null;
-    const done = (typeof installerVisibleOrders === 'function' ? installerVisibleOrders(user.id) : []).filter(o => o.installationDoneAt);
-    const monday = payrollWeekMonday(now);
-    for (let i = 0; i <= weeksBack; i += 1) {
-      if (since && monday < since) break;
-      const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6); sunday.setHours(23, 59, 59, 999);
-      const piece = Number(done.filter(o => { const at = new Date(o.installationDoneAt); return at >= monday && at <= sunday; })
-        .reduce((sum, o) => sum + (Number(orderInstallerPayoutPerPerson(o, user.id)) || 0), 0).toFixed(2));
-      weeks.push({ monday: new Date(monday), sunday, piece, topUp: Number(Math.max(0, weekly - piece).toFixed(2)), finished: sunday < now });
-      monday.setDate(monday.getDate() - 7);
-    }
-  }
-  return { weekly, monthly: Number(user.payConfig?.guaranteedMonthly) || 0, weeks, bonuses };
-}
-function installerBonusThisMonth(user, now = new Date()) {
-  const key = payrollDayKey(now).slice(0, 7);
-  return (db.payrollBonuses || []).filter(b => b && b.userId === user.id && String(b.date || '').slice(0, 7) === key)
-    .reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
-}
-function renderInstallerPayExtras(user) {
-  const x = installerPayExtras(user);
-  const road = typeof projectTravelCompensationCounts !== 'function' ? [] : (db.orders || []).filter(o => projectTravelCompensationCounts(o) && projectTravelCompensation(o, user.id) > 0)
-    .map(o => ({ o, amount: projectTravelCompensation(o, user.id), at: projectTravelCompensationDate(o) }))
-    .sort((a, b) => (b.at?.getTime() || 0) - (a.at?.getTime() || 0)).slice(0, 20);
-  if (!(x.weekly > 0) && !x.bonuses.length && !road.length) return '';
-  const span = w => `${fmtDate(w.monday.toISOString())} – ${fmtDate(w.sunday.toISOString())}`;
-  return `
-  <div class="card mb-6" data-installer-pay-extras>
-    <h3 class="font-semibold">🛡 Гарантированный минимум и бонусы</h3>
-    ${x.weekly > 0 ? `
-      <p class="text-sm text-gray-600 mt-1">Ваш минимум — <b>${fmtMoney(x.weekly)} в неделю</b> (${fmtMoney(x.monthly)} в месяц × 12 / 52). Если по сделке за неделю (пн–вс) вышло меньше, компания доплачивает до минимума; если больше — платится сделка.</p>
-      <table class="w-full text-sm mt-2"><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Неделя</th><th class="text-right p-1">По сделке</th><th class="text-right p-1">Доплата до минимума</th></tr></thead><tbody>
-        ${x.weeks.map(w => `<tr class="border-t"><td class="p-1.5 text-xs">${span(w)}${w.finished ? '' : ' · идёт'}</td><td class="p-1.5 text-right">${fmtMoney(w.piece)}</td><td class="p-1.5 text-right ${w.topUp > 0 ? 'font-semibold text-emerald-700' : 'text-gray-500'}">${w.topUp > 0 ? `${w.finished ? '' : 'пока '}${fmtMoney(w.topUp)}` : 'сделка выше минимума'}</td></tr>`).join('')}
-      </tbody></table>` : ''}
-    ${x.bonuses.length ? `
-      <h4 class="font-semibold mt-4 mb-1">Бонус сверх сделки</h4>
-      <table class="w-full text-sm"><tbody>
-        ${x.bonuses.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(`${String(b.date).slice(0, 10)}T12:00:00`)}</td><td class="p-1.5">Бонус сверх сделки${b.note ? ` · ${academyEsc(b.note)}` : ''}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(b.amount)}</td></tr>`).join('')}
-      </tbody></table>` : ''}
-    ${road.length ? `
-      <h4 class="font-semibold mt-4 mb-1">Компенсация за дорогу</h4>
-      <table class="w-full text-sm" data-installer-travel-compensation><tbody>
-        ${road.map(({ o, amount, at }) => `<tr class="border-t"><td class="p-1.5 text-xs">${at ? fmtDate(at.toISOString()) : 'ждёт даты монтажа'}</td><td class="p-1.5">${academyEsc(o.number || 'Проект')}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(amount)}</td></tr>`).join('')}
-      </tbody></table>` : ''}
-  </div>`;
-}
 
 // ---------- ЗАРПЛАТА МЕНЕДЖЕРА: ОКЛАД, ПРОЦЕНТ ОТ ВАЛОВОЙ ПРИБЫЛИ, ПЛАН ПРОДАЖ ----------
 // Owner, 2026-12-18 (про Данила): «оклад у него $2000, и 5% от валовой прибыли… И план у него
@@ -1389,20 +1339,6 @@ function managerActiveProjectsHtml(data) {
 }
 /** Owner, 2026-12-18: «в кабинете монтажника — каждая строка проекта». The installer's own list of what
  *  the CRM accrued him this month: project, service with its sq ft or zones, amount, paid or not. */
-function installerAccrualStatementHtml(user, day = new Date()) {
-  if (!user?.id) return '';
-  const at = new Date(day);
-  const start = new Date(at.getFullYear(), at.getMonth(), 1);
-  const end = new Date(at.getFullYear(), at.getMonth() + 1, 0, 23, 59, 59, 999);
-  const items = (calcUserPayoutForPeriod(user.id, start, end).breakdown || []).filter(item => !item.preliminary && Number(item.amount) > 0);
-  if (!items.length) return '';
-  const total = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-  const month = start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
-  return `<div class="card" data-installer-accruals><h3 class="font-semibold mb-1">Начислено в CRM за ${academyEsc(month)}: ${fmtMoney(total)}</h3>
-    <p class="text-xs text-gray-500 mb-2">Каждая строка — проект и услуга, которую вы делали. Цена клиента скрыта.</p>
-    ${items.map(item => `<div class="border-t py-2 flex justify-between gap-3"><div><div class="font-semibold">${academyEsc(item.label || '')}</div><div class="text-xs text-gray-500">${academyEsc(item.orderNumber || (item.kind === 'bonus' ? 'Бонус' : item.kind === 'weekly_minimum' ? 'Доплата до минимума' : ''))}${item.date ? ` · ${academyEsc(fmtDate(item.date))}` : ''}</div></div><div class="text-right"><div class="font-bold text-emerald-700">${fmtMoney(item.amount)}</div><div class="text-xs text-gray-500">${item.paid ? 'Выплачено' : 'К выплате'}</div></div></div>`).join('')}
-  </div>`;
-}
 /** The first value that is a real date. «T12:00:00.000Z» or garbage is not a date: comparing an
  *  Invalid Date with a period is always false, so it used to land in every week (Owner, 2026-12-20). */
 function payrollDateValue(...values) {
@@ -4322,7 +4258,7 @@ function openProjectInvoice(oid) {
         ${noBank ? `<div class="text-amber-800 mt-1">Банковские реквизиты не заполнены — впишите их сами в «Настройки → Как клиент платит → Банковский перевод». В чат и сообщения их не отправляйте.</div>` : ''}
       </div>
       <div class="flex gap-2 flex-wrap mt-4">
-        <button class="btn-primary flex-1" style="background:${d.color}!important;border-color:${d.color}!important" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
+        <button class="btn-primary flex-1" style="background:${rpLightFill(d.color)}!important;border-color:${rpLightFill(d.color)}!important" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
         <button class="btn-ghost" onclick="copyProjectInvoiceText('${o.id}')">Текст для письма</button>
         ${inv.balance > 0.01 ? `<button class="btn-ghost" onclick="closeModal(); openPaymentModal('${o.id}',{kind:'final'})">Отметить оплату</button>` : ''}
       </div>
@@ -6584,7 +6520,7 @@ function installWindowHtml(o) {
     const chips = users.map(user => {
       const on = d.installerIds.includes(user.id);
       const busy = installBusyWith(user.id, d.installationAt, d.endsAt, o.id, row.group.id);
-      return `<button type="button" class="install-chip ${on ? 'on' : ''}" aria-pressed="${on}" onclick="installDraftToggle('${user.id}')">${on ? '✓ ' : ''}${academyEsc(user.name)}${user.installerLevel === 'senior' ? ' ★' : ''}${busy.length ? `<small>занят: ${academyEsc(busy[0])}</small>` : ''}</button>`;
+      return `<button type="button" class="install-chip ${on ? 'on' : ''}" aria-pressed="${on}" onclick="installDraftToggle('${user.id}')">${on ? '✓ ' : ''}${academyEsc(user.name)}${busy.length ? `<small>занят: ${academyEsc(busy[0])}</small>` : ''}</button>`;
     }).join('') || '<div class="text-sm text-gray-500">В команде нет специалистов по установке — добавьте их в «Команде».</div>';
     const hiredChips = historyServiceProviders().map(person => {
       const on = (d.hiredNames || []).includes(person.name);
@@ -6623,8 +6559,8 @@ function installWindowHtml(o) {
   }).join('');
   const draft = o.status === 'proposal_accepted';
   const footer = draft
-    ? (plannedCount ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:#0F2440 !important;border-color:#0F2440 !important;color:#fff !important" onclick="installConfirm('${o.id}')">${readinessIssues.length ? 'Проверить готовность и опубликовать' : 'Опубликовать монтаж'}: ${plannedCount} ${projectPlural(plannedCount, 'услуга', 'услуги', 'услуг')}</button>` : '<div class="text-sm text-gray-500 text-center">Назначьте хотя бы одну услугу — остальные можно позже.</div>')
-    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:#0F2440 !important;border-color:#0F2440 !important;color:#fff !important" onclick="closeInstallWindow()">Готово</button>`;
+    ? (plannedCount ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:${rpLightFill('#0F2440')} !important;border-color:${rpLightFill('#0F2440')} !important;color:#fff !important" onclick="installConfirm('${o.id}')">${readinessIssues.length ? 'Проверить готовность и опубликовать' : 'Опубликовать монтаж'}: ${plannedCount} ${projectPlural(plannedCount, 'услуга', 'услуги', 'услуг')}</button>` : '<div class="text-sm text-gray-500 text-center">Назначьте хотя бы одну услугу — остальные можно позже.</div>')
+    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:${rpLightFill('#0F2440')} !important;border-color:${rpLightFill('#0F2440')} !important;color:#fff !important" onclick="closeInstallWindow()">Готово</button>`;
   return shell('#DC2626', `${head(`НАЗНАЧИТЬ МОНТАЖ · ${academyEsc(o.number)}`, academyEsc(getClient(o.clientId)?.name || 'Проект'), `Назначено ${plannedCount} из ${rows.length} · остальные можно назначить позже`, 'closeInstallWindow()')}
     <div class="install-progress"><span style="width:${rows.length ? Math.round(plannedCount / rows.length * 100) : 0}%"></span></div>
     <div class="order-workspace-modal-body rp-dirwin-body">
@@ -9026,7 +8962,7 @@ async function projectGeocode(address) {
   const hit = await geocodeAddress(address);
   if (hit && !hit.notFound && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lon))) return { lat: Number(hit.lat), lon: Number(hit.lon) };
   try {
-    const r = await fetch('https://photon.komoot.io/api/?limit=1&lang=en&q=' + encodeURIComponent(address));
+    const r = await fetch('https://photon.komoot.io/api/?limit=1&lang=en&q=' + encodeURIComponent(address), typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(4000) } : {});
     const [lon, lat] = r.ok ? ((await r.json())?.features?.[0]?.geometry?.coordinates || []) : [];
     if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
   } catch (error) { console.warn('[distance] photon', error); }
@@ -10948,8 +10884,8 @@ function crmImportModePanelHtml() {
 
 /* ЗАРПЛАТА МОНТАЖНИКОВ (Owner, 2026-10-30): «смарт $5, защитка $3, солнцезащитная
  * $2.5, за сложность коэффициенты; силикон $1.5 за фут или $200 за день — что
- * больше; подключение зоны $50, блок $400; делится поровну на бригаду, старшему
- * +10%; минимум $200 бригаде за выезд; дальше 30 миль от офиса — $20 за час
+ * больше; подключение зоны $50, блок $400; делится поровну на бригаду;
+ * минимум $200 бригаде за выезд; дальше 30 миль от офиса — $20 за час
  * дороги». Ставки — у услуг («За единицу работы»), правила — в «Люди и оплата».
  * Дорогу CRM считает сама по адресу (туда и обратно), менеджер может поправить. */
 function installerPayRules() {
@@ -11085,7 +11021,7 @@ function orderQuickInstallerPayoutForUser(o, user) {
       return sum + (Number(line.qty) || 0) * installerRateForQuickLine(user, line) * k / installerCount;
     }, 0);
 }
-/** The crew's pay for the work, before the senior bonus and the road. */
+/** The crew's pay for the work, before the road. */
 function orderInstallerBrigadeBase(o) {
   const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
   const k = piece ? 1 : installerComplexityFactor(o);
@@ -11224,25 +11160,12 @@ function ratesSetPayRule(key, value) {
   db.settings.installerPayRules = { ...installerPayRules(), [key]: Math.max(0, Number(value) || 0) };
   save();
 }
-function ratesSetSeniorPct(value) {
-  if (currentUser()?.role !== 'owner') return;
-  db.settings.seniorInstallerBonusPct = Math.max(0, Math.min(100, Number(value) || 0));
-  save();
-}
-function ratesSetSeniorBonusEnabled(on) {
-  if (currentUser()?.role !== 'owner') return;
-  db.settings.seniorInstallerBonusEnabled = on === true;
-  save();
-  render();
-}
 function ratesPayRulesHtml() {
   const r = installerPayRules();
   const coefs = db.settings?.complexityCoefs || {};
   const field = (label, key, step, hint) => `<label class="rates-field">${label}<input type="number" min="0" step="${step}" inputmode="decimal" value="${r[key]}" onchange="ratesSetPayRule('${key}',this.value)">${hint ? `<small>${hint}</small>` : ''}</label>`;
   const coefText = ['ladder', 'tower', 'alpinism'].map(k => `${T('complexity' + k.charAt(0).toUpperCase() + k.slice(1))} ×${Number(coefs[k] ?? 1)}`).join(' · ');
   return `<div class="rates-group"><div class="rates-group-title">Правила для монтажников</div>
-    <label class="rates-field"><input type="checkbox" ${db.settings?.seniorInstallerBonusEnabled === true ? 'checked' : ''} onchange="ratesSetSeniorBonusEnabled(this.checked)"> Надбавка старшему включена</label>
-    <label class="rates-field">Старшему в бригаде, % сверху<input type="number" min="0" max="100" step="1" inputmode="decimal" value="${Number(db.settings?.seniorInstallerBonusPct ?? 10)}" onchange="ratesSetSeniorPct(this.value)"><small>Пока надбавка выключена, бригада делит сумму поровну. Включённая надбавка добавляет этот процент к доле старшего.</small></label>
     ${field('Минимум бригаде за выезд, $', 'minimumPerVisit', '10', 'Если по ставкам вышло меньше — доплачиваем до минимума и делим поровну.')}
     ${field('Дорога оплачивается дальше, миль от офиса', 'travelFreeMiles', '1', 'Расстояние CRM считает сама по адресу объекта.')}
     ${field('Дорога, $ за час каждому', 'travelPerHour', '1', 'Часы туда и обратно за каждый день выезда. Менеджер может поправить в окне монтажа.')}
@@ -11583,7 +11506,7 @@ function quickEntryRemoveSupply(i, j) {
 }
 /**
  * Что по одной услуге насчитают справочники: оплата монтажникам (ставка услуги
- * × объём, поровну на бригаду, старший +%), наёмный фиксом, плёнка с отходом по
+ * × объём, поровну на бригаду), наёмный фиксом, плёнка с отходом по
  * закупке склада, расходники по их цене. Те же функции, что и в orderPSS —
  * здесь только показ до нажатия «Внести», ничего своего.
  */
@@ -11600,7 +11523,7 @@ function quickEntryLineCalc(line, complexity = quickEntryState().form.complexity
   const complexityFactor = sized ? (typeof payrollPieceRateOn === 'function' && payrollPieceRateOn() ? 1 : (Number(db.settings?.complexityCoefs?.[complexity || 'standard']) || 1)) : 1;
   const n = Math.max(1, installers.length);
   let payout = 0;
-  installers.forEach(id => { const u = getUser(id); if (u?.payConfig?.type === 'per_sqft') payout += qty * rate * complexityFactor / n * installerSeniorFactor(u); });
+  installers.forEach(id => { const u = getUser(id); if (u?.payConfig?.type === 'per_sqft') payout += qty * rate * complexityFactor / n; });
   const hired = Number(line.hired ?? line.hiredAmount) || 0;
   const catalog = sized && catalogId ? getCatalogItem(catalogId) : null;
   const film = catalog ? qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(catalogId, true) : 0;
@@ -12137,8 +12060,7 @@ function renderQuickEntryLegacy() {
     const calc = quickEntryLineCalc(line, f.complexity);
     const hiredOn = Number(line.hired) > 0;
     const calcParts = [];
-    const seniorInCrew = (line.installers || []).some(id => typeof teamIsSeniorInstaller === 'function' && teamIsSeniorInstaller(getUser(id)));
-    if ((line.installers || []).length) calcParts.push(`З/п монтаж: <b>${fmtMoney(calc.payout)}</b> <span>(${fmtMoney(calc.rate)}/sq ft × ${calc.qty}${calc.complexityFactor !== 1 ? ` × ${calc.complexityFactor} сложность` : ''} ${calc.n > 1 ? `÷ ${calc.n}` : ''}${seniorInCrew ? ` · ⭐ старшему +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} %` : ''})</span>`);
+    if ((line.installers || []).length) calcParts.push(`З/п монтаж: <b>${fmtMoney(calc.payout)}</b> <span>(${fmtMoney(calc.rate)}/sq ft × ${calc.qty}${calc.complexityFactor !== 1 ? ` × ${calc.complexityFactor} сложность` : ''} ${calc.n > 1 ? `÷ ${calc.n}` : ''})</span>`);
     if (hiredOn) calcParts.push(`Наёмный: <b>${fmtMoney(calc.hired)}</b>`);
     if (calc.film > 0) calcParts.push(`Плёнка: <b>${fmtMoney(calc.film)}</b> <span>(с отходом, по закупке)</span>`);
     if (calc.supplies > 0) calcParts.push(`Расходники: <b>${fmtMoney(calc.supplies)}</b>${!sized && offering && serviceOfferingHasSupplies(offering) ? ` <span>(по норме услуги: ${academyEsc(serviceOfferingSupplies(offering).filter(x => x.supply).map(x => `${x.supply.name} ${x.qtyPerUnit} ${supplyUnitLabel(x.supply.unit)}/${serviceOfferingUnitShort(offering)}`).join(', '))})</span>` : ''}`);
@@ -12304,7 +12226,6 @@ function renderQuickEntryLegacy() {
   const sample = sampleOrder ? quickEntryEconomics(sampleOrder) : null;
   const checks = quickEntryChecks(orders);
   const pd = db.settings.pricingDefaults || {};
-  const seniorPct = Number(db.settings?.seniorInstallerBonusPct) || 0;
   const liveSummary = `<section class="card qe-current-summary">
     <div class="qe-current-summary-head"><div><span class="qe-kicker">Итог проекта</span><small>CRM считает тем же механизмом, что склад и зарплата</small></div><span class="qe-current-status">Черновик · в расчёты не входит</span></div>
     <div class="qe-row qe-summary-client"><span>Клиенту</span><b>${fmtMoney(total)}</b></div>
@@ -12352,7 +12273,7 @@ function renderQuickEntryLegacy() {
         ${liveSummary}
         ${sample ? `<section class="card"><span class="qe-kicker">${academyEsc(sampleOrder.number)} · как посчитано</span>
           <div class="qe-row"><span>Выручка</span><b>${fmtMoney(sample.revenue)}</b></div>
-          <div class="qe-row"><span>Монтаж (ставка услуги × объём, поровну на бригаду${seniorPct ? `, старший +${seniorPct} %` : ''})</span><b>${fmtMoney(sample.pss.installers)}</b></div>
+          <div class="qe-row"><span>Монтаж (ставка услуги × объём, поровну на бригаду)</span><b>${fmtMoney(sample.pss.installers)}</b></div>
           <div class="qe-row"><span>Менеджер (% от выручки)</span><b>${fmtMoney(sample.pss.manager)}</b></div>
           <div class="qe-row"><span>Плёнка (закупка со склада + отход)</span><b>${fmtMoney(sample.pss.film)}</b></div>
           <div class="qe-row"><span>Расходники услуг</span><b>${fmtMoney(sample.pss.consumables)}</b></div>
@@ -12372,7 +12293,6 @@ function renderQuickEntryLegacy() {
         </section>
         <section class="card"><span class="qe-kicker">Как считает CRM</span>
           <div class="qe-row"><span>Монтажник на сделке</span><b>ставка услуги / sq ft × объём, поровну на бригаду</b></div>
-          <div class="qe-row"><span>Старший монтажник</span><b>${seniorPct ? `+${seniorPct} % к своей доле` : 'надбавка не задана'}</b></div>
           <div class="qe-row"><span>Наёмный</span><b>фикс на строке услуги → прямой расход</b></div>
           <div class="qe-row"><span>Менеджер на проценте</span><b>% от выручки проекта${!(Number(pd.managerPct) > 0) ? '' : ` (по умолчанию ${pd.managerPct} %)`}</b></div>
           <div class="qe-row"><span>Оклады</span><b>в постоянных, не на проекте</b></div>
@@ -13328,6 +13248,16 @@ function measureVisitDurationText(minutes) {
   const m = minutes % 60;
   return h ? `${h} ч ${m} мин` : `${m} мин`;
 }
+/** The day in Los Angeles, whatever the phone's own clock zone is: 2026-12-29. */
+function fieldDayKey(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : '';
+}
+/** Owner, 2026-12-28: «Выехал» only on the day of the visit in Los Angeles, or after it. No date, no departure. */
+function fieldDayReached(at, now = new Date()) {
+  const day = at ? fieldDayKey(at) : '';
+  return Boolean(day) && fieldDayKey(now) >= day;
+}
 function measureVisitCanAct(o) {
   const u = currentUser();
   return Boolean(o && u && o.status === 'measurement_scheduled' && (u.role === 'owner' || u.role === 'manager' || o.measurerId === u.id));
@@ -13356,7 +13286,7 @@ function measureVisitStart(oid) {
  */
 function measureVisitDepart(oid) {
   const o = getOrder(oid);
-  if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt) return;
+  if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt || !fieldDayReached(o.measurementAt)) return;
   // Owner, 2026-12-18: «Выехал» also opens the route — opened right in the tap, or the phone blocks it.
   if (o.measurerId === state.currentUserId) measureVisitOpenRoute(o);
   const at = new Date().toISOString();
@@ -13406,7 +13336,7 @@ function measureVisitCheckOut(oid) {
 /**
  * The project is the first screen of a visit. Owner, 2026-12-28: «я приехал на объект — у меня должна быть возможность
  * нажать, что я на объекте… перед замером он должен нажать. И все, он на объекте, потом у него через отдельную кнопку
- * должен открываться модуль замера». So: «Я на объекте» first (it never waits for «Выехал»), then «Внести замер» as a
+ * должен открываться модуль замера». So: «Я на объекте» never waits for «Выехал», then «Внести замер» as a
  * button of its own, then «Закончил». Only the owner or the assigned measurer clocks a visit here.
  */
 function measureVisitCardHtml(o, c) {
@@ -13425,22 +13355,27 @@ function measureVisitCardHtml(o, c) {
   const canFinish = arrived && !finished && (u.role === 'owner' || !v.startedBy || v.startedBy === u.id);
   const button = (key, cls, label, onclick) => `<button type="button" class="${cls}" data-visit-project-action="${key}" onclick="${onclick}">${label}</button>`;
   const hasSizes = typeof projectHasEnteredSizes === 'function' && projectHasEnteredSizes(o);
-  const buttons = !arrived
-    ? button('arrive', 'btn-primary measure-visit-main', '📍 Я на объекте', `measureVisitStart('${oid}')`)
-      + (v.enRouteAt ? '' : button('depart', 'btn-ghost', '🚗 Выехал, сообщить клиенту', `measureVisitDepart('${oid}')`))
+  const dayReached = fieldDayReached(o.measurementAt);
+  const waits = !arrived && !v.enRouteAt && !dayReached;
+  // Before the day of the measure there is nothing to press for the trip: date, time and address stand there instead.
+  const buttons = waits ? '' : !arrived
+    ? (v.enRouteAt ? '' : button('depart', 'btn-primary measure-visit-main', '🚗 Выехал на объект', `measureVisitDepart('${oid}')`))
+      + button('arrive', v.enRouteAt ? 'btn-primary measure-visit-main' : 'btn-ghost', '📍 Я на объекте', `measureVisitStart('${oid}')`)
     : button('measure', 'btn-primary measure-visit-main', hasSizes ? '📐 Продолжить замер' : '📐 Внести замер', `openMeasurerV25ForOrder('${oid}')`)
       + (canFinish ? button('finish', 'btn-ghost', '✓ Закончил', `measureVisitCheckOut('${oid}')`) : '');
   const status = finished
     ? `✓ Выезд закончен в ${academyEsc(time(v.finishedAt))} · на объекте ${measureVisitDurationText(measureVisitMinutes(o))} · замер ещё не сдан`
     : arrived
       ? `✓ На объекте с ${academyEsc(time(v.startedAt))} · <span data-visit-elapsed>${measureVisitDurationText(measureVisitMinutes(o))}</span>`
-      : `${v.enRouteAt ? `🚗 Выехал в ${academyEsc(time(v.enRouteAt))}. ` : ''}Нажмите, когда приехали. После этого откроется «Внести замер».`;
+      : waits
+      ? `<span data-visit-waits>📅 ${o.measurementAt ? academyEsc(measureWhenText(o)) : 'Дата замера не назначена'}<br>📍 ${academyEsc((typeof orderAddress === 'function' && orderAddress(o, c)) || 'Адрес не указан')}<br>«Выехал на объект» появится в день замера.</span>`
+      : `${v.enRouteAt ? `🚗 Выехал в ${academyEsc(time(v.enRouteAt))}. Нажмите «Я на объекте», когда приехали.` : 'Нажмите «Выехал на объект»: клиент узнает, кто к нему едет.'} После приезда откроется «Внести замер».`;
   return `<section class="measure-visit-project" data-measure-visit-project data-measure-visit="${finished ? 'done' : arrived ? 'running' : 'ready'}" aria-label="Выезд на замер">
     <div class="measure-visit-project-contact"><b>Выезд на замер · ${academyEsc(name)}</b>
       ${tel ? `<a href="tel:${academyEsc(tel)}" aria-label="Позвонить контакту объекта">${academyEsc(phone)}</a>` : '<span>Телефон не указан</span>'}
     </div>
     <div class="measure-visit-project-status">${status}</div>
-    <div class="measure-visit-project-buttons">${buttons}</div>
+    ${buttons ? `<div class="measure-visit-project-buttons">${buttons}</div>` : ''}
   </section>`;
 }
 function measureVisitBarHtml(o) {
@@ -13450,8 +13385,10 @@ function measureVisitBarHtml(o) {
     const arrival = typeof measureArrivalBannerHtml === 'function' ? measureArrivalBannerHtml(o) : '';
     const depart = visit.enRouteAt
       ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
-      : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
-    return arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#15803d !important;border-color:#15803d !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+      : !fieldDayReached(o.measurementAt)
+      ? `<div class="measure-visit-chip" data-measure-visit="waits" style="flex:1 1 100%;padding:8px 12px">📅 ${o.measurementAt ? academyEsc(measureWhenText(o)) : 'Дата замера не назначена'}. «Выехал на объект» появится в день замера.</div>`
+      : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на объект — сообщить клиенту</button>`;
+    return fieldDayReached(o.measurementAt) || visit.enRouteAt ? arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#15803d !important;border-color:#15803d !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>` : depart;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -15952,10 +15889,12 @@ function installerServiceShareLines(order, userId) {
     const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
     const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
     const amount = Math.round((total / crew) * 100) / 100;
-    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}) }];
+    const glass = typed ? lines.filter(other => typedOf(other) === typed).flatMap(other => other.windows || []) : line.windows || [];
+    const films = typeof windowCatalog !== 'function' ? [] : [...new Set(glass.map(win => windowCatalog(win)).filter(Boolean).map(item => `${item.brand || ''} ${item.model || ''}`.trim()).filter(Boolean))];
+    return [{ name: line.name || 'Услуга', ...(films.length ? { films } : {}), direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}) }];
   });
 }
-/** The part of the share the owner typed for a service measured by windows: it takes no senior bonus. */
+/** The part of the share the owner typed for a service measured by windows. */
 function installerTypedServiceShare(order, userId) {
   return Math.round(installerServiceShareLines(order, userId).filter(line => line.typed).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
 }
@@ -16000,13 +15939,17 @@ function payrollStatementServices(user, order) {
  *  project card's crew sum, bonuses, road, the weekly minimum, adjustments and «с прошлых недель».
  *  A project whose act is not signed yet stays apart from confirmed money, as in the payroll's
  *  «ожидает закрытия»; its sum is not added to «Заработано». */
-/** The installer sees the line's name and sum only: the owner's own comment on a bonus stays in «Зарплата». */
+/** Every amount has a name of its own; what it was for is `crmShellInstallerExtra` (owner, 2026-12-29:
+ *  «у меня же должно быть полное описание, за что я получил… за что была доплата, либо недоплата»). */
 function installerCabinetExtraLabel(item) {
   if (item.kind === 'bonus') return 'Доплата';
   if (item.kind === 'travel_comp') return 'Дорога';
   if (item.kind === 'weekly_minimum') return 'Доплата до недельного минимума';
-  if (item.kind === 'adjustment') return 'Корректировка';
-  return 'Начисление';
+  if (item.kind === 'adjustment') return Number(item.amount) < 0 ? 'Вычет' : 'Доплата по объекту';
+  if (item.kind === 'salary') return 'Оклад';
+  if (item.kind === 'commission' || item.kind === 'team') return 'Процент с проектов';
+  if (item.kind === 'fixed_per_job') return 'Ставка за объект';
+  return 'Оплата работы';
 }
 function installerCabinetPaySummary(user, calc, bounds) {
   const extraKinds = ['bonus', 'travel_comp', 'weekly_minimum', 'adjustment'];
@@ -16020,11 +15963,12 @@ function installerCabinetPaySummary(user, calc, bounds) {
     // The same rule as the payroll line's status: a bonus is money; other work on an unsigned project waits.
     const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
     if (order && !extraKinds.includes(item.kind)) {
-      const row = objects.get(order.id) || { order, closed: Boolean(order.actSignedAt), amount: 0 };
+      const row = objects.get(order.id) || { order, closed: Boolean(order.actSignedAt), amount: 0, items: [] };
       row.amount += amount;
+      row.items.push(item);
       objects.set(order.id, row);
     } else {
-      extras.push({ kind: item.kind || '', label: installerCabinetExtraLabel(item), amount, waits, preliminary: Boolean(item.preliminary), pendingAmount: Number(item.pendingAmount) || 0, date: item.date || '', order });
+      extras.push({ kind: item.kind || '', label: installerCabinetExtraLabel(item), amount, waits, preliminary: Boolean(item.preliminary), pendingAmount: Number(item.pendingAmount) || 0, date: item.date || '', order, item });
     }
     if (waits) pending += amount; else confirmed += amount;
   });

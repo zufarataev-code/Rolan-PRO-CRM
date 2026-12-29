@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+
+import { fieldDock } from "../crm-shell/field-sections";
 
 // Owner, 2026-12-19/20: the measurer's phone screen — «Календарь, Статистика, Зарплата, Задачи»,
 // his own numbers only, an overdue measurement handed in backdated without a client message.
@@ -14,8 +16,9 @@ const legacyFn = (name: string) => {
 const localDateKey = `function localDateKey(value = new Date()) { const date = value instanceof Date ? value : new Date(value); return \`\${date.getFullYear()}-\${String(date.getMonth() + 1).padStart(2,'0')}-\${String(date.getDate()).padStart(2,'0')}\`; }`;
 
 test("the measurer's dock holds Сегодня, Календарь, Статистика, Зарплата, Задачи", () => {
-  assert.match(legacyCrm, /\['dashboard', '⌂'\], \['calendar', '□'\], \['analytics', '▥'\], \['payroll', '\$'\], \['tasks', '✓'\]/);
-  assert.match(legacyCrm, /\['analytics', 'Статистика', '📈'\],\n    \['payroll', 'Зарплата', '💰'\]/);
+  assert.deepEqual(fieldDock("measurer").map((section) => section.dock), ["Сегодня", "Календарь", "Статистика", "Зарплата", "Задачи"]);
+  // Owner, 2026-12-28: «иконки были цветными… они стали не цветными».
+  for (const section of fieldDock("measurer")) assert.ok(existsSync(`public/brand/menu/${section.image}.webp`), section.key);
   assert.match(legacyCrm, /case 'analytics': return renderMeasurerStats\(\);\n      case 'payroll': return renderMeasurerPay\(\);/);
 });
 

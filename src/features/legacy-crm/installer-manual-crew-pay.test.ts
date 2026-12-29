@@ -19,7 +19,7 @@ function load(order: Row) {
     { id: 'b', role: 'installer', payConfig: { type: 'per_sqft' } },
   ];
   const ctx: any = vm.createContext({
-    db: { settings: { seniorInstallerBonusPct: 10, complexityCoefs: { standard: 1 } } },
+    db: { settings: { complexityCoefs: { standard: 1 } } },
     getUser: (id: string) => users.find(u => u.id === id),
     projectStages: () => [],
     measureAllWindows: () => [],
@@ -42,7 +42,7 @@ function load(order: Row) {
   });
   vm.runInContext(['projectLineManualInstallerPay', 'installerPayRules', 'installerComplexityFactor', 'payrollPieceRateOn', 'installerFrenchFactor', 'installerWindowPayFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
     'installerWorkLinePay', 'orderAdditionalWorkPayoutForUser', 'orderQuickInstallerPayoutForUser', 'orderInstallerBrigadeBase', 'installerTravel',
-    'installerVisitExtras', 'payrollLineKind', 'installerStaffCrew', 'installerLineContractorOnly', 'installerLineCoefficient', 'installerLineRate', 'installerServiceShareLines', 'installerServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
+    'installerVisitExtras', 'payrollLineKind', 'installerStaffCrew', 'installerLineContractorOnly', 'installerLineCoefficient', 'installerLineRate', 'installerServiceShareLines', 'installerServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n'), ctx);
   return ctx;
 }
 

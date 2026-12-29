@@ -60,8 +60,9 @@ Every CRM update ships as a numbered release, and the previous release can be br
 
 ## CRM architecture
 
-- `/legacy-crm` is the active operating workspace.
-- `private/legacy/rolanpro-crm-cloud.html` is the legacy CRM UI served by Next.js.
+- `/crm` is the core and the only shell: one menu, one header, one address per section, for every role.
+- `private/legacy/rolanpro-crm-cloud.html` is the working engine served by `/legacy-crm`. It is opened by people only inside the one frame of `/crm`; it is not a second CRM and gets no menu, header or section of its own.
+- **Change the core, never lay over it (Owner, 2026-12-28, a standing rule).** A change is made in the place that already does the job. When a screen is redrawn, the old one is deleted in the same pull request: its code, its buttons and its links, with old addresses leading to the new one. Two screens for one job are never merged, not even «for now». Data is never deleted with a screen.
 - `app/api/v1` contains authenticated server APIs.
 - Prisma/PostgreSQL is the system of record for server data.
 - Google Workspace is only for one-to-one client correspondence.

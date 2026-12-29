@@ -131,6 +131,9 @@ jobs:
         run: npm run build
 
       - name: Start application
+        env:
+          # An installer starts his day from 8:00 to 18:00; the checks run at any hour.
+          INSTALLER_DAY_START_HOURS: '0-24'
         run: |
           nohup npx next start -H 127.0.0.1 -p 3000 > next.log 2>&1 &
           for i in $(seq 1 60); do
@@ -538,6 +541,11 @@ jobs:
           path: test-results/installer-day/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Every menu item stays in the one CRM shell
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/one-crm-shell.browser.ts
 
       - name: New /crm interface is the landing page (#578)
         env:

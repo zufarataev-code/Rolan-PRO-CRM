@@ -21,7 +21,7 @@ function navFor(role: string) {
   return JSON.parse(JSON.stringify(context.out)) as { navItems: string[][]; mobileNavItems: string[][] };
 }
 
-for (const role of ["owner", "manager", "measurer", "installer"]) {
+for (const role of ["owner", "manager"]) {
   test(`${role}: every phone dock section has the same name as in the sidebar`, () => {
     const { navItems, mobileNavItems } = navFor(role);
     assert.ok(mobileNavItems.length >= 3);
@@ -40,14 +40,12 @@ test("owner and manager see Пульс бизнеса and Проекты, not О
   }
 });
 
-test("field roles keep their short dock names in the sidebar too", () => {
-  assert.deepEqual(navFor("measurer").mobileNavItems.map(([, label]) => label), ["Сегодня", "Календарь", "Статистика", "Зарплата", "Мои задачи"]);
-  assert.deepEqual(navFor("installer").mobileNavItems.map(([, label]) => label), ["Сегодня", "Календарь", "Зарплата", "Аналитика"]);
-  assert.match(legacy, /case 'installations': return 'Работы';/);
+test("the field roles have no menu here: theirs is in /crm", () => {
+  for (const role of ["measurer", "installer"]) assert.deepEqual(navFor(role), { navItems: [], mobileNavItems: [] });
 });
 
 test("the back button inside a project names the same section as the menu", () => {
-  assert.ok(legacy.includes("← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>"));
+  assert.ok(legacy.includes("← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Сегодня' : T('orders')}</button>"));
   assert.ok(!legacy.includes("← ${isInstaller ? 'Мои задачи'"));
 });
 
@@ -56,7 +54,7 @@ test("buttons that open Работы or Замеры use those names, not Мои
     legacy.indexOf("function renderInstallerTechnicalWorkspace("),
     legacy.indexOf("function", legacy.indexOf("function renderInstallerTechnicalWorkspace(") + 10),
   );
-  assert.match(installer, /state\.view='installations'; location\.hash=''; render\(\);">← Работы<\/button>/);
+  assert.match(installer, /selectAppView\('installations'\)">← Мои работы<\/button>/);
   assert.doesNotMatch(legacy, /state\.view='installations'[^>]*>← Мои задачи/);
   assert.doesNotMatch(legacy, /state\.view='measurements'[^"]*"[^>]*>📐 Мои задачи/);
 });

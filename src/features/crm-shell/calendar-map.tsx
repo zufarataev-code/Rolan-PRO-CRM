@@ -271,8 +271,13 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
   }, [key]);
 
   // The free map lives outside React; take it down when the calendar closes.
+  // A zoom still running on a closed map reads a pane that is already gone.
   useEffect(() => () => {
-    if (mapRef.current?.provider === "free") mapRef.current.map.remove();
+    const current = mapRef.current;
+    if (current?.provider === "free") {
+      current.map.stop?.();
+      current.map.remove();
+    }
     mapRef.current = null;
   }, []);
 
@@ -295,7 +300,10 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
       const center = { lat: config?.lat ?? 34.0522, lng: config?.lon ?? -118.2437 };
       if (mapRef.current && mapRef.current.el !== el) {
         // Google refused after drawing: its map is gone with its box, the free map takes the new box.
-        if (mapRef.current.provider === "free") mapRef.current.map.remove();
+        if (mapRef.current.provider === "free") {
+          mapRef.current.map.stop?.();
+          mapRef.current.map.remove();
+        }
         mapRef.current = null;
         markersRef.current = [];
       }
@@ -319,7 +327,9 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
             subdomains: "abcd",
             attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
           }).addTo(map);
-          setTimeout(() => map.invalidateSize(), 250);
+          window.setTimeout(() => {
+            if (mapRef.current?.map === map && map.getContainer?.()?.isConnected) map.invalidateSize();
+          }, 250);
         }
         mapRef.current = { provider, map, el };
       }
@@ -406,6 +416,8 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
     })();
     return () => {
       cancelled = true;
+      const current = mapRef.current;
+      if (current?.provider === "free") current.map.stop?.();
     };
   }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, config?.mapId, config?.styles, officeAddress, neon, role]);
 

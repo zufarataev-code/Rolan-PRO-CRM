@@ -49,14 +49,14 @@ const MORE_LIGHT_BOXES = [
 
 /** Dark in both themes: their own rules paint them so. */
 const ALWAYS_DARK = [
-  ".rates-hero", ".ops-hero", ".rp-cashier-crumb.current",
+  ".ops-hero", ".rp-cashier-crumb.current",
   ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
-  // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
-  ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
 ];
+/** Dark only in the dark theme. Owner, 2026-12-29: the light theme paints these white, so their letters stay dark. */
+const DARK_THEME_ONLY = [".rates-hero", ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown"];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
 const PLATES = [
@@ -85,6 +85,8 @@ ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 /* One window or room opened beside the list of sizes: its light boxes stand on the panel's own dark ground. */
 ${EMERALD} .mm-cs-panel :is(.manager-window-card, .manager-window-card-head, .manager-window-service-bar, .manager-room-focus-head, .manager-measure-services, .manager-size-placeholder) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+${EMERALD} :where(${DARK_THEME_ONLY.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(${DARK_THEME_ONLY.join(", ")}) { ${DARK_INK} ${ALIASES} }
 /* Measurement v2 stays a dark emerald sheet in the light theme too. Its body and footer are light boxes, so they need light letters here. */
 ${ANY} :where(.manager-measure-modal.mm-v2-on, .manager-measure-modal.mm-v2-on .manager-measure-body, .manager-measure-modal.mm-v2-on .manager-measure-footer) { ${LIGHT_INK} ${ALIASES} }
 /* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white
@@ -115,9 +117,8 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
 /* The window of an extra payment stays dark in both themes, and so do its fields.
    The claim window is white in the light theme, so its fields keep the dark letters of that theme.
    The document exception stays here too: it adds weight, without it the general rule above wins. */
-${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(.installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
 ${LIGHT} :where(.claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
-${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT},
 ${EMERALD} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {
   ${LIGHT_INK} ${ALIASES}
   color: #f7fffb !important;
@@ -125,7 +126,15 @@ ${EMERALD} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMEN
   background-color: #0a221c !important;
   border-color: #8fd0b4 !important;
 }
-${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-kp) { color: #0b3d30 !important; }
+${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {
+  ${DARK_INK} ${ALIASES}
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  background-color: #ffffff !important;
+  border-color: #b9d3c7 !important;
+}
+${EMERALD} :where(.manager-measure-modal.mm-v2-on .mm-v2-kp) { color: #0b3d30 !important; }
+${LIGHT} :where(.manager-measure-modal.mm-v2-on .mm-v2-kp) { color: #f7f8f9 !important; -webkit-text-fill-color: #f7f8f9 !important; }
 ${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-badge.warn, .manager-measure-modal.mm-v2-on .mm-v2-film.is-warn, .manager-measure-modal.mm-v2-on .mm-v2-ready.warn, .manager-measure-modal.mm-v2-on .mm-v2-waste.warn, .manager-measure-modal.mm-v2-on .mm-v2-kp-warn) { color: #fff6e8 !important; -webkit-text-fill-color: #fff6e8 !important; background: #8a4b08 !important; }
 ${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-badge.bad, .manager-measure-modal.mm-v2-on .mm-v2-ready.bad, .manager-measure-modal.mm-v2-on .mm-v2-waste.bad) { color: #fff5f5 !important; -webkit-text-fill-color: #fff5f5 !important; background: #8f2424 !important; }
 ${ANY} :where(.manager-measure-modal.mm-v2-on .mm-v2-pad .frac) { color: #fff6d8 !important; -webkit-text-fill-color: #fff6d8 !important; background: #6a4a12 !important; }
@@ -225,16 +234,6 @@ ${LIGHT}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head,
 ${LIGHT}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :where(b, span) {
   color: var(--dir-deep, #002e32) !important;
   -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
-}
-
-/* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
-html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {
-  width: fit-content;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: #0f3d30 !important;
-  color: #f7fffb !important;
-  -webkit-text-fill-color: currentcolor !important;
 }
 `;
 

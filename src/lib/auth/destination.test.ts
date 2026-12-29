@@ -8,13 +8,14 @@ test("владелец и менеджер попадают в новый инт
   assert.equal(destinationForRoles(["MANAGER"]), "/crm");
 });
 
-test("полевые роли попадают в ту же рабочую CRM", () => {
-  assert.equal(destinationForRoles(["CONSULTANT"]), "/legacy-crm");
-  assert.equal(destinationForRoles(["INSTALLER"]), "/legacy-crm");
+test("специалист по установке и замерщик попадают в свой кабинет в /crm", () => {
+  assert.equal(destinationForRoles(["CONSULTANT"]), "/crm");
+  assert.equal(destinationForRoles(["INSTALLER"]), "/crm");
 });
 
 test("при нескольких ролях выигрывает более широкая", () => {
-  assert.equal(destinationForRoles(["INSTALLER", "CONSULTANT"]), "/legacy-crm");
+  // Кто был замерщиком в последний раз, того /crm сам отправит в его кабинет (field-cabinet.ts).
+  assert.equal(destinationForRoles(["INSTALLER", "CONSULTANT"]), "/crm");
   assert.equal(destinationForRoles(["MANAGER", "CONSULTANT"]), "/crm");
 });
 

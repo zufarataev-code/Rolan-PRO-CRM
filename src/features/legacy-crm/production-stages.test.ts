@@ -130,7 +130,7 @@ test('two completed stages accrue in their own weeks and payment cannot count ei
   payload.payrollPayments=[];
   const html=composeProductionHtml(readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8'), readFileSync('private/legacy/production-stages.js','utf8'));
   const source=(name:string)=>{const start=html.indexOf(`function ${name}(`);return html.slice(start,html.indexOf('\n}',start)+2);};
-  const c=vm.createContext({db:payload,state:{currentUserId:'owner'},getOrder:()=>o,getUser:(id:string)=>payload.users.find((u:Row)=>u.id===id),installerSeniorFactor:()=>1,
+  const c=vm.createContext({db:payload,state:{currentUserId:'owner'},getOrder:()=>o,getUser:(id:string)=>payload.users.find((u:Row)=>u.id===id),
     measureAllWindows:(order:Row)=>order.measurements.rooms.flatMap((room:Row)=>room.windows.map((win:Row)=>({room,win}))),
     orderQuickInstallerPayoutForUser:()=>0,orderAdditionalWorkPayoutForUser:()=>0,orderActualAreaSqft:()=>100,
     financeDate:(value:string)=>new Date(value),fmtMoney:String,uid:()=>String(payload.payrollPayments.length),save:()=>{},render:()=>{},confirm:()=>true,alert:()=>{},
@@ -159,7 +159,7 @@ test('historical services accrue and settle in each service completion period',(
   const source=(name:string)=>{const start=html.indexOf(`function ${name}(`);return html.slice(start,html.indexOf('\n}',start)+2);};
   const c=vm.createContext({db:payload,state:{currentUserId:'owner'},getOrder:()=>order,getUser:(id:string)=>payload.users.find((u:Row)=>u.id===id),
     projectQuickLines:()=>[{id:'jan'},{id:'feb'}],projectLines:()=>lines,projectStages:()=>[],projectQuickDateValue:(value:string)=>value,
-    projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,installerSeniorFactor:()=>1,orderInstallerPayoutForUser:()=>300,
+    projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,orderInstallerPayoutForUser:()=>300,
     financeDate:(value:string)=>new Date(value),fmtMoney:String,uid:()=>String(payload.payrollPayments.length+order.payouts.length),save:()=>{},render:()=>{},confirm:()=>true,alert:()=>{},
   });
   vm.runInContext(['historicalProjectInstallerAccruals','calcUserPayoutForPeriod','payrollPeriodAllocatedAmount','payrollPaidForPeriod','markPayoutPaid'].map(source).join('\n'),c);
@@ -185,7 +185,7 @@ test('each historical visit receives its minimum in the month when it happened',
   const source=(name:string)=>{const start=html.indexOf(`function ${name}(`);return html.slice(start,html.indexOf('\n}',start)+2);};
   const c=vm.createContext({db:payload,state:{currentUserId:'owner'},getUser:()=>user,projectStages:()=>[],
     projectQuickLines:()=>[{id:'jan'},{id:'feb'}],projectLines:()=>lines,projectQuickDateValue:(value:string)=>value,
-    projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,installerSeniorFactor:()=>1,
+    projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,
     installerPayRules:()=>({minimumPerVisit:200,travelPerHour:20}),installerTravel:()=>({paid:false,hours:0}),
   });
   vm.runInContext(['historicalProjectInstallerAccruals','calcUserPayoutForPeriod'].map(source).join('\n'),c);
@@ -206,7 +206,7 @@ test('a historical service longer than fourteen days keeps every visit accrual',
   const html=composeProductionHtml(readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8'), readFileSync('private/legacy/production-stages.js','utf8'));
   const source=(name:string)=>{const start=html.indexOf(`function ${name}(`);return html.slice(start,html.indexOf('\n}',start)+2);};
   const c=vm.createContext({projectQuickLines:()=>[{id:'long'}],projectLines:()=>lines,projectQuickDateValue:(value:string)=>value,
-    projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,installerSeniorFactor:()=>1,
+    projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,
     installerPayRules:()=>({minimumPerVisit:200,travelPerHour:20}),installerTravel:()=>({paid:false,hours:0}),
   });
   vm.runInContext(source('historicalProjectInstallerAccruals'),c);
@@ -229,7 +229,7 @@ test('fixed-per-job installer receives one historical accrual on the last servic
   const source=(name:string)=>{const start=html.indexOf(`function ${name}(`);return html.slice(start,html.indexOf('\n}',start)+2);};
   const c=vm.createContext({db:payload,state:{currentUserId:'owner'},getOrder:()=>order,getUser:(id:string)=>payload.users.find((u:Row)=>u.id===id),
     projectQuickLines:()=>[{id:'jan'},{id:'feb'}],projectLines:()=>lines,projectQuickDateValue:(value:string)=>value,
-    installerSeniorFactor:()=>1,financeDate:(value:string)=>new Date(value),fmtMoney:String,uid:()=>String(payload.payrollPayments.length+order.payouts.length),save:()=>{},render:()=>{},confirm:()=>true,alert:()=>{},
+    financeDate:(value:string)=>new Date(value),fmtMoney:String,uid:()=>String(payload.payrollPayments.length+order.payouts.length),save:()=>{},render:()=>{},confirm:()=>true,alert:()=>{},
   });
   vm.runInContext(['historicalProjectInstallerAccruals','calcUserPayoutForPeriod','payrollPeriodAllocatedAmount','payrollPaidForPeriod','markPayoutPaid'].map(source).join('\n'),c);
   const january=[new Date('2026-01-01T00:00:00Z'),new Date('2026-01-31T23:59:59Z')];

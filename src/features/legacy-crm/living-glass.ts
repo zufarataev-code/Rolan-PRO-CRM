@@ -185,7 +185,7 @@ ${EMERALD} ${WORKSPACE} {
 ${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {${LIGHT_INK}}
-/* Measurement v2 is a dark emerald sheet in both themes. The measure body is a light box, so its dark ink must not land on the dark sheet. */
+/* Measurement v2 stays a dark emerald sheet in the dark theme. The light theme paints the same sheet light, with dark letters. */
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-body,
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
@@ -265,6 +265,140 @@ html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-fi
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
   caret-color: #f7fffb !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-body,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-workspace,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-main,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-card,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-row,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input),
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span),
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2 small,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-row small {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .measure-visit-chip :is(b, span) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pill,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-chip,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs button,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #b9d3c7 !important;
+  caret-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-chip.on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pill.on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs button.on {
+  background: #d2e3da !important;
+  background-color: #d2e3da !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-add,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border-color: #004d4f !important;
+}
+${THEME} .tech-sheet .tag {
+  color: #7c2d12 !important;
+  -webkit-text-fill-color: #7c2d12 !important;
+}
+${THEME} .cut-roll-run-controls button {
+  color: #1e293b !important;
+  -webkit-text-fill-color: #1e293b !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-film.is-ok,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.ok,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.ok {
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) #iday .iday-ask input {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+html[data-rp-crm-theme="emerald"] #iday .iday-ask input {
+  background: #0d3a32 !important;
+  background-color: #0d3a32 !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-crm-theme="emerald"] .iday-ask input::placeholder {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  opacity: 1 !important;
+}
+${THEME} .tech-window-dims {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  background: #ffffff !important;
+}
+@media (max-width: 767px) {
+  ${THEME} .tech-window {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-extra span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad button {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #b9d3c7 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo svg {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  stroke: #002e32 !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]):not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]):not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  caret-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft b,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-hint,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-meta b,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-meta span {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
 }
 
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */
@@ -491,6 +625,12 @@ ${OFFICE} .ai-agent-header .ai-agent-close { color: inherit; }
 ${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
   background: var(--lg-panel) !important;
   border-inline-start-width: 3px;
+}
+/* The agent panel stays a light box, but these insight cards are painted dark in the dark theme. */
+${EMERALD} ${WORKSPACE} .ai-agent-panel .space-y-3 > section[style],
+${EMERALD} ${WORKSPACE} .ai-agent-panel .space-y-3 > section[style] :is(div, span, button, p, b, strong) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
 }
 ${EMBEDDED} .ai-agent-panel { box-shadow: none; }
 ${OFFICE} .modal-backdrop { background: rgba(4, 16, 12, .66); }
@@ -1467,6 +1607,10 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
     color: #14506b !important;
     -webkit-text-fill-color: #14506b !important;
   }
+  ${EMERALD} body:has(> #app > .app-shell.role-measurer) .app-shell.role-measurer .app-content .field-task-card :is(.field-task-kicker, .field-task-meta, .field-task-meta a) {
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
+  }
   ${SHELL}.role-measurer .app-content .field-task-card .field-task-meta { border-inline-start-color: #14506b; }
   ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button { color: #d7f3e8 !important; }
   ${EMERALD} ${SHELL}.role-measurer .mobile-primary-nav button.active { color: #8fd0b4 !important; }
@@ -1503,13 +1647,42 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
     color: #004d4f !important;
     -webkit-text-fill-color: #004d4f !important;
   }
-  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3,
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .installer-work-group > h3 {
     color: #002e32 !important;
     -webkit-text-fill-color: #002e32 !important;
+    background: #ffffff !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
+  }
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head h3,
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
+    background: #0f3d30 !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
   }
   ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
     color: #004d4f !important;
     -webkit-text-fill-color: #004d4f !important;
+    background: #ffffff !important;
+  }
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .installer-work-group > h3 {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
+  }
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .installer-work-group > h3 {
+    background: #0f3d30 !important;
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
   }
   ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
     color: #002e32 !important;
@@ -1531,6 +1704,22 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
     color: #004d4f !important;
     -webkit-text-fill-color: #004d4f !important;
   }
+}
+
+/* Counts and job headings stand on the photograph on a computer too. */
+${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.field-section-head > span, .installer-work-group > h3, .field-section-head button) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  padding: 2px 8px !important;
+  border-radius: 4px !important;
+}
+${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) :is(.field-section-head > span, .field-section-head h3, .field-section-head button, .installer-work-group > h3) {
+  background: #0f3d30 !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  padding: 2px 8px !important;
+  border-radius: 4px !important;
 }
 
 /* Phone measurer cards stay light mint in the dark theme. Their labels stay dark.
@@ -2053,6 +2242,178 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
   min-height: 46px !important;
   height: 46px !important;
   text-align: center;
+}
+
+/* Owner, 2026-12-29: the status on «Сегодня» is a small pill, like the chips of «Пульт владельца».
+   Time is the large line; the client, the address and the service follow. A missing name is never «-». */
+${THEME} .app-shell:is(.role-measurer, .role-installer) :is(.field-task-card, .field-metric-strip, .field-route-strip, .iday-visit-card) {
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card {
+  margin-bottom: 12px;
+  border: 1px solid #c5d9d0 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-card {
+  border-color: #3d6b5c !important;
+  background: #0d2c28 !important;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-time {
+  font-size: 1.45rem !important;
+  line-height: 1.15 !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.02em;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-time {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-status {
+  display: inline-flex !important;
+  align-items: center;
+  align-self: flex-start;
+  flex: none;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 1px 8px !important;
+  border-radius: 999px !important;
+  border: 1px solid !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  line-height: 1.4 !important;
+  white-space: nowrap;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-status.is-accepted,
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-status.is-done {
+  background: #d5f0df !important;
+  border-color: #2f8f5b !important;
+  color: #0f5a34 !important;
+  -webkit-text-fill-color: #0f5a34 !important;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-status.is-waiting {
+  background: #fff1cc !important;
+  border-color: #d29a1f !important;
+  color: #6b4300 !important;
+  -webkit-text-fill-color: #6b4300 !important;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid #c5d9d0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip,
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-route-strip {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #c5d9d0;
+  background: #ffffff;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) :is(.field-metric-strip, .field-route-strip) {
+  border-color: #3d6b5c;
+  background: #0d2c28;
+  color: #f4fff9;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-route-strip { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-route-go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #004d4f;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  font-weight: 700;
+  text-decoration: none;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-route-go { background: #0b6b4e; }
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-actions {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.9fr 0.9fr;
+  border-top: 1px solid #d2e3da;
+  background: #f7fbf9;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-actions { border-top-color: #3d6b5c; background: #0a2421; }
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-actions > * {
+  min-height: 44px;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  background: transparent !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-actions > * {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-actions .field-primary-action {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-actions .field-primary-action { background: #0b6b4e !important; }
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-card h3,
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-kicker,
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-meta,
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-route-title,
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-route-line,
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip :is(small, strong) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-card h3,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-kicker,
+${EMERALD} body:has(> #app > .app-shell.role-measurer) .app-shell.role-measurer .app-content .field-task-card :is(.field-task-kicker, .field-task-meta, .field-task-meta a),
+${EMERALD} .app-shell.role-installer .app-content .field-task-card .field-task-meta,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-size,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-size b,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-route-title,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-route-line,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip :is(small, strong) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-route-strip {
+  background: #0d2c28 !important;
+  border-color: #3d6b5c !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-actions {
+  background: #0a2421 !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-actions > * {
+  background: #0a2421 !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  border-right-color: #3d6b5c !important;
+}
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-actions .field-primary-action {
+  background: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${THEME} .app-shell:is(.role-measurer, .role-installer) .field-task-size {
+  margin-top: 8px;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  font-size: 13px;
 }
 `;
 

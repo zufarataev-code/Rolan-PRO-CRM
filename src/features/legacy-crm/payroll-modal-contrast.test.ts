@@ -42,14 +42,17 @@ test("the ink layer knows the pale sheet of the workspace windows and the dark f
   assert.match(box(".order-workspace-modal-body:not(.hist-page)"), /--ink: #10312b;/, "dark letters on the pale sheet in both themes");
   const fields = INK_CSS.indexOf(":where(.installer-adjust-modal) :where(:is(input");
   assert.ok(fields > INK_CSS.indexOf("/* 2. Fields"), "after the general rule for fields, which has the same weight");
-  assert.match(INK_CSS.slice(fields, fields + 400), /--ink: #f7fffb;/, "light letters in the dark fields");
+  assert.match(INK_CSS.slice(fields, fields + 400), /--ink: #10312b;/, "dark letters in the light fields");
   const claimFields = INK_CSS.indexOf(":where(.claim-dialog) :where(:is(input");
   assert.ok(claimFields > fields, "the light claim window is named after the dark fields");
   assert.match(INK_CSS.slice(claimFields, claimFields + 400), /--ink: #10312b;/, "dark letters in the light claim fields");
   const tail = (from: number) => INK_CSS.slice(from, INK_CSS.indexOf("{", from)).match(/:not\(\.pdf-document.*$/)?.[0].trim();
   assert.ok(tail(fields), "the document exception adds weight to a rule");
   assert.equal(tail(fields), tail(INK_CSS.indexOf("/* 2. Fields") + 1), "the same weight as the general rule for fields");
-  for (const name of [".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown"]) assert.match(box(`${name},`) || box(`${name})`), /--ink: #f7fffb;/, `${name} is dark in both themes`);
+  for (const name of [".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown"]) {
+    assert.match(INK_CSS, new RegExp(`\\[data-rp-crm-theme="emerald"\\][^{]*${name.replace(".", "\\.")}[^{]*\\{[^}]*--ink: #f7fffb;`), `${name} stays dark in the dark theme`);
+    assert.match(INK_CSS, new RegExp(`:not\\(\\[data-rp-crm-theme="emerald"\\]\\)[^{]*${name.replace(".", "\\.")}[^{]*\\{[^}]*--ink: #10312b;`), `${name} is light in the light theme`);
+  }
   assert.match(INK_CSS, /\[data-rp-crm-theme="emerald"\][^{]*:where\(\.claim-card, \.claim-dialog\) \{[^}]*--ink: #f7fffb;/, "claim windows stay dark in the dark theme");
 });
 

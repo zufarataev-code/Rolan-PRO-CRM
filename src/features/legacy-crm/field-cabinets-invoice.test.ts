@@ -39,7 +39,7 @@ test('«Завершить замер» is inside the studio; the measurer may l
 
 test('field days are local: «сегодня/завтра/просрочен» and project numbers by the local date', () => {
   const c: any = vm.createContext({ Date });
-  vm.runInContext(slice(html, 'function localDateKey(value = new Date()) {', 'function taskDueDateKey(') + slice(html, 'function fieldDayLabel(value) {', 'function orderMeasuredSqft('), c);
+  vm.runInContext(slice(stages, 'function fieldDayKey(', 'function measureVisitCanAct(') + slice(html, 'function localDateKey(value = new Date()) {', 'function taskDueDateKey(') + slice(html, 'function fieldDayLabel(value) {', 'function orderMeasuredSqft('), c);
   const now = new Date();
   assert.equal(c.fieldDayLabel(now.toISOString()), 'сегодня');
   assert.equal(c.fieldDayLabel(new Date(now.getTime() + 86400000).toISOString()), 'завтра');
@@ -48,15 +48,11 @@ test('field days are local: «сегодня/завтра/просрочен» a
   assert.equal((html.match(/'R-' \+ localDateKey\(\)\.slice\(2\)\.replace\(\/-\/g,''\)/g) || []).length, 3);
 });
 
-test('installer: one next step everywhere, overdue said so, pay on the card, map folded', () => {
-  const dash = slice(html, 'function renderInstallerDashboard() {', 'async function renderInstallerMap(');
-  assert.match(dash, /installerOrderPrimaryAction\(nextTask\)/);
-  assert.match(dash, /Просрочено: \$\{overdue\.length\}/);
-  assert.match(dash, /<details class="card mt-4 p-0 overflow-hidden installer-map-fold"/);
+test('installer: done goes through «Мои услуги», with one next step on the card', () => {
   const list = slice(html, 'function renderInstallerList(tasks) {', '\nfunction ');
+  assert.match(list, /installerOrderPrimaryAction\(o\)/);
   assert.doesNotMatch(list, /changeStatus\('\$\{o\.id\}','installation_done'\)/, 'done goes through «Мои услуги», not around it');
   assert.match(html, /title: 'Отметить мои услуги выполненными'/);
-  assert.match(html, /Часы за последние 30 смен/);
 });
 
 function invoiceContext(order: Row, client: Row, settings: Row) {

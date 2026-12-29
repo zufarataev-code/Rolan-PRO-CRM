@@ -1,8 +1,9 @@
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { prisma } from "@/lib/db";
 import { countMoney, dayRow, marksOf, ownWorkspace, readTeamWorkspace } from "./cabinet";
-import { addDays, dateInZone, weekStartOf } from "./ledger";
+import { addDays, dateInZone, weekEarned, weekStartOf } from "./ledger";
 import { reviewDay, type PressResult } from "./press";
+import { loadSiteSteps } from "./site-store";
 import { DAY_ZONE, PAPERS, dateColumn, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate } from "./store";
 
 type Row = Record<string, unknown>;
@@ -22,7 +23,9 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
   const members = team.members.filter((member) => member.isActive && member.roles.includes(ROLE_CODES.INSTALLER));
   const ids = members.map((member) => member.userId);
   const from = [week, addDays(today, -35)].sort()[0];
-  const [days, terms, papers] = await Promise.all([loadDays(ids, from, today, now), loadTerms(ids), loadPapers(ids, now)]);
+  const [days, terms, papers, sites] = await Promise.all([
+    loadDays(ids, from, today, now), loadTerms(ids), loadPapers(ids, now), loadSiteSteps({ since: week, until: addDays(week, 7) }),
+  ]);
   const installers = members.map((member) => {
     const own = days.get(member.userId)!;
     const current = own.get(workDate(own, now))?.summary;
@@ -35,7 +38,7 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
     const inWeek = [...own.entries()].filter(([date]) => date >= week && date <= addDays(week, 6)).sort((a, b) => a[0].localeCompare(b[0]));
     const workspace = ownWorkspace(team.payload, team.members, member.userId);
     const money = countMoney(workspace, week, { from: week, to: addDays(week, 6) });
-    const share = "error" in money ? 0 : money.objects.reduce((sum, item) => sum + (item.amount ?? 0), 0);
+    const earned = "error" in money ? weekEarned([], []) : weekEarned(money.objects, money.pay.extras);
     const forgotten = forgottenDays(own, today);
     return {
       userId: member.userId, name: member.fullName, status,
@@ -44,11 +47,12 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
         reviews: day.reviews.filter((review) => review.status === "pending"),
       })),
       weekDays: inWeek.map(([, day]) => dayRow(day.summary)),
-      money: weekMoney(inWeek.map(([, day]) => day.summary), share, terms.get(member.userId)!, week, today),
-      share: Math.round(share * 100) / 100, rating: workspace.ratings, papers: papers.get(member.userId)!, terms: terms.get(member.userId)!,
+      money: weekMoney(inWeek.map(([, day]) => day.summary), earned.objects, terms.get(member.userId)!, week, today),
+      share: earned.total, extras: earned.extras, extrasWait: earned.waits, rating: workspace.ratings, papers: papers.get(member.userId)!, terms: terms.get(member.userId)!,
     };
   });
-  return { week, today, owner: options.owner, installers };
+  const names = new Map(team.members.map((member) => [member.userId, member.fullName]));
+  return { week, today, owner: options.owner, installers, sites: sites.map(({ userId, ...site }) => ({ ...site, by: names.get(userId) ?? "" })) };
 }
 
 async function isInstaller(userId: unknown) {

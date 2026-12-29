@@ -121,7 +121,7 @@ export const INSTALLER_WORK_CHIPS = [
 ] as const;
 
 export function installerCalendarEvents<T extends { kind: string; mine?: boolean }>(events: T[]) {
-  return events.filter((event) => event.kind === "install" && event.mine !== false);
+  return events.filter((event) => ["install", "complaint", "measure"].includes(event.kind) && event.mine !== false);
 }
 
 export const INSTALLER_WORK_LABELS: Record<string, string> = {

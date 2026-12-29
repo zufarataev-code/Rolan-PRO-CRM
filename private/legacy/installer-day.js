@@ -141,6 +141,10 @@ function installerDaySaved() {
 function installerDayPage(body) {
   return `<section id="iday" class="iday">${body}</section>`;
 }
+/** The first screen of a section of the menu: there is nothing to go back to. */
+function installerDayTitle(title) {
+  return `<div class="iday-head"><h2>${title}</h2></div>`;
+}
 function installerDayBack(title) {
   return `<div class="iday-head"><button type="button" class="iday-gh iday-back" onclick="installerDayGo('')" aria-label="Назад">‹</button><h2>${title}</h2></div>`;
 }
@@ -278,7 +282,7 @@ function installerDayWeekCard() {
   return `<button type="button" class="iday-card iday-side" onclick="selectAppView('analytics')">${installerDayRing('hours', guarantee ? hours / guarantee : hours / 40, `${Math.floor(minutes / 60)} ч`)}<span><small>Моя неделя</small><b class="iday-num">${guarantee ? `${hours} ч из ${guarantee}` : installerDayHours(minutes)}</b><small>Смотреть часы и заказы</small></span></button>`;
 }
 function installerDayGenaCard() {
-  return `<button type="button" class="iday-card iday-side" onclick="selectAppView('installerMore');installerDayGo('gena')"><img class="iday-gena" src="/landing/rolan-mascot.webp" alt="" width="64" height="64"><span><b>Спросить Гену</b><small>Как резать и клеить, что взять, твои часы и заказы</small></span></button>`;
+  return `<button type="button" class="iday-card iday-side" onclick="selectAppView('gena')"><img class="iday-gena" src="/landing/rolan-mascot.webp" alt="" width="64" height="64"><span><b>Спросить Гену</b><small>Как резать и клеить, что взять, твои часы и заказы</small></span></button>`;
 }
 function installerDayForgottenTile() {
   const date = installerDayBox().day?.forgotten?.at(-1);
@@ -290,34 +294,104 @@ function installerDayForgottenTile() {
 function renderInstallerDayToday() {
   const user = currentUser();
   const box = installerDayBox();
-  const hello = installerHelloHtml(user);
   const wait = installerDayNeed('day');
-  if (wait) return `${hello}${installerDayPage(wait)}`;
+  if (wait) return installerDayPage(wait);
   const day = box.day.day;
   if (box.sub.startsWith('fix')) return installerDayPage(installerDayFixHtml(box.sub.slice(4) || box.day.date));
   if (box.sub === 'trip') return installerDayPage(installerDayTripHtml(user));
   if (box.sub === 'windows') return installerDayPage(installerDayWindowsHtml(user));
+  if (box.sub === 'site') return installerDayPage(installerDaySiteHtml(user));
   if (day.open && (box.sub === 'end')) return installerDayPage(installerDayEndHtml(user));
   if (day.activity === 'trip') return installerDayPage(installerDayTripHtml(user));
   const orders = installerDayOrders(user);
   const order = orders[0] || null;
-  const claims = typeof claimInstallerTodayHtml === 'function' ? claimInstallerTodayHtml(user) : '';
   const body = !day.startedAt ? installerDayStartHtml(user, order, orders)
     : day.endedAt ? installerDayClosedHtml(user)
     : installerDayWorkHtml(user, order, orders);
-  return `${hello}${claims}${installerDayPage(installerDayForgottenTile() + body)}`;
+  return installerDayPage(installerDayForgottenTile() + body);
+}
+/** His own open tasks, the ones without a person too: the same rule as in «Мои задачи». */
+function installerDayTasks(user) {
+  return (db.tasks || []).filter(task => task.status !== 'done' && (!(task.teamIds || []).length || task.teamIds.includes(user.id)))
+    .map(task => ({ task, date: task.dueAt ? taskDueDateKey(task.dueAt, task) : '' }))
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || String(a.task.dueAt || '').localeCompare(String(b.task.dueAt || '')));
+}
+/** Everything he is put on, by day: installs with their work, claims and measurements. */
+function installerDayPlan(user) {
+  const at = value => ({ date: localDateKey(value), clock: installerDayClock(value) });
+  const place = order => academyEsc(orderAddress(order, getClient(order.clientId)) || 'Адрес не внесён');
+  const name = order => academyEsc(installerFirstName(getClient(order.clientId)));
+  const installs = installerVisibleOrders(user.id)
+    .filter(order => (order.installerIds || []).includes(user.id) && order.installationAt && INSTALLER_OPEN_STATUSES.includes(order.status) && order.status !== 'installation_done' && !installerDayLeft(order, user))
+    .map(order => ({ ...at(order.installationAt), tone: 'film', kind: 'Монтаж', title: name(order), sub: `${academyEsc(installerDayWork(order, user))}. ${place(order)}`, click: `openOrder('${order.id}')` }));
+  const claims = (typeof claimAll === 'function' ? claimAll() : [])
+    .filter(({ claim }) => claim.assigneeId === user.id && !claim.archived && ['scheduled', 'in_progress'].includes(claim.status) && claim.scheduledAt)
+    .map(({ order, claim }) => ({ date: claimDayKey(claim.scheduledAt), clock: /T/.test(claim.scheduledAt) ? installerDayClock(claim.scheduledAt) : '', tone: 'warn', kind: 'Рекламация', title: name(order), sub: [academyEsc(claim.description || ''), place(order)].filter(Boolean).join('. '), click: `openOrder('${order.id}')` }));
+  const measures = (db.orders || []).filter(order => order.measurerId === user.id && order.measurementAt && !measurementHandedInAt(order))
+    .map(order => ({ ...at(order.measurementAt), tone: 'hours', kind: 'Замер', title: name(order), sub: place(order), click: `openOrder('${order.id}')` }));
+  return [...installs, ...claims, ...measures].filter(item => item.date).sort((a, b) => a.date.localeCompare(b.date) || String(a.clock).localeCompare(String(b.clock)));
+}
+function installerDayPlanLine(item) {
+  return installerDayLine(`${item.clock ? `<b class="iday-at">${item.clock}</b> ` : ''}${item.kind}: ${item.title}`, '', item.sub, item.tone, item.click);
+}
+function installerDayTaskLine({ task, date }, today) {
+  const late = date && date < today;
+  return `<label class="iday-line"><i class="iday-dot iday-${late ? 'warn' : 'other'}"></i><span class="iday-line-main"><span>${academyEsc(task.title || 'Задача')}</span><small>${[late ? `Срок был ${installerDayDate(date)}` : '', academyEsc(task.notes || '')].filter(Boolean).join('. ')}</small></span><input type="checkbox" onchange="toggleTaskDone('${task.id}')" aria-label="Сделано: ${academyEsc(task.title || '')}"></label>`;
+}
+/** What stands before him: today first, then the nearest days, so an empty today still says what comes next. */
+function installerDayAheadHtml(user, skipToday) {
+  const today = installerDayBox().day.date;
+  const plan = installerDayPlan(user), tasks = installerDayTasks(user);
+  const now = plan.filter(item => item.date === today && !(skipToday && item.kind === 'Монтаж'));
+  const due = tasks.filter(item => item.date && item.date <= today);
+  const coming = plan.filter(item => item.date > today), later = tasks.filter(item => item.date > today);
+  const dates = [...new Set([...coming, ...later].map(item => item.date))].sort().slice(0, 4);
+  const tomorrow = installerDayMoveDate(today, 1);
+  const undated = tasks.filter(item => !item.date).slice(0, 5);
+  return `${now.length ? `<div class="iday-card" data-iday-today><h3>${skipToday ? 'Ещё сегодня' : 'Объекты на сегодня'}</h3>${now.map(installerDayPlanLine).join('')}</div>` : ''}
+    <div class="iday-card" data-iday-tasks><h3>Задачи на сегодня</h3>${due.map(item => installerDayTaskLine(item, today)).join('') || '<div class="iday-muted">Задач на сегодня нет.</div>'}${undated.length ? `<h3>Без срока</h3>${undated.map(item => installerDayTaskLine(item, today)).join('')}` : ''}</div>
+    <div class="iday-card" data-iday-ahead><h3>Ближайшие дни</h3>${dates.map(date => `<div class="iday-date">${date === tomorrow ? `Завтра, ${installerDayDate(date)}` : installerDayDate(date, 'long')}</div>${coming.filter(item => item.date === date).map(installerDayPlanLine).join('')}${later.filter(item => item.date === date).map(item => installerDayTaskLine(item, today)).join('')}`).join('') || '<div class="iday-muted">На ближайшие дни пока ничего не назначено.</div>'}<button type="button" class="iday-gh" onclick="selectAppView('calendar')">Весь календарь</button></div>`;
 }
 function installerDayPlanTile(user, orders) {
-  if (!orders.length) return installerDayTile('meal', '<div class="iday-k">Сегодня</div><h2>Объектов на сегодня нет</h2><div>Если ты на работе, начни день на складе.</div>', { lit: false });
+  if (!orders.length) return installerDayTile('meal', '<div class="iday-k">Сегодня</div><h2>Объектов на сегодня нет</h2><div>Что впереди, смотри ниже.</div>', { lit: false });
   const first = orders[0], client = getClient(first.clientId);
   const access = projectSiteSummary(first, client);
-  return installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>Монтаж сегодня</div><h1>${academyEsc(installerFirstName(client))}</h1><div>${academyEsc(installerDayWork(first, user))}</div><div class="iday-stops">${installerDayLine('<b class="iday-at">8:00</b> Склад')}${orders.map(order => installerDayLine(`<b class="iday-at">${installerDayClock(order.installationAt) || '—'}</b> ${academyEsc(orderAddress(order, getClient(order.clientId)) || 'Адрес не внесён')}`)).join('')}</div>${access ? `<small>${academyEsc(access)}</small>` : ''}`);
+  const title = typeof fieldVisitTitle === 'function' ? fieldVisitTitle(first, client) : installerFirstName(client);
+  const status = first.status === 'installation_accepted' ? 'Принят' : first.status === 'installation_scheduled' ? 'Ждёт принятия' : 'В работе';
+  const tone = first.status === 'installation_scheduled' ? 'is-waiting' : 'is-accepted';
+  return `<article class="field-task-card iday-visit-card">
+    <div class="field-task-card-main">
+      <div class="field-task-head"><b class="field-task-time">${academyEsc(installerDayClock(first.installationAt) || '—')}</b><span class="field-task-status ${tone}">${status}</span></div>
+      <div class="field-task-kicker">Монтаж сегодня${first.number ? ` · ${academyEsc(first.number)}` : ''}</div>
+      <h3>${academyEsc(title)}</h3>
+      <div class="field-task-meta">${academyEsc(orderAddress(first, client) || 'Адрес не внесён')}</div>
+      <div class="field-task-chips"><span class="field-task-chip">${academyEsc(installerDayWork(first, user))}</span></div>
+      ${access ? `<div class="field-task-size">${academyEsc(access)}</div>` : ''}
+      ${orders.slice(1).map(order => `<div class="field-task-size"><b>${academyEsc(installerDayClock(order.installationAt) || '—')}</b> ${academyEsc(typeof fieldVisitTitle === 'function' ? fieldVisitTitle(order, getClient(order.clientId)) : installerFirstName(getClient(order.clientId)))} · ${academyEsc(orderAddress(order, getClient(order.clientId)) || 'Адрес не внесён')}</div>`).join('')}
+    </div>
+  </article>`;
+}
+/** The working day is started from 8:00 to 18:00 in Los Angeles. The server checks the same hours by its own clock. */
+function installerDayStartHours() {
+  return installerDayBox().day?.startHours || { from: 8, to: 18 };
+}
+function installerDayMayStart(now = new Date()) {
+  const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Los_Angeles' }).format(now));
+  const { from, to } = installerDayStartHours();
+  return hour >= from && hour < to;
+}
+function installerDayStartButton() {
+  const { from, to } = installerDayStartHours();
+  if (!installerDayMayStart()) return `<div class="iday-foot"><button type="button" class="iday-btn" data-iday-next disabled>Начать рабочий день<small>Можно с ${from}:00 до ${to}:00</small></button></div>`;
+  return installerDayButton('Начать рабочий день', "installerDayPress({ action: 'start' })", `Пойдёт таймер. ${installerDaySaved()}`);
 }
 function installerDayStartHtml(user, order, orders) {
   return `${installerDayPlanTile(user, orders)}
-    ${order ? `<div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayMap(getOrder('${order.id}'))">Маршрут</button><button type="button" class="iday-gh" onclick="openTechnicalSheet('${order.id}')">Наряд</button><button type="button" class="iday-gh" onclick="openCutSheet('${order.id}')">Раскрой</button></div>${installerDayTakeCard(order)}` : ''}
+    ${order ? `<div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayMap(getOrder('${order.id}'))">Маршрут</button><button type="button" class="iday-gh" onclick="openTechnicalSheet('${order.id}')">Наряд</button><button type="button" class="iday-gh" onclick="openCutSheet('${order.id}')">Раскрой</button></div>` : ''}
+    ${installerDayAheadHtml(user, orders.length > 0)}
+    ${order ? `${installerDayTakeCard(order)}${installerDaySiteCard(order, user)}` : ''}
     ${installerDayWeekCard()}${installerDayGenaCard()}
-    ${installerDayButton('Я на складе, начать день', "installerDayPress({ action: 'start' })", `${installerDaySaved()}<br>После нажатия можно отменить`)}`;
+    ${installerDayStartButton()}`;
 }
 function installerDayWorkHtml(user, order, orders) {
   const box = installerDayBox(), day = box.day.day;
@@ -333,10 +407,12 @@ function installerDayWorkHtml(user, order, orders) {
   return `${installerDayTile(act.tone, `<div class="iday-k"><i class="iday-dot iday-${act.tone}"></i>${act.now}</div><div class="iday-big" data-iday-clock>${installerDayHours(installerDayPaidNow())}</div><div>День начат в ${installerDayClock(day.startedAt)}</div>${box.day.canUndo ? '<button type="button" class="iday-link" onclick="installerDayPress({ action: \'undo_start\' })">Отменить начало</button>' : ''}`)}
     <div class="iday-row iday-tight">${small('film', minutes('film'))}${small('other', minutes('other'))}${small('drive', minutes('drive'))}</div>
     <div class="iday-row iday-tight">${small('rest', minutes('rest'))}${small('meal', mealSub)}</div>
+    ${installerDaySiteCard(order, user)}
     ${order ? `<div class="iday-card"><button type="button" class="iday-side" onclick="installerDayGo('windows')">${installerDayRing('film', windows.length ? done / windows.length : 0, windows.length ? `${done} / ${windows.length}` : '—')}<span><small>${academyEsc(client)}, ${academyEsc(orderAddress(order, getClient(order.clientId)) || '')}</small><b class="iday-num">${academyEsc(next?.room.name || (windows.length ? 'Все окна готовы' : 'Окна не внесены'))}</b><small>${next ? `Сейчас ${done + 1}-е окно из ${windows.length}` : 'Список окон'}</small></span></button>
       <div class="iday-chips">${[['Фото до', (order.photos || []).some(photo => photo.category === 'before')], ['Окна', windows.length > 0 && done === windows.length], ['Фото после', !installerAfterPhotoMissing(order)], ['Акт клиента', Boolean(order.actSignedAt)]].map(([name, on]) => `<span><i class="iday-dot iday-${on ? 'film' : 'meal'}"></i>${name}${on ? ' ✓' : ''}</span>`).join('')}</div></div>
     <div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayMap(getOrder('${order.id}'))">Маршрут</button><button type="button" class="iday-gh" onclick="openTechnicalSheet('${order.id}')">Наряд</button><button type="button" class="iday-gh" onclick="openCutSheet('${order.id}')">Раскрой</button></div>
     <div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayPhoto('${order.id}','','before')">Фото до</button><button type="button" class="iday-gh" onclick="installerDayCall('${order.id}')">Менеджер</button><button type="button" class="iday-gh iday-alarm" onclick="installerOpenProblem()">Проблема</button></div>` : installerDayTile('film', `<div class="iday-k">Сегодня</div><h2>Объекты закончены</h2><div>Осталось закрыть день.</div>`, { lit: false })}
+    ${installerDayAheadHtml(user, true)}
     ${orders.length > 1 ? `<div class="iday-card"><h3>Дальше сегодня</h3>${orders.slice(1).map(item => installerDayLine(academyEsc(installerFirstName(getClient(item.clientId))), installerDayClock(item.installationAt), academyEsc(orderAddress(item, getClient(item.clientId)) || ''), 'film', `openOrder('${item.id}')`)).join('')}</div>` : ''}
     <div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayGo('trip')"><i class="iday-dot iday-drive"></i>Поездка для компании</button>${order ? `<button type="button" class="iday-gh" onclick="installerDayGo('end')">Закончить день</button>` : ''}</div>
     ${installerDayGenaCard()}
@@ -349,6 +425,8 @@ function installerDayNext(order, day, arrived, windows, next) {
   if (!arrived) return day.activity === 'drive' && day.orderId === order.id
     ? installerDayButton('Приехал, начинаю работу', `installerDayArrive('${order.id}')`, installerDaySaved())
     : installerDayButton('Поехал на объект', `installerDayLeaveFor('${order.id}')`, installerDaySaved());
+  const site = installerDaySiteLeadsNow(order, currentUser());
+  if (site) return installerDayButton(site.name, "installerDayGo('site')", 'Порядок на объекте');
   if (day.activity !== 'film' && next) return installerDayButton('Дальше клею плёнку', "installerDaySwitch('film')", installerDaySaved());
   if (next) return installerDayButton('Окно готово, снять фото', `installerDayWindowDone('${order.id}','${next.id}')`, installerDaySaved());
   return installerDayButton('Объект готов', `installerDayObjectDone('${order.id}')`, installerDaySaved());
@@ -408,6 +486,99 @@ function installerDayWindowsHtml(user) {
   const rooms = {};
   installerDayWindows(order, user).forEach(item => { (rooms[item.room.id || item.room.name] = rooms[item.room.id || item.room.name] || { room: item.room, items: [] }).items.push(item); });
   return `${installerDayBack(`Окна, ${academyEsc(installerFirstName(getClient(order.clientId)))}`)}${Object.values(rooms).map(({ room, items }) => `<div class="iday-card"><h3>${academyEsc(room.name || 'Комната')}</h3>${items.map((item, index) => `<label class="iday-line"><span class="iday-line-main"><span>Окно ${academyEsc(item.name || index + 1)}</span><small>${(Number(windowActualAreaSqft(item.win)) || 0).toFixed(1)} ft²</small></span><input type="checkbox" ${item.done ? 'checked' : ''} onchange="installerToggleWindow('${order.id}','${item.id}')" aria-label="Готово"></label>`).join('')}<button type="button" class="iday-gh" onclick="installerDayPhoto('${order.id}','${room.id || ''}','after')">Снять фото комнаты</button></div>`).join('') || '<div class="iday-card iday-muted">Окна этого объекта ещё не внесены.</div>'}`;
+}
+
+/* ---------- порядок на объекте ---------- */
+/**
+ * Owner, 2026-12-26 and 2026-12-28: the client is warned, the crew comes in with shoe covers on, walks round, accepts the
+ * glass (chips go to the manager before the work), asks before moving anything, covers the floor and the furniture, and at
+ * the end shows the work, says thank you and asks for a review. It leads him and never locks him: he can go on without it.
+ * The client never sees his own number, so nothing here dials the client from his phone.
+ */
+function installerDaySiteSteps() {
+  return [
+    { code: 'call', name: 'Предупредить клиента', hint: 'Клиент должен знать, что вы едете и во сколько будете. Свой номер ему не показывай.', button: 'Отметить', answers: [['company', 'Позвонил с номера компании'], ['manager', 'Пусть позвонит менеджер']], tell: { manager: 'Менеджер сразу получит сообщение и позвонит клиенту с номера компании.' } },
+    { code: 'shoes', name: 'Надеть бахилы', hint: 'До того, как зашёл в дом.', button: 'Надел' },
+    { code: 'walk', name: 'Обойти объект', hint: 'Пройдите вместе по всем окнам: комнаты, плёнка, что где клеим. Никого нет, обойди сам.', button: 'Обошли', answers: [['owner', 'С хозяином'], ['person', 'С его человеком'], ['nobody', 'Никого нет']] },
+    { code: 'glass', name: 'Принять стекло', hint: 'Осмотри каждое стекло до работы: царапины, сколы, трещины.', button: 'Стекло принял', answers: [['clean', 'Всё чистое'], ['marked', 'Есть дефекты']], ask: { marked: 'Где и что' }, place: 'Гостиная, окно 2: царапина снизу', photo: ['before', 'Снять стекло до работы'],
+      tell: { marked: 'Сними каждый скол и царапину. Менеджер сразу получит сообщение и скажет хозяину до начала работы, чтобы это не записали на нас.' } },
+    { code: 'move', name: 'Спросить, что можно двигать', hint: 'Мебель, шторы, техника, цветы у окон. Сначала спроси хозяина, потом двигай.', button: 'Отметить', answers: [['yes', 'Можно'], ['nothing', 'Двигать нечего'], ['no', 'Нельзя'], ['away', 'Хозяина нет']],
+      tell: { no: 'Не двигай. Закрой вещи плёнкой, а если к окну не подойти, позвони менеджеру.', away: 'Менеджер сразу получит сообщение и спросит хозяина. До ответа ничего не двигай.' } },
+    { code: 'floor', name: 'Закрыть пол и мебель', hint: 'Постели защитную плёнку на пол у окон и накрой мебель рядом, чтобы ничего не намокло и не вздулось. Спроси, куда поставить инструменты, и ставь их на плёнку.', button: 'Закрыл' },
+    { code: 'show', name: 'Сдать работу', hint: 'Покажи клиенту каждое окно и спроси, принимает ли он работу. Потом сними результат.', button: 'Работу сдал', last: true, answers: [['accepted', 'Принял'], ['remarks', 'Есть замечания'], ['absent', 'Клиента нет']], ask: { remarks: 'Что сказал клиент' }, place: 'Просит протереть окно на кухне', photo: ['after', 'Снять готовую работу'],
+      tell: { absent: 'Сними каждое окно. Менеджер отправит клиенту акт, а Зуфар посмотрит работу по фото.' } },
+    { code: 'thanks', name: 'Поблагодарить и попросить отзыв', hint: 'Скажи спасибо за заказ и попроси написать отзыв о работе.', button: 'Готово', last: true, answers: [['asked', 'Попросил'], ['absent', 'Клиента нет']] },
+  ];
+}
+function installerDaySiteDone(orderId, code) {
+  return (installerDayBox().day?.site?.[orderId] || []).find(item => item.step === code);
+}
+/** The next step of the order: the ones before work, then the last one when every window is ready. */
+function installerDaySiteNext(order, user) {
+  if (!order) return null;
+  const windows = installerDayWindows(order, user), ready = windows.length > 0 && windows.every(item => item.done);
+  return installerDaySiteSteps().find(step => (ready ? step.last : !step.last) && !installerDaySiteDone(order.id, step.code)) || null;
+}
+/** Does the big button lead by the order now? Not after he chose to go on without it, and not when he already glues. */
+function installerDaySiteLeadsNow(order, user) {
+  const step = installerDaySiteNext(order, user);
+  if (!step || installerDayBox().siteSkip?.[`${order.id}:${step.last ? 'last' : 'first'}`]) return null;
+  return step.last || !installerDayWindows(order, user).some(item => item.done) ? step : null;
+}
+function installerDaySiteAnswer(step, done) {
+  return [(step.answers || []).find(([code]) => code === done?.answer)?.[1], done?.note].filter(Boolean).map(academyEsc).join('. ');
+}
+function installerDaySiteCard(order, user) {
+  if (!order) return '';
+  const steps = installerDaySiteSteps(), done = steps.filter(step => installerDaySiteDone(order.id, step.code)).length, next = installerDaySiteNext(order, user);
+  return `<button type="button" class="iday-card iday-side" data-iday-site onclick="installerDayGo('site')">${installerDayRing('film', done / steps.length, `${done} / ${steps.length}`)}<span><small>Порядок на объекте</small><b class="iday-num">${next ? next.name : done === steps.length ? 'Всё сделано' : 'Дальше окна'}</b><small>Один порядок на бригаду: что отметил один, видят все</small></span></button>`;
+}
+function installerDaySiteHtml(user) {
+  const box = installerDayBox(), order = installerDayOrders(user)[0];
+  if (!order) return `${installerDayBack('Порядок на объекте')}<div class="iday-card iday-muted">Объекта сейчас нет.</div>`;
+  const steps = installerDaySiteSteps(), next = installerDaySiteNext(order, user);
+  const current = steps.find(step => step.code === box.form.step) || next;
+  const answer = box.form.answer || '', ask = current?.ask?.[answer], client = getClient(order.clientId);
+  const list = steps.map((step, index) => {
+    const done = installerDaySiteDone(order.id, step.code);
+    return installerDayLine(`${index + 1}. ${step.name}`, done ? `✓ ${installerDayClock(done.at)}` : '', done ? installerDaySiteAnswer(step, done) : '', done ? (['marked', 'remarks'].includes(done.answer) ? 'warn' : 'film') : 'meal', `installerDaySiteOpen('${step.code}')`);
+  }).join('');
+  const was = current && installerDaySiteDone(order.id, current.code);
+  return `${installerDayBack('Порядок на объекте')}
+    ${current ? installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>${academyEsc(installerFirstName(client))}, шаг ${steps.findIndex(step => step.code === current.code) + 1} из ${steps.length}</div><h2>${current.name}</h2><div>${current.hint}</div>${was ? `<button type="button" class="iday-link" onclick="installerDaySiteUndo('${order.id}','${current.code}')">Отменить отметку</button>` : ''}`)
+      : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Порядок на объекте</div><h2>До работы всё сделано</h2><div>Клей окна. Когда закончите, сдай работу клиенту.</div>', { lit: false })}
+    ${current?.answers ? installerDayPick('answer', current.answers, '') : ''}
+    ${current?.tell?.[answer] ? `<div class="iday-card" data-iday-tell>${current.tell[answer]}</div>` : ''}
+    ${ask ? `<div class="iday-card"><label class="iday-field">${ask}<textarea rows="3" maxlength="480" oninput="installerDayForm('note', this.value)" placeholder="${current.place}">${academyEsc(box.form.note || '')}</textarea></label></div>` : ''}
+    ${current?.photo ? `<button type="button" class="iday-gh" onclick="installerDayPhoto('${order.id}','','${current.photo[0]}')">${current.photo[1]}</button>` : ''}
+    <div class="iday-card">${list}</div>
+    ${next ? `<button type="button" class="iday-gh" onclick="installerDaySiteLeave('${order.id}','${next.last ? 'last' : 'first'}')">Продолжить без порядка</button>` : ''}
+    ${current ? installerDayButton(current.button, `installerDaySitePress('${order.id}','${current.code}')`, installerDaySaved()) : installerDayButton('К окнам', "installerDayGo('')")}`;
+}
+function installerDaySiteOpen(code) {
+  const box = installerDayBox(), user = currentUser(), order = installerDayOrders(user)[0], done = order && installerDaySiteDone(order.id, code);
+  box.form = { step: code, answer: done?.answer || '', note: done?.note || '' };
+  installerDayTop();
+  render();
+}
+function installerDaySiteLeave(orderId, part) {
+  const box = installerDayBox();
+  box.siteSkip = { ...(box.siteSkip || {}), [`${orderId}:${part}`]: true };
+  installerDayGo('');
+}
+async function installerDaySitePress(orderId, code) {
+  const box = installerDayBox(), step = installerDaySiteSteps().find(item => item.code === code), answer = box.form.answer || '', note = String(box.form.note || '').trim();
+  if (step.answers && !answer) return alert('Выбери ответ.');
+  if (step.ask?.[answer] && !note) return alert(`Напиши: ${step.ask[answer].toLowerCase()}.`);
+  // The manager tells the client by the photo. A phone with no camera still goes on.
+  if (code === 'glass' && answer === 'marked' && !(getOrder(orderId)?.photos || []).some(photo => photo.category === 'before') && !confirm('Фото дефектов нет. Без фото хозяину трудно доказать, что так и было. Отметить без фото?')) return;
+  if (!await installerDayPress({ action: 'site', order_id: orderId, step: code, ...(answer ? { answer } : {}), ...(step.ask?.[answer] ? { note } : {}) })) return;
+  // The next step stands on the same page; after the last one he is back at the day.
+  const order = getOrder(orderId), user = currentUser();
+  installerDayGo(installerDayArrived(order, user) && installerDaySiteNext(order, user) ? 'site' : '');
+}
+async function installerDaySiteUndo(orderId, code) {
+  if (await installerDayPress({ action: 'site', order_id: orderId, step: code, done: false })) installerDaySiteOpen(code);
 }
 
 /* ---------- поездка для компании ---------- */
@@ -476,10 +647,11 @@ async function installerDayFinish() {
   const user = currentUser(), order = installerDayOrders(user)[0];
   if (await installerDayPress({ action: 'end', ...(box.form.mealFree ? { meal_free: box.form.mealFree === 'yes' } : {}), ...(order && installerDayArrived(order, user) ? { order_id: order.id } : {}) })) installerDayGo('');
 }
-function installerDayClosedHtml() {
+function installerDayClosedHtml(user) {
   const box = installerDayBox(), day = box.day.day;
   return `${installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>День закрыт</div><div class="iday-big">${installerDayHours(day.paidMinutes)}</div><div>С ${installerDayClock(day.startedAt)} до ${installerDayClock(day.endedAt)}. Место больше не сохраняется.</div>`)}
     <div class="iday-card">${installerDayBar(day.minutes)}${installerDayLines(day.minutes)}</div>
+    ${installerDayAheadHtml(user, false)}
     ${installerDayWeekCard()}<button type="button" class="iday-gh" onclick="installerDayGo('fix:${box.day.date}')">Исправить время</button>${installerDayGenaCard()}`;
 }
 function installerDayFixHtml(date) {
@@ -530,14 +702,71 @@ function installerDayWeek(days) {
   box.error = '';
   render();
 }
+function installerDaySpan(from, to) {
+  return from === to ? installerDayDate(from) : from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}–${installerDayDate(to)}` : `${installerDayDate(from)} – ${installerDayDate(to)}`;
+}
+/** How one row was counted, in the words of the row: 96.9 ft² × $5.00 × 1.2 за сложность ÷ 2 монтажника. */
 function installerDayShare(line) {
-  const parts = [`${line.qty} ${line.unit === 'sq ft' ? 'ft²' : academyEsc(line.unit)} × ${installerDayMoney(line.rate)}`];
-  if (line.coef && Number(line.coef) !== 1) parts.push(`× ${line.coef} за сложность`);
-  return line.manual ? 'Доплата' : parts.join(' ');
+  if (line.rate == null) return academyEsc(line.note || '');
+  const unit = line.unit === 'sq ft' ? 'ft²' : academyEsc(line.unit), crew = Number(line.crew) || 1;
+  const split = crew > 1 ? ` ÷ ${installerDayCount(crew, 'монтажник', 'монтажника', 'монтажников')}` : '';
+  if (line.manual) return `${line.qty ? `${line.qty} ${unit}. ` : ''}${crew > 1 ? 'Сумма за услугу на бригаду' : 'Сумма за услугу'} ${installerDayMoney(line.total)}${split}`;
+  return `${line.qty} ${unit} × ${installerDayMoney(line.rate)}${line.coef && Number(line.coef) !== 1 ? ` × ${line.coef} за сложность` : ''}${split}`;
+}
+function installerDayObjectTime(item) {
+  const rows = (installerDayBox().cabinet?.pay.time || []).filter(row => row.orderId ? row.orderId === item.id : item.number && row.label.includes(item.number));
+  const sum = key => rows.reduce((total, row) => total + (Number(row[key]) || 0), 0);
+  return { minutes: sum('minutes'), film: sum('film'), drive: sum('drive') };
+}
+function installerDayTimeSub(row) {
+  return [row.film ? `плёнка ${installerDayShort(row.film)}` : '', row.drive ? `дорога ${installerDayShort(row.drive)}` : ''].filter(Boolean).join(', ');
 }
 function installerDayObjectCard(item) {
-  const crew = Math.max(1, ...(item.lines || []).map(line => Number(line.crew) || 1));
-  return `<div class="iday-card"><h3>${academyEsc(item.client)}${item.number ? `, ${academyEsc(item.number)}` : ''}</h3>${(item.lines || []).map(line => installerDayLine(academyEsc(line.name), installerDayMoney(line.total), installerDayShare(line), 'film')).join('')}${installerDayLine(crew > 1 ? `Твоя доля, вас ${crew}` : 'Тебе', installerDayMoney(item.amount), item.closed ? '' : 'Работа сделана, ждём закрытия объекта', item.closed ? 'money' : 'warn')}</div>`;
+  const time = installerDayObjectTime(item);
+  return `<div class="iday-card"><h3>${academyEsc(item.client)}${item.number ? `, ${academyEsc(item.number)}` : ''}</h3>${item.address ? `<div class="iday-muted">${academyEsc(item.address)}</div>` : ''}${(item.lines || []).map(line => installerDayLine(academyEsc([line.name, ...(line.films || [])].join(', ')), installerDayMoney(line.amount), installerDayShare(line), 'film')).join('')}${installerDayLine('Твоё время за неделю', time.minutes ? installerDayShort(time.minutes) : 'не отмечено', installerDayTimeSub(time), 'hours')}${installerDayLine('<b>Тебе за объект</b>', installerDayMoney(item.amount), item.closed ? 'Объект закрыт' : 'Работа сделана, ждём закрытия объекта', item.closed ? 'money' : 'warn')}</div>`;
+}
+/** The rows of a salary: which days of which month, and the count. */
+function installerDaySalaryCard(item, running) {
+  return `<div class="iday-card"><h3>Оклад</h3>${(item.parts || []).map(part => installerDayLine(installerDaySpan(part.from, part.to), installerDayMoney(part.amount), `${installerDayMoney(part.monthly)} в месяц ÷ ${installerDayCount(part.monthDays, 'день', 'дня', 'дней')} × ${installerDayCount(part.days, 'день', 'дня', 'дней')}`, 'money')).join('')}${installerDayLine('<b>Оклад за неделю</b>', installerDayMoney(item.amount), `Идёт по дням календаря и не зависит от объектов и часов${running ? '. Неделя ещё идёт, оклад посчитан сразу за все дни' : ''}`, 'money')}</div>`;
+}
+/** Why an extra amount is there: the reason, the object, the day and what it still waits for. */
+function installerDayExtraLine(item) {
+  const how = item.minimum ? (item.soon ? `Минимум ${installerDayMoney(item.minimum)} в неделю. Пока не хватает ${installerDayMoney(item.soon)}, доплата посчитается после воскресенья` : `Минимум ${installerDayMoney(item.minimum)} в неделю, по сделке вышло ${installerDayMoney(item.piece)}`) : '';
+  const written = ['bonus', 'adjustment'].includes(item.kind);
+  const sub = [item.why ? `За что: ${academyEsc(item.why)}` : how || (written ? 'Причина не записана, спроси Зуфара' : ''), [academyEsc(item.object), academyEsc(item.address), item.date && !item.minimum ? installerDayDate(item.date) : ''].filter(Boolean).join(', '), item.cash ? 'Уже выдано наличными' : '', item.waits ? 'Ждёт закрытия объекта' : ''].filter(Boolean).join('. ');
+  return installerDayLine(academyEsc(item.label), item.soon ? 'пока нет' : installerDayMoney(item.amount), sub, item.waits || item.amount < 0 ? 'warn' : 'money');
+}
+/** A week without piecework says so. On a salary the objects he worked on are still named, each without a sum. */
+function installerDayWorkedCard(pay, onSalary) {
+  const worked = pay.worked || [];
+  if (!onSalary || !worked.length) return `<div class="iday-card"><h3>Объекты</h3><div class="iday-muted">${onSalary ? 'На этой неделе законченных объектов нет. Сумма за неделю: твой оклад.' : 'На этой неделе законченных объектов нет, сделки в сумме нет.'}</div></div>`;
+  return `<div class="iday-card"><h3>Объекты недели</h3>${worked.map(item => {
+    const time = installerDayObjectTime(item);
+    const works = [...new Set((item.lines || []).map(line => [line.name, ...(line.films || [])].filter(Boolean).join(', ')))];
+    return installerDayLine(`${academyEsc(item.client)}${item.number ? `, ${academyEsc(item.number)}` : ''}`, time.minutes ? installerDayShort(time.minutes) : '', [academyEsc(item.address), academyEsc(works.join('; ') || (item.services || []).join(', '))].filter(Boolean).join('. '), 'film', item.id ? `openOrder('${item.id}')` : '');
+  }).join('')}<div class="iday-muted">Отдельной суммы за объект нет: у тебя оклад.</div></div>`;
+}
+function installerDayPayCards(pay) {
+  const salary = pay.extras.filter(item => item.kind === 'salary'), extras = pay.extras.filter(item => item.kind !== 'salary');
+  const time = pay.time || [], total = time.reduce((sum, row) => sum + row.minutes, 0);
+  return `${salary.map(item => installerDaySalaryCard(item, pay.running)).join('')}
+    ${pay.objects.map(installerDayObjectCard).join('') || installerDayWorkedCard(pay, salary.length > 0)}
+    <div class="iday-card"><h3>Доплаты и вычеты</h3>${extras.map(installerDayExtraLine).join('') || '<div class="iday-muted">На этой неделе доплат и вычетов нет.</div>'}</div>
+    <div class="iday-card"><h3>Часы по объектам</h3>${time.length ? time.map(row => installerDayLine(academyEsc(row.label || 'Без объекта: склад, дорога, подготовка'), installerDayShort(row.minutes), installerDayTimeSub(row), row.label ? 'hours' : 'other')).join('') + installerDayLine('<b>Всего за неделю</b>', installerDayShort(total), 'Без обеда', 'hours') : '<div class="iday-muted">Часы на этой неделе не отмечены. Они считаются с кнопки «Начать рабочий день», объект выбираешь, когда выезжаешь на него.</div>'}</div>`;
+}
+/** What the big sum is made of. It names finished objects only when there are some. */
+function installerDayPayMadeOf(pay) {
+  const extras = pay.extras.filter(item => item.kind !== 'salary' && !item.waits && item.amount);
+  const parts = [pay.extras.some(item => item.kind === 'salary' && item.amount) ? 'оклад' : '', pay.objects.some(item => item.closed) ? 'законченные объекты' : '', extras.some(item => item.amount > 0) ? 'доплаты' : '', extras.some(item => item.amount < 0) ? 'вычеты' : ''].filter(Boolean);
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} и ${parts.at(-1)}` : parts[0] || '';
+  const waits = pay.pending ? `Ещё ${installerDayMoney(pay.pending)} ждёт закрытия объекта` : '';
+  return [text ? `${text[0].toUpperCase()}${text.slice(1)}` : waits ? '' : 'На этой неделе начислений нет', waits].filter(Boolean).join('. ');
+}
+function installerDayPaySum(pay) {
+  const sum = list => list.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+  const salary = sum(pay.extras.filter(item => item.kind === 'salary')), other = pay.extras.filter(item => item.kind !== 'salary');
+  const plus = sum(other.filter(item => item.amount > 0)), minus = sum(other.filter(item => item.amount < 0));
+  return `<div class="iday-card"><h3>Из чего сумма</h3>${salary ? installerDayLine('Оклад', installerDayMoney(salary), '', 'money') : ''}${installerDayLine('Сделка по объектам', installerDayMoney(sum(pay.objects)), pay.objects.length ? installerDayCount(pay.objects.length, 'объект', 'объекта', 'объектов') : 'Законченных объектов нет', 'film')}${installerDayLine('Доплаты', installerDayMoney(plus), '', 'money')}${minus ? installerDayLine('Вычеты', installerDayMoney(minus), '', 'warn') : ''}${installerDayLine('<b>Начислено за неделю</b>', installerDayMoney(pay.share))}${pay.pending ? installerDayLine('Из них ждёт закрытия объекта', installerDayMoney(pay.pending), 'Попадёт в выплату, когда объект закроют', 'warn') : ''}${pay.carry ? installerDayLine('Долг с прошлых недель', installerDayMoney(pay.carry), '', 'warn') : ''}${installerDayLine('Выплачено', installerDayMoney(pay.paid), '', 'meal')}${pay.paid ? installerDayLine('<b>Осталось выплатить</b>', installerDayMoney(pay.balance), '', 'money') : ''}</div>`;
 }
 function renderInstallerDayPay() {
   const box = installerDayBox();
@@ -547,15 +776,16 @@ function renderInstallerDayPay() {
   const cabinet = box.cabinet, pay = cabinet.pay, week = pay.pay, hourly = week.hourly;
   if (box.sub === 'question') return installerDayPage(`${installerDayBack('Не согласен с суммой')}<div class="iday-card"><label class="iday-field">Что не так<textarea rows="4" maxlength="280" oninput="installerDayForm('note', this.value)">${academyEsc(box.form.note || '')}</textarea></label></div>${installerDayButton('Отправить Зуфару', 'installerDayAskPay()')}`);
   const soon = (date) => `${installerDayDate(date, 'short')}`;
-  const second = (week.piece?.topUp || 0) + (week.trips?.total || 0);
+  // The tile names a payday, so extra pay that still waits for its object stays out of it.
+  const extras = pay.extras.filter(item => !item.waits).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const second = (week.piece?.topUp || 0) + (week.trips?.total || 0) + extras;
   return installerDayPage(`${bar}
-    ${hourly ? `<div class="iday-k iday-over">К выплате${pay.running ? ', неделя ещё идёт' : ''}</div><div class="iday-row">${installerDayTile('money', `<div class="iday-k">${soon(pay.hourlyPaidOn)}</div><div class="iday-mid">${installerDayMoney(hourly.total)}</div><div>за часы</div>`)}${installerDayTile('money', `<div class="iday-k">${soon(pay.piecePaidOn)}</div><div class="iday-mid">${installerDayMoney(second)}</div><div>сделка и поездки</div>`)}</div>
+    ${hourly ? `<div class="iday-k iday-over">К выплате${pay.running ? ', неделя ещё идёт' : ''}</div><div class="iday-row">${installerDayTile('money', `<div class="iday-k">${soon(pay.hourlyPaidOn)}</div><div class="iday-mid">${installerDayMoney(hourly.total)}</div><div>за часы</div>`)}${installerDayTile('money', `<div class="iday-k">${soon(pay.piecePaidOn)}</div><div class="iday-mid">${installerDayMoney(second)}</div><div>${extras ? 'сделка, доплаты и поездки' : 'сделка и поездки'}</div>`)}</div>
       <div class="iday-card"><h3>За часы</h3>${installerDayLine(`${hourly.paidHours} ч × ${installerDayMoney(hourly.rate)}`, installerDayMoney(hourly.plain), pay.running ? `Гарантия за неделю ${hourly.guaranteeHours} ч` : 'Гарантия за неделю', 'hours')}${hourly.overtime ? installerDayLine('Сверхурочные', installerDayMoney(hourly.overtime), `${pay.hours.overtime} ч × 1.5${pay.hours.double ? ` и ${pay.hours.double} ч × 2` : ''}`, 'hours') : ''}</div>
       <div class="iday-card"><h3>Сделка</h3>${installerDayLine('Твоя доля за неделю', installerDayMoney(week.piece.share), 'Строки по каждому объекту ниже', 'film')}${week.piece.alreadyByHours ? installerDayLine('Уже оплачено часами', installerDayMoney(-week.piece.alreadyByHours), `${pay.hours.film} ч на плёнке × ${installerDayMoney(hourly.rate)}`) : ''}${week.piece.rest ? installerDayLine('Доплата за отдых', installerDayMoney(week.piece.rest), `${installerDayShort(pay.hours.rest * 60)} по средней ставке`, 'rest') : ''}${installerDayLine('<b>Сверху к часам</b>', installerDayMoney(week.piece.topUp), '', 'money')}</div>`
-    : `${installerDayTile('money', `<div class="iday-k">К выплате</div><div class="iday-big">${installerDayMoney(pay.balance)}</div><div>${pay.pending ? `Ещё ${installerDayMoney(pay.pending)} ждёт закрытия объекта` : 'По законченным объектам'}</div>`)}
-      <div class="iday-card">${installerDayLine('Начислено за неделю', installerDayMoney(pay.share), '', 'film')}${pay.carry ? installerDayLine('Долг с прошлых недель', installerDayMoney(pay.carry), '', 'warn') : ''}${installerDayLine('Выплачено', installerDayMoney(pay.paid), '', 'meal')}</div>`}
-    ${pay.objects.map(installerDayObjectCard).join('') || '<div class="iday-card iday-muted">На этой неделе объектов в зарплате нет.</div>'}
-    ${pay.extras.length ? `<div class="iday-card"><h3>Доплаты</h3>${pay.extras.map(item => installerDayLine(academyEsc(item.label), installerDayMoney(item.amount), '', 'money')).join('')}</div>` : ''}
+    : `${installerDayTile('money', `<div class="iday-k">К выплате</div><div class="iday-big">${installerDayMoney(pay.balance)}</div><div>${installerDayPayMadeOf(pay)}</div>`)}
+      ${installerDayPaySum(pay)}`}
+    ${installerDayPayCards(pay)}
     ${week.trips?.miles ? `<div class="iday-card"><h3>Поездки для компании</h3>${installerDayLine(`${week.trips.miles} миль × ${installerDayMoney(week.trips.rate)}`, installerDayMoney(week.trips.total), 'Возврат расходов на машину', 'drive')}${cabinet.weekDays.flatMap(day => day.trips.map(trip => installerDayLine(installerDayDate(day.date), `${trip.miles} миль`, academyEsc([trip.purpose, trip.note].filter(Boolean).join(', '))))).join('')}</div>` : ''}
     <div class="iday-card iday-muted">Суммы до налогов. Точный расчётный листок выдаёт бухгалтер.</div>
     <button type="button" class="iday-gh" onclick="installerDayGo('question')">Не согласен с суммой</button>`);
@@ -625,26 +855,10 @@ function renderInstallerDayStats() {
     <div class="iday-card iday-muted">Рейтинг не меняет зарплату.</div>`);
 }
 
-/* ---------- Ещё: документы, академия, Гена ---------- */
-function renderInstallerDayMore() {
-  const box = installerDayBox(), user = currentUser();
-  if (box.sub === 'docs') return installerDayPage(installerDayDocsHtml());
-  if (box.sub === 'academy') return installerDayPage(installerDayAcademyHtml(user));
-  if (box.sub === 'gena') return installerDayPage(installerDayGenaHtml());
-  const row = (label, click, extra = '') => `<button type="button" class="card installer-more-row" ${extra}onclick="${click}">${label}</button>`;
-  return `<section class="installer-more">
-    <div class="card installer-profile"><div class="topbar-avatar">${user.photo ? `<img src="${academyEsc(user.photo)}" alt="">` : academyEsc((user.name || '?').trim()[0] || '?')}</div><div><b>${academyEsc(user.name || '')}</b><div>Специалист по установке</div></div></div>
-    ${installerDayPage(installerDayGenaCard())}
-    ${installerShiftOn() ? row('Завершить смену', 'stopCanonicalInstallerShift()') : ''}
-    ${row('Документы и налоги', "installerDayGo('docs')")}
-    ${row('Академия', "installerDayGo('academy')")}
-    ${row('Мои работы', "selectAppView('installations')")}
-    ${row('Мои задачи', "selectAppView('tasks')")}
-    ${row('Профиль', "selectAppView('installerProfile')")}
-    ${row('Сообщить о проблеме', 'installerOpenProblem()')}
-    ${cloudOtherRoleCards().map(card => row(`Перейти в кабинет: ${academyEsc(teamRoleName(card))}`, `cloudSwitchRole('${card.id}')`, `data-role-switch="${card.id}" `)).join('')}
-    ${row('Выйти', 'logout()')}
-  </section>`;
+/* ---------- Документы, налоги, академия, Гена, профиль ---------- */
+function renderInstallerDayProfile() {
+  return `${installerDayPage(`${installerDayTitle('Профиль')}
+    <button type="button" class="iday-gh iday-alarm" onclick="installerOpenProblem()">Сообщить о проблеме</button>`)}${renderInstallerProfile()}`;
 }
 function installerDayPaper(code) {
   return ({
@@ -655,47 +869,56 @@ function installerDayPaper(code) {
     w2: ['W-2', 'Итог за год для твоей декларации.', 'Компания выдаёт W-2 до 31 января. Делать ничего не нужно.'],
   })[code] || [code, '', ''];
 }
-function installerDayDocsHtml() {
+/** The papers of one section: what is missing stands on top, each line says how to hand it in. */
+function installerDayPapersPage(title, codes, extra) {
   const wait = installerDayNeed('cabinet');
-  if (wait) return `${installerDayBack('Документы и налоги')}${wait}`;
-  const cabinet = installerDayBox().cabinet, papers = cabinet.papers;
+  if (wait) return installerDayPage(`${installerDayTitle(title)}${wait}`);
+  const cabinet = installerDayBox().cabinet;
+  const papers = codes.map(code => cabinet.papers.find(paper => paper.code === code)).filter(Boolean);
   const need = papers.filter(paper => paper.status === 'missing' && paper.code !== 'w2');
-  const line = (code, done, missing) => { const paper = papers.find(item => item.code === code); if (!paper) return ''; const [name, about] = installerDayPaper(code); return installerDayLine(`${name}${paper.year ? ` за ${paper.year} год` : ''}`, paper.status === 'done' ? done : missing, about, paper.status === 'done' ? 'film' : code === 'w2' ? 'meal' : 'warn', `installerDayPaperHelp('${code}')`); };
+  const words = { w4: ['сдан', 'нужно сдать'], de4: ['сдан', 'нужно сдать'], w2: ['выдан', 'ещё не выдан'], contract: ['подписан', 'не подписан'], i9: ['проверено', 'нужно показать'] };
+  const line = (paper) => {
+    const [name, about] = installerDayPaper(paper.code), done = paper.status === 'done';
+    return installerDayLine(`${name}${paper.year ? ` за ${paper.year} год` : ''}`, words[paper.code][done ? 0 : 1], about, done ? 'film' : paper.code === 'w2' ? 'meal' : 'warn', `installerDayPaperHelp('${paper.code}')`);
+  };
   const first = need[0] && installerDayPaper(need[0].code);
-  return `${installerDayBack('Документы и налоги')}
-    ${first ? installerDayTile('warn', `<div class="iday-k"><i class="iday-dot iday-warn"></i>Нужно от тебя: ${need.length}</div><h2>${first[0]}</h2><div>${first[1]}</div><button type="button" class="iday-gh" onclick="installerDayPaperHelp('${need[0].code}')">Как сдать</button>`) : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Документы</div><h2>Всё сдано</h2><div>От тебя ничего не нужно.</div>')}
-    <div class="iday-card"><h3>Зарплата</h3>${installerDayLine('Расчёт за неделю', 'открыть ›', `${installerDayDate(cabinet.week)} – ${installerDayDate(installerDayMoveDate(cabinet.week, 6))}, до налогов`, 'money', "selectAppView('payroll')")}</div>
-    <div class="iday-card"><h3>Налоги</h3>${line('w4', 'сдан', 'нужно сдать')}${line('de4', 'сдан', 'нужно сдать')}${line('w2', 'выдан', 'ещё не выдан')}</div>
-    <div class="iday-card"><h3>Работа</h3>${line('contract', 'подписан', 'не подписан')}${line('i9', 'проверено', 'нужно показать')}</div>
-    <div class="iday-card iday-muted">Номер SSN и фото удостоверения в CRM не хранятся.</div>`;
+  return installerDayPage(`${installerDayTitle(title)}
+    ${first ? installerDayTile('warn', `<div class="iday-k"><i class="iday-dot iday-warn"></i>Нужно от тебя: ${need.length}</div><h2>${first[0]}</h2><div>${first[1]}</div><button type="button" class="iday-gh" onclick="installerDayPaperHelp('${need[0].code}')">Как сдать</button>`) : installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>${title}</div><h2>Всё сдано</h2><div>От тебя ничего не нужно.</div>`)}
+    <div class="iday-card">${papers.map(line).join('')}</div>
+    ${extra(cabinet)}`);
+}
+function renderInstallerDayDocuments() {
+  return installerDayPapersPage('Документы', ['contract', 'i9'], cabinet => `<div class="iday-card"><h3>Зарплата</h3>${installerDayLine('Расчёт за неделю', 'открыть ›', `${installerDayDate(cabinet.week)} – ${installerDayDate(installerDayMoveDate(cabinet.week, 6))}, до налогов`, 'money', "selectAppView('payroll')")}</div>
+    <div class="iday-card iday-muted">Фото удостоверения в CRM не хранится. Страховку и сертификаты добавляй в профиле.</div>`);
+}
+function renderInstallerDayTaxes() {
+  return installerDayPapersPage('Налоги', ['w4', 'de4', 'w2'], () => '<div class="iday-card iday-muted">Номер SSN в CRM не хранится.</div>');
 }
 function installerDayPaperHelp(code) {
   alert(installerDayPaper(code)[2]);
 }
-function installerDayAcademyHtml(user) {
+/** One Academy: the lesson for his nearest object on top, the company's whole Academy under it. */
+function renderInstallerDayAcademy() {
+  const user = currentUser();
+  if (!state.academyRole) state.academyRole = 'installer';
   const orders = installerDayOrders(user);
   const next = orders[0] || installerVisibleOrders(user.id).filter(order => INSTALLER_OPEN_STATUSES.includes(order.status) && order.installationAt).sort((a, b) => String(a.installationAt).localeCompare(String(b.installationAt)))[0];
   const lessons = academyLessons();
   const names = next ? installerDayWork(next, user).toLowerCase() : '';
   const direction = /смарт|smart/.test(names) ? 'smart' : /(^|[^а-яё])защит|safety|security/.test(names) ? 'protective' : '';
   const today = lessons.find(item => item.direction === direction) || lessons[0];
-  const videos = academyVideoLinks();
-  const body = (item) => `<ul>${item.checklist.map(text => `<li>${academyEsc(text)}</li>`).join('')}</ul>${/^https:\/\//.test(videos[item.id] || '') ? `<a class="iday-gh" href="${academyEsc(videos[item.id])}" target="_blank" rel="noopener">Смотреть видео</a>` : '<div class="iday-muted">Видео к этому уроку скоро появится.</div>'}${item.test ? `<button type="button" class="iday-gh" onclick="academyOpenStageExam('${item.id}')">${academyProgress()[item.id] ? 'Тест сдан. Пройти ещё раз' : 'Короткий тест'}</button>` : ''}`;
-  return `${installerDayBack('Академия')}
-    ${today ? installerDayTile('hours', `<div class="iday-k"><i class="iday-dot iday-hours"></i>${next ? 'К ближайшему объекту' : 'Начни с этого'}</div><h2>${academyEsc(today.title)}</h2><div>${academyEsc(today.outcome)}</div>`) : ''}
-    ${lessons.map(item => `<details class="iday-card iday-lesson"${item === today ? ' open' : ''}><summary><span><b>${academyEsc(item.title)}</b><small>${item.minutes} минут</small></span></summary>${body(item)}</details>`).join('')}
-    ${installerDayGenaCard()}
-    <button type="button" class="iday-gh" onclick="selectAppView('academy')">Все материалы академии</button>
-    <div class="iday-card iday-muted">Учёба по заданию компании идёт в рабочие часы и оплачивается.</div>`;
+  const video = today ? academyVideoLinks()[today.id] || '' : '';
+  return `${installerDayPage(`${today ? installerDayTile('hours', `<div class="iday-k"><i class="iday-dot iday-hours"></i>${next ? 'К ближайшему объекту' : 'Начни с этого'}</div><h2>${academyEsc(today.title)}</h2><div>${academyEsc(today.outcome)}</div><ul>${today.checklist.map(text => `<li>${academyEsc(text)}</li>`).join('')}</ul>${/^https:\/\//.test(video) ? `<a class="iday-gh" href="${academyEsc(video)}" target="_blank" rel="noopener">Смотреть видео</a>` : ''}`) : ''}
+    <div class="iday-card iday-muted">Учёба по заданию компании идёт в рабочие часы и оплачивается.</div>`)}${renderAcademy()}`;
 }
-function installerDayGenaHtml() {
+function renderInstallerDayGena() {
   const box = installerDayBox();
   const start = ['Как снять плёнку без следов?', 'Что взять на ближайший объект?', 'Сколько у меня часов на этой неделе?', 'Какие документы я ещё не сдал?'];
-  return `${installerDayBack('Гена')}
+  return installerDayPage(`${installerDayTitle('Гена')}
     <div class="iday-card iday-side"><img class="iday-gena" src="/landing/rolan-mascot.webp" alt="" width="64" height="64"><span><b>Помогу с работой</b><small>Резка и монтаж, твои заказы, часы, зарплата и документы. Цены клиентов и дела компании знает Зуфар.</small></span></div>
     <div class="iday-chat" role="log">${box.chat.map(item => `<div class="iday-say${item.role === 'user' ? ' iday-mine' : ''}">${academyEsc(item.text).replace(/\n/g, '<br>')}</div>`).join('')}${box.asking ? '<div class="iday-say" role="status">Думаю…</div>' : ''}</div>
     ${box.chat.length ? '' : `<div class="iday-start">${start.map(text => `<button type="button" class="iday-gh" onclick="installerDayAsk('${text}')">${text}</button>`).join('')}</div>`}
-    <form class="iday-ask" onsubmit="event.preventDefault();installerDayAsk(this.elements.question.value)"><input name="question" type="text" maxlength="500" autocomplete="off" value="${academyEsc(box.form.question || '')}" oninput="installerDayForm('question', this.value)" placeholder="Спроси Гену" aria-label="Вопрос Гене"><button type="submit" class="iday-btn"${box.asking ? ' disabled' : ''}>Спросить</button></form>`;
+    <form class="iday-ask" onsubmit="event.preventDefault();installerDayAsk(this.elements.question.value)"><input name="question" type="text" maxlength="500" autocomplete="off" value="${academyEsc(box.form.question || '')}" oninput="installerDayForm('question', this.value)" placeholder="Спроси Гену" aria-label="Вопрос Гене" style="${document.documentElement.getAttribute('data-rp-crm-theme') === 'emerald' ? 'background:#0d3a32;color:#f4fff9' : 'background:#fff;color:#004d4f'}"><button type="submit" class="iday-btn"${box.asking ? ' disabled' : ''}>Спросить</button></form>`);
 }
 async function installerDayAsk(question) {
   const box = installerDayBox(), text = String(question || '').trim();
@@ -858,15 +1081,31 @@ function installerDayTeamStatus(man) {
   return installerDayTile(now.open ? activity?.tone || 'other' : 'rest', `<div class="iday-k">${academyEsc(man.name)}</div><div class="iday-mid">${now.startedAt ? installerDayHours(now.minutes) : 'Не на смене'}</div><div>${text}</div>${now.startedAt ? `<small>С ${installerDayClock(now.startedAt)}${now.windows ? `, готово: ${installerDayCount(now.windows, 'окно', 'окна', 'окон')}` : ''}</small>` : ''}`, { lit: now.open });
 }
 function installerDayTeamManHtml(man) {
-  const money = man.money, hourly = money.pay.hourly, second = (money.pay.piece?.topUp || 0) + (money.pay.trips?.total || 0);
+  const money = man.money, hourly = money.pay.hourly, extras = Number(man.extras) || 0, waits = Number(man.extrasWait) || 0, second = (money.pay.piece?.topUp || 0) + (money.pay.trips?.total || 0);
   const minutes = man.weekDays.reduce((sum, day) => { Object.keys(day.minutes).forEach((key) => { sum[key] = (sum[key] || 0) + day.minutes[key]; }); return sum; }, { film: 0, other: 0, drive: 0, trip: 0, rest: 0, meal: 0 });
   const missing = man.papers.filter(paper => paper.status === 'missing' && paper.code !== 'w2').length;
   return `<div class="iday-card"><h3>${academyEsc(man.name)}</h3>
     <div class="iday-side">${installerDayRing('hours', hourly?.guaranteeHours ? money.hours.paid / hourly.guaranteeHours : money.hours.paid / 40, `${money.hours.paid} ч`)}<span><b>Неделя: ${money.hours.paid} ч</b><small>${money.hours.overtime || money.hours.double ? `Сверхурочных ${money.hours.overtime + money.hours.double} ч` : 'Без сверхурочных'}. ${man.rating.count ? `Оценка клиентов ${man.rating.average} из 5, отзывов: ${man.rating.count}` : 'Оценок пока нет'}</small></span></div>
     ${installerDayBar(minutes)}
-    ${hourly ? installerDayLine('За часы', installerDayMoney(hourly.total), `К выплате ${installerDayDate(money.hourlyPaidOn, 'short')}`, 'hours') + installerDayLine('Сделка сверху и поездки', installerDayMoney(second), `К выплате ${installerDayDate(money.piecePaidOn, 'short')}`, 'money') : installerDayLine('Сделка за неделю', installerDayMoney(man.share), 'Ставка за час ещё не задана', 'money')}
+    ${hourly ? installerDayLine('За часы', installerDayMoney(hourly.total), `К выплате ${installerDayDate(money.hourlyPaidOn, 'short')}`, 'hours') + installerDayLine('Сделка сверху и поездки', installerDayMoney(second), `К выплате ${installerDayDate(money.piecePaidOn, 'short')}`, 'money') : installerDayLine('Начислено за неделю', installerDayMoney(man.share), extras ? `Объекты ${installerDayMoney(man.share - extras)}, доплаты ${installerDayMoney(extras)}. Ставка за час не задана` : 'Ставка за час ещё не задана', 'money')}
+    ${hourly && extras - waits > 0.004 ? installerDayLine('Доплаты', installerDayMoney(extras - waits), `К выплате ${installerDayDate(money.piecePaidOn, 'short')}`, 'money') : ''}
+    ${hourly && waits ? installerDayLine('Доплаты', installerDayMoney(waits), 'Ждёт закрытия объекта', 'warn') : ''}
     ${installerDayLine('Условия', hourly ? `${installerDayMoney(hourly.rate)} в час` : 'задать ›', '', '', `installerDayTeamGo('terms|${man.userId}')`)}
     ${installerDayLine('Документы', missing ? `не хватает: ${missing}` : 'всё есть', '', missing ? 'warn' : 'film', `installerDayTeamGo('papers|${man.userId}')`)}</div>`;
+}
+/** The client was not there and has not signed yet: the owner looks at the photos. It is a note for him, it holds no pay. */
+function installerDaySiteWaits(site) {
+  return site.steps.some(item => item.step === 'show' && item.answer === 'absent') && !getOrder(site.orderId)?.actSignedAt;
+}
+/** How the crew goes by the order on each object of the week. Marks on the glass and the client's remarks come first. */
+function installerDayTeamSitesHtml(data) {
+  const steps = installerDaySiteSteps(), alarm = site => site.steps.some(item => ['marked', 'remarks'].includes(item.answer)) || installerDaySiteWaits(site);
+  const sites = [...(data.sites || [])].sort((a, b) => Number(alarm(b)) - Number(alarm(a)));
+  if (!sites.length) return '';
+  return `<h2 class="iday-title">Порядок на объектах</h2><div class="iday-grid">${sites.map(site => `<div class="iday-card" data-iday-sites><h3>${academyEsc(site.order || 'Объект')}</h3><small>${academyEsc(site.by)}, ${installerDayDate(localDateKey(site.steps.at(-1).at))}. Сделано ${site.steps.length} из ${steps.length}</small>${installerDaySiteWaits(site) ? installerDayLine('Ждёт подтверждения', 'по фото', 'Клиента не было, акт не подписан. Посмотри фото готовой работы в проекте. Сделка за работу считается и без акта.', 'warn') : ''}${steps.map((step) => {
+    const done = site.steps.find(item => item.step === step.code);
+    return installerDayLine(step.name, done ? installerDayClock(done.at) : 'нет', done ? installerDaySiteAnswer(step, done) : '', done ? (['marked', 'remarks'].includes(done.answer) ? 'warn' : 'film') : 'meal');
+  }).join('')}<button type="button" class="iday-gh" onclick="openOrder('${academyEsc(site.orderId)}')">Открыть проект</button></div>`).join('')}</div>`;
 }
 function renderInstallerDayTeam() {
   const box = installerDayTeamBox(), data = box.data;
@@ -874,7 +1113,7 @@ function renderInstallerDayTeam() {
   if (box.error) return wide(`<div class="iday-card"><h3>${academyEsc(box.error)}</h3><button type="button" class="iday-gh" onclick="installerDayTeamBox().error='';installerDayTeamLoad()">Попробовать ещё раз</button></div>`);
   if (!data) { if (!box.loading) setTimeout(() => installerDayTeamLoad(), 0); return wide('<div class="iday-card iday-muted" role="status">Загружаю дни монтажников…</div>'); }
   const now = `<div class="iday-grid">${data.installers.map(installerDayTeamStatus).join('') || '<div class="iday-card iday-muted">Монтажников пока нет.</div>'}</div>`;
-  if (!data.owner) return wide(now);
+  if (!data.owner) return wide(`${now}${installerDayTeamSitesHtml(data)}`);
   const [sub, userId, date] = box.sub.split('|'), man = userId && installerDayTeamMan(userId);
   const day = man && man.disputed.find(item => item.date === date);
   if (sub === 'day' && day) return installerDayPage(installerDayTeamRouteHtml(man, day));
@@ -883,6 +1122,7 @@ function renderInstallerDayTeam() {
   if (sub === 'papers' && man) return installerDayPage(installerDayTeamPapersHtml(man));
   const disputed = data.installers.flatMap(item => item.disputed.map(one => ({ man: item, day: one }))).sort((a, b) => b.day.date.localeCompare(a.day.date));
   return wide(`${now}
+    ${installerDayTeamSitesHtml(data)}
     ${disputed.length ? `<h2 class="iday-title">Спорные дни: ${disputed.length}</h2><div class="iday-grid">${disputed.map(item => `<div class="iday-card" data-iday-disputed><button type="button" class="iday-line" onclick="installerDayTeamGo('day|${item.man.userId}|${item.day.date}')"><i class="iday-dot iday-warn"></i><span class="iday-line-main"><span><b>${academyEsc(installerFirstName({ name: item.man.name }))}, ${installerDayDate(item.day.date, 'short')}</b></span><small>${installerDayTeamReasons(item.day).join('. ')}</small></span><b>маршрут ›</b></button>${installerDayTeamButtons(item.man, item.day)}</div>`).join('')}</div><div class="iday-card iday-muted">Остальные дни в порядке. CRM сама часы не убирает.</div>`
       : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Дни монтажников</div><h2>Всё в порядке</h2><div>Спорных дней нет.</div>')}
     ${installerDayWeekBar(box.week || data.week, data.today, 'Дни и выплаты за неделю', 'installerDayTeamWeek')}

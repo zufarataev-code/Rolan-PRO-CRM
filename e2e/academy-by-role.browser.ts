@@ -88,7 +88,7 @@ async function main() {
           const page = await context.newPage();
           page.on('pageerror', (error: Error) => failures.push(`pageerror@${at}: ${error.message}`));
           const office = person.role === 'owner' || person.role === 'manager';
-          await page.goto(base + (office ? '/crm/section/academy' : '/legacy-crm'), {waitUntil: 'domcontentloaded'});
+          await page.goto(base + '/crm/section/academy', {waitUntil: 'domcontentloaded'});
           let frame: any = null;
           for (let attempt = 0; attempt < 80 && !frame; attempt += 1) {
             const candidate = page.frames().find((item: any) => item.url().includes('legacy-crm'));
@@ -111,27 +111,18 @@ async function main() {
           need(await frame.evaluate('currentUser().role') === person.role, `${at}: opened as ${await frame.evaluate('currentUser().role')}`);
           // A field role goes there by its own menu item, not only by a direct call.
           if (!office) {
-            need(await frame.evaluate(`[...document.querySelectorAll('.app-sidebar [onclick], .app-sidebar button')].some(item => /Академия/.test(item.textContent || ''))`), `${at}: no Академия in the menu`);
+            need(await page.locator('nav[aria-label="Разделы CRM"] a[href="/crm/section/academy"]').count() > 0, `${at}: no Академия in the menu`);
             if (person.role === 'installer') {
-              // His cabinet has lessons of its own: they speak only of the installation too and lead on to his whole section.
-              await frame.evaluate(`selectAppView('installerMore'); installerDayGo('academy');`);
-              const all = frame.getByRole('button', {name: 'Все материалы академии'});
-              await all.waitFor({state: 'visible', timeout: 20_000});
-              const lessons = await frame.evaluate(`document.querySelector('#iday').textContent`) as string;
-              need(!FOREIGN.test(lessons), `${at}: the cabinet's lessons speak of «${(lessons.match(FOREIGN) || [])[0]}»`);
+              // One Academy: today's lesson on top, and every material right below it, on the same page.
+              await frame.getByText('Учёба по заданию компании идёт в рабочие часы и оплачивается.').first().waitFor({state: 'visible', timeout: 20_000});
+              need(await frame.locator('.app-content [data-academy]').count() === 1, `${at}: not one Academy on the page`);
               // Owner, 2026-12-28: how to behave in the client's home, with a short test right here.
-              const home = frame.locator('#iday .iday-lesson', {hasText: 'Работа в доме клиента'});
-              await home.locator('summary').click();
+              const home = frame.locator('[data-academy]').getByText('Работа в доме клиента').first();
+              await home.waitFor({state: 'visible', timeout: 20_000});
               await home.scrollIntoViewIfNeeded();
               await page.waitForTimeout(300);
               await shot('cabinet-home');
-              // The second theme opens it for the same person, who has passed the test by then.
-              await home.getByRole('button', {name: /Короткий тест|Тест сдан/}).click();
-              await frame.locator('.modal-content', {hasText: 'Работа в доме клиента'}).waitFor({state: 'visible', timeout: 10_000});
-              await readable('.modal-content', 'home test from the cabinet');
-              await frame.evaluate('closeModal(); renderNow();');
-              await all.click();
-            } else await frame.evaluate(`state.view = 'academy'; renderNow();`);
+            }
           }
           await frame.locator('[data-academy]').waitFor({state: 'visible', timeout: 20_000}).catch(() => {});
           if (!await frame.locator('[data-academy]').count()) { failures.push(`${at}: the Academy did not open`); await shot('failed'); await context.close(); continue; }
@@ -220,7 +211,8 @@ async function main() {
             need(saved?.academyRecord?.lessons?.['installer-client-home'] === true && saved?.academyRecord?.exams?.['installer-client-home']?.correct === 5, `${at}: the short test is not saved: ${JSON.stringify(saved?.academyRecord || null)}`);
             await page.reload({waitUntil: 'networkidle'});
             await page.waitForTimeout(2_000);
-            need(await page.mainFrame().evaluate(`academyProgress()['${lesson}'] === true`), `${at}: the passed lesson is gone after a reload`);
+            const again = page.frames().find((item: any) => item !== page.mainFrame() && item.url().includes('legacy-crm')) || page.mainFrame();
+            need(await again.evaluate(`academyProgress()['${lesson}'] === true`), `${at}: the passed lesson is gone after a reload`);
           }
           await context.close();
         }

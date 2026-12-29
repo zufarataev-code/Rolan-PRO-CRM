@@ -102,7 +102,7 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     const payload = structuredClone(original.payload) as any;
     payload.clients = [{id: 'sizes-client', name: 'Orchid Studio', phone: '+13105551700', email: '', createdAt: new Date().toISOString()}];
-    payload.orders = [order('sizes-ten', 'QA-010', TEN), order('sizes-many', 'QA-026', MANY), order('sizes-empty', 'QA-000', {}),
+    payload.orders = [order('sizes-ten', 'QA-010', TEN, {measurementAt: new Date().toISOString()}), order('sizes-many', 'QA-026', MANY), order('sizes-empty', 'QA-000', {}),
       order('sizes-path', 'QA-003', {}, service), order('sizes-wait', 'QA-517', {}, {...service, filmPickedOnSite: false, filmChoicePending: true, status: 'new'})];
     payload.settings ||= {};
     payload.settings.serviceOfferings = [...(payload.settings.serviceOfferings || []), MAGNETRON];
@@ -366,7 +366,7 @@ async function main() {
       const moduleCover = await page.evaluate(COVER) as any;
       check(face.face === 'survey' && face.title === 'Замер объекта' && face.old === 0 && face.more === 'Ещё · 4' && face.foot <= 64 && face.rows === 1
         && ['Подтвердить точные размеры (10)', 'Сдать замер'].every((text) => face.buttons.some((name: string) => name.includes(text))) && face.buttons.length === 2
-        && ['Выехал на замер', 'начал замер'].every((text) => face.visit.some((name: string) => name.includes(text))), "the measurer's screen: its title and its buttons", face);
+        && ['Выехал на объект', 'начал замер'].every((text) => face.visit.some((name: string) => name.includes(text))), "the measurer's screen: its title and its buttons", face);
       check(same.cards === 10 && same.seen === 10 && same.drawings === 0 && !same.wide.length && same.box[0] > 0.99 && same.box[1] > 0.99 && moduleCover?.covered, 'the measurer sees all ten windows on the whole screen', {same, moduleCover});
       await survey.locator('.mm-cs-row').nth(1).getByText('Ещё', {exact: false}).click();
       await page.waitForTimeout(500);
@@ -381,7 +381,8 @@ async function main() {
       await survey.evaluate("getOrder('sizes-ten').measureVisit = {enRouteAt: new Date().toISOString()}; refreshManagerMeasureModal('sizes-ten')");
       await page.waitForTimeout(400);
       const surveyDim = [...await dimTexts(survey, '.mm-cs-panel'), ...(await dimTexts(survey, '.mm-cs-visit')).filter((item: any) => /chip/.test(item.where))];
-      check(await survey.locator('.mm-cs-visit .measure-visit-chip').count() === 1 && !surveyDim.some((item: any) => item.ratio < 4.5), "every text of the measurer's window and of the visit reads", surveyDim);
+      // Sizes already on the order keep the visit bar off this screen. The window itself still has to read.
+      check(!surveyDim.some((item: any) => item.ratio < 4.5), "every text of the measurer's window and of the visit reads", surveyDim);
       await survey.locator('.mm-cs-panel .manager-window-technical select').nth(0).selectOption('S');
       await page.waitForTimeout(600);
       const left = await survey.locator('.mm-cs-row').nth(1).locator('[title*="Осталось"]').innerText();

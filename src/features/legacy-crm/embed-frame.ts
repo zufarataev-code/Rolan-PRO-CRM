@@ -22,7 +22,10 @@ const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 // The phone bar of the working CRM (phone-topbar.ts) is drawn with a stronger selector, so it is hidden once more
 // with the same strength: inside /crm it must not come back as a second bar under the shell's own one.
 export const EMBED_FRAME_CSS = `
+${ON} { --rp-topbar-offset: 0px !important; }
+${ON} body { padding-top: 0 !important; }
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
+${ON} #rolanpro-preview-bar,
 ${ON} .app-sidebar,
 ${ON} .mobile-sidebar-scrim,
 ${ON} .mobile-primary-nav,
@@ -105,7 +108,25 @@ html[data-rp-embed="1"] h1,
 html[data-rp-embed="1"] h2,
 html[data-rp-embed="1"] h3 {
   font-family: Unbounded, "Wix Madefor Display", sans-serif !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h1,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h2,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h3 {
   color: #071f1b !important;
+}
+html[data-rp-embed="1"] .app-content h3.font-semibold {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .app-content h3.font-semibold {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .app-content h3.font-semibold {
+  background: #0f3d30 !important;
+  color: #f4fff9 !important;
 }
 html[data-rp-embed="1"] .bg-white,
 html[data-rp-embed="1"] .card,
@@ -143,12 +164,19 @@ html[data-rp-embed="1"] .app-main {
   html[data-rp-embed="1"] .app-shell:is(.role-owner, .role-manager) .app-main { padding-bottom: 0; }
   html[data-rp-embed="1"]:not(#_) .app-shell:is(.role-owner, .role-manager) .app-content { padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
 }
-html[data-rp-embed="1"] .order-clean-topbar .order-clean-heading,
-html[data-rp-embed="1"] .order-clean-heading[data-rp-contrast],
-html[data-rp-embed="1"] .project-command-hero .project-command-title,
-html[data-rp-embed="1"] .hist-hero .project-command-title {
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .order-clean-topbar .order-clean-heading,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .order-clean-heading[data-rp-contrast],
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-hero .project-command-title,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .hist-hero .project-command-title {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .order-clean-topbar .order-clean-heading,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .order-clean-heading[data-rp-contrast],
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .project-command-hero .project-command-title,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .hist-hero .project-command-title {
+  color: #10312b !important;
+  -webkit-text-fill-color: #10312b !important;
 }
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-hero .project-command-client {
   color: #f7fffb !important;
@@ -179,6 +207,35 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
 }
+/* Owner, 2026-12-29: no dark panel in the light theme, including the working screen inside /crm. */
+html:not([data-rp-crm-theme="emerald"]) :is(.rates-hero, .installer-adjust, .installer-adjust-modal, .installer-pay-breakdown, .hist-chip.on) {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) :is(.rates-hero, .installer-adjust, .installer-adjust-modal, .installer-pay-breakdown, .hist-chip.on) :is(b, span, div, label, small, summary, *) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rates-hero :is(small, span) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+html:not([data-rp-crm-theme="emerald"]) th {
+  background: #f7f8f9 !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .installer-adjust-modal :is(input, select, textarea) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .installer-adjust-modal :is(h3, label) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
 @media (max-width: 767px) {
   html[data-rp-embed="1"] body,
   html[data-rp-embed="1"] .app-main,
@@ -203,8 +260,66 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
   html[data-rp-embed="1"] h1,
   html[data-rp-embed="1"] h2,
   html[data-rp-embed="1"] h3 {
-    color: #071f1b !important;
     overflow-wrap: break-word;
+  }
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h1,
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h2,
+  html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h3 {
+    color: #071f1b !important;
+  }
+  html[data-rp-embed="1"] .iday-ask input {
+    background: #fff !important;
+    background-color: #fff !important;
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  html[data-rp-embed="1"] .iday-ask input::placeholder {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+    opacity: 1 !important;
+  }
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .iday-ask input {
+    background: #0d3a32 !important;
+    background-color: #0d3a32 !important;
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
+  }
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .iday-ask input::placeholder {
+    color: #d7f3e8 !important;
+    -webkit-text-fill-color: #d7f3e8 !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet h1,
+  html[data-rp-embed="1"] .tech-sheet h2,
+  html[data-rp-embed="1"] .tech-sheet h3 {
+    color: #0f172a !important;
+    -webkit-text-fill-color: #0f172a !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet svg:not(.smart-install-svg) {
+    background: #fff !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet svg:not(.smart-install-svg) text {
+    fill: #0f172a !important;
+  }
+  html[data-rp-embed="1"] .smart-install-svg text[fill="#93c5fd"],
+  html[data-rp-embed="1"] .smart-install-svg text[fill="#fff"],
+  html[data-rp-embed="1"] .smart-install-svg text[fill="#cbd5e1"] {
+    fill: #f8fafc !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet .tag {
+    color: #7c2d12 !important;
+    -webkit-text-fill-color: #7c2d12 !important;
+  }
+  html[data-rp-embed="1"] .cut-roll-run-controls button {
+    color: #1e293b !important;
+    -webkit-text-fill-color: #1e293b !important;
+  }
+  html[data-rp-embed="1"] .tech-window,
+  html[data-rp-embed="1"] .tech-window > div {
+    background: #f8fafc !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet,
+  html[data-rp-embed="1"] .tech-sheet svg {
+    max-width: 100% !important;
   }
   /* Dark figures for the light boxes of the light theme; the dark theme paints these boxes dark, where the
      figures keep the theme's own ink (owner, 2026-12-20: «$0» dark on dark in the project card). */
@@ -401,7 +516,7 @@ export const EMBED_FRAME_SCRIPT = `
               const decoded = decodeURIComponent(raw);
               if (/^\\/crm(?:\\/[A-Za-z0-9_%.-]+)*\\/?(?:\\?[A-Za-z0-9_.=&%-]*)?$/.test(decoded) && !/^\\/crm\\/projects\\/[^/]+/.test(decoded.split('?')[0])) return decoded;
             } catch (error) { /* stay with the list */ }
-            return '/crm/projects';
+            return window.__RP_FIELD_ROLE__ ? (window.__RP_FIELD_ROLE__ === 'installer' ? '/crm/section/jobs' : '/crm') : '/crm/projects';
           };
           window.addEventListener('hashchange', () => {
             // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
@@ -415,9 +530,9 @@ export const EMBED_FRAME_SCRIPT = `
             let path = '';
             try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
             const now = String(window.location.hash || '');
-            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit)?\\/?$/);
+            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit|\\/card)?\\/?$/);
             if (order) {
-              if (order[2]) return;
+              if (order[2] === '/edit') return;
               let id = '';
               try { id = decodeURIComponent(order[1]); } catch (error) { return; }
               const href = '/crm/projects/' + encodeURIComponent(id) + String(window.parent.location.search || '');

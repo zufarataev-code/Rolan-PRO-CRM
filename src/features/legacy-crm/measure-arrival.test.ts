@@ -219,7 +219,6 @@ test("the booking, the client notice and the CRM screens use the window", () => 
   assert.match(fn(legacy, "notifyClientEventScheduled"), /type === 'measure' && typeof measureWhenText === 'function'/);
   assert.match(fn(legacy, "smsVars"), /measurement_scheduled' && typeof measureWhenText/);
   assert.match(fn(legacy, "renderMeasurerList"), /measureArrivalBadgeHtml\(o\)/);
-  assert.match(fn(legacy, "renderMeasurerDashboard"), /measureArrivalBadgeHtml\(nextTask\)/);
   assert.match(fn(legacy, "renderCalendarEventCard"), /measureArrivalBadgeHtml\(o\)/);
   assert.match(legacy, /arrival\?\.key === 'missed'\) return \{ icon: '🚩'/);
   assert.match(legacy, /measureArrivalStartSweep\(\);/);

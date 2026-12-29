@@ -15,6 +15,7 @@ const CLIENT_ID = 'e2e-road-client';
 const ORDER_ID = 'e2e-road-project';
 let A = '';
 let B = '';
+let installerEmail = '';
 
 async function overflowOf(page: any, scope?: string) {
   return page.evaluate((selector: string | undefined) => {
@@ -94,6 +95,7 @@ async function main() {
         assert.ok(installers.length, 'the test database has no installer');
         A = installers[0].id;
         B = (installers[1] || installers[0]).id;
+        installerEmail = String(installers[0].email || '').toLowerCase();
         state.payload.clients = (state.payload.clients || []).filter((c: any) => c.id !== CLIENT_ID).concat({id: CLIENT_ID, name: 'QA Road Client', phone: '+13105550142', email: 'qa-road@example.com', createdAt: now});
         state.payload.orders = (state.payload.orders || []).filter((o: any) => o.id !== ORDER_ID).concat({
           id: ORDER_ID, number: 'QA-ROAD-1', clientId: CLIENT_ID, status: 'completed', createdAt: now, paidAt: now, actSignedAt: now,
@@ -151,20 +153,31 @@ async function main() {
       else { await line.scrollIntoViewIfNeeded(); await check('payroll'); }
       await shot(page, `zarplata-kompensaciya-${label}`);
 
-      // 3. What the installer sees in their own pay: the same block their cabinet renders.
-      const cabinet = await page.evaluate((id: string) => {
-        const w = window as any;
-        const html = w.renderInstallerPayExtras(w.getUser(id));
-        const host = document.createElement('div');
-        host.setAttribute('data-e2e-installer-preview', '');
-        host.style.cssText = 'position:fixed;inset:0;z-index:99999;overflow:auto;padding:16px;background:var(--rp-bg, #f4f8f6)';
-        host.innerHTML = html;
-        document.body.appendChild(host);
-        return host.innerText.replace(/\s+/g, ' ');
-      }, A);
-      report.push(`cabinet@${label}: ${cabinet.slice(0, 200)}`);
-      if (!/Компенсация за дорогу/.test(cabinet) || !/100/.test(cabinet)) failures.push(`cabinet@${label}: no road line: ${cabinet.slice(0, 200)}`);
-      await shot(page, `kabinet-montazhnika-kompensaciya-${label}`);
+      // 3. The installer's own pay page shows the same road line.
+      const installer = await prisma.user.findFirst({where: {OR: [{legacy_user_ids: {has: A}}, ...(installerEmail ? [{email: installerEmail}] : [])]}});
+      assert.ok(installer, `no account for installer ${A}`);
+      const installerPassword = randomUUID();
+      await prisma.user.update({where: {user_id: installer.user_id}, data: {must_change_password: false, password_hash: hashPassword(installerPassword)}});
+      const own = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
+      try {
+        const ownLogin = await own.request.post(base + '/api/v1/auth/login', {data: {email: installer.email, password: installerPassword}});
+        assert.equal(ownLogin.status(), 200, 'installer login failed');
+        await own.addCookies((await own.cookies()).map((cookie: any) => ({...cookie, secure: false})));
+        const ownPage = await own.newPage();
+        await ownPage.goto(`${base}/crm/section/payroll`, {waitUntil: 'domcontentloaded'});
+        const ownFrame = ownPage.frameLocator('iframe[title="Зарплата"]');
+        // His own pay names the road line «Дорога». The owner's «Зарплата» says «Компенсация за дорогу».
+        const ownLine = ownFrame.getByText('Дорога', {exact: true}).first();
+        await ownLine.waitFor({state: 'visible', timeout: 20_000}).catch(() => {});
+        if (await ownLine.count()) await ownLine.scrollIntoViewIfNeeded();
+        const cabinet = (await ownFrame.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+        report.push(`cabinet@${label}: ${cabinet.slice(0, 240)}`);
+        if (!/Дорога/.test(cabinet) || !/\$100\.00/.test(cabinet)) failures.push(`cabinet@${label}: no road line: ${cabinet.slice(0, 240)}`);
+        await shot(ownPage, `kabinet-montazhnika-kompensaciya-${label}`);
+      } finally {
+        await own.close();
+        await prisma.user.update({where: {user_id: installer.user_id}, data: {password_hash: installer.password_hash, must_change_password: installer.must_change_password}});
+      }
       if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
       await context.close();
       console.log(`Road compensation: ${label}px checked`);

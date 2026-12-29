@@ -51,8 +51,49 @@ const ROUTES = [
 ];
 
 /** What an installer opens on the phone. */
-const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/payroll', '/legacy-crm#/order/contrast-closed'];
-const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/field/measure', '/crm/calendar'];
+const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/crm/section/jobs', '/crm/section/tasks', '/crm/section/payroll', '/crm/section/analytics', '/crm/section/documents', '/crm/section/taxes', '/crm/section/academy', '/crm/section/gena', '/crm/section/profile', '/crm/section/notifications', '/crm/projects/contrast-closed'];
+const MEASURER_ROUTES = ['/crm', '/crm/calendar', '/crm/section/tasks', '/crm/section/analytics', '/crm/section/payroll', '/crm/section/academy', '/crm/section/notifications', '/crm/agent', '/field/measure'];
+/*
+ * Owner, 2026-12-29: the installer's profile, «Работы» and the global search were dark in the light theme on a
+ * computer, and the check never saw them: the field cabinets were looked at only on a phone, only for unreadable
+ * letters, and not every section was opened. Now every section of both cabinets is opened, on a phone and a
+ * computer, and in the light theme a dark panel fails the check even where its letters can be read. Since the same
+ * day every section is an address of /crm; an old address must lead there and open no second cabinet.
+ */
+const OLD_FIELD_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/legacy-crm#/more'];
+
+/** Dark grounds that a person sees in the light theme: panels, cards, fields, plates (Owner, 2026-12-19 and 29). */
+const DARK_PANELS = `(() => {
+  const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+  const rgba = (value) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = value; canvas.fillRect(0, 0, 1, 1); const d = canvas.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const lin = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const name = (el) => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 3).join('.') : '');
+  const out = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!(el instanceof HTMLElement) || !el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    // Photos, the map, the snow on the logo and the coloured marks inside the technical sheet are pictures, not panels.
+    if (el.closest('#installer-map, .leaflet-container, video, canvas, img, .legacy-side-snow, .phone-logo-snow, .tech-sheet [style*="background"], .cut-continuous-start, .cut-continuous-end, .smart-room-title')) continue;
+    // The dim behind a window is a scrim. The window itself is a panel and is checked.
+    if (el.classList.contains('modal-backdrop')) continue;
+    const box = el.getBoundingClientRect();
+    // A large dark surface, not a small mark. Owner, 2026-12-29: the light theme fails on a dark panel.
+    if (box.width < 48 || box.height < 28 || box.width * box.height < 4000) continue;
+    const style = getComputedStyle(el);
+    const ground = rgba(style.backgroundColor);
+    if (ground[3] < 0.6) continue;
+    const dark = lum(ground);
+    // A brand-green button is the CRM's own (Owner, 2026-12-20); a black one is not.
+    const control = Boolean(el.closest('button, a, [role="button"]'));
+    if (dark >= (control ? 0.03 : 0.2)) continue;
+    const x = Math.min(innerWidth - 1, Math.max(0, box.left + box.width / 2));
+    const y = Math.min(innerHeight - 1, Math.max(0, box.top + Math.min(box.height / 2, 12)));
+    const at = document.elementFromPoint(x, y);
+    if (!at || !(at === el || el.contains(at))) continue;
+    out.push(name(el) + ' ' + style.backgroundColor + ' ' + Math.round(box.width) + 'x' + Math.round(box.height));
+  }
+  return [...new Set(out)].slice(0, 8);
+})()`;
 const MANAGER_ROUTES = ['/crm', '/crm/projects', '/crm/calendar', '/legacy-crm'];
 
 /** Windows of the working CRM, opened by the same functions as its buttons. */
@@ -234,6 +275,14 @@ async function audit(page: any): Promise<{measured: number; bad: Bad[]}> {
     if (result) return result;
     await page.waitForTimeout(300);
   }
+  const frames = await visibleFrames(page);
+  const empty = [];
+  for (const item of frames) {
+    if (item.main) continue;
+    const nodes = await item.frame.evaluate(COLLECT).catch(() => []);
+    if (!nodes.length) empty.push(item.frame.url());
+  }
+  if (empty.length) throw new Error(`a frame on the screen is empty: ${empty.join(', ')}`);
   throw new Error('the page does not stand still');
 }
 
@@ -253,8 +302,8 @@ async function look(page: any): Promise<{measured: number; bad: Bad[]} | null> {
     }
   }
   if (moved) return null;
-  // An empty frame inside a drawn shell is not a checked screen.
-  if (groups.some((group) => !group.main && !group.nodes.length)) throw new Error('a frame on the screen is empty');
+  // An empty frame inside a drawn shell is not a checked screen. A tall resize can redraw the frame: look again.
+  if (groups.some((group) => !group.main && !group.nodes.length)) return null;
   const places = (nodes: any[]) => nodes.map((node) => node.text + node.points.join(';')).join('|');
   for (const group of groups) if (places(group.nodes) !== places(await group.frame.evaluate(COLLECT))) return null;
   const bad: Bad[] = [];
@@ -411,13 +460,17 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const tall = Math.min(MAX_HEIGHT, Math.ceil(Math.max(...need)) + 160);
     if (tall > height + 170) {
       await page.setViewportSize({width, height: tall});
-      await page.waitForTimeout(200);
+      await settle(page);
     }
     let result: {measured: number; bad: Bad[]};
     try {
       const shown = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`document.documentElement.dataset.rpCrmTheme || 'light'`)));
       if (!shown.every((name) => name === theme)) throw new Error('a frame shows another theme');
       result = await audit(page);
+      if (theme === 'light') {
+        const dark = (await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(DARK_PANELS).catch(() => [])))).flat();
+        if (dark.length) failures.push(`${key}: dark panels in the light theme: ${dark.join('; ')}`);
+      }
     } finally {
       if (tall > height + 170) await page.setViewportSize({width, height});
     }
@@ -497,19 +550,50 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const routes = role === 'measurer' ? MEASURER_ROUTES : role === 'manager' ? MANAGER_ROUTES : INSTALLER_ROUTES;
     for (const path of routes) await step(path, async () => {
       await open(path);
-      // The shell sends an installer from /crm to /legacy-crm with location.replace: measure only after that page has drawn.
-      if (role === 'installer' && path === '/crm') {
-        await page.waitForURL(/\/legacy-crm/, {timeout: 45_000});
-        await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role !== 'manager' && path !== '/field/measure') {
+        await page.locator('.rp-crm-topbar').first().waitFor({state: 'visible', timeout: 45_000});
+        if (new URL(page.url()).pathname !== path) throw new Error(`the cabinet left ${path} for ${page.url()}`);
+        if (path !== '/crm/calendar' && path !== '/crm/agent') await (await crmFrame(page)).locator('.app-content > *').first().waitFor({state: 'visible', timeout: 45_000});
+        if (path === '/crm/agent') await (await crmFrame(page)).locator('.ai-agent-panel').first().waitFor({state: 'visible', timeout: 45_000});
       }
-      if (role === 'installer' && path === '/legacy-crm') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'installer' && path === '/legacy-crm#/more') await page.locator('.installer-more-row', {hasText: 'Профиль'}).waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'installer' && path.includes('#/order/')) await page.locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'installer' && path === '/legacy-crm#/payroll') await page.getByText('К выплате').first().waitFor({state: 'visible', timeout: 45_000});
-      if (role === 'measurer') await page.locator('h1, .field-day-hero, .app-shell').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path === '/crm') await (await crmFrame(page)).locator('#iday').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path.startsWith('/crm/projects/')) await (await crmFrame(page)).locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
+      if (role === 'installer' && path === '/crm/section/payroll') await (await crmFrame(page)).getByText('К выплате').first().waitFor({state: 'visible', timeout: 45_000});
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'manager' && path === '/crm') await page.locator('.crm-week-card, .rp-crm').first().waitFor({state: 'attached', timeout: 45_000});
     });
+    if (role === 'installer' || role === 'measurer') {
+      // The check must see a dark panel: one is planted, and it has to be reported.
+      if (theme === 'light' && wanted('dark panel self-test')) {
+        await open('/crm');
+        const frame = await crmFrame(page);
+        await frame.evaluate(`(() => { const box = document.createElement('div'); box.id = 'rp-dark-canary'; box.style.cssText = 'position:fixed;left:40%;top:40%;width:160px;height:80px;z-index:2147483647;background:#0d2821'; document.body.append(box); })()`);
+        const seen = await frame.evaluate(DARK_PANELS);
+        await frame.evaluate(`document.getElementById('rp-dark-canary')?.remove()`);
+        if (!seen.some((item: string) => item.startsWith('div '))) failures.push(`self-test in ${combo}: a planted dark panel was not reported (saw: ${seen.join(', ') || 'nothing'})`);
+      }
+      for (const path of OLD_FIELD_ROUTES) await step(`old address ${path}`, async () => {
+        await page.goto(`${BASE}${path}`, {waitUntil: 'domcontentloaded', timeout: 60_000});
+        await page.waitForURL((url: URL) => url.pathname.startsWith('/crm'), {timeout: 45_000});
+        await (await crmFrame(page)).locator('.app-content > *').first().waitFor({state: 'visible', timeout: 45_000});
+      });
+      // The menu under the photo, and on a phone the whole «Меню», stand over the page: their letters are read too.
+      await step('/crm menu under the photo', async () => {
+        await open('/crm');
+        await page.locator('.rp-crm-topbar details > summary').filter({visible: true}).last().click({timeout: 45_000});
+        await page.locator('.rp-user-menu').first().waitFor({state: 'visible', timeout: 45_000});
+      });
+      // The search in the header on a computer, empty and in focus: its hint must be readable and its box light.
+      if (!phone) await step('/crm search in focus', async () => {
+        await open('/crm');
+        await page.locator('.rp-crm-topbar input[type="search"]').first().focus({timeout: 45_000});
+      });
+      if (phone) await step('/crm open menu', async () => {
+        await open('/crm');
+        await page.locator('.rp-crm-dock button').last().click({timeout: 45_000});
+        await page.locator('nav[aria-label="Разделы CRM"] a').filter({visible: true}).first().waitFor({state: 'visible', timeout: 45_000});
+      });
+    }
     await context.close();
     return;
   }
@@ -615,7 +699,7 @@ async function main() {
     await mkdir(OUT, {recursive: true});
     const {chromium} = createRequire(process.cwd() + '/package.json')(process.env.E2E_PLAYWRIGHT_MODULE || 'playwright');
     browser = await chromium.launch(process.env.CONTRAST_CHROME ? {executablePath: process.env.CONTRAST_CHROME} : {});
-    const combos = THEMES.flatMap((theme) => [...WIDTHS.map((width) => [theme, width, 'owner'] as const), ...WIDTHS.map((width) => [theme, width, 'manager'] as const), [theme, 390, 'installer'] as const, [theme, 390, 'measurer'] as const])
+    const combos = THEMES.flatMap((theme) => [...WIDTHS.map((width) => [theme, width, 'owner'] as const), ...WIDTHS.map((width) => [theme, width, 'manager'] as const), ...WIDTHS.map((width) => [theme, width, 'installer'] as const), ...WIDTHS.map((width) => [theme, width, 'measurer'] as const)])
       .filter(([theme, width, role]) => !process.env.CONTRAST_COMBOS || process.env.CONTRAST_COMBOS.split(',').includes(`${theme}-${width}${role === 'owner' ? '' : `-${role}`}`));
     assert.ok(combos.length, 'no theme and width to check');
     await Promise.all(combos.map(([theme, width, role]) => runCombo(browser, theme, width, role, {email: role === 'owner' ? owner.email : role === 'manager' ? manager.email : role === 'measurer' ? measurer.email : installer.email, password}, report, failures)
