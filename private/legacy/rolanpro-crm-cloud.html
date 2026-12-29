@@ -29652,6 +29652,14 @@ async function coldLoadTranscript(pbxCallId) {
     coldShowAnalysis(pbxCallId, data?.transcript || '(расшифровки нет)');
   } catch (e) { alert('Расшифровка недоступна: ' + e.message); }
 }
+/** What this review cost (tokens billed by Claude), stored since PR 1061; older reviews show nothing. */
+function coldReviewCostTag(a) {
+  const cents = Number(a?.usage?.costCents);
+  if (!Number.isFinite(cents) || cents <= 0) return '';
+  const label = cents < 100 ? `${cents.toFixed(1).replace('.', ',')} ¢` : `$${(cents / 100).toFixed(2)}`;
+  return `<span class="tag bg-slate-100 text-slate-700">Разбор стоил: ${label}</span>`;
+}
+
 function coldShowAnalysis(pbxCallId, transcript = '') {
   const record = coldCallLog().find(c => c.providerCallId === pbxCallId);
   const a = coldAnalysisCache[pbxCallId];
@@ -29660,7 +29668,7 @@ function coldShowAnalysis(pbxCallId, transcript = '') {
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px">
     <h3 class="font-black text-xl">🧠 Разбор звонка${record ? ': ' + academyEsc(record.prospect.companyName) : ''}</h3>
     <div class="text-sm text-gray-500 mb-3">${record ? `${fmtDateTime(record.at)} • ${academyEsc(getUser(record.by)?.name || 'менеджер не определён')} • ${coldDuration(record.duration)}` : ''}</div>
-    <div class="flex flex-wrap gap-2 mb-3">${a.tagLabel ? `<span class="text-sm">AI считает клиента:</span> ${coldTagBadge(a.tagId, a.tagLabel)}` : ''}${a.score ? `<span class="tag bg-slate-100 text-slate-700">Оценка менеджера: ${Number(a.score)}/10</span>` : ''}${record?.tagId ? `<span class="text-sm">Тег менеджера:</span> ${coldTagBadge(record.tagId, record.tagLabel)}` : ''}</div>
+    <div class="flex flex-wrap gap-2 mb-3">${a.tagLabel ? `<span class="text-sm">AI считает клиента:</span> ${coldTagBadge(a.tagId, a.tagLabel)}` : ''}${a.score ? `<span class="tag bg-slate-100 text-slate-700">Оценка менеджера: ${Number(a.score)}/10</span>` : ''}${coldReviewCostTag(a)}${record?.tagId ? `<span class="text-sm">Тег менеджера:</span> ${coldTagBadge(record.tagId, record.tagLabel)}` : ''}</div>
     <div class="font-bold">Коротко</div><div class="text-sm mb-3">${academyEsc(a.summary || '')}</div>
     <div class="font-bold">Ошибки менеджера</div>${(a.mistakes||[]).length ? `<ul class="text-sm list-disc pl-5 mb-3">${a.mistakes.map(m => `<li>${academyEsc(m)}</li>`).join('')}</ul>` : '<div class="text-sm text-gray-500 mb-3">Ошибок не нашёл</div>'}
     ${(a.strengths||[]).length ? `<div class="font-bold">Что хорошо</div><ul class="text-sm list-disc pl-5 mb-3">${a.strengths.map(m => `<li>${academyEsc(m)}</li>`).join('')}</ul>` : ''}
