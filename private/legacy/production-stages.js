@@ -3156,7 +3156,7 @@ function calendarEventsForOrder(o, type) {
   const info = orderEventInfo(type);
   if(type==='install' && projectStages(o).length && o.status!=='proposal_accepted') {
     const stageServices=new Set(projectStages(o).map(s=>s.serviceId));
-    const staged=projectStages(o).filter(s=>s.startsAt).map(s=>({o:{...o,installerIds:s.installerIds || [],installationAt:s.startsAt,installationDurationMinutes:Math.max(1,(Date.parse(s.endsAt)-Date.parse(s.startsAt))/60000),stageId:s.id,stageTitle:s.title},dt:new Date(s.startsAt),kind:type,info,id:o.id+'_stage_'+s.id,note:s.title,stageId:s.id,title:s.title}));
+    const staged=projectStages(o).filter(s=>s.startsAt).map(s=>({o:{...o,installerIds:s.installerIds || [],installationAt:s.startsAt,installationDurationMinutes:Math.max(1,(Date.parse(s.endsAt)-Date.parse(s.startsAt))/60000),stageId:s.id,stageTitle:s.title},dt:calendarEventInstant(s.startsAt),kind:type,info,id:o.id+'_stage_'+s.id,note:s.title,stageId:s.id,title:s.title})).filter(s=>s.dt);
     const unstaged={...projectStageUnstagedOrder(o),serviceSchedules:(o.serviceSchedules||[]).filter(p=>!stageServices.has(p.id))};
     return staged.concat(unstaged.serviceSchedules.length?calendarEventsForOrder(unstaged,type):[]);
   }
@@ -3165,8 +3165,8 @@ function calendarEventsForOrder(o, type) {
   if (type === 'install' && o.serviceSchedules?.length) {
     return calendarMergeSameVisit(projectServiceGroups(o).flatMap(group => {
       const assignment = projectServiceAssignment(o, group);
-      const dt = new Date(assignment.installationAt);
-      if (!assignment.installationAt || Number.isNaN(dt.getTime())) return [];
+      const dt = calendarEventInstant(assignment.installationAt);
+      if (!dt) return [];
       const scoped = { ...o, installerIds: assignment.installerIds || [], hiredNames: assignment.hiredNames || [], installationAt: assignment.installationAt };
       // A service that runs several days shows on each of them (Owner, 2026-10-25).
       const kind = typeof installWorkKind === 'function' ? installWorkKind(group) : 'film';
@@ -3188,10 +3188,10 @@ function calendarEventsForOrder(o, type) {
     id: `${o.id}_${type}_${x.source || idx}`,
     o,
     kind: type,
-    dt: new Date(x.at),
+    dt: calendarEventInstant(x.at),
     info,
     note: x.note || '',
-  })).filter(ev => !Number.isNaN(ev.dt.getTime()));
+  })).filter(ev => ev.dt);
 }
 
 function projectCardUpcomingVisits(o, now = Date.now()) {
@@ -4945,7 +4945,7 @@ function projectSizesRows(o) {
       name: String(win.name || '').trim() || `Окно ${index + 1}`,
       width: measureMmToInput(width),
       height: measureMmToInput(height),
-      qty: Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1,
+      qty: typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1),
       area: windowActualAreaSqft(win) || 0,
       film: film ? `${film.brand || ''} ${film.model || ''}`.trim() : String(win.filmType || '').trim() || 'плёнка не выбрана',
       filmEn: rpClientText(film ? premiumCatalogTitleEn(film) : win.filmType, 'to be selected'),
@@ -4964,7 +4964,7 @@ function projectSizesPanes(win) {
   const sizes = new Map();
   pieces.forEach(piece => { const key = `${measureMmToInput(piece.width)} × ${measureMmToInput(piece.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
   const list = [...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ');
-  const several = (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1) > 1;
+  const several = (typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1)) > 1;
   return `стёкла${several ? ' в каждом окне' : ''}: ${list}`;
 }
 /** What the project is made of, the way the client reads it in the КП: no internal lines and no prices. */

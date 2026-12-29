@@ -29,7 +29,7 @@ const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="rang
 export const LIGHT_BOXES = [
   "account-order-card", "account-stat", "act-signature-pad", "addr-suggest-box", "addr-suggest-item",
   "address-card-mini", "address-overlay-card", "address-overlay-head", "client-autofill-note", "client-request-card",
-  "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
+  "crm-notice-card", "crm-notes", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
   "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",
   "install-quick", "manager-add-room-card", "manager-glass-card", "manager-measure-body",
   "manager-measure-confirm-one", "manager-measure-confirm-row", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
@@ -195,6 +195,72 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, 
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   color: #0b3d30 !important;
   -webkit-text-fill-color: #0b3d30 !important;
+  background: #f7fffb !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-card .mm-v2-title,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft b {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft span {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved b,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved-ok {
+  color: #0b6b4e !important;
+  -webkit-text-fill-color: #0b6b4e !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .done {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border: 2px solid #004d4f !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved,
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved b {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved-ok {
+  color: #9ef0c4 !important;
+  -webkit-text-fill-color: #9ef0c4 !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .done {
+  background: #12382e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 2px solid #8fd0b4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state.saved {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state.unsaved {
+  color: #fff6e8 !important;
+  -webkit-text-fill-color: #fff6e8 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err button {
+  color: #8f2424 !important;
+  -webkit-text-fill-color: #8f2424 !important;
 }
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-dim-label {
   fill: #111 !important;
@@ -253,6 +319,17 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .go {
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-check {
   color: #9ef0c4 !important;
   -webkit-text-fill-color: #9ef0c4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-property-pill,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-facade-floor,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-facade-floor input,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-custom-room input {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-property-pill.on {
+  background: #0b6b4e !important;
+  color: #f7fffb !important;
 }
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2 small,
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-row small {
@@ -1549,6 +1626,12 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
   ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next .measure-arrival-badge {
     color: #14362f !important;
     -webkit-text-fill-color: #14362f !important;
+  }
+  /* Notes sit on a white card on the installer's phone, whose page ink is light. */
+  ${ANY_THEME} .app-shell:is(.role-measurer, .role-installer) .crm-notes,
+  ${ANY_THEME} .app-shell:is(.role-measurer, .role-installer) .crm-notes :is(.crm-notes-title, .crm-note-meta, .crm-note p, .crm-notes-more, .crm-note-actions button) {
+    color: #153339 !important;
+    -webkit-text-fill-color: #153339 !important;
   }
 }
 /* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen

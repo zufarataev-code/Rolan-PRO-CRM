@@ -42,6 +42,9 @@ export type CrmProjectCard = {
   material?: { stage: string; eta: string; progress: number; late: boolean } | null;
   /** Film on its way (Owner, 2026-12-28): the state and the day, never the supplier or the number. */
   delivery?: { title: string; day: string; tone: CrmDeliveryTone } | null;
+  /** Active staff notes already stored on the project timeline. */
+  notesCount?: number;
+  notesPreview?: string;
 };
 
 export type CrmDeliveryTone = "good" | "plain" | "warn" | "bad";
@@ -312,7 +315,7 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 
 export type CrmCalendarEvent = {
   id: string;
-  kind: "consultation" | "measure" | "install" | "complaint";
+  kind: "consultation" | "measure" | "install" | "complaint" | "task";
   /** Work type of one service card: film, electric, finish, silicone, other. */
   workKind?: string;
   /** Every work type on the job. A job with several types counts in each installer chip. */

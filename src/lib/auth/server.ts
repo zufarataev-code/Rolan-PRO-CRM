@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import type { RoleCode } from "@/lib/auth/constants";
+import { normalizeRoleCodes, type RoleCode } from "@/lib/auth/constants";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { hasAnyRole } from "@/lib/auth/rbac";
@@ -54,7 +54,7 @@ export async function getRealRequestSession(request: NextRequest) {
 
   return {
     user,
-    roles: user.user_accesses.map((access) => access.role.code),
+    roles: normalizeRoleCodes(user.user_accesses.map((access) => access.role.code)),
     payload,
     preview: null as PreviewInfo | null,
     viaApiKey: false,
@@ -76,7 +76,7 @@ async function assistantKeySession(request: NextRequest) {
   if (!ownerId) return null;
   const user = await prisma.user.findUnique({ where: { user_id: ownerId }, include: userWithRoles });
   if (!user || !user.is_active) return null;
-  const roles = user.user_accesses.map((access) => access.role.code);
+  const roles = normalizeRoleCodes(user.user_accesses.map((access) => access.role.code));
   if (!roles.includes("OWNER")) return null;
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = { sub: user.user_id, email: user.email, roles, pwd: "", iat: now, exp: now + 60 };

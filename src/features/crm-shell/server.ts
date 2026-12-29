@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { ROLE_CODES } from "@/lib/auth/constants";
+import { ROLE_CODES, normalizeRoleCodes } from "@/lib/auth/constants";
+import { loadDirectoryMembers } from "@/features/team/directory";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { getEnv } from "@/lib/env";
@@ -21,9 +22,10 @@ export const CRM_CALENDAR_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CO
 
 /** The CRM role of a session, as the working CRM names it (a consultant is the measurer there). */
 export function crmViewerRole(roles: readonly string[]): "owner" | "manager" | "installer" | "measurer" {
-  if (roles.includes(ROLE_CODES.OWNER)) return "owner";
-  if (roles.includes(ROLE_CODES.MANAGER)) return "manager";
-  if (roles.includes(ROLE_CODES.INSTALLER)) return "installer";
+  const normalized = normalizeRoleCodes(roles);
+  if (normalized.includes(ROLE_CODES.OWNER)) return "owner";
+  if (normalized.includes(ROLE_CODES.MANAGER)) return "manager";
+  if (normalized.includes(ROLE_CODES.INSTALLER)) return "installer";
   return "measurer";
 }
 
@@ -40,6 +42,15 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   const body = (await state.json()) as { data?: { payload?: Record<string, unknown> } };
   const payload = body.data?.payload;
   if (!payload) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
+  // The workspace read may link a staff card during this same request. The session
+  // was loaded before that write, so the calendar must use the directory ids,
+  // not the empty link the login still carries. Otherwise a manager gets «no card»
+  // and the calendar stays empty.
+  const members = await loadDirectoryMembers(payload.users ?? [], { persist: false });
+  const legacyUserIds =
+    members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ??
+    auth.session.user.legacy_user_ids ??
+    [];
 
   // The calendar also shows consultations booked from leads; the working CRM
   // loads them from the same endpoint. Without them the calendar still opens.
@@ -55,7 +66,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
     result = runCrmEngine<Record<string, unknown>>(
       payload,
       {
-        legacyUserIds: auth.session.user.legacy_user_ids ?? [],
+        legacyUserIds,
         role: crmViewerRole(auth.session.roles),
         // The owner pulse week is the payroll week: Monday–Sunday in Los Angeles.
         // The office calendar and the owner pulse stay on Los Angeles time, even if the phone is set to UTC.

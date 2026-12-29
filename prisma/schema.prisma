@@ -1151,6 +1151,9 @@ model Survey {
   smart_recommended            Boolean     @default(false)
   solar_recommended            Boolean     @default(false)
   safety_recommended           Boolean     @default(false)
+  // Measurement property type: residential | commercial. NULL keeps the old
+  // residential room names. Existing rows are not rewritten.
+  property_type                String?     @db.VarChar(20)
   completed_at                 DateTime?   @db.Timestamptz(6)
   created_at                   DateTime    @default(now()) @db.Timestamptz(6)
   updated_at                   DateTime    @updatedAt @db.Timestamptz(6)
@@ -2276,4 +2279,23 @@ model AiOauthToken {
 
   @@index([client_id])
   @@map("ai_oauth_tokens")
+}
+
+/// Owner-editable room names for residential and commercial measurements.
+/// Empty until the owner saves Settings; the CRM then uses these rows, else the code defaults.
+model MeasurementRoomPreset {
+  preset_id     String   @id @db.VarChar(80)
+  property_type String   @db.VarChar(20)
+  name_ru       String   @db.VarChar(160)
+  name_en       String   @db.VarChar(160)
+  numbered      Boolean  @default(false)
+  facade        Boolean  @default(false)
+  custom        Boolean  @default(false)
+  archived      Boolean  @default(false)
+  sort_order    Int      @default(0)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([property_type, sort_order])
+  @@map("measurement_room_presets")
 }

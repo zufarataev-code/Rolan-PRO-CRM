@@ -67,9 +67,12 @@ test('the window draws the right face: title, steps, on-site blocks, confirming 
 });
 
 test('who made the measurement is written down when it is finished', () => {
-  const done = fn(html, 'completeManagerMeasurement');
+  const doneStart = html.indexOf('async function completeManagerMeasurement(oid, backdateDay)');
+  const done = html.slice(doneStart, html.indexOf('function projectSyncServicesFromWindows', doneStart));
   // Owner, 2026-12-19: an overdue measurement is handed in on its real day, without the client's message.
-  assert.match(done, /if \(typeof measureMarkSurvey === 'function'\) measureMarkSurvey\(o\);\s+const backdated = backdateDay \? measurementApplyBackdate\(o, backdateDay\) : false;\s+closeModal\(\);\s+changeStatus\(oid, 'measurement_done', undefined, backdated \? \{ skipClientAuto: true \} : \{\}\);\s+state\.view = 'measurements';/);
+  assert.match(done, /if \(typeof measureMarkSurvey === 'function'\) measureMarkSurvey\(o\);\s+const backdated = backdateDay \? measurementApplyBackdate\(o, backdateDay\) : false;/);
+  assert.match(done, /changeStatus\(oid, 'measurement_done', undefined, backdated \? \{ skipClientAuto: true \} : \{\}\);/);
+  assert.match(done, /closeModal\(\);\s+state\.view = 'measurements';/);
   assert.match(done, /if \(visitStarted && typeof measureVisitFinish === 'function'\) measureVisitFinish\(o\);\s+else if \(typeof measureMarkClientSizes === 'function'\) measureMarkClientSizes\(o\);/);
   const ctx = context('manager');
   const order = run<Record<string, unknown>>(ctx, 'var o = { id: "o1" }; measureMarkClientSizes(o); o');
