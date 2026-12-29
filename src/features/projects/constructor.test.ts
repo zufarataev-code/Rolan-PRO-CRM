@@ -24,7 +24,7 @@ test("site type controls room templates independently of client type", () => {
   assert.ok(residential.includes("bedroom"));
   assert.ok(!residential.includes("conference_room"));
   assert.ok(commercial.includes("conference_room"));
-  assert.ok(commercial.includes("technical_room"));
+  assert.ok(commercial.includes("facade_windows"));
   assert.equal(isRoomTemplateAllowedForSite("RESIDENTIAL", "living_room"), true);
   assert.equal(isRoomTemplateAllowedForSite("RESIDENTIAL", "conference_room"), false);
   assert.equal(isRoomTemplateAllowedForSite("COMMERCIAL", "conference_room"), true);
