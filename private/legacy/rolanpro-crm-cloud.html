@@ -16350,11 +16350,25 @@ function orderWorkPlanRows(order) {
 function workOrderSiteNotes(notes) {
   const text = String(notes || '');
   if (!/Meta instant form quote request|Facebook Messenger inquiry/.test(text)) return text;
+  // Only the imported block goes. Its lines come once and in this order (facebook-messenger-core.ts);
+  // the same words anywhere else, like «Address: use the rear entrance», are the team's and stay.
+  const labels = ['Messenger identity', 'Service', 'Property', 'City / Area', 'Address', 'Message', 'Preferred callback time', 'Ad', 'Ad (assist)', 'Referral (unattributed)'];
+  const messageAt = labels.indexOf('Message');
+  let next = labels.length;
   return text
-    .replace(/Meta instant form quote request[\s\S]*?\bForm:[ \t]*\S+/g, '')
+    .replace(/Meta instant form quote request\s[\s\S]*?\bCampaign:[\s\S]*?\bAd set:[\s\S]*?\bForm:[ \t]*\d+/g, '')
     .split(/\r?\n/)
-    .filter(line => !/^\s*(?:Meta instant form quote request|Facebook Messenger inquiry|(?:Messenger identity|Service|Property|City \/ Area|Address|Preferred callback time|Campaign|Ad set|Ad|Ad \(assist\)|Form|Referral \(unattributed\)):.*)\s*$/.test(line))
-    .map(line => line.replace(/^\s*Message:\s*/, 'Клиент пишет: '))
+    .flatMap(line => {
+      if (line.trim() === 'Facebook Messenger inquiry') { next = 0; return []; }
+      const at = labels.findIndex((label, index) => index >= next && line.trim().startsWith(label + ':'));
+      if (at < 0) {
+        // The client's message can take several lines; before it, any other line ends the block.
+        if (next <= messageAt) next = labels.length;
+        return [line];
+      }
+      next = at > messageAt + 1 ? labels.length : at + 1;
+      return at === messageAt ? [line.replace(/^\s*Message:\s*/, 'Клиент пишет: ')] : [];
+    })
     .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 function renderWorkOrderHtml(order, printMode = false) {

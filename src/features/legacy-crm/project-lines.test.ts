@@ -357,6 +357,13 @@ test('the work order keeps the notes of the team and drops the form of the adver
   assert.equal(clean(lead), '');
   assert.equal(clean(lead.replace(/\n/g, ' ')), '', 'a note saved in one line');
   assert.equal(clean('Facebook Messenger inquiry\nMessenger identity: abc\nService: Solar\nMessage: Two big windows upstairs\nAd: Test (ad 1)'), 'Клиент пишет: Two big windows upstairs');
+  const inquiry = 'Facebook Messenger inquiry\nMessenger identity: abc\nService: Solar\nProperty: home\nCity / Area: Encino\nAddress: 1 Test St';
+  const team = 'Address: use the rear service entrance; gate code 1234\nService: ring twice';
+  assert.equal(clean(`${inquiry}\nMessage: Two windows\n\nupstairs\nPreferred callback time: evening\nAd: Test (ad 1)\n${team}`), `Клиент пишет: Two windows\n\nupstairs\n${team}`, 'the team wrote under the imported block');
+  assert.equal(clean(`${inquiry}\n${team}`), team, 'no message and no ad in the block');
+  assert.equal(clean(`${inquiry}\n\n${team}`), team);
+  assert.equal(clean(`${team}\n\n${inquiry}\nMessage: Hi`), `${team}\n\nКлиент пишет: Hi`, 'the team wrote above it');
+  assert.equal(clean(`${lead}\nForm: sign at the gate\nAd: none`), 'Form: sign at the gate\nAd: none');
   assert.equal(clean('Address: enter from the yard\nService: ring twice'), 'Address: enter from the yard\nService: ring twice', 'a note of the team is never cut');
   assert.equal(clean(''), '');
 });
