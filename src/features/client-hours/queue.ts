@@ -287,6 +287,8 @@ const senders = {
       inReplyTo: metaString(row, "inReplyTo"),
       legacyOrderId: row.legacyOrderId,
       legacyClientId: row.legacyClientId,
+      // The «От кого» mailbox was checked against its writer when the letter was queued.
+      fromChecked: metaString(row, "from"),
     });
     // Gmail already sent it: a failed log line must not count as a failed send (that would resend it).
     await prisma.activityLog

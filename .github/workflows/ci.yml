@@ -156,6 +156,21 @@ jobs:
           echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
 
+      - name: Manager sizes window on the whole screen
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/manager-sizes.browser.ts
+
+      - name: Manager sizes window screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-sizes-screenshots
+          path: test-results/manager-sizes/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: A booked measurement is not a finished one, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -204,6 +219,21 @@ jobs:
         with:
           name: lead-neon-screenshots
           path: test-results/lead-neon/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Mail mailboxes (Ящики, От кого), owner and manager
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/mail-mailboxes.browser.ts
+
+      - name: Mail mailboxes screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mail-mailboxes-screenshots
+          path: test-results/mail-mailboxes/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -264,6 +294,21 @@ jobs:
         with:
           name: smart-scheme-screenshots
           path: test-results/smart-scheme/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Kitchen pick on the client page, phone and computer
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/kp-kitchen-choice.browser.ts
+
+      - name: Kitchen pick screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kp-kitchen-choice-screenshots
+          path: test-results/kp-kitchen-choice/
           if-no-files-found: ignore
           retention-days: 7
 

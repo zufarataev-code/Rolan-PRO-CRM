@@ -6,12 +6,14 @@ const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const cabinet = readFileSync("private/legacy/project-cabinet.js", "utf8");
 
-test("the left column is the client card: phone, WhatsApp, email and edit under the address", () => {
+test("the left column is the client card: address, the phone number, SMS, WhatsApp, email and edit", () => {
   assert.match(html, /function projectCommandContactsHtml\(o, c\)/);
   // UI stage 1 (a2): the hidden copy of the next-step button is gone from the header.
-  assert.match(html, /\$\{projectCommandContactsHtml\(o, c\)\}<\/div><\/div>/);
+  assert.match(html, /\$\{projectCommandContactsHtml\(o, c\)\}<\/div>\$\{projectPassVisitHtml\(o\)\}<\/div>/);
   assert.doesNotMatch(html.slice(html.indexOf('function renderProjectCommandHeader('), html.indexOf('function projectLineScopeRows(')), /project-command-hero-actions|renderOrderActionCard\(primary\)/);
   assert.match(html, /href="tel:/);
+  assert.match(html, /<b>\$\{academyEsc\(formatClientPhoneDisplay\(phone\)\)\}<\/b>/, 'the number itself is written on the card');
+  assert.match(html, /openClientConversation\('\$\{o\.id\}','sms'\)/);
   assert.match(html, /openClientConversation\('\$\{o\.id\}','whatsapp'\)/);
   assert.match(html, /href="mailto:/);
   assert.match(html, /openClientContactProfile\('\$\{jsQuote\(c\.id \|\| ''\)\}','\$\{o\.id\}'\)" data-project-client-card aria-label="Карточка клиента"/);
