@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
-import { getRolesForPath } from "@/lib/auth/rbac";
+import { getRolesForPath, hasAnyRole } from "@/lib/auth/rbac";
+import { normalizeRoleCode } from "@/lib/auth/constants";
+
+test("a manager login stored as manager, sales or Менеджер is the manager role", () => {
+  assert.equal(normalizeRoleCode("manager"), ROLE_CODES.MANAGER);
+  assert.equal(normalizeRoleCode("Sales"), ROLE_CODES.MANAGER);
+  assert.equal(normalizeRoleCode("Менеджер"), ROLE_CODES.MANAGER);
+  assert.equal(hasAnyRole(["manager"], [ROLE_CODES.MANAGER]), true);
+  assert.equal(hasAnyRole(["sales"], [ROLE_CODES.MANAGER]), true);
+  assert.equal(hasAnyRole(["installer"], [ROLE_CODES.MANAGER]), false);
+});
 
 test("manager can use the dedicated pricing API without gaining other settings access", () => {
   assert.deepEqual(getRolesForPath("/api/v1/settings/pricing"), [ROLE_CODES.OWNER, ROLE_CODES.MANAGER]);
