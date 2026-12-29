@@ -4,6 +4,14 @@ This is the source of the production Cloudflare Worker named `rolanpro-bot`.
 
 The Worker keeps only disposable conversation state in the existing `CHAT` KV namespace. Leads, appointment availability, and confirmed consultations are read from or written to the ROLANPRO CRM PostgreSQL database through the signed endpoints documented in `docs/FACEBOOK_MESSENGER_BOOKING.md`.
 
+## The conversation in the CRM
+
+`src/inbox.ts` passes every message of the page to the CRM (`POST /api/integrations/facebook-messenger/messages`) and accepts signed requests from the CRM on `POST /crm/inbox`: `send` (a manager's text or one file) and `conversations` (the page's history). `PAGE_TOKEN` never leaves this Worker. When a manager has answered from the CRM, the CRM names that customer as silent and the bot only remembers what was said. When the CRM does not answer, the bot works as before.
+
+Release order: the CRM first, then this Worker. An older Worker keeps answering customers; the CRM then shows that the conversation is not connected yet.
+
+Optional: subscribe the page to `message_echoes`, so answers typed in Facebook itself arrive at once. Without it they arrive with the history.
+
 ## Protected bindings
 
 These values must be configured in Cloudflare and must never be committed:
