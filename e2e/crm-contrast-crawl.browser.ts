@@ -51,8 +51,46 @@ const ROUTES = [
 ];
 
 /** What an installer opens on the phone. */
-const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/legacy-crm', '/legacy-crm#/more', '/legacy-crm#/payroll', '/legacy-crm#/order/contrast-closed'];
-const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/payroll', '/field/measure', '/crm/calendar'];
+const INSTALLER_ROUTES = ['/crm', '/crm/calendar', '/legacy-crm', '/legacy-crm#/installations', '/legacy-crm#/more', '/legacy-crm#/payroll', '/legacy-crm#/analytics', '/legacy-crm#/order/contrast-closed'];
+const MEASURER_ROUTES = ['/legacy-crm', '/legacy-crm#/measurements', '/legacy-crm#/analytics', '/legacy-crm#/payroll', '/legacy-crm#/tasks', '/field/measure', '/crm/calendar'];
+/*
+ * Owner, 2026-12-29: the installer's profile, «Работы» and the global search were dark in the light theme on a
+ * computer, and the check never saw them: the field cabinets were looked at only on a phone, only for unreadable
+ * letters, and not every section was opened. Now every section of both cabinets is opened, on a phone and a
+ * computer, and in the light theme a dark panel fails the check even where its letters can be read.
+ */
+const INSTALLER_VIEWS = ['academy', 'tasks', 'installerProfile'];
+const MEASURER_VIEWS: string[] = [];
+
+/** Dark grounds that a person sees in the light theme: panels, cards, fields, plates (Owner, 2026-12-19 and 29). */
+const DARK_PANELS = `(() => {
+  const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+  const rgba = (value) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = value; canvas.fillRect(0, 0, 1, 1); const d = canvas.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const lin = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const name = (el) => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 3).join('.') : '');
+  const out = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!(el instanceof HTMLElement) || !el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    // Photos, the map, the snow on the logo and the coloured marks inside the technical sheet are pictures, not panels.
+    if (el.closest('#installer-map, .leaflet-container, video, canvas, img, .legacy-side-snow, .phone-logo-snow, .tech-sheet [style*="background"], .cut-continuous-start, .cut-continuous-end, .smart-room-title, .modal-backdrop')) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 24 || box.height < 20 || box.width * box.height < 1500) continue;
+    const style = getComputedStyle(el);
+    const ground = rgba(style.backgroundColor);
+    if (ground[3] < 0.6) continue;
+    const dark = lum(ground);
+    // A brand-green button is the CRM's own (Owner, 2026-12-20); a black one is not.
+    const control = el.closest('button, a, [role="button"]') && box.width * box.height < 20000;
+    if (dark >= (control ? 0.035 : 0.2)) continue;
+    const x = Math.min(innerWidth - 1, Math.max(0, box.left + box.width / 2));
+    const y = Math.min(innerHeight - 1, Math.max(0, box.top + Math.min(box.height / 2, 12)));
+    const at = document.elementFromPoint(x, y);
+    if (!at || !(at === el || el.contains(at))) continue;
+    out.push(name(el) + ' ' + style.backgroundColor + ' ' + Math.round(box.width) + 'x' + Math.round(box.height));
+  }
+  return [...new Set(out)].slice(0, 8);
+})()`;
 const MANAGER_ROUTES = ['/crm', '/crm/projects', '/crm/calendar', '/legacy-crm'];
 
 /** Windows of the working CRM, opened by the same functions as its buttons. */
@@ -418,6 +456,10 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       const shown = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`document.documentElement.dataset.rpCrmTheme || 'light'`)));
       if (!shown.every((name) => name === theme)) throw new Error('a frame shows another theme');
       result = await audit(page);
+      if (theme === 'light' && (role === 'installer' || role === 'measurer')) {
+        const dark = (await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(DARK_PANELS).catch(() => [])))).flat();
+        if (dark.length) failures.push(`${key}: dark panels in the light theme: ${dark.join('; ')}`);
+      }
     } finally {
       if (tall > height + 170) await page.setViewportSize({width, height});
     }
@@ -510,6 +552,33 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'manager' && path === '/crm') await page.locator('.crm-week-card, .rp-crm').first().waitFor({state: 'attached', timeout: 45_000});
     });
+    if (role === 'installer' || role === 'measurer') {
+      // The check must see a dark panel: one is planted, and it has to be reported.
+      if (theme === 'light' && wanted('dark panel self-test')) {
+        await open('/legacy-crm');
+        await page.locator('.app-shell').first().waitFor({state: 'visible', timeout: 45_000});
+        await page.evaluate(`(() => { const box = document.createElement('div'); box.id = 'rp-dark-canary'; box.style.cssText = 'position:fixed;left:40%;top:40%;width:160px;height:80px;z-index:2147483647;background:#0d2821'; document.body.append(box); })()`);
+        const seen = await page.evaluate(DARK_PANELS);
+        await page.evaluate(`document.getElementById('rp-dark-canary')?.remove()`);
+        if (!seen.some((item: string) => item.startsWith('div '))) failures.push(`self-test in ${combo}: a planted dark panel was not reported (saw: ${seen.join(', ') || 'nothing'})`);
+      }
+      for (const view of role === 'installer' ? INSTALLER_VIEWS : MEASURER_VIEWS) await step(`/legacy-crm view ${view}`, async () => {
+        await open('/legacy-crm');
+        await page.locator('.app-shell').first().waitFor({state: 'visible', timeout: 45_000});
+        await page.evaluate(`selectAppView(${JSON.stringify(view)})`);
+        if (view === 'installerProfile') await page.locator('.installer-profile-screen').first().waitFor({state: 'visible', timeout: 45_000});
+      });
+      await step('/legacy-crm agent', async () => {
+        await open('/legacy-crm');
+        await page.locator('.app-shell').first().waitFor({state: 'visible', timeout: 45_000});
+        await page.evaluate(`toggleAiSidebar()`);
+      });
+      // The global search on a computer, empty and in focus: its hint must be readable and its box light.
+      if (role === 'installer' && !phone) await step('/legacy-crm global search in focus', async () => {
+        await open('/legacy-crm');
+        await page.locator('#global-search').first().focus({timeout: 45_000});
+      });
+    }
     await context.close();
     return;
   }
@@ -615,7 +684,7 @@ async function main() {
     await mkdir(OUT, {recursive: true});
     const {chromium} = createRequire(process.cwd() + '/package.json')(process.env.E2E_PLAYWRIGHT_MODULE || 'playwright');
     browser = await chromium.launch(process.env.CONTRAST_CHROME ? {executablePath: process.env.CONTRAST_CHROME} : {});
-    const combos = THEMES.flatMap((theme) => [...WIDTHS.map((width) => [theme, width, 'owner'] as const), ...WIDTHS.map((width) => [theme, width, 'manager'] as const), [theme, 390, 'installer'] as const, [theme, 390, 'measurer'] as const])
+    const combos = THEMES.flatMap((theme) => [...WIDTHS.map((width) => [theme, width, 'owner'] as const), ...WIDTHS.map((width) => [theme, width, 'manager'] as const), ...WIDTHS.map((width) => [theme, width, 'installer'] as const), ...WIDTHS.map((width) => [theme, width, 'measurer'] as const)])
       .filter(([theme, width, role]) => !process.env.CONTRAST_COMBOS || process.env.CONTRAST_COMBOS.split(',').includes(`${theme}-${width}${role === 'owner' ? '' : `-${role}`}`));
     assert.ok(combos.length, 'no theme and width to check');
     await Promise.all(combos.map(([theme, width, role]) => runCombo(browser, theme, width, role, {email: role === 'owner' ? owner.email : role === 'manager' ? manager.email : role === 'measurer' ? measurer.email : installer.email, password}, report, failures)
