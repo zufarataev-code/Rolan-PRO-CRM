@@ -79,6 +79,29 @@ test("turning the setting on puts the owner's due pay into the 14-day outlook", 
   assert.equal(on.ownerAccruals, off.ownerAccruals);
 });
 
+test("settled old pay stays out of overdue, so recent team pay stays in the 14-day outlook", () => {
+  const data = workspace(false);
+  const installer = data.users.find((user) => user.role === "installer")!;
+  const start = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() - 14 * 86_400_000));
+  installer.payConfig = { ...(installer.payConfig as object), payrollStartsOn: start };
+  const closed = runCrmEngine<CrmOverview>(data, owner, { model: "overview" }, script).payrollOutlook!;
+  assert.equal(closed.teamOverdue, 0);
+  assert.ok(closed.due14 >= 200, "the recent job stays due in 14 days after the old balance is closed");
+
+  const marked = workspace(false);
+  const person = marked.users.find((user) => user.role === "installer")!;
+  const oldWeek = runCrmEngine<{ startYmd: string }>(marked, owner, { model: "money" }, new vm.Script(`${source}
+crmShellRun = function (input) {
+  save = function () {}; db = JSON.parse(input).payload; migrateSchema();
+  return JSON.stringify({ startYmd: payrollPeriodBounds("week", 0, "", "", new Date(Date.now() - 40 * 86_400_000)).startYmd });
+};
+`));
+  (marked as { payrollWeekMarks?: unknown[] }).payrollWeekMarks = [{ id: "paid-old", userId: person.id, weekStart: oldWeek.startYmd, amount: 200 }];
+  const paid = runCrmEngine<CrmOverview>(marked, owner, { model: "overview" }, script).payrollOutlook!;
+  assert.equal(paid.teamOverdue, 0);
+  assert.ok(paid.due14 >= 200, "the recent job stays due in 14 days after the old week is marked paid");
+});
+
 test("a manager does not receive the payroll outlook", () => {
   const overview = runCrmEngine<CrmOverview>(workspace(false), { legacyUserIds: ["u_m1"], role: "manager" }, { model: "overview" }, script);
   assert.equal(overview.payrollOutlook, null);

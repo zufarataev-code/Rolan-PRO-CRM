@@ -268,9 +268,16 @@ function crmShellPayrollOutlook(includeOwner) {
     const due = payrollPeriodDue(person.id, current.start, current.end, calcUserPayoutForPeriod(person.id, current.start, current.end).total);
     const total = Math.max(0, Number(due.total) || 0);
     let overdue = 0;
-    let cursor = payrollPeriodBounds('week', 0, '', '', payrollCarryStart());
+    const ownStart = typeof payrollUserStartYmd === 'function' ? payrollUserStartYmd(person.id) : '';
+    const carryStart = payrollLaYmd(payrollCarryStart());
+    const fromYmd = ownStart && ownStart > carryStart ? ownStart : carryStart;
+    // A later week mark pays everything owed up to that week, including the carry. Those weeks are settled.
+    const settledThrough = (db.payrollWeekMarks || []).filter(mark => mark && mark.userId === person.id && !mark.undoneAt).map(mark => String(mark.weekStart || '')).sort().pop() || '';
+    let cursor = payrollPeriodBounds('week', 0, '', '', payrollLaWall(fromYmd, 12, 0, 0, 0));
     for (let guard = 0; cursor.startYmd < current.startYmd && guard < 520; guard += 1) {
-      if (cursor.endYmd < overdueBefore) overdue += crmShellPayrollWeekUnpaid(person.id, cursor.start, cursor.end, cursor.startYmd);
+      const closedBeforeStart = ownStart && cursor.endYmd < ownStart;
+      const settled = settledThrough && cursor.startYmd <= settledThrough;
+      if (!closedBeforeStart && !settled && cursor.endYmd < overdueBefore) overdue += crmShellPayrollWeekUnpaid(person.id, cursor.start, cursor.end, cursor.startYmd);
       cursor = payrollPeriodBounds('week', 0, '', '', payrollLaWall(payrollAddDays(cursor.startYmd, 7), 12, 0, 0, 0));
     }
     overdue = Math.min(total, crmShellCents(overdue));
