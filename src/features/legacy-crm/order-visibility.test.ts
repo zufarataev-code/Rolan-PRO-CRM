@@ -130,5 +130,6 @@ test("manager-facing surfaces use the shared visibility helpers", () => {
   assert.match(html, /function renderOrders\(\)[\s\S]*?const filtered = visibleOrdersForUser\(u\)/);
   assert.match(html, /function crmGlobalSearchHits\(q\)[\s\S]*?const orders = visibleOrdersForUser\(\)\.filter/);
   assert.match(html, /function renderGlobalSearch\(\)[\s\S]*?crmGlobalSearchHits\(q\)/);
-  assert.match(html, /function orderMatchesCalendarRole[\s\S]*?if \(!orderUserCanAccess\(o, u\)\) return false;/);
+  assert.match(html, /function orderMatchesCalendarRole[\s\S]*?if \(!orderUserCanSeeSchedule\(o, u\)\) return false;/);
+  assert.match(html, /function orderUserCanSeeSchedule[\s\S]*?user\.role === 'owner' \|\| user\.role === 'manager'/);
 });
