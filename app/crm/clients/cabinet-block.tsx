@@ -82,9 +82,10 @@ export function ClientCabinetBlock({ clientId }: { clientId: string }) {
       <div className="mt-4">
         <h3 className="font-bold">Контакты компании</h3>
         {contacts.map((item, index) => (
-          <div key={item.id || index} className="mt-2 grid gap-2 sm:grid-cols-2">
+          <div key={item.id || index} className="mt-2 grid gap-2 sm:grid-cols-3" data-cabinet-contact-row>
             <input className="rp-client-field" value={item.name} placeholder="Имя" onChange={(event) => setContacts(contacts.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} />
             <input className="rp-client-field" value={item.role} placeholder="Роль" onChange={(event) => setContacts(contacts.map((row, i) => i === index ? { ...row, role: event.target.value } : row))} />
+            <input className="rp-client-field" value={item.email} placeholder="Email" onChange={(event) => setContacts(contacts.map((row, i) => i === index ? { ...row, email: event.target.value } : row))} />
           </div>
         ))}
         <div className="mt-2 flex flex-wrap gap-2">

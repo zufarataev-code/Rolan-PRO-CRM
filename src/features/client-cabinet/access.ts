@@ -81,9 +81,11 @@ export function findClientByCabinetCode(clients: Row[], code: string, secret: st
   }) ?? null;
 }
 
-export function issuePortalAccess(client: Row, actorId: string, rotate: boolean, now = new Date()): Row {
+export function issuePortalAccess(client: Row, actorId: string, rotate: boolean, now = new Date(), linkHours = 168): Row {
   const previous = portalAccessOf(client);
-  const keep = !rotate && previous?.enabled && previous.token && !previous.revokedAt;
+  const granted = previous?.grantedAt ? Date.parse(previous.grantedAt) : NaN;
+  const expired = Number.isFinite(granted) && granted + linkHours * 3_600_000 <= now.getTime();
+  const keep = !rotate && previous?.enabled && previous.token && !previous.revokedAt && !expired;
   return {
     ...client,
     portalAccess: {

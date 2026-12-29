@@ -94,14 +94,14 @@ const orders = [
     unit: "Suite 400",
     buildingId: building.id,
     serviceTypes: ["solar_film"],
-    extraServices: [{ label: "Solar film", qty: 240, unit: "sqft", unitPrice: 12, price: 2880 }],
+    extraServices: [{ label: "Solar film" }],
     paid: 2880,
     payments: [
       { amount: 1440, date: "2026-11-10", method: "Zelle" },
       { amount: 1440, date: "2026-11-22", method: "Check" },
     ],
     photos: [],
-    measurements: { rooms: [{ name: "Suite 400", windows: [{ width: 48, height: 60, qty: 12, pricePerSqft: 12 }] }] },
+    measurements: { rooms: [{ name: "Suite 400", windows: [{ width: 1219, height: 1524, qty: 12, pricePerSqft: 12 }] }] },
     timeline: [{ at: "2026-11-21T18:00:00Z", key: "act_signed" }],
   },
   {
@@ -115,10 +115,10 @@ const orders = [
     unit: "Unit 12",
     buildingId: hoa.id,
     serviceTypes: ["privacy_film"],
-    extraServices: [{ label: "Privacy film", qty: 80, unit: "sqft", unitPrice: 14, price: 1120 }],
+    extraServices: [{ label: "Privacy film" }],
     paid: 0,
     payments: [],
-    measurements: { rooms: [{ name: "Unit 12", windows: [{ width: 36, height: 48, qty: 6, pricePerSqft: 14 }] }] },
+    measurements: { rooms: [{ name: "Unit 12", windows: [{ width: 914, height: 1219, qty: 6, pricePerSqft: 14 }] }] },
   },
 ];
 

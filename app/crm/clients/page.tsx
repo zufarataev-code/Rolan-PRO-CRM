@@ -210,6 +210,7 @@ export default function CrmClientsPage() {
   const [buildings, setBuildings] = useState<BuildingRow[]>([]);
   const [buildingOwner, setBuildingOwner] = useState(false);
   const [newBuilding, setNewBuilding] = useState({ name: "", type: "business_center", address: "", managerClientId: "" });
+  const [addingBuilding, setAddingBuilding] = useState(false);
 
   // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — clients by the day they were added.
   const allClients = useMemo(() => data?.clients ?? [], [data]);
@@ -293,6 +294,10 @@ export default function CrmClientsPage() {
 
           {segment === "buildings" ? (
             <div className="pb-28" data-serviced-buildings>
+              <div className="mb-3 flex justify-end">
+                <Button type="button" data-add-building onClick={() => setAddingBuilding((open) => !open)}>{addingBuilding ? "Скрыть форму" : "+ Объект"}</Button>
+              </div>
+              {addingBuilding ? (
               <form className="mb-3 grid gap-2 rounded-lg border bg-card p-3 text-card-foreground" onSubmit={(event) => {
                 event.preventDefault();
                 void fetch("/api/v1/crm-ui/serviced-buildings", {
@@ -302,6 +307,7 @@ export default function CrmClientsPage() {
                 }).then((response) => response.json()).then((body) => {
                   if (body?.data?.id) {
                     setNewBuilding({ name: "", type: "business_center", address: "", managerClientId: "" });
+                    setAddingBuilding(false);
                     loadBuildings();
                   }
                 });
@@ -319,6 +325,7 @@ export default function CrmClientsPage() {
                 </select>
                 <Button type="submit">Добавить объект</Button>
               </form>
+              ) : null}
               {buildings.length ? (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {buildings.map((building) => (

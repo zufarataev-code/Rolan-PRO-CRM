@@ -62,14 +62,15 @@ export async function POST(request: NextRequest) {
     const settings = readCabinetSettings(payload);
     if (action === "create_link" || action === "rotate_link") {
       if (!clientEligibleForCabinet(client, settings) && settings.eligible !== "all") return null;
-      const next = issuePortalAccess(client, actorId(auth.session), action === "rotate_link");
+      const next = issuePortalAccess(client, actorId(auth.session), action === "rotate_link", new Date(), settings.linkHours);
       const token = activePortalToken(next, settings);
       issuedUrl = token ? cabinetUrl(token) : "";
       return replaceClient(payload, next);
     }
     if (action === "revoke_link") return replaceClient(payload, revokePortalAccess(client, actorId(auth.session)));
     if (action === "create_code") {
-      const issued = issueCabinetCode(client, actorId(auth.session), settings, getEnv().authSecret);
+      const withAccess = activePortalToken(client, settings) ? client : issuePortalAccess(client, actorId(auth.session), false, new Date(), settings.linkHours);
+      const issued = issueCabinetCode(withAccess, actorId(auth.session), settings, getEnv().authSecret);
       issuedCode = issued.code;
       return replaceClient(payload, issued.client);
     }

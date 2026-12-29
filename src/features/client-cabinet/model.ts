@@ -29,8 +29,8 @@ export function orderSqft(order: Row) {
       const w = Number(win.width) || 0;
       const h = Number(win.height) || 0;
       const qty = Number(win.qty) || 1;
-      // Working CRM stores millimetres on older cards and inches on newer ones.
-      if (w > 0 && h > 0) area += (w > 200 || h > 200 ? (w / 25.4) * (h / 25.4) : w * h) / 144 * qty;
+      // Working CRM stores window sizes in millimetres.
+      if (w > 0 && h > 0) area += ((w * h) / 1_000_000) * 10.7639104167 * qty;
     }
   }
   if (area > 0) return Math.round(area * 10) / 10;
@@ -41,22 +41,21 @@ export function orderSqft(order: Row) {
 }
 
 export function orderAmount(order: Row) {
-  const direct = money(order.total ?? order.price ?? order.amount ?? order.proposalTotal);
-  if (direct > 0) return direct;
-  let sum = 0;
-  for (const line of list(order.extraServices)) {
-    const priced = Number(line.price);
-    sum += Number.isFinite(priced) && priced > 0 ? priced : (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
-  }
-  if (sum > 0) return Math.round(sum * 100) / 100;
+  let film = 0;
   const rooms = list((order.measurements as Row | undefined)?.rooms);
   for (const room of rooms) {
     for (const win of list(room.windows)) {
-      const sqft = orderSqft({ measurements: { rooms: [{ windows: [win] }] } });
-      sum += sqft * (Number(win.pricePerSqft) || 0);
+      film += orderSqft({ measurements: { rooms: [{ windows: [win] }] } }) * (Number(win.pricePerSqft) || 0);
     }
   }
-  return Math.round(sum * 100) / 100;
+  let extras = 0;
+  for (const line of list(order.extraServices)) {
+    const priced = Number(line.price);
+    extras += Number.isFinite(priced) && priced > 0 ? priced : (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
+  }
+  const sum = film + extras;
+  if (sum > 0) return Math.round(sum * 100) / 100;
+  return money(order.total ?? order.price ?? order.amount ?? order.proposalTotal);
 }
 
 export function orderPaid(order: Row) {
@@ -105,8 +104,11 @@ function addressOf(order: Row, client: Row) {
 }
 
 function proposalOf(order: Row, payload: Row) {
-  const proposals = list(payload.premiumProposals).concat(list(order.premiumProposals));
-  const mine = proposals.filter((item) => text(item.orderId) === text(order.id) || text(item.id) === text(order.proposalId));
+  const proposals = list(payload.proposals).concat(list(payload.premiumProposals), list(order.premiumProposals));
+  const mine = proposals
+    .filter((item) => text(item.orderId) === text(order.id) || text(item.id) === text(order.proposalId))
+    .filter((item) => text(item.status) !== "Cancelled" && text(item.status) !== "Superseded")
+    .sort((a, b) => (Number(b.version) || 1) - (Number(a.version) || 1));
   const published = mine.find((item) => text(item.canonicalPublicUrl) || text(item.token) || text(item.accessToken) || text(item.access_token));
   if (!published) return { url: "", status: text(order.proposalStatus) };
   const token = text(published.accessToken || published.access_token || published.token);

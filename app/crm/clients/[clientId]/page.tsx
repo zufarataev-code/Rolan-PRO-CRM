@@ -5,7 +5,7 @@ import { use, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { clientMapHref } from "@/features/crm-shell/client-address";
-import { money } from "@/features/crm-shell/format";
+import { money, plural } from "@/features/crm-shell/format";
 import type { CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -32,7 +32,7 @@ export default function CrmClientCardPage({ params }: { params: Promise<{ client
           </div>
           {client.address ? <p className="mt-3"><a className="font-bold underline" href={clientMapHref(client.address)} target="_blank" rel="noreferrer">{client.address}</a></p> : null}
           <p className="mt-2 text-sm">{client.phone} {client.email}</p>
-          <p className="mt-2 text-sm">{client.projects} проектов · {money(client.revenue)}</p>
+          <p className="mt-2 text-sm">{client.projects} {plural(client.projects, "проект", "проекта", "проектов")} · {money(client.revenue)}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button asChild><Link href={`/crm/new-project/${encodeURIComponent(client.id)}`}>＋ Новый проект</Link></Button>
             <Button asChild variant="outline"><Link href="/crm/clients">К списку</Link></Button>

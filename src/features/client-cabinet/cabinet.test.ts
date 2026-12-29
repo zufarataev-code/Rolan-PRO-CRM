@@ -37,13 +37,13 @@ const order = {
   addressUnit: "Suite 400",
   buildingId: "bld-1",
   serviceTypes: ["solar_film"],
-  extraServices: [{ label: "Solar film", qty: 240, unit: "sqft", unitPrice: 12 }],
+  extraServices: [{ label: "Solar film" }],
   paid: 2880,
   payments: [{ amount: 1440, date: "2026-11-10", method: "zelle" }, { amount: 1440, date: "2026-11-22", method: "check" }],
   photos: [{ url: "/demo/after.jpg", category: "after" }],
   materialCost: 900,
   installerCost: 400,
-  measurements: { rooms: [{ windows: [{ width: 48, height: 60, qty: 12, pricePerSqft: 12 }] }] },
+  measurements: { rooms: [{ windows: [{ width: 1219, height: 1524, qty: 12, pricePerSqft: 12 }] }] },
 };
 
 const payload = {
@@ -94,7 +94,7 @@ test("client cabinet shows work, orders and bonuses without internal costs", () 
   assert.equal(view.timeline[0].sqft > 0, true);
   assert.equal(view.timeline[0].actSigned, true);
   assert.equal(view.timeline[0].photos[0].url, "/demo/after.jpg");
-  assert.equal(view.orders[0].amount, 2880);
+  assert.ok(Math.abs(view.orders[0].amount - 2880) < 2, `amount ${view.orders[0].amount}`);
   assert.equal(view.orders[0].paid, 2880);
   assert.equal(view.bonuses.accrued, 150);
   assert.equal(view.bonuses.paid, 50);
