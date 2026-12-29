@@ -22,6 +22,8 @@ test("required field defaults keep today's intake rules", () => {
   assert.equal(requiredFieldRules({ contactFieldRules: { email: true } }).projectCreate.email, true);
   assert.equal(businessRules(undefined).marginThresholdPercent, 20);
   assert.equal(businessRules(undefined).automations.materialReadiness, false);
+  assert.equal(businessRules(undefined).automations.ownerPayrollInOutlook, false);
+  assert.equal(businessRules({ automations: { ownerPayrollInOutlook: true } }).automations.ownerPayrollInOutlook, true);
 });
 
 test("the working CRM has owner controls and both create-contact forms use the rules", () => {

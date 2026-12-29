@@ -99,6 +99,16 @@ export type CrmOverview = {
   newLeads?: CrmNewLeads | null;
   /** Owner only: to pay this week, the same figure as «Зарплата». */
   payrollDue?: number | null;
+  /** Owner only: team pay due in 14 days, older team debt, and the owner's own unpaid accruals. */
+  payrollOutlook?: {
+    due14: number;
+    overdue: number;
+    teamDue14: number;
+    teamOverdue: number;
+    ownerAccruals: number;
+    ownerIds: string[];
+    includeOwner: boolean;
+  } | null;
   /** Owner only: money on the company's accounts. */
   bank?: Pick<CrmBankMoney, "connected" | "test" | "cash" | "syncedAt"> & { needsLogin: boolean } | null;
   /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */

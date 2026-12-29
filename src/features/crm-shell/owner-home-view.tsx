@@ -52,6 +52,13 @@ type OwnerHomePayload = {
   claims: { id: string; projectId: string; client: string; number: string; hoursLeft: number | null; overdue: boolean }[];
   claimSlaHours: number;
   cashflow: { owed: number | null; payroll: number | null; materials: number | null; net: number | null } | null;
+  payrollOutlook: {
+    due14: number;
+    overdue: number;
+    ownerAccruals: number;
+    ownerIds: string[];
+    includeOwner: boolean;
+  } | null;
   calendar: CrmCalendar;
   districts: CrmDistricts;
 };
@@ -210,13 +217,25 @@ export function OwnerHome() {
           </MoneyCard>
           <MoneyCard className="is-wide is-ok-card" title="Деньги на 14 дней" label="Деньги на 14 дней">
             {data.cashflow ? (
-              <div className="crm-m-tiles">
+              <div className="crm-m-tiles" data-owner-cashflow>
                 <MoneyTile title="Клиенты должны" value={data.cashflow.owed == null ? "нет данных" : money(data.cashflow.owed)} />
-                <MoneyTile title="Зарплата" value={data.cashflow.payroll == null ? "нет данных" : money(data.cashflow.payroll)} />
+                <MoneyTile title="Зарплата" value={data.cashflow.payroll == null ? "нет данных" : money(data.cashflow.payroll)} note="к выплате команде за 14 дней" href="/crm/section/payroll" />
                 <MoneyTile title="Материалы" value={data.cashflow.materials == null ? "нет данных" : money(data.cashflow.materials)} />
                 <MoneyTile title="Ожидаемый остаток" value={data.cashflow.net == null ? "нет данных" : money(data.cashflow.net)} />
               </div>
             ) : <p className="crm-m-note">нет данных</p>}
+            {data.payrollOutlook && data.payrollOutlook.overdue > 0 ? (
+              <p className="crm-m-note" data-payroll-overdue>
+                <Link href="/crm/section/payroll">Старые долги команде (старше 14 дней): {money(data.payrollOutlook.overdue)}</Link>
+              </p>
+            ) : null}
+            {data.payrollOutlook && data.payrollOutlook.ownerAccruals > 0 ? (
+              <p className="crm-m-note" data-owner-accruals>
+                <Link href={data.payrollOutlook.ownerIds[0] ? `/legacy-crm#/section/payroll/${encodeURIComponent(data.payrollOutlook.ownerIds[0])}` : "/crm/section/payroll"}>
+                  Начисления владельца — выплаты не отмечены: {money(data.payrollOutlook.ownerAccruals)}
+                </Link>
+              </p>
+            ) : null}
           </MoneyCard>
 
           <MoneyCard className="is-wide is-ok-card crm-owner-map" label="Карта заказов" title="Карта заказов">

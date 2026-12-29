@@ -32,6 +32,11 @@
 
 Use one pseudonymous row per lead with the CRM source, Pacific intake date, stage and verified outcome. Airbyte replaces the dedicated snapshot hourly so deletions, attribution corrections and sale retractions reach reporting even when the lead timestamp stays unchanged. Keep contact details, free text, click IDs and raw provider data in the CRM.
 
+## 2026-12-29 — Owner home 14-day payroll is team pay due in those 14 days
+
+- The 14-day cash outlook on the owner home counts only team pay that falls due in the next 14 days by the weekly payroll rules. The owner's own unpaid accruals are not company debt there. They are shown on a separate line, and team debt older than 14 days is shown on its own line so nothing is hidden.
+- The owner can turn on «Учитывать начисления владельца в прогнозе» in Settings. The switch starts off. No payout is marked and no payroll record is rewritten.
+
 ## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
 
 - The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.

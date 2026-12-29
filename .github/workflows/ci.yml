@@ -560,6 +560,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Owner home payroll outlook counts team pay due in 14 days
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/owner-payroll-outlook.browser.ts
+
+      - name: Owner payroll outlook screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owner-payroll-outlook-screenshots
+          path: test-results/owner-payroll-outlook/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Claims are added in their own section, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

@@ -24575,8 +24575,8 @@ function parseHash() {
   // not redrawn yet opens here by its address: #/section/<key>.
   // The agent panel of the new interface (/crm): the same agent, open, alone on the page.
   if (/^#\/ai\/?$/.test(h)) { state.aiSidebarOpen = true; if (!state.aiSidebarTab) state.aiSidebarTab = 'pulse'; }
-  const section = h.match(/^#\/section\/([A-Za-z]+)\/?$/);
-  if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; state.modal = null; }
+  const section = h.match(/^#\/section\/([A-Za-z]+)(?:\/([^/?#]+))?\/?$/);
+  if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; state.modal = null; state.payrollPersonId = section[1] === 'payroll' && section[2] ? decodeURIComponent(section[2]) : null; }
   // Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать
   // „Новый проект“». The button of the new interface opens the window itself: #/new-project.
   // Owner, 2026-12-07: «ты убрала колокольчик и сообщения сверху — где им читать сообщения?». The bell and the
@@ -54078,7 +54078,8 @@ function renderPayroll() {
 
   // Owner, 2026-11-27: «у менеджера не должно быть доступа к зарплате — только к своей».
   const viewer = currentUser();
-  const users = db.users.filter(u => u.role !== 'owner' && u.active !== false && (viewer?.role === 'owner' || u.id === viewer?.id));
+  const payrollPersonId = state.payrollPersonId || '';
+  const users = db.users.filter(u => (u.role !== 'owner' && u.active !== false && (viewer?.role === 'owner' || u.id === viewer?.id)) || (viewer?.role === 'owner' && payrollPersonId && u.id === payrollPersonId && u.active !== false));
   const payouts = users.map(u => {
     // A manager's own browser has no installer pay, so his numbers come from the server.
     const own = typeof managerPayOwnCalc === 'function' ? managerPayOwnCalc(u, start, end) : null;

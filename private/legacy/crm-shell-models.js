@@ -241,6 +241,68 @@ function crmShellMoneyPayroll() {
   return { people, total: crmShellCents(people.reduce((sum, person) => sum + person.due, 0)), start: week.startYmd, end: week.endYmd };
 }
 
+function crmShellPayrollOwner(person) {
+  return String(person?.role || '').toLowerCase() === 'owner';
+}
+
+/** Unpaid pay of one person for a closed week, from the same accrual and week-mark rules as «Зарплата». */
+function crmShellPayrollWeekUnpaid(userId, start, end, weekStart) {
+  const accrued = Math.max(0, Number(calcUserPayoutForPeriod(userId, start, end).total) || 0);
+  const paid = typeof payrollWeekPaid === 'function' ? Number(payrollWeekPaid(userId, start, end, weekStart || '')) || 0 : 0;
+  return Math.max(0, Number((accrued - paid).toFixed(2)));
+}
+
+/**
+ * Cash outlook for the owner home. Team pay that falls due in the next 14 days
+ * uses the weekly payroll count (closed objects, Monday–Sunday, Los Angeles).
+ * Debt older than 14 days stays visible on its own line. The owner's own unpaid
+ * accruals are not company debt unless the owner turns that setting on.
+ */
+function crmShellPayrollOutlook(includeOwner) {
+  const today = payrollLaYmd(new Date());
+  const horizon = payrollAddDays(today, 14);
+  const overdueBefore = payrollAddDays(today, -14);
+  const current = payrollPeriodBounds('week', 0);
+  const people = (db.users || []).filter(person => person && person.active !== false);
+  const split = person => {
+    const due = payrollPeriodDue(person.id, current.start, current.end, calcUserPayoutForPeriod(person.id, current.start, current.end).total);
+    const total = Math.max(0, Number(due.total) || 0);
+    let overdue = 0;
+    let cursor = payrollPeriodBounds('week', 0, '', '', payrollCarryStart());
+    for (let guard = 0; cursor.startYmd < current.startYmd && guard < 520; guard += 1) {
+      if (cursor.endYmd < overdueBefore) overdue += crmShellPayrollWeekUnpaid(person.id, cursor.start, cursor.end, cursor.startYmd);
+      cursor = payrollPeriodBounds('week', 0, '', '', payrollLaWall(payrollAddDays(cursor.startYmd, 7), 12, 0, 0, 0));
+    }
+    overdue = Math.min(total, crmShellCents(overdue));
+    let due14 = Math.max(0, crmShellCents(total - overdue));
+    let ahead = payrollPeriodBounds('week', 1);
+    for (let guard = 0; ahead.startYmd <= horizon && guard < 4; guard += 1) {
+      const weekEnd = ahead.endYmd <= horizon ? ahead.end : payrollLaWall(horizon, 23, 59, 59, 999);
+      due14 = crmShellCents(due14 + crmShellPayrollWeekUnpaid(person.id, ahead.start, weekEnd, ahead.endYmd <= horizon ? ahead.startYmd : ''));
+      ahead = payrollPeriodBounds('week', 0, '', '', payrollLaWall(payrollAddDays(ahead.startYmd, 7), 12, 0, 0, 0));
+    }
+    return { due14, overdue, total: crmShellCents(total) };
+  };
+  const add = (list, key) => crmShellCents(list.reduce((sum, person) => sum + split(person)[key], 0));
+  const team = people.filter(person => !crmShellPayrollOwner(person));
+  const owners = people.filter(crmShellPayrollOwner);
+  const teamDue14 = add(team, 'due14');
+  const teamOverdue = add(team, 'overdue');
+  const ownerDue14 = add(owners, 'due14');
+  const ownerOverdue = add(owners, 'overdue');
+  const ownerAccruals = add(owners, 'total');
+  const on = includeOwner === true;
+  return {
+    due14: on ? crmShellCents(teamDue14 + ownerDue14) : teamDue14,
+    overdue: on ? crmShellCents(teamOverdue + ownerOverdue) : teamOverdue,
+    teamDue14,
+    teamOverdue,
+    ownerAccruals,
+    ownerIds: owners.map(person => person.id),
+    includeOwner: on,
+  };
+}
+
 function crmShellPeriodOf(user, period, shift) {
   const kind = ['day', 'month', 'quarter', 'year', 'all'].includes(period) ? period : 'week';
   const { start, end } = kind === 'all' ? crmShellWholeRange(crmShellOrders(user)) : crmShellPeriodRange(kind, shift);
@@ -668,6 +730,7 @@ function crmShellOverview(user, request) {
     urgent: crmShellUrgentToday(user, debt),
     // The owner's four figures come from the same calculation as «Деньги»; the server adds the bank balance.
     payrollDue: user.role === 'owner' ? crmShellMoneyPayroll().total : null,
+    payrollOutlook: user.role === 'owner' ? crmShellPayrollOutlook(db.settings?.businessRules?.automations?.ownerPayrollInOutlook === true) : null,
   };
 }
 
