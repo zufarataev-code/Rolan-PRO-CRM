@@ -416,6 +416,9 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
           <div className="min-w-0 sm:flex-1">
             <p className="text-base font-bold">Карта временно недоступна</p>
             <p className="mt-1 text-sm">Календарь и районы работают без карты.</p>
+            {role === "owner" && googleError ? (
+              <p className="mt-1 text-xs" data-maps-error={googleError}>Google: {googleError}</p>
+            ) : null}
           </div>
           {route ? (
             <Button asChild size="sm" variant="outline" className="max-w-full">
@@ -457,6 +460,9 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
           <div className="crm-cal-map-fallback px-4 py-6">
             <p className="text-base font-bold">Карта временно недоступна</p>
             <p className="mt-1 text-sm">Календарь и районы работают без карты.</p>
+            {role === "owner" && (googleError || failed) ? (
+              <p className="mt-1 text-xs" data-maps-error={googleError || failed}>Google: {googleError || failed}</p>
+            ) : null}
           </div>
         ) : (
           <p className="text-destructive p-4 text-sm">{failed}. Маршрут дня всё равно открывается в Google Maps.</p>

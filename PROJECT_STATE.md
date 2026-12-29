@@ -1,5 +1,13 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-29 — Календарь без ограничений для офиса, карта с ошибкой Google (Cursor)
+
+- Ветка `cursor/manager-calendar-open-e8e7` от `main` (`07ebabc8`). Не сливать без слова владельца.
+- Менеджер и любой сотрудник, который не является только монтажником или только замерщиком, открывает общий календарь: все замеры, монтажи и консультации. Замерщик и монтажник видят только свои выезды. Менеджер с флагом замерщика остаётся в офисном календаре. Нет карточки сотрудника — календарь всё равно открывается.
+- Карта заказов: ключ читается на сервере при запросе (`GOOGLE_MAPS_BROWSER_API_KEY`, запасной `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`) и уходит в браузер в ответе календаря, не из сборки. `mapId` (`settings.calendarMapId`) нужен только для стиля; без него рисуется неоновый стиль. Заглушка «Карта временно недоступна» показывается, когда ключа нет или Google отказал. Роль менеджера карту не прячет. Владельцу на заглушке пишется имя ошибки Google.
+- «Server diagnose» печатает роли Данила и Миши без почты и телефона, и отдельно: задан ли ключ карт (0/1) и ответ Geocoding без самого ключа.
+- Проверено: `npm test` 3410/3410, `tsc --noEmit`, `e2e/calendar-tasks.browser.ts`. Не слито.
+
 ## 2026-12-29 — Paid historical import review for Google Ads
 
 - Branch `codex/paid-import-recovery`, PR #1082 from `07ebabc8`. Implementation `a4d83915` preserves an existing full receipt's calendar date during close. The owner-only Google Ads project operation can record one independently verified offline acceptance. The original payment, workspace, agreement, proposal, customer notifications and deal stage stay intact. No database migration or automated backfill.
@@ -8,6 +16,7 @@
 - Claude review of `fa858848` found a transient OAuth failure could leave an unsent job stranded. The worker now allows up to three authentication attempts only before the conversion POST. The isolated database test verified one simulated OAuth failure followed by two concurrent workers and one click-only request to a stub. Committed tests cover authorization, stale claims, validation mode, changed action, missing receipt and uncertain delivery. Final GitHub CI, exact-head Claude review and numbered release remain gates.
 - Follow-up review of `6b66120e` led to a rollback guard for a missing delivery row, a granted-consent privacy test and instructions on terminal holds. The disposable database also verified that two normal reconciliation passes keep the booking, one refund reduces it once and subsequent cancellation retracts it once. No provider calls were made.
 - Review of `331a4a02` confirmed the need to document the single-account scope. The campaign and conversion owner must match. Added a concurrent worker claim test and a regression for refund and cancellation after review.
+- Head `0838f607` passed independent Claude review and GitHub CI 52632392954 including clean database E2E and both screen sizes. An offline merge preview with PR #1083 at `564ad38f` passed 45 focused tests. The refresh from `bab5fe9c` keeps both calendar log entries and the same implementation. Verify the refreshed head in PR #1082 before release.
 - No production reconciliation or upload in this change. A project with an unconfirmed payment date must stay on hold until original acceptance and its actual time are independently verified. Follow `docs/GOOGLE_ADS_CRM_INTEGRATION.md` and check CRM receipt and provider attribution separately.
 
 ## 2026-12-29 — Заметки на карточке лида и проекта (Cursor)

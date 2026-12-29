@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — The shared calendar is open to every office login; field logins see only their own visits
+
+- Owner, 2026-12-29. A login that is only an installer, only a measurer, or only those field roles sees its own installs or measurements. Every other staff login, including a manager who also has a field flag and a role the CRM does not recognise, sees every measurement, install and consultation. A missing staff card does not hide the office calendar.
+
 ## 2026-12-29 — Explicit review of one paid historical import
 
 - Full-payment acceptance can be verified separately from a draft proposal. A historical close and its accounting date alone never qualify. The owner must verify the individual receipt, actual acceptance instant and original attribution. The existing immutable sale snapshot retains that review. No approval, signature, receipt, marketing permission or deal stage is inferred.
