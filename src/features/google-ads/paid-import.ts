@@ -14,7 +14,7 @@ export const clickFingerprint = (gclid: string) => createHash("sha256").update(g
 // generate a placeholder paidAt, a completion and even an actSignedAt on its own.
 export function paidImportFacts(workspace: Row, review: Row, now: Date) {
   const { order_id: id, payment_id, amount_cents, accepted_at } = review;
-  if (review.confirmation !== "CUSTOMER_ACCEPTED_BY_FULL_PAYMENT" ||
+  if (review.confirmation !== "CUSTOMER_ACCEPTED_BY_FULL_PAYMENT" || review.receipt_verified !== true ||
       typeof id !== "string" || !id.trim() || id.length > 120 ||
       typeof payment_id !== "string" || !payment_id.trim() || payment_id.length > 120 ||
       !Number.isSafeInteger(amount_cents) || amount_cents <= 0 ||
@@ -103,7 +103,8 @@ export async function confirmPaidImport(review: Row, owner: string) {
       ...sale, legacyOrderId: id, dealId: deal.deal_id, clientId: deal.client_id, currency: "USD",
       attributionTouchpointId: point.acquisition_touchpoint_id, skipMeta: true,
       paidImport: { order_id: id, payment_id: review.payment_id, reviewed_by: owner, reviewed_at: now.toISOString(),
-        campaign_id: point.google_ads_campaign_id, confirmation: review.confirmation, click_fingerprint: clickFingerprint(point.gclid) },
+        campaign_id: point.google_ads_campaign_id, confirmation: review.confirmation, receipt_verified: true,
+        click_fingerprint: clickFingerprint(point.gclid) },
     });
     return { error: null, status: "queued" };
   });

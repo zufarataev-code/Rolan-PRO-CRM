@@ -3,7 +3,8 @@
 ## 2026-12-29 — Paid historical import review for Google Ads
 
 - Branch `codex/paid-import-recovery`, PR #1082 from `07ebabc8`. Implementation `a4d83915` preserves an existing full receipt's calendar date during close. The owner-only Google Ads project operation can record one independently verified offline acceptance. The original payment, workspace, agreement, proposal, customer notifications and deal stage stay intact. No database migration or automated backfill.
-- Local Node 24 with locked dependencies and GNU utilities passed 3,412 tests, TypeScript and production build. Fixtures cover refusal, the saved receipt, click-only delivery, deduplication and uncertain submission. GitHub CI, separate Claude review and numbered release remain gates.
+- Only a signed-in owner on the CRM origin can attest to the receipt and customer acceptance. A later close reuses the reviewed sale even if the configured Ads action changes.
+- Local Node 24 with locked dependencies and GNU utilities passed 3,412 tests, TypeScript and production build. A socket-only disposable PostgreSQL 17 test of the route rejected an assistant key, manager, foreign origin, missing receipt verification, wrong value and denied consent. Concurrent reviews created one booking and one delivery row. Booked revenue matched paid revenue without editing the workspace or deal. A later close after a destination change kept that one row. Concurrent workers sent one click-only request to a stub. GitHub CI, separate Claude review and numbered release remain gates.
 - No production reconciliation or upload in this change. A project with an unconfirmed payment date must stay on hold until original acceptance and its actual time are independently verified. Follow `docs/GOOGLE_ADS_CRM_INTEGRATION.md` and check CRM receipt and provider attribution separately.
 
 ## 2026-12-29 — Заметки на карточке лида и проекта (Cursor)

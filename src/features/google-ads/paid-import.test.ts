@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { prisma } from "@/lib/db";
 import { googleAdsDate } from "./campaign-report";
+import { ensureClosedWonConversion } from "./conversion-events";
 import { processNextConversionUpload } from "./data-manager";
 import { legacyGoogleAdsSale } from "./legacy-outcomes";
 import { confirmPaidImport, paidImportFacts } from "./paid-import";
@@ -18,7 +19,7 @@ function fixture() {
     kpOnline: { depositStatus: "pending" }, kpDepositSync: { status: "failed", code: "proposal_not_approved" },
   };
   const review = { order_id: order.id, payment_id: payment.id, amount_cents: 12300, accepted_at: at.toISOString(),
-    confirmation: "CUSTOMER_ACCEPTED_BY_FULL_PAYMENT", campaign_id: "567", customer_id: "123", action_id: "456" };
+    confirmation: "CUSTOMER_ACCEPTED_BY_FULL_PAYMENT", receipt_verified: true, campaign_id: "567", customer_id: "123", action_id: "456" };
   return { order, payment, review, workspace: { orders: [order] }, at };
 }
 
@@ -27,7 +28,8 @@ test("a historical close alone never creates a sale, and importing an ambiguous 
   assert.equal(legacyGoogleAdsSale(order), null);
   const now = new Date();
   assert.equal(paidImportFacts(workspace, review, now)?.occurredAt.toISOString(), at.toISOString());
-  for (const change of [{ confirmation: null }, { payment_id: "other" }, { amount_cents: 12299 },
+  for (const change of [{ confirmation: null }, { receipt_verified: undefined }, { receipt_verified: false },
+    { payment_id: "other" }, { amount_cents: 12299 },
     { accepted_at: payment.date }, { accepted_at: payment.recordedAt }, { accepted_at: "2026-02-30T12:00:00.000Z" }]) {
     assert.equal(paidImportFacts(workspace, { ...review, ...change }, now), null);
   }
@@ -58,6 +60,7 @@ test("one verified import uses the existing deal and one click-only upload, with
     acquisitionTouchpoint: { findMany: async () => [point], count: async () => 1, findUnique: async () => point },
     consentSnapshot: { findFirst: async () => consent },
     conversionEvent: { findFirst: async () => events[0], upsert: async ({ create }: any) => {
+      if (events.length) return events[0];
       const event = { ...create, conversion_event_id: "event", attribution_touchpoint: point, lead: { email: "test@example.com" } };
       events.push(event); return event;
     } },
@@ -101,7 +104,16 @@ test("one verified import uses the existing deal and one click-only upload, with
   assert.equal(events.length, 1);
   assert.equal(outbox.length, 1);
   assert.equal(events[0].payload_snapshot.paid_import.reviewed_by, "owner");
+  assert.equal(events[0].payload_snapshot.paid_import.receipt_verified, true);
   assert.equal(events[0].transaction_id, "crm-deal-deal-sale");
+  settings.converted_lead_action_id = "new-action";
+  const repeated = await ensureClosedWonConversion(tx as any, {
+    dealId: deal.deal_id, legacyOrderId: order.id, leadId: point.lead_id, attributionTouchpointId: "touch",
+    occurredAt: new Date(), conversionValue: events[0].conversion_value, currency: "USD",
+  });
+  assert.equal(repeated.outbox, outbox[0]);
+  assert.equal(outbox.length, 1);
+  settings.converted_lead_action_id = "456";
   assert.equal(deal.pipeline_status.status_code, "PROPOSAL_SENT");
   assert.deepEqual(workspace, saved);
   // Recheck each changed fact before the first attempt. No request should leave the worker.

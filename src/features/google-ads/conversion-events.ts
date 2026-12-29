@@ -175,7 +175,7 @@ export type ClosedWonConversionInput = {
   /** A separately verified offline acceptance. Never send this audit evidence to the provider. */
   paidImport?: {
     order_id: string; payment_id: string; reviewed_by: string; reviewed_at: string;
-    campaign_id: string; confirmation: string; click_fingerprint: string;
+    campaign_id: string; confirmation: string; receipt_verified: true; click_fingerprint: string;
   };
 };
 
@@ -237,9 +237,12 @@ export async function ensureClosedWonConversion(
     },
   });
 
-  if (event.lead_id && !input.skipMeta && !(event.payload_snapshot as Prisma.JsonObject | null)?.paid_import) {
-    await enqueueConvertedLead(tx, { conversionEventId: event.conversion_event_id });
+  // A later close must never redeliver the reviewed sale to a new action or to Meta.
+  if ((event.payload_snapshot as Prisma.JsonObject | null)?.paid_import && !input.paidImport) {
+    const outbox = await tx.conversionUploadOutbox.findFirst({ where: { conversion_event_id: event.conversion_event_id } });
+    return { event, outbox, deliveryState: "already_recorded" as const };
   }
+  if (event.lead_id && !input.skipMeta) await enqueueConvertedLead(tx, { conversionEventId: event.conversion_event_id });
 
   if (!settings?.conversion_owner_customer_id || !settings.converted_lead_action_id) {
     return {

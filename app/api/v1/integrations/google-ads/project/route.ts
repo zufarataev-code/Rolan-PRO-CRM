@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { historySameOrigin } from "@/lib/http/history-origin";
 import { stampLeadSource } from "@/features/leads/stamp-source";
 
 /** Owner reviews attribution/cost facts; no money total or consent is invented here. */
@@ -17,6 +18,9 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Google Ads project review is owner-only.");
   const body = await request.json().catch(() => null);
   if (body?.operation === "confirm_paid_import") {
+    if (auth.session.preview || ("viaApiKey" in auth.session && auth.session.viaApiKey) || !historySameOrigin(request)) {
+      return apiError(403, "forbidden", "Review this receipt in the owner's CRM session.");
+    }
     const result = await confirmPaidImport(body, auth.session.user.user_id);
     return result.error ? apiError(409, result.error, "Review the original payment, acceptance and attribution before recording a sale.") : apiSuccess(result);
   }
