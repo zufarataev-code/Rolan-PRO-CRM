@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Call transcription waits for the night on the production droplet
+
+- The live CRM shares a 2-core / 4 GB server with the free Whisper worker. During the Los Angeles work day the worker stays idle unless `CALL_TRANSCRIBE_DAYTIME=on`. It uses one thread and starts only when at least 2200 MB of memory is free. Call review, Zadarma import and Google Ads reconciliation stay in place; they no longer take the work-day CPU and RAM the CRM needs.
+
 ## 2026-12-29 — Staff notes stay on the existing comment and activity records
 
 - A project note is the existing order comment: a timeline event with `key: "notes"`. A lead note is a row of the existing activity log, `lead.staff_note`. The lead's intake text in `Lead.notes` is unchanged. When a lead becomes a project, its notes are copied onto that project and marked «из лида». Notes are archived, not deleted. The owner and managers write; field roles read notes on their assigned projects. No client message is sent.

@@ -50,6 +50,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Call transcriber worker tests
+        run: python3 -m unittest deploy/transcriber/test_worker.py
+
       - name: Check TypeScript
         run: npm run typecheck
 

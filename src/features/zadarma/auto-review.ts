@@ -2,6 +2,7 @@ import { CallAnalysisError, analyzeZadarmaCall } from "@/features/zadarma/call-a
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
 import { AUTO_REVIEW_BATCH, AUTO_REVIEW_MIN_SECONDS, AUTO_REVIEW_QUEUE_LIMIT, autoReviewBlocked, autoReviewEnabled, autoReviewSince, exhaustedAutoReviewIds, pickAutoReviewCalls } from "@/features/zadarma/auto-review-core";
 import { getZadarmaConfig } from "@/features/zadarma/service";
+import { transcriberHasHeadroom, waitsForNight } from "@/features/zadarma/local-transcription";
 import { isTeamCall, teamPhoneKeys } from "@/features/zadarma/team-phones-core";
 import { prisma } from "@/lib/db";
 
@@ -17,6 +18,8 @@ let pausedUntil = 0;
  */
 export async function runAutoCallReviewCycle(now = new Date()) {
   if (running || Date.now() < pausedUntil || !autoReviewEnabled() || !getZadarmaConfig().ready) return;
+  // The speech worker stays off the CRM during the work day and when memory is short; do not download recordings then.
+  if (waitsForNight(AUTO_REVIEW_MIN_SECONDS, now) || !(await transcriberHasHeadroom())) return;
   running = true;
   try {
     // Short calls and calls given up on are filtered in the query, before the limit, so they can't block newer ones.

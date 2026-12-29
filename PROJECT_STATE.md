@@ -1,5 +1,14 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-29 — CRM again answers during the work day (Cursor)
+
+- Branch `cursor/prod-slowdown-throttle-b01f` from `main` (`07ebabc8`). Do not merge without the owner's word.
+- Owner, 29.12: the live CRM has been too slow to work since 28.12 PST. Read-only Server diagnose run `52628566396` (29.12 22:34Z): 2-core / 4 GB droplet, load 2.4–2.7, swap 710 MB used, Next.js RSS ~1 GB and 74% CPU, health checks failing 20:36–21:02Z, then a watcher restart. Transcriber log: Whisper ran in the afternoon (`small`, 2 threads) while MemAvailable fell to 477 MB; cron is installed; one job waiting, four failed. Google Ads log: `legacy project reconciliation failed` with Prisma `P2028` for many projects. Call review log: repeated `metadata_errors` failures (PyAV; #1063 later pinned `av<19`).
+- Cause in plain terms: since 28.12 the same small server runs the CRM, a 3-month Zadarma call import, automatic call review, and Whisper. Whisper was allowed to start whenever 1500 MB looked free, used both cores, and the CRM then missed its health check. Independently, Google Ads and Meta both walked every project in a 5-second transaction every 10 minutes; under load those transactions timed out and the next cycle started the same walk again. A Next.js restart also reset the Zadarma 3-month cursor, so the import started over.
+- Change, same integrations: Whisper uses 1 thread, needs 2200 MB free, and stays idle during the Los Angeles work day unless `CALL_TRANSCRIBE_DAYTIME=on`. Automatic review does not download recordings then. Zadarma backfill progress is kept in `/home/runcloud/rolanpro-zadarma-sync.json` and calls are saved in batches. Legacy Google Ads reconciliation skips idle projects, works 40 projects a pass, yields to the event loop, treats a duplicate write as already done, stops and waits 10 minutes after `P2028`, and will not run twice at once. Server diagnose now prints process command lines, cron, long Postgres activity without SQL text, and transcriber/Zadarma worker state.
+- Today's merged screens (#1077 calendar, #1078 notes, #1079/#1081 measurement, #1064 mail aliases) were checked for a new full-table poll or tight mail retry. Notes counts read only lead-note activity rows; mail still polls every 5 minutes. They are not the 28.12 slowdown.
+- Not merged. After release, re-run Server diagnose and confirm Next.js CPU, health checks, and that Whisper is idle before 22:00 LA.
+
 ## 2026-12-29 — Заметки на карточке лида и проекта (Cursor)
 
 - Ветка `cursor/lead-project-notes-89db` от `main` (`d1adb687`), затем влита `origin/main` (`83436d1f`, #1077 и #1081). Не сливать без слова владельца.
