@@ -8,7 +8,7 @@ export const LEGACY_THEME_CONTROLS_SCRIPT = `(() => {
   const attribute = ${JSON.stringify(CRM_THEME_ATTRIBUTE)};
   const change = ${JSON.stringify(CRM_THEME_CHANGE)};
   const toggle = ${JSON.stringify(CRM_THEME_TOGGLE)};
-  const hostSelector = '#app > .app-shell:is(.role-owner, .role-manager, .role-measurer, .role-installer) .app-sidebar .sidebar-logout-label';
+  const hostSelector = '#app > .app-shell:is(.role-owner, .role-manager, .role-measurer) .app-sidebar .sidebar-logout-label';
 
   function syncSwitch() {
     const host = document.querySelector(hostSelector)?.closest('button')?.parentElement;

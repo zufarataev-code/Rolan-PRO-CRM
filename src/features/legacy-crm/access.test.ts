@@ -58,7 +58,8 @@ test("dashboard heading follows the current employee role", () => {
   const source = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
   assert.match(source, /u\.role === 'owner' \|\| u\.role === 'manager'\) return 'Пульс бизнеса'/);
-  assert.match(source, /u\.role === 'measurer'\) return T\('welcomeMeasurer'\)/);
+  // The installer's «Сегодня» has its own title in /crm; on this page only the measurer is left.
+  assert.match(source, /return 'Пульс бизнеса';\n\s*return T\('welcomeMeasurer'\);/);
 });
 
 test("authenticated server role overrides a stale editable employee-card role", () => {

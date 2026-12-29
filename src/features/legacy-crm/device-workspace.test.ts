@@ -13,7 +13,7 @@ test("a full device cache allows the owner and manager to open and save the shar
   };
   const code = `
     let cloudWorkspaceCacheWritten = false;
-    ${["tryCacheCrmWorkspace", "cacheCrmWorkspace", "cloudRememberDeviceView", "cloudBoot", "save"].map(func).join("\n")}
+    ${["tryCacheCrmWorkspace", "cacheCrmWorkspace", "cloudRememberDeviceView", "cloudOpenFieldCabinet", "cloudFieldCard", "cloudBoot", "save"].map(func).join("\n")}
     this.api = { cloudBoot, save };
   `;
   assert.match(func("cloudPersist"), /cacheCrmWorkspace\(\)/);

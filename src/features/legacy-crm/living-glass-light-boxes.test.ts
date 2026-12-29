@@ -43,7 +43,6 @@ test("in every theme a box that stays light keeps dark ink", () => {
 // The phone screens of the measurer and the installer give the whole work area light ink and paint their
 // cards light with !important below 768px (private/legacy/rolanpro-crm-cloud.html), in every theme.
 test("on the phone the field cards keep dark ink and ghost buttons stand on a solid field surface", () => {
-  assert.match(html, /\.app-shell\.role-installer \.app-main \{ background: transparent !important; color: #EAF7F1; \}/);
   const phone = LIVING_GLASS_CSS.split("@media (max-width: 767px) {").slice(1).join("\n");
   assert.match(phone, /\.app-shell:is\(\.role-measurer, \.role-installer\) :is\(\.card, \.field-task-card, \.field-metric-strip, \.field-task-compose\)[^{]*\{[^}]*color: #153339;/);
   assert.match(phone, /:is\(\.btn-ghost, \.btn-ghost:hover\)[^{]*\{\s*background: var\(--lg-input\);/, "no see-through ghost button on the dark photo");

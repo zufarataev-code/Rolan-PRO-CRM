@@ -879,10 +879,18 @@ function crmShellCalendar(user, from, to) {
       leadId: o._canonicalLeadId || '',
       consultationId: o._canonicalConsultationId || '',
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
-      mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
+      mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || crmShellInstallerIsOn(ev, user),
     };
-  }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
+  }).filter(event => user.role !== 'installer' || (['install', 'complaint', 'measure'].includes(event.kind) && event.mine !== false));
   return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+}
+
+/** Owner, 2026-12-28: the installer's calendar is his own working day, so each visit is his only when he is put on that very visit. */
+function crmShellInstallerIsOn(ev, user) {
+  const o = ev.o || {};
+  if (ev.kind === 'measure') return o.measurerId === user.id;
+  if (ev.kind === 'complaint') return (typeof calendarEventAssigneeIds === 'function' ? calendarEventAssigneeIds(o, 'complaint') : []).includes(user.id);
+  return (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id);
 }
 
 /**
@@ -1244,8 +1252,80 @@ function crmShellInstallerObject(order, user) {
 }
 function crmShellInstallerShare(order, user) {
   return installerServiceShareLines(order, user.id).map(line => ({
-    name: line.name, qty: Number((Number(line.qty) || 0).toFixed(1)), unit: line.unit || 'sq ft', rate: line.rate, coef: line.coef, crew: line.crew, total: line.total, amount: line.amount, manual: Boolean(line.manual),
+    name: line.name, films: (line.films || []).filter(film => film !== line.name), qty: Number((Number(line.qty) || 0).toFixed(1)), unit: line.unit || 'sq ft', rate: line.rate, coef: line.coef, crew: line.crew, total: line.total, amount: line.amount, manual: Boolean(line.manual),
   }));
+}
+/** Owner, 2026-12-29: «полное описание, за что я получил». The rows of one object add up to its sum in «Зарплата»:
+ *  each service with its own share, then the visit minimum and the road when the count has them. */
+function crmShellInstallerPayLines(row, user) {
+  const { order, items } = row, round = value => Number((Number(value) || 0).toFixed(2));
+  const plain = (name, amount, note = '') => ({ name, amount: round(amount), note });
+  const kind = items[0]?.kind;
+  if (kind === 'fixed_per_job') return [plain('Ставка за объект', row.amount, 'Одна сумма за объект, без расчёта по футам')];
+  if (kind !== 'per_sqft') return [plain('Процент с проекта', row.amount)];
+  const share = crmShellInstallerShare(order, user);
+  const visitName = 'Минимум за выезд и дорога';
+  if (items.some(item => item.stageId)) return items.map(item => plain(item.stageId ? `Этап: ${item.label || 'работа'}` : 'Работы вне этапов', item.amount, item.stageId ? 'Доля этапа в оплате услуги' : ''));
+  // A finished project written in later counts every service by itself, sometimes in different weeks.
+  if (items.some(item => item.accrualId)) {
+    const free = [...share];
+    return items.map(item => {
+      if (String(item.accrualId || '').startsWith('historical-visit:')) return plain(visitName, item.amount, 'Работ за этот выезд вышло меньше минимума или объект далеко');
+      const [name, qty] = String(item.label || 'Услуга').split(' · ');
+      const at = free.findIndex(line => line.name === name && Math.abs(line.amount - item.amount) < 0.02);
+      return at >= 0 ? { ...free.splice(at, 1)[0], amount: round(item.amount) } : plain(name, item.amount, qty || '');
+    });
+  }
+  const lines = [...share];
+  let rest = round(row.amount - share.reduce((sum, line) => sum + line.amount, 0));
+  const take = (name, value, note) => {
+    const amount = round(Math.min(value, rest));
+    if (!(amount > 0.05)) return;
+    lines.push(plain(name, amount, note)); rest = round(rest - amount);
+  };
+  const extra = installerVisitExtras(order), crew = Math.max(1, new Set((order.installerIds || []).filter(Boolean)).size);
+  take('Дорога', extra.travel.perPerson, 'Объект далеко, дорога оплачивается отдельно');
+  take('Доплата до минимума за выезд', extra.topUp / crew, `Работы вышло меньше минимума на бригаду, вас ${crew}`);
+  // Cents of rounding stay on the first row, so the rows always add up to the sum.
+  if (Math.abs(rest) > 0.05 || (rest && !lines.length)) lines.push(plain('Остальная работа по объекту', rest, 'По расчёту проекта'));
+  else if (rest) lines[0] = { ...lines[0], amount: round(lines[0].amount + rest) };
+  return lines;
+}
+/** A salary for a week is counted by calendar days, so a week over two months has two rows. */
+function crmShellSalaryParts(user, start, end) {
+  const months = new Map();
+  payrollSalaryAccruals(user, start, end).forEach(item => {
+    const day = payrollDayKey(new Date(item.date)), key = day.slice(0, 7);
+    const row = months.get(key) || { from: day, to: day, days: 0, sum: 0, monthDays: new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0).getDate() };
+    row.to = day; row.days += 1; row.sum += Number(item.amount) || 0;
+    months.set(key, row);
+  });
+  const rows = [...months.values()].filter(row => row.sum > 0);
+  const whole = Number(rows.reduce((sum, row) => sum + row.sum, 0).toFixed(2));
+  let left = whole;
+  return rows.map((row, index) => {
+    const amount = index === rows.length - 1 ? Number(left.toFixed(2)) : Number(row.sum.toFixed(2));
+    left -= amount;
+    return { from: row.from, to: row.to, days: row.days, monthDays: row.monthDays, monthly: Number((row.sum / row.days * row.monthDays).toFixed(2)), amount };
+  });
+}
+/** What an amount without a service is for: the reason the owner wrote, the object and how it was counted. */
+function crmShellInstallerExtra(row, user, bounds) {
+  const { item, order } = row, text = value => String(value || '').trim();
+  const result = { kind: row.kind, label: row.label, amount: Number(row.amount.toFixed(2)), waits: row.waits, why: '', object: order ? [installerFirstName(getClient(order.clientId)), text(order.number)].filter(Boolean).join(', ') : '', address: order ? text(orderAddress(order, getClient(order.clientId))) : '', date: row.date ? payrollDayKey(new Date(row.date)) : '' };
+  if (row.kind === 'bonus') result.why = text((db.payrollBonuses || []).find(bonus => bonus.id === item.bonusId)?.note);
+  if (row.kind === 'adjustment') {
+    const source = installerAdjustmentRows(order).find(adjustment => adjustment.id === item.accrualId);
+    result.why = text(source?.reason); result.cash = source?.alreadyPaid === true;
+  }
+  if (row.kind === 'travel_comp') result.why = 'Компенсация за дорогу на объект';
+  if (row.kind === 'weekly_minimum') {
+    result.minimum = Number(payrollGuaranteedWeekly(user).toFixed(2));
+    if (row.preliminary) result.soon = Number(row.pendingAmount.toFixed(2));
+    else result.piece = Number((Number(item.earned) || 0).toFixed(2));
+  }
+  if (row.kind === 'salary') { result.date = ''; result.parts = crmShellSalaryParts(user, bounds.start, bounds.end); }
+  return result;
 }
 function crmShellInstallerCabinet(user, request) {
   if (user.role !== 'installer') return { error: 'forbidden' };
@@ -1255,7 +1335,7 @@ function crmShellInstallerCabinet(user, request) {
   const mine = installerVisibleOrders(user.id);
   const summary = installerCabinetPaySummary(user, calc, bounds);
   const objects = summary.objects.map(row => ({
-    ...crmShellInstallerObject(row.order, user), closed: row.closed, amount: row.amount, lines: crmShellInstallerShare(row.order, user),
+    ...crmShellInstallerObject(row.order, user), closed: row.closed, amount: row.amount, lines: crmShellInstallerPayLines(row, user),
   }));
   // «Всё» starts with the first real record, as in «Зарплата»: no weekly count over years that were not worked.
   const from = request.historyAll ? payrollCarryStart() : new Date(request.historyFrom || request.from), to = new Date(request.historyTo || request.to);
@@ -1263,12 +1343,17 @@ function crmShellInstallerCabinet(user, request) {
   const history = installerCabinetPaySummary(user, past, { start: from, end: to }).objects.map(row => ({
     ...crmShellInstallerObject(row.order, user), closed: row.closed, amount: row.amount, doneAt: row.order.installationDoneAt || row.order.quickProjectEndAt || row.order.installationAt || '',
   })).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
+  // A salary has no sum per object, but the week still names what was done in it.
+  const worked = user.payConfig?.type !== 'salary' ? [] : mine.filter(order => {
+    const done = new Date(order.installationDoneAt || order.actSignedAt || NaN);
+    return done >= bounds.start && done <= bounds.end;
+  }).map(order => ({ ...crmShellInstallerObject(order, user), closed: Boolean(order.actSignedAt), doneAt: order.installationDoneAt || order.actSignedAt }));
   const upcoming = mine.filter(order => INSTALLER_OPEN_STATUSES.includes(order.status) && order.installationAt)
     .sort((a, b) => String(a.installationAt).localeCompare(String(b.installationAt))).slice(0, 12)
     .map(order => ({ ...crmShellInstallerObject(order, user), take: installerDayTakeRows(order) }));
   return {
-    pay: { due: pay.due, paid: pay.paid, pending: pay.pending, balance: pay.balance, carry: pay.carry, extras: summary.extras.map(item => ({ label: item.label, amount: Number(item.amount.toFixed(2)), waits: item.waits })), waiting: pay.pendingObjects },
-    objects, history, historyTotal: Number(((past && past.total) || 0).toFixed(2)), upcoming,
+    pay: { due: pay.due, paid: pay.paid, pending: pay.pending, balance: pay.balance, carry: pay.carry, extras: summary.extras.map(item => crmShellInstallerExtra(item, user, bounds)), waiting: pay.pendingObjects },
+    objects, worked, history, historyTotal: Number(((past && past.total) || 0).toFixed(2)), upcoming,
     lessons: ACADEMY_LESSONS.filter(item => item.role === 'installer').map(item => ({ title: item.title, outcome: item.outcome, checklist: item.checklist })),
   };
 }

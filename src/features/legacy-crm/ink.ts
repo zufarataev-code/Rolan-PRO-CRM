@@ -225,16 +225,6 @@ ${LIGHT}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :where
   color: var(--dir-deep, #002e32) !important;
   -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
 }
-
-/* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
-html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {
-  width: fit-content;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: #0f3d30 !important;
-  color: #f7fffb !important;
-  -webkit-text-fill-color: currentcolor !important;
-}
 `;
 
 export const INK_HTML = `<style id="rolanpro-ink" media="screen">${INK_CSS}</style>`;

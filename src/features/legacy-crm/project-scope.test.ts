@@ -81,7 +81,7 @@ test("the project link and the card are read like the full open does", () => {
     localStorage: { getItem: (key: string) => store[key] ?? null },
     teamLegacyRoleFromServer: (roles: string[]) => (roles?.length === 1 && roles[0] === "INSTALLER" ? "installer" : null),
   };
-  vm.runInNewContext(`${fn("cloudScopedProjectId")}${fn("cloudScopedCard")}this.api = { cloudScopedProjectId, cloudScopedCard };`, sandbox);
+  vm.runInNewContext(`${fn("cloudScopedProjectId")}${fn("cloudFieldCard")}${fn("cloudScopedCard")}this.api = { cloudScopedProjectId, cloudScopedCard };`, sandbox);
   const api = sandbox.api as { cloudScopedProjectId(): string; cloudScopedCard(me: unknown, payload: unknown): { id: string } | null };
   assert.equal(api.cloudScopedProjectId(), "o 1");
   const payload = workspace();

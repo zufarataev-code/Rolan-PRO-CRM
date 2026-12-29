@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     const team = await readTeamWorkspace();
     if (!team) return apiError(404, "workspace_not_initialized", "CRM ещё не готова.");
     const own = ownWorkspace(team.payload, team.members, userId);
-    result = body.action === "site" ? await pressSiteStep(userId, body, placesOf(own), own.siteLead) : await pressDay(userId, body, placesOf(own));
+    result = body.action === "site" ? await pressSiteStep(userId, body, placesOf(own)) : await pressDay(userId, body, placesOf(own));
   }
   if (!result.ok) return apiError(result.status, result.code, result.message);
   return privateAnswer({ day: await dayPart(userId) });

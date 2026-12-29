@@ -7,7 +7,7 @@ import { cleanWindowsInstallerPay, prepareServiceSolutions, serviceSolutionsForV
 
 // Owner, 2026-12-22: a service measured by windows also takes «Монтажникам за услугу, $» on the history
 // card. The typed sum is what the crew gets: split equally between the people who did the service, with
-// no senior bonus on top, in payroll and in the project's cost.
+// the same in payroll and in the project's cost.
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 // The page the CRM really serves: the module's functions replace the legacy ones of the same name.
@@ -27,16 +27,15 @@ function context(extra: Record<string, unknown> = {}) {
   const ctx: Record<string, any> = {
     CLOSED_PROJECT_STATUSES: ["completed"],
     projectServiceGroups: () => [group],
-    projectServiceAssignment: () => ({ installerIds: ["senior", "junior"] }),
-    projectServiceCrew: () => ["senior", "junior"],
+    projectServiceAssignment: () => ({ installerIds: ["first", "second"] }),
+    projectServiceCrew: () => ["first", "second"],
     measureAllWindows: () => [{ win: winA }, { win: winB }],
     windowActualAreaSqft: (win: any) => win.areaSqft,
     installerRateForWindow: () => 3,
     windowInstallerPayout: (win: any) => win.areaSqft * 3,
     orderQuickInstallerPayoutForUser: () => 0,
     orderAdditionalWorkPayoutForUser: () => 0,
-    installerSeniorFactor: (user: any) => (user?.installerLevel === "senior" ? 1.1 : 1),
-    getUser: (id: string) => ({ id, role: "installer", installerLevel: id === "senior" ? "senior" : "", payConfig: { type: "per_sqft" } }),
+    getUser: (id: string) => ({ id, role: "installer", payConfig: { type: "per_sqft" } }),
     // Since #928 the installer is paid a share of every project line: the windows of one service are one line.
     projectLines: (o: any) => [{ name: "Защитная плёнка", offeringId: "safety", windows: [winA, winB], qty: 240, unit: "sqft", unitShort: "sq ft", installerIds: o.installerIds || [] }],
     projectHistoricalEntryLines: () => [{ id: "q" }],
@@ -77,26 +76,26 @@ test("the typed sum of a window service is read per service; anything else count
   assert.equal(ctx.projectWindowsTypedPayGroups({ windowsInstallerPayManual: { "offering:safety": 720 } })[0].amount, 720);
 });
 
-test("payroll of a history project splits a typed sum equally, without the senior bonus", () => {
+test("payroll of a history project splits a typed sum equally", () => {
   const ctx = context({
     projectLines: () => [
-      { key: "offering:safety", name: "Защитная плёнка", kind: "windows", qty: 240, unit: "sq ft", installerIds: ["senior", "junior"], installerPay: 720, installerPayTyped: true, sources: [], installationAt: "2026-12-18T12:00:00.000Z" },
-      { key: "line:s", name: "Silicone", kind: "quick", qty: 100, unit: "sq ft", installerIds: ["senior", "junior"], installerPay: 200, sources: [], installationAt: "2026-12-18T12:00:00.000Z" },
+      { key: "offering:safety", name: "Защитная плёнка", kind: "windows", qty: 240, unit: "sq ft", installerIds: ["first", "second"], installerPay: 720, installerPayTyped: true, sources: [], installationAt: "2026-12-18T12:00:00.000Z" },
+      { key: "line:s", name: "Silicone", kind: "quick", qty: 100, unit: "sq ft", installerIds: ["first", "second"], installerPay: 200, sources: [], installationAt: "2026-12-18T12:00:00.000Z" },
     ],
   });
   const o = { id: "o", number: "R-1", quickEntry: true, status: "measurement_done" };
   const pay = (id: string) => ctx.historicalProjectInstallerAccruals(o, ctx.getUser(id), new Date("2026-12-21T04:00:00Z")).map((item: any) => [item.label, Math.round(item.amount * 100) / 100]);
-  assert.deepEqual(pay("senior"), [["Защитная плёнка · 240 sq ft", 360], ["Silicone · 100 sq ft", 110]]);
-  assert.deepEqual(pay("junior"), [["Защитная плёнка · 240 sq ft", 360], ["Silicone · 100 sq ft", 100]]);
+  assert.deepEqual(pay("first"), [["Защитная плёнка · 240 sq ft", 360], ["Silicone · 100 sq ft", 100]]);
+  assert.deepEqual(pay("second"), [["Защитная плёнка · 240 sq ft", 360], ["Silicone · 100 sq ft", 100]]);
 });
 
 test("the project's installer cost takes the typed sum in place of the windows' rate", () => {
-  const typed = { installerIds: ["senior", "junior"], windowsInstallerPayManual: { "offering:safety": 720 } };
+  const typed = { installerIds: ["first", "second"], windowsInstallerPayManual: { "offering:safety": 720 } };
   const ctx = context();
-  assert.equal(ctx.orderInstallerPayoutForUser(typed, "senior"), 360);
-  assert.equal(ctx.orderInstallerPayoutForUser(typed, "junior"), 360);
-  const byRate = { installerIds: ["senior", "junior"] };
-  assert.equal(Math.round(ctx.orderInstallerPayoutForUser(byRate, "junior") * 100) / 100, 360, "without a typed sum the windows pay by the rate");
+  assert.equal(ctx.orderInstallerPayoutForUser(typed, "first"), 360);
+  assert.equal(ctx.orderInstallerPayoutForUser(typed, "second"), 360);
+  const byRate = { installerIds: ["first", "second"] };
+  assert.equal(Math.round(ctx.orderInstallerPayoutForUser(byRate, "second") * 100) / 100, 360, "without a typed sum the windows pay by the rate");
 });
 
 test("the composed page pays the typed sum on a project that is not a history project, also with complexity", () => {
@@ -105,12 +104,12 @@ test("the composed page pays the typed sum on a project that is not a history pr
   assert.match(fn(composed, "installerServiceShareLines"), /projectWindowsTypedPayGroups/);
   assert.match(fn(composed, "orderInstallerPayoutBreakdown"), /projectWindowsTypedPayGroups/);
   const ctx = context({ installerComplexityFactor: () => 1.2, projectHistoricalEntryLines: () => [] });
-  const typed = { installerIds: ["senior", "junior"], complexity: "ladder", windowsInstallerPayManual: { "offering:safety": 500 } };
-  assert.equal(ctx.orderInstallerPayoutForUser(typed, "senior"), 250, "split equally, no senior bonus, no factor on the typed sum");
-  assert.equal(ctx.orderInstallerPayoutForUser(typed, "junior"), 250);
+  const typed = { installerIds: ["first", "second"], complexity: "ladder", windowsInstallerPayManual: { "offering:safety": 500 } };
+  assert.equal(ctx.orderInstallerPayoutForUser(typed, "first"), 250, "split equally, no factor on the typed sum");
+  assert.equal(ctx.orderInstallerPayoutForUser(typed, "second"), 250);
   assert.equal(ctx.orderInstallerPayoutBreakdown(typed).total, 500);
-  const byRate = { installerIds: ["senior", "junior"], complexity: "ladder" };
-  assert.equal(Math.round(ctx.orderInstallerPayoutForUser(byRate, "junior") * 100) / 100, 432, "by the rate: 240 sq ft × 3 × 1.2 / 2");
+  const byRate = { installerIds: ["first", "second"], complexity: "ladder" };
+  assert.equal(Math.round(ctx.orderInstallerPayoutForUser(byRate, "second") * 100) / 100, 432, "by the rate: 240 sq ft × 3 × 1.2 / 2");
   assert.equal(ctx.orderInstallerPayoutBreakdown({ windowsInstallerPayManual: { "offering:safety": 500 } }).total, 500, "no crew yet: the typed sum is the reference");
 });
 

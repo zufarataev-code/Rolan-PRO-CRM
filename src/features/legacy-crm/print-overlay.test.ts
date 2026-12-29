@@ -32,5 +32,5 @@ test("the Tailwind <script> inside printed sheets is closed with a real closing 
 test("a one-role session lands on the legacy card of that role", () => {
   assert.match(html, /const roleCards = serverRoleCodes\.length === 1 && authenticatedLegacyRole \? allowedCards\.filter\(card => card\.role === authenticatedLegacyRole\) : \[\];/);
   assert.match(html, /const cardChoices = roleCards\.length \? roleCards : allowedCards;/);
-  assert.match(html, /const firstAllowed = cardChoices\.find\(card => card\.id === rememberedCard\) \|\| cardChoices\[0\];/);
+  assert.match(html, /const firstAllowed = cloudFieldCard\(cardChoices, rememberedCard\);/);
 });

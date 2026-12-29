@@ -1,20 +1,21 @@
 export const CRM_ROLE_ROUTES = {
   consultant: "/legacy-crm",
-  installer: "/legacy-crm",
-  installerJobs: "/legacy-crm",
+  installer: "/crm",
+  installerJobs: "/crm/section/jobs",
   owner: "/crm",
   manager: "/crm",
 } as const;
 
 export function notificationPathForRoles(roles: string[]) {
-  if (roles.includes("INSTALLER") || roles.includes("CONSULTANT")) return "/legacy-crm";
+  if (roles.includes("INSTALLER")) return "/crm/section/notifications";
+  if (roles.includes("CONSULTANT")) return "/legacy-crm";
   return "/notifications";
 }
 
 /**
  * Старые и экспериментальные role-specific адреса остаются только
- * совместимыми входами: владелец и менеджер попадают в новый интерфейс /crm,
- * полевые роли — в рабочую CRM /legacy-crm.
+ * совместимыми входами: владелец, менеджер и специалист по установке попадают
+ * в /crm, замерщик — в рабочую CRM /legacy-crm.
  */
 export function canonicalRolePath(pathname: string) {
   if (pathname === "/owner" || pathname.startsWith("/owner/")) {
@@ -34,11 +35,15 @@ export function canonicalRolePath(pathname: string) {
   }
 
   if (pathname === "/installer/jobs" || pathname.startsWith("/installer/jobs/")) {
-    return "/legacy-crm#/installations";
+    return CRM_ROLE_ROUTES.installerJobs;
   }
 
-  if (pathname.startsWith("/legacy-crm/survey") || pathname.startsWith("/legacy-crm/installer")) {
-    return "/legacy-crm";
+  if (pathname.startsWith("/legacy-crm/installer")) {
+    return CRM_ROLE_ROUTES.installer;
+  }
+
+  if (pathname.startsWith("/legacy-crm/survey")) {
+    return CRM_ROLE_ROUTES.consultant;
   }
 
   return pathname;

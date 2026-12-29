@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { FIELD_CARD_COOKIE, fieldCabinet } from "@/features/crm-shell/field-cabinet";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { PREVIEW_COOKIE, PREVIEW_TTL_SECONDS, isValidPreviewTarget, loadSessionUser } from "@/lib/auth/preview";
 import { getRealRequestSession } from "@/lib/auth/server";
@@ -64,12 +65,15 @@ export async function POST(request: NextRequest) {
     return apiError(400, "invalid_payload", "Эта роль не назначена выбранному сотруднику.");
   }
 
+  const roles = subject.user_accesses.filter(access => !role || access.role.code === role).map((access) => access.role.code);
+  const office = roles.includes(ROLE_CODES.OWNER) || roles.includes(ROLE_CODES.MANAGER);
   const response = NextResponse.json({
     data: {
       userId: subject.user_id,
       fullName: subject.full_name,
-      roles: subject.user_accesses.filter(access => !role || access.role.code === role).map((access) => access.role.code),
-      redirectTo: "/legacy-crm",
+      roles,
+      // An installer's cabinet is a set of pages in /crm.
+      redirectTo: !office && fieldCabinet(roles, request.cookies.get(FIELD_CARD_COOKIE)?.value) === "installer" ? "/crm" : "/legacy-crm",
     },
     meta: {},
     errors: [],

@@ -1,5 +1,5 @@
 /**
- * Owner, 2026-12-26 and 2026-12-28: what the senior installer does on site, in order. The client is warned, he comes in with
+ * Owner, 2026-12-26 and 2026-12-28: what the crew does on site, in order. The client is warned, he comes in with
  * shoe covers on, walks round with the owner or a representative, accepts the glass before any work (chips go to the
  * manager at once), asks before he moves anything, covers the floor and the furniture by the windows, puts the tools on the
  * film, and at the end shows the work, says thank you and asks for a review. A step is a record, never a lock: no step

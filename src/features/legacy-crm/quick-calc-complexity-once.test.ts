@@ -18,7 +18,7 @@ function load(order: Row, settings: Row = {}) {
     { id: 'b', role: 'installer', payConfig: { type: 'per_sqft' } },
   ];
   const ctx: any = vm.createContext({
-    db: { settings: { seniorInstallerBonusPct: 10, complexityCoefs: { standard: 1, scaffold: 1.35 }, ...settings } },
+    db: { settings: { complexityCoefs: { standard: 1, scaffold: 1.35 }, ...settings } },
     getUser: (id: string) => users.find(u => u.id === id),
     projectStages: () => [],
     measureAllWindows: () => [],
@@ -38,7 +38,7 @@ function load(order: Row, settings: Row = {}) {
   vm.runInContext(['installerPayRules', 'installerComplexityFactor', 'payrollPieceRateOn', 'installerFrenchFactor', 'installerWindowPayFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
     'installerWorkLinePay', 'orderAdditionalWorkPayoutForUser', 'orderQuickInstallerPayoutForUser', 'orderInstallerBrigadeBase', 'installerTravel',
     'installerVisitExtras', 'payrollLineKind', 'installerStaffCrew', 'installerLineContractorOnly', 'installerLineCoefficient', 'installerLineRate',
-    'installerServiceShareLines', 'installerServiceShare', 'installerTypedServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
+    'installerServiceShareLines', 'installerServiceShare', 'installerTypedServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n'), ctx);
   const round = (n: number) => Math.round(n * 100) / 100;
   return { pay: (id: string) => round(ctx.orderInstallerPayoutForUser(order, id)), lines: (id: string) => ctx.installerServiceShareLines(order, id) };
 }

@@ -159,9 +159,7 @@ export const PHONE_TOPBAR_CSS = `
   html body .app-shell .topbar-user-lines,
   html body .app-shell .rolanpro-top-user-meta { display: none !important; }
   html body .app-shell .topbar-avatar,
-  html body .app-shell .rolanpro-top-user-avatar,
-  html body .app-shell.role-installer .topbar-avatar,
-  html body .app-shell.role-installer .rolanpro-top-user-avatar {
+  html body .app-shell .rolanpro-top-user-avatar {
     display: grid !important;
     place-items: center !important;
     width: 40px !important;
@@ -226,68 +224,6 @@ export const PHONE_TOPBAR_CSS = `
     font-weight: 700;
   }
 }
-html body .installer-today-hello {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0 0 14px;
-}
-html body .installer-today-hello .staff-hello-photo {
-    width: 72px;
-    height: 72px;
-    flex: 0 0 72px;
-    border-radius: 50%;
-    overflow: hidden;
-    border: 1px solid #8FD0B4;
-    background: #0d3a32;
-    box-shadow: 0 0 16px rgb(143 208 180 / .55);
-    display: grid;
-    place-items: center;
-    color: #8FD0B4;
-    cursor: pointer;
-  }
-  html body .installer-today-hello .staff-hello-photo img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  html body .installer-today-hello .staff-photo-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    padding: 6px;
-    text-align: center;
-  }
-  html body .installer-today-hello .staff-photo-empty span {
-    display: block !important;
-    font-size: 9px;
-    font-weight: 800;
-    line-height: 1.1;
-    color: #8FD0B4 !important;
-    -webkit-text-fill-color: #8FD0B4 !important;
-  }
-  html body .installer-today-hello h1 {
-    margin: 0;
-    font-size: 1.55rem;
-    line-height: 1.15;
-    color: #F7FFFB !important;
-    -webkit-text-fill-color: #F7FFFB !important;
-    text-shadow: 0 1px 10px rgb(0 16 14 / .9);
-  }
-  html body .installer-role-chip {
-    display: inline-flex;
-    margin-top: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid #8FD0B4;
-    background: #0d3a32;
-    color: #B8FFE0 !important;
-    -webkit-text-fill-color: #B8FFE0 !important;
-    font-size: .82rem;
-    font-weight: 800;
-  }
 @media (min-width: 768px) {
   html body .app-shell .phone-search-toggle,
   html body .phone-search-toggle,
@@ -344,7 +280,6 @@ export const PHONE_TOPBAR_HTML = `<style id="rolanpro-phone-topbar">${PHONE_TOPB
       menu.appendChild(button);
     };
     add(person?.photo ? "Заменить фото" : "Добавить фото", () => window.crmPickOwnPhoto?.());
-    if (person?.role === "installer") add("Профиль", () => window.selectAppView?.("installerProfile"));
     if (person?.role === "owner") add("Проверка ролей", () => window.openRoleTesting?.());
     // Someone with several roles moves between their cabinets here, without signing out.
     for (const card of window.cloudOtherRoleCards?.() ?? []) add("Кабинет: " + window.teamRoleName(card), () => window.cloudSwitchRole(card.id));
@@ -376,7 +311,6 @@ export const PHONE_TOPBAR_HTML = `<style id="rolanpro-phone-topbar">${PHONE_TOPB
       if (actions) actions.insertBefore(toggle, actions.firstChild);
       else bar.appendChild(toggle);
     }
-    bar.querySelectorAll(".installer-search-toggle").forEach((node) => node.remove());
     const pill = bar.querySelector(".topbar-user-pill");
     const person = user();
     if (pill && person && !person.photo) {

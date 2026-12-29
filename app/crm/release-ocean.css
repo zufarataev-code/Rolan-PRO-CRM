@@ -577,7 +577,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   background: #f7f8f9;
   box-shadow: 0 16px 40px rgb(0 20 30 / .16);
 }
-.rp-crm .rp-user-menu button {
+.rp-crm .rp-user-menu :is(button, a) {
   min-height: 34px;
   color: #123832;
   padding: 0 0.5rem;
@@ -587,7 +587,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   text-align: left;
   cursor: pointer;
 }
-.rp-crm .rp-user-menu button:hover { background: #e5f4ee; }
+.rp-crm .rp-user-menu :is(button, a):hover { background: #e5f4ee; }
 
 @media (max-width: 1023px) {
   .rp-crm .rp-user-text { display: none; }

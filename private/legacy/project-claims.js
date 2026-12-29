@@ -534,14 +534,6 @@ function claimAnalyticsHtml() {
   }).join('');
   return `<section class="claim-card" data-claim-analytics style="margin:12px 0"><h3>Рекламации по монтажникам</h3>${rows || '<div class="claim-muted">Монтажников нет.</div>'}</section>`;
 }
-function claimInstallerTodayHtml(user) {
-  if (!user || user.role !== 'installer') return '';
-  const today = typeof localDateKey === 'function' ? localDateKey() : '';
-  const jobs = claimAll().filter(({ claim }) => claim.assigneeId === user.id && !claim.archived && ['scheduled', 'in_progress'].includes(claim.status) && claim.scheduledAt && (!today || claimDayKey(claim.scheduledAt) === today));
-  if (!jobs.length) return '';
-  claimEnsureCss();
-  return `<section class="claim-card" data-claim-today><b>Рекламации сегодня</b>${jobs.map(({ order, claim }) => `<div style="margin-top:8px"><div>${academyEsc(order.number || '')} · ${academyEsc(claim.description || '')}</div><button type="button" class="btn-primary text-sm" onclick="claimOpenWork('${order.id}','${claim.id}')">Открыть</button></div>`).join('')}</section>`;
-}
 function claimSettingsHtml() {
   if (currentUser()?.role !== 'owner') return '';
   const rules = claimSettings();
@@ -574,6 +566,8 @@ function orderMatchesCalendarRole(o, eventType) {
   if (u.role === 'installer') {
     if (eventType === 'install') return (o.installerIds || []).includes(u.id);
     if (eventType === 'complaint') return claimList(o).some(claim => claim.assigneeId === u.id && !claim.archived);
+    // Owner, 2026-12-28: «замеры, в теории они тоже могут делать замеры»: only the ones he is put on himself.
+    if (eventType === 'measure') return o.measurerId === u.id;
     return false;
   }
   const assignee = calendarAssigneeFilterValue();

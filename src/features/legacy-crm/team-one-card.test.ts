@@ -17,12 +17,12 @@ const fn = (name: string) => {
 const roleOptions = html.slice(html.indexOf("const TEAM_ROLE_OPTIONS = ["), html.indexOf("];", html.indexOf("const TEAM_ROLE_OPTIONS = [")) + 2);
 
 const TEAM = ["teamExtraRoleOptions", "userExtraRoles", "userHasRole", "usersByMainRole", "teamPersonCards", "teamPeopleByRole", "teamPersonRoles", "teamPeopleAlsoInRole", "teamRoleActiveCount",
-  "teamIsSeniorInstaller", "teamRoleName", "teamRoleOptionByLegacy", "teamPayText", "teamPersonTileHtml", "renderTeam", "openTeamCabinet"];
+  "teamRoleName", "teamRoleOptionByLegacy", "teamPayText", "teamPersonTileHtml", "renderTeam", "openTeamCabinet"];
 
 const both = "both@example.com";
 const people = () => [
   { id: "own", name: "Владелец Тест", role: "owner", email: "owner@example.com" },
-  { id: "i1", name: "Два Роли", role: "installer", email: both, phone: "+13105550102", installerLevel: "senior", payConfig: { type: "per_sqft", ratePerSqft: 2.5 } },
+  { id: "i1", name: "Два Роли", role: "installer", email: both, phone: "+13105550102", payConfig: { type: "per_sqft", ratePerSqft: 2.5 } },
   { id: "z1", name: "Два Роли", role: "measurer", email: ` ${both.toUpperCase()} `, payConfig: { type: "fixed_per_job", fixedPerJob: 70 } },
   { id: "i2", name: "Один Монтажник", role: "installer", email: "one@example.com" },
   { id: "i3", name: "Без Почты", role: "installer", email: "" },
@@ -64,7 +64,7 @@ test("the tile shows every role with its own work, pay and cabinet; the cards th
   const before = JSON.stringify(ctx.db);
   const tile = ctx.teamPersonTileHtml(ctx.getUser("z1"), true);
   assert.equal(JSON.stringify(ctx.db), before, "display only: roles, ids, projects and pay are untouched");
-  assert.match(tile, /Замерщик \+ Старший монтажник · \+13105550102/);
+  assert.match(tile, /Замерщик \+ Специалист по установке · \+13105550102/);
   const role = (name: string) => { const start = tile.indexOf(`data-team-role="${name}"`); assert.ok(start > 0, name); const next = tile.indexOf("data-team-role=", start + 10); return tile.slice(start, next < 0 ? undefined : next); };
   assert.match(role("measurer"), /<b class="text-blue-600">1<\/b>[\s\S]*\$70\/заказ[\s\S]*openTeamCabinet\('z1'\)[\s\S]*openUserPayConfig\('z1'\)/);
   assert.match(role("installer"), /<b class="text-blue-600">2<\/b>[\s\S]*\$2\.5\/sqft[\s\S]*openTeamCabinet\('i1'\)[\s\S]*openUserPayConfig\('i1'\)/);
@@ -122,9 +122,8 @@ test("a signed-in person with two roles gets a visible switch; a sign-in or prev
   ctx.cloudSwitchRole("i1");
   assert.deepEqual(picked, ["i1"]);
   assert.equal(JSON.stringify([ctx.state.modal, ctx.state.mobileSidebarOpen, ctx.state.openOrderId]), "[null,false,null]");
-  // The three places where people look for it: the menu, the phone menu, the installer's «Ещё».
+  // The places where people look for it: the menu and the phone menu; the installer's is the menu of /crm.
   assert.match(html, /data-role-switch="\$\{card\.id\}" title="Перейти в кабинет: [^"]*" onclick="cloudSwitchRole\('\$\{card\.id\}'\)">[\s\S]{0,400}onclick="logout\(\)"/);
-  assert.match(fn("renderInstallerMore"), /cloudSwitchRole\('\$\{card\.id\}'\)">Перейти в кабинет/);
   assert.match(readFileSync("src/features/legacy-crm/phone-topbar.ts", "utf8"), /window\.cloudOtherRoleCards\?\.\(\)[\s\S]{0,140}window\.cloudSwitchRole\(card\.id\)/);
 });
 
@@ -137,19 +136,19 @@ async function saveEdit(userId: string, fields: Record<string, any>) {
     document: { getElementById: (id: string) => fields[id] ?? null, querySelectorAll: () => [] },
     fetch: async (url: string, init?: any) => { if (init?.body) requests.push({ url, body: JSON.parse(init.body) }); return { ok: true, json: async () => ({ data: [{ userId: "srv", email: both, legacyUserIds: ["z1", "i1"], roles: ["CONSULTANT", "INSTALLER"] }] }) }; },
   });
-  vm.runInContext([roleOptions, ...["teamExtraRoleOptions", "userExtraRoles", "teamPersonCards", "teamIsSeniorInstaller", "teamRoleOptionByLegacy", "submitTeamMemberEdit"].map(fn)].join("\n"), ctx);
+  vm.runInContext([roleOptions, ...["teamExtraRoleOptions", "userExtraRoles", "teamPersonCards", "teamRoleOptionByLegacy", "submitTeamMemberEdit"].map(fn)].join("\n"), ctx);
   await ctx.submitTeamMemberEdit(userId);
   return { db, requests };
 }
 
-test("saving the person's card updates the shared data on both role cards and keeps role, level and pay of each", async () => {
+test("saving the person's card updates the shared data on both role cards and keeps role and pay of each", async () => {
   const { db } = await saveEdit("z1", {
     "tm-edit-name": { value: "Новое Имя" }, "tm-edit-phone": { value: "+13105550199" }, "tm-edit-email": { value: both, dataset: {} },
     "tm-edit-sms": { checked: false }, "tm-photo-data": { value: "data:image/jpeg;base64,AAAA" },
   });
   const [z1, i1] = ["z1", "i1"].map(id => db.users.find((u: any) => u.id === id));
   for (const card of [z1, i1]) assert.deepEqual([card.name, card.phone, card.notifySms, card.photo], ["Новое Имя", "+13105550199", false, "data:image/jpeg;base64,AAAA"]);
-  assert.deepEqual([z1.role, i1.role, i1.installerLevel], ["measurer", "installer", "senior"]);
+  assert.deepEqual([z1.role, i1.role], ["measurer", "installer"]);
   assert.deepEqual([z1.payConfig.fixedPerJob, i1.payConfig.ratePerSqft], [70, 2.5]);
   assert.equal(JSON.stringify(db.orders), JSON.stringify(orders()));
   assert.equal(db.users.find((u: any) => u.id === "i2").phone, undefined, "nobody else is touched");
@@ -189,13 +188,7 @@ test("a role opened from inside /crm takes the whole window, and leaving it retu
 });
 
 test("texts of the cabinets opened from «Команда» can be read on their own ground", () => {
-  const installer = readFileSync("src/features/legacy-crm/installer-cabinet.ts", "utf8");
   const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
-  // The light ink of the installer's cards does not reach the side menu, nor the light map.
-  const cards = installer.indexOf(".app-shell.role-installer :is(p, span, small, .field-task-meta");
-  const menu = installer.indexOf(".app-shell.role-installer .app-sidebar :is(p, span, small)");
-  assert.ok(cards > 0 && menu > cards);
-  assert.match(installer, /#installer-map \{\s+background: #dddddd;\s+color: #12342c !important;/);
   assert.match(glass, /\.topbar-user-pill :is\(\.rolanpro-top-user-name, \.rolanpro-top-user-role\) \{\s+color: #E8F5EF !important;/);
   assert.match(glass, /\.mobile-primary-nav button \{ color: #d7f3e8 !important; \}/);
 });

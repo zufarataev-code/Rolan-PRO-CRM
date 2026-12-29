@@ -4,7 +4,7 @@ import { serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutio
 import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
 import { applyEmployeeDirectory, loadDirectoryMembers, type DirectoryMember } from "@/features/team/directory";
 import { ROLE_CODES } from "@/lib/auth/constants";
-import { DAY_ACTIVITIES, addDays, dateInZone, summarizeDay, weekEarned, weekStartOf, zonedInstant, type DaySummary, rangeDates, type DayRange } from "./ledger";
+import { DAY_ACTIVITIES, addDays, dateInZone, objectHours, summarizeDay, weekEarned, weekStartOf, zonedInstant, type DaySummary, rangeDates, startHours, type DayRange } from "./ledger";
 import type { PressPlaces } from "./press";
 import { loadSiteSteps } from "./site-store";
 import { DAY_ZONE, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate, type StoredDay } from "./store";
@@ -13,7 +13,7 @@ type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : []);
 
 /** One installer's own workspace: the same cut the CRM page gets. No client prices, no pay of others, no projects of others. */
-export type OwnWorkspace = { payload: Row; legacyUserIds: string[]; siteLead: boolean; ratings: { average: number | null; count: number; redone: number } };
+export type OwnWorkspace = { payload: Row; legacyUserIds: string[]; ratings: { average: number | null; count: number; redone: number } };
 
 export async function readTeamWorkspace(preview = false) {
   const workspace = await readWorkspaceShared();
@@ -34,8 +34,7 @@ export function ownWorkspace(source: Row, members: readonly DirectoryMember[], u
   const stars = rows(source.reviews).filter((item) => mine.has(String(item.orderId))).map((item) => Number(item.rating)).filter((value) => value >= 1 && value <= 5);
   const redone = rows(source.orders).filter((order) => mine.has(String(order.id)))
     .reduce((sum, order) => sum + rows(order.complaints).filter((claim) => !claim.archived).length, 0);
-  const siteLead = rows(payload.users).some((user) => user.siteLead === true && legacyUserIds.includes(String(user.id)));
-  return { payload, legacyUserIds, siteLead, ratings: { average: stars.length ? Math.round((stars.reduce((sum, value) => sum + value, 0) / stars.length) * 10) / 10 : null, count: stars.length, redone } };
+  return { payload, legacyUserIds, ratings: { average: stars.length ? Math.round((stars.reduce((sum, value) => sum + value, 0) / stars.length) * 10) / 10 : null, count: stars.length, redone } };
 }
 
 export function placesOf(own: OwnWorkspace): PressPlaces {
@@ -47,12 +46,18 @@ export type CabinetObject = {
   id: string; number: string; client: string; address: string; status: string; at: string; services: string[];
   windows: number; windowsDone: number; rooms: string[]; sqft: number; access: string;
   closed?: boolean; amount?: number; doneAt?: string;
-  lines?: { name: string; qty: number; unit: string; rate: number; coef: number; crew: number; total: number; amount: number; manual: boolean }[];
+  /** A service with its count, or a row that only has a sum and a note (the visit minimum, the road). */
+  lines?: { name: string; amount: number; note?: string; films?: string[]; qty?: number; unit?: string; rate?: number; coef?: number; crew?: number; total?: number; manual?: boolean }[];
   take?: { name: string; rollInches: number; feet: number; windows: number; sqft: number; ok: boolean; other: boolean }[];
 };
+/** One amount that is not a service on an object, with what it is for. `parts` is a salary by calendar months. */
+export type CabinetExtra = {
+  kind: string; label: string; amount: number; waits: boolean; why: string; object: string; address?: string; date: string; cash?: boolean;
+  minimum?: number; piece?: number; soon?: number; parts?: { from: string; to: string; days: number; monthDays: number; monthly: number; amount: number }[];
+};
 export type CabinetMoney = {
-  pay: { due: number; paid: number; pending: number; balance: number; carry: number; extras: { label: string; amount: number; waits?: boolean }[]; waiting: unknown };
-  objects: CabinetObject[]; history: CabinetObject[]; historyTotal: number; upcoming: CabinetObject[];
+  pay: { due: number; paid: number; pending: number; balance: number; carry: number; extras: CabinetExtra[]; waiting: unknown };
+  objects: CabinetObject[]; worked?: CabinetObject[]; history: CabinetObject[]; historyTotal: number; upcoming: CabinetObject[];
   lessons: { title: string; outcome: string; checklist: string[] }[];
 };
 
@@ -73,7 +78,7 @@ export function countMoney(own: OwnWorkspace, week: string, period: { from: stri
 /** What the day screen needs after every press: quick, without the pay calculation. */
 export async function dayPart(userId: string, now = new Date()) {
   const today = dateInZone(now, DAY_ZONE);
-  const [byUser, site] = await Promise.all([loadDays([userId], addDays(today, -14), today, now), loadSiteSteps({ userId, since: addDays(today, -45) })]);
+  const [byUser, site] = await Promise.all([loadDays([userId], addDays(today, -14), today, now), loadSiteSteps({ orderIds: rows(own.payload.orders).map((order) => String(order.id ?? "")).filter(Boolean), since: addDays(today, -45) })]);
   const days = byUser.get(userId)!;
   const date = workDate(days, now);
   const current = days.get(date);
@@ -81,6 +86,7 @@ export async function dayPart(userId: string, now = new Date()) {
   const inWeek = [...days.entries()].filter(([day]) => day >= week).map(([, item]) => item.summary);
   return {
     date, now: now.toISOString(),
+    startHours: startHours(),
     day: current?.summary ?? summarizeDay(date, [], { now, timeZone: DAY_ZONE }),
     marks: marksOf(current),
     canUndo: Boolean(current?.events.length === 1 && now.getTime() - Date.parse(current.events[0].at) <= 600_000 && !current.summary.endedAt),
@@ -129,7 +135,7 @@ export async function cabinetPart(own: OwnWorkspace, userId: string, options: { 
   const paidMinutes = past.reduce((sum, day) => sum + day.paidMinutes, 0);
   return {
     week, today, range, period,
-    pay: { ...money.pay, share, objects: money.objects, ...counted },
+    pay: { ...money.pay, share, objects: money.objects, worked: money.worked ?? [], ...counted, time: objectHours(weekDays.map((day) => day.summary)) },
     weekDays: weekDays.map((day) => dayRow(day.summary)),
     stats: {
       paidMinutes, minutes, days: past.map(dayRow), earned: money.historyTotal,

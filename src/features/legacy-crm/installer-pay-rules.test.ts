@@ -4,8 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 // Owner, 2026-10-30: installer pay — rate per service, × complexity for film,
-// silicone «$1.5 за фут или $200 за день — что больше», split equally, senior
-// +10%, $200 minimum for the crew per visit, road $20/h each beyond 30 miles.
+// silicone «$1.5 за фут или $200 за день — что больше», split equally,
+// $200 minimum for the crew per visit, road $20/h each beyond 30 miles.
 const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
 const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
@@ -20,14 +20,14 @@ const offerings: Row = {
 function load(order: Row, settings: Row = {}) {
   const users: Row[] = [
     { id: 'jr', role: 'installer', payConfig: { type: 'per_sqft' } },
-    { id: 'sr', role: 'installer', installerLevel: 'senior', payConfig: { type: 'per_sqft' } },
+    { id: 'sr', role: 'installer', payConfig: { type: 'per_sqft' } },
   ];
   const groups = (o: Row) => [
     { id: 'film', windows: o.windows, lines: [] },
     ...o.extraServices.map((line: Row) => ({ id: `line:${line.id}`, windows: [], lines: [line] })),
   ];
   const ctx: any = vm.createContext({
-    db: { settings: { seniorInstallerBonusPct: 10, complexityCoefs: { standard: 1, ladder: 1.35 }, ...settings } },
+    db: { settings: { complexityCoefs: { standard: 1, ladder: 1.35 }, ...settings } },
     getUser: (id: string) => users.find(u => u.id === id),
     projectStages: () => [],
     measureAllWindows: (o: Row) => o.windows.map((win: Row) => ({ win })),
@@ -49,7 +49,7 @@ function load(order: Row, settings: Row = {}) {
   });
   vm.runInContext(['installerPayRules', 'installerComplexityFactor', 'payrollPieceRateOn', 'installerFrenchFactor', 'installerWindowPayFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
     'installerWorkLinePay', 'orderAdditionalWorkPayoutForUser', 'orderQuickInstallerPayoutForUser', 'orderInstallerBrigadeBase', 'installerTravel',
-    'installerVisitExtras', 'payrollLineKind', 'installerStaffCrew', 'installerLineContractorOnly', 'installerLineCoefficient', 'installerLineRate', 'installerServiceShareLines', 'installerServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
+    'installerVisitExtras', 'payrollLineKind', 'installerStaffCrew', 'installerLineContractorOnly', 'installerLineCoefficient', 'installerLineRate', 'installerServiceShareLines', 'installerServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n'), ctx);
   return (id: string) => Math.round(ctx.orderInstallerPayoutForUser(order, id) * 100) / 100;
 }
 
@@ -62,7 +62,7 @@ test('the owner\'s example: 300 sq ft solar on a ladder, 60 ft silicone, 1.5 h o
   });
   // film 300 × 2.5 × 1.2 = 900; silicone 60 × 1.5 × 1.2 = 108; crew 1008 → 504 each, plus road
   assert.equal(pay('jr'), 504 + 30);
-  assert.equal(pay('sr'), 504 + 30, 'senior percent is off, so the crew splits equally');
+  assert.equal(pay('sr'), 504 + 30, 'the crew splits equally');
 });
 
 test('with the piece-rate flag on, a French window pays 1.2 and a plain window pays 1.0', () => {
@@ -81,7 +81,7 @@ test('with the piece-rate flag on, a French window pays 1.2 and a plain window p
 test('a small job pays the crew minimum, split equally', () => {
   const pay = load({ installerIds: ['jr', 'sr'], installationAt: '2026-11-02T09:00', windows: [{ offeringId: 'smart', sqft: 20 }], extraServices: [], travel: { miles: 12, minutes: 20 } });
   assert.equal(pay('jr'), 100, '20 × $5 = $100 → topped up to $200 for the crew');
-  assert.equal(pay('sr'), 100, 'the visit minimum is split equally while the senior bonus is off');
+  assert.equal(pay('sr'), 100, 'the visit minimum is split equally ');
 });
 
 test('road: none within 30 miles, hours typed by the manager always count', () => {

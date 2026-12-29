@@ -19,7 +19,7 @@ function fn(src: string, name: string) {
 }
 
 const FROM_STAGES = ["payrollGuaranteedWeekly", "payrollWeekMonday", "payrollDayKey", "payrollIsExtraAccrual", "payrollPaidForAccrual",
-  "payrollWeeklyMinimumItems", "payrollBonusItems", "installerAdjustmentRows", "installerAdjustmentTotal", "payrollAdjustmentItems", "payrollAddExtras", "calcUserPayoutForPeriod", "markPayoutPaid", "installerPayExtras"];
+  "payrollWeeklyMinimumItems", "payrollBonusItems", "installerAdjustmentRows", "installerAdjustmentTotal", "payrollAdjustmentItems", "payrollAddExtras", "calcUserPayoutForPeriod", "markPayoutPaid"];
 const FROM_HTML = ["payrollPeriodAllocatedAmount", "payrollPaidForPeriod", "payrollSalaryAccruals"];
 
 function world(users: Record<string, any>, orders: any[], bonuses: any[] = []) {
@@ -128,17 +128,6 @@ test("a salaried employee's bonus is paid beside the salary without shortening t
   c.markPayoutPaid("anna", ...iso);
   assert.deepEqual(c.alerts.filter((m: string) => /не записана/.test(m)), []);
   assert.equal(Number(c.db.payrollPayments.reduce((s: number, p: any) => s + p.amount, 0).toFixed(2)), 3300);
-});
-
-test("the employee's own cabinet shows the minimum week by week and the bonus as «Бонус сверх сделки»", () => {
-  const c = world({ renat }, orders(), [{ id: "b1", userId: "renat", amount: 250, date: "2025-11-20" }]);
-  const x = c.installerPayExtras(renat, new Date(2025, 10, 27, 10), 3);
-  assert.equal(x.weekly, 1153.85);
-  assert.equal(x.weeks.map((w: any) => `${w.piece}/${w.topUp}/${w.finished}`).join(","), "400/753.85/false,0/1153.85/true,400/753.85/true,1600/0/true");
-  assert.equal(x.bonuses.length, 1);
-  assert.match(fn(stages, "renderInstallerPayExtras"), /Бонус сверх сделки/);
-  assert.match(fn(html, "renderInstallerPayHistory"), /renderInstallerPayExtras\(u\)/);
-  assert.match(fn(html, "renderInstallerDashboard"), /Бонус сверх сделки/);
 });
 
 test("the owner sets the minimum and adds bonuses; nobody else can change them", () => {

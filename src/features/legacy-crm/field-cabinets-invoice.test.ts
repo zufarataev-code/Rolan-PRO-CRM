@@ -48,15 +48,11 @@ test('field days are local: «сегодня/завтра/просрочен» a
   assert.equal((html.match(/'R-' \+ localDateKey\(\)\.slice\(2\)\.replace\(\/-\/g,''\)/g) || []).length, 3);
 });
 
-test('installer: one next step everywhere, overdue said so, pay on the card, map folded', () => {
-  const dash = slice(html, 'function renderInstallerDashboard() {', 'async function renderInstallerMap(');
-  assert.match(dash, /installerOrderPrimaryAction\(nextTask\)/);
-  assert.match(dash, /Просрочено: \$\{overdue\.length\}/);
-  assert.match(dash, /<details class="card mt-4 p-0 overflow-hidden installer-map-fold"/);
+test('installer: done goes through «Мои услуги», with one next step on the card', () => {
   const list = slice(html, 'function renderInstallerList(tasks) {', '\nfunction ');
+  assert.match(list, /installerOrderPrimaryAction\(o\)/);
   assert.doesNotMatch(list, /changeStatus\('\$\{o\.id\}','installation_done'\)/, 'done goes through «Мои услуги», not around it');
   assert.match(html, /title: 'Отметить мои услуги выполненными'/);
-  assert.match(html, /Часы за последние 30 смен/);
 });
 
 function invoiceContext(order: Row, client: Row, settings: Row) {

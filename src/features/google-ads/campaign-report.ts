@@ -48,8 +48,12 @@ export function googleAdsProjectMoney(order: Row, workspace: Row) {
   ).map(user => user.id);
   // Dynamic legacy pay needs an owner's settlement review, not a second pricing calculator.
   const payrollOrder = Object.fromEntries(["status", "managerId", "installerIds", "paidAt", "installationDoneAt", "payments", "paid", "extraServices", "measurements", "productionStages", "serviceType", "serviceTypes", "offeringIds", "excludedProjectDirections", "serviceScopeApprovals", "complexity", "priceOverridePerSqft", "serviceSchedules", "travel"].map(key => [key, order[key]]));
-  const payrollSettings = Object.fromEntries(["catalog", "complexityCoefs", "installerRates", "serviceOfferings", "seniorInstallerBonusPct", "installerPayRules"].map(key => [key, workspace.settings?.[key]]));
-  const payrollReviewBasis = payrollReviewUserIds.length ? createHash("sha256").update(JSON.stringify({ order: payrollOrder, users: rows(workspace.users).filter(user => payrollReviewUserIds.includes(user.id)).map(user => ({ id: user.id, role: user.role, installerLevel: user.installerLevel, payConfig: user.payConfig })), settings: payrollSettings }, (_key, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item)).digest("hex") : null;
+  const payrollSettings = Object.fromEntries(["catalog", "complexityCoefs", "installerRates", "serviceOfferings", "installerPayRules"].map(key => [key, workspace.settings?.[key]]));
+  // `senior` reads reviews the owner confirmed before 2026-12-29, when the basis also named the senior installer: the sums are the same.
+  const payrollBasis = (senior?: { id: unknown }) => createHash("sha256").update(JSON.stringify({ order: payrollOrder, users: rows(workspace.users).filter(user => payrollReviewUserIds.includes(user.id)).map(user => ({ id: user.id, role: user.role, ...(user.id === senior?.id ? { installerLevel: "senior" } : {}), payConfig: user.payConfig })), settings: { ...payrollSettings, ...(senior ? { seniorInstallerBonusPct: 10 } : {}) } }, (_key, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item)).digest("hex");
+  const payrollReviewBasis = payrollReviewUserIds.length ? payrollBasis() : null;
+  const reviewedBasis = order.googleAdsPayrollReview?.basis;
+  const payrollReviewed = reviewedBasis === payrollReviewBasis || [null, ...payrollReviewUserIds].some(id => payrollBasis({ id }) === reviewedBasis);
   const unpaidPayroll = [...stagePayroll, ...jobPayroll].reduce<Prisma.Decimal>((total, item) => {
     const paid = sum(payouts.filter(payout => payout.userId === item.userId && (payout.stageId || null) === item.stageId), "amount");
     return total.plus(Prisma.Decimal.max(0, decimal(item.amount).minus(paid)));
@@ -99,7 +103,7 @@ export function googleAdsProjectMoney(order: Row, workspace: Row) {
   const hasFilm = rows(order.measurements?.rooms).some(room => rows(room.windows).some(win => included(win, win.measureScope)))
     || rows(order.extraServices).some(item => item.quickProjectLine && item.unit === "sqft" && included(item, item.serviceType));
   const issues: string[] = [];
-  if (payrollReviewUserIds.length && order.googleAdsPayrollReview?.basis !== payrollReviewBasis) issues.push("payroll_not_settled");
+  if (payrollReviewUserIds.length && !payrollReviewed) issues.push("payroll_not_settled");
   if (order.installationDoneAt && rows(workspace.users).some(user => user.id !== order.managerId && user.payConfig?.type === "commission" && Number(user.payConfig.commissionPct) > 0 && Array.isArray(order.installerIds) && order.installerIds.includes(user.id))) issues.push("unsupported_installer_commission");
   if (serviceMaterials.some(item => [item.qty, item.unitCost].some(value => !(typeof value === "number" && Number.isFinite(value) && value >= 0 || typeof value === "string" && /^\d+(\.\d+)?$/.test(value))))) issues.push("material_cost_not_verified");
   if (unresolvedExpenseLinks.length) issues.push("expense_links_not_reviewed");

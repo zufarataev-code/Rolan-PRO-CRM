@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BanknoteIcon,
+  BadgeCheckIcon,
   BarChart3Icon,
   BoxesIcon,
   CalendarDaysIcon,
@@ -14,6 +15,7 @@ import {
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
+  LandmarkIcon,
   LayoutDashboardIcon,
   MailIcon,
   MapPinIcon,
@@ -21,12 +23,16 @@ import {
   PlugZapIcon,
   ReceiptTextIcon,
   SettingsIcon,
+  SparklesIcon,
   StarIcon,
   TagsIcon,
+  UserRoundIcon,
   UsersIcon,
   UsersRoundIcon,
   ZapIcon,
 } from "lucide-react";
+
+import { INSTALLER_GROUPS, INSTALLER_SECTIONS, installerFrame } from "@/features/crm-shell/installer-sections";
 
 export type CrmNavItem = {
   title: string;
@@ -51,7 +57,7 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 
 /** Menu title → colour icon file in /brand/menu. */
 const NAV_IMAGES: Record<string, string> = {
-  "Рекламации": "claims",
+  "Рекламации": "claims", "Сегодня": "home",
   "Главная": "home", "Проекты": "projects", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
   "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
@@ -60,11 +66,7 @@ const NAV_IMAGES: Record<string, string> = {
 };
 
 /** The colour icon of a menu item, or null when it has none (the line glyph is drawn then). */
-const INSTALLER_DOCK_IMAGES: Record<string, string> = { "Сегодня": "home", "Работы": "installers", "Зарплата": "payroll", "Календарь": "calendar", "Аналитика": "reports" };
-
 export function crmNavImage(item: Pick<CrmNavItem, "title" | "image">) {
-  const installer = INSTALLER_DOCK_IMAGES[item.title];
-  if (installer) return `/brand/menu/${installer}.webp`;
   const name = item.image ?? NAV_IMAGES[item.title];
   return name ? `/brand/menu/${name}.webp` : null;
 }
@@ -137,6 +139,25 @@ export const CRM_NAV: CrmNavGroup[] = [
   },
 ];
 
+const INSTALLER_ICONS: Record<string, LucideIcon> = {
+  today: LayoutDashboardIcon, calendar: CalendarDaysIcon, jobs: HardHatIcon, tasks: CheckSquareIcon, payroll: BanknoteIcon, analytics: BarChart3Icon,
+  documents: FileTextIcon, taxes: LandmarkIcon, academy: GraduationCapIcon, gena: SparklesIcon, profile: UserRoundIcon,
+};
+
+/**
+ * The installer's menu. Owner, 2026-12-28: «это у тебя всё должно быть не в „Ещё“, а слева полностью, чтобы он это
+ * видел». The sections live in installer-sections.ts; there is no «Ещё» and no second menu.
+ */
+export const INSTALLER_NAV: CrmNavGroup[] = INSTALLER_GROUPS.map((title) => ({
+  title,
+  items: INSTALLER_SECTIONS.filter((entry) => entry.group === title && !entry.offMenu).map((entry) => ({
+    title: entry.title,
+    href: entry.href,
+    icon: INSTALLER_ICONS[entry.key] ?? BadgeCheckIcon,
+    image: entry.image,
+  })),
+}));
+
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
@@ -152,7 +173,8 @@ export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section),
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
 export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer" | "measurer") {
-  if (role === "installer" || role === "measurer") return null;
+  if (role === "installer") return installerFrame(`/crm/section/${key}`);
+  if (role === "measurer") return null;
   const kept = KEPT[key] ?? KEPT_OWNER[key];
   const item = kept ? { title: kept, ownerOnly: Boolean(KEPT_OWNER[key]) } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
@@ -160,7 +182,8 @@ export function crmSectionSrc(key: string, role: "owner" | "manager" | "installe
 }
 
 export function crmNavFor(role: "owner" | "manager" | "installer" | "measurer" | undefined): CrmNavGroup[] {
-  if (role === "installer" || role === "measurer") return [];
+  if (role === "installer") return INSTALLER_NAV;
+  if (role === "measurer") return [];
   return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => (role === "owner" ? !item.managerOnly : !item.ownerOnly)) })).filter(
     (group) => group.items.length,
   );
@@ -238,6 +261,7 @@ export function crmMoneyFrame(pathname: string, role: "owner" | "manager" | "ins
 
 /** Sections with a screen of their own in /crm: an old address or bookmark opens the new one. */
 export function crmSectionMoved(key: string, role: "owner" | "manager" | "installer" | "measurer"): { title: string; href: string } | null {
+  if (role === "installer") return null;
   if (key === "team") return { title: "Команда", href: "/crm/team" };
   if (role !== "owner") return null;
   if (key === "accounting") return { title: "Деньги", href: "/crm/money?tab=operations" };

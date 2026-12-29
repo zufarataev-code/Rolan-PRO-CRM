@@ -61,16 +61,23 @@ function themeCss(theme: keyof typeof THEMES) {
   ].join("\n");
 }
 
-/** «Привет, …» above the day belongs to the older layer, which paints it dark in both themes. On the light theme it is light. */
-function greetingCss() {
-  const c = THEMES.light;
-  const hello = 'html:not([data-rp-crm-theme="emerald"]):not(#_#_#_#_) body .installer-today-hello';
-  return `${hello} :is(h1,.installer-role-chip,.staff-hello-photo){background:${c.card}!important;border:1px solid ${c.line}!important;box-shadow:none!important;text-shadow:none!important}
-${hello} :is(h1,h1 *,.installer-role-chip,.staff-hello-photo,.staff-hello-photo *){color:${c.ink}!important;-webkit-text-fill-color:${c.ink}!important}
+/**
+ * The other sections of the cabinet (works, tasks, analytics, profile, the project card) keep the look of the working CRM
+ * the owner's sections have, in both themes. Only their layout is the installer's own; the dark layer that used to repaint
+ * them (installer-cabinet.ts) is gone (Owner, 2026-12-28: one cabinet, nothing laid on top).
+ */
+const SHELL = "#app > .app-shell.role-installer";
+export const INSTALLER_LAYOUT_CSS = `
+${SHELL} .app-content{max-width:100%;overflow-x:hidden}
+${SHELL} .installer-pay-breakdown{margin-top:8px}
+${SHELL} .installer-window-check{display:flex;align-items:center;gap:10px;min-height:52px;margin-top:8px;padding:10px 12px;border:1px solid currentColor;border-radius:4px}
+${SHELL} .installer-window-check input{width:22px;height:22px}
+${SHELL} .installer-doc-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+${SHELL} .installer-doc-actions>*{min-height:44px;white-space:normal}
+@media (max-width:767px){${SHELL} :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;min-height:44px;max-width:100%}}
 `;
-}
 
-/** The older installer layer (installer-cabinet.ts) paints every b and span light through two ids, so these rules weigh more. */
+/** The CRM's looks are counted with an id, so these rules weigh more. */
 const HEAVY = "#iday:not(#_#_#_)";
 
 export const INSTALLER_DAY_CSS = `
@@ -145,6 +152,9 @@ export const INSTALLER_DAY_CSS = `
 #iday .iday-title{margin:6px 0 12px!important}
 #iday .iday-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))!important;gap:0 14px!important;align-items:start!important}
 #iday .iday-line>.iday-at,#iday b.iday-at{font-weight:700!important}
+#iday .iday-date{margin:12px 0 2px!important;font-weight:700!important}
+#iday label.iday-line{cursor:pointer!important}
+#iday label.iday-line>input{width:26px!important;height:26px!important;flex:none!important;accent-color:#22c55e!important}
 @media (min-width:901px){#iday .iday-foot{bottom:16px!important}}
 ${(Object.entries(DAY_COLOURS)).map(([tone, colour]) => `#iday :is(.iday-dot,.iday-bar i,.iday-bars i).iday-${tone},#iday .iday-tile.iday-${tone}::after{background:${colour}!important}
 #iday .iday-tile.iday-${tone}.iday-unlit::after{background:transparent!important}
@@ -152,6 +162,6 @@ ${(Object.entries(DAY_COLOURS)).map(([tone, colour]) => `#iday :is(.iday-dot,.id
 ${themeCss("light")}
 ${themeCss("dark")}
 .app-shell.role-installer .app-content:not(#_#_#_):has(#iday){padding-bottom:16px!important}
-`.replaceAll("#iday", HEAVY) + greetingCss();
+`.replaceAll("#iday", HEAVY) + INSTALLER_LAYOUT_CSS;
 
 export const INSTALLER_DAY_HTML = `<style id="rolanpro-installer-day">${INSTALLER_DAY_CSS}</style>`;

@@ -1070,7 +1070,7 @@ model InstallerDayReview {
   @@map("installer_day_reviews")
 }
 
-/// The senior's order of work on site. A step pressed by mistake is marked voided, nothing is erased.
+/// The crew's order of work on site. A step pressed by mistake is marked voided, nothing is erased.
 model InstallerSiteStep {
   site_step_id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id                      String         @db.Uuid

@@ -24,7 +24,6 @@ function context(lines: any[]) {
     projectLines: () => lines,
     projectQuickDateValue: (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) ? String(value) : ""),
     projectLineQtyText: (line: any) => `${line.qty} ${line.unit}`,
-    installerSeniorFactor: () => 1,
     installerPayRules: () => ({ minimumPerVisit: 0, travelPerHour: 0 }),
     installerTravel: () => ({ paid: false, hours: 0 }),
   };

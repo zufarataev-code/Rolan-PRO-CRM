@@ -52,7 +52,7 @@ test('an installer sees only their own adjustment amount', async () => {
         { id: 'a2', userId: 'rinat', amount: 40, date: '2026-12-22', reason: 'демонтаж', alreadyPaid: true },
       ],
     }],
-    settings: { seniorInstallerBonusEnabled: false },
+    settings: {  },
   }, [ROLE_CODES.INSTALLER], ['nurik']);
   const orders = field.orders as Array<{ installerAdjustments: Array<Record<string, unknown>> }>;
   assert.deepEqual(orders[0].installerAdjustments, [
@@ -65,7 +65,6 @@ test('the project card and the installer breakdown name the adjustment', () => {
   assert.match(html, /installerAdjustmentPanelHtml/);
   assert.match(stages, /installerAdjustmentPanelHtml\(o\)/);
   assert.match(html, /Доплата:/);
-  assert.match(html, /seniorInstallerBonusEnabled !== true/);
   assert.match(stages, /formatAdjustmentDateRu/);
   assert.match(stages, /adjust-search/);
   assert.match(stages, /Каждому:/);

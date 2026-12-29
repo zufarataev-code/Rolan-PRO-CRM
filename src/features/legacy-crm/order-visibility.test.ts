@@ -121,8 +121,7 @@ test("installer order workspace exposes only the technical sheet", () => {
   assert.match(html, /const next = installerOrderPrimaryAction\(o\);/);
   assert.match(html, /<button class="btn-ghost" onclick="openOrder\('\$\{o\.id\}'\)">ТЗ-лист<\/button>/);
   assert.match(html, /viewer && !orderUserCanViewProposal\(proposalOrder, viewer\)/);
-  assert.match(html, /Мои расценки/);
-  assert.match(html, /Стоимость заказа для клиента и маржа компании скрыты/);
+  assert.match(html, /Мои условия/);
 });
 
 test("manager-facing surfaces use the shared visibility helpers", () => {

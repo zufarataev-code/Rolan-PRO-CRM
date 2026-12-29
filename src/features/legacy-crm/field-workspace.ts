@@ -306,8 +306,6 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
   // An installer may see their own configured work rates, never another
   // employee's compensation settings.
   if (own && effectiveRole === "installer") {
-    // He leads the crew on site (the owner's switch in the team card). It has no part in the pay.
-    if (user.installerLevel === "senior") result.siteLead = true;
     result.payConfig = clone(user.payConfig || {});
     const payout = isObject(user.payoutDetails) ? user.payoutDetails : {};
     result.payoutPublic = {
@@ -353,7 +351,7 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "seniorInstallerBonusEnabled", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors", "academyVideoLinks"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors", "academyVideoLinks"] : []),
   ];
   return Object.fromEntries(
     allowed

@@ -5,7 +5,12 @@ export type CalendarViewerRole = "owner" | "manager" | "installer" | "measurer";
 
 /** Every calendar surface opens the project itself, never the measurements list or form. */
 export function calendarEventHref(event: Pick<CrmCalendarEvent, "projectId" | "consultationId" | "leadId">, role: CalendarViewerRole, from = "/crm/calendar") {
-  const field = role === "installer" || role === "measurer";
+  // The installer's cabinet is /crm itself: his job and his visit open in the same frame.
+  if (role === "installer") {
+    if (event.projectId) return `/crm/projects/${encodeURIComponent(event.projectId)}`;
+    return event.consultationId ? `/crm/visits/${encodeURIComponent(event.consultationId)}` : "";
+  }
+  const field = role === "measurer";
   if (!event.projectId) {
     if (field) return event.consultationId ? `/legacy-crm#/consultation/${encodeURIComponent(event.consultationId)}` : "";
     return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";

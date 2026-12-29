@@ -11,11 +11,32 @@
  * in /crm, on the same screen: a project stays that project, a section stays
  * that section. Nothing else changes:
  *   - inside the new frame the working CRM is an iframe and is never moved;
- *   - measurers and installers keep /legacy-crm as their workspace;
+ *   - an installer lands in his cabinet in /crm (installerEntryHtml below; Owner, 2026-12-28: «удали старую, не делай
+ *     задвоения»); measurers keep /legacy-crm as their workspace until their cabinet moves too;
  *   - the previous look has no address any more (Owner, 2026-12-11: «удали старый дизайн»):
  *     /legacy-crm?classic=1 is treated as any other address;
  *   - an address the new frame does not know is left where it is.
  */
+
+/**
+ * The installer has one cabinet, /crm. Any address of the working CRM he opens as a page of its own (an old bookmark,
+ * a link in a message) goes to the same place there; the rule is installerPathFor of installer-sections.ts, written
+ * out because a compiled function must not be pasted into a page. Inside /crm the page is the frame and is not moved.
+ */
+export function installerEntryHtml(paths: Record<string, string>) {
+  return `<script id="rolanpro-installer-entry">
+(() => {
+  try {
+    if (window.top !== window.self) return;
+    const paths = ${JSON.stringify(paths)};
+    const hash = String(window.location.hash || '').replace(/\\/+$/, '');
+    const order = /^#\\/order\\/([^/?#]+)/.exec(hash);
+    const visit = /^#\\/consultation\\/([^/?#]+)$/.exec(hash);
+    window.location.replace(paths[hash] || (order ? '/crm/projects/' + order[1] : visit ? '/crm/visits/' + visit[1] : '/crm'));
+  } catch (error) { /* the page stays where it is */ }
+})();
+</script>`;
+}
 
 /** Sections the new frame has redrawn: their own page, not /crm/section/<key>. */
 const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks" };

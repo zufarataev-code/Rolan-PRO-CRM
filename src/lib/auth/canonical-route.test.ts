@@ -18,15 +18,15 @@ test("old survey routes lead into the single CRM namespace", () => {
 });
 
 test("old installer routes lead into the single CRM namespace", () => {
-  assert.equal(canonicalRolePath("/installer"), "/legacy-crm");
-  assert.equal(canonicalRolePath("/installer/today"), "/legacy-crm");
-  assert.equal(canonicalRolePath("/installer/jobs"), "/legacy-crm#/installations");
-  assert.equal(canonicalRolePath("/installer/jobs/job_123"), "/legacy-crm#/installations");
+  assert.equal(canonicalRolePath("/installer"), "/crm");
+  assert.equal(canonicalRolePath("/installer/today"), "/crm");
+  assert.equal(canonicalRolePath("/installer/jobs"), "/crm/section/jobs");
+  assert.equal(canonicalRolePath("/installer/jobs/job_123"), "/crm/section/jobs");
 });
 
 test("canonical workspace stays canonical and unrelated routes are untouched", () => {
   assert.equal(canonicalRolePath("/legacy-crm/survey"), "/legacy-crm");
-  assert.equal(canonicalRolePath("/legacy-crm/installer/notifications"), "/legacy-crm");
+  assert.equal(canonicalRolePath("/legacy-crm/installer/notifications"), "/crm");
   assert.equal(canonicalRolePath("/legacy-crm"), "/legacy-crm");
   assert.equal(canonicalRolePath("/crm"), "/crm");
   assert.equal(canonicalRolePath("/crm/projects/p_1"), "/crm/projects/p_1");

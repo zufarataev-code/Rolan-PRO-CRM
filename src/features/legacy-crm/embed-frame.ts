@@ -22,7 +22,10 @@ const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 // The phone bar of the working CRM (phone-topbar.ts) is drawn with a stronger selector, so it is hidden once more
 // with the same strength: inside /crm it must not come back as a second bar under the shell's own one.
 export const EMBED_FRAME_CSS = `
+${ON} { --rp-topbar-offset: 0px !important; }
+${ON} body { padding-top: 0 !important; }
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
+${ON} #rolanpro-preview-bar,
 ${ON} .app-sidebar,
 ${ON} .mobile-sidebar-scrim,
 ${ON} .mobile-primary-nav,
@@ -401,7 +404,7 @@ export const EMBED_FRAME_SCRIPT = `
               const decoded = decodeURIComponent(raw);
               if (/^\\/crm(?:\\/[A-Za-z0-9_%.-]+)*\\/?(?:\\?[A-Za-z0-9_.=&%-]*)?$/.test(decoded) && !/^\\/crm\\/projects\\/[^/]+/.test(decoded.split('?')[0])) return decoded;
             } catch (error) { /* stay with the list */ }
-            return '/crm/projects';
+            return window.__RP_INSTALLER_PATHS__ ? '/crm/section/jobs' : '/crm/projects';
           };
           window.addEventListener('hashchange', () => {
             // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
@@ -415,9 +418,9 @@ export const EMBED_FRAME_SCRIPT = `
             let path = '';
             try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
             const now = String(window.location.hash || '');
-            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit)?\\/?$/);
+            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit|\\/card)?\\/?$/);
             if (order) {
-              if (order[2]) return;
+              if (order[2] === '/edit') return;
               let id = '';
               try { id = decodeURIComponent(order[1]); } catch (error) { return; }
               const href = '/crm/projects/' + encodeURIComponent(id) + String(window.parent.location.search || '');

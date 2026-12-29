@@ -12,13 +12,11 @@ test("the phone top bar is one 56px row for every role, with a photo slot", () =
   assert.match(PHONE_TOPBAR_CSS, /border-radius: 12px/);
   assert.match(PHONE_TOPBAR_CSS, /width: 40px/);
   assert.match(PHONE_TOPBAR_CSS, /staff-photo-empty/);
-  assert.match(PHONE_TOPBAR_CSS, /installer-today-hello/);
   assert.match(PHONE_TOPBAR_HTML, /aria-label", "Поиск"/);
   assert.match(PHONE_TOPBAR_HTML, /crmPickOwnPhoto/);
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /function installerHelloHtml/);
-  assert.match(html, /Привет, \$\{first\}/);
-  assert.match(html, /rolanpro\|rolan\|pro/);
+  // The installer's own photo and name are in the shell's top bar, once: no second greeting on his page.
+  assert.doesNotMatch(html, /installerHelloHtml/);
   assert.match(PHONE_TOPBAR_CSS, /order: 4/);
   assert.match(html, /Добавить фото/);
   assert.match(html, /function crmSaveOwnPhoto/);

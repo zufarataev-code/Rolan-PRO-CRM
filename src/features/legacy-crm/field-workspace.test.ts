@@ -240,14 +240,6 @@ test("field roles never read «estimate approved» or «accepted by payment»; a
   assert.deepEqual(ctx.orderTimelineForUser(priced.orders[0], { role: "measurer" }).map((event: { key: string }) => event.key), ["measurement_scheduled"]);
 });
 
-test("installer workday stays inside the actual legacy CRM after duplicate shell removal", () => {
-  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /key === 'workday' && user\?\.role === 'installer'/);
-  assert.match(html, /function renderCanonicalInstallerWorkday\(\)/);
-  assert.match(html, /\/api\/v1\/installer-work-sessions/);
-  assert.match(html, /Рабочая геолокация/);
-});
-
 test("an employee with surveyor and installer cards keeps both roles in their workspace", async () => {
   const { createFieldWorkspace } = await import("./field-workspace");
   const payload = {

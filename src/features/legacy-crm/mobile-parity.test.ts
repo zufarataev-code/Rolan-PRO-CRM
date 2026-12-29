@@ -51,14 +51,11 @@ test("the full sidebar still exposes every owner and manager function", () => {
   assert.match(legacy, /onclick="logout\(\)"/);
 });
 
-test("mobile shortcuts preserve role-specific consultant and installer work", () => {
+test("mobile shortcuts preserve the measurer's work; the installer's are in /crm", () => {
   assert.match(legacy, /role === 'measurer'/);
   assert.match(legacy, /\['tasks', 'Мои задачи'/);
   assert.match(legacy, /\['measurements', 'Замеры'/);
-  assert.match(legacy, /role === 'installer'/);
-  assert.match(legacy, /\['installations', 'Работы'/);
   assert.match(legacy, /\['payroll', 'Зарплата'/);
-  assert.match(legacy, /key === 'workday' && user\?\.role === 'installer'/);
 });
 
 test("mobile dock keeps iPhone safe areas and accessible touch targets", () => {

@@ -78,6 +78,17 @@ export const DAY_RULES = {
 } as const;
 
 const MINUTE = 60_000;
+
+/**
+ * Owner, 2026-12-28: «он ночью не может нажать… он либо 8 и заканчивается в 6». The day is started inside these hours of
+ * Los Angeles; a day that is already going is never cut at the end of them. INSTALLER_DAY_START_HOURS ("0-24") is for the
+ * browser check in CI only, which runs at any time of the day.
+ */
+export function startHours(value = process.env.INSTALLER_DAY_START_HOURS): { from: number; to: number } {
+  const [, from, to] = /^(\d{1,2})-(\d{1,2})$/.exec(value ?? "") ?? [];
+  const hours = { from: Number(from), to: Number(to) };
+  return from && hours.from < hours.to && hours.to <= 24 ? hours : { from: 8, to: 18 };
+}
 const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
 const time = (value: string | null | undefined) => (value ? Date.parse(value) : Number.NaN);
 
@@ -235,7 +246,13 @@ export type PressInput = { action: "start" | "undo_start" | "switch" | "mark" | 
 
 /** What may be pressed now. Returns the reason in his words, or null when the press is fine. */
 export function pressProblem(day: DaySummary, events: DayEvent[], input: PressInput, now: Date): string | null {
-  if (input.action === "start") return day.open ? "День уже идёт." : day.endedAt ? "День уже закончен. Если это ошибка, исправь время." : null;
+  if (input.action === "start") {
+    if (day.open) return "День уже идёт.";
+    if (day.endedAt) return "День уже закончен. Если это ошибка, исправь время.";
+    const { from, to } = startHours();
+    const hour = Number(clockInZone(now).split(":")[0]);
+    return hour >= from && hour < to ? null : `Рабочий день начинают с ${from}:00 до ${to}:00.`;
+  }
   if (input.action === "undo_start") {
     const only = events.length === 1 && events[0].kind === "start";
     if (!day.open || !only) return "Начало уже нельзя отменить.";
@@ -332,4 +349,19 @@ export function rangeDates(range: DayRange, offset: number, today: string) {
   }
   if (range === "year") return { from: `${year + offset}-01-01`, to: offset === 0 ? today : `${year + offset}-12-31` };
   return { from: "2000-01-01", to: today };
+}
+
+/** Hours of a week by object. Work without a chosen object (warehouse, the way) is one row with no name; a meal is not work. */
+export function objectHours(days: Pick<DaySummary, "segments">[]) {
+  const result = new Map<string, { orderId: string | null; label: string; minutes: number; film: number; drive: number }>();
+  for (const piece of days.flatMap((day) => day.segments)) {
+    if (piece.activity === "meal" || piece.minutes <= 0) continue;
+    const key = piece.orderId || piece.orderLabel || "";
+    const row = result.get(key) ?? { orderId: piece.orderId, label: piece.orderLabel ?? "", minutes: 0, film: 0, drive: 0 };
+    row.minutes += piece.minutes;
+    if (piece.activity === "film") row.film += piece.minutes;
+    if (piece.activity === "drive" || piece.activity === "trip") row.drive += piece.minutes;
+    result.set(key, row);
+  }
+  return [...result.values()].sort((a, b) => Number(!a.label) - Number(!b.label) || b.minutes - a.minutes);
 }

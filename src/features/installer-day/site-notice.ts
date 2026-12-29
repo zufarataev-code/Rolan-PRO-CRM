@@ -1,6 +1,6 @@
 /**
  * Owner, 2026-12-28: «если есть какой-то скол, какие-то повреждения, их зафиксировать, отправить менеджеру проекта, чтобы
- * тот сообщил хозяину, чтобы на нас это не взвалили». The senior's answers that need somebody in the office go to the
+ * тот сообщил хозяину, чтобы на нас это не взвалили». The installer's answers that need somebody in the office go to the
  * project's manager at once: the bell of the working CRM, a phone push, Telegram and e-mail. Never any money in them.
  * Nothing here throws: a notice that did not go never holds the crew up.
  */

@@ -7,10 +7,10 @@ import { EMBED_FRAME_CSS, EMBED_FRAME_SCRIPT } from "../legacy-crm/embed-frame";
 // Owner, 2026-11-27: «из CRM удалили нашего ИИ, который должен быть у всех».
 test("every screen of the new interface has the agent; a working section keeps its own", () => {
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
-  assert.match(shell, /<CrmAiAgent hidden=\{Boolean\(section\)\} \/>/);
+  assert.match(shell, /<CrmAiAgent hidden=\{Boolean\(section\)\} href=\{role === "installer" \? "\/crm\/section\/gena" : undefined\} \/>/);
   const agent = readFileSync("src/features/crm-shell/ai-agent.tsx", "utf8");
   // Owner, 2026-12-08: one CRM — the mascot opens the agent at /crm/agent in the one working CRM of the visit.
-  assert.match(agent, /<Link\s+href=\{CRM_AGENT_PATH\}/);
+  assert.match(agent, /href = CRM_AGENT_PATH/);
   assert.doesNotMatch(agent, /WorkingFrame|legacy-crm/);
   assert.match(agent, /\/landing\/rolan-mascot\.webp/);
 });
