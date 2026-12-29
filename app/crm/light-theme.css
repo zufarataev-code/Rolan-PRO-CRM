@@ -416,4 +416,15 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-owner-tile span {
     color: #f7f8f9 !important;
     -webkit-text-fill-color: #f7f8f9 !important;
   }
+
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-keep) body .rp-crm .crm-team-tabs button {
+    background: #ffffff !important;
+    color: #004d4f !important;
+    border-color: #c5d5d2 !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]):not(#rp-light-keep) body .rp-crm .crm-team-tabs button.is-on {
+    background: #004d4f !important;
+    color: #f7f8f9 !important;
+    border-color: #004d4f !important;
+  }
 }

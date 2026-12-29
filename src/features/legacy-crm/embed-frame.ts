@@ -114,11 +114,6 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h2,
 html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h3 {
   color: #071f1b !important;
 }
-html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h1,
-html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h2,
-html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h3 {
-  color: #f4fff9 !important;
-}
 html[data-rp-embed="1"] .app-content h3.font-semibold {
   display: inline-block;
   width: fit-content;
@@ -265,10 +260,51 @@ html:not([data-rp-crm-theme="emerald"]) .installer-adjust-modal :is(h3, label) {
   html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) h3 {
     color: #071f1b !important;
   }
-  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h1,
-  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h2,
-  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h3 {
+  html[data-rp-embed="1"] .iday-ask input {
+    background: #fff !important;
+    background-color: #fff !important;
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+  }
+  html[data-rp-embed="1"] .iday-ask input::placeholder {
+    color: #004d4f !important;
+    -webkit-text-fill-color: #004d4f !important;
+    opacity: 1 !important;
+  }
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .iday-ask input {
+    background: #0d3a32 !important;
+    background-color: #0d3a32 !important;
     color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
+  }
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .iday-ask input::placeholder {
+    color: #d7f3e8 !important;
+    -webkit-text-fill-color: #d7f3e8 !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet h1,
+  html[data-rp-embed="1"] .tech-sheet h2,
+  html[data-rp-embed="1"] .tech-sheet h3 {
+    color: #0f172a !important;
+    -webkit-text-fill-color: #0f172a !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet svg text {
+    fill: #0f172a !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet .tag {
+    color: #7c2d12 !important;
+    -webkit-text-fill-color: #7c2d12 !important;
+  }
+  html[data-rp-embed="1"] .cut-roll-run-controls button {
+    color: #1e293b !important;
+    -webkit-text-fill-color: #1e293b !important;
+  }
+  html[data-rp-embed="1"] .tech-window,
+  html[data-rp-embed="1"] .tech-window > div {
+    background: #f8fafc !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet,
+  html[data-rp-embed="1"] .tech-sheet svg {
+    max-width: 100% !important;
   }
   /* Dark figures for the light boxes of the light theme; the dark theme paints these boxes dark, where the
      figures keep the theme's own ink (owner, 2026-12-20: «$0» dark on dark in the project card). */

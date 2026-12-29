@@ -73,7 +73,9 @@ const DARK_PANELS = `(() => {
   for (const el of document.body.querySelectorAll('*')) {
     if (!(el instanceof HTMLElement) || !el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
     // Photos, the map, the snow on the logo and the coloured marks inside the technical sheet are pictures, not panels.
-    if (el.closest('#installer-map, .leaflet-container, video, canvas, img, .legacy-side-snow, .phone-logo-snow, .tech-sheet [style*="background"], .cut-continuous-start, .cut-continuous-end, .smart-room-title, .modal-backdrop')) continue;
+    if (el.closest('#installer-map, .leaflet-container, video, canvas, img, .legacy-side-snow, .phone-logo-snow, .tech-sheet [style*="background"], .cut-continuous-start, .cut-continuous-end, .smart-room-title')) continue;
+    // The dim behind a window is a scrim. The window itself is a panel and is checked.
+    if (el.classList.contains('modal-backdrop')) continue;
     const box = el.getBoundingClientRect();
     // A large dark surface, not a small mark. Owner, 2026-12-29: the light theme fails on a dark panel.
     if (box.width < 48 || box.height < 28 || box.width * box.height < 4000) continue;

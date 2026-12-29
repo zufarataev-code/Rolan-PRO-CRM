@@ -8,6 +8,22 @@
 @import "./shadcn-variants.css";
 @import "../../styles/living-glass.css";
 
+/* Light theme: /field does not load crm.css, so the coastal header is lightened here. */
+html:not([data-rp-crm-theme="emerald"]) .rp-field .rp-coastal-page-header {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #002e32 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-field .rp-coastal-page-header-copy {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-field .rp-coastal-page-header-copy :is(h1, p, .rp-coastal-subtitle) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius-sm: calc(var(--radius) * 0.6);

@@ -185,7 +185,7 @@ ${EMERALD} ${WORKSPACE} {
 ${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {${LIGHT_INK}}
-/* Measurement v2 is a dark emerald sheet in both themes. The measure body is a light box, so its dark ink must not land on the dark sheet. */
+/* Measurement v2 stays a dark emerald sheet in the dark theme. The light theme paints the same sheet light, with dark letters. */
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-body,
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
@@ -265,6 +265,85 @@ html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-fi
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
   caret-color: #f7fffb !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-body,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-workspace,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-main,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-card,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-row,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input),
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span),
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2 small,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-row small {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pill,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-chip,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs button,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #b9d3c7 !important;
+  caret-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-chip.on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pill.on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs button.on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-add,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-extra span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad button {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #b9d3c7 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo svg {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  stroke: #002e32 !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]):not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field,
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]):not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  caret-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft span,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft b,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-hint,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-meta b,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-meta span {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
 }
 
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */
@@ -491,6 +570,12 @@ ${OFFICE} .ai-agent-header .ai-agent-close { color: inherit; }
 ${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
   background: var(--lg-panel) !important;
   border-inline-start-width: 3px;
+}
+/* The agent panel stays a light box, but these insight cards are painted dark in the dark theme. */
+${EMERALD} ${WORKSPACE} .ai-agent-panel .space-y-3 > section[style],
+${EMERALD} ${WORKSPACE} .ai-agent-panel .space-y-3 > section[style] :is(div, span, button, p, b, strong) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
 }
 ${EMBEDDED} .ai-agent-panel { box-shadow: none; }
 ${OFFICE} .modal-backdrop { background: rgba(4, 16, 12, .66); }
@@ -1503,20 +1588,42 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
     color: #004d4f !important;
     -webkit-text-fill-color: #004d4f !important;
   }
-  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head h3,
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .installer-work-group > h3 {
     color: #002e32 !important;
     -webkit-text-fill-color: #002e32 !important;
     background: #ffffff !important;
     padding: 2px 8px !important;
     border-radius: 4px !important;
   }
-  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head h3 {
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head h3,
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
     color: #f4fff9 !important;
     -webkit-text-fill-color: #f4fff9 !important;
+    background: #0f3d30 !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
   }
   ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-section-head button {
     color: #004d4f !important;
     -webkit-text-fill-color: #004d4f !important;
+    background: #ffffff !important;
+  }
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME} .app-shell:is(.role-measurer, .role-installer) .installer-work-group > h3 {
+    background: #ffffff !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
+  }
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .field-section-head > span,
+  ${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) .installer-work-group > h3 {
+    background: #0f3d30 !important;
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
   }
   ${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) .field-metric-strip small {
     color: #002e32 !important;
@@ -1538,6 +1645,22 @@ ${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
     color: #004d4f !important;
     -webkit-text-fill-color: #004d4f !important;
   }
+}
+
+/* Counts and job headings stand on the photograph on a computer too. */
+${THEME}:not([data-rp-crm-theme="emerald"]) .app-shell:is(.role-measurer, .role-installer) :is(.field-section-head > span, .installer-work-group > h3, .field-section-head button) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  padding: 2px 8px !important;
+  border-radius: 4px !important;
+}
+${THEME}[data-rp-crm-theme="emerald"] .app-shell:is(.role-measurer, .role-installer) :is(.field-section-head > span, .field-section-head h3, .field-section-head button, .installer-work-group > h3) {
+  background: #0f3d30 !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  padding: 2px 8px !important;
+  border-radius: 4px !important;
 }
 
 /* Phone measurer cards stay light mint in the dark theme. Their labels stay dark.

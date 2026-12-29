@@ -248,33 +248,16 @@ function UserChip({ name, role }: { name: string; role: Role }) {
   const call = (run: (win: StaffWindow) => void) => readWorkingCrm<StaffWindow, void>(run);
   return (
     <details className="rp-user">
-      <summary
-        className="rp-user-summary"
-        onClick={(event) => {
-          if (photo) return;
-          if (!window.matchMedia("(max-width: 767px)").matches) return;
-          event.preventDefault();
-          pickOwnPhoto(setPhoto);
-        }}
-      >
+      <summary className="rp-user-summary">
         {photo ? (
           // The card stores the person's own photo. It is not a remote URL.
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} alt="" className="rp-user-photo" />
         ) : (
-          <button
-            type="button"
-            className="rp-user-photo rp-user-photo-empty"
-            aria-label="Добавить фото"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              pickOwnPhoto(setPhoto);
-            }}
-          >
+          <span className="rp-user-photo rp-user-photo-empty" aria-hidden="true">
             {PHOTO_CAMERA}
             <span className="rp-user-photo-add">Добавить фото</span>
-          </button>
+          </span>
         )}
         <span className="rp-user-text">
           <b>{name || "Сотрудник"}</b>
