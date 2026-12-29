@@ -13,8 +13,10 @@ export async function GET(request: NextRequest) {
     const auth = await requireRequestSession(request, CRM_SHELL_ROLES);
     if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");
     const result = await readTaskForm({
+      userId: auth.session.user.user_id,
       legacyUserIds: auth.session.user.legacy_user_ids ?? [],
       roles: auth.session.roles,
+      preview: Boolean(auth.session.preview),
       taskId: params.get("id") ?? "",
       query: params.get("q") ?? "",
     });
@@ -34,6 +36,7 @@ export async function POST(request: NextRequest) {
     legacyUserIds: auth.session.user.legacy_user_ids ?? [],
     roles: auth.session.roles,
     actorUserId: auth.session.user.user_id,
+    preview: Boolean(auth.session.preview),
     body,
   });
   if (!result.ok) return apiError(result.status, "task_save", result.message);

@@ -18,11 +18,12 @@ async function main() {
   await assertServerUsesTestDatabase(BASE, prisma);
   const { chromium } = createRequire(process.cwd() + "/package.json")(process.env.E2E_PLAYWRIGHT_MODULE || "playwright");
   const original = await prisma.legacyWorkspace.findUniqueOrThrow({ where: { workspace_id: "primary" } });
-  const cards = ((original.payload as { users?: Array<{ id: string; role: string }> }).users || []);
+  const cards = ((original.payload as { users?: Array<{ id: string; role: string; active?: boolean }> }).users || []);
   const ownerUser = await prisma.user.findFirstOrThrow({ where: { email: "owner@rolanpro.local" } });
   const managerUser = await prisma.user.findFirstOrThrow({ where: { email: "manager@rolanpro.local" } });
-  const ownerCard = cards.find((card) => card.role === "owner");
-  const managerCard = cards.find((card) => card.id === "u_m1") || cards.find((card) => card.role === "manager");
+  const live = cards.filter((card) => card.active !== false);
+  const ownerCard = live.find((card) => card.role === "owner") || cards.find((card) => card.role === "owner");
+  const managerCard = live.find((card) => card.id === "u_m1") || live.find((card) => card.role === "manager") || cards.find((card) => card.role === "manager");
   assert.ok(ownerCard && managerCard, "the test workspace needs an owner and a manager");
 
   const password = randomUUID();
@@ -81,8 +82,15 @@ async function main() {
         await page.screenshot({ path: `${OUT}/form-390.png`, fullPage: true });
         await page.screenshot({ path: `${ARTIFACTS}/calendar_create_form_light_390.png`, fullPage: true });
       }
+      const responsible = await page.locator("select").inputValue();
+      assert.ok(responsible, `${role} ${width}: the form names a responsible person`);
       await page.getByRole("button", { name: "Сохранить задачу" }).click();
-      await page.getByRole("heading", { name: "Создать задачу" }).waitFor({ state: "hidden", timeout: 20_000 });
+      try {
+        await page.getByRole("heading", { name: "Создать задачу" }).waitFor({ state: "hidden", timeout: 20_000 });
+      } catch (error) {
+        const alert = await page.locator("[role=alert]").allTextContents();
+        throw new Error(`${role} ${width}: the task form stayed open (${alert.join(" ") || "no message"})`, { cause: error });
+      }
       await page.getByRole("button", { name: "День", exact: true }).click();
       await page.locator(".crm-cal-event").filter({ hasText: linkedTitle, visible: true }).first().waitFor({ timeout: 20_000 });
 
@@ -93,7 +101,12 @@ async function main() {
       await page.getByLabel("Что сделать").fill(plainTitle);
       await page.getByLabel("Дата").fill(today);
       await page.getByRole("button", { name: "Сохранить задачу" }).click();
-      await page.getByRole("heading", { name: "Создать задачу" }).waitFor({ state: "hidden", timeout: 20_000 });
+      try {
+        await page.getByRole("heading", { name: "Создать задачу" }).waitFor({ state: "hidden", timeout: 20_000 });
+      } catch (error) {
+        const alert = await page.locator("[role=alert]").allTextContents();
+        throw new Error(`${role} ${width}: the task form stayed open (${alert.join(" ") || "no message"})`, { cause: error });
+      }
       await page.locator(".crm-cal-event").filter({ hasText: plainTitle, visible: true }).first().waitFor({ timeout: 20_000 });
       if (role === "owner" && width === 390) {
         await page.screenshot({ path: `${OUT}/calendar-after-390.png`, fullPage: true });

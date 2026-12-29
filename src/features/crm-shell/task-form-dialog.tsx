@@ -67,16 +67,17 @@ export function TaskFormDialog({
         const body = (await response.json().catch(() => null)) as { data?: FormModel; errors?: { message?: string }[] } | null;
         if (!response.ok || !body?.data) throw new Error(body?.errors?.[0]?.message || "Форма не открылась.");
         if (gone) return;
-        setModel(body.data);
-        const existing = body.data.task;
+        const model = body.data;
+        setModel(model);
+        const existing = model.task;
         setDraft(existing ?? {
           title: "",
           date: day,
           time: time || "",
           projectId: "",
           outsideProject: false,
-          responsibleId: body.data.me.id,
-          color: body.data.taskColor,
+          responsibleId: model.team.some((person) => person.id === model.me.id) ? model.me.id : (model.team[0]?.id ?? model.me.id),
+          color: model.taskColor,
           notes: "",
         });
       })

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { staffCardId } from "@/features/crm-shell/quick-project";
 import { crmViewerRole } from "@/features/crm-shell/server";
 import { defaultTaskColor, planOfficeTask, searchTaskProjects, taskPalette, TASK_KIND_COLOR, type TaskFormInput } from "@/features/crm-shell/task-form";
+import { applyEmployeeDirectory, loadDirectoryMembers } from "@/features/team/directory";
 
 type Row = Record<string, unknown>;
 
@@ -23,43 +24,60 @@ function savedColors(payload: Row) {
   return colors;
 }
 
+/** Same employee cards the calendar already reads: PostgreSQL decides who is on the team. */
+async function directoryView(payload: Row, userId: string, roles: readonly string[], preview: boolean) {
+  const members = await loadDirectoryMembers(payload.users ?? [], { persist: !preview });
+  const viewerMembers = preview
+    ? members.map((member) => (member.userId === userId ? { ...member, roles: [...roles] } : member))
+    : members;
+  const view = applyEmployeeDirectory(payload, viewerMembers);
+  const legacyUserIds = members.find((member) => member.userId === userId)?.legacyUserIds ?? [];
+  return { view, legacyUserIds };
+}
+
 function actorOf(payload: Row, legacyUserIds: readonly string[] | undefined, roles: readonly string[]) {
   const role = crmViewerRole(roles);
   if (role !== "owner" && role !== "manager") return null;
-  const id = staffCardId(rows(payload.users), legacyUserIds, role);
+  const live = rows(payload.users).filter((user) => user.active !== false);
+  const id = staffCardId(live, legacyUserIds, role);
   if (!id) return null;
-  const card = rows(payload.users).find((user) => text(user.id, 80) === id);
+  const card = live.find((user) => text(user.id, 80) === id);
   return { id, role, name: text(card?.name, 120) || (role === "owner" ? "Владелец" : "Менеджер") };
 }
 
-function visibleOrders(payload: Row, actor: { id: string; role: string }) {
+function visibleOrders(payload: Row, actor: { id: string; role: string }, legacyUserIds: readonly string[]) {
   const orders = rows(payload.orders);
   if (actor.role === "owner") return orders;
-  return orders.filter((order) => text(order.managerId, 80) === actor.id);
+  const ids = new Set(legacyUserIds.length ? legacyUserIds : [actor.id]);
+  return orders.filter((order) => ids.has(text(order.managerId, 80)));
 }
 
 export async function readTaskForm(input: {
+  userId: string;
   legacyUserIds: readonly string[] | undefined;
   roles: readonly string[];
+  preview?: boolean;
   taskId?: string;
   query?: string;
 }) {
   const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID } });
   if (!workspace) return { ok: false as const, status: 404, message: "CRM workspace is not initialized." };
-  const payload = workspace.payload as Row;
-  const actor = actorOf(payload, input.legacyUserIds, input.roles);
+  const stored = workspace.payload as Row;
+  const { view: payload, legacyUserIds } = await directoryView(stored, input.userId, input.roles, Boolean(input.preview));
+  const actor = actorOf(payload, legacyUserIds.length ? legacyUserIds : input.legacyUserIds, input.roles);
   if (!actor) return { ok: false as const, status: 403, message: "Задачу ставит владелец или менеджер." };
   const colors = savedColors(payload);
   const clients = rows(payload.clients);
-  const projects = searchTaskProjects(visibleOrders(payload, actor), clients, input.query ?? "", colors);
+  const projects = searchTaskProjects(visibleOrders(payload, actor, legacyUserIds), clients, input.query ?? "", colors);
   const team = rows(payload.users)
     .filter((user) => user.active !== false && text(user.id, 80))
     .map((user) => ({ id: text(user.id, 80), name: text(user.name, 120) || "Сотрудник", role: text(user.role, 40) }));
   const taskId = text(input.taskId, 80).replace(/^task:/, "");
-  const stored = taskId ? rows(payload.tasks).find((task) => text(task.id, 80) === taskId) : null;
-  const due = stored ? text(stored.dueAt, 40) : "";
+  const task = taskId ? rows(payload.tasks).find((item) => text(item.id, 80) === taskId) : null;
+  const due = task ? text(task.dueAt, 40) : "";
   const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
   const hasTime = Boolean(timeMatch) && !(timeMatch?.[1] === "00" && timeMatch?.[2] === "00");
+  const responsibleId = task ? text(task.responsibleId, 80) : "";
   return {
     ok: true as const,
     data: {
@@ -68,17 +86,17 @@ export async function readTaskForm(input: {
       palette: taskPalette(colors),
       taskColor: defaultTaskColor(null, colors) || TASK_KIND_COLOR,
       projects,
-      task: stored
+      task: task
         ? {
-            id: text(stored.id, 80),
-            title: text(stored.title, 160),
+            id: text(task.id, 80),
+            title: text(task.title, 160),
             date: due.slice(0, 10),
             time: hasTime && timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : "",
-            projectId: text(stored.orderId, 80),
-            outsideProject: !text(stored.orderId, 80),
-            responsibleId: text(stored.responsibleId, 80) || actor.id,
-            color: text(stored.color, 7) || defaultTaskColor(rows(payload.orders).find((order) => text(order.id, 80) === text(stored.orderId, 80)) ?? null, colors),
-            notes: text(stored.notes, 600),
+            projectId: text(task.orderId, 80),
+            outsideProject: !text(task.orderId, 80),
+            responsibleId: team.some((person) => person.id === responsibleId) ? responsibleId : actor.id,
+            color: text(task.color, 7) || defaultTaskColor(rows(payload.orders).find((order) => text(order.id, 80) === text(task.orderId, 80)) ?? null, colors),
+            notes: text(task.notes, 600),
           }
         : undefined,
     },
@@ -89,24 +107,27 @@ export async function saveOfficeTask(input: {
   legacyUserIds: readonly string[] | undefined;
   roles: readonly string[];
   actorUserId: string;
+  preview?: boolean;
   body: TaskFormInput & { id?: unknown };
 }) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID } });
     if (!workspace) return { ok: false as const, status: 404, message: "CRM workspace is not initialized." };
-    const payload = structuredClone(workspace.payload) as Row;
-    const actor = actorOf(payload, input.legacyUserIds, input.roles);
+    const stored = structuredClone(workspace.payload) as Row;
+    const { view, legacyUserIds } = await directoryView(stored, input.actorUserId, input.roles, Boolean(input.preview));
+    const actor = actorOf(view, legacyUserIds.length ? legacyUserIds : input.legacyUserIds, input.roles);
     if (!actor) return { ok: false as const, status: 403, message: "Задачу ставит владелец или менеджер." };
     const taskId = text(input.body.id, 80).replace(/^task:/, "");
-    const tasks = rows(payload.tasks);
+    const tasks = rows(view.tasks);
     const existing = taskId ? tasks.find((task) => text(task.id, 80) === taskId) ?? null : null;
     if (taskId && !existing) return { ok: false as const, status: 404, message: "Задача не найдена." };
-    const planned = planOfficeTask(payload, input.body, actor, { existing });
+    const planned = planOfficeTask(view, input.body, actor, { existing });
     if (!planned.ok) return { ok: false as const, status: 400, message: planned.message };
     if (planned.task.orderId) {
-      const allowed = visibleOrders(payload, actor).some((order) => text(order.id, 80) === planned.task.orderId);
+      const allowed = visibleOrders(view, actor, legacyUserIds).some((order) => text(order.id, 80) === planned.task.orderId);
       if (!allowed) return { ok: false as const, status: 403, message: "Этот проект вам не открыт." };
     }
+    const payload = structuredClone(view) as Row;
     if (!Array.isArray(payload.tasks)) payload.tasks = [];
     const list = payload.tasks as Row[];
     if (existing) {
