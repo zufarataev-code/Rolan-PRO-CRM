@@ -9,6 +9,7 @@ import {
   mailProviderFromEnv,
   normalizeMailflareUrl,
   parsePersonalMailboxes,
+  PRIVATE_SUBJECT,
   sendingMailbox,
   verifyMailflareSignature,
   visibleMailboxes,
@@ -157,4 +158,9 @@ test("a letter goes from the writer's own box by default and never from someone 
   assert.equal(sendingMailbox(config, null)?.address, "info@example.com");
   assert.equal(sendingMailbox(config, null, "danil@example.com"), null);
   assert.equal(buildMailflareSendBody(sendingMailbox(config, danil)!, { to: "c@example.net", subject: "s", body: "b" }).mailboxId, "mbx_d");
+});
+
+test("a password-recovery mail is never pulled into the shared mail screen", () => {
+  assert.equal(mailflareRowToStored({ id: "m1", direction: "outbound", subject: PRIVATE_SUBJECT, textBody: "link", status: "sent" }), null);
+  assert.ok(mailflareRowToStored({ id: "m2", direction: "outbound", subject: "Quote", textBody: "b", status: "sent" }));
 });

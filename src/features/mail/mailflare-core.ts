@@ -34,6 +34,9 @@ export type MailflareMailbox = {
 
 export type MailViewer = { userId: string; isOwner: boolean };
 
+/** Subject of the CRM's password-recovery mail (the same text as PASSWORD_RESET_SUBJECT in the Gmail service). */
+export const PRIVATE_SUBJECT = "ROLANPRO CRM — восстановление пароля";
+
 /** Prefix for ids of Mailflare messages kept in gmail_messages, so they never collide with Gmail ids. */
 export const MAILFLARE_ID_PREFIX = "mf_";
 
@@ -222,6 +225,8 @@ export function mailflareRowToStored(row: MailflareMessageRow) {
   if (!id || id.length > 100) return null;
   const status = text(row.status);
   if (status === "spam" || status === "trash" || status === "draft" || status === "template") return null;
+  // Owner, 2026-12-11: a password-recovery link is never shown in the shared mail screen.
+  if (text(row.subject).trim() === PRIVATE_SUBJECT) return null;
   const direction = text(row.direction) === "outbound" ? "outbound" : "inbound";
   const from = sender(row.fromAddr);
   const body = text(row.textBody);
