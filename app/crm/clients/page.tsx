@@ -10,12 +10,15 @@ import { clientMapHref } from "@/features/crm-shell/client-address";
 import { clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { money, plural } from "@/features/crm-shell/format";
+import { CallHistory } from "@/features/crm-shell/lead-call";
 import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { DoNotCallSwitch, type DoNotCallMarks } from "@/features/pwi-phone/do-not-call-switch";
+import type { DoNotCallMark } from "@/features/pwi-phone/service";
 import { cn } from "@/lib/utils";
 
 import styles from "./client-card.module.css";
@@ -46,7 +49,7 @@ function AddressLink({ address, label }: { address: string; label?: string }) {
 }
 
 type ClientHistory = { contact: string; closed: number; paid: number | null };
-function ClientCard({ client, onOpen, history }: { history?: ClientHistory; client: CrmClientRow; onOpen: (client: CrmClientRow) => void }) {
+function ClientCard({ client, doNotCall, onDoNotCall, onOpen, history }: { history?: ClientHistory; client: CrmClientRow; doNotCall?: DoNotCallMark; onDoNotCall: () => void; onOpen: (client: CrmClientRow) => void }) {
   const wa = whatsappHref(client.phone);
   const openCard = (event: MouseEvent<HTMLElement>) => {
     if (event.defaultPrevented) return;
@@ -104,6 +107,13 @@ function ClientCard({ client, onOpen, history }: { history?: ClientHistory; clie
           </div>
         ) : null}
       </div>
+
+      {client.phone ? (
+        <div className={styles.contacts} onClick={(event) => event.stopPropagation()}>
+          <DoNotCallSwitch entity="client" id={client.id} mark={doNotCall} onChanged={onDoNotCall} />
+          <CallHistory path={`/api/v1/crm-ui/client-calls?id=${encodeURIComponent(client.id)}`} />
+        </div>
+      ) : null}
 
       <div className={styles.metrics}>
         <Pill>
@@ -166,6 +176,7 @@ function ClientCard({ client, onOpen, history }: { history?: ClientHistory; clie
 export default function CrmClientsPage() {
   const router = useRouter();
   const { data, error, loading, reload } = useCrmData<CrmClients>("/api/v1/crm-ui/clients");
+  const doNotCall = useCrmData<DoNotCallMarks>("/api/v1/do-not-call?entity=client");
 
   // The client's own edit window («Паспорт клиента») in the ONE working CRM of the visit, shown as «Клиенты».
   const openClient = (client: CrmClientRow) => {
@@ -253,7 +264,7 @@ export default function CrmClientsPage() {
           {clients.length ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {clients.map((client) => (
-                <ClientCard history={owner ? history.data?.clients[client.id] : undefined} key={client.id} client={client} onOpen={openClient} />
+                <ClientCard history={owner ? history.data?.clients[client.id] : undefined} key={client.id} client={client} doNotCall={doNotCall.data?.marks[client.id]} onDoNotCall={doNotCall.reload} onOpen={openClient} />
               ))}
             </div>
           ) : (
