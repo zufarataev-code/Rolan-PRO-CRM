@@ -26,6 +26,7 @@ import {
 } from "@/features/sales/client-identity";
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
+import { protectFilmOrigin } from "@/features/legacy-crm/film-origin";
 import { protectSmartFilmPurchase } from "@/features/legacy-crm/smart-film-purchase";
 import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
@@ -336,6 +337,8 @@ export async function PUT(request: NextRequest) {
   // Owner, 2026-12-22: the smart film purchase under a project is entered by the owner only
   // (smart-film-purchase.ts); a save from anyone else keeps the stored one.
   protectSmartFilmPurchase(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
+  // Owner, 2026-12-28: nor does a save from anyone else change where the film comes from (film-origin.ts).
+  protectFilmOrigin(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
   const testingMode = (currentSettings.testingMode as { on?: unknown } | undefined)?.on === true;
   const rule = (error: string | null) => (testingMode ? null : error);
 
