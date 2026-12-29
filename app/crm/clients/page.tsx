@@ -211,6 +211,10 @@ export default function CrmClientsPage() {
   const [buildingOwner, setBuildingOwner] = useState(false);
   const [newBuilding, setNewBuilding] = useState({ name: "", type: "business_center", address: "", managerClientId: "" });
   const [addingBuilding, setAddingBuilding] = useState(false);
+  useEffect(() => {
+    if (segment !== "buildings") return;
+    document.querySelector<HTMLElement>('[data-segment="buildings"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [segment, data]);
 
   // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — clients by the day they were added.
   const allClients = useMemo(() => data?.clients ?? [], [data]);
@@ -278,6 +282,7 @@ export default function CrmClientsPage() {
                   key={key}
                   type="button"
                   role="tab"
+                  data-segment={key}
                   aria-selected={active}
                   onClick={() => setSegment(key)}
                   className={cn(

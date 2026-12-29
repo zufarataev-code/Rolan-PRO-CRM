@@ -33,7 +33,7 @@ export function CabinetChrome({ children, preview }: { children: ReactNode; prev
     <div className="cab" data-theme={theme} data-client-cabinet>
       <header className="cab-brand">
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <img src={theme === "emerald" ? "/brand/rolanpro-logo-on-dark.svg" : "/brand/rolan-pro-logo-dark.svg"} alt="Rolan Pro" />
+          <img src="/brand/rolanpro-logo-on-dark.svg" alt="Rolan Pro" />
         </div>
         {preview ? null : (
           <div className="cab-theme" role="group" aria-label="Theme">
