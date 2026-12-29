@@ -166,11 +166,13 @@ async function main() {
         const ownPage = await own.newPage();
         await ownPage.goto(`${base}/crm/section/payroll`, {waitUntil: 'domcontentloaded'});
         const ownFrame = ownPage.frameLocator('iframe[title="Зарплата"]');
-        const ownLine = ownFrame.locator('.payroll-statement-line', {hasText: 'Компенсация за дорогу'}).first();
+        // His own pay names the road line «Дорога». The owner's «Зарплата» says «Компенсация за дорогу».
+        const ownLine = ownFrame.getByText('Дорога', {exact: true}).first();
         await ownLine.waitFor({state: 'visible', timeout: 20_000}).catch(() => {});
-        const cabinet = (await ownLine.count()) ? (await ownLine.innerText()).replace(/\s+/g, ' ') : '';
-        report.push(`cabinet@${label}: ${cabinet.slice(0, 200)}`);
-        if (!/Компенсация за дорогу/.test(cabinet) || !/100/.test(cabinet)) failures.push(`cabinet@${label}: no road line: ${cabinet.slice(0, 200)}`);
+        if (await ownLine.count()) await ownLine.scrollIntoViewIfNeeded();
+        const cabinet = (await ownFrame.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+        report.push(`cabinet@${label}: ${cabinet.slice(0, 240)}`);
+        if (!/Дорога/.test(cabinet) || !/\$100\.00/.test(cabinet)) failures.push(`cabinet@${label}: no road line: ${cabinet.slice(0, 240)}`);
         await shot(ownPage, `kabinet-montazhnika-kompensaciya-${label}`);
       } finally {
         await own.close();
