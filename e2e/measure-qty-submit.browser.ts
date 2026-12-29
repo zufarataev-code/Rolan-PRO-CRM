@@ -116,9 +116,35 @@ async function main() {
     await frame.locator('.mm-v2 #mm-width-qty-w1').fill('36');
     await frame.locator('.mm-v2 #mm-height-qty-w1').fill('60');
     await frame.locator('.mm-v2 #mm-height-qty-w1').dispatchEvent('change');
-    await frame.waitForTimeout(500);
-    const saved = await frame.evaluate(`({toast: document.body.innerText, saved: !!document.querySelector('.mm-v2-saved'), more: !!document.querySelector('.mm-v2-saved-actions .more'), done: !!document.querySelector('.mm-v2-saved-actions .done'), add: !!document.querySelector('.mm-v2-sticky-add')})`);
+    await frame.waitForTimeout(900);
+    const saved = await frame.evaluate(`(() => {
+      const lum = (rgb) => { const m = (rgb.match(/[\\d.]+/g) || []).map(Number); const f = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
+      const ratio = (el) => { const s = getComputedStyle(el); let node = el, bg = s.backgroundColor; while (node && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { node = node.parentElement; bg = node ? getComputedStyle(node).backgroundColor : 'rgb(255,255,255)'; } const a = lum(s.color), b = lum(bg); return Math.round(((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05))*100)/100; };
+      const card = document.querySelector('.mm-v2-saved');
+      const title = card?.querySelector('b');
+      const line = card?.querySelector('span');
+      const done = document.querySelector('.mm-v2-saved-actions .done');
+      const chips = document.querySelector('.mm-v2-chips');
+      const chip = chips?.querySelector('.mm-v2-chip');
+      const stage = document.querySelector('.mm-v2-card');
+      const box = (el) => el ? el.getBoundingClientRect() : null;
+      const overlap = (a, b) => a && b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+      const chipBox = box(chip), chipsBox = box(chips);
+      return {
+        saved: !!card, more: !!document.querySelector('.mm-v2-saved-actions .more'), done: !!done, add: !!document.querySelector('.mm-v2-sticky-add'),
+        title: title?.innerText || '', titleRatio: title ? ratio(title) : 0, lineRatio: line ? ratio(line) : 0, doneRatio: done ? ratio(done) : 0,
+        doneBorder: done ? getComputedStyle(done).borderTopWidth : '0',
+        chipsClipped: !chipBox || !chipsBox || chipBox.top < chipsBox.top - 1 || chipBox.bottom > chipsBox.bottom + 1 || chipBox.height < 24,
+        overlapsChips: overlap(box(card), chipsBox), overlapsCard: overlap(box(card), box(stage)),
+        underTop: card ? box(card).top < 8 : true,
+        chipText: chip?.innerText || '',
+      };
+    })()`);
     check(saved.saved && saved.more && saved.done && saved.add, 'after save the window stays in flow', saved);
+    check(saved.titleRatio >= 4.5 && saved.lineRatio >= 4.5 && saved.doneRatio >= 4.5 && parseFloat(saved.doneBorder) >= 2, 'after-save text and Готово are readable', saved);
+    check(!saved.overlapsChips && !saved.overlapsCard && !saved.chipsClipped && !saved.underTop, 'after-save card pushes content and does not cover chips', saved);
+    const drawing = await frame.evaluate(`(() => { const svg = document.querySelector('.mm-v2-card .mm-v2-draw'); const card = document.querySelector('.mm-v2-saved'); const title = card?.querySelector('b'); const head = document.querySelector('.manager-measure-modal .modal-header, .manager-measure-modal .manager-measure-head, .manager-measure-modal'); const body = document.querySelector('.manager-measure-body'); if (!svg || !card || !title || !body) return {ok:false}; const a = svg.getBoundingClientRect(), b = card.getBoundingClientRect(), t = title.getBoundingClientRect(), bodyBox = body.getBoundingClientRect(); return {ok: a.height > 40 && a.top >= b.bottom - 1 && t.top >= bodyBox.top - 1 && t.bottom <= bodyBox.bottom && /сохранено/.test(title.innerText), drawTop: a.top, savedBottom: b.bottom, titleTop: t.top, bodyTop: bodyBox.top, scroll: body.scrollTop, title: title.innerText}; })()`);
+    check(drawing.ok, 'saved title and window drawing stay fully visible', drawing);
     await shot(page, 'measure_after_save_light_390');
 
     if (await frame.locator('#crm-notice-ok').count()) await frame.locator('#crm-notice-ok').click();
