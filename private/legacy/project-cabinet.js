@@ -78,7 +78,7 @@ function projectCabinetModel(o, c, u, opts = {}) {
   const installDone = reached('installation_done');
   const workPct = installDone ? 100 : lines.length ? Math.round(100 * doneLines / lines.length) : 0;
   const windows = measureAllWindows(o);
-  const qtyOf = win => Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1;
+  const qtyOf = win => typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1);
   const windowCount = windows.reduce((sum, item) => sum + qtyOf(item.win), 0);
   const sizedCount = windows.filter(item => windowActualAreaSqft(item.win) > 0).reduce((sum, item) => sum + qtyOf(item.win), 0);
   const sqft = windows.reduce((sum, item) => sum + windowActualAreaSqft(item.win), 0);
@@ -154,7 +154,7 @@ function projectCabinetCrewNote(line) {
 function projectCabinetMeasureHint(line) {
   const windows = line.windows || [];
   if (!windows.length) return '';
-  const qtyOf = win => Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1;
+  const qtyOf = win => typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1);
   const total = windows.reduce((sum, win) => sum + qtyOf(win), 0);
   const sized = windows.filter(win => windowActualAreaSqft(win) > 0).reduce((sum, win) => sum + qtyOf(win), 0);
   if (!total || sized >= total) return '';
@@ -381,6 +381,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     <section class="rpc-card project-command-hero">${projectPassHtml(o, c)}
       ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
     </section>
+    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <section class="rpc-rings" aria-label="Ход проекта по услугам">
       ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}

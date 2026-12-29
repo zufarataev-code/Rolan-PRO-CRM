@@ -31,6 +31,7 @@ export const LEGACY_PAGE_FILES = [
   "installer-day.js",
   "installer-onboarding.js",
   "contractor-job.js",
+  "staff-notes.js",
 ] as const;
 
 export type LegacyPage = {
