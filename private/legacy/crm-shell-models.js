@@ -1364,7 +1364,12 @@ function crmShellRun(input) {
   db = payload;
   migrateSchema();
   normalizeClientAccountData();
-  const user = crmShellViewer(viewer);
+  let user = crmShellViewer(viewer);
+  // The office calendar still opens when the login has no staff card. Visits do
+  // not depend on that link; a missing card must not hide the shared schedule.
+  if (!user && request.model === 'calendar' && (viewer.role === 'owner' || viewer.role === 'manager')) {
+    user = { id: (Array.isArray(viewer.legacyUserIds) && viewer.legacyUserIds[0]) || 'office-calendar', role: viewer.role, name: '' };
+  }
   if (!user) return JSON.stringify({ error: 'no_card' });
   state.currentUserId = user.id;
   state.lang = 'ru';
