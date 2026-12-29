@@ -106,6 +106,12 @@ html[data-rp-crm-theme="emerald"] .rp-crm header.rp-crm-topbar .rp-user-text sma
   background-image: none !important;
 }
 
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-loading {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  background: #ffffff !important;
+  border-radius: 8px;
+}
 html[data-rp-crm-theme="emerald"] .rp-crm .crm-loading {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
