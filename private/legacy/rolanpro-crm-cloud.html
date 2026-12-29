@@ -2027,6 +2027,16 @@
   .project-stage-actions > button { flex:1 1 180px; min-height:48px; justify-content:center; white-space:normal; font-weight:700; }
   .project-stage-empty .project-stage-actions { padding-bottom:18px; }
   .project-sizes-modal.work-order-modal { width:min(97vw,112rem) !important; max-width:112rem !important; height:94svh; max-height:94svh; }
+  /* «Каждому своё»: one line a person, on the window's own ground; lines are made of the ink itself. */
+  .wo-people { padding:14px 18px; border-bottom:1px solid color-mix(in srgb,currentColor 22%,transparent); }
+  .wo-people .wo-block-title { font-size:12px; font-weight:800; margin-bottom:2px; }
+  .wo-person { display:grid; grid-template-columns:minmax(120px,.7fr) minmax(0,1.6fr) minmax(0,400px); gap:6px 16px; align-items:center; padding:8px 0; font-size:14px; line-height:1.4; }
+  .wo-person + .wo-person { border-top:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+  .wo-person-who b { display:block; font-weight:800; overflow-wrap:anywhere; }
+  .wo-person-who small, .wo-person-note { font-size:12px; line-height:1.4; }
+  .wo-person-note { grid-column:1 / -1; margin:0; overflow-wrap:anywhere; }
+  .wo-person-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+  .wo-person-actions > * { min-height:44px; padding:9px 14px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
   .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
   .work-order-screen > * + * { margin-top:14px; }
   .work-order-screen .wo-block-title { font-size:12px; font-weight:800; margin-bottom:4px; }
@@ -2048,6 +2058,11 @@
   .work-order-screen .wo-sign { display:none; }
   @media (max-width:760px) {
     .project-sizes-modal.work-order-modal { width:100vw !important; max-width:100vw !important; height:calc(100dvh - 24px); }
+    .wo-people { padding:12px 14px; }
+    .wo-person { grid-template-columns:minmax(0,1fr); gap:4px; }
+    .wo-person-who { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+    .wo-person-actions { margin-top:4px; }
+    .wo-person-actions > * { flex:1 1 auto; padding:9px 8px; }
     .work-order-screen { padding:12px 14px 20px; }
     .work-order-screen .wo-size { grid-template-columns:20px minmax(0,1fr) 50px 50px 22px 46px; gap:0 6px; padding:5px 10px; }
     .work-order-screen .wo-name { overflow-wrap:break-word; }
@@ -16341,6 +16356,24 @@ function orderWorkPlanRows(order) {
   }).join('');
 }
 
+/**
+ * Owner, 2026-12-29: «на разную услугу свои исполнители». The electrician came on the 28th and the film goes in on
+ * the 29th, and one date over the whole sheet was wrong for one of them: every visit is named with its services and crew.
+ */
+function workOrderVisits(order) {
+  const visits = new Map();
+  projectLines(order).filter(line => !line.excluded && line.installationAt && !Number.isNaN(Date.parse(line.installationAt))).forEach(line => {
+    const crew = projectLineCrewText(line).people;
+    const at = new Date(line.installationAt).getTime();
+    const key = `${at}|${crew}`;
+    if (!visits.has(key)) visits.set(key, { at, when: fmtDateTime(line.installationAt), crew, services: [] });
+    visits.get(key).services.push(line.name);
+  });
+  return [...visits.values()].sort((a, b) => a.at - b.at);
+}
+function workOrderVisitsHtml(visits) {
+  return `<div class="wo-visits">${visits.map(item => `<div class="wo-visit-row"><b>${academyEsc(item.when)}</b><span>${academyEsc([...new Set(item.services)].join(', '))}</span><small>${academyEsc(item.crew)}</small></div>`).join('')}</div>`;
+}
 function renderWorkOrderHtml(order, printMode = false) {
   const client = getClient(order.clientId) || {};
   const site = projectSiteInfo(order, client);
@@ -16355,6 +16388,8 @@ function renderWorkOrderHtml(order, printMode = false) {
   const cut = renderWorkOrderCut(order);
   const visitAt = projectNextInstallPlan(order)?.installationAt || order.installationAt;
   const visit = visitAt ? fmtDateTime(visitAt) : 'не назначен';
+  const visits = workOrderVisits(order);
+  const several = visits.length > 1;
 
   // Owner, 2026-12-26: «он очень большой, нужно сделать компактнее, чтобы листать, и адаптация под комп».
   // Where to go and what to do come first in one short row, then every size, then the cut of the roll films.
@@ -16367,16 +16402,16 @@ function renderWorkOrderHtml(order, printMode = false) {
           <h1 class="wo-number">${academyEsc(order.number)}</h1>
           <div class="wo-service">${academyEsc(orderServiceSummaryLabel(order))}</div>
         </div>
-        <div class="wo-when">
+        ${several ? '' : `<div class="wo-when">
           <div class="wo-when-label">Выезд</div>
           <div class="wo-when-value">${visit}</div>
-        </div>
+        </div>`}
       </div>` : ''}
 
       <div class="wo-info">
-      ${printMode ? '' : `<div class="wo-block wo-visit">
-        <div class="wo-block-title">Выезд</div>
-        <div class="wo-address-value">${visit}</div>
+      ${printMode && !several ? '' : `<div class="wo-block wo-visit">
+        <div class="wo-block-title">${several ? 'Кто и когда выезжает' : 'Выезд'}</div>
+        ${several ? workOrderVisitsHtml(visits) : `<div class="wo-address-value">${visit}</div>`}
       </div>`}
 
       <div class="wo-block wo-address">
@@ -16578,12 +16613,100 @@ function renderWorkOrderCut(order) {
     ${plan.unfit?.length ? `<div class="wo-missing"><b>Не помещаются на рулон 60"/72": ${plan.unfit.length} лист(а). Нужно деление панели или спец-рулон.</b></div>` : ''}`;
 }
 
+/* ---------- «Заказ-наряд каждому»: who works here, their own sheet and the bot ---------- */
+function workOrderPeopleBox(orderId) {
+  if (state.workOrderPeople?.orderId !== orderId) state.workOrderPeople = { orderId, loading: false, error: '', list: null, bot: null, botReady: false, notes: {}, busy: '' };
+  return state.workOrderPeople;
+}
+async function loadWorkOrderPeople(orderId) {
+  const box = workOrderPeopleBox(orderId);
+  if (box.loading || !contractorJobCanSend()) return;
+  box.loading = true; box.error = '';
+  try {
+    const data = await contractorJobFetch(`/api/v1/work-orders?order=${encodeURIComponent(orderId)}`);
+    Object.assign(box, { list: data?.performers || [], bot: data?.bot || null, botReady: !!data?.botReady });
+  } catch (error) { box.error = error.message; }
+  box.loading = false;
+  workOrderPeopleShow(orderId);
+}
+/** The window may be closed by now, or show another project: only its own block is drawn again. */
+function workOrderPeopleShow(orderId) {
+  const order = getOrder(orderId);
+  if (!order || !String(state.modal || '').includes(`data-work-order-window="${orderId}"`)) return;
+  preservePositionForNextRender();
+  state.modal = workOrderWindowHtml(order);
+  render();
+}
+function workOrderPersonHtml(orderId, person, box) {
+  const open = person.state === 'open';
+  const status = person.kind !== 'employee' ? 'подрядчик' : person.linked ? 'бот подключён' : 'бот не подключён';
+  const hint = box.notes[person.key]
+    || (person.state === 'not_confirmed' ? 'Ссылка откроется, когда монтаж подтверждён.'
+      : person.state !== 'open' ? 'Работа закрыта, ссылка больше не открывается.'
+      : person.kind !== 'employee' ? 'Подрядчика в боте нет: отправьте ему ссылку или PDF.'
+      : !person.linked ? 'Пока бот не подключён, отправьте ссылку или PDF сами.' : '');
+  const key = academyEsc(person.key);
+  return `<div class="wo-person" data-work-order-person="${key}">
+    <div class="wo-person-who"><b>${academyEsc(person.name)}</b><small>${status}</small></div>
+    <div class="wo-person-work">${person.services.map(item => `<div><b>${academyEsc(item.when)}</b> ${academyEsc(item.name)}</div>`).join('')}</div>
+    ${open ? `<div class="wo-person-actions">
+      ${person.pdf ? `<a class="btn-ghost" href="${academyEsc(person.pdf)}" target="_blank" rel="noopener" aria-label="PDF заказ-наряда: ${academyEsc(person.name)}">PDF</a>` : ''}
+      ${person.url ? `<button type="button" class="btn-ghost" onclick="shareWorkOrderLink('${orderId}','${key}')">Отправить ссылку</button>` : ''}
+      ${person.kind === 'employee' && person.linked && box.botReady ? `<button type="button" class="btn-ghost" ${box.busy ? 'disabled' : ''} onclick="sendWorkOrderToBot('${orderId}','${key}')">${box.busy === person.key ? 'Отправляем…' : 'Отправить в бот'}</button>` : ''}
+    </div>` : ''}
+    ${hint ? `<div class="wo-person-note" role="status">${academyEsc(hint)}</div>` : ''}
+  </div>`;
+}
+/** Owner, 2026-12-29: «чтобы каждый получал по боту ссылку… размеры». Everyone gets only their own services and hours. */
+function workOrderPeopleHtml(order) {
+  if (!contractorJobCanSend()) return '';
+  const box = workOrderPeopleBox(order.id);
+  const body = box.error ? `<div class="wo-person-note" role="alert">${academyEsc(box.error)}</div><button type="button" class="btn-ghost" onclick="loadWorkOrderPeople('${order.id}')">Повторить</button>`
+    : !box.list ? '<div class="wo-person-note">Загружаем исполнителей…</div>'
+    : !box.list.length ? '<div class="wo-person-note">Исполнители ещё не назначены. Назначьте их в «Подтвердить монтаж», и у каждого появится свой заказ-наряд.</div>'
+    : box.list.map(person => workOrderPersonHtml(order.id, person, box)).join('');
+  const unlinked = (box.list || []).filter(person => person.kind === 'employee' && !person.linked);
+  const how = unlinked.length && box.bot ? `<p class="wo-person-note">Чтобы заказ-наряд приходил сам, нужен телефон в карточке сотрудника, затем человек открывает @${academyEsc(box.bot)}, нажимает «Start» и «Отправить мой номер».</p>` : '';
+  return `<section class="wo-people" data-work-order-people><div class="wo-block-title">Каждому своё: только его услуги и время</div>${body}${how}</section>`;
+}
+async function shareWorkOrderLink(orderId, key) {
+  const box = workOrderPeopleBox(orderId);
+  const person = (box.list || []).find(item => item.key === key);
+  if (!person?.url) return;
+  const phone = typeof navigator.share === 'function' && (navigator.maxTouchPoints || 0) > 0;
+  try {
+    if (phone) { await navigator.share({ title: `Заказ-наряд ${getOrder(orderId)?.number || ''}`.trim(), url: person.url }); return; }
+  } catch (error) { if (error?.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(person.url); box.notes[key] = 'Ссылка скопирована. Вставьте её в сообщение.'; }
+  catch (_) { box.notes[key] = `Скопируйте ссылку: ${person.url}`; }
+  workOrderPeopleShow(orderId);
+}
+async function sendWorkOrderToBot(orderId, key) {
+  const box = workOrderPeopleBox(orderId);
+  if (box.busy) return;
+  box.busy = key; delete box.notes[key];
+  workOrderPeopleShow(orderId);
+  try { await contractorJobFetch('/api/v1/work-orders', { order: orderId, performer: key }); box.notes[key] = 'Отправлено в бот.'; }
+  catch (error) { box.notes[key] = error.message; }
+  box.busy = '';
+  workOrderPeopleShow(orderId);
+}
+
 function openWorkOrder(orderId) {
   const order = getOrder(orderId);
   if (!order) return;
-  state.modal = `
+  // The plan may have changed since the window was last open.
+  state.workOrderPeople = null;
+  state.modal = workOrderWindowHtml(order);
+  render();
+  loadWorkOrderPeople(orderId);
+  // The phone's menu opens only right after a tap, so the file is made ready while he reads.
+  if (rpPdfOpensPhoneMenu()) setTimeout(() => workOrderPdfFile(order).catch(() => {}), 400);
+}
+function workOrderWindowHtml(order) {
+  return `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-rp-keep-layout>
+    <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-work-order-window="${academyEsc(order.id)}" data-rp-keep-layout>
       <style>${workOrderBodyCss()}</style>
       <div class="project-sizes-head">
         <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(orderServiceSummaryLabel(order))}</p></div>
@@ -16595,13 +16718,11 @@ function openWorkOrder(orderId) {
         ${rpPdfOpensPhoneMenu() ? '<p class="work-order-pdf-hint">Откроется меню телефона: сохранить в «Файлы», отправить или напечатать.</p>' : ''}
       </div>
       <div class="project-sizes-list" data-scroll-key="work-order">
+        ${workOrderPeopleHtml(order)}
         ${renderWorkOrderHtml(order)}
       </div>
     </div>
   </div>`;
-  render();
-  // The phone's menu opens only right after a tap, so the file is made ready while he reads.
-  if (rpPdfOpensPhoneMenu()) setTimeout(() => workOrderPdfFile(order).catch(() => {}), 400);
 }
 
 // Owner, 2026-11-10 (iPad): «ТЗ для монтажников открывается белым экраном, с которого не выйти».
@@ -16951,6 +17072,10 @@ function workOrderBodyCss() {
   const line = part => `color-mix(in srgb, currentColor ${part}%, transparent)`;
   return `
     .wo-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px 22px; align-items: start; }
+    .wo-visits { display: grid; gap: 8px; }
+    .wo-visit-row { display: grid; gap: 1px; font-size: 14px; line-height: 1.35; break-inside: avoid; }
+    .wo-visit-row b { font-size: 15px; font-weight: 800; }
+    .wo-visit-row small { font-size: 12px; }
     .wo-services > div { padding: 4px 8px !important; border: 0 !important; background: transparent !important; font-size: 13px; }
     .wo-services > div > span:first-child { min-width: 0; }
     .wo-services > div > span:last-child { white-space: nowrap; font-weight: 700; }
@@ -19442,9 +19567,10 @@ function createSalesAgentFollowUp(orderId) {
   alert('Follow-up поставлен на завтра');
   render();
 }
+/** Copies of the client's messages: they carry the price and the client's page, so they go to the office only. */
 function orderCommunicationTeamIds(o) {
   const owners = (db.users || []).filter(u => u.role === 'owner').map(u => u.id);
-  return [...new Set([o?.managerId, o?.measurerId, ...(o?.installerIds || []), ...owners].filter(Boolean))];
+  return [...new Set([o?.managerId, ...owners].filter(Boolean))].filter(id => !['installer', 'measurer'].includes(getUser(id)?.role));
 }
 function orderCommunicationVars(o) {
   const c = getClient(o?.clientId) || {};
@@ -23748,6 +23874,11 @@ function smsLink(phone, text) {
   return `sms:${phone}?&body=${encodeURIComponent(text)}`;
 }
 
+// Owner, 2026-12-29: «они могут к нашему боту подключиться и получать только свои уведомления?» A person whose
+// only card is an installer's gets their own work order from the server, never the status of the whole project.
+function isInstallerOnly(user) { return user?.role === 'installer'; }
+/** The project inside the CRM (sign-in needed): what a message to the team links to, never the client's page with prices. */
+function staffOrderUrl(orderId) { return `${location.origin}/legacy-crm#/order/${orderId}`; }
 async function notifyStatusChange(order, options = {}) {
   const client = getClient(order.clientId);
   const clientName = client?.name || '—';
@@ -23783,7 +23914,7 @@ async function notifyStatusChange(order, options = {}) {
       const recipientId = String(uid);
       if (deliveredBefore.has(recipientId)) return;
       const u = getUser(uid);
-      if (!u) return;
+      if (!u || isInstallerOnly(u)) return;
       if (!u.telegramChatId) {
         tgSkipped++;
         skipReasons.push(`${u.name}: нет Chat ID`);
@@ -23793,7 +23924,7 @@ async function notifyStatusChange(order, options = {}) {
       deliveries.push((async () => {
         try {
           const r = await sendTelegram(u.telegramChatId,
-            `🔔 <b>${order.number}</b> — <b>${T(order.status)}</b>\nКлиент: ${clientName}\n${client?.address?.slice(0,80)||''}\n${order.status === 'installation_scheduled' && order.installationAt ? `Монтаж: ${fmtInstallSpan(order)}\n` : ''}<a href="${clientPortalUrl(order.id)}">Открыть заказ</a>`
+            `🔔 <b>${order.number}</b> — <b>${T(order.status)}</b>\nКлиент: ${clientName}\n${client?.address?.slice(0,80)||''}\n${order.status === 'installation_scheduled' && order.installationAt ? `Монтаж: ${fmtInstallSpan(order)}\n` : ''}<a href="${staffOrderUrl(order.id)}">Открыть заказ</a>`
           );
           if (r && r.ok) {
             console.log('[Telegram]', u.name, 'OK');
@@ -23822,9 +23953,11 @@ async function notifyStatusChange(order, options = {}) {
   if (options.skipSms !== true) {
     const smsRecipients = [...recipientIds].map(getUser).filter(u => u && u.phone && u.notifySms !== false && u.id !== currentUser()?.id)
       // One person with two roles has the same phone on both cards: one event, one SMS.
-      .filter((u, index, all) => all.findIndex(other => other.phone === u.phone) === index);
+      .filter((u, index, all) => all.findIndex(other => other.phone === u.phone) === index)
+      // An installer is told by the bot; the SMS says there is a visit only while the bot is not connected.
+      .filter(u => !isInstallerOnly(u) || (order.status === 'installation_scheduled' && !(u.telegramChatId && telegramConnected())));
     if (smsRecipients.length) {
-      const smsBody = `RolanPRO · ${order.number} — ${T(order.status)}. ${clientName}${client?.address ? ', ' + String(client.address).slice(0, 60) : ''}. Откройте CRM: ${location.origin}/legacy-crm#/order/${order.id}`;
+      const smsBody = `RolanPRO · ${order.number} — ${T(order.status)}. ${clientName}${client?.address ? ', ' + String(client.address).slice(0, 60) : ''}. Откройте CRM: ${staffOrderUrl(order.id)}`;
       Promise.allSettled(smsRecipients.map(u => sendSmsViaTwilio(u.phone, smsBody, { orderId: order.id, clientId: order.clientId || null, audience: 'staff' }).then(() => ({ ok: true, name: u.name }), error => ({ ok: false, name: u.name, error })))).then(settled => {
         const sent = settled.filter(r => r.value?.ok).map(r => r.value.name);
         const failed = settled.filter(r => !r.value?.ok).map(r => r.value?.name).filter(Boolean);

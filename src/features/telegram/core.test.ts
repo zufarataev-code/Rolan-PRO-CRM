@@ -11,6 +11,7 @@ import {
   teamUserByPhone,
   telegramChatsOf,
   telegramNotice,
+  textForTeamChat,
 } from "./core";
 
 // Owner, 2026-12-10: «нам нужно подключить сейчас бота Telegram для уведомлений».
@@ -69,6 +70,23 @@ test("only the person's own shared phone links him; a forwarded contact or a gro
   assert.equal(readTelegramUpdate(null), null);
 });
 
+// Owner, 2026-12-29: «они могут к нашему боту подключиться и получать только свои уведомления?» The project notice
+// carried the client's page, and the prices are on it. A CRM tab left open sends that old text, so the server cleans it.
+test("only an office chat may get the client's page with prices or a sum", () => {
+  const team = { users: [
+    { id: "o", role: "owner", name: "О", phone: "", telegramChatId: "1" }, { id: "o2", role: "installer", name: "О", phone: "", telegramChatId: "1" },
+    { id: "m", role: "manager", name: "М", phone: "", telegramChatId: "2" }, { id: "i", role: "installer", name: "И", phone: "", telegramChatId: "3" }, { id: "z", role: "measurer", name: "З", phone: "", telegramChatId: "4" },
+  ] };
+  const text = '<b>R-1</b>\nСумма: $1,250.50 · долг 300 USD\nМонтаж 29.12.2026, 08:00\n<a href="https://crm.example.com/proposal/abc?x=1">Открыть заказ</a>\nhttps://crm.example.com/proposal/abc';
+  assert.equal(textForTeamChat(team, "1", text), text); assert.equal(textForTeamChat(team, 2, text), text);
+  for (const chat of ["3", "4", "9"]) {
+    const seen = textForTeamChat(team, chat, text);
+    assert.doesNotMatch(seen, /proposal|\$|1,250|300|USD|<a|<\/a>/); assert.match(seen, /<b>R-1<\/b>/); assert.match(seen, /Монтаж 29\.12\.2026, 08:00/);
+  }
+  const own = '<a href="https://crm.example.com/work-order/abc">Заказ-наряд</a>';
+  assert.equal(textForTeamChat(team, "3", own), own, "their own link stays");
+});
+
 // The wiring needs the database and Telegram, so the rule is pinned in the source.
 test("the bot token stays on the server: the working CRM sends through the CRM, never to Telegram itself", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
@@ -79,7 +97,8 @@ test("the bot token stays on the server: the working CRM sends through the CRM, 
   assert.match(html, /<input id="set-tg" type="password" autocomplete="off" value=""/);
   const service = readFileSync("src/features/telegram/service.ts", "utf8");
   assert.match(service, /token_encrypted: encryptBankSecret\(token\)/);
-  assert.match(service, /if \(!isTeamChat\(await workspacePayload\(\), chat\)\) return \{ ok: false as const/);
+  assert.match(service, /const payload = await workspacePayload\(\);\s+if \(!isTeamChat\(payload, chat\)\) return \{ ok: false as const/);
+  assert.match(service, /sendTelegramMessage\(chat, textForTeamChat\(payload, chat, text\)\)/);
   assert.match(service, /expected\.length > 0 && expected\.length === given\.length && timingSafeEqual\(expected, given\)/);
   const hook = readFileSync("app/api/webhooks/telegram/route.ts", "utf8");
   assert.match(hook, /telegramWebhookSecretMatches\(request\.headers\.get\("x-telegram-bot-api-secret-token"\)\)/);

@@ -36,6 +36,7 @@ import { refuseManualProposalAcceptance } from "@/features/legacy-crm/client-acc
 import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
+import { workOrdersAfterSave } from "@/features/work-orders/service";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
 import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
 import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
@@ -435,6 +436,8 @@ export async function PUT(request: NextRequest) {
 
   // Phone pushes for new assignments, measurements and accepted proposals.
   pushAfterLegacySave(currentWorkspace.payload, nextPayload, auth.session.user.user_id);
+  // Whoever was put on a service, or whose service has moved, gets their own work order from the bot.
+  workOrdersAfterSave(currentWorkspace.payload, nextPayload);
 
   const workspace = await prisma.legacyWorkspace.findUniqueOrThrow({
     where: { workspace_id: WORKSPACE_ID },

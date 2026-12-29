@@ -77,7 +77,7 @@ test("the next step and the work order name the same visit as the card", () => {
 });
 
 test("«Скачать PDF» makes a file; on an iPhone «Печать» goes the same way", () => {
-  const open = fn(html, "openWorkOrder");
+  const open = fn(html, "workOrderWindowHtml");
   assert.match(open, /data-work-order-pdf onclick="saveWorkOrderPdf\(/);
   assert.match(open, /rpPdfOpensPhoneMenu\(\) \? `saveWorkOrderPdf/);
   assert.match(fn(html, "renderWorkOrderHtml"), /p\.url \|\| p\.dataUrl \|\| p/, "photos kept in the CRM are in the file too");
@@ -107,4 +107,44 @@ test("on a computer the page is not cut off above an empty strip, and «След
   assert.match(embed, /@media \(min-width: 841px\) \{\s*html\[data-rp-embed="1"\] \.app-shell:is\(\.role-owner, \.role-manager\) \.app-main \{ padding-bottom: 0; \}\s*[^\n]*\.app-content \{ padding-bottom: calc\(72px/, "the mascot's room is inside the scroll");
   const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
   assert.match(glass, /\$\{EMERALD\}:not\(#_#_#_\) \.project-feed-next \{ background: #0f3d30 !important;/);
+});
+
+/* ---------- «на разную услугу свои исполнители» (2026-12-29) ---------- */
+test("the whole sheet names every visit with its services and crew instead of one common date", () => {
+  const c: any = vm.createContext({ Date, Map, Set, Number, academyEsc: String, fmtDateTime: (v: string) => v, projectLineCrewText: (line: Row) => ({ people: line.crew }), projectLines: (o: Row) => o.lines });
+  vm.runInContext(["workOrderVisits", "workOrderVisitsHtml"].map(n => fn(html, n)).join(""), c);
+  const visits = c.workOrderVisits({ lines: [
+    { name: "Плёнка", crew: "Первый, Второй", installationAt: "2026-12-29T08:00:00-08:00" }, { name: "Силикон", crew: "Первый, Второй", installationAt: "2026-12-29T16:00:00Z" },
+    { name: "Электромонтаж", crew: "Электрик · наёмный", installationAt: "2026-12-28T14:30:00-08:00" }, { name: "Без даты", crew: "не назначен", installationAt: "" }, { name: "Выключено", crew: "Первый", installationAt: "2026-12-20T08:00:00-08:00", excluded: true },
+  ] });
+  assert.deepEqual(Array.from(visits, (v: any) => [Array.from(v.services).join("+"), v.crew]), [["Электромонтаж", "Электрик · наёмный"], ["Плёнка+Силикон", "Первый, Второй"]]);
+  assert.match(c.workOrderVisitsHtml(visits), /Электромонтаж[\s\S]*Плёнка, Силикон/);
+  assert.match(fn(html, "renderWorkOrderHtml"), /const several = visits\.length > 1;/);
+});
+
+function peopleWindow(role: string, box: Row) {
+  const c: any = vm.createContext({ String, encodeURIComponent, academyEsc: String, currentUser: () => ({ role }), state: { workOrderPeople: { orderId: "o1", notes: {}, busy: "", error: "", ...box } } });
+  vm.runInContext(fn(readFileSync("private/legacy/contractor-job.js", "utf8"), "contractorJobCanSend") + ["workOrderPeopleBox", "workOrderPersonHtml", "workOrderPeopleHtml"].map(n => fn(html, n)).join(""), c);
+  return c.workOrderPeopleHtml({ id: "o1" });
+}
+const person = (extra: Row = {}): Row => ({ key: "u1", name: "Анна Тестова", kind: "employee", linked: true, state: "open", services: [{ name: "Плёнка", when: "29 дек, 8:00" }], url: "https://x.test/work-order/t", pdf: "/api/public/work-orders/t/pdf", ...extra });
+
+test("the office sees everyone's own work, PDF, link and the bot; a contractor and an unlinked person get no bot button", () => {
+  const list = [person(), person({ key: "u2", name: "Борис Примеров", linked: false }), person({ key: "h1", name: "Электрик Пробный", kind: "hired", linked: false })];
+  const out = peopleWindow("manager", { list, bot: "test_bot", botReady: true });
+  assert.equal(out.match(/data-work-order-person=/g).length, 3); assert.equal(out.match(/>PDF<\/a>/g).length, 3); assert.equal(out.match(/Отправить ссылку/g).length, 3);
+  assert.equal(out.match(/>Отправить в бот</g).length, 1);
+  assert.match(out, /бот не подключён/); assert.match(out, /Подрядчика в боте нет/); assert.match(out, /@test_bot/);
+  assert.equal(peopleWindow("installer", { list }), "", "an installer does not see the others");
+  assert.doesNotMatch(peopleWindow("owner", { list: [person({ state: "not_confirmed" })] }), />PDF</);
+  assert.match(peopleWindow("owner", { list: [] }), /Исполнители ещё не назначены/); assert.match(peopleWindow("owner", { list: null, error: "Нет связи" }), /Нет связи[\s\S]*Повторить/);
+});
+
+test("project notices never carry the client's page, and copies of client messages stay in the office", () => {
+  const notify = fn(html, "notifyStatusChange");
+  assert.doesNotMatch(notify, /clientPortalUrl/); assert.match(notify, /staffOrderUrl\(order\.id\)/); assert.match(notify, /if \(!u \|\| isInstallerOnly\(u\)\) return;/);
+  const people: Row = { o: { id: "o", role: "owner" }, m: { id: "m", role: "manager" }, z: { id: "z", role: "measurer" }, i: { id: "i", role: "installer" } };
+  const c: any = vm.createContext({ Set, db: { users: Object.values(people) }, getUser: (id: string) => people[id] });
+  vm.runInContext(fn(html, "orderCommunicationTeamIds"), c);
+  assert.deepEqual(Array.from(c.orderCommunicationTeamIds({ managerId: "m", measurerId: "z", installerIds: ["i"] })), ["m", "o"]);
 });

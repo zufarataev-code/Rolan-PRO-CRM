@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { joinAddress } from "@/features/crm-shell/address-suggest";
 import { addressPartsFor } from "@/features/crm-shell/quick-project";
+import { workOrdersAfterSave } from "@/features/work-orders/service";
 import { prisma } from "@/lib/db";
 
 import { findPerson, instantOf, plainText, teamOf, wallClock, type TaskScope } from "./crm-tasks";
@@ -438,7 +439,10 @@ export async function updateCrmProject(args: Row, input: { actorUserId: string; 
       where: { workspace_id: WORKSPACE_ID, revision: workspace.revision },
       data: { payload: plan.payload as Prisma.InputJsonValue, revision: { increment: 1 }, updated_by: input.actorUserId },
     });
-    if (updated.count === 1) return { ok: true, changed: true, changes: plan.changes, project: legacyProjectSummary(plan.order, plan.client, false) };
+    if (updated.count === 1) {
+      workOrdersAfterSave(workspace.payload, plan.payload);
+      return { ok: true, changed: true, changes: plan.changes, project: legacyProjectSummary(plan.order, plan.client, false) };
+    }
     // Someone saved in between: read again and plan again.
   }
   return { ok: false, code: "revision_conflict", message: "CRM data kept changing; try again." };
