@@ -116,7 +116,15 @@ async function main() {
         assert.equal(saved.status(), 200, await saved.text());
         seeded = true;
       }
+      // The distance of a project is looked up on outside map services; this check is about the layout, so they answer
+      // «nothing found» at once instead of holding the page for as long as they like.
+      await context.route(/nominatim\.openstreetmap\.org|photon\.komoot\.io|router\.project-osrm\.org/, (route: any) => route.fulfill({json: route.request().url().includes('nominatim') ? [] : {features: [], routes: []}}));
       const page = await context.newPage();
+      const pending = new Map<any, number>();
+      const asked: string[] = [];
+      const short = (url: string) => url.split('?')[0].slice(0, 120);
+      page.on('request', (request: any) => { pending.set(request, Date.now()); asked.push(short(request.url())); });
+      for (const end of ['requestfinished', 'requestfailed']) page.on(end, (request: any) => pending.delete(request));
       const errors: string[] = [];
       page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
       // «networkidle» never says who kept the network busy: on a failure the unanswered requests are printed.
@@ -160,7 +168,11 @@ async function main() {
       // Project card: made from a Google lead with no services yet, and with two services.
       for (const [id, name] of [[EMPTY_ID, 'card-from-lead'], [TWO_ID, 'card-two-services']]) {
         await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'networkidle'});
-        await page.reload({waitUntil: 'networkidle'});
+        try {
+          await page.reload({waitUntil: 'networkidle'});
+        } catch (error) {
+          throw new Error(`Project card ${id} never became quiet. unfinished=${JSON.stringify([...pending].map(([request, at]) => `${short(request.url())} ${Date.now() - at}ms`))} last=${JSON.stringify(asked.slice(-25))}`, {cause: error});
+        }
         try {
           await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
         } catch (error) {

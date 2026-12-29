@@ -23,6 +23,7 @@ import {
   type LeadData,
 } from "./booking";
 import { CrmRequestError, postToCrm, type CrmEnv } from "./crm";
+import { conversationKey, handleCrmRequest, saveBotMessageToCrm, saveWebhookToCrm } from "./inbox";
 import { CONVERSATION_RULES, FALLBACK_PROMPT, ROLANPRO_KNOWLEDGE } from "./knowledge";
 
 const ANTHROPIC_MODEL = "claude-haiku-4-5-20251001";
@@ -233,10 +234,12 @@ async function sendMessage(
       payload: bookingPayload(slot),
     }));
   }
-  return graphPost(env, messagingEndpoint(env, event.platform), {
+  const response = await graphPost(env, messagingEndpoint(env, event.platform), {
     recipient: { id: event.senderId },
     message,
   });
+  await saveBotMessageToCrm(env, event, text, response);
+  return response;
 }
 
 async function askAssistant(
@@ -793,9 +796,29 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** While a manager talks to the customer in the CRM the bot only remembers what was said, for the time it is back. */
+async function rememberSilently(env: Env, contact: Pick<MessengerEvent, "platform" | "senderId">, item: HistoryMessage, eventId?: string) {
+  const key = conversationKey(contact.platform, contact.senderId);
+  const state = await env.CHAT.get(key, { type: "json" }) || { history: [], lead: {}, stage: "qualifying", escalated: false };
+  if (eventId && state.lastEventId === eventId) return;
+  if (eventId) state.lastEventId = eventId;
+  state.history = [...(state.history || []), item].slice(-HISTORY_LIMIT);
+  await persistState(env, key, state);
+}
+
+async function answerUnlessManager(env: Env, event: MessengerEvent, silent: Promise<Set<string>>) {
+  // A tapped time slot is still booked: the customer is choosing from what was offered.
+  if (event.text && !event.quickReplyPayload && (await silent).has(conversationKey(event.platform, event.senderId))) {
+    await rememberSilently(env, event, { role: "user", content: event.text }, event.eventId);
+    console.log(JSON.stringify({ event: "manager_is_talking" }));
+    return;
+  }
+  return handleEvent(env, event);
+}
+
 /** Debounce separate webhook deliveries that arrive within a couple of seconds. */
-async function handleIncoming(env: Env, event: MessengerEvent) {
-  if (event.quickReplyPayload) return handleEvent(env, event);
+async function handleIncoming(env: Env, event: MessengerEvent, silent: Promise<Set<string>>) {
+  if (event.quickReplyPayload) return answerUnlessManager(env, event, silent);
   const bufferKey = `burst:${event.platform}:${event.senderId}`;
   const read = async (): Promise<BurstItem[]> => {
     try {
@@ -808,7 +831,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   };
   try {
     const buffer = await read();
-    if (!event.text && !buffer.length) return handleEvent(env, event);
+    if (!event.text && !buffer.length) return answerUnlessManager(env, event, silent);
     if (buffer.some(item => item.id === event.eventId)) return;
     if (buffer.length) {
       if (!buffer[0].ad && event.ad) buffer[0].ad = { ...event.ad, assist: true };
@@ -819,7 +842,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
     if (!event.text) return;
   } catch (error) {
     console.error("burst_write", error);
-    return handleEvent(env, event);
+    return answerUnlessManager(env, event, silent);
   }
   await sleep(BURST_WINDOW_MS);
   const latest = await read();
@@ -833,7 +856,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   }
   // Keep the first message's attribution even when that message was organic.
   const ad = latest.length ? latest[0].ad : event.ad;
-  return handleEvent(env, { ...event, ad, text: [...new Set(texts)].join("\n") });
+  return answerUnlessManager(env, { ...event, ad, text: [...new Set(texts)].join("\n") }, silent);
 }
 
 export default {
@@ -846,6 +869,11 @@ export default {
       return new Response("forbidden", { status: 403 });
     }
     if (request.method !== "POST") return new Response("ok", { status: 200 });
+
+    if (url.pathname === "/crm/inbox") {
+      return handleCrmRequest(request, env, (contact, text) =>
+        rememberSilently(env, contact, { role: "assistant", content: JSON.stringify({ reply: text, by: "manager" }) }));
+    }
 
     if (!env.PAGE_ID || !env.MESSENGER_APP_SECRET) return new Response("unconfigured", { status: 503 });
     const signature = request.headers.get("x-hub-signature-256") || "";
@@ -861,8 +889,10 @@ export default {
     } catch {
       return new Response("bad", { status: 400 });
     }
+    const silent = saveWebhookToCrm(env, body);
+    context.waitUntil(silent);
     for (const event of groupEventsBySender(messengerEvents(body, env))) {
-      context.waitUntil(handleIncoming(env, event));
+      context.waitUntil(handleIncoming(env, event, silent));
     }
     return new Response("EVENT_RECEIVED", { status: 200 });
   },

@@ -19,6 +19,7 @@ import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadHistoryImport, LeadReconciledHistory } from "@/features/crm-shell/lead-reconciled-history";
 import { CallHistory, LeadCallButton, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
+import { LeadMessages } from "@/features/crm-shell/lead-messages";
 import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
 import { LeadCallback } from "@/features/crm-shell/lead-callback";
 import { leadToShow } from "@/features/crm-shell/task-links";
@@ -371,6 +372,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
           ) : null}
           {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           <LeadTouchTracker leadId={row.id} refreshKey={callTick} />
+          <LeadMessages leadId={row.id} onSent={() => setCallTick((tick) => tick + 1)} />
           {row.phone ? <CallHistory path={`/api/v1/leads/${encodeURIComponent(row.id)}/calls`} refreshKey={callTick} /> : null}
           {row.reconciliation ? <LeadReconciledHistory snapshot={row.reconciliation} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
