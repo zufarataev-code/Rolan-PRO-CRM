@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-29 — Paid historical import review for Google Ads
+
+- Branch `codex/paid-import-recovery`, PR #1082 from `07ebabc8`. Implementation `a4d83915` preserves an existing full receipt's calendar date during close. The owner-only Google Ads project operation can record one independently verified offline acceptance. The original payment, workspace, agreement, proposal, customer notifications and deal stage stay intact. No database migration or automated backfill.
+- Local Node 24 with locked dependencies and GNU utilities passed 3,412 tests, TypeScript and production build. Fixtures cover refusal, the saved receipt, click-only delivery, deduplication and uncertain submission. GitHub CI, separate Claude review and numbered release remain gates.
+- No production reconciliation or upload in this change. A project with an unconfirmed payment date must stay on hold until original acceptance and its actual time are independently verified. Follow `docs/GOOGLE_ADS_CRM_INTEGRATION.md` and check CRM receipt and provider attribution separately.
+
 ## 2026-12-29 — Заметки на карточке лида и проекта (Cursor)
 
 - Ветка `cursor/lead-project-notes-89db` от `main` (`d1adb687`), затем влита `origin/main` (`83436d1f`, #1077 и #1081). Не сливать без слова владельца.
