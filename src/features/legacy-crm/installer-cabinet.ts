@@ -802,16 +802,16 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .smart-install-inline svg {
   background: #ffffff !important;
 }
-html body .tech-sheet svg,
-html body .modal-content .tech-sheet svg {
+html body .tech-window,
+html body .modal-content .tech-window,
+html body .tech-window > div:first-child,
+html body .modal-content .tech-window > div:first-child,
+html body .tech-window > div:first-child svg,
+html body .modal-content .tech-window > div:first-child svg {
   background: #ffffff !important;
 }
-html body .tech-sheet svg :is(rect, line, path, text),
-html body .modal-content .tech-sheet svg :is(rect, line, path, text) {
-  stroke: #000000;
-}
-html body .tech-sheet svg text,
-html body .modal-content .tech-sheet svg text {
+html body .tech-window > div:first-child svg text,
+html body .modal-content .tech-window > div:first-child svg text {
   fill: #000000 !important;
 }
 /* Light theme keeps the #963 chrome: pale bars and dark letters, including the desktop sidebar. */
