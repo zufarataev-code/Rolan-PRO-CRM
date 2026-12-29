@@ -126,9 +126,10 @@ export async function GET(request: NextRequest) {
     claimSlaHours: slaHours,
     cashflow: ownerCashflow({
       owed: overview.owedTotal ?? null,
-      payroll: overview.payrollDue ?? null,
+      payroll: overview.payrollOutlook?.due14 ?? null,
       materials: pendingMaterials(orders),
     }),
+    payrollOutlook: overview.payrollOutlook ?? null,
     calendar,
     districts: { period: "12", showMoney: districts.showMoney, rows: districts.rows },
   });

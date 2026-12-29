@@ -45,4 +45,5 @@ test("fixed costs stay empty when the expense list has no company rows", () => {
 test("cashflow and materials stay unknown when the CRM has no such rows", () => {
   assert.equal(pendingMaterials([{ id: "a" }]), null);
   assert.equal(ownerCashflow({ owed: 500, payroll: 200, materials: null })?.net, 300);
+  assert.equal(ownerCashflow({ owed: 500, payroll: 80, materials: 20 })?.net, 400);
 });
