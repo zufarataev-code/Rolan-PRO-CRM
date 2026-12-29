@@ -104,6 +104,9 @@ export function hasAnyRole(userRoles: string[], requiredRoles: readonly RoleCode
 }
 
 export function getRolesForPath(pathname: string) {
+  // The shared calendar opens for every signed-in employee. Field roles still
+  // see only their own visits; the page and the API decide that, not this gate.
+  if (pathname.startsWith("/crm/calendar") || pathname.startsWith("/api/v1/crm-ui/calendar")) return null;
   const rule = ROUTE_ROLE_RULES.find((candidate) => pathname.startsWith(candidate.prefix));
   return rule?.roles ?? null;
 }
