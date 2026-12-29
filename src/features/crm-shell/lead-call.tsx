@@ -69,18 +69,18 @@ export function LeadCallButton({ leadId, phone, mode, onCalled }: { leadId: stri
   );
 }
 
-/** Звонки лида: кто звонил, когда, сколько говорили, запись. Loads when opened and after each tap. */
-export function LeadCallHistory({ leadId, refreshKey }: { leadId: string; refreshKey: number }) {
+/** Звонки лида или клиента: кто звонил, когда, сколько говорили, запись. Loads when opened and after each tap. */
+export function CallHistory({ path, refreshKey = 0 }: { path: string; refreshKey?: number }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<LeadCallRow[] | null>(null);
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState<{ id: string; url: string } | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error: problem } = await api<{ items: LeadCallRow[] }>(`/api/v1/leads/${encodeURIComponent(leadId)}/calls`);
+    const { data, error: problem } = await api<{ items: LeadCallRow[] }>(path);
     setRows(data?.items ?? null);
     setError(problem);
-  }, [leadId]);
+  }, [path]);
 
   useEffect(() => {
     if (open || refreshKey) void load();

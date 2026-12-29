@@ -35,7 +35,9 @@ test("the installer opens on the work itself and finds only installation, whatev
     const { ctx } = academy("installer", { academyTab: tab, academyRole: "manager" });
     const page = ctx.renderAcademy();
     const words = text(page);
-    assert.doesNotMatch(words, /продаж|лид[аыу]?\b|маржа|налог|P&L|воронк|бонус|зарплат|CAC|Маркетинг|Владелец|Менеджер/i, tab);
+    assert.doesNotMatch(words, /продаж|лид[аыу]?\b|маржа|налог|P&L|воронк|бонус|зарплат|CAC|Маркетинг|Владелец/i, tab);
+    // The project manager is named where the installer has to write to them; the manager's role is not.
+    assert.doesNotMatch(words, /Менеджер(?![а-яё])/, tab);
     assert.doesNotMatch(page, /academySetRole|\+ Видео/, tab);
   }
   const { ctx } = academy("installer");
@@ -83,13 +85,13 @@ test("search stays inside the role's own section", () => {
 test("lessons, progress and exam are the person's own and are kept on the card", () => {
   const { ctx, user, db } = academy("installer", { academyTab: "training" });
   const lessons = ctx.academyLessons();
-  assert.equal(lessons.length, 4);
+  assert.equal(lessons.length, 5);
   assert.ok(lessons.every((l: any) => l.role === "installer"));
-  assert.match(text(ctx.renderAcademy()), /0\/4/);
+  assert.match(text(ctx.renderAcademy()), /0\/5/);
   ctx.academyToggleLesson(lessons[0].id);
   assert.equal(user.academyRecord.lessons[lessons[0].id], true);
   assert.equal(db.settings.academyProgress, undefined);
-  assert.match(text(ctx.renderAcademy()), /1\/4/);
+  assert.match(text(ctx.renderAcademy()), /1\/5/);
   const exam = ctx.academyExam("stage2");
   assert.equal(exam.questions.length, 3);
   assert.doesNotMatch(JSON.stringify(exam), /зарплат|лид/i);
@@ -99,6 +101,45 @@ test("lessons, progress and exam are the person's own and are kept on the card",
   assert.equal(user.academyRecord.exams.stage2.details, undefined);
   assert.equal(user.academyRecord.lessons[lessons[0].id], true);
   assert.equal(db.settings.academyExamResults, undefined);
+});
+
+// Owner, 2026-12-28: «одела бахилы… пройтись по всему объекту… накрыть плёнкой… просим разрешения… просить отзыв».
+test("the lesson about the client's home is passed by its short test only", () => {
+  const id = "installer-client-home";
+  const { ctx, user } = academy("installer", { academyTab: "training" });
+  const lesson = ctx.academyLessons().find((l: any) => l.id === id);
+  const words = lesson.checklist.join(" ");
+  for (const rule of [/бахилы/, /Пройти с хозяином/, /Хозяина нет: снять все сколы/, /менеджеру проекта, чтобы он сообщил хозяину/, /Накрыть плёнкой пол и мебель/, /только с разрешения хозяина/, /подписывает акт/, /ссылка на акт/, /Поблагодарить клиента и попросить отзыв/]) assert.match(words, rule);
+  // Finished work is paid with or without the client's signature: the lesson promises and threatens nothing.
+  assert.doesNotMatch(JSON.stringify(lesson), /зарплат|оплат|заплат|бонус|\d\s*%/i);
+  for (const question of lesson.test) {
+    assert.equal(question.options.length, 3);
+    assert.ok(question.options[question.correct] && question.explain);
+  }
+  assert.ok(new Set(lesson.test.map((q: any) => q.correct)).size === 3);
+
+  const answer = (right: boolean) => { ctx.document.querySelector = (selector: string) => { const at = Number((selector.match(/academy-exam-(\d+)/) || [])[1]); const { correct } = lesson.test[at]; return { value: String(right ? correct : (correct + 1) % 3) }; }; };
+  ctx.academyToggleLesson(id);
+  assert.match(text(ctx.state.modal), /Короткий тест/);
+  assert.equal(user.academyRecord, undefined);
+  answer(false);
+  ctx.academySubmitStageExam(id);
+  assert.equal(user.academyRecord.exams[id].passed, false);
+  assert.equal(user.academyRecord.lessons[id], undefined);
+  assert.match(text(ctx.state.modal), /Нужно повторить урок.*Открыть урок/);
+  answer(true);
+  ctx.academySubmitStageExam(id);
+  assert.deepEqual([user.academyRecord.exams[id].correct, user.academyRecord.exams[id].total, user.academyRecord.exams[id].passed], [6, 6, true]);
+  assert.equal(user.academyRecord.lessons[id], true);
+  assert.equal(user.academyRecord.exams.stage2, undefined);
+  assert.match(text(ctx.state.modal), /Урок пройден/);
+  assert.match(text(ctx.renderAcademy()), /1\/5/);
+
+  const other = academy("measurer");
+  other.ctx.academyOpenStageExam(id);
+  other.ctx.academySubmitStageExam(id);
+  assert.equal(other.ctx.state.modal, null);
+  assert.equal(other.user.academyRecord, undefined);
 });
 
 test("measurer and manager open their own section, an unknown role gets the installer's", () => {

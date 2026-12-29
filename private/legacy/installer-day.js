@@ -682,7 +682,7 @@ function installerDayAcademyHtml(user) {
   const direction = /смарт|smart/.test(names) ? 'smart' : /(^|[^а-яё])защит|safety|security/.test(names) ? 'protective' : '';
   const today = lessons.find(item => item.direction === direction) || lessons[0];
   const videos = academyVideoLinks();
-  const body = (item) => `<ul>${item.checklist.map(text => `<li>${academyEsc(text)}</li>`).join('')}</ul>${/^https:\/\//.test(videos[item.id] || '') ? `<a class="iday-gh" href="${academyEsc(videos[item.id])}" target="_blank" rel="noopener">Смотреть видео</a>` : '<div class="iday-muted">Видео к этому уроку скоро появится.</div>'}`;
+  const body = (item) => `<ul>${item.checklist.map(text => `<li>${academyEsc(text)}</li>`).join('')}</ul>${/^https:\/\//.test(videos[item.id] || '') ? `<a class="iday-gh" href="${academyEsc(videos[item.id])}" target="_blank" rel="noopener">Смотреть видео</a>` : '<div class="iday-muted">Видео к этому уроку скоро появится.</div>'}${item.test ? `<button type="button" class="iday-gh" onclick="academyOpenStageExam('${item.id}')">${academyProgress()[item.id] ? 'Тест сдан. Пройти ещё раз' : 'Короткий тест'}</button>` : ''}`;
   return `${installerDayBack('Академия')}
     ${today ? installerDayTile('hours', `<div class="iday-k"><i class="iday-dot iday-hours"></i>${next ? 'К ближайшему объекту' : 'Начни с этого'}</div><h2>${academyEsc(today.title)}</h2><div>${academyEsc(today.outcome)}</div>`) : ''}
     ${typeof installerOnboardingDayHtml === 'function' ? installerOnboardingDayHtml() : ''}
