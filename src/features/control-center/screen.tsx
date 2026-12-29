@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { createPortal } from "react-dom";
 import {
   AudioLinesIcon, BotIcon, CloudIcon, CreditCardIcon, ExternalLinkIcon, FileTextIcon, GithubIcon, GlobeIcon, KeyRoundIcon, MailIcon, MegaphoneIcon,
-  MessageCircleIcon, MessageSquareTextIcon, MicIcon, PhoneIcon, SearchIcon, SendIcon, ServerIcon, SparklesIcon, XIcon, type LucideIcon,
+  MessageCircleIcon, MessageSquareTextIcon, MicIcon, PhoneIcon, SearchIcon, SendIcon, ServerIcon, SparklesIcon, TruckIcon, XIcon, type LucideIcon,
 } from "lucide-react";
 
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -16,7 +16,7 @@ const API = "/api/v1/control-center";
 const ICONS: Record<ServiceId, LucideIcon> = {
   twilio: MessageSquareTextIcon, whatsapp: MessageCircleIcon, zadarma: PhoneIcon, gmail: MailIcon, meta: MegaphoneIcon, google_ads: SearchIcon, marketing_email: SendIcon,
   cloudflare: CloudIcon, digitalocean: ServerIcon, github: GithubIcon, stripe: CreditCardIcon, openai: AudioLinesIcon, anthropic: SparklesIcon,
-  netlify: FileTextIcon, webnames: GlobeIcon, plaud: MicIcon,
+  netlify: FileTextIcon, webnames: GlobeIcon, plaud: MicIcon, ups: TruckIcon,
 };
 const NO_ANSWER = "Сервер не ответил. Проверьте связь и попробуйте ещё раз.";
 const DAY = 86_400_000;

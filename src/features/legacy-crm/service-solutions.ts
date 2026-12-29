@@ -1,4 +1,5 @@
 import { hideOtherPeoplesPay, managerPaySettingsForViewer } from "./manager-pay-protection";
+import { redactFilmOrigin } from "./film-origin";
 import { isSmartFilmCategory, redactSmartFilmPurchase, smartFilmPurchaseFact } from "./smart-film-purchase";
 type Row = Record<string, any>;
 const object = (x: unknown): Row => x && typeof x === 'object' && !Array.isArray(x) ? x as Row : {};
@@ -436,6 +437,8 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
   managerPaySettingsForViewer(object(copy.settings));
   // Owner, 2026-12-22: the smart film purchase sum is the owner's (smart-film-purchase.ts).
   redactSmartFilmPurchase(copy, false);
+  // Owner, 2026-12-28: where the film comes from is the owner's alone (film-origin.ts).
+  redactFilmOrigin(copy, false);
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
     // The road compensation: an installer sees only their own sum.

@@ -32,3 +32,29 @@ export const ROLE_NAMES = {
 } as const;
 
 export const DEFAULT_SESSION_HOURS = 168;
+
+/**
+ * Role codes on a login are not always the canonical ones. A staff row may say
+ * `manager`, `Manager`, `sales`, `office` or `Менеджер`. The calendar and the
+ * office screens treat those as the manager role. Unknown codes stay as they are.
+ */
+export function normalizeRoleCode(code: string): string {
+  const raw = String(code || "").trim();
+  const key = raw.toUpperCase();
+  if (key === "OWNER" || raw === "owner" || raw === "Владелец" || key === "ВЛАДЕЛЕЦ") return ROLE_CODES.OWNER;
+  if (
+    key === "MANAGER" ||
+    key === "SALES" ||
+    key === "OFFICE" ||
+    raw === "Менеджер" ||
+    key === "МЕНЕДЖЕР"
+  ) return ROLE_CODES.MANAGER;
+  if (key === "CONSULTANT" || key === "MEASURER" || raw === "Замерщик" || key === "ЗАМЕРЩИК") return ROLE_CODES.CONSULTANT;
+  if (key === "INSTALLER" || raw === "Монтажник" || key === "МОНТАЖНИК") return ROLE_CODES.INSTALLER;
+  if (key === "AI_SERVICE") return ROLE_CODES.AI_SERVICE;
+  return raw;
+}
+
+export function normalizeRoleCodes(codes: readonly string[]): string[] {
+  return [...new Set(codes.map((code) => normalizeRoleCode(code)).filter(Boolean))];
+}

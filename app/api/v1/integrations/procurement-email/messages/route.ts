@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 
 import { buildProcurementMessage, sendProcurementEmail } from "@/features/email/procurement";
+import { shippingRequest } from "@/features/film-parcels/core";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -40,10 +41,13 @@ export async function POST(request: NextRequest) {
       const to = String(vendor.email || "").trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw apiFailure(400, "supplier_email_missing", "Supplier has no confirmed email.");
       const message = buildProcurementMessage(purchaseRequest, vendor);
+      // Owner, 2026-12-28: the supplier names our project in the letter with the tracking number, so the parcel finds it.
+      const order = (Array.isArray(payload.orders) ? payload.orders as JsonObject[] : []).find((item) => item && String(item.id || "") === String(purchaseRequest.orderId || ""));
+      const shipping = shippingRequest([String(order?.number || "")]);
       const sent = await sendProcurementEmail({
         to,
         subject: message.subject,
-        text: message.text,
+        text: `${message.text}\n\n${shipping}`,
         idempotencyKey: `procurement-${purchaseRequestId}`,
       });
       const now = new Date().toISOString();

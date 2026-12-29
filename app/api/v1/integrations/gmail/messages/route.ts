@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { holdForClientHours } from "@/features/client-hours/queue";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
+import { managerMailFilter } from "@/features/gmail/manager-mail";
 import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
 import { sendingMailbox } from "@/features/mail/mailflare-core";
 import { activeMailflare, mailboxOfRow, mailboxReadFilter, mailViewerOf } from "@/features/mail/mailflare";
@@ -26,9 +27,10 @@ export async function GET(request: NextRequest) {
   // With Mailflare each manager has an own mailbox: the owner sees all, a manager the shared info@ plus their own.
   const mailflare = activeMailflare();
   const access = mailflare ? mailboxReadFilter(mailflare, mailViewerOf(auth.session), mailbox || null) : {};
+  const hidden = auth.session.roles.includes(ROLE_CODES.OWNER) ? {} : managerMailFilter();
   const messages = await prisma.gmailMessage.findMany({
     where: {
-      AND: [access],
+      AND: [access, hidden],
       gmail_connection_id: connection.gmail_connection_id,
       ...(labelId ? { label_ids: { has: labelId } } : {}),
       ...(orderId ? { legacy_order_id: orderId } : {}),
