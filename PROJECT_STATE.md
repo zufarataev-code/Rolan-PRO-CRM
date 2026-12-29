@@ -41,6 +41,12 @@
 - Проверка: `client-address-link.test.ts`, `e2e/client-address.browser.ts` (обе темы, 1440 и 390). Полный `npm test`, TypeScript, сборка и снимки идут в CI этого PR.
 - Адрес пока остаётся текстом на доске проектов, в календаре, в лидах и на «Главной»: владельцу предложено отдельно.
 
+## 2026-12-28 — CRM lead reporting for Metabase (Codex)
+
+- [Review branch](https://github.com/zufarataev-code/Rolan-PRO-CRM/pulls?q=head%3Acodex%2Fmetabase-lead-sync) `codex/metabase-lead-sync` from `423d29f5`. Added a restricted PostgreSQL view and an inactive [hourly Airbyte connection template](analytics/airbyte-leads.json). No production changes.
+- Verified on disposable PostgreSQL 17 with an empty bootstrap, zero Prisma drift and view-only access. All 3,193 unit tests (GNU coreutils), 43 E2E tests, typecheck, build and Airbyte API schema validation passed.
+- Pending review and release approval. Follow the [connection and rollback guide](docs/METABASE_LEADS.md) to configure the restricted source, verify the warehouse destination, enable the sync and reconcile two refreshes in Metabase.
+
 ## 2026-12-28 — Календарь: неоновая карта и районы поверх пульта владельца (Cursor)
 
 - Ветка `cursor/calendar-neon-districts-452f`, PR #986. Подтянута к `main` (`70cfcc3c`) после слияния PR #1035. Не сливать.
@@ -159,6 +165,16 @@
 - Снимки всех 12 сочетаний пересняты после исчезновения «Открываю раздел…». На телефоне чек варианта C больше не шире окна: сумма итога видна, таблица прокручивается вбок. Не слито.
 - Владелец выбрал карточки направлений как единственный вид «Состав» в обеих темах. Шапка карточки залита оттенком направления, буквы глубокого цвета, точка убрана. Переключатель `?kpVariant` снят. Цены и логика не менялись. Поля КП получили рамку `1px` `#3f4f4b`, радиус `8px`, высоту `46px` и жирное значение; тот же стандарт записан в `DESIGN.md` для всех форм. Слияние только по слову владельца. Не слито.
 - Итог и аванс перенесены в нижнюю панель вместе с кнопкой, вне прокрутки. Липкая полоса больше не закрывает строку карточки. Не слито.
+
+## 2026-12-24 — Подключение PWI Phone: контакты, «Не звонить», завершённые звонки (Claude)
+
+- Ветка `claude/pwi-phone-connection` от `main` `6c51ae7`, черновик PR #957. Ничего не выпущено и не подключено; ключ не создан.
+- Адреса `/phone-crm/v1/*` отвечают PWI Phone: поиск и карточка контакта, определение номера, проверка «Не звонить», приём завершённых звонков. Открывает их только ключ `pwi_phone` (Настройки → Интеграции), и больше ничего этот ключ не открывает. Ключ закрепляется за первой компанией PWI Phone, которая им воспользовалась.
+- «Не звонить» по номеру: таблица `do_not_call_numbers`, кнопка на карточках лида и клиента, кто и когда — в `activity_log`. Отметки холодной базы читаются там, где они стоят. Кнопка «Позвонить» через Zadarma не изменена и на отметку не смотрит.
+- Звонки PWI Phone (`pwi_phone_calls`) видны в «Звонках» карточки лида рядом с Zadarma; у карточки клиента «Звонки» появились впервые.
+- Миграция `20261225030000_pwi_phone_connection` только добавляет: две таблицы и колонку `integration_api_keys.organization_id`.
+- Проверено на одноразовой базе с выдуманными данными: `e2e/pwi-phone.e2e.ts` 5/5, typecheck и сборка чисто, 2813 из 2816 тестов. Три упавших — `watch-production-releases.test.ts`, на этом Mac они падают и без этих правок. Ответы проверены схемами самого PWI Phone.
+- Дальше: проверка Codex, решение владельца о слиянии, затем ключ и подключение в консоли PWI Phone.
 
 ## 2026-12-26 — Период только на Канбане «Проекты» (Codex)
 
@@ -4757,3 +4773,5 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Focused calendar/measurement/field tests passed locally (69), then focused visit/field tests after mobile adjustments (29). Full CI and real mobile flow verification pending; draft PR only. Production untouched until the owner's separate explicit approval.
 - PR #1044 follow-up: a 390px headless Chrome full stitched-page test (invented local fixture; no connection to production) revealed the active mm-v2 CSS deliberately hides the old header. Moved «← Проект» into its own always-visible strip outside the hidden header, used the theme's contrast colors, renamed the surveyor's hand-in button «Сдать замер». Both light and emerald fixture flows passed: arrival → measurements → return → checkout, contact link, 44px targets, no overflow, checkout not a status transition. The full local test run was 3195/3198, with three unrelated production watcher/process tests failing on this Mac; current CI still required. Local typecheck previously only failed on stale generated Prisma ContractorJob types, not this patch; CI generates from the current schema.
 - PR #1044 follow-up QA: after independent checkout, the re-opened form now says «Выезд закончен · [время] · замер ещё не сдан» rather than claiming the measurement was finished, and the old footer also says «Сдать замер». Existing valid hand-in still closes a running timer, and hand-in after physical checkout preserves its original time; invalid submission stays scheduled. All 36 focused visit/unblock/field tests passed, and the offline 390px fixture (light and emerald) passed arrival → form → back → checkout → reload → reopen → back with the same checkout stamp and no browser errors. This is not a real iPhone test. Current draft must pass refreshed CI; no production or unrelated PR merge. Preserve this distinction when subsequently rebasing the held #1014 measurement UI.
+
+- 2026-12-28 release follow-up for approved #1045: cherry-picked its exact functional files into `codex/metabase-lead-sync-release-20261228` from `2686918` (#957); only the two documentation conflicts were resolved, retaining both authors' entries. Original branch unchanged. Read-only production schema preflight: migration role can create schemas, reporting schema absent, all four source tables exist and SHA-256 available. Disposable PostgreSQL 17 CI bootstrap applied all 73 migrations with no Prisma drift; dedicated reader can select the view but not raw leads, touchpoints or activity log. No external connector, reader credentials or production data changed. Existing owner approval for #1045 covers the identical functional change; full fresh CI and ordinary release sequence still required.

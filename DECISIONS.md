@@ -13,6 +13,10 @@
 - This changes the August 2026 decision to keep no keys on that page. A key is entered by the owner in the CRM form, checked by one read-only request to the service, and stored encrypted (AES-256-GCM, table `service_keys`). Only the last four characters are ever shown. A key never appears in the repository, the logs, an error, a chat or an answer of the assistants' connector. Passwords are still not stored.
 - An assistant acts through the CRM server and never sees a key. Any change in a service, any spend and any message to a client still needs the owner's separate word. Keys that already stand on the server are shown as standing and are not replaced from the page. Banks and card issuers have no place here.
 
+## 2026-12-28 — Metabase counts canonical CRM leads separately from ad credits
+
+Use one pseudonymous row per lead with the CRM source, Pacific intake date, stage and verified outcome. Airbyte replaces the dedicated snapshot hourly so deletions, attribution corrections and sale retractions reach reporting even when the lead timestamp stays unchanged. Keep contact details, free text, click IDs and raw provider data in the CRM.
+
 ## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
 
 - The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
@@ -78,6 +82,12 @@ The owner-only historical report can accept a private rate profile from the auth
 - The measurer and installer phone chrome keeps its light bars with dark letters in the light theme.
 
 Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph», which took the photograph away from the light theme.
+
+## 2026-12-24 — PWI Phone получает отдельный узкий ключ, «Не звонить» хранится по номеру
+
+- Предложено в PR `claude/pwi-phone-connection`, действует после слияния. PWI Phone ходит только в `/phone-crm/v1/*` со своим ключом `pwi_phone`; ключ ассистента там не подходит, а этот ключ не открывает `/api/v1`. Ответы — без обёртки `{data,meta,errors}`: формат задан опубликованным договором PWI Phone.
+- «Не звонить» относится к номеру, а не к карточке: отметка на одной карточке видна на всех с тем же номером. Отметки холодной базы не копируются, проверка читает их вживую. Если CRM не может ответить полностью, она отвечает ошибкой, и телефон не звонит. Отметка отдельна от ответа STOP на SMS.
+- Клиенты и лиды видны в телефоне всем его сотрудникам; компании холодной базы не показываются и участвуют только в проверке «Не звонить». Переписка из PWI Phone в CRM не передаётся.
 
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 
