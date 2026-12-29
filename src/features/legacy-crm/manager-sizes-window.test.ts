@@ -85,6 +85,12 @@ function setup(rooms: { id: string; name: string; windows: Win[] }[], fields: Re
     getCatalogItem: () => null,
     uid: () => `n${++next}`,
     inches_to_mm: (inch: number) => inch * 25.4,
+    parseWindowQty: (raw: unknown, opts?: { blank?: string }) => {
+      const text = String(raw ?? "").trim();
+      if (text === "") return opts?.blank === "zero" ? 0 : "";
+      const n = parseInt(text, 10);
+      return Number.isFinite(n) ? n : 0;
+    },
     measureRememberWindowCut: (w: Win) => { w.cutWidth = w.width + 25.4; },
     managerRememberedFilmId: () => "",
     managerMobileWindowKey: (...ids: string[]) => ids.join(":"),

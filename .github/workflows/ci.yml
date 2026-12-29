@@ -634,6 +634,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Phone measurement quantity, save flow, photos and submit
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/measure-qty-submit.browser.ts
+
+      - name: Phone measurement screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measure-qty-submit-screenshots
+          path: test-results/measure-qty-submit/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: The measurer's visit from the calendar to the sizes, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

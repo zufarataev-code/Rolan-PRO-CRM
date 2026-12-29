@@ -195,6 +195,72 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, 
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   color: #0b3d30 !important;
   -webkit-text-fill-color: #0b3d30 !important;
+  background: #f7fffb !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-card .mm-v2-title,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft b {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft span {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved b,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved-ok {
+  color: #0b6b4e !important;
+  -webkit-text-fill-color: #0b6b4e !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .done {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border: 2px solid #004d4f !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved,
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved b {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved-ok {
+  color: #9ef0c4 !important;
+  -webkit-text-fill-color: #9ef0c4 !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .done {
+  background: #12382e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 2px solid #8fd0b4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state.saved {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state.unsaved {
+  color: #fff6e8 !important;
+  -webkit-text-fill-color: #fff6e8 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err button {
+  color: #8f2424 !important;
+  -webkit-text-fill-color: #8f2424 !important;
 }
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-dim-label {
   fill: #111 !important;
