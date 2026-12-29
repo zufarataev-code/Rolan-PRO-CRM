@@ -3,6 +3,7 @@ import {
   ZADARMA_STATS_PAGE,
   ZADARMA_SYNC_INTERVAL_MS,
   backfillWindows,
+  catchUpWindow,
   formatZadarmaDate,
   mergeZadarmaPbxStats,
   recentSyncWindow,
@@ -48,11 +49,12 @@ function syncStatePath() {
 
 async function loadPersistedBackfill() {
   const current = state();
-  if (current.backfillDone || current.backfillIndex > 0) return;
+  if (current.backfillDone || current.backfillIndex > 0 || current.lastSuccessAt) return;
   try {
-    const saved = JSON.parse(await readFile(syncStatePath(), "utf8")) as { backfillIndex?: unknown; backfilledFrom?: unknown; backfillDone?: unknown };
+    const saved = JSON.parse(await readFile(syncStatePath(), "utf8")) as { backfillIndex?: unknown; backfilledFrom?: unknown; backfillDone?: unknown; lastSuccessAt?: unknown };
     if (typeof saved.backfillIndex === "number" && saved.backfillIndex >= 0) current.backfillIndex = saved.backfillIndex;
     if (typeof saved.backfilledFrom === "string") current.backfilledFrom = saved.backfilledFrom;
+    if (typeof saved.lastSuccessAt === "string") current.lastSuccessAt = saved.lastSuccessAt;
     current.backfillDone = saved.backfillDone === true;
   } catch {
     // First run, or the file is not writable yet: the in-memory cursor still works for this process.
@@ -68,6 +70,7 @@ async function savePersistedBackfill() {
       backfillIndex: current.backfillIndex,
       backfilledFrom: current.backfilledFrom,
       backfillDone: current.backfillDone,
+      lastSuccessAt: current.lastSuccessAt,
     }));
   } catch {
     // A missing state file only means the next restart reads the three months again.
@@ -172,21 +175,31 @@ export async function runZadarmaHistorySync(options: { now?: Date; recentOnly?: 
     const offset = zadarmaOffsetMinutes(await zadarmaRequest("/v1/info/timezone/"));
     const windows = [recentSyncWindow(now)];
     const older = backfillWindows(now);
-    if (!options.recentOnly && current.backfillIndex < older.length) windows.push(older[current.backfillIndex]);
+    const catchUp = !options.recentOnly && current.backfillDone ? catchUpWindow(now, current.lastSuccessAt) : null;
+    if (catchUp) windows.push(catchUp);
+    else if (!options.recentOnly && current.backfillIndex < older.length) windows.push(older[current.backfillIndex]);
+    let complete = true;
     for (const [index, window] of windows.entries()) {
       const read = await readWindow(window.from, window.to, offset);
       const saved = await saveSyncedCalls(mergeZadarmaPbxStats(read.rows, offset));
       added += saved.added;
       updated += saved.updated;
-      if (index > 0 && read.complete) {
+      if (!read.complete) complete = false;
+      if (index > 0 && !catchUp && read.complete) {
         current.backfillIndex += 1;
         current.backfilledFrom = window.from.toISOString();
         current.backfillDone = current.backfillIndex >= older.length;
         await savePersistedBackfill();
       }
     }
-    current.lastSuccessAt = new Date().toISOString();
-    current.lastError = "";
+    if (complete) {
+      // A gap longer than 30 days is caught up one slice at a time; otherwise the watermark is now.
+      current.lastSuccessAt = catchUp && catchUp.to.getTime() < recentSyncWindow(now).from.getTime()
+        ? catchUp.to.toISOString()
+        : new Date().toISOString();
+      current.lastError = "";
+      await savePersistedBackfill();
+    }
     if (added || updated) console.info(`[Zadarma] calls from statistics: ${added} new, ${updated} completed`);
     return { added, updated, skipped: false };
   } catch (error) {

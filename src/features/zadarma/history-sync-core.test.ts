@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   ZADARMA_BACKFILL_DAYS,
   backfillWindows,
+  catchUpWindow,
   formatZadarmaDate,
   mergeZadarmaPbxStats,
   parseZadarmaDate,
@@ -35,6 +36,15 @@ test("reads the last day every cycle and three months back a month at a time", (
   assert.equal(older.length, 3);
   for (let i = 1; i < older.length; i += 1) assert.equal(older[i].to.getTime(), older[i - 1].from.getTime());
   assert.equal(older.at(-1)!.from.getTime(), now.getTime() - ZADARMA_BACKFILL_DAYS * 24 * 60 * 60 * 1000);
+});
+
+test("a sync gap longer than the recent window is caught up instead of dropped", () => {
+  const now = new Date(Date.UTC(2026, 11, 28, 17, 0, 0));
+  assert.equal(catchUpWindow(now, new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString()), null);
+  const gap = catchUpWindow(now, new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString());
+  assert.ok(gap);
+  assert.equal(gap!.to.getTime(), recentSyncWindow(now).from.getTime());
+  assert.equal(gap!.from.toISOString(), new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString());
 });
 
 test("one incoming call that rang two employees becomes one call of the one who answered", () => {

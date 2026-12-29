@@ -32,10 +32,7 @@ function week() {
 
 test("installers and measurers may open the calendar and nothing else of /crm", () => {
   for (const path of ["/crm/calendar", "/api/v1/crm-ui/calendar"]) {
-    const roles = getRolesForPath(path) ?? [];
-    for (const role of [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT]) {
-      assert.ok(roles.includes(role), `${role} opens ${path}`);
-    }
+    assert.equal(getRolesForPath(path), null, `${path} opens for every signed-in employee`);
   }
   for (const path of ["/crm", "/crm/projects", "/api/v1/crm-ui/projects"]) {
     const roles = getRolesForPath(path) ?? [];
@@ -48,6 +45,10 @@ test("installers and measurers may open the calendar and nothing else of /crm", 
   assert.equal(crmViewerRole([ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT]), "manager");
   assert.equal(crmViewerRole(["manager"]), "manager");
   assert.equal(crmViewerRole(["Менеджер"]), "manager");
+  assert.equal(crmViewerRole(["SALES_LEAD"]), "manager", "an unrecognised staff role still gets the office calendar");
+  assert.equal(crmViewerRole([ROLE_CODES.MANAGER, ROLE_CODES.CONSULTANT]), "manager", "a manager with a measurer flag stays office");
+  assert.equal(crmViewerRole([ROLE_CODES.INSTALLER]), "installer");
+  assert.equal(crmViewerRole([ROLE_CODES.CONSULTANT]), "measurer");
   assert.deepEqual(crmNavFor("measurer"), []);
   assert.equal(crmSectionSrc("orders", "measurer"), null);
 });
@@ -132,8 +133,9 @@ test("the measurer and the installer open the owner's calendar «один в о�
   assert.match(shell, /role === "measurer" \? \[/);
   assert.match(shell, /\(role === "installer" \|\| role === "measurer"\) && !pathname\.startsWith\("\/crm\/calendar"\)/);
   const layout = readFileSync("app/crm/layout.tsx", "utf8");
-  assert.match(layout, /ROLE_CODES\.CONSULTANT/);
-  assert.match(layout, /installer \? "installer" : "measurer"/);
+  assert.match(layout, /calendarViewerKind\(session\.roles\)/);
+  assert.match(layout, /kind === "installer" \|\| kind === "measurer"/);
+  assert.match(layout, /<CrmShell role=\{kind\}/);
 });
 
 test("field roles get colour dock icons and a side menu on a computer", () => {

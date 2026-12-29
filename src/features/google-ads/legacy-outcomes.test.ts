@@ -26,6 +26,19 @@ test("a timed-out pass backs off and a concurrent pass does not start a second s
   assert.equal(started, 1);
   assert.deepEqual(await reconcileLegacyGoogleAdsOutcomes(), { recorded: 0, failed: 0 }, "the next cycle waits instead of opening more timed-out transactions");
   assert.equal(started, 1);
+  resetLegacyReconcileStateForTests();
+  (prisma.legacyWorkspace as any).findUnique = async () => ({ payload: { orders: [{ id: "slow-a" }, { id: "slow-b" }] } });
+  (prisma.acquisitionTouchpoint as any).findMany = async () => [
+    { legacy_order_id: "slow-a", lead_id: "lead-1", acquisition_touchpoint_id: "touch-a" },
+    { legacy_order_id: "slow-b", lead_id: "lead-2", acquisition_touchpoint_id: "touch-b" },
+  ];
+  const attempted: string[] = [];
+  (prisma as any).$transaction = async () => {
+    attempted.push("try");
+    throw new Prisma.PrismaClientKnownRequestError("transaction timed out", { code: "P2028", clientVersion: "test" });
+  };
+  assert.equal((await reconcileLegacyGoogleAdsOutcomes()).failed, 1);
+  assert.equal(attempted.length, 1, "a timeout stops the batch instead of skipping the rest");
 
   resetLegacyReconcileStateForTests();
   let release: () => void = () => undefined;

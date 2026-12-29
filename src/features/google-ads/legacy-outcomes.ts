@@ -180,10 +180,12 @@ export async function reconcileLegacyGoogleAdsOutcomes() {
       return saleIds === null || saleIds.has(order.id);
     });
     if (state.cursor >= work.length) state.cursor = 0;
-    const batch = work.slice(state.cursor, state.cursor + LEGACY_RECONCILE_BATCH);
-    state.cursor = state.cursor + batch.length >= work.length ? 0 : state.cursor + batch.length;
+    const start = state.cursor;
+    const batch = work.slice(start, start + LEGACY_RECONCILE_BATCH);
     let recorded = 0, failed = 0;
+    let attempted = 0;
     for (const order of batch) {
+      attempted += 1;
       const point = pointFor(order);
       const contact = point ? undefined : contactLeads.get(order.id);
       const source = point ?? (contact && { lead_id: contact.leadId, client_id: null, acquisition_touchpoint_id: null, session_attributes: null });
@@ -236,12 +238,15 @@ export async function reconcileLegacyGoogleAdsOutcomes() {
         failed += 1;
         console.error("[google-ads] legacy project reconciliation failed", { project_id: order.id, code: code || "invalid_project_outcome" });
         if (code === "P2028") {
+          // Keep the timed-out project and the rest of this batch for the next pass.
+          state.cursor = start + attempted - 1;
           state.pausedUntil = Date.now() + LEGACY_RECONCILE_BACKOFF_MS;
-          break;
+          return { recorded, failed };
         }
       }
       await yieldEventLoop();
     }
+    state.cursor = start + batch.length >= work.length ? 0 : start + batch.length;
     return { recorded, failed };
   } finally {
     state.running = false;

@@ -6,7 +6,8 @@
 - Настройки → Интеграции: «Расшифровка звонков» — облако OpenAI or night-only local worker, language auto/ru/en. Default is cloud when `OPENAI_API_KEY` is set.
 - Cloud path streams the Zadarma recording with a size cap, splits files over 24 MB, retries with backoff, keeps at most 2 transcriptions at once, and stores the text on `zadarma_calls.transcript`. Automatic review uses that text during the day. CallRail still stores no recording.
 - Needs `OPENAI_API_KEY` on the server. Latest successful deploy `52622960608` ran «Sync protected OpenAI voice key», which refuses a missing key. Current Server diagnose does not yet print the OpenAI count; this PR adds that count only. Claude review still needs `ANTHROPIC_API_KEY`.
-- Not merged.
+- Подтянута `origin/main` (`bab5fe9c`, #1084). Курсор сверки Google Ads двигается только по уже обработанным проектам. После завершённой загрузки Zadarma разрыв длиннее суток дочитывается отдельно.
+- Не слито.
 
 ## 2026-12-29 — CRM again answers during the work day (Cursor)
 
@@ -16,6 +17,14 @@
 - Change, same integrations: Whisper uses 1 thread, needs 2200 MB free, and stays idle during the Los Angeles work day unless `CALL_TRANSCRIBE_DAYTIME=on`. Automatic review does not download recordings then. Zadarma backfill progress is kept in `/home/runcloud/rolanpro-zadarma-sync.json` and calls are saved in batches. Legacy Google Ads reconciliation skips idle projects, works 40 projects a pass, yields to the event loop, treats a duplicate write as already done, stops and waits 10 minutes after `P2028`, and will not run twice at once. Server diagnose now prints process command lines, cron, long Postgres activity without SQL text, and transcriber/Zadarma worker state.
 - Today's merged screens (#1077 calendar, #1078 notes, #1079/#1081 measurement, #1064 mail aliases) were checked for a new full-table poll or tight mail retry. Notes counts read only lead-note activity rows; mail still polls every 5 minutes. They are not the 28.12 slowdown.
 - Not merged. After release, re-run Server diagnose and confirm Next.js CPU, health checks, and that Whisper is idle before 22:00 LA.
+
+## 2026-12-29 — Календарь без ограничений для офиса, карта с ошибкой Google (Cursor)
+
+- Ветка `cursor/manager-calendar-open-e8e7` от `main` (`07ebabc8`). Не сливать без слова владельца.
+- Менеджер и любой сотрудник, который не является только монтажником или только замерщиком, открывает общий календарь: все замеры, монтажи и консультации. Замерщик и монтажник видят только свои выезды. Менеджер с флагом замерщика остаётся в офисном календаре. Нет карточки сотрудника — календарь всё равно открывается.
+- Карта заказов: ключ читается на сервере при запросе (`GOOGLE_MAPS_BROWSER_API_KEY`, запасной `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`) и уходит в браузер в ответе календаря, не из сборки. `mapId` (`settings.calendarMapId`) нужен только для стиля; без него рисуется неоновый стиль. Заглушка «Карта временно недоступна» показывается, когда ключа нет или Google отказал. Роль менеджера карту не прячет. Владельцу на заглушке пишется имя ошибки Google.
+- «Server diagnose» печатает роли Данила и Миши без почты и телефона, и отдельно: задан ли ключ карт (0/1) и ответ Geocoding без самого ключа.
+- Проверено: `npm test` 3410/3410, `tsc --noEmit`, `e2e/calendar-tasks.browser.ts`. Не слито.
 
 ## 2026-12-29 — Заметки на карточке лида и проекта (Cursor)
 
