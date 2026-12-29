@@ -11,6 +11,7 @@ import {
   linkTelegramChat,
   readTelegramUpdate,
   TELEGRAM_REPLIES,
+  textForTeamChat,
   TELEGRAM_SHARE_PHONE_BUTTON,
   TELEGRAM_TOKEN_PATTERN,
   telegramChatsOf,
@@ -128,8 +129,9 @@ export async function sendTelegramMessage(chatId: string, html: string, extra: R
 export async function sendTelegramToTeamChat(chatId: unknown, html: unknown) {
   const chat = String(chatId ?? "").trim();
   const text = String(html ?? "");
-  if (!isTeamChat(await workspacePayload(), chat)) return { ok: false as const, error: "Этот Chat ID не привязан ни к одному сотруднику." };
-  return sendTelegramMessage(chat, text);
+  const payload = await workspacePayload();
+  if (!isTeamChat(payload, chat)) return { ok: false as const, error: "Этот Chat ID не привязан ни к одному сотруднику." };
+  return sendTelegramMessage(chat, textForTeamChat(payload, chat, text));
 }
 
 /** The same notice to several employee cards (each person once). Never throws. */

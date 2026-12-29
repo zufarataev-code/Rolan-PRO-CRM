@@ -5,6 +5,10 @@
  * every save, so nothing was ever sent.
  */
 
+import { stripMoney } from "@/features/push/events";
+
+const MONEY = /\$|USD|доллар|dollar/i;
+
 /** A BotFather token: «123456789:AA…». */
 export const TELEGRAM_TOKEN_PATTERN = /^\d{6,12}:[A-Za-z0-9_-]{30,64}$/;
 
@@ -74,6 +78,22 @@ export function isTeamChat(payload: Row | null | undefined, chatId: unknown) {
   return Boolean(chat) && telegramTeam(payload).some((user) => user.telegramChatId === chat);
 }
 
+const OFFICE_CARDS = new Set(["owner", "manager", "sales"]);
+/**
+ * What this chat may read. A chat that belongs to no office card (an installer, a measurer) never gets the
+ * client's page with the prices or a sum, whatever the page that asked for the message wrote: a CRM tab left
+ * open from before an update keeps sending the old text.
+ */
+export function textForTeamChat(payload: Row | null | undefined, chatId: unknown, html: string) {
+  const chat = String(chatId ?? "").trim();
+  if (telegramTeam(payload).some((user) => user.active && user.telegramChatId === chat && OFFICE_CARDS.has(user.role))) return html;
+  return html
+    .replace(/<a\s[^>]*href=["'][^"']*\/proposal\/[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, "")
+    .replace(/https?:\/\/[^\s"'<>]*\/proposal\/[^\s"'<>]*/gi, "")
+    .split("\n").map((line) => (MONEY.test(line) ? stripMoney(line) : line)).join("\n")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /** Text for Telegram's HTML mode: the three characters it reads as markup. */
 export function telegramEscape(value: unknown) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -119,7 +139,7 @@ export const TELEGRAM_SHARE_PHONE_BUTTON = "📱 Отправить мой но�
 export const TELEGRAM_REPLIES = {
   start: (firstName: string) =>
     `Здравствуйте${firstName ? `, ${firstName}` : ""}! Это бот уведомлений Rolan PRO CRM.\n\nНажмите кнопку «${TELEGRAM_SHARE_PHONE_BUTTON}» внизу — я найду вашу карточку сотрудника по номеру и буду присылать сюда уведомления CRM.`,
-  linked: (names: string[]) => `Готово, ${names[0]}. Уведомления Rolan PRO CRM теперь приходят сюда: новые заявки, задачи, замеры, монтажи.`,
+  linked: (names: string[]) => `Готово, ${names[0]}. Уведомления Rolan PRO CRM теперь приходят сюда. Кто работает на монтаже, получит здесь свои заказ-наряды: адрес, время и размеры.`,
   unknownPhone: (chatId: string) =>
     `Этого номера нет в карточках сотрудников CRM. Попросите владельца вписать ваш телефон в вашу карточку («Команда») и нажмите кнопку ещё раз.\n\nВаш Chat ID: ${chatId}`,
   notOwnPhone: `Нужен ваш собственный номер. Нажмите кнопку «${TELEGRAM_SHARE_PHONE_BUTTON}» внизу — пересланный контакт не подходит.`,

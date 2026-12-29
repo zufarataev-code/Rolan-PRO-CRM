@@ -1,0 +1,15 @@
+/* The performer's sheet: the contractor's job page (app/job/job.css) plus a table of sizes for a phone. */
+.wo-page .job-card h2 { margin: 0 0 8px; font-family: "Unbounded", sans-serif; font-size: 17px; font-weight: 500; line-height: 1.3; }
+.wo-page .job-card h3 { margin: 16px 0 4px; font-size: 16px; font-weight: 700; }
+.wo-page .job-facts div { grid-template-columns: 88px minmax(0, 1fr); }
+.wo-page .wo-number { margin: -6px 0 14px; color: var(--brand-emerald-mid); }
+.wo-page .wo-pdf { display: grid; place-items: center; text-decoration: none; }
+.wo-page .wo-when, .wo-page .wo-line { margin: 0 0 6px; }
+.wo-page .wo-when b { font-size: 18px; }
+.wo-page .wo-when span { display: block; color: var(--brand-emerald-mid); font-size: 14px; }
+.wo-page table { width: 100%; border-collapse: collapse; }
+.wo-page th { padding: 6px 6px 6px 0; border-bottom: 1px solid var(--brand-mint); color: var(--brand-emerald-mid); font-size: 13px; font-weight: 400; text-align: left; vertical-align: bottom; }
+.wo-page td { padding: 9px 6px 9px 0; border-bottom: 1px solid var(--brand-mint); vertical-align: top; overflow-wrap: anywhere; }
+.wo-page td:nth-child(2) { font-size: 18px; white-space: nowrap; }
+.wo-page :is(th, td):last-child { padding-right: 0; text-align: right; }
+.wo-page td small { display: block; color: var(--brand-emerald-mid); font-size: 13px; line-height: 1.35; }
