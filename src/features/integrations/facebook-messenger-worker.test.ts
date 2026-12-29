@@ -355,6 +355,7 @@ async function runWorker(
   assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>,
   gapMs = 0,
   setup: { kvWritesFail?: boolean; initialState?: Record<string, unknown>; object?: string; kv?: Record<string, string> } | string = {},
+  managerTalks = false,
 ) {
   const options = typeof setup === "string" ? { object: setup } : setup;
   const object = options.object ?? "page";
@@ -380,6 +381,7 @@ async function runWorker(
     },
   };
   const crm: Array<Record<string, unknown>> = [];
+  const inbox: Array<{ conversations: Array<{ messages: Array<Record<string, unknown>> }> }> = [];
   const sent: string[] = [];
   const systemPrompts: string[] = [];
   const assistantInputs: string[] = [];
@@ -392,6 +394,10 @@ async function runWorker(
       if (typeof body.system === "string") systemPrompts.push(body.system);
       assistantInputs.push(JSON.stringify(body.messages ?? []));
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(await assistant(assistantCalls++)) }] }), { status: 200 });
+    }
+    if (url.endsWith("/api/integrations/facebook-messenger/messages")) {
+      inbox.push(body);
+      return new Response(JSON.stringify({ data: { silent: managerTalks ? [{ platform: "messenger", external_contact_id: "1" }] : [] } }), { status: 200 });
     }
     if (url.startsWith("https://crm.test")) {
       crm.push(body);
@@ -418,7 +424,7 @@ async function runWorker(
   } finally {
     globalThis.fetch = realFetch;
   }
-  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites, systemPrompts, assistantInputs };
+  return { crm, inbox, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites, systemPrompts, assistantInputs };
 }
 
 // Codex review of #728: «Call me tomorrow at 10, my number is 8185550100» from a customer with no name was
@@ -795,4 +801,84 @@ test("typed contact details keep paid first touch, later ads never replace an or
   assert.equal(instagram.crm[0].ad_id, "12345");
   assert.equal(instagram.crm[0].service_type, "Smart Film");
   assert.equal(instagram.crm[0].ad_source, undefined);
+});
+
+// Owner, 2026-12-28: «чтобы можно было видеть переписку». Every message goes to the CRM; when a manager has
+// answered from there, the bot stays silent and only remembers what the customer says.
+test("the CRM gets both sides of the conversation, and the bot is silent while a manager talks", async () => {
+  const hello = [[{ sender: { id: "1" }, timestamp: Date.now(), message: { mid: "m1", text: "How much is it?" } }]];
+  const answer = () => ({ reply: "Happy to help.", stage: "qualifying", lead: {} });
+  const usual = await runWorker(hello, answer);
+  const saved = usual.inbox.flatMap(item => item.conversations).flatMap(item => item.messages);
+  assert.deepEqual(saved.map(message => [message.direction, message.author, message.text]), [
+    ["in", "client", "How much is it?"], ["out", "bot", usual.sent[0]],
+  ]);
+  const silent = await runWorker(hello, answer, 0, "page", true);
+  assert.equal(silent.assistantCalls, 0);
+  assert.deepEqual(silent.sent, []);
+  assert.equal(silent.state.history.at(-1).content, "How much is it?");
+});
+
+async function askWorker(payload: unknown, graph: { status: number; body: unknown }, secret = "01234567890123456789012345678901") {
+  const { handleCrmRequest } = await import("../../../integrations/facebook-messenger-worker/src/inbox");
+  const raw = JSON.stringify(payload);
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const calls: Array<{ url: string; body: Record<string, unknown> | null }> = [];
+  const remembered: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown, init?: { body?: string }) => {
+    calls.push({ url: String(input), body: init?.body ? JSON.parse(init.body) : null });
+    return new Response(JSON.stringify(graph.body), { status: graph.status });
+  }) as typeof fetch;
+  try {
+    const response = await handleCrmRequest(
+      new Request("https://bot.test/crm/inbox", { method: "POST", body: raw, headers: {
+        "x-rolanpro-timestamp": timestamp, "x-rolanpro-signature": await signCrmBody(raw, timestamp, secret),
+      } }),
+      { PAGE_TOKEN: "t", PAGE_ID: "page", ROLANPRO_CRM_URL: "https://crm.test", ROLANPRO_CRM_SHARED_SECRET: "01234567890123456789012345678901" } as never,
+      async (_contact, words) => { remembered.push(words); },
+    );
+    return { status: response.status, json: await response.json() as Record<string, any>, calls, remembered };
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+test("a manager's text and file leave only on a signed request of the CRM", async () => {
+  const to = { action: "send", platform: "messenger", external_contact_id: "1" };
+  const sent = { status: 200, body: { message_id: "mid.1" } };
+  const words = await askWorker({ ...to, text: "Saturday works" }, sent);
+  assert.deepEqual(words.json, { data: { message_id: "mid.1" } });
+  assert.deepEqual(words.calls[0].body, { recipient: { id: "1" }, messaging_type: "RESPONSE", message: { text: "Saturday works" } });
+  assert.deepEqual(words.remembered, ["Saturday works"]);
+
+  const photo = await askWorker({ ...to, attachment: { type: "image", url: "https://crm.test/api/public/files?key=a" } }, sent);
+  assert.deepEqual(photo.calls[0].body?.message, { attachment: { type: "image", payload: { url: "https://crm.test/api/public/files?key=a" } } });
+  assert.deepEqual(photo.remembered, ["[image sent to the customer]"]);
+
+  const forged = await askWorker({ ...to, text: "x" }, sent, "another-secret-another-secret-123");
+  assert.equal(forged.status, 401);
+  assert.equal(forged.calls.length, 0);
+  for (const bad of [to, { ...to, attachment: { type: "image", url: "http://crm.test/a" } }, { action: "drop" }]) {
+    const refused = await askWorker(bad, sent);
+    assert.equal(refused.status, 400);
+    assert.equal(refused.calls.length, 0);
+  }
+  const late = await askWorker({ ...to, text: "x" }, { status: 400, body: { error: { message: "This message is sent outside of allowed window.", error_subcode: 2018278 } } });
+  assert.equal(late.json.errors[0].code, "window_closed");
+  assert.deepEqual(late.remembered, []);
+});
+
+test("the page's own history is read with names, sides and photos", async () => {
+  const page = await askWorker({ action: "conversations", platform: "messenger" }, { status: 200, body: {
+    data: [{ participants: { data: [{ id: "page", name: "Rolan PRO" }, { id: "1", name: "Anna Test" }] }, messages: { data: [
+      { id: "a", message: "Hello", from: { id: "page" }, created_time: "2026-12-28T16:00:00+0000" },
+      { id: "b", message: "", from: { id: "1" }, created_time: "2026-12-28T15:00:00+0000", attachments: { data: [{ mime_type: "image/jpeg", image_data: { url: "https://scontent.fbcdn.net/a.jpg" } }] } },
+    ] } }],
+    paging: { next: "x", cursors: { after: "next-page" } },
+  } });
+  const [conversation] = page.json.data.conversations;
+  assert.equal(conversation.contact_name, "Anna Test");
+  assert.deepEqual(conversation.messages.map((message: any) => [message.direction, message.author, message.attachments?.[0].type ?? message.text]), [["out", "page", "Hello"], ["in", "client", "image"]]);
+  assert.equal(page.json.data.after, "next-page");
 });

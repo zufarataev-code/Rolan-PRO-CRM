@@ -1,4 +1,22 @@
 import type { CrmCalendarEvent } from "@/features/crm-shell/types";
+import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
+
+export type CalendarViewerRole = "owner" | "manager" | "installer" | "measurer";
+
+/** Every calendar surface opens the project itself, never the measurements list or form. */
+export function calendarEventHref(event: Pick<CrmCalendarEvent, "projectId" | "consultationId" | "leadId">, role: CalendarViewerRole, from = "/crm/calendar") {
+  const field = role === "installer" || role === "measurer";
+  if (!event.projectId) {
+    if (field) return event.consultationId ? `/legacy-crm#/consultation/${encodeURIComponent(event.consultationId)}` : "";
+    return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";
+  }
+  return field ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}/card` : crmProjectOpenHref(event.projectId, from);
+}
+
+/** An address of the working CRM: one page, its sections differ only by «#…» (see CrmLink). */
+export function opensWorkingCrm(href: string) {
+  return /^\/legacy-crm(?:[?#]|$)/.test(href);
+}
 
 /** Events in the order they happen. */
 export function sortByTime<T extends Pick<CrmCalendarEvent, "at">>(events: T[]) {

@@ -62,7 +62,7 @@ test('the owner\'s example: 300 sq ft solar on a ladder, 60 ft silicone, 1.5 h o
   });
   // film 300 × 2.5 × 1.2 = 900; silicone 60 × 1.5 × 1.2 = 108; crew 1008 → 504 each, plus road
   assert.equal(pay('jr'), 504 + 30);
-  assert.equal(pay('sr'), Math.round((504 * 1.1 + 30) * 100) / 100);
+  assert.equal(pay('sr'), 504 + 30, 'senior percent is off, so the crew splits equally');
 });
 
 test('with the piece-rate flag on, a French window pays 1.2 and a plain window pays 1.0', () => {
@@ -81,7 +81,7 @@ test('with the piece-rate flag on, a French window pays 1.2 and a plain window p
 test('a small job pays the crew minimum, split equally', () => {
   const pay = load({ installerIds: ['jr', 'sr'], installationAt: '2026-11-02T09:00', windows: [{ offeringId: 'smart', sqft: 20 }], extraServices: [], travel: { miles: 12, minutes: 20 } });
   assert.equal(pay('jr'), 100, '20 × $5 = $100 → topped up to $200 for the crew');
-  assert.equal(pay('sr'), 110);
+  assert.equal(pay('sr'), 100, 'the visit minimum is split equally while the senior bonus is off');
 });
 
 test('road: none within 30 miles, hours typed by the manager always count', () => {

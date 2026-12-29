@@ -57,7 +57,7 @@ test("mobile shortcuts preserve role-specific consultant and installer work", ()
   assert.match(legacy, /\['measurements', 'Замеры'/);
   assert.match(legacy, /role === 'installer'/);
   assert.match(legacy, /\['installations', 'Работы'/);
-  assert.match(legacy, /\['analytics', 'Неделя'/);
+  assert.match(legacy, /\['payroll', 'Зарплата'/);
   assert.match(legacy, /key === 'workday' && user\?\.role === 'installer'/);
 });
 

@@ -9,6 +9,7 @@ import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/t
 import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
+import { callbackTaskDone } from "./lead-callback-core";
 import {
   buildCallbackConfirmSms,
   buildLeadCallTimeSms,
@@ -62,6 +63,19 @@ type FirstTouchInput = {
 };
 
 type Row = Record<string, unknown>;
+
+/** Until when a «Перезвонить» holds automatic texts to this lead (kept here to avoid an import cycle). */
+async function leadCallbackPausedUntil(leadId: string, now: Date) {
+  const callback = await prisma.followUp.findFirst({
+    where: { lead_id: leadId, type_key: "callback", status: "scheduled", due_at: { gt: now } },
+    orderBy: { due_at: "desc" },
+    select: { follow_up_id: true, due_at: true },
+  }).catch(() => null);
+  if (!callback) return null;
+  // Ticked in «Задачи»: the call was made, so the pause is over even if nobody opened the lead since.
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true } }).catch(() => null);
+  return callbackTaskDone(workspace?.payload, callback.follow_up_id) ? null : callback.due_at;
+}
 const WORKSPACE_ID = "primary";
 
 const CHANNEL_LABEL: Record<LeadFirstTouchChannel, string> = {
@@ -175,7 +189,7 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
  * for whoever is on first contact (Настройки → «Ответ новому лиду» → ответственный), seen by every manager.
  * One open task per lead and kind: a new time moves the open task instead of adding a second one.
  */
-async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callback_task" | "lead_missed_call_task"; title: string; notes: string[]; dueAt: Date; responsibleId: string; actorUserId: string | null; now: Date }) {
+export async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callback_task" | "lead_missed_call_task" | "lead_chain_task" | "lead_recall_task"; title: string; notes: string[]; dueAt: Date; responsibleId: string; actorUserId: string | null; now: Date; reassign?: boolean; phone?: string | null; extra?: Row }) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true, revision: true } });
     const raw = workspace?.payload;
@@ -189,15 +203,19 @@ async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callba
     const dueAt = wallClock(input.dueAt);
     const open = tasks.find((task) => task && task.leadId === input.leadId && task.source === input.source && task.status === "open");
     let status: "added" | "moved" = "added";
+    // «Позвонить» on the task rings this number; `extra` carries what the reminder shows (Перезвонить, 2026-12-26).
+    const more: Row = { ...(input.phone ? { phone: plainText(input.phone.slice(0, 40)) } : {}), ...Object.fromEntries(Object.entries(input.extra ?? {}).map(([key, value]) => [key, typeof value === "string" ? plainText(value) : value])) };
     if (open) {
-      Object.assign(open, { title, notes, dueAt });
+      Object.assign(open, { title, notes, dueAt, ...more });
+      // The chain moves one task from touch to touch; touch 12 may go to another caller (Codex review on PR 925).
+      if (input.reassign) Object.assign(open, { responsibleId: person.id, teamIds: team.map((user) => user.id) });
       status = "moved";
     } else {
       const owner = teamOf(payload).find((user) => user.role === "owner");
       tasks.push({
         id: `t_lead_${input.now.getTime().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
         title, dueAt, teamIds: team.map((user) => user.id), responsibleId: person.id, clientId: null, leadId: input.leadId,
-        notes, status: "open", createdAt: input.now.toISOString(), createdBy: owner?.id ?? person.id, doneAt: null, source: input.source,
+        notes, status: "open", createdAt: input.now.toISOString(), createdBy: owner?.id ?? person.id, doneAt: null, source: input.source, ...more,
       });
     }
     payload.tasks = tasks;
@@ -422,10 +440,12 @@ async function sendWelcomeEmail(input: FirstTouchInput, settings: LeadAutoReplyS
   if (await alreadyLogged(input.leadId, LEAD_AUTO_EMAIL_ACTION)) return { status: "already_sent" as const };
   const vars = { name: input.name, now, companyPhone: settings.companyPhone };
   try {
+    // «15 касаний»: once the company address is set, every email carries it and the Unsubscribe link.
+    const { leadEmailFooter } = await import("./lead-touch-chain");
     const sent = await sendPrimaryGmail({
       to,
       subject: renderLeadAutoReply(settings.emailSubject, vars),
-      body: withHolidayLine(renderLeadAutoReply(settings.emailBody, vars), holidayLine),
+      body: withHolidayLine(renderLeadAutoReply(settings.emailBody, vars), holidayLine) + (await leadEmailFooter(input.leadId)),
     });
     await prisma.activityLog.create({
       data: {
@@ -456,7 +476,8 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
   try {
     const digits = input.from.replace(/\D/g, "").slice(-10);
     if (digits.length < 10 || !input.body.trim()) return;
-    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    // 45 days: the «15 касаний» chain texts the client for 30 days, and his answer must reach the lead.
+    const since = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
     const candidates = await prisma.lead.findMany({
       where: { phone: { contains: digits.slice(-7) }, created_at: { gte: since } },
       select: { lead_id: true, name: true, phone: true, assigned_manager_id: true },
@@ -466,7 +487,7 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
     const lead = candidates.find((item) => (item.phone || "").replace(/\D/g, "").endsWith(digits));
     if (!lead) return;
     const welcomed = await prisma.activityLog.findFirst({
-      where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_WELCOME_SMS_ACTION, LEAD_MISSED_CALL_SMS_ACTION] } },
+      where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_WELCOME_SMS_ACTION, LEAD_MISSED_CALL_SMS_ACTION, "lead.chain_touch"] } },
       select: { activity_id: true },
     });
     if (!welcomed) return;
@@ -490,6 +511,15 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
         metadata: { message_sid: input.messageSid },
       },
     });
+    // Owner, 2026-12-23: after STOP nothing more goes to the client, and Danil does not call either.
+    if (isLeadStopReply(body)) {
+      const { stopLeadTouchChain } = await import("./lead-touch-chain");
+      await stopLeadTouchChain(lead.lead_id, "stop");
+    } else if (/^\s*3\s*[.!]?\s*$/.test(body)) {
+      // «3» answers touch 9 («not needed»): a decline, so the chain and the call tasks stop.
+      const { stopLeadTouchChainIfDeclined } = await import("./lead-touch-chain");
+      await stopLeadTouchChainIfDeclined(lead.lead_id);
+    }
     const managerUserId = await resolveManagerUserId(lead.assigned_manager_id);
     // Owner, 2026-12-10: «если клиент отвечает „позвоните мне завтра в 10“ — это значит консультация, и
     // ставится задача менеджеру, кто на первичке». The client gets the time back, so he knows it was read.
@@ -527,12 +557,16 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
         return;
       }
     }
+    // He wrote before the agreed call-back: the manager hears at once, not on the call-back day (Owner, 2026-12-26).
+    const pausedUntil = await leadCallbackPausedUntil(lead.lead_id, now);
     await notify(
       managerUserId,
       lead.lead_id,
       "lead.sms_reply",
-      `Ответ клиента по SMS: ${lead.name}`,
-      `«${body}» — ${lead.phone}. Если это удобное время для звонка, позвоните в это время.`,
+      pausedUntil ? `Клиент написал раньше перезвона: ${lead.name}` : `Ответ клиента по SMS: ${lead.name}`,
+      pausedUntil
+        ? `«${body}» — ${lead.phone}. Договаривались перезвонить ${pausedUntil.toLocaleString("ru-RU", { timeZone: "America/Los_Angeles", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}; клиент пишет сам — ответьте сейчас.`
+        : `«${body}» — ${lead.phone}. Если это удобное время для звонка, позвоните в это время.`,
     );
   } catch (error) {
     console.error("lead_sms_reply_failed", error instanceof Error ? error.message : error);
@@ -554,8 +588,11 @@ export async function handleLeadMissedCall(input: { leadId: string; actorUserId:
     const { settings } = await readLeadAutoReplySettings();
     const managerUserId = await resolveManagerUserId(lead.assigned_manager_id ?? input.actorUserId);
 
-    let sms: "sent" | "failed" | "no_phone" | "off" | "quiet_hours" | "limit" | "stopped" | "recent" | "no_consent" = "off";
+    let sms: "sent" | "failed" | "no_phone" | "off" | "quiet_hours" | "limit" | "stopped" | "recent" | "no_consent" | "callback" = "off";
+    // The client asked to be called back later (Перезвонить): until then no automatic text (Owner, 2026-12-26).
+    const pausedUntil = await leadCallbackPausedUntil(lead.lead_id, now);
     if (!lead.phone) sms = "no_phone";
+    else if (pausedUntil) sms = "callback";
     else if (!autoSmsOn() || !settings.smsEnabled) sms = "off";
     else if (!isLeadContactHours(now)) sms = "quiet_hours";
     // A STOP from this number (PR #725 keeps the record) ends every automatic text.
@@ -594,6 +631,7 @@ export async function handleLeadMissedCall(input: { leadId: string; actorUserId:
       stopped: "Клиент ответил STOP — SMS ему больше не отправляем, только звонок.",
       recent: "SMS «не дозвонились» клиенту сегодня уже уходило — второй раз не пишем.",
       no_consent: "SMS не ушло: в заявке этого клиента нет согласия на SMS, первое SMS ему не отправлялось. Позвоните ещё раз или напишите сами.",
+      callback: "SMS не ушло: клиент просил перезвонить позже, автосообщения ему на паузе.",
     };
     const retryAt = missedCallRetryAt(now);
     const task = await addLeadFollowUpTask({

@@ -1,15 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { BankFeeds } from "../../../components/bank-feeds";
-import { getAppSession } from "@/lib/auth/app-session";
-import { ROLE_CODES } from "@/lib/auth/constants";
-
-export const dynamic = "force-dynamic";
-
-/** «Счета и карты» inside the /crm shell. Owner only. */
-export default async function CrmBankPage() {
-  const session = await getAppSession();
-  if (!session) redirect("/login");
-  if (session.preview || !session.roles.includes(ROLE_CODES.OWNER)) redirect("/crm");
-  return <BankFeeds />;
+/** «Счета и карты» became a tab of «Деньги» (owner, 2026-12-25). An old bookmark opens that tab. */
+export default function CrmBankPage() {
+  redirect("/crm/money?tab=accounts");
 }

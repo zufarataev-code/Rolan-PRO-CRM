@@ -30,8 +30,12 @@ test('missing flag keeps current projects enabled; import and project mute block
   assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'muted', clientNotificationsMuted: true }), false);
   assert.equal(context.projectClientAutoNotificationsAllowed(null), false);
 
+  // Owner, 2026-12-18: «Режим наладки» / import lift checks only — a funnel project still messages its client,
+  // a project entered after the fact stays silent.
   context.crmImportMode = () => true;
-  assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'import' }), false);
+  assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'funnel' }), true);
+  assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'import', _imported: true }), false);
+  assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'done', quickProjectImportedCompleted: true }), false);
 });
 
 test('all background customer paths use the same project guard', () => {

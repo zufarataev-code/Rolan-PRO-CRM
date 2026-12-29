@@ -32,6 +32,7 @@ test("every rule of the embedded mode is scoped to it", () => {
   }
   assert.ok(EMBED_FRAME_CSS.includes(".app-sidebar"));
   assert.ok(EMBED_FRAME_CSS.includes(".mobile-primary-nav"));
+  assert.match(EMBED_FRAME_CSS, /html\[data-rp-embed="1"\] body \.app-shell \.app-topbar \{ display: none !important; \}/);
 });
 
 function runHead(top: boolean, parentPath: string, hash = "") {

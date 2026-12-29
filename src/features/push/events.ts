@@ -20,6 +20,7 @@ export type PushKind =
   | "purchase_paid"
   | "purchase_decision"
   | "purchase_decided"
+  | "callback_due"
   | "test";
 
 export type PushEvent = {
@@ -404,6 +405,7 @@ const PG_TYPE_KINDS: Record<string, { kind: PushKind; withOwners: boolean; title
   "deposit.paid": { kind: "deposit_paid", withOwners: true, title: "Аванс получен — назначьте день монтажа" },
   "lead.whatsapp_message": { kind: "client_message", withOwners: true, title: "Новое сообщение WhatsApp" },
   "lead.sms_reply": { kind: "client_message", withOwners: true, title: "Новое SMS" },
+  "messenger.client_message": { kind: "client_message", withOwners: true, title: "Новое сообщение Messenger" },
 };
 
 export const PG_PUSH_TYPES = Object.keys(PG_TYPE_KINDS);

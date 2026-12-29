@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { bankNeedsRefresh } from "@/features/bank/refresh";
-import { CRM_PERIODS, crmPeriodRange, periodDayKey, periodTitle } from "@/features/crm-shell/period";
+import { periodDayKey } from "@/features/crm-shell/period";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
+import { projectPeriodLabel, projectPeriodRange, type PeriodChoice } from "@/features/crm-shell/project-period";
 
 import styles from "./bank-feeds.module.css";
 
@@ -13,7 +15,10 @@ type Account = {
   type: string; subtype: string | null; current: number | null; available: number | null; limit: number | null;
   currency: string; updatedAt: string | null;
 };
-type Connection = { connectionId: string; institution: string; status: string; errorCode: string | null; lastSyncedAt: string | null };
+type Connection = { connectionId: string; institution: string; status: string; errorCode: string | null; lastSyncedAt: string | null;
+  /** The same bank account came through another connection too: its money is counted there, once. */
+  repeated?: boolean;
+};
 type Transaction = {
   transactionId: string; accountId: string; date: string; name: string; merchant: string | null; amount: number;
   pending: boolean; category: string | null; reviewStatus: string; note: string | null;
@@ -29,20 +34,15 @@ type Overview = {
   connections: Connection[]; accounts: Account[]; totals: { cash: number; cardDebt: number };
   reviewCount: number; hasMore: boolean; categories: Category[]; transactions: Transaction[]; period: Period;
 };
-/** `period` is the CRM's common day / week / month filter; a picked `month` replaces it. */
-type Filters = { account: string; direction: "" | "in" | "out"; month: string; period: string };
+/** `period` is the CRM's one period filter: День / Неделя / Месяц / Год / Всё with arrows. */
+type Filters = { account: string; direction: "" | "in" | "out"; period: PeriodChoice };
 
 /** The chronology filters as overview query parameters (empty ones left out). */
 function filterQuery(filters: Filters) {
   // The days of «Сегодня», «Эта неделя»… are worked out here, in the owner's own time.
-  const range = filters.month ? null : crmPeriodRange(filters.period);
+  const range = projectPeriodRange(filters.period.unit, filters.period.offset);
   const days = range ? `&from=${periodDayKey(range[0])}&to=${periodDayKey(range[1])}` : "";
-  return `${filters.account ? `&account=${encodeURIComponent(filters.account)}` : ""}${filters.direction ? `&direction=${filters.direction}` : ""}${filters.month ? `&month=${filters.month}` : ""}${days}`;
-}
-
-function monthLabel(month: string) {
-  const [year, index] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, index - 1, 1)).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
+  return `${filters.account ? `&account=${encodeURIComponent(filters.account)}` : ""}${filters.direction ? `&direction=${filters.direction}` : ""}${days}`;
 }
 
 const PAGE_SIZE = 200;
@@ -185,7 +185,8 @@ function SettingsForm({ current, onSaved, onCancel }: {
   );
 }
 
-export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {}) {
+/** `embedded`: the tab «Счета и карты» of «Деньги», where the page already has its own heading. */
+export function BankFeeds({ oauthReturn = false, embedded = false }: { oauthReturn?: boolean; embedded?: boolean } = {}) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -193,8 +194,8 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
   const [tab, setTab] = useState<"review" | "all">("review");
   const [remember, setRemember] = useState<Record<string, boolean>>({});
   const [editingKeys, setEditingKeys] = useState(false);
-  // Owner, 2026-12-04: «хронологию платежей по этим двум счетам» — one account, money in or out, one month.
-  const [filters, setFilters] = useState<Filters>({ account: "", direction: "", month: "", period: "all" });
+  // Owner, 2026-12-04: «хронологию платежей по этим двум счетам» — one account, money in or out, one period.
+  const [filters, setFilters] = useState<Filters>({ account: "", direction: "", period: { unit: "all", offset: 0 } });
 
   // The «Разобрать» tab asks the server for unreviewed operations only, page by page,
   // so every operation counted in «Разобрать» can be reached. `count` keeps the rows already shown.
@@ -341,12 +342,16 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
     return kinds.map(([kind, label]) => ({ label, items: (overview?.categories ?? []).filter((category) => category.kind === kind) }));
   }, [overview]);
 
-  return (
-    <div className="rp-glass-route"><main className={styles.page}>
+  const body = (
+    <>
       <header className={`${styles.header} rp-coastal-page-header`}>
         <div className="rp-coastal-page-header-copy">
-          <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>
-          <h1>Счета и карты</h1>
+          {embedded ? null : (
+            <>
+              <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>
+              <h1>Счета и карты</h1>
+            </>
+          )}
           <p className={styles.muted}>Балансы и операции из банков — сами, каждый день. Вход в банк происходит на странице банка, пароли в CRM не попадают.</p>
         </div>
         {overview?.settings.configured ? (
@@ -388,6 +393,7 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
               <div key={connection.connectionId} className={styles.bank}>
                 <div className={styles.bankHead}>
                   <strong>{connection.institution}</strong>
+                  {connection.repeated ? <span className={styles.muted}>подключён второй раз, эти деньги уже посчитаны выше</span> : null}
                   <span className={styles.muted}>{connection.lastSyncedAt ? `обновлено ${new Date(connection.lastSyncedAt).toLocaleString("ru-RU")}` : "ещё не загружено"}</span>
                   {connection.status !== "active" ? (
                     <button className={styles.secondary} onClick={() => void openLink(connection.connectionId)} disabled={Boolean(busy)}>
@@ -419,27 +425,26 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
               ))}
             </div>
             {/* Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц… будь это проекты, будь это счета». */}
-            <div className={styles.filters} role="group" aria-label="Период">
-              {CRM_PERIODS.map((item) => (
-                <button key={item.id} className={!filters.month && filters.period === item.id ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, period: item.id, month: "" })}>
-                  {item.title}
-                </button>
-              ))}
+            <div className={styles.filters}>
+              <PeriodBar
+                label="День операции"
+                value={filters.period}
+                onChange={(period) => setFilters({ ...filters, period })}
+                count={overview.period.incomingCount + overview.period.outgoingCount}
+              />
             </div>
             <div className={styles.filters}>
               <button className={!filters.direction ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, direction: "" })}>Приход и расход</button>
               <button className={filters.direction === "in" ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, direction: "in" })}>Только приход</button>
               <button className={filters.direction === "out" ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, direction: "out" })}>Только расход</button>
-              <input type="month" aria-label="Месяц" value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value, period: "all" })} />
-              {filters.month ? <button className={styles.secondary} onClick={() => setFilters({ ...filters, month: "" })}>Все месяцы</button> : null}
             </div>
             <div className={styles.period} role="status">
-              <span>{filters.month ? monthLabel(filters.month) : filters.period !== "all" ? periodTitle(filters.period) : "За всё время"}:</span>
+              <span>{projectPeriodLabel(filters.period.unit, filters.period.offset)}:</span>
               <strong className={styles.income}>Пришло {money(overview.period.incoming)} ({overview.period.incomingCount})</strong>
               <strong className={styles.expense}>Ушло {money(overview.period.outgoing)} ({overview.period.outgoingCount})</strong>
               {filters.account ? null : <span className={styles.muted}>Переводы между своими счетами считаются и там, и там — выберите счёт.</span>}
             </div>
-            {shown.length === 0 ? <p className={styles.muted}>{tab === "review" ? "Всё разобрано." : filters.account || filters.direction || filters.month || filters.period !== "all" ? "По этому выбору операций нет." : "Операций пока нет."}</p> : null}
+            {shown.length === 0 ? <p className={styles.muted}>{tab === "review" ? "Всё разобрано." : filters.account || filters.direction || filters.period.unit !== "all" ? "По этому выбору операций нет." : "Операций пока нет."}</p> : null}
             <ul className={styles.list}>
               {shown.map((tx) => {
                 const account = accountsById.get(tx.accountId);
@@ -487,6 +492,8 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
           </section>
         </>
       ) : null}
-    </main></div>
+    </>
   );
+  if (embedded) return <div className={`${styles.page} ${styles.embedded}`}>{body}</div>;
+  return <div className="rp-glass-route"><main className={styles.page}>{body}</main></div>;
 }

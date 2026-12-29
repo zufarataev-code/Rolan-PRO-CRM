@@ -6,6 +6,9 @@
   font-family: var(--lg-font);
 }
 
+/* The tab «Счета и карты» of «Деньги»: the page around it already has the margins and the heading. */
+.embedded { width: 100%; padding: 0; }
+
 .header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -94,7 +97,7 @@
 
 .field { display: grid; gap: 6px; margin-bottom: 12px; font-size: 0.875rem; font-weight: 600; }
 
-.field input, .field select, .txControls select, .filters input[type="month"] {
+.field input, .field select, .txControls select {
   min-height: 44px;
   min-width: 0;
   max-width: 100%;

@@ -6,16 +6,40 @@ import type { NextRequest } from "next/server";
 import { contactFieldRules, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
+import { KANBAN_PERIOD_TIME_ZONE, parseKanbanPeriod } from "@/features/crm-shell/kanban-period";
+import { applyProjectBoardFilter, EMPTY_PROJECT_FILTER, parseProjectFilter } from "@/features/crm-shell/project-filter";
 import { CRM_SHELL_ROLES, crmShellResponse } from "@/features/crm-shell/server";
+import type { CrmProjectsBoard } from "@/features/crm-shell/types";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { resolveTimeZone } from "@/features/crm-shell/engine";
 
 export const dynamic = "force-dynamic";
 
-export function GET(request: NextRequest) {
-  return crmShellResponse(request, { model: "projects" });
+function withViewerZone<T>(timeZone: string, run: () => T): T {
+  const previous = process.env.TZ;
+  process.env.TZ = timeZone;
+  try {
+    return run();
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+}
+
+export async function GET(request: NextRequest) {
+  const response = await crmShellResponse(request, { model: "projects" });
+  if (!response.ok) return response;
+  const body = (await response.json()) as { data?: CrmProjectsBoard };
+  if (!body.data) return apiError(500, "calculation_failed", "Не удалось посчитать данные.");
+  const params = request.nextUrl.searchParams;
+  const kanban = params.get("view") === "kanban";
+  const timeZone = kanban ? KANBAN_PERIOD_TIME_ZONE : resolveTimeZone(params.get("tz"));
+  const filter = kanban ? { ...EMPTY_PROJECT_FILTER, ...parseKanbanPeriod(params) } : parseProjectFilter(params);
+  const filtered = withViewerZone(timeZone, () => applyProjectBoardFilter(body.data!, filter));
+  return apiSuccess(kanban ? { ...filtered, kanbanPeriod: true } : filtered);
 }
 
 /** The short form in the shell. One new project is added; the rest of the workspace is left as it is. */
@@ -43,6 +67,7 @@ export async function POST(request: NextRequest) {
       relationship: String(body.relationship ?? ""),
       source: String(body.source ?? ""),
       serviceId: String(body.serviceId ?? ""),
+      companyName: String(body.companyName ?? ""),
       contactRules: contactFieldRules(payload.settings?.contactFieldRules),
       stageRules: requiredFieldRules(payload.settings).projectCreate,
       emailOptional: body.fromTintwiz === true || body.retroactive === true,

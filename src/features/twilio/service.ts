@@ -56,11 +56,38 @@ export function resolveTwilioStatusUpdate(currentStatus: string, nextStatus: str
   return { status: next || current, errorCode: error };
 }
 
-function twilioErrorDetail(status: string, errorCode: string | null) {
+export function twilioErrorDetail(status: string, errorCode: string | null) {
   if (!errorCode) return `Twilio: ${status}`;
   if (errorCode === "30007") return "Не доставлено: оператор отфильтровал сообщение (Twilio 30007)";
+  if (errorCode === "11751" || errorCode === "30019") return `Не доставлено: файл слишком большой для SMS, отправьте его в WhatsApp (Twilio ${errorCode})`;
+  if (errorCode === "63016") return "Не доставлено: клиент не писал нам в WhatsApp последние 24 часа (Twilio 63016)";
   return `Twilio ${status}, code ${errorCode}`;
 }
+
+/**
+ * Twilio 63016 (Dec 24, Jan's КП): WhatsApp takes free text only within 24 hours of the client's own last
+ * WhatsApp message. Twilio still accepts the message («queued») and reports «undelivered» minutes later,
+ * so the check is made before sending.
+ */
+export const WHATSAPP_SESSION_MS = 24 * 60 * 60 * 1000;
+export const WHATSAPP_WINDOW_CLOSED = "WhatsApp не доставит: клиент не писал нам в WhatsApp последние 24 часа (Twilio 63016)";
+
+export async function whatsappSessionOpen(phone: string, now = new Date()) {
+  const from = normalizePhone(phone);
+  if (!from) return false;
+  const last = await prisma.twilioMessage.findFirst({
+    where: {
+      direction: "in",
+      from_number: from,
+      sent_at: { gte: new Date(now.getTime() - WHATSAPP_SESSION_MS) },
+      raw_payload: { path: ["channel"], equals: "whatsapp" },
+    },
+    select: { message_sid: true },
+  });
+  return Boolean(last);
+}
+
+const FAILED_TWILIO_STATUSES = new Set(["undelivered", "failed"]);
 
 export function getTwilioConfig() {
   const accountSid = env("TWILIO_ACCOUNT_SID");
@@ -110,6 +137,23 @@ async function twilioRequest(url: string, body: URLSearchParams, config = getTwi
   return result ?? {};
 }
 
+type MessageFile = { key: string; contentType: string };
+
+function sendableFiles(files?: MessageFile[]) {
+  return (files ?? []).filter((item) => isValidStorageKey(item.key)).slice(0, 10);
+}
+
+/** Twilio downloads each file once from a short-lived signed link to our storage. */
+function signedFileUrls(media: MessageFile[], publicBaseUrl: string) {
+  if (!media.length) return [];
+  const spaces = getSpacesConfig();
+  // Files on the CRM server's disk: Twilio fetches them by an absolute signed link.
+  if (!spaces && !publicBaseUrl) throw new Error("APP_URL is not set on the CRM server, so Twilio cannot fetch the file.");
+  return media.map((item) => spaces
+    ? presignUrl({ config: spaces, method: "GET", key: item.key, expiresSeconds: 3600 })
+    : localSignedUrl({ method: "GET", key: item.key, expiresSeconds: 3600, baseUrl: publicBaseUrl }));
+}
+
 export async function sendSms(input: {
   to: string;
   body: string;
@@ -117,16 +161,22 @@ export async function sendSms(input: {
   clientId?: string | null;
   actorUserId?: string | null;
   rawPayload?: Record<string, unknown> | null;
+  /** Files make it an MMS: Twilio fits photos to the phone company's limit, anything else goes as it is (toll-free: up to 600 KB). */
+  media?: MessageFile[];
 }) {
   const config = getTwilioConfig();
   if (!config.ready) throw new Error("Twilio SMS is not configured on the CRM server.");
   const to = normalizePhone(input.to);
+  const media = sendableFiles(input.media);
   const body = input.body.trim();
   if (!/^\+\d{8,15}$/.test(to)) throw new Error("Client phone must be in international format.");
-  if (!body || body.length > 1600) throw new Error("SMS text must contain 1–1600 characters.");
+  if ((!body && !media.length) || body.length > 1600) throw new Error("SMS text must contain 1–1600 characters.");
+  const mediaUrls = signedFileUrls(media, config.publicBaseUrl);
 
   const callbackUrl = config.publicBaseUrl ? `${config.publicBaseUrl}/api/webhooks/twilio/status` : undefined;
-  const form = new URLSearchParams({ To: to, Body: body });
+  const form = new URLSearchParams({ To: to });
+  if (body) form.set("Body", body);
+  mediaUrls.forEach((url) => form.append("MediaUrl", url));
   if (config.messagingServiceSid) form.set("MessagingServiceSid", config.messagingServiceSid);
   else form.set("From", config.fromNumber);
   if (callbackUrl) form.set("StatusCallback", callbackUrl);
@@ -138,6 +188,7 @@ export async function sendSms(input: {
   const sid = String(message.sid ?? "");
   const status = String(message.status ?? "queued");
   if (!sid) throw new Error("Twilio did not return a message SID.");
+  const payload = { channel: "sms", ...(input.rawPayload ?? {}), ...(media.length ? { media } : {}) };
   await prisma.twilioMessage.upsert({
     where: { message_sid: sid },
     create: {
@@ -150,12 +201,12 @@ export async function sendSms(input: {
       legacy_order_id: input.orderId ?? null,
       legacy_client_id: input.clientId ?? null,
       actor_user_id: input.actorUserId ?? null,
-      raw_payload: input.rawPayload ? { channel: "sms", ...input.rawPayload } : { channel: "sms" },
+      raw_payload: payload,
       sent_at: message.date_created ? new Date(String(message.date_created)) : new Date(),
     },
     update: {
       status,
-      raw_payload: input.rawPayload ? { channel: "sms", ...input.rawPayload } : { channel: "sms" },
+      raw_payload: payload,
     },
   });
   return { sid, status, to };
@@ -168,18 +219,16 @@ export async function sendWhatsApp(input: {
   clientId?: string | null;
   actorUserId?: string | null;
   rawPayload?: Record<string, unknown> | null;
-  media?: Array<{ key: string; contentType: string }>;
+  media?: MessageFile[];
 }) {
   const config = getTwilioConfig();
   if (!config.whatsappReady) throw new Error("Twilio WhatsApp sender is not configured on the CRM server.");
   const to = normalizePhone(input.to);
-  const media = (input.media ?? []).filter((item) => isValidStorageKey(item.key)).slice(0, 10);
+  const media = sendableFiles(input.media);
   const body = input.body.trim();
   if (!/^\+\d{8,15}$/.test(to)) throw new Error("Client WhatsApp number must be in international format.");
   if ((!body && !media.length) || body.length > 1600) throw new Error("WhatsApp text must contain 1–1600 characters.");
-  const spaces = media.length ? getSpacesConfig() : null;
-  // Files on the CRM server's disk: Twilio fetches them by an absolute signed link.
-  if (media.length && !spaces && !config.publicBaseUrl) throw new Error("APP_URL is not set on the CRM server, so WhatsApp cannot fetch the file.");
+  const mediaUrls = signedFileUrls(media, config.publicBaseUrl);
 
   const callbackUrl = config.publicBaseUrl ? `${config.publicBaseUrl}/api/webhooks/twilio/status` : undefined;
   const form = new URLSearchParams({
@@ -187,10 +236,7 @@ export async function sendWhatsApp(input: {
     From: twilioWhatsAppAddress(config.whatsappFrom),
   });
   if (body) form.set("Body", body);
-  // Twilio downloads each file once from a short-lived signed link to our storage.
-  media.forEach((item) => form.append("MediaUrl", spaces
-    ? presignUrl({ config: spaces, method: "GET", key: item.key, expiresSeconds: 3600 })
-    : localSignedUrl({ method: "GET", key: item.key, expiresSeconds: 3600, baseUrl: config.publicBaseUrl })));
+  mediaUrls.forEach((url) => form.append("MediaUrl", url));
   if (callbackUrl) form.set("StatusCallback", callbackUrl);
   const message = await twilioRequest(
     `https://api.twilio.com/2010-04-01/Accounts/${config.accountSid}/Messages.json`,
@@ -221,8 +267,30 @@ export async function sendWhatsApp(input: {
   return { sid, status, to, channel: "whatsapp" };
 }
 
-export async function listSmsMessages() {
-  const messages = await prisma.twilioMessage.findMany({ orderBy: { sent_at: "desc" }, take: 500 });
+/**
+ * A send whose answer was lost on the way back is tried again with the same client_ref. Returns the message that
+ * already went to this phone, so the client does not get it twice. One that Twilio failed to deliver may go again.
+ */
+export async function sentWithClientRef(toValue: string, clientRef: string, now = new Date()) {
+  const message = await prisma.twilioMessage.findFirst({
+    where: {
+      direction: "out",
+      to_number: normalizePhone(toValue),
+      sent_at: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+      status: { notIn: [...FAILED_TWILIO_STATUSES] },
+      raw_payload: { path: ["client_ref"], equals: clientRef },
+    },
+    select: { message_sid: true, status: true, body: true, to_number: true },
+  });
+  return message ? { sid: message.message_sid, status: message.status, to: message.to_number, body: message.body, already_sent: true } : null;
+}
+
+/** The last 500 texts; with a phone, only the dialog with this number. */
+export async function listSmsMessages(phone?: string) {
+  const digits = (phone ?? "").replace(/\D/g, "").slice(-10);
+  if (phone !== undefined && digits.length < 10) return [];
+  const where = phone === undefined ? {} : { OR: [{ from_number: { endsWith: digits } }, { to_number: { endsWith: digits } }] };
+  const messages = await prisma.twilioMessage.findMany({ where, orderBy: { sent_at: "desc" }, take: 500 });
   return messages.map((message) => ({
     id: `msg_${message.message_sid}`,
     at: message.sent_at.toISOString(),
@@ -436,4 +504,43 @@ export async function updateMessageStatus(params: Record<string, string>) {
     where: { message_sid: sid },
     data: { status: resolved.status, error_code: resolved.errorCode },
   });
+  if (FAILED_TWILIO_STATUSES.has(resolved.status)) await sendWhatsAppSmsFallback(sid);
+}
+
+/**
+ * A WhatsApp message sent with an SMS fallback (a КП link) that Twilio reports undelivered goes again as an SMS
+ * from the CRM's SMS number, through the same sendSms as the CRM's «SMS клиенту» window. The flag is taken
+ * in one statement, so a repeated callback sends nothing twice.
+ */
+export async function sendWhatsAppSmsFallback(sid: string) {
+  const message = await prisma.twilioMessage.findUnique({
+    where: { message_sid: sid },
+    select: { direction: true, to_number: true, body: true, raw_payload: true, legacy_order_id: true, legacy_client_id: true, actor_user_id: true },
+  });
+  const payload = message?.raw_payload && typeof message.raw_payload === "object" && !Array.isArray(message.raw_payload)
+    ? (message.raw_payload as Record<string, unknown>)
+    : null;
+  if (!message || message.direction !== "out" || payload?.channel !== "whatsapp" || payload.sms_fallback !== true || !message.body) return null;
+  if (!getTwilioConfig().ready) return null;
+  const claimed = await prisma.twilioMessage.updateMany({
+    where: { message_sid: sid, raw_payload: { path: ["sms_fallback"], equals: true } },
+    data: { raw_payload: { ...payload, sms_fallback: "sending" } as Prisma.InputJsonValue },
+  });
+  if (claimed.count !== 1) return null;
+  try {
+    const sms = await sendSms({
+      to: message.to_number,
+      body: message.body,
+      orderId: message.legacy_order_id,
+      clientId: message.legacy_client_id,
+      actorUserId: message.actor_user_id,
+      rawPayload: { fallback_of: sid, ...(typeof payload.proposal_id === "string" ? { proposal_id: payload.proposal_id } : {}) },
+    });
+    await prisma.twilioMessage.update({ where: { message_sid: sid }, data: { raw_payload: { ...payload, sms_fallback: "sent", sms_fallback_sid: sms.sid } as Prisma.InputJsonValue } });
+    return sms;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    await prisma.twilioMessage.update({ where: { message_sid: sid }, data: { raw_payload: { ...payload, sms_fallback: "failed", sms_fallback_error: detail.slice(0, 300) } as Prisma.InputJsonValue } });
+    return null;
+  }
 }

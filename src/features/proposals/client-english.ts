@@ -10,7 +10,7 @@
 const CYRILLIC = /\p{Script=Cyrillic}/u;
 
 // Whole phrases first, then single words. Lower-case Russian → English.
-const PHRASES: Array<[RegExp, string]> = [
+export const CLIENT_ENGLISH_PHRASES: Array<[RegExp, string]> = [
   [/смарт[- ]?пл[её]нк[аиуе]?/giu, "Smart Film"],
   [/солнцезащитн\p{L}* пл[её]нк\p{L}*/giu, "Solar Window Film"],
   [/защитн\p{L}* пл[её]нк\p{L}*/giu, "Safety and Security Film"],
@@ -29,7 +29,7 @@ const PHRASES: Array<[RegExp, string]> = [
   [/первый этаж/giu, "First Floor"],
 ];
 
-const WORDS: Record<string, string> = {
+export const CLIENT_ENGLISH_WORDS: Record<string, string> = {
   "комната": "Room", "комнаты": "Room", "гостиная": "Living Room", "гостиной": "Living Room", "зал": "Living Room",
   "спальня": "Bedroom", "спальни": "Bedroom", "детская": "Kids Room", "кухня": "Kitchen", "кухни": "Kitchen",
   "столовая": "Dining Room", "кабинет": "Office", "офис": "Office", "ванная": "Bathroom", "ванна": "Bathroom",
@@ -54,8 +54,8 @@ const WORDS: Record<string, string> = {
 
 function translateWords(text: string) {
   let result = text;
-  for (const [pattern, english] of PHRASES) result = result.replace(pattern, english);
-  return result.replace(/\p{Script=Cyrillic}[\p{Script=Cyrillic}\p{M}]*/gu, (word) => WORDS[word.toLowerCase()] ?? word);
+  for (const [pattern, english] of CLIENT_ENGLISH_PHRASES) result = result.replace(pattern, english);
+  return result.replace(/\p{Script=Cyrillic}[\p{Script=Cyrillic}\p{M}]*/gu, (word) => CLIENT_ENGLISH_WORDS[word.toLowerCase()] ?? word);
 }
 
 /** One client-facing text in English: translated when every word is known, else the fallback. */

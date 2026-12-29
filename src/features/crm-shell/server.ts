@@ -10,16 +10,30 @@ import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
 import { GET as readLegacyState } from "../../../app/api/v1/legacy-crm/state/route";
 import { GET as readConsultations } from "../../../app/api/v1/consultations/route";
 import { prisma } from "@/lib/db";
+import { withAnalyticsMoney, withBankMoney, withOverviewMoney } from "@/features/crm-shell/money-server";
 import { fillLeadPhones, leadIdsWithoutPhone } from "@/features/crm-shell/task-links";
 import type { CrmTaskRow } from "@/features/crm-shell/types";
 
 /** The new interface opens for the office first; field roles keep their working screens. */
 export const CRM_SHELL_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] as const;
-/** Installers open the same calendar. Other new-interface models stay with the office. */
-export const CRM_CALENDAR_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER] as const;
+/** Installers and measurers open the same calendar. Other new-interface models stay with the office. */
+export const CRM_CALENDAR_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER, ROLE_CODES.INSTALLER, ROLE_CODES.CONSULTANT] as const;
+
+/** The CRM role of a session, as the working CRM names it (a consultant is the measurer there). */
+export function crmViewerRole(roles: readonly string[]): "owner" | "manager" | "installer" | "measurer" {
+  if (roles.includes(ROLE_CODES.OWNER)) return "owner";
+  if (roles.includes(ROLE_CODES.MANAGER)) return "manager";
+  if (roles.includes(ROLE_CODES.INSTALLER)) return "installer";
+  return "measurer";
+}
+
+/** The company's money is the owner's alone: a manager never gets these models. */
+const OWNER_MODELS: ReadonlySet<EngineRequest["model"]> = new Set(["money", "analytics", "ownerDynamics"]);
+/** These count by the working week and day of Los Angeles, whatever the phone is set to. */
+const LOS_ANGELES_MODELS: ReadonlySet<EngineRequest["model"]> = new Set(["overview", "calendar", "money", "analytics", "ownerDynamics"]);
 
 export async function crmShellResponse(request: NextRequest, model: EngineRequest) {
-  const auth = await requireRequestSession(request, model.model === "calendar" ? CRM_CALENDAR_ROLES : CRM_SHELL_ROLES);
+  const auth = await requireRequestSession(request, model.model === "calendar" ? CRM_CALENDAR_ROLES : OWNER_MODELS.has(model.model) ? [ROLE_CODES.OWNER] : CRM_SHELL_ROLES);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");
   const state = await readLegacyState(request);
   if (!state.ok) return state;
@@ -42,10 +56,10 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
       payload,
       {
         legacyUserIds: auth.session.user.legacy_user_ids ?? [],
-        role: auth.session.roles.includes(ROLE_CODES.OWNER) ? "owner" : auth.session.roles.includes(ROLE_CODES.MANAGER) ? "manager" : "installer",
+        role: crmViewerRole(auth.session.roles),
         // The owner pulse week is the payroll week: Monday–Sunday in Los Angeles.
         // The office calendar and the owner pulse stay on Los Angeles time, even if the phone is set to UTC.
-        timeZone: model.model === "overview" || model.model === "calendar" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
+        timeZone: LOS_ANGELES_MODELS.has(model.model) ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
       },
       model,
       undefined,
@@ -63,6 +77,9 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   }
   // A lead's task keeps the lead, not always its phone; the lead itself has it, so «Позвонить» works on old tasks too.
   if (model.model === "tasks") result = await withLeadPhones(result);
+  if (model.model === "overview") result = await withOverviewMoney(result, { owner: auth.session.roles.includes(ROLE_CODES.OWNER), userId: auth.session.user.user_id });
+  if (model.model === "money") result = await withBankMoney(result);
+  if (model.model === "analytics") result = await withAnalyticsMoney(result);
   return apiSuccess(result);
 }
 

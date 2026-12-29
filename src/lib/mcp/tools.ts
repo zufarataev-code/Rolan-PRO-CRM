@@ -66,9 +66,10 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "get_crm_project",
-    action: "get_project",
+    action: "get_crm_project",
     write: false,
-    description: "Load one CRM project by its id: client, address, status, dates, and the current card.",
+    description:
+      "Load one CRM project by the id find_crm_projects returns (or its number, R-…): client, address, status, dates, and the stored card (windows, films, services, crew). Photos are left out.",
     inputSchema: { type: "object", properties: { project_id: { type: "string" } }, required: ["project_id"] },
   },
   {
@@ -318,7 +319,7 @@ export const MCP_TOOLS: McpTool[] = [
     write: true,
     description:
       "Change an existing project in the working CRM with the same rules as the CRM card: the client's name, phone, email and company, the project address, the consultation, measurement and installation dates, the measurer, manager and installers, an early status and the notes. " +
-      "Booking a measurement needs the address and a measurer; it moves a new project or one at the consultation step to «measurement_scheduled», as «Назначить замер» does. " +
+      "Booking a measurement needs the address and a measurer (with one measurer in the team it is theirs when no name is given); it moves a new project or one at the consultation step to «measurement_scheduled», as «Назначить замер» does. " +
       "Installation is planned only after the proposal is accepted, and the whole crew of the planned services moves with its date. Every change is written to the project's history as made through the gateway. " +
       "Times are Los Angeles time unless an offset is given. Archived and closed projects are changed only in the CRM. Cannot delete projects, set prices, record payments, change payroll or message the client.",
     inputSchema: {
@@ -464,7 +465,8 @@ export const MCP_TOOLS: McpTool[] = [
     write: true,
     description:
       "Put a film from the CRM catalog on a project's windows: the whole project (it also becomes the project's film), one room, or listed windows. " +
-      "Only films in the catalog that are not archived; the price comes from the catalog as in the CRM. dry_run: true shows what would change. Refused once the proposal is accepted.",
+      "Only films in the catalog that are not archived. As in the CRM card, a film of another direction moves the windows to that direction, under its service that sells the film and at that service's price per sq ft; " +
+      "with no such service the call is refused and nothing changes. dry_run: true shows what would change. Refused once the proposal is accepted.",
     inputSchema: {
       type: "object",
       properties: {

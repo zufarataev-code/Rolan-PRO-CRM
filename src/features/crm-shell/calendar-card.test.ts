@@ -30,11 +30,13 @@ test("the day, the week and the list under the month draw the same cards", () =>
   assert.equal(page.match(/<DayCards /g)?.length, 2);
   assert.match(page, /crm-cal-mini/, "a month cell keeps its short lines");
   assert.match(page, /crm-cal-legend/);
+  // Owner, 2026-12-26 «один в один»: the installer gets the same legend and tiles as the owner.
+  assert.doesNotMatch(page, /installer \? \(/);
 });
 
 test("a tap opens the project, the installer's order, or the lead", () => {
-  const href = part("eventHref");
-  assert.match(href, /crmProjectOpenHref\(event\.projectId/);
-  assert.match(href, /\/legacy-crm#\/order\//);
-  assert.match(href, /\/crm\/leads#show=/);
+  const href = part("useEventHref");
+  assert.match(href, /calendarEventHref\(event, role/);
+  assert.match(href, /useCrmRole\(\)/);
+  assert.doesNotMatch(href, /querySelector/);
 });

@@ -37,7 +37,7 @@ async function shot(page: any, name: string) {
 async function check(page: any, label: string) {
   await page.goto(BASE + '/crm', {waitUntil: 'domcontentloaded'});
   await page.locator('header.rp-crm-topbar').waitFor({timeout: 30_000});
-  await page.locator('.crm-owner-period-table, .crm-owner-period-cards').first().waitFor({timeout: 30_000});
+  await page.locator('.crm-m-tile').first().waitFor({timeout: 30_000});
   await page.evaluate(() => {
     const main = document.querySelector('.rp-main-brand');
     if (main) main.scrollTop = Math.min(640, Math.max(0, main.scrollHeight - main.clientHeight));
@@ -53,7 +53,7 @@ async function check(page: any, label: string) {
     const parts = (bg.match(/rgba?\(([^)]+)\)/)?.[1] || '').split(',').map((part) => part.trim());
     const alpha = parts.length === 4 ? Number(parts[3]) : 1;
     const port = main.getBoundingClientRect();
-    const nodes = Array.from(main.querySelectorAll('h1, h2, h3, table, tr, li, a, button, p, .crm-owner-tile'));
+    const nodes = Array.from(main.querySelectorAll('h1, h2, h3, table, tr, li, a, button, p, .crm-m-tile'));
     const visible = nodes
       .map((node) => {
         const box = node.getBoundingClientRect();
@@ -72,6 +72,18 @@ async function check(page: any, label: string) {
       firstText: first?.text ?? null,
       meter: Boolean(document.querySelector('.rp-office-meter')),
       windowScroll: window.scrollY,
+      // Below the desktop width refresh lives in the menu, and on a phone the menu opens from the dock.
+      strays: Array.from(bar.querySelectorAll('.rp-reload-desk, .rp-menu-btn'))
+        .filter((node) => node.getBoundingClientRect().width > 0)
+        .map((node) => node.getAttribute('aria-label')),
+      logos: Array.from(bar.querySelectorAll('.rp-logo-link img'))
+        .filter((node) => node.getBoundingClientRect().width > 0)
+        .map((node) => {
+          const drawn = getComputedStyle(node).content;
+          const file = /url\(/.test(drawn) ? drawn : (node as HTMLImageElement).currentSrc;
+          const cell = getComputedStyle(node.closest('.rp-logo-link') as Element).backgroundColor;
+          return {ink: /on-dark/.test(file) ? 'rgb(255, 255, 255)' : 'rgb(0, 77, 79)', back: /, 0\)$/.test(cell) ? bg : cell};
+        }),
       words: Array.from(bar.querySelectorAll('.rp-menu-btn, .rp-office-weather, .rp-office time, .rp-office-left, .rp-search-toggle, .rp-user-photo'))
         .filter((node) => node.getBoundingClientRect().width > 0)
         .map((node) => {
@@ -88,11 +100,58 @@ async function check(page: any, label: string) {
   assert.ok(result.firstTop !== null, `${label}: no content below the top bar`);
   assert.ok(result.firstTop + 0.5 >= result.barBottom, `${label}: content top ${result.firstTop} is under the bar bottom ${result.barBottom}`);
   assert.ok(result.words.length > 0, `${label}: nothing to read in the top bar`);
+  if (label.endsWith('390px')) {
+    assert.deepEqual(result.strays, [], `${label}: a button hangs loose under the phone top bar`);
+    assert.equal(result.logos.length, 1, `${label}: the phone top bar must show one logo`);
+  }
+  for (const logo of result.logos) {
+    const ratio = contrast(logo.ink, logo.back);
+    assert.ok(ratio >= 3, `${label}: the logo is ${logo.ink} on ${logo.back}, contrast ${ratio.toFixed(2)}`);
+  }
   for (const word of result.words) {
     const ratio = contrast(word.ink, word.back);
     assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);
   }
+  // The figures of «Главная» stay readable on their tiles in both themes, also under the cursor.
+  const tile = page.locator('.crm-m-tile').first();
+  await tile.scrollIntoViewIfNeeded();
+  await tile.hover();
+  const desk = await page.evaluate(() => {
+    // No named helper here: tsx wraps one in a call that the page does not have.
+    return Array.from(document.querySelectorAll('.crm-m-tile-title, .crm-m-tile-value'))
+      .filter((node) => node.getBoundingClientRect().width > 0)
+      .map((node) => {
+        let back = getComputedStyle(document.body).backgroundColor;
+        for (let up: Element | null = node; up; up = up.parentElement) {
+          const color = getComputedStyle(up).backgroundColor;
+          if (Number((color.match(/[\d.]+/g) || [])[3] ?? 1) > 0.5) { back = color; break; }
+        }
+        return {name: (node.textContent || '').trim(), ink: getComputedStyle(node).webkitTextFillColor, back};
+      });
+  });
+  if (label.startsWith('light')) await shot(page, `desk-${label.replace(' ', '-')}`);
+  assert.ok(desk.length > 0, `${label}: the figures of «Главная» have no words`);
+  for (const word of desk) {
+    const ratio = contrast(word.ink, word.back);
+    assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);
+  }
   assert.equal(result.windowScroll, 0, `${label}: the window scrolled instead of the page under the bar`);
+  if (label.endsWith('390px')) await oneBarInSection(page, label);
+}
+
+// A working section inside /crm keeps the shell's bar only: the working CRM's own phone bar stays hidden there.
+async function oneBarInSection(page: any, label: string) {
+  await page.goto(BASE + '/crm/section/payroll', {waitUntil: 'domcontentloaded'});
+  const handle = await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).find((frame) => {
+    const box = frame.getBoundingClientRect();
+    if (!box.width || !box.height || getComputedStyle(frame).visibility === 'hidden') return false;
+    try { return Boolean(frame.contentDocument?.querySelector('.app-shell .app-topbar')); } catch { return false; }
+  }), undefined, {timeout: 60_000});
+  const frame = await handle.asElement()?.contentFrame();
+  assert.ok(frame, `${label}: the payroll section did not open`);
+  const height = await frame.evaluate(() => document.querySelector('.app-shell .app-topbar')?.getBoundingClientRect().height ?? 0);
+  await shot(page, `section-bar-${label.replace(' ', '-')}`);
+  assert.equal(height, 0, `${label}: a second top bar of ${height}px is shown inside the section`);
 }
 
 async function main() {

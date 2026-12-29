@@ -6,15 +6,19 @@ import { useMemo, useState, type MouseEvent } from "react";
 import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { clientMapHref } from "@/features/crm-shell/client-address";
 import { clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { money, plural } from "@/features/crm-shell/format";
+import { CallHistory } from "@/features/crm-shell/lead-call";
 import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { DoNotCallSwitch, type DoNotCallMarks } from "@/features/pwi-phone/do-not-call-switch";
+import type { DoNotCallMark } from "@/features/pwi-phone/service";
 import { cn } from "@/lib/utils";
 
 import styles from "./client-card.module.css";
@@ -30,7 +34,22 @@ function whatsappHref(phone: string) {
   return `https://wa.me/${digits.length === 10 ? `1${digits}` : digits}`;
 }
 
-function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client: CrmClientRow) => void }) {
+/** Owner, 2026-12-28: the address is always a link to Google Maps, bold and in a visible place. */
+function AddressLink({ address, label }: { address: string; label?: string }) {
+  return (
+    <a href={clientMapHref(address)} target="_blank" rel="noreferrer" className={styles.address} title="Открыть в Google Картах" data-client-address>
+      <MapPinIcon className="size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        {label ? <span className={styles.addressLabel}>{label}</span> : null}
+        <span className={styles.addressValue}>{address}</span>
+      </span>
+      <span className={styles.addressGo}>Карта ↗</span>
+    </a>
+  );
+}
+
+type ClientHistory = { contact: string; closed: number; paid: number | null };
+function ClientCard({ client, doNotCall, onDoNotCall, onOpen, history }: { history?: ClientHistory; client: CrmClientRow; doNotCall?: DoNotCallMark; onDoNotCall: () => void; onOpen: (client: CrmClientRow) => void }) {
   const wa = whatsappHref(client.phone);
   const openCard = (event: MouseEvent<HTMLElement>) => {
     if (event.defaultPrevented) return;
@@ -50,6 +69,18 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
           <Pill tone={client.b2b ? "info" : "muted"}>{client.b2b ? client.companyType || "B2B" : "B2C"}</Pill>
           {client.regular ? <Pill tone="ok">{client.relationship || "Постоянный"}</Pill> : null}
         </div>
+      </div>
+
+      <div className={styles.addresses} data-client-addresses>
+        {client.address ? <AddressLink address={client.address} /> : <span className={styles.addressLabel}>Адрес не указан</span>}
+        {client.otherAddresses?.length ? (
+          <details className={styles.moreAddresses}>
+            <summary>Другие адреса: {client.otherAddresses.length}</summary>
+            {client.otherAddresses.map((item) => (
+              <AddressLink key={`${item.label}-${item.address}`} address={item.address} label={item.label} />
+            ))}
+          </details>
+        ) : null}
       </div>
 
       <div className={styles.contacts}>
@@ -75,14 +106,14 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
             </a>
           </div>
         ) : null}
-        {client.address ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <MapPinIcon className="text-muted-foreground size-3.5 shrink-0" />
-            <span className="truncate">{client.address}</span>
-            {client.addresses > 1 ? <span className="text-muted-foreground shrink-0">+{client.addresses - 1}</span> : null}
-          </div>
-        ) : null}
       </div>
+
+      {client.phone ? (
+        <div className={styles.contacts} onClick={(event) => event.stopPropagation()}>
+          <DoNotCallSwitch entity="client" id={client.id} mark={doNotCall} onChanged={onDoNotCall} />
+          <CallHistory path={`/api/v1/crm-ui/client-calls?id=${encodeURIComponent(client.id)}`} />
+        </div>
+      ) : null}
 
       <div className={styles.metrics}>
         <Pill>
@@ -92,6 +123,17 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
         {client.debt > 0 ? <Pill tone="warn">долг {money(client.debt)}</Pill> : null}
         {client.portal ? <Pill tone="info">Портал</Pill> : null}
       </div>
+
+      {history ? (
+        <Link
+          className="text-sm font-medium underline"
+          href={"/crm/clients/history?contact=" + encodeURIComponent(history.contact)}
+          onClick={(event) => event.stopPropagation()}
+        >
+          TintWiz · закрыто {history.closed} · {history.paid == null ? "сумма не указана" :
+            "оплаты " + (history.paid / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} ↗
+        </Link>
+      ) : null}
 
       {client.source || client.referredBy ? (
         <div className={styles.source}>
@@ -134,6 +176,7 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
 export default function CrmClientsPage() {
   const router = useRouter();
   const { data, error, loading, reload } = useCrmData<CrmClients>("/api/v1/crm-ui/clients");
+  const doNotCall = useCrmData<DoNotCallMarks>("/api/v1/do-not-call?entity=client");
 
   // The client's own edit window («Паспорт клиента») in the ONE working CRM of the visit, shown as «Клиенты».
   const openClient = (client: CrmClientRow) => {
@@ -165,6 +208,9 @@ export default function CrmClientsPage() {
   }, [data, query, segment, periodState.rows]);
 
   const owner = data?.user.role === "owner";
+  const history = useCrmData<{ clients: Record<string, ClientHistory> }>(
+    "/api/v1/crm-ui/clients/history?view=summary", { enabled: owner },
+  );
   const segments: Array<[Segment, string, number]> = data
     ? [
         ["all", owner ? "Все" : "Мои", data.counts.all],
@@ -185,6 +231,13 @@ export default function CrmClientsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
+          {owner ? (
+            <div className="mb-3 flex min-w-0 flex-wrap justify-end">
+              <Button asChild variant="outline" className="max-w-full">
+                <Link href="/crm/clients/history">История и затраты</Link>
+              </Button>
+            </div>
+          ) : null}
           <CrmPeriodFilter state={periodState} label="Добавлен" />
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Группы клиентов">
             {segments.map(([key, title, count]) => {
@@ -211,7 +264,7 @@ export default function CrmClientsPage() {
           {clients.length ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {clients.map((client) => (
-                <ClientCard key={client.id} client={client} onOpen={openClient} />
+                <ClientCard history={owner ? history.data?.clients[client.id] : undefined} key={client.id} client={client} doNotCall={doNotCall.data?.marks[client.id]} onDoNotCall={doNotCall.reload} onOpen={openClient} />
               ))}
             </div>
           ) : (

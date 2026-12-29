@@ -5,7 +5,7 @@ import { mergeFieldProductionStages } from "@/features/legacy-crm/production-sta
 type JsonObject = Record<string, unknown>;
 
 const FIELD_ROLE_NAMES = new Set(["measurer", "installer"]);
-const FINANCIAL_KEY = /(?:price|retail|wholesale|cost|margin|profit|revenue|lifetimevalue|paid|payment|deposit|debt|invoice|commission|discount|tax|subtotal|saleamount|refund|overhead|targetprofit|payout|payroll|laborShare|ratepersqft|amount)/i;
+const FINANCIAL_KEY = /(?:price|retail|wholesale|cost|margin|profit|revenue|lifetimevalue|paid|payment|deposit|debt|stillowed|invoice|commission|discount|tax|subtotal|saleamount|refund|overhead|targetprofit|payout|payroll|laborShare|ratepersqft|amount)/i;
 const FINANCIAL_TIMELINE_KEYS = new Set([
   "deposit_received",
   "payment_received",
@@ -21,6 +21,11 @@ const FINANCIAL_TIMELINE_KEYS = new Set([
   // оплатой» carries the paid sum. Same rule: hidden from field roles, kept on a field save.
   "project_estimate_approved",
   "accepted_by_payment",
+  "old_order_still_owed",
+  "old_order_paid_before",
+  "installer_adjustment_added",
+  "installer_adjustment_edited",
+  "installer_adjustment_archived",
 ]);
 
 const CLOSED_STATUSES = new Set(["installation_done", "act_signed", "payment_received", "completed", "review_received"]);
@@ -53,6 +58,7 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "serviceProgress",
   "productionStages",
   "installerWindowChecks",
+  "complaints",
   "updatedAt",
 ]);
 
@@ -228,6 +234,30 @@ function fieldIdentityIds(payload: JsonObject, roles: readonly string[], legacyU
   );
 }
 
+/** An installer may update only the visit fields of a claim assigned to them. */
+function mergeFieldClaims(currentOrder: JsonObject, submitted: unknown, identityIds: Set<string>) {
+  const current = (Array.isArray(currentOrder.complaints) ? currentOrder.complaints : []).filter(isObject);
+  const incoming = new Map(
+    (Array.isArray(submitted) ? submitted : []).filter(isObject).map((claim) => [String(claim.id || ""), claim]),
+  );
+  return current.map((claim) => {
+    if (!identityIds.has(String(claim.assigneeId || ""))) return claim;
+    const next = incoming.get(String(claim.id || ""));
+    if (!next) return claim;
+    const status = String(next.status || claim.status || "");
+    const allowed = new Set(["scheduled", "in_progress", "resolved"]);
+    return {
+      ...claim,
+      status: allowed.has(status) ? status : claim.status,
+      checklist: isObject(next.checklist) ? next.checklist : claim.checklist,
+      photos: Array.isArray(next.photos) ? next.photos : claim.photos,
+      videos: Array.isArray(next.videos) ? next.videos : claim.videos,
+      actSignature: isObject(next.actSignature) ? next.actSignature : claim.actSignature,
+      actSignedAt: typeof next.actSignedAt === "string" ? next.actSignedAt : claim.actSignedAt,
+    };
+  });
+}
+
 function orderAssignedTo(order: JsonObject, identityIds: Set<string>, roles: readonly string[]) {
   if (
     roles.includes(ROLE_CODES.CONSULTANT) &&
@@ -235,9 +265,17 @@ function orderAssignedTo(order: JsonObject, identityIds: Set<string>, roles: rea
   ) {
     return true;
   }
-  return roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(order.installerIds)
-    ? order.installerIds.some((id) => identityIds.has(String(id)))
-    : false;
+  if (roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(order.installerIds)
+    && order.installerIds.some((id) => identityIds.has(String(id)))) {
+    return true;
+  }
+  const claims = Array.isArray(order.complaints) ? order.complaints : [];
+  return roles.includes(ROLE_CODES.INSTALLER) && claims.some((claim) => {
+    if (!claim || typeof claim !== "object") return false;
+    const row = claim as JsonObject;
+    if (row.archived) return false;
+    return identityIds.has(String(row.assigneeId || ""));
+  });
 }
 
 function effectiveLegacyRole(roles: readonly string[]) {
@@ -313,7 +351,7 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "seniorInstallerBonusEnabled", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors", "academyVideoLinks"] : []),
   ];
   return Object.fromEntries(
     allowed
@@ -376,6 +414,21 @@ export function createFieldWorkspace(
     clients,
     orders: assignedOrders.map((order) => {
       const safe = redactFinancialData(clone(order)) as JsonObject;
+      // The installer sees their own extra payment. Other people's amounts stay hidden,
+      // and a field save cannot change these rows.
+      if (roles.includes(ROLE_CODES.INSTALLER)) {
+        safe.installerAdjustments = (Array.isArray(order.installerAdjustments) ? order.installerAdjustments : [])
+          .filter(isObject)
+          .filter((item) => identityIds.has(String(item.userId || "")) && item.archived !== true)
+          .map((item) => ({
+            id: item.id,
+            userId: item.userId,
+            amount: Number(item.amount) || 0,
+            date: item.date,
+            reason: item.reason || "",
+            alreadyPaid: item.alreadyPaid === true,
+          }));
+      }
       if (roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(safe.productionStages)) {
         safe.productionStages = safe.productionStages.filter(isObject).map(stage => {
           const saved = (Array.isArray(order.productionStages) ? order.productionStages : []).filter(isObject).find(value => value.id === stage.id);
@@ -588,6 +641,60 @@ function ownerTaskRecipient(payload: JsonObject, id: string) {
   return isObject(user) && (user.role === "owner" || user.role === "manager");
 }
 
+const MEASURE_VISIT_EVENT_KEYS = new Set(["measure_en_route", "measure_visit_started", "measure_visit_finished"]);
+
+/** Keep the first real field stamps when a phone retries or saves a stale copy.
+ * A surveyor can clock only their own assigned, scheduled measurement. Checkout
+ * does not complete the project or assert that a measurement has been submitted. */
+function mergeFieldMeasureVisit(current: JsonObject, submitted: unknown, roles: readonly string[], ids: Set<string>, events: JsonObject[]) {
+  const saved = isObject(current.measureVisit) ? clone(current.measureVisit) : null;
+  const actor = String(current.measurerId || "");
+  if (!roles.includes(ROLE_CODES.CONSULTANT) || !ids.has(actor) ||
+      current.status !== "measurement_scheduled" || !isObject(submitted)) return saved;
+  const visit: JsonObject = saved ?? {};
+  const stamp = (value: unknown) => {
+    const ms = typeof value === "string" ? Date.parse(value) : NaN;
+    const created = Date.parse(String(current.createdAt || ""));
+    return Number.isFinite(ms) && ms <= Date.now() + 5 * 60_000 &&
+      (!Number.isFinite(created) || ms >= created) ? ms : null;
+  };
+  const append = (key: string, at: number, note: string) => {
+    events.push({ key, at: new Date(at).toISOString(), by: actor, note });
+  };
+  const depart = stamp(submitted.enRouteAt);
+  const start = stamp(submitted.startedAt);
+  if (!visit.enRouteAt && !visit.startedAt && depart !== null && submitted.enRouteBy === actor &&
+      (start === null || depart <= start)) {
+    visit.enRouteAt = new Date(depart).toISOString();
+    visit.enRouteBy = actor;
+    append("measure_en_route", depart, "Замерщик выехал к клиенту");
+  }
+  const departedAt = stamp(visit.enRouteAt);
+  if (!visit.startedAt && start !== null && submitted.startedBy === actor && (departedAt === null || start >= departedAt)) {
+    visit.startedAt = new Date(start).toISOString();
+    visit.startedBy = actor;
+    const scheduled = Date.parse(String(current.measurementAt || ""));
+    const until = Date.parse(String(current.measurementWindowEndAt || ""));
+    const end = Number.isFinite(until) && until > scheduled ? until : scheduled;
+    visit.lateMinutes = Number.isFinite(end) && start >= end + 60000 ? Math.max(1, Math.round((start - end) / 60000)) : 0;
+    visit.finishedAt = null;
+    visit.minutes = null;
+    append("measure_visit_started", start, "Замерщик на объекте");
+  }
+  const began = stamp(visit.startedAt);
+  const finish = stamp(submitted.finishedAt);
+  // Finishing someone else's visit, or submitting a finish based on a different
+  // (stale) start, is not allowed from a field account.
+  if (!visit.finishedAt && began !== null && finish !== null && finish >= began &&
+      visit.startedBy === actor && submitted.finishedBy === actor && start === began) {
+    visit.finishedAt = new Date(finish).toISOString();
+    visit.finishedBy = actor;
+    visit.minutes = Math.round((finish - began) / 60000);
+    append("measure_visit_finished", finish, "Выезд закончен · время на объекте " + visit.minutes + " мин");
+  }
+  return Object.keys(visit).length ? visit : null;
+}
+
 export function mergeFieldWorkspace(
   currentPayload: JsonObject,
   submittedPayload: JsonObject,
@@ -618,6 +725,9 @@ export function mergeFieldWorkspace(
 
     const next = clone(currentOrder);
     const serviceEvents: JsonObject[] = [];
+    const visitEvents: JsonObject[] = [];
+    const measureVisit = mergeFieldMeasureVisit(currentOrder, submitted.measureVisit, roles, identityIds, visitEvents);
+    if (measureVisit) next.measureVisit = measureVisit;
     for (const key of MUTABLE_ORDER_FIELDS) {
       if (!(key in submitted)) continue;
       if (key === "productionStages") {
@@ -631,6 +741,10 @@ export function mergeFieldWorkspace(
       }
       if (key === "serviceProgress") {
         next.serviceProgress = mergeFieldServiceProgress(currentOrder, submitted.serviceProgress, identityIds, serviceEvents);
+        continue;
+      }
+      if (key === "complaints") {
+        next.complaints = mergeFieldClaims(currentOrder, submitted.complaints, identityIds);
         continue;
       }
       if (key === "installerWindowChecks") {
@@ -677,11 +791,12 @@ export function mergeFieldWorkspace(
     // The act signature records (act_signature, act_signed) are the server's too.
     const serverEvent = (event: unknown) =>
       isObject(event) && (SERVICE_TIMELINE_KEYS.has(String(event.key || "")) || event.source === "services"
-        || ACT_SIGNATURE_EVENT_KEYS.has(String(event.key || "")));
+        || ACT_SIGNATURE_EVENT_KEYS.has(String(event.key || "")) || MEASURE_VISIT_EVENT_KEYS.has(String(event.key || "")));
     const timeline: unknown[] = [
       ...(Array.isArray(next.timeline) ? next.timeline : []).filter((event) => !serverEvent(event)),
       ...clone((Array.isArray(currentOrder.timeline) ? currentOrder.timeline : []).filter(serverEvent)),
       ...serviceEvents.map((event) => ({ ...event, note: serviceGroupName(next, String(event.serviceId), currentPayload) })),
+      ...visitEvents,
     ].sort((a, b) => String(isObject(a) ? a.at || "" : "").localeCompare(String(isObject(b) ? b.at || "" : "")));
     next.timeline = timeline;
     // The project follows its services, whatever the browser sent: the last

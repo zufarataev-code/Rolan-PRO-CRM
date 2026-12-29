@@ -42,7 +42,7 @@ test("operations still pending at the bank get no balance and do not shift the o
   assert.equal(runningBalances([{ id: "a", amount: 1, pending: false }], null, "depository").size, 0);
 });
 
-test("the bank page filters one account, money in or out and one month, with «Пришло / Ушло»", () => {
+test("the bank page filters one account, money in or out and one period, with «Пришло / Ушло»", () => {
   const route = readFileSync(join(process.cwd(), "app/api/v1/finance/bank/overview/route.ts"), "utf8");
   assert.match(route, /accountId: params\.get\("account"\)/);
   assert.match(route, /month: params\.get\("month"\)/);
@@ -52,7 +52,8 @@ test("the bank page filters one account, money in or out and one month, with «�
   const page = readFileSync(join(process.cwd(), "components/bank-feeds.tsx"), "utf8");
   assert.match(page, /Все счета/);
   assert.match(page, /Только приход/);
-  assert.match(page, /type="month"/);
+  assert.match(page, /<PeriodBar/);
+  assert.match(page, /&from=\$\{periodDayKey\(range\[0\]\)\}&to=\$\{periodDayKey\(range\[1\]\)\}/);
   assert.match(page, /Пришло \{money\(overview\.period\.incoming\)\}/);
   assert.match(page, /filterQuery\(filters\)/);
 });

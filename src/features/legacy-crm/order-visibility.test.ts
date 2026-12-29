@@ -113,7 +113,9 @@ test("installer order workspace exposes only the technical sheet", () => {
   assert.match(html, /function installerOrderPrimaryAction\(o\)/);
   assert.match(html, /function renderInstallerTechnicalWorkspace\(o, c, u\)/);
   // Owner, 2026-10-24: the installer sees his own pay, not a note about access.
-  assert.match(html, /Ваша выплата: <b>&nbsp;\$\{fmtMoney\(orderInstallerPayoutPerPerson\(o, u\?\.id\)\)\}<\/b>/);
+  // The installer's own share, from the same count as «Зарплата»; an unclosed project shows «ожидает закрытия», not a sum.
+  assert.match(html, /Ваша выплата: <b>&nbsp;\$\{\(\(\) => \{ const s = typeof installerPayStatus === 'function' \? installerPayStatus\(o, u\?\.id\) : \{ amount: orderInstallerPayoutPerPerson\(o, u\?\.id\) \}; return s\.pending \? academyEsc\(s\.label\) : fmtMoney\(s\.amount\); \}\)\(\)\}<\/b>/);
+  assert.match(html, /installerPayBreakdownHtml\(o, u\?\.id\)/);
   assert.match(html, /function renderOrderDetails\(id\)[\s\S]*?if \(u\.role === 'installer'\) \{[\s\S]*?return renderInstallerTechnicalWorkspace\(o, c, u\);/);
   // The task card has one next step (the same as inside the project), the sheet and a call.
   assert.match(html, /const next = installerOrderPrimaryAction\(o\);/);

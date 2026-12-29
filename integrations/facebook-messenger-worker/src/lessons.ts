@@ -133,9 +133,11 @@ type ChatTurn = { role: "user" | "assistant"; content: string };
 export async function recentChats(env: LessonEnv, since: number, limit = 25) {
   if (!env.CHAT.list) return [] as ChatTurn[][];
   const chats: ChatTurn[][] = [];
+  // Chats are kept per platform: messenger:<id> and instagram:<id>.
+  for (const prefix of ["messenger:", "instagram:"]) {
   let cursor: string | undefined;
   do {
-    const page = await env.CHAT.list({ prefix: "messenger:", cursor, limit: 1000 });
+    const page = await env.CHAT.list({ prefix, cursor, limit: 1000 });
     for (const { name } of page.keys) {
       if (chats.length >= limit) break;
       const raw = await env.CHAT.get(name);
@@ -154,6 +156,7 @@ export async function recentChats(env: LessonEnv, since: number, limit = 25) {
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor && chats.length < limit);
+  }
   return chats;
 }
 

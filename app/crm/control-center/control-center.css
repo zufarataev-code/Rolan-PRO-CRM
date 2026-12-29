@@ -1,0 +1,108 @@
+/*
+ * «Центр управления»: services, their keys, the assistants. Colours come from the theme tokens of the shell (--lg-*);
+ * only the status chips and the second button have colours of their own, as in DESIGN.md.
+ */
+.rp-crm {
+  --cc-ink: #002e32;
+  --cc-muted: #004d4f;
+  --cc-card: #ffffff;
+  --cc-line: #d2e3da;
+  --cc-field: #ffffff;
+  --cc-edge: #3f4f4b;
+  --cc-main: #004d4f;
+  --cc-main-ink: #f7f8f9;
+  --cc-tile: #eef5f1;
+  --cc-bad: #8f2027;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm {
+  --cc-ink: #f7fffb;
+  --cc-muted: #d7f3e8;
+  --cc-card: #0f3d30;
+  --cc-line: rgb(179 235 215 / .38);
+  --cc-field: #1c4236;
+  --cc-edge: #d5efe4;
+  --cc-main: #0b6b4e;
+  --cc-main-ink: #f7fffb;
+  --cc-tile: #1c4236;
+  --cc-bad: #ffb3b8;
+}
+
+.rp-crm .rp-cc { display: grid; gap: 1rem; color: var(--cc-ink); }
+.rp-crm .cc-lead { display: grid; gap: .25rem; padding: 1rem; border: 1px solid var(--cc-line); border-radius: .75rem; background: var(--cc-card); font-size: .9375rem; line-height: 1.45; }
+.rp-crm .cc-lead b { color: var(--cc-ink); font-size: 1.0625rem; font-weight: 700; }
+.rp-crm .cc-lead span { color: var(--cc-muted); }
+
+.rp-crm .cc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (min-width: 1100px) {
+  .rp-crm .cc-grid { display: block; columns: 2; column-gap: 1rem; }
+  .rp-crm .cc-grid > .cc-card { break-inside: avoid; margin-bottom: 1rem; }
+}
+
+.rp-crm .cc-card { padding: 1rem 1rem .25rem; border: 1px solid var(--cc-line); border-radius: .75rem; background: var(--cc-card); color: var(--cc-ink); box-shadow: 0 1px 2px rgb(0 46 50 / .06); }
+.rp-crm .cc-card h2 { margin: 0 0 .25rem; color: var(--cc-ink); font-size: 1.0625rem; font-weight: 700; line-height: 1.3; }
+.rp-crm .cc-card > p { padding: .5rem 0 .75rem; color: var(--cc-muted); font-size: .875rem; }
+.rp-crm .cc-card ul { margin: 0; padding: 0; list-style: none; }
+.rp-crm .cc-card li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .75rem 0; border-top: 1px solid var(--cc-line); }
+.rp-crm .cc-card li:first-child { border-top: 0; }
+.rp-crm .cc-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .5rem; background: var(--cc-tile); color: var(--cc-muted); }
+.rp-crm .cc-icon svg { width: 1.25rem; height: 1.25rem; }
+.rp-crm .cc-text { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .5rem; min-width: 0; }
+.rp-crm .cc-text h3 { margin: 0; color: var(--cc-ink); font-size: 1rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.rp-crm .cc-text p { flex-basis: 100%; margin: 0; color: var(--cc-muted); font-size: .8125rem; line-height: 1.4; }
+
+.rp-crm .cc-chip { display: inline-block; padding: .0625rem .5rem; border: 1px solid; border-radius: 4px; font-size: .75rem; font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.rp-crm .cc-chip.is-ok { background: #d5f0df; border-color: #2f8f5b; color: #0f5a34; }
+.rp-crm .cc-chip.is-warn { background: #fff1cc; border-color: #d29a1f; color: #6b4300; }
+.rp-crm .cc-chip.is-bad { background: #fbdcd8; border-color: #cc4a3d; color: #8a1f15; }
+.rp-crm .cc-chip.is-plain { background: transparent; border-color: currentColor; color: var(--cc-muted); }
+
+.rp-crm .cc-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 6.75rem; min-height: 2.75rem; padding: .25rem .875rem; border: 1px solid var(--cc-edge); border-radius: .5rem; background: var(--cc-field); color: var(--cc-ink); font-size: .875rem; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+.rp-crm .cc-btn svg { width: 1rem; height: 1rem; flex: none; }
+.rp-crm .cc-btn:hover { border-color: var(--cc-main); }
+.rp-crm .cc-btn.is-main { border-color: var(--cc-main); background: var(--cc-main); color: var(--cc-main-ink); }
+html[data-rp-crm-theme="emerald"] .rp-crm .cc-btn.is-main { border-color: #8fd0b4; }
+.rp-crm .cc-btn.is-danger { border-color: #8f2027; background: #8f2027; color: #ffffff; }
+.rp-crm .cc-btn:disabled { opacity: .7; cursor: default; }
+.rp-crm :is(.cc-btn, .cc-close, .cc-dialog input, .cc-dialog textarea):focus-visible { outline: 2px solid var(--cc-edge); outline-offset: 2px; }
+
+.rp-crm .cc-log li { grid-template-columns: 7.5rem minmax(0, 1fr) auto; padding: .625rem 0; font-size: .875rem; }
+.rp-crm .cc-log time { color: var(--cc-muted); font-variant-numeric: tabular-nums; }
+.rp-crm .cc-log span { min-width: 0; overflow-wrap: anywhere; }
+
+.rp-crm .cc-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1rem; background: rgb(13 22 33 / .55); }
+.rp-crm .cc-dialog { display: flex; flex-direction: column; width: 100%; max-width: 34rem; max-height: calc(100dvh - 2rem); overflow: hidden; border: 1px solid var(--cc-line); border-radius: 10px; background: var(--cc-card); color: var(--cc-ink); box-shadow: 0 30px 80px -30px rgba(13, 22, 33, .65); outline: none; }
+.rp-crm .cc-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border-bottom: 1px solid var(--cc-line); }
+.rp-crm .cc-dialog header small { display: block; color: var(--cc-muted); font-size: .8125rem; }
+.rp-crm .cc-dialog header h2 { margin: 0; color: var(--cc-ink); font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.rp-crm .cc-close { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border: 1px solid var(--cc-edge); border-radius: .5rem; background: var(--cc-field); color: var(--cc-ink); }
+.rp-crm .cc-close svg { width: 1.25rem; height: 1.25rem; }
+.rp-crm .cc-form { display: flex; flex-direction: column; min-height: 0; margin: 0; }
+.rp-crm .cc-body { display: grid; gap: 1rem; padding: 1rem; overflow-y: auto; font-size: .9375rem; line-height: 1.45; }
+.rp-crm .cc-body section { display: grid; gap: .5rem; justify-items: start; }
+.rp-crm .cc-body h3 { margin: 0; color: var(--cc-ink); font-size: 1rem; font-weight: 700; }
+.rp-crm .cc-body p { margin: 0; color: var(--cc-muted); }
+.rp-crm .cc-body b { color: var(--cc-ink); }
+.rp-crm .cc-body :is(ul, ol) { display: grid; gap: .25rem; margin: 0; padding-left: 1.25rem; }
+.rp-crm .cc-body ul { list-style: disc; }
+.rp-crm .cc-body ol { list-style: decimal; }
+.rp-crm .cc-body label:not(.cc-check) { display: grid; gap: .25rem; width: 100%; }
+.rp-crm .cc-body label > span { color: var(--cc-ink); font-size: .875rem; font-weight: 700; }
+.rp-crm .cc-body :is(input[type="text"], textarea) { width: 100%; min-height: 2.875rem; padding: .625rem .75rem; border: 1px solid var(--cc-edge); border-radius: .5rem; background: var(--cc-field); color: var(--cc-ink); font-size: 1rem; font-weight: 700; }
+.rp-crm .cc-body textarea { font-size: .875rem; font-weight: 500; overflow-wrap: anywhere; }
+.rp-crm .cc-body :is(input, textarea)::placeholder { color: var(--cc-muted); font-weight: 500; opacity: 1; }
+.rp-crm .cc-body input.is-secret:not(:placeholder-shown) { -webkit-text-security: disc; }
+.rp-crm .cc-body .cc-check { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; }
+.rp-crm .cc-body .cc-check input { width: 1.375rem; height: 1.375rem; accent-color: #0b6b4e; }
+.rp-crm .cc-body > .cc-btn { justify-self: start; }
+.rp-crm .cc-now { display: grid; gap: .5rem; justify-items: start; padding: .75rem; border: 1px solid var(--cc-line); border-radius: .5rem; background: var(--cc-tile); }
+.rp-crm .cc-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.rp-crm .cc-form > footer { display: grid; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid var(--cc-line); }
+.rp-crm .cc-error, .rp-crm .cc-body .cc-error { margin: 0; color: var(--cc-bad); font-size: .9375rem; font-weight: 700; }
+
+@media (max-width: 640px) {
+  .rp-crm .cc-backdrop { padding: .5rem; }
+  .rp-crm .cc-dialog { max-height: calc(100dvh - 1rem); }
+  .rp-crm .cc-card li { gap: .625rem; }
+  .rp-crm .cc-log li { grid-template-columns: minmax(0, 1fr) auto; }
+  .rp-crm .cc-log time { grid-column: 1 / -1; font-size: .8125rem; }
+}

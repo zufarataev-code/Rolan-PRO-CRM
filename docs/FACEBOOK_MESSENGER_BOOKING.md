@@ -245,6 +245,15 @@ export async function postToRolanproCrm(
 9. On `409 slot_unavailable`, fetch slots again and offer replacements.
 10. Reuse the same `external_event_id` when retrying a failed HTTP delivery; do not generate a new ID for every retry.
 
+## The conversation in the CRM
+
+| Direction | Address | What it does |
+| --- | --- | --- |
+| Worker → CRM | `POST /api/integrations/facebook-messenger/messages` | Saves the customer's, the bot's and the page's messages once each; answers with the customers for whom the bot must stay silent. |
+| CRM → Worker | `POST {FACEBOOK_MESSENGER_WORKER_URL}/crm/inbox` | `send`: a manager's text or one file. `conversations`: one page of the page's history, with the 20 newest messages of each conversation (Meta gives no more). |
+
+Both directions use the same HMAC headers and the same shared secret as the booking endpoints. Meta accepts an answer only within 24 hours of the customer's last message; after that the CRM closes the field and says why. A manager's answer silences the bot for that customer for 12 hours.
+
 ## Rollout checklist
 
 1. Merge and deploy the CRM change from `main` after CI is green.

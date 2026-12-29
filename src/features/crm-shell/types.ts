@@ -1,6 +1,6 @@
 /** Read models of the new interface. They are produced by the CRM's own code (private/legacy/crm-shell-models.js). */
 
-export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer"; roleLabel: string };
+export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer" | "measurer"; roleLabel: string };
 
 export type CrmProjectCard = {
   id: string;
@@ -36,6 +36,8 @@ export type CrmProjectCard = {
   marginPct?: number | null;
   /** «Закрыт без замера»: counted from the sizes the manager typed, no measurer on site (Owner, 2026-12-17). */
   withoutMeasure?: boolean;
+  /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
+  missing?: string[];
   /** Material tracker on the kanban card: stage, ETA and neon progress. */
   material?: { stage: string; eta: string; progress: number; late: boolean } | null;
 };
@@ -84,24 +86,31 @@ export type CrmOverview = {
   directions: { title: string; sum: number; color: string }[];
   funnel: { id: string; title: string; color: string; count: number; sum: number }[];
   month: { revenue: number; paid: number; created: number; clients: number; bars: { label: string; value: number }[] };
-  /** Agreed projects that are not fully paid: finished installs first, then the largest debt. */
+  /** Who owes by the one rule (orderClientOwes): finished installs first, then the largest debt. */
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
+  urgent?: { rows: CrmUrgentRow[]; proposalsWaiting: number };
+  newLeads?: CrmNewLeads | null;
+  /** Owner only: to pay this week, the same figure as «Зарплата». */
+  payrollDue?: number | null;
+  /** Owner only: money on the company's accounts. */
+  bank?: Pick<CrmBankMoney, "connected" | "test" | "cash" | "syncedAt"> & { needsLogin: boolean } | null;
   /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
   ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
-  withoutMeasure?: CrmWithoutMeasureStats | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
+  missedKp?: CrmMissedRow[];
+  ownerHome?: CrmOwnerHome | null;
   periodPulse?: {
-    period: "week" | "month" | "quarter" | "year";
+    period: "day" | "week" | "month" | "quarter" | "year" | "all";
     shift: number;
     start: string;
     end: string;
     weekStarts: "monday";
     timeZone: string;
-    rows: { key: string; label: string; revenue: number; received: number; installs: number; payroll: number; costs: number; net: number; marginPct: number }[];
-    totals: { revenue: number; received: number; installs: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
+    rows: { key: string; label: string; revenue: number; received: number; installs: number; works: number; payroll: number; costs: number; net: number; marginPct: number }[];
+    totals: { revenue: number; received: number; installs: number; works: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
   } | null;
   fixedPulse?: {
     monthly: number;
@@ -117,10 +126,130 @@ export type CrmOverview = {
   } | null;
 };
 
+/** One line of «Срочно сегодня»: money for finished work, an install today, a proposal without an answer. */
+export type CrmUrgentRow =
+  | { kind: "debt"; id: string; number: string; client: string; amount: number; days: number | null }
+  | { kind: "install"; id: string; number: string; client: string; at: string; crew: string[] }
+  | { kind: "proposal"; id: string; number: string; client: string; amount: number; days: number };
+
+/** Fresh leads nobody has marked a call for. */
+export type CrmNewLeads = { count: number; days: number; latest: { id: string; name: string; source: string; at: string }[] };
+
+/** Later the same missed row can carry phone, SMS, email and recording matches. Empty until those feeds exist. */
+export type CrmMissedTouch = {
+  channel: "phone" | "sms" | "email" | "recording";
+  matchedBy: "phone" | "email";
+  at: string | null;
+};
+
+export type CrmMissedRow = {
+  kind: "lead" | "proposal";
+  id: string;
+  href: string;
+  manager: string;
+  client: string;
+  sum: number | null;
+  days: number;
+  reason: string;
+  phone?: string | null;
+  email?: string | null;
+  touches: CrmMissedTouch[];
+};
+
+export type CrmLeadIntake = {
+  today: number;
+  week: number;
+  month: number;
+  sources: { today: CrmLeadSourceRow[]; week: CrmLeadSourceRow[]; month: CrmLeadSourceRow[] };
+};
+
+/** Owner home extras. Managers do not receive these. */
+export type CrmOwnerHome = {
+  leads: CrmLeadIntake | null;
+  missed: CrmMissedRow[];
+  leadCallSlaHours: number;
+  proposalFollowUpDays: number;
+};
+
+export type CrmBankMoney = {
+  connected: boolean;
+  test: boolean;
+  cash: number;
+  cardDebt: number;
+  accounts: { accountId: string; institution: string; name: string; mask: string | null; type: string; current: number | null; needsLogin: boolean }[];
+  syncedAt: string | null;
+  /** The first day the bank has operations for. */
+  since: string | null;
+  spent: CrmMoneyGroup[];
+  spentTotal: number;
+};
+export type CrmMoneyGroup = { code: string; label: string; total: number; count: number };
+export type CrmPeriodId = "day" | "week" | "month" | "quarter" | "year" | "all";
+/** `last` is the last day of the period, `end` the first day after it. */
+export type CrmPeriodView = { period: CrmPeriodId; shift: number; start: string; last: string; end: string };
+export type CrmDebtRow = { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean; doneAt: string; installationAt: string };
+
+/** «Деньги»: what we have, who owes, what came, what left, what is due to the team. */
+export type CrmMoney = {
+  user: CrmShellUser;
+  period: CrmPeriodView;
+  debt: { rows: CrmDebtRow[]; total: number; count: number };
+  income: { total: number; count: number; methods: { label: string; total: number; count: number }[]; undated: { count: number; total: number } };
+  payroll: { people: { id: string; name: string; role: string; accrued: number; carry: number; paid: number; due: number }[]; total: number; start: string; end: string };
+  spentInCrm: CrmMoneyGroup[];
+  fixedMonthly: number;
+  /** Null when the bank part could not be read; the rest of the screen still works. */
+  bank: CrmBankMoney | null;
+};
+
+export type CrmProfitLine = { key: string; label: string; amount: number; note?: string };
+export type CrmProfit = {
+  revenue: number;
+  lines: CrmProfitLine[];
+  left: number;
+  leftPct: number | null;
+  /** Where advertising and the office came from. */
+  source: "bank" | "crm";
+  /** Bank spending that is not in the table: already counted in projects, personal, or not sorted yet. */
+  outside: { inProjects: number; owner: number; unsorted: number };
+};
+export type CrmLeadSourceRow = { code: string; label: string; color: string; leads: number; bought: number; sum: number };
+
+/** «Аналитика»: what the company earned in a period. */
+export type CrmAnalytics = {
+  user: CrmShellUser;
+  period: CrmPeriodView;
+  projects: number;
+  /** Projects whose road is not counted yet: their petrol is not in the costs. */
+  noRoad: number;
+  revenue: number;
+  profit: CrmProfit;
+  rows: NonNullable<CrmOverview["periodPulse"]>["rows"];
+  totals: NonNullable<CrmOverview["periodPulse"]>["totals"];
+  managers: { id: string; name: string; count: number; sum: number }[];
+  directions: { key: string; title: string; count: number; sum: number }[];
+  films: { label: string; area: number }[];
+  fixedPulse: CrmOverview["fixedPulse"];
+  /** Null when leads could not be read. */
+  sources: CrmLeadSourceRow[] | null;
+  bankSince: string | null;
+};
+
 export type CrmProjectsBoard = {
   user: CrmShellUser;
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
   tagList?: CrmProjectTag[];
+  withoutMeasure?: CrmWithoutMeasureStats | null;
+  /** Counts and the range label of the shared projects filter, when the request asked for one. */
+  filter?: {
+    unit: string;
+    offset: number;
+    label: string;
+    periodCounts: Record<string, number>;
+    stageCounts: Record<string, number>;
+    tagCounts: Record<string, number>;
+    withoutMeasureCount: number;
+  };
 };
 
 /** `open`: the working card has a window for this stage that this person may open (schedule, sizes, proposal…). */
@@ -134,6 +263,8 @@ export type CrmProjectDetails = {
   manager: string;
   measurer: string;
   withoutMeasure?: boolean;
+  /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
+  missing?: string[];
   canSeeMoney: boolean;
   revenue: number;
   paid: number;
@@ -179,6 +310,8 @@ export type CrmCalendarEvent = {
   kind: "consultation" | "measure" | "install" | "complaint";
   /** Work type of one service card: film, electric, finish, silicone, other. */
   workKind?: string;
+  /** Every work type on the job. A job with several types counts in each installer chip. */
+  workKinds?: string[];
   service?: string;
   title: string;
   color: string;
@@ -195,14 +328,24 @@ export type CrmCalendarEvent = {
   note: string;
   number: string;
   projectId: string;
+  /** Funnel column of the project: measure, proposal, install… Empty for a lead visit. */
+  stage?: string;
+  tagIds?: string[];
+  withoutMeasure?: boolean;
   /** Set when the event is a lead consultation that is not a project yet. */
   leadId?: string;
+  /** The booked consultation behind a lead event, so a measurer can open it in his own screens. */
+  consultationId?: string;
   lead?: boolean;
   /** False when an installer is looking at a teammate's install. */
   mine?: boolean;
+  /** Number on the owner/manager map, matching the day card. */
+  mapNumber?: number;
 };
 
-export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
+export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string; mapId?: string; styles?: unknown[] | null };
+export type CrmDistrictRow = { name: string; orders: number; revenue: number | null; average: number | null; projectIds: string[] };
+export type CrmDistricts = { period: string; showMoney: boolean; rows: CrmDistrictRow[] };
 
 export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap };
 
@@ -222,6 +365,8 @@ export type CrmClientRow = {
   referredBy: string;
   projects: number;
   addresses: number;
+  /** The client's addresses besides the main one, for the card's map links. */
+  otherAddresses?: { label: string; address: string }[];
   revenue: number;
   debt: number;
   portal: boolean;

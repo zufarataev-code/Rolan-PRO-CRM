@@ -52,6 +52,12 @@ test('the address from a Messenger lead becomes the project address', () => {
   // The lead card from the owner's screenshot (Gary, 2026-12-09).
   assert.equal(context.leadSiteAddress({ source: 'facebook_messenger', notes: 'Facebook Messenger inquiry\nService: Decorative Film\nProperty: home\nCity / Area: Chatsworth\nAddress: 19600 Kingsbury St, Chatsworth, CA 91311\nMessage: privacy\nApproximate windows: 10' }), '19600 Kingsbury St, Chatsworth, CA 91311');
 
+  // Owner, 2026-12-22: a Meta instant form keeps its answers as «key: value» lines in the notes.
+  const meta = 'Meta instant form quote request\nstreet_address: 100 Sample Canyon Rd\ncity: Calabasas\nstate: CA\nzip_code: 91302\nCampaign: Smart';
+  assert.equal(context.leadSiteAddress({ source: 'meta_lead_ads', notes: meta }), '100 Sample Canyon Rd, Calabasas, CA 91302');
+  assert.equal(context.leadSiteAddress({ source: 'meta_lead_ads', notes: 'Meta instant form quote request\nzip_code: 90210\nCampaign: Smart' }), '', 'a ZIP alone stays in the notes, the card keeps its mark');
+  assert.equal(context.leadSiteAddress({ address: '1 Card St, Encino', notes: meta }), '1 Card St, Encino', 'the lead card address wins');
+
   const convert = fn(html, 'convertLeadOnce');
   assert.match(convert, /address: leadSiteAddress\(l\),/);
   assert.match(convert, /const leadAddress = leadSiteAddress\(l\);[\s\S]*ensureClientAddress\(client, \{ label: 'Объект из заявки', address: leadAddress \}, createdClient\);[\s\S]*stampOrderAddress\(o, addr\);[\s\S]*db\.orders\.push\(o\);/);

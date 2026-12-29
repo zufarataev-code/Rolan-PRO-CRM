@@ -48,6 +48,7 @@ function paymentContext(order: Row, revenue = 800) {
     PAYMENT_METHODS: [{ id: 'zelle', label: 'Zelle' }],
   });
   vm.runInContext(slice('function orderPayments(o)', 'function renderPaymentsDue('), context);
+  vm.runInContext(slice('const OLD_ORDERS_PAID_BEFORE', '/** What the client owes now'), context);
   vm.runInContext(slice('function projectDepositExpected(o)', 'function orderPaymentReadyForProduction('), context);
   vm.runInContext(slice('function markDepositReceived(orderId, opts = {})', '// ---------- CLIENT-SIDE PROPOSAL CONFIRMATION'), context);
   vm.runInContext('this.PAID = PAID_PROJECT_STATUSES;', context);

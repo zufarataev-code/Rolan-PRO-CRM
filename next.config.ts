@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
       { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: year }] },
       { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: year }] },
+      // Libraries of the working CRM; the version is in the folder name, so a new version is a new address.
+      { source: "/vendor/:path*", headers: [{ key: "Cache-Control", value: year }] },
     ];
   },
 };
