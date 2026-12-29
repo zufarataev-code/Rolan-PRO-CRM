@@ -2391,8 +2391,10 @@ ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip :i
   -webkit-text-fill-color: #f4fff9 !important;
 }
 ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip,
+${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-metric-strip > div,
 ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-route-strip {
   background: #0d2c28 !important;
+  background-image: none !important;
   border-color: #3d6b5c !important;
 }
 ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-task-actions {
