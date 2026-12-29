@@ -21,6 +21,25 @@ test("printable documents open inside the CRM, never in a blank popup", () => {
   assert.match(stages, /rpOpenPrintableDocument\(`Invoice \$\{inv\.number\}`, invoiceDocumentHtml\(inv\)\)/);
 });
 
+test("a field document keeps a back way: Назад, close, history, and no raw PDF tab", () => {
+  assert.match(html, /← Назад/);
+  assert.match(html, /function rpDocBack\(/);
+  assert.match(html, /history\.pushState\(\{ rpDoc: 1 \}/);
+  assert.match(html, /addEventListener\('popstate'/);
+  assert.match(html, /function rpOpenFileViewer\(/);
+  assert.match(html, /Скачать PDF/);
+  assert.match(html, /Поделиться/);
+  const sheet = html.slice(html.indexOf("function openTechnicalSheet("), html.indexOf("function openTechnicalSheet(") + 1800);
+  assert.match(sheet, /rpBeginDocView\(/);
+  assert.match(sheet, /← Назад/);
+  const order = html.slice(html.indexOf("function openWorkOrder("), html.indexOf("function openWorkOrder(") + 1200);
+  assert.match(order, /rpBeginDocView\(/);
+  assert.match(order, /← Назад/);
+  assert.doesNotMatch(html, /href="\$\{url\}" target="_blank"[^>]*>[\s\S]{0,80}PDF/);
+  assert.match(html, /rpOpenFileViewer\('\$\{url\}'/);
+  assert.match(stages, /rpOpenFileViewer\(/);
+});
+
 test("the Tailwind <script> inside printed sheets is closed with a real closing tag", () => {
   // «<\\/script>» in a template literal yields «<\/script>» — not a closing tag: the sheet went blank.
   assert.doesNotMatch(html, /cdn\.tailwindcss\.com"><\\\\\/script>/);

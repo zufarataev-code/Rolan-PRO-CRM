@@ -620,6 +620,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Field cabinet document opens inside the CRM and returns with Назад
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/field-doc-back.browser.ts
+
+      - name: Field document back screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: field-doc-back-screenshots
+          path: test-results/field-doc-back/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Film on its way by the letters of UPS, owner and manager
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

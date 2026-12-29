@@ -14362,7 +14362,7 @@ function openFilmCardModal(id) {
     return `<div class="rpb-section" data-film-card-group="${kind}">
       <div class="rpb-section-head"><div><b>${title}</b><small>${hint}</small></div>${editable && list.length ? `<button type="button" class="rpb-btn ghost" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">+ Добавить</button>` : ''}</div>
       ${list.length ? `<div class="rpb-media">${list.map(entry => `<figure>
-        <a href="${academyEsc(entry.url || entry.dataUrl)}" target="_blank" rel="noopener">${filmCardIsPicture(entry) ? `<img src="${academyEsc(entry.dataUrl || entry.url)}" alt="${academyEsc(entry.name || '')}">` : 'PDF · открыть'}</a>
+        <button type="button" class="btn-ghost" onclick="rpOpenFileViewer('${academyEsc(entry.url || entry.dataUrl)}','${academyEsc(entry.name || 'Файл')}')">${filmCardIsPicture(entry) ? `<img src="${academyEsc(entry.dataUrl || entry.url)}" alt="${academyEsc(entry.name || '')}">` : 'PDF · открыть'}</button>
         <figcaption><span>${academyEsc(entry.name || '')}</span>${editable ? `<button type="button" aria-label="Убрать файл" onclick="filmCardRemoveMedia('${jsQuote(item.id)}','${jsQuote(entry.id)}')">×</button>` : ''}</figcaption>
       </figure>`).join('')}</div>` : editable ? `<button type="button" class="rpb-drop" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">${addLabel}</button>` : `<div class="rpb-note" style="margin-top:10px">Пока ничего не добавлено.</div>`}
     </div>`;
@@ -15361,7 +15361,7 @@ function filmOrderInvoiceLinkHtml(p) {
   if (!p?.invoice?.url) return '';
   const url = String(p.invoice.url);
   if (!/^(https?:\/\/|\/api\/v1\/files\/view\?)/i.test(url)) return '';
-  return `<a class="link text-xs" href="${academyEsc(url)}" target="_blank" rel="noopener">🧾 Счёт${p.invoice.fileName ? `: ${academyEsc(p.invoice.fileName)}` : ''}</a>`;
+  return `<button type="button" class="link text-xs" onclick="rpOpenFileViewer('${academyEsc(url)}','Счёт')">🧾 Счёт${p.invoice.fileName ? `: ${academyEsc(p.invoice.fileName)}` : ''}</button>`;
 }
 /** Deadline line under a purchase request: «нужно к 11 янв · осталось 5 дн.». */
 function filmOrderDeadlineHtml(p) {

@@ -512,30 +512,30 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   -webkit-text-fill-color: #B8FFE0 !important;
   font-weight: 800 !important;
 }
-html body .modal-content:has(.tech-sheet),
-html body .modal-content:has(.cut-sheet) {
+html[data-rp-crm-theme="emerald"] body .modal-content:has(.tech-sheet),
+html[data-rp-crm-theme="emerald"] body .modal-content:has(.cut-sheet) {
   background: #0f463c !important;
   color: #F4FFF9 !important;
 }
-html body .modal-content .tech-sheet,
-html body .modal-content .cut-sheet,
-html body .modal-content .tech-sheet :is(h1, h2, h3, p, b, div, span),
-html body .modal-content .cut-sheet :is(h1, h2, h3, p, b, div, span):not(.cut-continuous-piece):not(.cut-continuous-piece *) {
+html[data-rp-crm-theme="emerald"] body .modal-content .tech-sheet,
+html[data-rp-crm-theme="emerald"] body .modal-content .cut-sheet,
+html[data-rp-crm-theme="emerald"] body .modal-content .tech-sheet :is(h1, h2, h3, p, b, div, span),
+html[data-rp-crm-theme="emerald"] body .modal-content .cut-sheet :is(h1, h2, h3, p, b, div, span):not(.cut-continuous-piece):not(.cut-continuous-piece *) {
   color: #F4FFF9 !important;
   -webkit-text-fill-color: #F4FFF9 !important;
 }
-html body .modal-content .tech-sheet,
-html body .modal-content .cut-sheet {
+html[data-rp-crm-theme="emerald"] body .modal-content .tech-sheet,
+html[data-rp-crm-theme="emerald"] body .modal-content .cut-sheet {
   background: #0f463c !important;
 }
-html body .modal-content .tech-window,
-html body .modal-content .tech-sheet .bg-slate-50,
-html body .modal-content .cut-roll-run {
+html[data-rp-crm-theme="emerald"] body .modal-content .tech-window,
+html[data-rp-crm-theme="emerald"] body .modal-content .tech-sheet .bg-slate-50,
+html[data-rp-crm-theme="emerald"] body .modal-content .cut-roll-run {
   background: #145a4c !important;
   border-color: #8FD0B4 !important;
 }
-html body .modal-content:has(.tech-sheet) .measure-head,
-html body .modal-content:has(.cut-sheet) .measure-head {
+html[data-rp-crm-theme="emerald"] body .modal-content:has(.tech-sheet) .measure-head,
+html[data-rp-crm-theme="emerald"] body .modal-content:has(.cut-sheet) .measure-head {
   position: sticky;
   top: 0;
   z-index: 5;
@@ -543,9 +543,40 @@ html body .modal-content:has(.cut-sheet) .measure-head {
   color: #F4FFF9 !important;
   border-bottom: 1px solid #8FD0B4 !important;
 }
-html body .modal-content:has(.tech-sheet) .measure-head *,
-html body .modal-content:has(.cut-sheet) .measure-head * {
+html[data-rp-crm-theme="emerald"] body .modal-content:has(.tech-sheet) .measure-head *,
+html[data-rp-crm-theme="emerald"] body .modal-content:has(.cut-sheet) .measure-head * {
   color: #F4FFF9 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.tech-sheet),
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.cut-sheet) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-sheet,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-sheet,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-sheet :is(h1, h2, h3, p, b, div, span),
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-sheet :is(h1, h2, h3, p, b, div, span):not(.cut-continuous-piece):not(.cut-continuous-piece *) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-sheet,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-sheet {
+  background: #ffffff !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-window,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .tech-sheet .bg-slate-50,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content .cut-roll-run {
+  background: #f7f8f9 !important;
+  border-color: #d2e3da !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.tech-sheet) .measure-head,
+html:not([data-rp-crm-theme="emerald"]) body .modal-content:has(.cut-sheet) .measure-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #ffffff !important;
+  color: #002e32 !important;
+  border-bottom: 1px solid #d2e3da !important;
 }
 html body .installer-room,
 html body .installer-take,
@@ -555,9 +586,9 @@ html body .installer-pay-breakdown {
 }
 html body .installer-room summary { cursor: pointer; font-weight: 800; }
 html body .installer-pay-breakdown { margin-top: 6px; font-size: 13px; }
-html:not(#_#_#_) body .modal-content:has(.cut-sheet) .measure-head :is(h2, h3, div, .font-black),
-html:not(#_#_#_) body .modal-content .cut-sheet:not(.mt-5) > div:first-child :is(h1, div),
-html:not(#_#_#_) body .modal-content .cut-sheet .cut-roll-run-head .text-gray-500 {
+html[data-rp-crm-theme="emerald"]:not(#_#_#_) body .modal-content:has(.cut-sheet) .measure-head :is(h2, h3, div, .font-black),
+html[data-rp-crm-theme="emerald"]:not(#_#_#_) body .modal-content .cut-sheet:not(.mt-5) > div:first-child :is(h1, div),
+html[data-rp-crm-theme="emerald"]:not(#_#_#_) body .modal-content .cut-sheet .cut-roll-run-head .text-gray-500 {
   color: #F4FFF9 !important;
   -webkit-text-fill-color: #F4FFF9 !important;
 }
@@ -716,7 +747,7 @@ html body .modal-content .cut-roll-run-controls button.active {
   html body .tech-sheet,
   html body .cut-sheet,
   html body .cut-continuous-piece,
-  html body .modal-content .tech-sheet :is(h1, h2, h3, p, b, div, span) {
+  html[data-rp-crm-theme="emerald"] body .modal-content .tech-sheet :is(h1, h2, h3, p, b, div, span) {
     background: #fff !important;
     color: #0f172a !important;
     -webkit-text-fill-color: #0f172a !important;
@@ -771,8 +802,17 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet .smart-install-inline svg {
   background: #ffffff !important;
 }
-html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .tech-sheet svg g[stroke="#475569"] {
-  stroke: #cbd5e1 !important;
+html body .tech-sheet svg,
+html body .modal-content .tech-sheet svg {
+  background: #ffffff !important;
+}
+html body .tech-sheet svg :is(rect, line, path, text),
+html body .modal-content .tech-sheet svg :is(rect, line, path, text) {
+  stroke: #000000;
+}
+html body .tech-sheet svg text,
+html body .modal-content .tech-sheet svg text {
+  fill: #000000 !important;
 }
 /* Light theme keeps the #963 chrome: pale bars and dark letters, including the desktop sidebar. */
 html:not([data-rp-crm-theme="emerald"]) body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer {
