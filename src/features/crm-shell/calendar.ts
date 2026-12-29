@@ -150,9 +150,9 @@ export function installerJobWorkCounts(events: Array<{ id: string; kind: string;
   return { all: count("all"), silicone: count("silicone"), electric: count("electric"), film: count("film") };
 }
 
-/** A service card uses its work colour. Other events keep the kind colour. */
+/** A service card uses its work colour. A task uses the colour saved on the task. Other events keep the kind colour. */
 export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
-  if (event.kind === "install" && event.color) return event.color;
+  if ((event.kind === "install" || event.kind === "task") && event.color) return event.color;
   return calendarKindColor(event.kind, event.color);
 }
 

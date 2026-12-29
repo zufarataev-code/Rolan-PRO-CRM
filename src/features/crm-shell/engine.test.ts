@@ -148,6 +148,18 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
   const managerCal = runCrmEngine<CrmCalendar>(withTasks, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
   assert.deepEqual(managerCal.events.filter((event) => event.kind === "task").map((event) => event.title), ["Задача менеджера", "Общая задача"]);
   assert.ok(managerCal.events.some((event) => event.kind === "install"), "the manager still sees the install on the shared calendar");
+  const colored = runCrmEngine<CrmCalendar>({
+    ...payload,
+    orders: [...((payload.orders as Array<Record<string, unknown>>) || []), { id: "o-film-task", number: "R-FILM", clientId: "c1", managerId: "u_m1", serviceType: "solar_film", status: "new", createdAt: "2026-04-20T12:00:00.000Z" }],
+    tasks: [
+      { id: "t-color", title: "Цвет проекта", dueAt: "2026-04-22T10:00", orderId: "o-film-task", responsibleId: "u_o1", status: "open" },
+      { id: "t-picked", title: "Свой цвет", dueAt: "2026-04-22T12:00", orderId: "o-film-task", color: "#ef4444", responsibleId: "u_o1", status: "open" },
+      { id: "t-plain", title: "Вне проекта", dueAt: "2026-04-22T13:00", responsibleId: "u_o1", status: "open" },
+    ],
+  }, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
+  assert.equal(colored.events.find((event) => event.id === "task:t-color")?.color, "#22c55e");
+  assert.equal(colored.events.find((event) => event.id === "task:t-picked")?.color, "#ef4444");
+  assert.equal(colored.events.find((event) => event.id === "task:t-plain")?.color, "#7c3aed");
 });
 
 test("a date-only install stays on that Los Angeles day, and a manager sees the team's visits", () => {

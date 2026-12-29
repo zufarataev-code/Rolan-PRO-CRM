@@ -408,6 +408,7 @@ export type CrmTaskRow = {
   /** The task asks to call (title says so, a missed call, a lead's first contact): «Позвонить» comes first. */
   call: boolean;
   notes: string;
+  color?: string;
   agent: boolean;
   done: boolean;
   doneAt: string;

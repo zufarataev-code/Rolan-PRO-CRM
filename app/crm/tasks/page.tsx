@@ -14,10 +14,8 @@ import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import type { LeadCallMode } from "@/features/crm-shell/lead-call";
 import { leadHref, projectHref } from "@/features/crm-shell/task-links";
 import { TaskCallButton, useOpenClient } from "@/features/crm-shell/task-call";
+import { TaskFormDialog } from "@/features/crm-shell/task-form-dialog";
 import { cn } from "@/lib/utils";
-
-/** The working «Задачи» section: adding, ticking off, assigning and reminders still live there. */
-const LEGACY_TASKS = "/crm/section/tasks";
 
 type Bucket = "overdue" | "today" | "later" | "nodate";
 const BUCKETS: Array<{ id: Bucket; title: string }> = [
@@ -53,7 +51,10 @@ function TaskRow({ task, overdue, callMode, openClient }: { task: CrmTaskRow; ov
   return (
     <article className={cn("bg-card min-w-0 rounded-lg border p-3 shadow-xs", overdue && "border-destructive/40")}>
       <div className="flex items-start justify-between gap-2">
-        <b className={cn("min-w-0 text-sm break-words", task.done && "text-muted-foreground line-through")}>{task.title}</b>
+        <b className={cn("min-w-0 text-sm break-words", task.done && "text-muted-foreground line-through")}>
+          {task.color ? <i className="mr-1.5 inline-block size-2.5 rounded-full align-middle" style={{ background: task.color }} /> : null}
+          {task.title}
+        </b>
         {task.dueKey ? <span className={cn("shrink-0 text-xs font-semibold tabular-nums", overdue ? "text-destructive" : "text-muted-foreground")}>{dueLabel(task)}</span> : null}
       </div>
       <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -121,6 +122,8 @@ export default function CrmTasksPage() {
   const today = useViewerToday();
   const [mineOnly, setMineOnly] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const todayKey = today || "";
 
   // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — open tasks by their due day,
   // done ones by the day they were done.
@@ -150,9 +153,7 @@ export default function CrmTasksPage() {
   return (
     <>
       <PageHeader title="Задачи" sub={data ? `Открыто: ${data.open.length}` : "Звонки, закупки, напоминания"} loading={loading || !today} onReload={() => void reload()}>
-        <Button asChild className="rp-create">
-          <Link href={LEGACY_TASKS}>+ Задача</Link>
-        </Button>
+        <button type="button" className="rp-create" onClick={() => setCreating(true)}>+ Задача</button>
       </PageHeader>
       <LoadError message={error} />
       {(!data && loading) || !today ? <LoadingBlock /> : null}
@@ -221,6 +222,12 @@ export default function CrmTasksPage() {
 
         </>
       ) : null}
+      <TaskFormDialog
+        open={creating}
+        day={todayKey}
+        onClose={() => setCreating(false)}
+        onSaved={() => void reload()}
+      />
     </>
   );
 }

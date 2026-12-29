@@ -24282,6 +24282,18 @@ function renderOrderClientRequests(o) {
     </div>
   </div>`;
 }
+function projectLinkedTasksHtml(o) {
+  const rows = (db.tasks || []).filter(task => task && task.orderId === o.id && task.status !== 'done');
+  if (!rows.length) return `<div class="text-sm text-gray-500">Открытых задач по этому проекту нет.</div>`;
+  return `<div class="space-y-2">${rows.map(task => `
+    <div class="flex items-start gap-2 text-sm">
+      <i class="mt-1 size-2.5 shrink-0 rounded-full" style="width:10px;height:10px;border-radius:99px;background:${/^#[0-9a-fA-F]{6}$/.test(task.color || '') ? task.color : '#7c3aed'}"></i>
+      <div class="min-w-0">
+        <div class="font-medium">${academyEsc(task.title || 'Задача')}</div>
+        <div class="text-xs text-gray-500">${task.dueAt ? academyEsc(fmtDate(task.dueAt)) : 'без даты'}${task.responsibleId && getUser(task.responsibleId) ? ' · ' + academyEsc(getUser(task.responsibleId).name) : ''}</div>
+      </div>
+    </div>`).join('')}</div>`;
+}
 function renderOrderCommandCenter(o, c) {
   const primary = orderPrimaryNextAction(o);
   const events = orderScheduledEvents(o);
@@ -24340,6 +24352,7 @@ function renderOrderCommandCenter(o, c) {
         <div class="text-xs font-black text-blue-800 uppercase">Следующий правильный шаг</div>
         <div class="mt-2">${renderOrderActionCard(primary)}</div>
       </div>
+      ${renderOrderCommandSection('Задачи', '', projectLinkedTasksHtml(o))}
       ${renderOrderCommandSection('Календарь и команда', events.length ? `${events.length} события` : '', eventBody)}
       ${renderOrderCommandSection('Клиент и уведомления', (c.phone || c.email) ? 'контакты есть' : 'нет контактов', clientBody)}
       ${renderOrderCommandSection('КП и документы', hasDrawings ? 'чертежи есть' : 'нужен замер', docsBody)}
@@ -30033,10 +30046,26 @@ function renderTasksView() {
   <details class="field-task-compose mb-4" ${isManager ? 'open' : ''}>
     <summary>Новая задача</summary>
     <div class="field-task-compose-body">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
+      <div>
+        <label class="text-xs text-gray-500">Проект</label>
+        <input id="nt-project-q" placeholder="Найти проект: номер, клиент, адрес" oninput="filterTaskProjects()">
+        <select id="nt-project" class="mt-1">
+          <option value="">Вне проекта</option>
+          ${visibleOrdersForUser(me).map(o => `<option value="${o.id}">${academyEsc(o.number || 'Проект')} · ${academyEsc(getClient(o.clientId)?.name || '')}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="text-xs text-gray-500">Цвет</label>
+        <select id="nt-color">
+          ${[['','Цвет проекта или задачи'],['#3b82f6','Консультация'],['#f5b82e','Замер'],['#22c55e','Монтаж / плёнка'],['#ef4444','Рекламация'],['#7c3aed','Задача'],['#38bdf8','Электрика'],['#c084fc','Стройка'],['#94a3b8','Силикон'],['#f59e0b','Другое']].map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
+        </select>
+      </div>
+    </div>
     <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
       <input id="nt-title" placeholder="Например: Позвонить клиенту / Купить плёнку" class="md:col-span-2">
       <input id="nt-date" type="date" value="${todayStr}">
-      <input id="nt-time" type="time" value="09:00">
+      <input id="nt-time" type="time" value="">
     </div>
     ${isManager ? `
     <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
@@ -30103,17 +30132,30 @@ function addTask() {
   const responsibleId = document.getElementById('nt-responsible').value || null;
   const clientId = document.getElementById('nt-client').value || null;
   const notes = document.getElementById('nt-notes').value || '';
+  const orderId = document.getElementById('nt-project')?.value || null;
+  const order = orderId ? getOrder(orderId) : null;
+  const picked = document.getElementById('nt-color')?.value || '';
+  const color = /^#[0-9a-fA-F]{6}$/.test(picked) ? picked : (order ? (calendarServicePalette(order).color || '#22c55e') : '#7c3aed');
   db.tasks.push({
     id: 't_' + uid(),
     title,
-    dueAt: date ? `${date}T${time}:00` : null,
-    teamIds, responsibleId, clientId, notes,
+    dueAt: date ? `${date}T${time || '00:00'}:00` : null,
+    teamIds, responsibleId: responsibleId || currentUser().id, clientId: clientId || order?.clientId || null, orderId, notes, color,
     status: 'open',
     createdAt: new Date().toISOString(),
     createdBy: currentUser().id,
     doneAt: null,
   });
   save(); render();
+}
+function filterTaskProjects() {
+  const q = (document.getElementById('nt-project-q')?.value || '').trim().toLowerCase();
+  const select = document.getElementById('nt-project');
+  if (!select) return;
+  Array.from(select.options).forEach(option => {
+    if (!option.value) { option.hidden = false; return; }
+    option.hidden = Boolean(q) && !option.textContent.toLowerCase().includes(q);
+  });
 }
 function setTaskResponsible(id, userId) {
   const t = db.tasks.find(x => x.id === id); if (!t) return;
