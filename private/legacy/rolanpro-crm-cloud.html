@@ -1854,7 +1854,34 @@
   .project-entry-bar { display:flex; flex-wrap:wrap; gap:6px; width:100%; max-width:100%; margin:0 0 .3rem; }
   .project-entry-bar .btn-primary, .project-entry-bar .btn-ghost { width:auto; min-height:30px; padding:.2rem .7rem; font-size:.78rem; justify-content:center; white-space:nowrap; }
   .order-clean-heading { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:750; }
-  .project-command-contacts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; width:100%; max-width:100%; }
+  .project-command-contacts { display:grid; grid-template-columns:repeat(var(--contacts, 4),minmax(0,1fr)); gap:4px; margin-top:6px; width:100%; max-width:100%; }
+  /* Owner, 2026-12-29: the project card first: client, phone, address, the visit and «Заказ-наряд». */
+  .project-pass-client { flex:1 1 0; min-width:0; }
+  .project-pass-top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  .project-pass-top .project-command-meta { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .project-pass-phone { display:flex; align-items:center; gap:8px; min-height:34px; color:var(--ink-accent, var(--lg-accent, #004d4f)); font-size:1rem; text-decoration:none; }
+  .project-pass-phone b { flex:1 1 auto; min-width:0; font-weight:800; }
+  .project-pass-phone > span { flex:none; font-size:.75rem; font-weight:700; }
+  .project-pass-phone.muted { color:var(--ink-muted, var(--lg-muted, #405f65)); font-size:.875rem; }
+  .project-pass-add-address { min-height:44px; }
+  .project-pass-visit { flex:1 1 0; min-width:0; display:flex; flex-direction:column; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid var(--lg-line, #d2e3da); border-radius:8px; background:var(--lg-input, #fff); color:var(--ink-text, var(--text, #10213b)); }
+  .project-pass-when { display:grid; gap:2px; min-width:0; }
+  .project-pass-when > b { font-size:1.125rem; line-height:1.25; font-weight:800; }
+  .project-pass-label { color:var(--ink-accent, var(--lg-accent, #004d4f)); font-size:.75rem; font-weight:800; }
+  .project-pass-crew { font-size:.875rem; font-weight:600; overflow-wrap:anywhere; }
+  .project-pass-more { display:grid; gap:2px; margin:4px 0 0; padding:0; list-style:none; color:var(--ink-muted, var(--lg-muted, #405f65)); font-size:.75rem; line-height:1.35; }
+  .project-pass-notices { display:grid; gap:4px; margin-top:6px; }
+  .project-pass-order { width:100%; min-height:48px !important; justify-content:center; font-size:1rem !important; font-weight:800; }
+  .work-order-pdf-hint { grid-column:1 / -1; margin:0; color:var(--ink-muted, var(--lg-muted, #405f65)); font-size:.8125rem; line-height:1.4; }
+  @media (max-width:760px) {
+    .project-pass-client .client-address-link, .project-pass-phone { min-height:44px; }
+    .project-pass-visit { margin-top:8px; }
+    /* One row of buttons above the card instead of three full-width ones. */
+    html body .project-entry-bar { display:grid !important; grid-template-columns:.75fr .85fr 1.5fr; gap:6px; }
+    .project-entry-long { display:none; }
+    html body .project-entry-bar :is(.btn-primary, .btn-ghost) { width:100% !important; min-width:0; min-height:44px !important; padding:4px !important; font-size:.72rem !important; line-height:1.2; white-space:normal !important; text-align:center; }
+    html body .project-entry-bar:has(> :nth-child(2):last-child) { grid-template-columns:1fr 1fr; }
+  }
   .project-command-contact { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:4px; min-height:30px; min-width:0; padding:2px 6px; border:1px solid #e2e8f0; border-radius:6px; background:#fff; color:#0f172a; font-size:11px; font-weight:700; text-decoration:none; cursor:pointer; line-height:1.1; }
   .project-command-contact > span:first-child { font-size:13px; line-height:1; }
   @media (max-width:640px) { .project-command-contact { min-height:44px; } }
@@ -16328,6 +16355,8 @@ function renderWorkOrderHtml(order, printMode = false) {
   const technicalWarnings = orderInstallationTechnicalWarnings(order);
   const smartPlans = smart.zones ? renderSmartRoomInstallationPlans(order) : '';
   const cut = renderWorkOrderCut(order);
+  const visitAt = projectNextInstallPlan(order)?.installationAt || order.installationAt;
+  const visit = visitAt ? fmtDateTime(visitAt) : 'не назначен';
 
   // Owner, 2026-12-26: «он очень большой, нужно сделать компактнее, чтобы листать, и адаптация под комп».
   // Where to go and what to do come first in one short row, then every size, then the cut of the roll films.
@@ -16342,14 +16371,14 @@ function renderWorkOrderHtml(order, printMode = false) {
         </div>
         <div class="wo-when">
           <div class="wo-when-label">Выезд</div>
-          <div class="wo-when-value">${order.installationAt ? fmtDateTime(order.installationAt) : 'не назначен'}</div>
+          <div class="wo-when-value">${visit}</div>
         </div>
       </div>` : ''}
 
       <div class="wo-info">
       ${printMode ? '' : `<div class="wo-block wo-visit">
         <div class="wo-block-title">Выезд</div>
-        <div class="wo-address-value">${order.installationAt ? fmtDateTime(order.installationAt) : 'не назначен'}</div>
+        <div class="wo-address-value">${visit}</div>
       </div>`}
 
       <div class="wo-block wo-address">
@@ -16408,7 +16437,7 @@ function renderWorkOrderHtml(order, printMode = false) {
       <div class="wo-block">
         <div class="wo-block-title">Фото с замера</div>
         <div class="wo-photos">
-          ${photos.slice(0, 12).map(p => `<img src="${p.url || p}" alt="">`).join('')}
+          ${photos.slice(0, 12).map(p => `<img src="${p.url || p.dataUrl || p}" alt="">`).join('')}
         </div>
       </div>` : ''}
 
@@ -16562,8 +16591,10 @@ function openWorkOrder(orderId) {
         <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(orderServiceSummaryLabel(order))}</p></div>
         <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
         <div class="project-sizes-actions">
-          <button type="button" class="btn-primary" onclick="printWorkOrder('${order.id}')">Печать</button>
+          <button type="button" class="btn-primary" data-work-order-pdf onclick="saveWorkOrderPdf('${order.id}', this)">Скачать PDF</button>
+          <button type="button" class="btn-ghost" data-work-order-print onclick="${rpPdfOpensPhoneMenu() ? `saveWorkOrderPdf('${order.id}', this)` : `printWorkOrder('${order.id}')`}">Печать</button>
         </div>
+        ${rpPdfOpensPhoneMenu() ? '<p class="work-order-pdf-hint">Откроется меню телефона: сохранить в «Файлы», отправить или напечатать.</p>' : ''}
       </div>
       <div class="project-sizes-list" data-scroll-key="work-order">
         ${renderWorkOrderHtml(order)}
@@ -16571,6 +16602,8 @@ function openWorkOrder(orderId) {
     </div>
   </div>`;
   render();
+  // The phone's menu opens only right after a tap, so the file is made ready while he reads.
+  if (rpPdfOpensPhoneMenu()) setTimeout(() => workOrderPdfFile(order).catch(() => {}), 400);
 }
 
 // Owner, 2026-11-10 (iPad): «ТЗ для монтажников открывается белым экраном, с которого не выйти».
@@ -16582,13 +16615,14 @@ function rpOpenPrintableDocument(title, html, options = {}) {
   if (prev) prev.remove();
   const overlay = document.createElement('div');
   overlay.id = 'rp-print-overlay';
-  overlay.innerHTML = `<div class="rp-print-bar"><b>${academyEsc(title || 'Документ')}</b><div class="rp-print-actions"><button type="button" class="btn-primary" data-print>Печать / PDF</button><button type="button" class="btn-ghost" data-close>Закрыть</button></div></div><iframe title="${academyEsc(title || 'Документ')}"></iframe>`;
+  overlay.innerHTML = `<div class="rp-print-bar"><b>${academyEsc(title || 'Документ')}</b><div class="rp-print-actions">${typeof options.pdf === 'function' ? '<button type="button" class="btn-primary" data-pdf>Скачать PDF</button>' : ''}<button type="button" class="${typeof options.pdf === 'function' ? 'btn-ghost' : 'btn-primary'}" data-print>${typeof options.pdf === 'function' ? 'Печать' : 'Печать / PDF'}</button><button type="button" class="btn-ghost" data-close>Закрыть</button></div></div><iframe title="${academyEsc(title || 'Документ')}"></iframe>`;
   document.body.appendChild(overlay);
   const frame = overlay.querySelector('iframe');
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = event => { if (event.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   overlay.querySelector('[data-close]').addEventListener('click', close);
+  overlay.querySelector('[data-pdf]')?.addEventListener('click', event => options.pdf(event.currentTarget));
   overlay.querySelector('[data-print]').addEventListener('click', () => {
     try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (_) { try { window.print(); } catch (__) {} }
   });
@@ -16603,10 +16637,267 @@ function rpOpenPrintableDocument(title, html, options = {}) {
 function printWorkOrder(orderId) {
   const order = getOrder(orderId);
   if (!order) return;
-  rpOpenPrintableDocument(`Заказ-наряд ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  rpOpenPrintableDocument(`Заказ-наряд ${order.number}`, workOrderDocumentHtml(order), { pdf: button => saveWorkOrderPdf(order.id, button) });
+}
+/** The whole work order as one document: the same page is printed and turned into the PDF. */
+function workOrderDocumentHtml(order) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Заказ-наряд ${academyEsc(order.number)}</title>
     <style>${workOrderPrintCss()}</style></head>
-    <body>${renderWorkOrderHtml(order, true)}</body></html>`);
+    <body>${renderWorkOrderHtml(order, true)}</body></html>`;
+}
+
+// Owner, 2026-12-29 (phone): «Я не могу в PDF скачать заказ-наряд… жму печать, он не печатается».
+// There was no PDF at all: both buttons only asked the browser for its print window, and an iPhone
+// shows none for a page inside the CRM. The file is now built on the device itself, from the same
+// document that is printed, and handed to the phone's own menu (save, send, print) or downloaded.
+function rpPdfOpensPhoneMenu() {
+  const nav = typeof navigator === 'undefined' ? {} : navigator;
+  const apple = /iP(hone|ad|od)/.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  return apple && typeof nav.share === 'function';
+}
+function workOrderPdfFile(order) {
+  const html = workOrderDocumentHtml(order);
+  const ready = workOrderPdfFile.ready;
+  if (ready && ready.html === html) return ready.promise;
+  const name = `Заказ-наряд ${String(order.number || '').replace(/[\\/:*?"<>|]+/g, '-')}`.trim();
+  const promise = rpHtmlToPdf(html, name).then(bytes => {
+    workOrderPdfFile.ready.file = new File([bytes], `${name}.pdf`, { type: 'application/pdf' });
+    return workOrderPdfFile.ready.file;
+  });
+  workOrderPdfFile.ready = { html, promise, file: null };
+  promise.catch(() => { if (workOrderPdfFile.ready?.promise === promise) workOrderPdfFile.ready = null; });
+  return promise;
+}
+async function saveWorkOrderPdf(orderId, button) {
+  const order = getOrder(orderId);
+  if (!order || button?.disabled) return;
+  const label = button?.dataset.label || button?.textContent || '';
+  const setButton = (text, busy) => { if (button) { button.dataset.label = label; button.textContent = text; button.disabled = busy; } };
+  setButton('Готовлю PDF…', true);
+  let file;
+  try { file = await workOrderPdfFile(order); } catch (error) {
+    console.error('work order pdf', error);
+    setButton(label, false);
+    alert('PDF не собрался. Нажмите «Скачать PDF» ещё раз.');
+    return;
+  }
+  setButton(label, false);
+  if (rpPdfOpensPhoneMenu() && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))) {
+    try {
+      await navigator.share({ files: [file] });
+      if (button) delete button.dataset.retried;
+      return;
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      // The tap was too long ago for the phone (the file took a while): it is ready now, one more tap opens it.
+      if (error?.name === 'NotAllowedError' && button && !button.dataset.retried) {
+        button.dataset.retried = '1';
+        button.textContent = 'PDF готов: открыть';
+        return;
+      }
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url; link.download = file.name; link.rel = 'noopener';
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/** Turns one of our printable documents into a US Letter PDF on the device: no server, no library. */
+async function rpHtmlToPdf(html, title) {
+  const page = { width: 816, height: 1056, margin: 38, scale: 2 };
+  const width = page.width - page.margin * 2, height = page.height - page.margin * 2;
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;border:0;opacity:0;pointer-events:none`;
+  try {
+    await new Promise((resolve, reject) => {
+      frame.addEventListener('load', resolve, { once: true });
+      setTimeout(() => reject(new Error('the document did not load')), 20000);
+      frame.srcdoc = html.replace('</head>', '<style>html,body{margin:0!important;padding:0!important;background:#fff}</style></head>');
+      document.body.appendChild(frame);
+    });
+    const doc = frame.contentDocument;
+    await Promise.race([
+      Promise.all([...doc.images].map(img => img.complete ? null : new Promise(done => { img.onload = img.onerror = done; }))),
+      new Promise(done => setTimeout(done, 8000)),
+    ]);
+    const { ops, blocks } = await rpPdfCollect(doc);
+    const total = Math.ceil(doc.body.getBoundingClientRect().height);
+    const starts = rpPdfPageStarts(blocks, total, height);
+    const pages = [];
+    for (let index = 0; index < starts.length; index++) {
+      const top = starts[index], bottom = starts[index + 1] ?? total;
+      const canvas = document.createElement('canvas');
+      canvas.width = page.width * page.scale; canvas.height = page.height * page.scale;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(page.scale, page.scale);
+      ctx.translate(page.margin, page.margin - top);
+      ctx.beginPath(); ctx.rect(-page.margin, top, page.width, bottom - top); ctx.clip();
+      ops.filter(op => op.bottom > top && op.top < bottom).forEach(op => {
+        ctx.save();
+        if (op.clip) { ctx.beginPath(); ctx.rect(op.clip.left, op.clip.top, op.clip.right - op.clip.left, op.clip.bottom - op.clip.top); ctx.clip(); }
+        op.draw(ctx);
+        ctx.restore();
+      });
+      const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.9));
+      if (!blob) throw new Error('the page picture is empty');
+      pages.push({ width: canvas.width, height: canvas.height, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      canvas.width = canvas.height = 0;
+    }
+    return rpPdfBytes(pages, title);
+  } finally { frame.remove(); }
+}
+/** Where each sheet starts: a line of text, a picture or a block marked «do not break» is never cut. */
+function rpPdfPageStarts(blocks, total, height) {
+  const starts = [0];
+  while (total - starts[starts.length - 1] > height + 1) {
+    const from = starts[starts.length - 1];
+    const movable = blocks.filter(block => block.top > from + 1 && block.bottom - block.top <= height);
+    let cut = from + height;
+    for (;;) {
+      const hit = movable.filter(block => block.top < cut - 0.5 && block.bottom > cut + 0.5);
+      if (!hit.length) break;
+      cut = Math.min(...hit.map(block => block.top));
+    }
+    starts.push(cut > from + height * 0.25 ? cut : from + height);
+  }
+  return starts;
+}
+/** Safari and Chrome report mixed colours as «color(srgb r g b / a)»; a canvas is given plain rgba. */
+function rpPdfColor(value) {
+  const mixed = String(value || '').match(/^color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)(?:\s*\/\s*([\d.e-]+))?\)$/);
+  const color = mixed ? `rgba(${mixed.slice(1, 4).map(part => Math.round(Number(part) * 255)).join(', ')}, ${mixed[4] ?? 1})` : String(value || '');
+  return !color || color === 'transparent' || /,\s*0\)$/.test(color) ? '' : color;
+}
+/** Reads the laid out document: what to draw, in order, and what must stay in one piece. */
+async function rpPdfCollect(doc) {
+  const win = doc.defaultView, ops = [], blocks = [], waits = [];
+  const measure = document.createElement('canvas').getContext('2d');
+  const add = (rect, clip, draw) => ops.push({ top: rect.top, bottom: rect.bottom, clip, draw });
+  const keep = (rect, extra = 0) => blocks.push({ top: rect.top, bottom: rect.bottom + extra });
+  const outline = (ctx, rect, radius) => {
+    ctx.beginPath();
+    if (radius > 0 && typeof ctx.roundRect === 'function') ctx.roundRect(rect.left, rect.top, rect.width, rect.height, radius);
+    else ctx.rect(rect.left, rect.top, rect.width, rect.height);
+  };
+  const box = (rect, style, clip) => {
+    const fill = rpPdfColor(style.backgroundColor), radius = parseFloat(style.borderTopLeftRadius) || 0;
+    if (fill) add(rect, clip, ctx => { ctx.fillStyle = fill; outline(ctx, rect, radius); ctx.fill(); });
+    if (/repeating-linear-gradient/.test(style.backgroundImage)) add(rect, clip, ctx => {
+      outline(ctx, rect, 0); ctx.clip(); ctx.strokeStyle = 'rgba(15, 23, 42, .16)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let x = rect.left - rect.height; x < rect.right; x += 8) { ctx.moveTo(x, rect.bottom); ctx.lineTo(x + rect.height, rect.top); }
+      ctx.stroke();
+    });
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].map(side => ({ side, width: style[`border${side}Style`] === 'none' ? 0 : parseFloat(style[`border${side}Width`]) || 0, color: rpPdfColor(style[`border${side}Color`]) }));
+    const even = sides.every(line => line.width && line.width === sides[0].width && line.color === sides[0].color);
+    if (even && sides[0].color) add(rect, clip, ctx => {
+      const half = sides[0].width / 2;
+      ctx.strokeStyle = sides[0].color; ctx.lineWidth = sides[0].width;
+      outline(ctx, { left: rect.left + half, top: rect.top + half, width: rect.width - half * 2, height: rect.height - half * 2 }, Math.max(0, radius - half)); ctx.stroke();
+    });
+    else sides.filter(line => line.width && line.color).forEach(line => add(rect, clip, ctx => {
+      ctx.fillStyle = line.color;
+      if (line.side === 'Top') ctx.fillRect(rect.left, rect.top, rect.width, line.width);
+      if (line.side === 'Bottom') ctx.fillRect(rect.left, rect.bottom - line.width, rect.width, line.width);
+      if (line.side === 'Left') ctx.fillRect(rect.left, rect.top, line.width, rect.height);
+      if (line.side === 'Right') ctx.fillRect(rect.right - line.width, rect.top, line.width, rect.height);
+    }));
+  };
+  const text = (node, style, clip) => {
+    const color = rpPdfColor(style.color);
+    if (!color) return;
+    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    measure.font = font;
+    const metrics = measure.measureText('Йg'), size = parseFloat(style.fontSize) || 12;
+    const up = metrics.fontBoundingBoxAscent || size * 0.9, down = metrics.fontBoundingBoxDescent || size * 0.22;
+    const spaced = parseFloat(style.letterSpacing) > 0, upper = style.textTransform === 'uppercase';
+    const through = /line-through/.test(style.textDecorationLine || '');
+    const range = doc.createRange();
+    const put = (from, to) => {
+      range.setStart(node, from); range.setEnd(node, to);
+      const rects = [...range.getClientRects()].filter(rect => rect.width > 0);
+      if (!rects.length) return;
+      const word = node.data.slice(from, to), letters = Array.from(word);
+      if ((rects.length > 1 || spaced) && letters.length > 1) { let at = from; letters.forEach(letter => { put(at, at + letter.length); at += letter.length; }); return; }
+      const rect = rects[0], line = rect.top + up * (rect.height / (up + down));
+      keep(rect);
+      add(rect, clip, ctx => {
+        ctx.font = font; ctx.fillStyle = color; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(upper ? word.toUpperCase() : word, rect.left, line);
+        if (through) ctx.fillRect(rect.left, line - size * 0.3, rect.width, 1);
+      });
+    };
+    for (const match of node.data.matchAll(/\S+/g)) put(match.index, match.index + match[0].length);
+  };
+  const drawing = (svg, rect, clip) => {
+    const copy = svg.cloneNode(true), from = [svg, ...svg.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
+    const looks = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'stroke-opacity', 'opacity', 'color', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline'];
+    from.forEach((part, index) => {
+      const style = win.getComputedStyle(part);
+      to[index].setAttribute('style', looks.map(name => `${name}:${/^color\(/.test(style.getPropertyValue(name)) ? rpPdfColor(style.getPropertyValue(name)) || 'none' : style.getPropertyValue(name)}`).join(';'));
+    });
+    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    copy.setAttribute('width', rect.width * 2); copy.setAttribute('height', rect.height * 2);
+    if (!copy.getAttribute('viewBox')) copy.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+    const image = new Image();
+    waits.push(new Promise(done => { image.onload = done; image.onerror = done; setTimeout(done, 5000); }));
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+    add(rect, clip, ctx => { if (image.naturalWidth) ctx.drawImage(image, rect.left, rect.top, rect.width, rect.height); });
+  };
+  const photo = (img, rect, clip) => {
+    // A picture kept on another site may not be copied into a file; the sheet then says so instead of failing.
+    let usable = img.naturalWidth > 0;
+    if (usable) try { const probe = document.createElement('canvas'); probe.width = probe.height = 1; const at = probe.getContext('2d'); at.drawImage(img, 0, 0, 1, 1); at.getImageData(0, 0, 1, 1); } catch (_) { usable = false; }
+    add(rect, clip, ctx => {
+      if (!usable) { ctx.fillStyle = '#eef2f1'; ctx.fillRect(rect.left, rect.top, rect.width, rect.height); ctx.fillStyle = '#475569'; ctx.font = '11px Arial'; ctx.fillText('Фото в CRM', rect.left + 8, rect.top + 18); return; }
+      const scale = Math.max(rect.width / img.naturalWidth, rect.height / img.naturalHeight), w = rect.width / scale, h = rect.height / scale;
+      ctx.drawImage(img, (img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2, w, h, rect.left, rect.top, rect.width, rect.height);
+    });
+  };
+  const visit = (element, clip) => {
+    const style = win.getComputedStyle(element), rect = element.getBoundingClientRect();
+    if (style.display === 'none' || style.visibility === 'hidden' || /^(style|script)$/i.test(element.tagName)) return;
+    if (/avoid/.test(style.breakInside) || element.classList.contains('wo-size')) keep(rect);
+    if (/avoid/.test(style.breakAfter)) keep(rect, 44);
+    if (element.tagName.toLowerCase() === 'svg') { keep(rect); drawing(element, rect, clip); return; }
+    if (element.tagName === 'IMG') { keep(rect); photo(element, rect, clip); return; }
+    if (element.tagName === 'INPUT') { keep(rect); add(rect, clip, ctx => { ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.strokeRect(rect.left + 0.5, rect.top + 0.5, rect.width - 1, rect.height - 1); }); return; }
+    box(rect, style, clip);
+    let inner = clip;
+    if (style.overflowX === 'hidden' || style.overflowY === 'hidden') inner = { left: Math.max(rect.left, clip?.left ?? -1e6), top: Math.max(rect.top, clip?.top ?? -1e6), right: Math.min(rect.right, clip?.right ?? 1e6), bottom: Math.min(rect.bottom, clip?.bottom ?? 1e6) };
+    element.childNodes.forEach(node => { if (node.nodeType === 3) text(node, style, inner); else if (node.nodeType === 1) visit(node, inner); });
+  };
+  visit(doc.body, null);
+  await Promise.all(waits);
+  return { ops, blocks };
+}
+/** A PDF whose sheets are pictures: the smallest file every phone and printer opens. */
+function rpPdfBytes(pages, title) {
+  const encoder = new TextEncoder(), parts = [], offsets = [];
+  let length = 0;
+  const push = part => { const bytes = typeof part === 'string' ? encoder.encode(part) : part; parts.push(bytes); length += bytes.length; };
+  const object = (id, ...body) => { offsets[id] = length; push(`${id} 0 obj\n`); body.forEach(push); push('\nendobj\n'); };
+  const name = `FEFF${Array.from({ length: title.length }, (_, index) => title.charCodeAt(index).toString(16).padStart(4, '0')).join('')}`.toUpperCase();
+  push('%PDF-1.4\n');
+  object(1, '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /DisplayDocTitle true >> >>');
+  object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, index) => `${4 + index * 3} 0 R`).join(' ')}] >>`);
+  object(3, `<< /Title <${name}> /Creator (ROLANPRO CRM) >>`);
+  pages.forEach((page, index) => {
+    const id = 4 + index * 3, content = 'q 612 0 0 792 0 0 cm /Page Do Q';
+    object(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Page ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`);
+    object(id + 1, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    object(id + 2, `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.bytes.length} >>\nstream\n`, page.bytes, '\nendstream');
+  });
+  const start = length, count = 4 + pages.length * 3;
+  push(`xref\n0 ${count}\n0000000000 65535 f \n${Array.from({ length: count - 1 }, (_, index) => `${String(offsets[index + 1]).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${count} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${start}\n%%EOF\n`);
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  parts.forEach(part => { bytes.set(part, at); at += part.length; });
+  return bytes;
 }
 
 function workOrderPrintCss() {
@@ -23889,8 +24180,7 @@ function orderPrimaryNextAction(o) {
   }
   if (['installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress'].includes(o.status)) {
     // Say when and who instead of «Заказ под контролем» (Owner, 2026-10-23).
-    const plans = projectPlannedSchedules(o).filter(plan => plan.installationAt).sort((a, b) => new Date(a.installationAt) - new Date(b.installationAt));
-    const first = plans[0];
+    const first = projectNextInstallPlan(o);
     const crew = first ? (first.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', ') : '';
     const stage = ({ installation_scheduled: 'Монтаж назначен', installation_accepted: 'Бригада приняла монтаж', installation_en_route: 'Бригада в пути', installation_in_progress: 'Монтаж идёт' })[o.status];
     // The next service is planned when its time comes (Owner, 2026-10-25).
@@ -36399,6 +36689,20 @@ function projectPlannedSchedules(o) {
     return { id: group.id, installationAt: assignment.installationAt || '', endsAt: assignment.endsAt || '', installerIds: [...(assignment.installerIds || [])] };
   });
 }
+/**
+ * The visit that comes next. Owner, 2026-12-28: «Следующий шаг» kept naming the electrician's visit that had passed
+ * while the film goes in tomorrow: the earliest date was taken, done or not. A visit running now (its end is saved)
+ * is first, then the nearest one ahead, then the one that has begun, then the last one left.
+ */
+function projectNextInstallPlan(o, now = Date.now()) {
+  const startOf = plan => Date.parse(plan.installationAt);
+  const plans = projectPlannedSchedules(o).filter(plan => !Number.isNaN(Date.parse(plan?.installationAt || ''))).sort((a, b) => startOf(a) - startOf(b));
+  const open = plans.filter(plan => projectServiceProgress(o, plan.id).status !== 'done');
+  const savedEnd = plan => Date.parse(plan.endsAt || '');
+  return open.find(plan => startOf(plan) <= now && savedEnd(plan) >= now)
+    || open.find(plan => startOf(plan) > now)
+    || open[open.length - 1] || plans[plans.length - 1] || null;
+}
 function projectCardSchedule(o, key) {
   if (!o.serviceSchedules?.length) o.serviceSchedules = projectPlannedSchedules(o);
   let entry = o.serviceSchedules.find(item => item.id === key);
@@ -37168,21 +37472,62 @@ function projectCommandContactsHtml(o, c) {
   const phone = String(c.phone || '').trim();
   const email = String(c.email || '').trim();
   const tel = phone.replace(/[^+\d]/g, '');
+  // Owner, 2026-12-29: «ни контакта, ни адреса». The number is written on the card, a tap calls it.
+  const call = phone
+    ? `<a class="project-pass-phone" href="tel:${academyEsc(tel)}" aria-label="Позвонить ${academyEsc(phone)}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><b>${academyEsc(formatClientPhoneDisplay(phone))}</b><span>Позвонить</span></a>`
+    : '<div class="project-pass-phone muted"><i class="bi bi-telephone" aria-hidden="true"></i><b>Телефон не указан</b></div>';
   const items = [
-    phone ? `<a class="project-command-contact" href="tel:${academyEsc(tel)}" aria-label="Позвонить"><span aria-hidden="true">📞</span><span>Звонок</span></a>` : '<span class="project-command-contact muted" aria-label="Телефон не указан"><span aria-hidden="true">📞</span><span>Звонок</span></span>',
+    phone ? `<button type="button" class="project-command-contact" onclick="openClientConversation('${o.id}','sms')" aria-label="SMS клиенту"><span aria-hidden="true">✉</span><span>SMS</span></button>` : '',
     phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')" aria-label="WhatsApp"><span aria-hidden="true">💬</span><span>WhatsApp</span></button>` : '',
-    email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}" aria-label="Написать письмо"><span aria-hidden="true">✉️</span><span>Почта</span></a>` : '<span class="project-command-contact muted" aria-label="Почта не указана"><span aria-hidden="true">✉️</span><span>Почта</span></span>',
+    email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}" title="${academyEsc(email)}" aria-label="Написать письмо"><span aria-hidden="true">📧</span><span>Почта</span></a>` : '<span class="project-command-contact muted" aria-label="Почта не указана"><span aria-hidden="true">📧</span><span>Нет почты</span></span>',
     `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card aria-label="Карточка клиента"><span aria-hidden="true">👤</span><span>Карточка</span></button>`,
   ].filter(Boolean);
-  return `<div class="project-command-contacts" data-project-contacts>${items.join('')}</div>`;
+  return `<div data-project-contacts>${call}<div class="project-command-contacts" style="--contacts:${items.length}">${items.join('')}</div></div>`;
 }
-function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
+/** The visit on the card: the next one by date first, the others in short lines. No money here. */
+function projectPassVisits(o, now = Date.now()) {
+  const groups = projectServiceGroups(o);
+  const nextPlan = projectNextInstallPlan(o, now);
+  const row = plan => {
+    const group = groups.find(item => item.id === plan.id);
+    const kind = group ? installWorkKind(group) : 'film';
+    return {
+      title: kind === 'other' && group?.name ? group.name : installWorkKindMeta(kind).label,
+      when: installRangeText(plan),
+      crew: installCrewText(plan) || 'бригада не назначена',
+      done: projectServiceProgress(o, plan.id).status === 'done',
+      past: Date.parse(plan.endsAt || plan.installationAt) < now,
+    };
+  };
+  const others = projectPlannedSchedules(o).filter(plan => plan.id !== nextPlan?.id && !Number.isNaN(Date.parse(plan?.installationAt || '')))
+    .sort((a, b) => Date.parse(a.installationAt) - Date.parse(b.installationAt)).map(row);
+  return { next: nextPlan ? row(nextPlan) : null, others };
+}
+function projectPassVisitHtml(o) {
+  const { next, others } = projectPassVisits(o);
+  const measure = !next && o.measurementAt && !Number.isNaN(Date.parse(o.measurementAt))
+    ? { title: 'Замер', when: fmtDateTime(o.measurementAt), crew: getUser(o.measurerId)?.name || 'замерщик не назначен' } : null;
+  const main = next || measure;
+  const ready = measureAllWindows(o).length > 0 || projectLines(o).length > 0;
+  const more = others.slice(0, 3).map(visit => `<li>${visit.done ? 'Готово: ' : visit.past ? 'Был: ' : 'Ещё: '}${academyEsc(visit.title)}, ${academyEsc(visit.when)} · ${academyEsc(visit.crew)}</li>`).join('');
+  return `<div class="project-pass-visit" data-project-pass-visit>
+    <div class="project-pass-when">${main
+      ? `<span class="project-pass-label">${academyEsc(main.title)}${main.done ? ' · готово' : ''}</span><b>${academyEsc(main.when)}</b><span class="project-pass-crew">${academyEsc(main.crew)}</span>`
+      : '<span class="project-pass-label">Монтаж</span><b>Дата не назначена</b>'}${more ? `<ul class="project-pass-more">${more}${others.length > 3 ? `<li>И ещё выездов: ${others.length - 3}</li>` : ''}</ul>` : ''}</div>
+    <button type="button" class="btn-primary project-pass-order" data-project-work-order onclick="openWorkOrder('${o.id}')" ${ready ? '' : 'disabled title="Появится после замера или выбора услуг"'}>📋 Заказ-наряд</button>
+  </div>`;
+}
+/** Owner, 2026-12-29: «Я должен видеть карточку проекта. Адрес, контакт». One card for the project page and its overview. */
+function projectPassHtml(o, c) {
   // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
   const address = orderAddress(o, c);
-  const addressHtml = address ? '' : !c || !orderUserCanManage(currentUser())
-    ? 'адрес объекта не указан'
-    : `<button type="button" class="project-command-client" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
+  const addressHtml = address ? clientAddressLinkHtml(address) : !c || !orderUserCanManage(currentUser())
+    ? '<div class="client-address-empty">Адрес объекта не указан</div>'
+    : `<button type="button" class="project-command-client project-pass-add-address" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
+  return `<div class="project-command-hero-main" data-project-pass><div class="project-pass-client"><div class="project-pass-top"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><div class="project-command-meta">${academyEsc(manager)}</div></div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${addressHtml}${projectCommandContactsHtml(o, c)}</div>${projectPassVisitHtml(o)}</div>`;
+}
+function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null, notices = '' } = {}) {
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
   // Merge with P0 rounds 6–10 (2026-12-06; Codex merge review, MAJOR 1): the fact is always
   // «Сумма по строкам»; an approved amount that differs is named beside it (P0's note «Утверждено … ·
@@ -37191,7 +37536,8 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${address ? clientAddressLinkHtml(address) : ''}<div class="project-command-meta">${addressHtml ? `${addressHtml} · ` : ''}${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    ${projectPassHtml(o, c)}
+    ${notices.trim() ? `<div class="project-pass-notices">${notices}</div>` : ''}
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
@@ -38852,6 +39198,13 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     </div>
     ${recentTimeline.length ? `<div class="mt-3">${renderOrderCleanRows(recentTimeline.map(ev => [T(ev.key), `${fmtDateTime(ev.at)}${ev.note ? ' · ' + academyEsc(ev.note).slice(0, 60) : ''}`]))}</div>` : `<div class="order-clean-note mt-3">История пока пустая.</div>`}`;
 
+  // The project card comes first; what is missing or claimed stands right under it.
+  const notices = `
+    ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
+    ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
+    ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
+    ${typeof orderIntakeGapsHtml === 'function' ? orderIntakeGapsHtml(o) : ''}`;
+
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
@@ -38859,12 +39212,8 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
-    ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
-    ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
-    ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
-    ${typeof orderIntakeGapsHtml === 'function' ? orderIntakeGapsHtml(o) : ''}
     <div class="order-clean-shell">
-      ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
+      ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent, notices })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
       ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
       <!-- next step lives at the top of the feed (2026-10-24) -->
