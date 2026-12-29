@@ -277,3 +277,31 @@ consultations.
 Deployment requires authenticated Cloudflare access plus the protected
 `ROLANPRO_CRM_SHARED_SECRET` Worker binding. Its value must match the protected CRM server variable
 `FACEBOOK_MESSENGER_SHARED_SECRET`; neither value belongs in Git.
+
+## Daily learning (Gene)
+
+Once a day (Cron Trigger `0 11 * * *`, 3 AM Pacific) the Worker:
+
+1. reads the last 24 hours of lessons from Danil's reviewed calls from
+   `POST /api/integrations/facebook-messenger/call-lessons` (signed as above; the pack format, version 1,
+   is in `docs/CALL_LESSONS.md`; which extensions count is the CRM's `ZADARMA_LESSON_EXTENSIONS`, `100` =
+   Danil by default). Only each lesson's kind, question, answer and score reach the model; the call id and
+   time stay in the Worker, and a pack of another version teaches nothing. A call lesson that touches a
+   price or a promise is marked, and whatever the model learns from it must be parked as pending;
+2. reads Gene's own chats touched in the last 24 hours from KV, with phones, e-mails, links and addresses cut out;
+3. asks the model for at most five new lessons and checks each one in code (`lessons.ts`, `judgeLesson`):
+   a lesson with a name, phone, e-mail, address or any long number is dropped; a lesson about a price,
+   amount, discount, guarantee or promise is parked as *pending* and never reaches Gene by itself;
+4. writes `lessons:YYYY-MM-DD` (kept 90 days) and `lessons:active` (at most 20 lessons): two KV writes a day;
+5. reports the day's change to `POST /api/integrations/facebook-messenger/lessons-report`, which puts one
+   line in every owner's CRM bell: what was added, what was dropped, what waits for the owner.
+
+Gene reads `lessons:active` on every reply, after the sales playbook, under the fixed rules (no prices,
+«stop», a call is always yes).
+
+Undo and approval go through the Worker's signed `POST /crm/lessons`:
+`{"action":"list"}`, `{"action":"rollback","day":"YYYY-MM-DD"}`, `{"action":"approve","id":"…"}`,
+`{"action":"run"}`. Signed exactly like the CRM endpoints, with the same shared secret.
+
+The cron schedule is part of `wrangler.jsonc`. A deploy that uploads only the script (the dashboard
+path) must also turn the schedule on under Worker → Settings → Triggers → Cron Triggers.
