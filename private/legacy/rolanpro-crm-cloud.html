@@ -24325,6 +24325,7 @@ function renderNow() {
   document.body.classList.toggle('rp-keep-view', sameView);
   __lastRenderedView = state.view;
   attachGlobalListeners();
+  refreshWhatsAppPhoneThread(); // the same for the SMS and WhatsApp window of a number
   restoreRenderPositionStable(snapshot);
 }
 
