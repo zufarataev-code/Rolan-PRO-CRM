@@ -53,6 +53,8 @@ async function main() {
       order(MINE, 'R-TEST-101', 'team-c1', '100 Test Street, Los Angeles, CA 90017', {managerId: 'team-m1', status: 'measurement_scheduled', measurerId: 'team-z1', measurementAt: at(9).toISOString()}),
       order(OTHER, 'R-TEST-202', 'team-c2', '200 Sample Avenue, Burbank, CA 91502', {managerId: 'team-m2', status: 'measurement_scheduled', measurerId: 'team-z1', measurementAt: at(11).toISOString()}),
       order(INSTALL, 'R-TEST-303', 'team-c3', '300 Demo Road, Pasadena, CA 91101', {managerId: 'team-m2', status: 'installation_scheduled', installerIds: ['team-i1'], installationAt: at(13).toISOString()})];
+    // Dated tasks stand on the same calendar and have their own check (calendar-tasks.browser.ts). Only visits are counted here.
+    payload.tasks = [];
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload, revision: {increment: 1}}});
     // A consultation booked from a lead by the owner: before this change the manager did not get it at all.
     const consultation = await prisma.consultation.create({data: {

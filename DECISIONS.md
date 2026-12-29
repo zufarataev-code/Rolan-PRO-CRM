@@ -6,6 +6,10 @@
 - Seeing the schedule is not access to the project. Another manager's visit shows the time, the client, the address, the people and the responsible manager. The project does not open from it, and no price, debt, note or client phone comes with it. The financial visibility decision of 2026-08-24 stays as it was.
 - Who may move the time of another manager's project is not decided here: only its own manager and the owner do, as before.
 
+## 2026-12-29 — Dated tasks stand on the shared calendar
+
+- The office calendar shows open tasks that have a date, next to consultations, measurements, installs and claims. A task without a date stays in «Задачи». The owner sees every such task. A manager sees his own tasks and the shared tasks that have no assignee. The same task is shown once. Field calendars stay as they were.
+
 ## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
 
 - Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».
