@@ -13,6 +13,7 @@ import { clickFingerprint, paidImportFacts } from "./paid-import";
 
 const DATA_MANAGER_EVENTS_ENDPOINT = "https://datamanager.googleapis.com/v1/events:ingest";
 const STALE_SUBMISSION_MS = 10 * 60 * 1000;
+const PAID_IMPORT_AUTH_LIMIT = 3;
 const MAX_RETRY_DELAY_MS = 6 * 60 * 60 * 1000;
 const EVENT_SOURCES = new Set(["WEB", "APP", "IN_STORE", "PHONE", "MESSAGE", "OTHER"]);
 
@@ -186,13 +187,18 @@ async function claimNextOutbox() {
     where: claimableWhere,
     orderBy: [{ next_retry_at: "asc" }, { created_at: "asc" }],
     take: 5,
-    select: { conversion_upload_outbox_id: true },
+    select: { conversion_upload_outbox_id: true, processing_status: true, attempts: true, last_error: true },
   });
 
   for (const candidate of candidates) {
+    // Only an explicitly unsent token failure may advance a reviewed sale past its first claim.
+    const retryBeforePost = candidate.processing_status === "retry" && candidate.attempts < PAID_IMPORT_AUTH_LIMIT &&
+      (candidate.last_error as Prisma.JsonObject | null)?.code === "paid_import_auth_failed";
     const claimed = await prisma.conversionUploadOutbox.updateMany({
       where: {
         conversion_upload_outbox_id: candidate.conversion_upload_outbox_id,
+        processing_status: candidate.processing_status,
+        attempts: candidate.attempts,
         ...claimableWhere,
       },
       data: {
@@ -204,7 +210,7 @@ async function claimNextOutbox() {
 
     if (claimed.count !== 1) continue;
 
-    return prisma.conversionUploadOutbox.findUnique({
+    const job = await prisma.conversionUploadOutbox.findUnique({
       where: { conversion_upload_outbox_id: candidate.conversion_upload_outbox_id },
       include: {
         conversion_event: {
@@ -216,6 +222,7 @@ async function claimNextOutbox() {
         },
       },
     });
+    return job && { ...job, retryBeforePost };
   }
 
   return null;
@@ -268,7 +275,8 @@ export async function processNextConversionUpload() {
       ...review, accepted_at: event.occurred_at.toISOString(),
       amount_cents: event.conversion_value?.times(100).toNumber(),
     }, new Date());
-    if (job.attempts !== 1 || job.submitted_at || job.request_id || validateOnly || phoneEvent ||
+    if ((job.attempts !== 1 && !job.retryBeforePost) || job.submitted_at || job.request_id || validateOnly || phoneEvent ||
+        job.action_id !== review.action_id || job.destination_account_id !== review.customer_id ||
         job.action_id !== settings?.converted_lead_action_id || job.destination_account_id !== settings.conversion_owner_customer_id ||
         !facts || facts.leadId !== event.lead_id || !touchpoint?.gclid || touchpoint.lead_id !== event.lead_id ||
         clickFingerprint(touchpoint.gclid) !== review.click_fingerprint ||
@@ -393,7 +401,7 @@ export async function processNextConversionUpload() {
     };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Unknown Data Manager transport error.";
-    const permanentCredentialFailure = Boolean(review) || (phoneEvent && sent) ||
+    const permanentCredentialFailure = (singleAttempt && sent) || (review && job.attempts >= PAID_IMPORT_AUTH_LIMIT) ||
       message.includes("credentials are not configured") || /OAuth token request failed \((400|401|403)\)/.test(message);
     const nextRetryAt = permanentCredentialFailure
       ? job.next_retry_at
@@ -405,7 +413,8 @@ export async function processNextConversionUpload() {
         processing_status: permanentCredentialFailure ? "needs_operator_action" : "retry",
         next_retry_at: nextRetryAt,
         last_error: {
-          code: review ? "paid_import_unconfirmed" : phoneEvent && sent ? "phone_import_unconfirmed" : permanentCredentialFailure ? "google_credentials" : "transport_error",
+          code: review ? (sent ? "paid_import_unconfirmed" : "paid_import_auth_failed") :
+            phoneEvent && sent ? "phone_import_unconfirmed" : permanentCredentialFailure ? "google_credentials" : "transport_error",
           message: singleAttempt ? (sent ? "Verify the existing transaction before any retry." : "Check Google authentication.") : message.slice(0, 1000),
         },
       },

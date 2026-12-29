@@ -175,7 +175,7 @@ export type ClosedWonConversionInput = {
   /** A separately verified offline acceptance. Never send this audit evidence to the provider. */
   paidImport?: {
     order_id: string; payment_id: string; reviewed_by: string; reviewed_at: string;
-    campaign_id: string; confirmation: string; receipt_verified: true; click_fingerprint: string;
+    customer_id: string; action_id: string; campaign_id: string; confirmation: string; receipt_verified: true; click_fingerprint: string;
   };
 };
 

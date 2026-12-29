@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { NextRequest } from "next/server";
+import { POST } from "../../../app/api/v1/integrations/google-ads/project/route";
+import { hashIntegrationKey } from "@/features/integrations/api-keys";
+import { PREVIEW_COOKIE } from "@/lib/auth/preview";
+import { createSessionToken, sessionCredentialFingerprint } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { getEnv } from "@/lib/env";
 import { googleAdsDate } from "./campaign-report";
 import { ensureClosedWonConversion } from "./conversion-events";
 import { processNextConversionUpload } from "./data-manager";
@@ -42,6 +48,36 @@ test("a historical close alone never creates a sale, and importing an ambiguous 
   assert.equal(paidImportFacts({ ...workspace, finance: { transactions: [{ orderId: order.id, category: "refund" }] } }, review, now), null);
 });
 
+test("only a signed-in owner on the CRM origin can review an imported receipt", async t => {
+  const owner = { user_id: "owner", email: "owner@example.test", password_hash: null, is_active: true,
+    user_accesses: [{ role: { code: "OWNER" } }] };
+  const manager = { ...owner, user_id: "22222222-2222-4222-8222-222222222222", user_accesses: [{ role: { code: "MANAGER" } }] };
+  const key = "rpk_" + "x".repeat(40);
+  const replace = (target: any, field: string, method: any) => {
+    const old = target[field]; target[field] = method; t.after(() => { target[field] = old; });
+  };
+  replace(prisma.user, "findUnique", async ({ where }: any) => where.user_id === manager.user_id ? manager : owner);
+  replace(prisma.integrationApiKey, "findUnique", async () => ({
+    key_hash: hashIntegrationKey(key), created_by: owner.user_id, integration: "assistant",
+  }));
+  replace(prisma.integrationApiKey, "update", async () => ({}));
+  replace(prisma, "$transaction", async () => ({ error: "unverified_payment" }));
+  const cookie = (sub: string) => getEnv().sessionCookieName + "=" + createSessionToken({
+    sub, email: owner.email, pwd: sessionCredentialFingerprint(null), roles: ["OWNER"],
+  });
+  const request = async (headers: Record<string, string>) => (await POST(new NextRequest("https://crm.example.test/api/v1/integrations/google-ads/project", {
+    method: "POST", headers: { origin: "https://crm.example.test", ...headers },
+    body: JSON.stringify({ operation: "confirm_paid_import" }),
+  }))).status;
+  const signed = cookie(owner.user_id);
+  assert.equal(await request({}), 401);
+  assert.equal(await request({ cookie: cookie(manager.user_id) }), 403);
+  assert.equal(await request({ cookie: signed + "; " + PREVIEW_COOKIE + "=" + manager.user_id + "." + owner.user_id }), 403);
+  assert.equal(await request({ cookie: signed, origin: "https://foreign.example.test" }), 403);
+  assert.equal(await request({ authorization: "Bearer " + key }), 403);
+  assert.equal(await request({ cookie: signed }), 409);
+});
+
 test("one verified import uses the existing deal and one click-only upload, with no replay or contact", async t => {
   const { review, order, at, workspace } = fixture();
   const saved = structuredClone(workspace);
@@ -77,7 +113,10 @@ test("one verified import uses the existing deal and one click-only upload, with
   replace(prisma.consentSnapshot, "findFirst", tx.consentSnapshot.findFirst);
   replace(prisma.legacyWorkspace, "findUnique", async () => ({ payload: workspace }));
   replace(prisma.conversionUploadOutbox, "findMany", async () => outbox);
-  replace(prisma.conversionUploadOutbox, "updateMany", async () => { outbox[0].attempts++; return { count: 1 }; });
+  replace(prisma.conversionUploadOutbox, "updateMany", async () => {
+    outbox[0].attempts++; outbox[0].processing_status = "submitting"; outbox[0].last_error = null;
+    return { count: 1 };
+  });
   replace(prisma.conversionUploadOutbox, "findUnique", async () => outbox[0]);
   replace(prisma.conversionUploadOutbox, "update", async ({ data }: any) => Object.assign(outbox[0], data));
   for (const key of ["GOOGLE_ADS_VALIDATE_ONLY", "GOOGLE_ADS_OAUTH_CLIENT_ID", "GOOGLE_ADS_OAUTH_CLIENT_SECRET", "GOOGLE_ADS_OAUTH_REFRESH_TOKEN"]) {
@@ -88,9 +127,11 @@ test("one verified import uses the existing deal and one click-only upload, with
   clearGoogleAccessTokenCache();
   t.after(clearGoogleAccessTokenCache);
   const posts: any[] = [];
+  let tokenFailures = 0, missingReceipt = false;
   t.mock.method(globalThis, "fetch", async (url: string | URL, options: RequestInit) => {
-    if (String(url).includes("oauth2")) return Response.json({ access_token: "offline" });
+    if (String(url).includes("oauth2")) return tokenFailures-- > 0 ? new Response(null, { status: 503 }) : Response.json({ access_token: "offline" });
     posts.push(JSON.parse(String(options.body)));
+    if (missingReceipt) return Response.json({});
     throw new Error("unconfirmed delivery");
   });
   const confirm = (values = review) => confirmPaidImport(values, "owner");
@@ -118,19 +159,42 @@ test("one verified import uses the existing deal and one click-only upload, with
   assert.deepEqual(workspace, saved);
   // Recheck each changed fact before the first attempt. No request should leave the worker.
   const original = point.gclid;
-  for (const change of ["withdrawal", "replacement", "refund"]) {
+  const queued = { ...outbox[0] };
+  for (const change of ["withdrawal", "replacement", "refund", "validation", "stale", "rerouted"]) {
+    outbox[0] = { ...queued };
+    if (change === "stale") Object.assign(outbox[0], { processing_status: "submitting", attempts: 1 });
+    settings.validate_only = change === "validation";
+    settings.converted_lead_action_id = outbox[0].action_id = change === "rerouted" ? "different" : review.action_id;
     consent.ad_user_data = change === "withdrawal" ? "DENIED" : "UNKNOWN";
     point.gclid = change === "replacement" ? "replacement-click" : original;
     order.paid = change === "refund" ? 0 : 123;
     assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
     assert.equal(posts.length, 0);
-    outbox[0].attempts = 0;
   }
-  order.paid = 123;
+  settings.converted_lead_action_id = review.action_id;
+  outbox[0] = { ...queued };
+  tokenFailures = 3;
+  for (const status of ["retry", "retry", "needs_operator_action"]) {
+    assert.equal((await processNextConversionUpload()).status, status);
+    assert.equal(outbox[0].last_error.code, "paid_import_auth_failed");
+  }
+  assert.equal(posts.length, 0);
+  outbox[0] = { ...queued };
+  tokenFailures = 1;
+  assert.equal((await processNextConversionUpload()).status, "retry");
+  assert.equal(posts.length, 0);
   assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
+  assert.equal(outbox[0].last_error.code, "paid_import_unconfirmed");
   assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
   assert.equal(posts.length, 1);
   assert.deepEqual(posts[0].events, [{ adIdentifiers: { gclid: point.gclid }, eventSource: "OTHER",
     eventTimestamp: review.accepted_at, currency: "USD", conversionValue: 123, transactionId: "crm-deal-deal-sale",
     consent: { adUserData: "CONSENT_STATUS_UNSPECIFIED", adPersonalization: "CONSENT_STATUS_UNSPECIFIED" } }]);
+  outbox[0] = { ...queued };
+  missingReceipt = true;
+  assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
+  assert.ok(outbox[0].submitted_at);
+  assert.equal(outbox[0].request_id, null);
+  assert.equal((await processNextConversionUpload()).status, "needs_operator_action");
+  assert.equal(posts.length, 2);
 });

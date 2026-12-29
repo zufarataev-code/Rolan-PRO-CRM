@@ -200,7 +200,10 @@ owner's review in the immutable event snapshot. It never rewrites the project.
 The ordinary worker sends the approved GCLID only, with the recorded consent
 state. Unknown consent stays unknown. Missing or denied ad-user-data consent
 blocks this operation. Queued means local booking only. Check the saved
-request status and Google reporting separately. Investigate an uncertain
+request status and Google reporting separately. A transient failure getting
+an OAuth token permits up to three attempts to authenticate before sending.
+The worker rechecks the original destination and evidence each time.
+Changed destinations or validation mode require review. Investigate an uncertain
 attempt before taking any other action. A later close cannot redirect this
 sale to a different action or upload it again.
 
