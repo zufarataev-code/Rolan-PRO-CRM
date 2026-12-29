@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 
 import { holdForClientHours } from "@/features/client-hours/queue";
-import { parcelLetterIds } from "@/features/film-parcels/service";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
+import { managerMailFilter } from "@/features/gmail/manager-mail";
 import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -21,14 +21,10 @@ export async function GET(request: NextRequest) {
   if (labelId && !isGmailUserLabelId(labelId)) return apiError(400, "invalid_payload", "Invalid Gmail label.");
   const connection = await primaryGmailConnection();
   if (!connection?.is_active) return apiSuccess({ messages: [] });
-  // Owner, 2026-12-28: «Менеджер не должен видеть, откуда приходит плёнка». Letters about parcels are the owner's.
-  const parcels = auth.session.roles.includes(ROLE_CODES.OWNER) ? null : await parcelLetterIds();
+  const hidden = auth.session.roles.includes(ROLE_CODES.OWNER) ? {} : managerMailFilter();
   const messages = await prisma.gmailMessage.findMany({
     where: {
-      ...(parcels ? {
-        gmail_message_id: { notIn: parcels },
-        AND: [{ OR: [{ sender_email: null }, { NOT: { OR: [{ sender_email: { endsWith: "@ups.com", mode: "insensitive" } }, { sender_email: { endsWith: ".ups.com", mode: "insensitive" } }] } }] }],
-      } : {}),
+      AND: [hidden],
       gmail_connection_id: connection.gmail_connection_id,
       ...(labelId ? { label_ids: { has: labelId } } : {}),
       ...(orderId ? { legacy_order_id: orderId } : {}),

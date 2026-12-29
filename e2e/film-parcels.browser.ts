@@ -151,6 +151,11 @@ async function main() {
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: crm, revision: {increment: 1}}});
     console.log('Film parcels: the rounds passed');
 
+    // The office mailbox is everybody's, a supplier's letter with its number too; only UPS's own letters are the owner's.
+    const box = await prisma.gmailConnection.findFirstOrThrow();
+    const stored = (id: string, sender_email: string, subject: string) => ({gmail_message_id: id, gmail_thread_id: id, gmail_connection_id: box.gmail_connection_id, direction: 'inbound', sender_email, recipient_emails: [box.email_address], subject, sent_at: new Date(NOW - DAY)});
+    await prisma.gmailMessage.createMany({data: [stored('fp-2', 'lin@far-film.test', 'Shipped by the supplier'), stored('fp-3', 'pkginfo@ups.com', 'Your Package Has Shipped'), stored('fp-m1', 'fp-c1@example.com', 'Question of a client')]});
+
     // 3. The screens.
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
@@ -186,8 +191,10 @@ async function main() {
       const [state, own, wait, mail] = await Promise.all(['legacy-crm/state', 'film-parcels', 'crm-ui/materials', 'integrations/gmail/messages'].map((path) => context.request.get(`${BASE}/api/v1/${path}`)));
       if (role === 'manager') {
         assert.equal(own.status(), 403, 'the parcels answer a manager');
-        for (const [name, answer] of [['state', state], ['materials', wait], ['mail', mail]] as const) assert.doesNotMatch(await answer.text(), SECRET, `${name} tells a manager where the film is from`);
+        for (const [name, answer] of [['state', state], ['materials', wait]] as const) assert.doesNotMatch(await answer.text(), SECRET, `${name} tells a manager where the film is from`);
       } else assert.match(await own.text(), SECRET);
+      const subjects = (await mail.json()).data.messages.map((message: any) => message.subject).sort();
+      assert.deepEqual(subjects, ['Question of a client', 'Shipped by the supplier', ...(role === 'owner' ? ['Your Package Has Shipped'] : [])], `${look}: the mailbox`);
 
       await page.goto(`${BASE}/crm/materials`, {waitUntil: 'domcontentloaded'});
       await page.locator('[data-materials-wait] [data-film-delivery]').first().waitFor({state: 'visible', timeout: 30_000});

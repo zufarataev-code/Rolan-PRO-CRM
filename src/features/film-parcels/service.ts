@@ -329,8 +329,3 @@ export async function setClientLetter(on: boolean) {
     return true;
   });
 }
-
-/** Letters about parcels: a manager does not see them in «Почта». */
-export async function parcelLetterIds() {
-  return (await prisma.filmParcelLetter.findMany({ where: { parcel_id: { not: null } }, select: { message_id: true }, orderBy: { sent_at: "desc" }, take: 1000 })).map((letter) => letter.message_id);
-}
