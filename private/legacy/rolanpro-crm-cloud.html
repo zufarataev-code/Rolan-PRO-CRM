@@ -2030,6 +2030,8 @@
   .work-order-screen { padding:14px 18px 20px; --wo-paper:var(--lg-input,#fff); }
   .work-order-screen > * + * { margin-top:14px; }
   .work-order-screen .wo-block-title { font-size:12px; font-weight:800; margin-bottom:4px; }
+  /* On the screen the sheet answers «что входит в проект» first; on paper the crew reads the address first. */
+  .work-order-screen .wo-composition { order:-1; }
   .work-order-screen .wo-address-value { font-size:16px; font-weight:800; line-height:1.3; }
   .work-order-screen .wo-contact, .work-order-screen .wo-notes { font-size:14px; line-height:1.4; }
   .work-order-screen .wo-work-row { padding:2px 0 2px 8px; margin-bottom:4px; font-size:13px; }
@@ -16343,13 +16345,39 @@ function orderWorkPlanRows(order) {
   }).join('');
 }
 
+/** The text of the lead stays in the project's notes. On the sheet it hid what the team wrote about the place:
+ *  the form's questions, the campaign and the ad say nothing to the crew. The client's own message stays. */
+function workOrderSiteNotes(notes) {
+  const text = String(notes || '');
+  if (!/Meta instant form quote request|Facebook Messenger inquiry/.test(text)) return text;
+  // Only the imported block goes. Its lines come once and in this order (facebook-messenger-core.ts);
+  // the same words anywhere else, like «Address: use the rear entrance», are the team's and stay.
+  const labels = ['Messenger identity', 'Service', 'Property', 'City / Area', 'Address', 'Message', 'Preferred callback time', 'Ad', 'Ad (assist)', 'Referral (unattributed)'];
+  const messageAt = labels.indexOf('Message');
+  let next = labels.length;
+  return text
+    .replace(/Meta instant form quote request\s[\s\S]*?\bCampaign:[\s\S]*?\bAd set:[\s\S]*?\bForm:[ \t]*\d+/g, '')
+    .split(/\r?\n/)
+    .flatMap(line => {
+      if (line.trim() === 'Facebook Messenger inquiry') { next = 0; return []; }
+      const at = labels.findIndex((label, index) => index >= next && line.trim().startsWith(label + ':'));
+      if (at < 0) {
+        // The client's message can take several lines; before it, any other line ends the block.
+        if (next <= messageAt) next = labels.length;
+        return [line];
+      }
+      next = at > messageAt + 1 ? labels.length : at + 1;
+      return at === messageAt ? [line.replace(/^\s*Message:\s*/, 'Клиент пишет: ')] : [];
+    })
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 function renderWorkOrderHtml(order, printMode = false) {
   const client = getClient(order.clientId) || {};
   const site = projectSiteInfo(order, client);
   const siteSummary = projectSiteSummary(order, client);
   const rows = measureAllWindows(order);
   const photos = Array.isArray(order.photos) ? order.photos : [];
-  const notes = order.notes || '';
+  const notes = workOrderSiteNotes(order.notes);
   const workPlan = orderWorkPlanRows(order);
   const smart = technicalSheetSmartSummary(order);
   const technicalWarnings = orderInstallationTechnicalWarnings(order);
@@ -16357,6 +16385,9 @@ function renderWorkOrderHtml(order, printMode = false) {
   const cut = renderWorkOrderCut(order);
   const visitAt = projectNextInstallPlan(order)?.installationAt || order.installationAt;
   const visit = visitAt ? fmtDateTime(visitAt) : 'не назначен';
+  // Before the КП there is no installation yet, and the sheet is already read: the measurement is the date that exists.
+  const measured = !visitAt && order.measurementAt && !Number.isNaN(Date.parse(order.measurementAt))
+    ? `<div class="wo-contact">Замер: ${[fmtDateTime(order.measurementAt), getUser(order.measurerId)?.name].filter(Boolean).map(academyEsc).join(' · ')}</div>` : '';
 
   // Owner, 2026-12-26: «он очень большой, нужно сделать компактнее, чтобы листать, и адаптация под комп».
   // Where to go and what to do come first in one short row, then every size, then the cut of the roll films.
@@ -16367,11 +16398,12 @@ function renderWorkOrderHtml(order, printMode = false) {
         <div>
           <div class="wo-label">ЗАКАЗ-НАРЯД</div>
           <h1 class="wo-number">${academyEsc(order.number)}</h1>
-          <div class="wo-service">${academyEsc(orderServiceSummaryLabel(order))}</div>
+          <div class="wo-service">${academyEsc(projectServicesTitle(order))}</div>
         </div>
         <div class="wo-when">
           <div class="wo-when-label">Выезд</div>
           <div class="wo-when-value">${visit}</div>
+          ${measured}
         </div>
       </div>` : ''}
 
@@ -16379,6 +16411,7 @@ function renderWorkOrderHtml(order, printMode = false) {
       ${printMode ? '' : `<div class="wo-block wo-visit">
         <div class="wo-block-title">Выезд</div>
         <div class="wo-address-value">${visit}</div>
+        ${measured}
       </div>`}
 
       <div class="wo-block wo-address">
@@ -16398,8 +16431,8 @@ function renderWorkOrderHtml(order, printMode = false) {
       </div>` : ''}
 
       ${projectLines(order).length ? `
-      <div class="wo-block">
-        <div class="wo-block-title">Услуги проекта</div>
+      <div class="wo-block wo-composition">
+        <div class="wo-block-title">Состав проекта</div>
         <div class="grid gap-2 wo-services">${projectLineScopeRows(order)}</div>
       </div>` : ''}
 
@@ -16412,7 +16445,7 @@ function renderWorkOrderHtml(order, printMode = false) {
       ${notes ? `
       <div class="wo-block wo-notes">
         <div class="wo-block-title">Особенности объекта</div>
-        <div>${academyEsc(notes)}</div>
+        <div class="wo-notes-text">${academyEsc(notes)}</div>
       </div>` : ''}
 
       </div>
@@ -16588,7 +16621,7 @@ function openWorkOrder(orderId) {
     <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-rp-keep-layout>
       <style>${workOrderBodyCss()}</style>
       <div class="project-sizes-head">
-        <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(orderServiceSummaryLabel(order))}</p></div>
+        <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(projectServicesTitle(order))}</p></div>
         <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
         <div class="project-sizes-actions">
           <button type="button" class="btn-primary" data-work-order-pdf onclick="saveWorkOrderPdf('${order.id}', this)">Скачать PDF</button>
@@ -16955,6 +16988,7 @@ function workOrderBodyCss() {
     .wo-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px 22px; align-items: start; }
     .wo-services > div { padding: 4px 8px !important; border: 0 !important; background: transparent !important; font-size: 13px; }
     .wo-services > div > span:first-child { min-width: 0; }
+    .wo-notes-text { white-space: pre-line; overflow-wrap: anywhere; }
     .wo-services > div > span:last-child { white-space: nowrap; font-weight: 700; }
     .wo-technical-warning { padding: 9px 12px; border: 1px solid ${line(22)}; border-left: 4px solid #f97316; border-radius: 4px; font-size: 13px; line-height: 1.4; }
     .wo-technical-warning ul { margin: 0; padding: 0; list-style: none; }
@@ -36326,9 +36360,37 @@ function projectWindowsWord(count) {
   return projectPlural(count, 'окно', 'окна', 'окон');
 }
 
+/** Old film removal counted from the windows. The directory lends it a name and a direction for its price («Film Removal»,
+ *  privacy film), and neither says to a manager what the work is. */
+function projectLineIsOldFilmRemoval(line) {
+  return (line?.sources || []).some(source => source.autoWindowRemoval === true);
+}
+function projectLineTitle(line) {
+  return projectLineIsOldFilmRemoval(line) ? 'Снятие старой плёнки' : String(line?.name || '').trim() || 'Услуга';
+}
+/** Every service of the project in one line, the ones added after the sizes too. */
+function projectServicesTitle(o) {
+  const names = projectLines(o).filter(line => !line.excluded).map(projectLineTitle);
+  return [...new Set(names)].join(' + ') || orderServiceSummaryLabel(o);
+}
+/** The films of a service, named as in the list of sizes: brand and model, never the supplier or a price. */
+function projectLineFilmNames(line) {
+  const filmOf = catalog => `${catalog.brand || ''} ${catalog.model || ''}`.trim();
+  const names = (line.windows || []).map(win => {
+    const film = windowCatalog(win);
+    return film ? filmOf(film) : String(win.filmType || '').trim() || (line.direction === 'general_works' ? '' : 'плёнка не выбрана');
+  });
+  (line.sources || []).forEach(source => {
+    const film = source.catalogId ? getCatalogItem(source.catalogId) : null;
+    const name = film ? filmOf(film) : String(source.manualFilmName || '').trim();
+    names.push(name);
+  });
+  return [...new Set(names.filter(Boolean))];
+}
+
 /** The kind of a line in words: its direction and how it is counted. */
 function projectLineNote(line) {
-  const direction = primaryServiceInfo(line.direction)?.title || '';
+  const direction = projectLineIsOldFilmRemoval(line) ? '' : primaryServiceInfo(line.direction)?.title || '';
   const how = line.kind === 'windows'
     ? `${line.windows.length} ${projectWindowsWord(line.windows.length)}`
     : line.kind === 'included'
@@ -36365,7 +36427,7 @@ function projectLinesTableHtml(o, { money = false, economics = false } = {}) {
     const crew = projectLineCrewText(line);
     const directMargin = (Number(line.price) || 0) - (Number(line.materialCost) || 0) - (Number(line.installerPay) || 0);
     return `<tr data-project-line="${academyEsc(line.key)}" ${line.excluded?'style="opacity:.55"':''}>
-      <td data-label="Услуга"><b>${academyEsc(line.name)}</b><div class="text-xs text-gray-500">${academyEsc(projectLineNote(line))}</div>${projectLineMaterialNames(line).length ? `<div class="text-xs text-blue-700">${projectLineMaterialNames(line).map(academyEsc).join(', ')}</div>` : ''}${line.smartFilmPurchase && !economics && typeof smartFilmPurchaseStatusHtml === 'function' ? smartFilmPurchaseStatusHtml(o) : ''}</td>
+      <td data-label="Услуга"><b>${academyEsc(projectLineTitle(line))}</b><div class="text-xs text-gray-500">${academyEsc(projectLineNote(line))}</div>${projectLineMaterialNames(line).length ? `<div class="text-xs text-blue-700">${projectLineMaterialNames(line).map(academyEsc).join(', ')}</div>` : ''}${line.smartFilmPurchase && !economics && typeof smartFilmPurchaseStatusHtml === 'function' ? smartFilmPurchaseStatusHtml(o) : ''}</td>
       <td data-label="Объём" class="money">${academyEsc(projectLineQtyText(line))}</td>
       ${money ? `<td data-label="Клиенту" class="money">${line.kind === 'included' ? 'в пакете · $0' : fmtMoneyCents(line.price)}</td>` : ''}
       ${economics ? `<td data-label="Материал" class="money">${fmtMoney(line.materialCost)}</td><td data-label="Специалисту" class="money">${fmtMoney(line.installerPay)}</td><td data-label="Прямая маржа" class="money ${directMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(directMargin)}</td>` : ''}
@@ -37010,7 +37072,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     return `<div data-project-line="${academyEsc(line.key)}">
       <div class="project-service-row ${selected ? 'selected' : ''}">
         <div class="project-service-summary">
-          <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status">${academyEsc(statusLabel)}</span></div>
+          <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(projectLineTitle(line))}</div><span class="project-service-status">${academyEsc(statusLabel)}</span></div>
           <div class="project-service-meta">${academyEsc(projectLineNote(line))}</div>
           <div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
           <div class="project-service-facts">
@@ -37536,6 +37598,7 @@ function projectPassVisitHtml(o) {
       ? `<span class="project-pass-label">${academyEsc(main.title)}${main.done ? ' · готово' : ''}</span><b>${academyEsc(main.when)}</b><span class="project-pass-crew">${academyEsc(main.crew)}</span>`
       : '<span class="project-pass-label">Монтаж</span><b>Дата не назначена</b>'}${more ? `<ul class="project-pass-more">${more}${others.length > 3 ? `<li>И ещё выездов: ${others.length - 3}</li>` : ''}</ul>` : ''}</div>
     <button type="button" class="btn-primary project-pass-order" data-project-work-order onclick="openWorkOrder('${o.id}')" ${ready ? '' : 'disabled title="Появится после замера или выбора услуг"'}>📋 Заказ-наряд</button>
+    ${ready ? '<span class="project-pass-crew">Состав проекта: услуги, плёнка, размеры</span>' : ''}
   </div>`;
 }
 /** Owner, 2026-12-29: «Я должен видеть карточку проекта. Адрес, контакт». One card for the project page and its overview. */
@@ -37569,7 +37632,9 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
 function projectLineScopeRows(order) {
   return projectLines(order).map(line => {
     const crew = projectLineCrewText(line);
-    return `<div class="p-3 rounded-lg bg-slate-50 border flex items-start justify-between gap-3" data-project-line="${academyEsc(line.key)}"><span><b>${academyEsc(line.name)}</b><span class="block text-xs text-gray-500">${academyEsc(projectLineNote(line))}</span><span class="block text-xs text-gray-600 mt-1">${academyEsc(crew.people)} · ${academyEsc(crew.date)}</span></span><span class="font-black whitespace-nowrap">${academyEsc(projectLineQtyText(line))}</span></div>`;
+    const note = [projectLineNote(line), line.excluded ? 'не в расчёте' : ''].filter(Boolean).join(' · ');
+    const films = projectLineFilmNames(line).map(name => name === 'плёнка не выбрана' ? `<span class="wo-missing">${name}</span>` : academyEsc(name)).join(', ');
+    return `<div class="p-3 rounded-lg bg-slate-50 border flex items-start justify-between gap-3" data-project-line="${academyEsc(line.key)}"${line.excluded ? ' style="opacity:.55"' : ''}><span><b>${academyEsc(projectLineTitle(line))}</b>${films ? `<span class="block text-sm font-semibold" data-line-film>${films}</span>` : ''}<span class="block text-xs text-gray-500">${academyEsc(note)}</span><span class="block text-xs text-gray-600 mt-1">${academyEsc(crew.people)} · ${academyEsc(crew.date)}</span></span><span class="font-black whitespace-nowrap">${academyEsc(projectLineQtyText(line))}</span></div>`;
   }).join('');
 }
 function projectServiceScheduleHtml(o) {
