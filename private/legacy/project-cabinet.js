@@ -33,7 +33,7 @@ function projectCabinetEntryBar(o, u) {
   // редактировать проект. Зачем мне это?» — a new project for this client is one tap from its old one.
   // Owner, 2026-12-28 (voice): «в рамках проекта… должно быть создать событие» — the window is in calendar-events.js.
   const event = `<button type="button" class="btn-ghost text-sm" data-create-event onclick="projectEventOpen('${jsQuote(o.id)}')">Создать событие</button>`;
-  const fresh = o.clientId ? `<button type="button" class="btn-ghost text-sm" data-new-project-for-client onclick="projectNewForClient('${jsQuote(o.clientId)}')">＋ Новый проект для этого клиента</button>` : '';
+  const fresh = o.clientId ? `<button type="button" class="btn-ghost text-sm" data-new-project-for-client onclick="projectNewForClient('${jsQuote(o.clientId)}')">＋ Новый проект<span class="project-entry-long"> для этого клиента</span></button>` : '';
   if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar">${fresh}${event}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
   return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}${event}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
@@ -169,6 +169,9 @@ function projectCabinetCss() {
     .rpc *{box-sizing:border-box}
     .rpc-card{background:#12352c;border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 1px 2px rgba(0,0,0,.25);min-width:0;color:var(--ink)}
     .rpc h2{font-size:11px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+    .rpc-passbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+    .rpc-passbar .rpc-btn:last-child{margin-left:auto;gap:0;white-space:pre}
+    @media (max-width:640px){.rpc-passbar{gap:6px}.rpc .rpc-passbar .rpc-btn{padding:6px 8px}}
     .rpc-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
     .rpc-top h1{font-size:22px;font-weight:800;line-height:1.15;margin:0 auto 0 0;min-width:0;color:#E8F5EF !important}
     .rpc-top h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:3px}
@@ -371,13 +374,15 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     </div>`;
   }).join('');
   return `${projectCabinetCss()}<div class="rpc">
-    <header class="rpc-card rpc-top">
+    <header class="rpc-passbar">
       <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
-      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}${miles ? ` · ${miles} миль от офиса` : ''}</small></h1>
-      ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
-      <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>
+      ${miles ? `<span class="rpc-chip">${miles} миль от офиса</span>` : ''}
+      <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать<span class="project-entry-long"> проект</span></button>
     </header>
+    <section class="rpc-card project-command-hero">${projectPassHtml(o, c)}
+      ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
+    </section>
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <section class="rpc-rings" aria-label="Ход проекта по услугам">
       ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}

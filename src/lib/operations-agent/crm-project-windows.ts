@@ -43,7 +43,7 @@ export const KNOWN_TYPES = [
   "french_window", "transom", "single_door", "double_door", "sliding_door", "french_door_single", "french_door_double", "panoramic_door",
 ];
 /** What a measured window carries over when the same glass is given again. Size, count and ids are not carried. */
-const CARRIED = ["filmType", "catalogId", "glassType", "orientation", "side", "notes", "photo", "photos", "floor", "access", "complexity"];
+const CARRIED = ["filmType", "catalogId", "frameType", "glassType", "orientation", "side", "notes", "photo", "photos", "floor", "access", "complexity"];
 
 const text = (value: unknown, max = 300) => (typeof value === "string" ? value.trim().slice(0, max) : typeof value === "number" ? String(value) : "");
 const rows = (value: unknown): Row[] =>

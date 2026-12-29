@@ -170,7 +170,9 @@ test("the measurer of an additional measurement gets a push once", () => {
 
 test("«Создать событие» stands on the project card of the owner and the manager and leaves claims to their form", () => {
   const cabinet = readFileSync("private/legacy/project-cabinet.js", "utf8");
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.equal(cabinet.split("${fresh}${event}<button").length - 1, 2);
   assert.match(cabinet, /data-create-event onclick="projectEventOpen\(/);
+  assert.match(html, /\.project-entry-bar:has\(> :is\(:nth-child\(2\), :nth-child\(4\)\):last-child\) \{ grid-template-columns:1fr 1fr; \}/, "on a phone the owner's four buttons stand two in a row");
   assert.doesNotMatch(cabinet, /claimOpenCreate/);
 });

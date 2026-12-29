@@ -1,2 +1,6 @@
 # Free, self-hosted speech-to-text for the owner's call review («Разбор»).
 faster-whisper==1.2.1
+# faster-whisper 1.2.1 opens audio with av.open(..., metadata_errors="ignore").
+# PyAV 19 removed that argument, so every call failed with
+# «open() got an unexpected keyword argument 'metadata_errors'» (Dec 29 2026).
+av>=11,<19
