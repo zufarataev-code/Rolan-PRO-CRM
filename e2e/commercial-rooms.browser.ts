@@ -109,9 +109,7 @@ async function main() {
     }
     await settings.evaluate(`document.querySelector('[data-room-preset-list="commercial"]')?.scrollIntoView({block:'start'})`);
     await page.waitForTimeout(400);
-    const settingsShot = `${OUT}/commercial_settings_list_light_390.png`;
-    await settings.locator('[data-room-preset-list="commercial"]').screenshot({path: settingsShot});
-    await copyFile(settingsShot, `${ARTIFACTS}/commercial_settings_list_light_390.png`).catch(() => undefined);
+    await shot(page, 'commercial_settings_list_light_390');
   } finally {
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: {increment: 1}}}).catch(() => undefined);
     if (browser) await browser.close();
