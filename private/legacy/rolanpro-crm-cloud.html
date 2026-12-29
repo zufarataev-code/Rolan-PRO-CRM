@@ -2440,7 +2440,8 @@
   .project-cashier-map.compact .project-cashier-flow { margin-top:0;padding:.35rem 0;border:0;background:transparent; }
   .project-cashier-map.compact .project-cashier-add-toggle { margin-top:0;padding:4px 0; }
   /* Печатные документы внутри CRM (заказ-наряд, ТЗ-лист, раскрой, КП, акт, счёт) */
-  #rp-print-overlay { position:fixed;inset:0;z-index:2147483646;background:#0f172a;display:flex;flex-direction:column; }
+  #rp-print-overlay { position:fixed;inset:0;z-index:2147483646;background:#f7f8f9;display:flex;flex-direction:column; }
+  html[data-rp-crm-theme="emerald"] #rp-print-overlay { background:#0d2821; }
   #rp-print-overlay .rp-print-bar { flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top, 0px));background:#fff;border-bottom:1px solid #d2e3da;color:#002e32;font-size:15px; }
   #rp-print-overlay .rp-print-bar b { min-width:0;flex:1 1 8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#002e32; }
   #rp-print-overlay .rp-print-actions { display:flex;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end; }
@@ -2456,31 +2457,30 @@
   html[data-rp-crm-theme="emerald"] #rp-print-overlay .btn-primary { background:#0b6b4e;color:#f7fffb; }
   html body .modal-content .measure-head.rp-doc-bar,
   html body .modal-content .rp-doc-bar,
-  html body .rp-doc-bar { position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top, 0px));background:#ffffff !important;border-bottom:1px solid #d2e3da !important;color:#002e32 !important; }
-  html body .modal-content .measure-head.rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close),
-  html body .modal-content .rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close),
-  html body .rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close) { color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; }
-  html body .modal-content .measure-head.rp-doc-bar :is(button, .btn-ghost),
-  html body .rp-doc-bar :is(button, .btn-ghost) { background:#ffffff !important; border:1px solid #3f4f4b !important; }
-  html body .modal-content .measure-head.rp-doc-bar h3, html body .rp-doc-bar h3, html body .rp-doc-bar b { background:transparent !important; border:0 !important; color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; }
+  html body .rp-doc-bar { position:sticky;top:0;z-index:6;display:flex !important;flex-direction:row !important;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top, 0px));background:#ffffff !important;border-bottom:1px solid #d2e3da !important;color:#002e32 !important; }
+  html body .rp-doc-bar .rp-doc-back,
+  html body .modal-content .rp-doc-bar .rp-doc-back { flex:none;width:auto !important;max-width:max-content;min-width:0;padding:0 12px !important;background:transparent !important;border:1px solid #004d4f !important;color:#004d4f !important;-webkit-text-fill-color:#004d4f !important;border-radius:8px; }
+  html body .rp-doc-bar h3, html body .rp-doc-bar b, html body .modal-content .measure-head.rp-doc-bar h3 { flex:1 1 8rem;min-width:0;margin:0;background:transparent !important;border:0 !important;color:#002e32 !important;-webkit-text-fill-color:#002e32 !important; }
+  html body .rp-doc-bar .rp-doc-actions, html body .rp-doc-bar .flex { display:flex;gap:8px;flex-wrap:nowrap;align-items:center;margin-left:auto; }
+  html body .rp-doc-bar :is(button, .btn-ghost):not(.rp-doc-back) { background:#ffffff !important; border:1px solid #3f4f4b !important; color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; }
   html body .modal-content .rp-doc-bar .btn-primary, html body .rp-doc-bar .btn-primary { background:#004d4f !important; color:#f7f8f9 !important; -webkit-text-fill-color:#f7f8f9 !important; border-color:#004d4f !important; }
   html[data-rp-crm-theme="emerald"] body .modal-content .measure-head.rp-doc-bar,
   html[data-rp-crm-theme="emerald"] body .modal-content .rp-doc-bar,
   html[data-rp-crm-theme="emerald"] body .rp-doc-bar { background:#1c4236 !important;border-bottom-color:rgb(179 235 215 / .38) !important;color:#effbf5 !important; }
-  html[data-rp-crm-theme="emerald"] body .modal-content .measure-head.rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close),
-  html[data-rp-crm-theme="emerald"] body .rp-doc-bar :is(h3, b, button, .btn-ghost, .rp-doc-back, .rp-doc-close) { color:#effbf5 !important; -webkit-text-fill-color:#effbf5 !important; }
-  html[data-rp-crm-theme="emerald"] body .modal-content .measure-head.rp-doc-bar :is(button, .btn-ghost),
-  html[data-rp-crm-theme="emerald"] body .rp-doc-bar :is(button, .btn-ghost) { background:#1c4236 !important; border-color:#8fd0b4 !important; }
-  html[data-rp-crm-theme="emerald"] body .rp-doc-bar h3, html[data-rp-crm-theme="emerald"] body .rp-doc-bar b { background:transparent !important; border:0 !important; color:#effbf5 !important; -webkit-text-fill-color:#effbf5 !important; }
+  html[data-rp-crm-theme="emerald"] body .rp-doc-bar .rp-doc-back,
+  html[data-rp-crm-theme="emerald"] body .modal-content .rp-doc-bar .rp-doc-back { background:transparent !important;border-color:#8fd0b4 !important;color:#effbf5 !important;-webkit-text-fill-color:#effbf5 !important; }
+  html[data-rp-crm-theme="emerald"] body .rp-doc-bar h3, html[data-rp-crm-theme="emerald"] body .rp-doc-bar b { color:#effbf5 !important;-webkit-text-fill-color:#effbf5 !important; }
+  html[data-rp-crm-theme="emerald"] body .rp-doc-bar :is(button, .btn-ghost):not(.rp-doc-back) { background:#1c4236 !important; border-color:#8fd0b4 !important; color:#effbf5 !important; -webkit-text-fill-color:#effbf5 !important; }
   html[data-rp-crm-theme="emerald"] body .modal-content .rp-doc-bar .btn-primary, html[data-rp-crm-theme="emerald"] body .rp-doc-bar .btn-primary { background:#0b6b4e !important; color:#f7fffb !important; -webkit-text-fill-color:#f7fffb !important; }
+  html:not([data-rp-crm-theme="emerald"]) body .modal-backdrop[data-rp-doc-view] .modal-content,
+  html:not([data-rp-crm-theme="emerald"]) body .modal-backdrop[data-rp-doc-view] .tech-sheet { background:#ffffff !important; color:#002e32 !important; }
   @media (max-width: 767px) {
     .modal-backdrop[data-rp-doc-view] { padding:0 !important; align-items:stretch !important; top:0 !important; }
     .modal-backdrop[data-rp-doc-view] .modal-content { width:100% !important; max-width:100% !important; height:100dvh !important; max-height:100dvh !important; border-radius:0 !important; }
-    html body .modal-content .rp-doc-bar, html body .rp-doc-bar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
-    html body .rp-doc-bar .rp-doc-back { grid-column:1; }
-    html body .rp-doc-bar > div:has(h3), html body .rp-doc-bar > b, html body .rp-doc-bar .project-sizes-title { grid-column:2; min-width:0; }
-    html body .rp-doc-bar .rp-doc-close, html body .rp-doc-bar .project-sizes-close { grid-column:3; }
-    html body .rp-doc-bar .flex, html body .rp-doc-bar .project-sizes-actions { grid-column:1 / -1; }
+    html body .modal-content .measure-head.rp-doc-bar, html body .modal-content .rp-doc-bar, html body .rp-doc-bar { display:flex !important; flex-direction:row !important; flex-wrap:wrap; align-items:center; }
+    html body .rp-doc-bar .rp-doc-back { order:1; width:auto !important; }
+    html body .rp-doc-bar h3, html body .rp-doc-bar > div:has(h3), html body .rp-doc-bar .project-sizes-title { order:2; flex:1 1 auto; min-width:0; }
+    html body .rp-doc-bar .rp-doc-actions, html body .rp-doc-bar .flex, html body .rp-doc-bar .project-sizes-actions { order:3; flex:1 0 100%; margin-left:0; }
   }
   @media print { #rp-print-overlay { display:none !important; } }
   /* Ширины рулона у модели плёнки (склад): отмеченные — в которых модель выпускается; 72″ — широкая */
@@ -13241,18 +13241,18 @@ function windowSVG(w, opts = {}) {
   const dimH = inUnits ? mm_to_inches(height).toFixed(1) + '"' : height + ' мм';
 
   const frame = `
-    <rect x="0" y="0" width="${W}" height="${H}" fill="#eef6fb" stroke="#1e3a5f" stroke-width="2.2"/>
-    <rect x="${F}" y="${F}" width="${W-2*F}" height="${H-2*F}" fill="#dbeefc" stroke="#1e3a5f" stroke-width="1.4"/>`;
+    <rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>
+    <rect x="${F}" y="${F}" width="${W-2*F}" height="${H-2*F}" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>`;
 
   // Штрихи открывания (архитектурная нотация: пунктирный "конверт" к петлям)
   function opening(x, y, w2, h2, hinge /* 'left'|'right' */) {
     const midY = y + h2/2;
     return hinge === 'left'
-      ? `<path d="M ${x+w2} ${y} L ${x} ${midY} L ${x+w2} ${y+h2}" fill="none" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4 3" opacity=".7"/>`
-      : `<path d="M ${x} ${y} L ${x+w2} ${midY} L ${x} ${y+h2}" fill="none" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4 3" opacity=".7"/>`;
+      ? `<path d="M ${x+w2} ${y} L ${x} ${midY} L ${x+w2} ${y+h2}" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="4 3"/>`
+      : `<path d="M ${x} ${y} L ${x+w2} ${midY} L ${x} ${y+h2}" fill="none" stroke="#000000" stroke-width="1" stroke-dasharray="4 3"/>`;
   }
-  function mullionV(x) { return `<rect x="${x - F/2}" y="${F}" width="${F}" height="${H-2*F}" fill="#c8dff0" stroke="#1e3a5f" stroke-width="1.2"/>`; }
-  function mullionH(y) { return `<rect x="${F}" y="${y - F/2}" width="${W-2*F}" height="${F}" fill="#c8dff0" stroke="#1e3a5f" stroke-width="1.2"/>`; }
+  function mullionV(x) { return `<rect x="${x - F/2}" y="${F}" width="${F}" height="${H-2*F}" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>`; }
+  function mullionH(y) { return `<rect x="${F}" y="${y - F/2}" width="${W-2*F}" height="${F}" fill="#ffffff" stroke="#000000" stroke-width="1.2"/>`; }
   function verticalPanels(count, arrows = false) {
     const n = Math.max(1, Math.min(6, parseInt(count) || 1));
     let out = '';
@@ -13263,7 +13263,7 @@ function windowSVG(w, opts = {}) {
         const dir = i % 2 === 0 ? 1 : -1;
         const x1 = cx - dir * Math.min(18, iW / n * .25);
         const x2 = cx + dir * Math.min(18, iW / n * .25);
-        out += `<line x1="${x1}" y1="${H/2}" x2="${x2}" y2="${H/2}" stroke="#1e3a5f" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
+        out += `<line x1="${x1}" y1="${H/2}" x2="${x2}" y2="${H/2}" stroke="#000000" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
       }
     }
     return out;
@@ -13281,9 +13281,9 @@ function windowSVG(w, opts = {}) {
   const iW = W - 2*F, iH = H - 2*F;
   const panels = measureWindowPanels({ ...w, width, height, winType: type });
   const plainDoorTypes = ['single_door', 'double_door', 'panoramic_door'];
-  const panelStroke = '#1e3a5f';
-  const panelFill = '#dbeefc';
-  const panelAltFill = '#cfe7f7';
+  const panelStroke = '#000000';
+  const panelFill = '#ffffff';
+  const panelAltFill = '#ffffff';
   function panelDimText(p) {
     const pw = Number(p.width) || 0;
     const ph = Number(p.height) || 0;
@@ -13295,8 +13295,8 @@ function windowSVG(w, opts = {}) {
     const showText = pw > 42 && ph > 34;
     return `
       <rect x="${x}" y="${y}" width="${Math.max(2, pw)}" height="${Math.max(2, ph)}" fill="${idx % 2 ? panelAltFill : panelFill}" stroke="${panelStroke}" stroke-width="1.1"/>
-      ${showText ? `<text x="${x + pw/2}" y="${y + ph/2 - 4}" text-anchor="middle" font-family="system-ui" font-size="9" font-weight="700" fill="#1e3a5f">${label}</text>
-      <text x="${x + pw/2}" y="${y + ph/2 + 8}" text-anchor="middle" font-family="system-ui" font-size="8" fill="#475569">${dim}</text>` : ''}`;
+      ${showText ? `<text x="${x + pw/2}" y="${y + ph/2 - 4}" text-anchor="middle" font-family="system-ui" font-size="9" font-weight="700" fill="#000000">${label}</text>
+      <text x="${x + pw/2}" y="${y + ph/2 + 8}" text-anchor="middle" font-family="system-ui" font-size="8" fill="#000000">${dim}</text>` : ''}`;
   }
   function measuredVerticalPanels(arrows = false) {
     const ps = panels.length ? panels : measureDefaultPanels({ width, height, winType: type });
@@ -13313,7 +13313,7 @@ function windowSVG(w, opts = {}) {
         const dir = idx % 2 === 0 ? 1 : -1;
         const x1 = cx - dir * Math.min(18, pw * .25);
         const x2 = cx + dir * Math.min(18, pw * .25);
-        out += `<line x1="${x1}" y1="${y + ph/2}" x2="${x2}" y2="${y + ph/2}" stroke="#1e3a5f" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
+        out += `<line x1="${x1}" y1="${y + ph/2}" x2="${x2}" y2="${y + ph/2}" stroke="#000000" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
       }
       x += pw;
     });
@@ -13363,19 +13363,19 @@ function windowSVG(w, opts = {}) {
   }
   if (type === 'sliding_window' || type === 'sliding_door') {
     inner = measuredVerticalPanels(true);
-    if (type === 'sliding_door') inner += `<rect x="${W-F*3}" y="${H*0.45}" width="${F*1.4}" height="${F*3}" rx="${F*.4}" fill="#1e3a5f" opacity=".55"/>`;
+    if (type === 'sliding_door') inner += `<rect x="${W-F*3}" y="${H*0.45}" width="${F*1.4}" height="${F*3}" rx="${F*.4}" fill="#000000"/>`;
   } else if (type === 'single_hung' || type === 'double_hung' || type === 'transom') {
     inner = measuredStackPanels();
   } else if (type === 'french_window' || type === 'french_door_single' || type === 'french_door_double') {
     inner = measuredFrenchGrid();
-    if (type.includes('door')) inner += `<circle cx="${type === 'french_door_double' ? W*.54 : W*.86}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#1e3a5f" opacity=".65"/>`;
+    if (type.includes('door')) inner += `<circle cx="${type === 'french_door_double' ? W*.54 : W*.86}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#000000"/>`;
   } else if (type === 'casement_double' || type === 'casement_triple' || type === 'casement_single' || type === 'panoramic' || plainDoorTypes.includes(type)) {
     inner = measuredVerticalPanels(false);
     if (type === 'casement_single') inner += opening(F, F, iW, iH, 'left');
-    if (type === 'single_door') inner += opening(F, F, iW, iH, 'left') + `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#1e3a5f" opacity=".65"/>`;
-    if (type === 'double_door') inner += opening(F, F, iW/2, iH, 'left') + opening(F + iW/2, F, iW/2, iH, 'right') + `<circle cx="${W/2-F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="#1e3a5f" opacity=".65"/><circle cx="${W/2+F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="#1e3a5f" opacity=".65"/>`;
-    if (type === 'panoramic' || type === 'panoramic_door') inner += `<line x1="${F}" y1="${F}" x2="${W-F}" y2="${H-F}" stroke="#9fc4e0" stroke-width="1" opacity=".35"/><line x1="${W-F}" y1="${F}" x2="${F}" y2="${H-F}" stroke="#9fc4e0" stroke-width="1" opacity=".35"/>`;
-    if (type === 'panoramic_door') inner += `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#1e3a5f" opacity=".65"/>`;
+    if (type === 'single_door') inner += opening(F, F, iW, iH, 'left') + `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#000000"/>`;
+    if (type === 'double_door') inner += opening(F, F, iW/2, iH, 'left') + opening(F + iW/2, F, iW/2, iH, 'right') + `<circle cx="${W/2-F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="#000000"/><circle cx="${W/2+F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="#000000"/>`;
+    if (type === 'panoramic' || type === 'panoramic_door') inner += `<line x1="${F}" y1="${F}" x2="${W-F}" y2="${H-F}" stroke="#000000" stroke-width="1"/><line x1="${W-F}" y1="${F}" x2="${F}" y2="${H-F}" stroke="#000000" stroke-width="1"/>`;
+    if (type === 'panoramic_door') inner += `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#000000"/>`;
   } else if (type === 'picture') {
     inner = measuredVerticalPanels(false);
   } else {
@@ -13384,7 +13384,7 @@ function windowSVG(w, opts = {}) {
 
   // Размерные линии (стрелки, засечки, подписи) — как на строительном чертеже
   const dims = !showDims ? '' : `
-    <g stroke="#475569" stroke-width="1" fill="#475569" font-family="system-ui" font-size="11">
+    <g stroke="#000000" stroke-width="1" fill="#000000" font-family="system-ui" font-size="11">
       <line x1="0" y1="${H+16}" x2="${W}" y2="${H+16}"/>
       <line x1="0" y1="${H+11}" x2="0" y2="${H+21}"/><line x1="${W}" y1="${H+11}" x2="${W}" y2="${H+21}"/>
       <text x="${W/2}" y="${H+30}" text-anchor="middle">${dimW}</text>
@@ -13393,8 +13393,8 @@ function windowSVG(w, opts = {}) {
       <text x="${W+30}" y="${H/2}" text-anchor="middle" transform="rotate(90 ${W+30} ${H/2})">${dimH}</text>
     </g>`;
 
-  return `<svg viewBox="-6 -6 ${W + pad + 6} ${H + pad + 6}" width="${W + pad}" height="${H + pad}" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="arr${w.id||'x'}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#1e3a5f"/></marker></defs>
+  return `<svg viewBox="-6 -6 ${W + pad + 6} ${H + pad + 6}" width="${W + pad}" height="${H + pad}" xmlns="http://www.w3.org/2000/svg" style="background:#ffffff">
+    <defs><marker id="arr${w.id||'x'}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#000000"/></marker></defs>
     ${frame}${inner}${dims}
   </svg>`;
 }
@@ -17429,10 +17429,8 @@ function openCutSheet(orderId) {
       <div class="modal-content workspace-modal p-0" style="max-width: 76rem; width: 96vw;">
         <div class="measure-head rp-doc-bar">
           <button type="button" class="btn-ghost rp-doc-back" onclick="rpDocBack()">← Назад</button>
-          <div>
-            <h3 class="text-xl font-black">🎞 Лист раскроя для специалистов по установке</h3>
-          </div>
-          <div class="flex gap-2 flex-wrap justify-end">
+          <h3 class="text-xl font-black">🎞 Лист раскроя для специалистов по установке</h3>
+          <div class="rp-doc-actions">
             <button class="btn-ghost" onclick="printCutSheet('${order.id}')">🖨 Печать</button>
             <button class="btn-ghost" onclick="openWorkOrder('${order.id}')">Заказ-наряд</button>
             <button class="btn-ghost rp-doc-close" aria-label="Закрыть" onclick="rpDocBack()">✕</button>
@@ -17467,10 +17465,8 @@ function openTechnicalSheet(orderId) {
       <div class="modal-content workspace-modal p-0" style="max-width: 72rem; width: 94vw;">
         <div class="measure-head rp-doc-bar">
           <button type="button" class="btn-ghost rp-doc-back" onclick="rpDocBack()">← Назад</button>
-          <div>
-            <h3 class="text-xl font-black">ТЗ-лист монтажа</h3>
-          </div>
-          <div class="flex gap-2 flex-wrap justify-end">
+          <h3 class="text-xl font-black">ТЗ-лист монтажа</h3>
+          <div class="rp-doc-actions">
             <button class="btn-ghost" onclick="printTechnicalSheet('${order.id}')">📄 PDF / Печать</button>
             <button class="btn-ghost" onclick="openCutSheet('${order.id}')">🎞 Лист раскроя</button>
             ${canManage ? `<button class="btn-primary" onclick="generatePremiumProposal('${order.id}')">✦ Передать в КП</button>` : ''}

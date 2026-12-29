@@ -54,16 +54,17 @@ async function main() {
 
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
-    const looks: Array<{role: 'measurer' | 'installer'; user: any; standalone: boolean}> = [
-      {role: 'measurer', user: measurerUser, standalone: false},
-      {role: 'measurer', user: measurerUser, standalone: true},
+    const looks: Array<{role: 'measurer' | 'installer'; user: any; standalone: boolean; theme: 'light' | 'emerald'}> = [
+      {role: 'measurer', user: measurerUser, standalone: false, theme: 'light'},
+      {role: 'measurer', user: measurerUser, standalone: true, theme: 'light'},
+      {role: 'measurer', user: measurerUser, standalone: false, theme: 'emerald'},
     ];
-    if (installerUser && installerCard) looks.push({role: 'installer', user: installerUser, standalone: false});
+    if (installerUser && installerCard) looks.push({role: 'installer', user: installerUser, standalone: false, theme: 'light'});
 
     for (const look of looks) {
-      const name = `${look.role}-${look.standalone ? 'pwa' : 'phone'}-light`;
+      const name = `${look.role}-${look.standalone ? 'pwa' : 'phone'}-${look.theme === 'light' ? 'light' : 'dark'}`;
       const context = await browser.newContext({viewport: {width: 390, height: 844}, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', isMobile: true, hasTouch: true, deviceScaleFactor: 2});
-      await context.addInitScript(`window.__name = window.__name || ((fn) => fn); try { localStorage.setItem('rolanpro.crm.theme.v1', 'light'); } catch {}`);
+      await context.addInitScript(`window.__name = window.__name || ((fn) => fn); try { localStorage.setItem('rolanpro.crm.theme.v1', '${look.theme}'); } catch {}`);
       if (look.standalone) {
         await context.addInitScript(`(() => {
           const original = window.matchMedia.bind(window);
@@ -148,6 +149,23 @@ async function main() {
         if (!/ТЗ-лист/.test(titleContrast.text) || titleContrast.ratio < 4.5) failures.push(`${name}: the document title is hard to read (${titleContrast.ratio.toFixed(1)})`);
         const box = await back.boundingBox();
         if (!box || box.y < 0 || box.height < 40) failures.push(`${name}: «← Назад» is hidden or too small`);
+        if (box && box.width > 180) failures.push(`${name}: «← Назад» is a full-width slab (${Math.round(box.width)} px)`);
+        const surface = await frame.evaluate((theme: string) => {
+          const sheet = document.querySelector('.modal-content:has(.tech-sheet), .tech-sheet') as HTMLElement | null;
+          const bar = document.querySelector('.rp-doc-bar') as HTMLElement | null;
+          const parse = (value: string) => (value.match(/[\d.]+/g) || []).map(Number);
+          const lum = (el: HTMLElement | null) => {
+            if (!el) return -1;
+            const c = parse(getComputedStyle(el).backgroundColor);
+            return c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+          };
+          const label = document.querySelector('.tech-sheet svg text') as SVGTextElement | null;
+          const labelFill = label ? getComputedStyle(label).fill : '';
+          return {sheet: lum(sheet), bar: lum(bar), labelFill, theme};
+        }, look.theme);
+        if (look.theme === 'light' && (surface.sheet < 0.7 || surface.bar < 0.7)) failures.push(`${name}: light theme still shows a dark document (${JSON.stringify(surface)})`);
+        if (look.theme === 'emerald' && surface.sheet > 0.4) failures.push(`${name}: dark theme lost the dark document (${JSON.stringify(surface)})`);
+        if (surface.labelFill && !/rgb\(\s*0,\s*0,\s*0\s*\)|#000/.test(surface.labelFill)) failures.push(`${name}: window dimension labels are ${surface.labelFill}`);
         const pagesBefore = page.context().pages().length;
         if (pagesBefore !== 1) failures.push(`${name}: the document opened another window`);
         await shot('2-document');
