@@ -33,6 +33,7 @@ export type ApiLead = {
   source_tag_method?: string | null;
   source_tag_reason?: string | null;
   notes: string | null;
+  mail_message_id?: string | null;
   converted?: boolean;
   contact_tag?: LeadContactTagCode | null;
   city?: { name_ru: string } | null;
@@ -79,6 +80,8 @@ export type LeadRow = {
   city: string;
   manager: string;
   message: string;
+  /** The letter in «Почта» the lead was made from; empty for other leads. */
+  mailMessageId: string;
   receivedAt: string;
   isNew: boolean;
   /** Call outcome marked by a manager, or null until someone called. */
@@ -107,6 +110,7 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
   meta_lead_ads: "Meta · Lead Ads",
   callrail: "Звонок · CallRail",
   "ai-chat": "ИИ-чат",
+  email: "Почта",
 };
 
 /** Statuses from which «Создать проект» is offered (CANONICAL_OPEN_LEAD_STATUSES in the working CRM). */
@@ -150,6 +154,7 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
         city: lead.city?.name_ru || "",
         manager: lead.assigned_manager?.full_name || "",
         message: lead.notes || "",
+        mailMessageId: lead.mail_message_id || "",
         receivedAt: lead.created_at,
         isNew: Boolean(lead.status_flags?.is_new),
         contactTag: LEAD_CONTACT_TAGS.some((tag) => tag.code === lead.contact_tag) ? (lead.contact_tag as LeadContactTagCode) : null,

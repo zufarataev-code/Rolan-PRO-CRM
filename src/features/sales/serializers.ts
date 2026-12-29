@@ -55,6 +55,8 @@ export function serializeLead(lead: Lead & {
     // How the source was found, in words; the raw evidence itself stays on the server.
     source_tag_reason: sourceReason({ code: lead.source_tag, method: lead.source_tag_method, raw: lead.source_raw }),
     notes: lead.notes,
+    // The letter the lead was made from: «Открыть письмо» on the card (Owner, 2026-12-28).
+    mail_message_id: lead.external_source === "gmail" ? lead.external_submission_id : null,
     contact_tag: lead.contact_tag,
     converted: (lead._count?.deals ?? 0) > 0,
     city: lead.city,

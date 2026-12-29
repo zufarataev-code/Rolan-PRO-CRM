@@ -36,6 +36,11 @@ export function projectHref(projectId: string) {
   return `/crm/projects/${encodeURIComponent(projectId)}`;
 }
 
+/** One letter in «Почта», opened by its id however old it is. */
+export function mailHref(messageId: string) {
+  return `/crm/mail?message=${encodeURIComponent(messageId)}`;
+}
+
 /** The number for tel:, kept with its leading + so the phone dials it as written. */
 export function telHref(phone: string) {
   const plus = phone.trim().startsWith("+");

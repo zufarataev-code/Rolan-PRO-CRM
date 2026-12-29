@@ -251,6 +251,7 @@ export const MCP_TOOLS: McpTool[] = [
         due_at: { type: "string", description: "ISO date-time with offset, e.g. 2026-12-08T10:00:00-08:00. Default: in 24 hours." },
         project: { type: "string", description: "Optional project number (R-…) or id: links the task to that project's client." },
         notes: { type: "string", description: "Details for the person." },
+        mail_message_id: { type: "string", description: "When the task is about a letter in the company mailbox: its Gmail message id (not the thread id). The task then opens this letter in the CRM's «Почта». Always give it for «ответить на письмо»." },
         idempotency_key: { type: "string", description: "Optional." },
       },
       required: ["title", "responsible"],

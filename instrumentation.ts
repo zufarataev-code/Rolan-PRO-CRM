@@ -28,6 +28,9 @@ export async function register() {
     // Owner, 2026-12-23: «15 касаний» — touches 5–15 until the client books, declines or writes STOP. Off by default.
     const { startLeadTouchChainScheduler } = await import("./src/features/sales/lead-touch-chain");
     startLeadTouchChainScheduler();
+    // Owner, 2026-12-28: a client's letter in the company mailbox becomes a lead with a task that opens the letter.
+    const { startGmailLeadScheduler } = await import("./src/features/gmail/mail-leads");
+    startGmailLeadScheduler();
     // Owner, 2026-12-28: the day the film arrives, from the letters of UPS and by the tracking number.
     const { startFilmParcelScheduler } = await import("./src/features/film-parcels/service");
     startFilmParcelScheduler();

@@ -2,10 +2,10 @@ import { NextRequest } from "next/server";
 
 import { holdForClientHours } from "@/features/client-hours/queue";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
-import { managerMailFilter } from "@/features/gmail/manager-mail";
-import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
+import { hiddenFromManagers, managerMailFilter } from "@/features/gmail/manager-mail";
+import { loadPrimaryGmailMessage, primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
 import { sendingMailbox } from "@/features/mail/mailflare-core";
-import { activeMailflare, mailboxOfRow, mailboxReadFilter, mailViewerOf } from "@/features/mail/mailflare";
+import { activeMailflare, canViewMailRow, mailboxOfRow, mailboxReadFilter, mailViewerOf } from "@/features/mail/mailflare";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -27,8 +27,14 @@ export async function GET(request: NextRequest) {
   // With Mailflare each manager has an own mailbox: the owner sees all, a manager the shared info@ plus their own.
   const mailflare = activeMailflare();
   const access = mailflare ? mailboxReadFilter(mailflare, mailViewerOf(auth.session), mailbox || null) : {};
-  const hidden = auth.session.roles.includes(ROLE_CODES.OWNER) ? {} : managerMailFilter();
-  const messages = await prisma.gmailMessage.findMany({
+  const isOwner = auth.session.roles.includes(ROLE_CODES.OWNER);
+  const hidden = isOwner ? {} : managerMailFilter();
+  // «Открыть письмо» on a task or a lead opens one letter by its id, however old it is — it shows no more than the list does.
+  const messageId = request.nextUrl.searchParams.get("id")?.trim() || "";
+  const loaded = messageId ? await loadPrimaryGmailMessage(messageId) : null;
+  const allowed = loaded && (isOwner || !hiddenFromManagers(loaded.sender_email));
+  const single = allowed && (!mailflare || canViewMailRow(mailflare, mailViewerOf(auth.session), loaded)) ? loaded : null;
+  const messages = messageId ? (single ? [single] : []) : await prisma.gmailMessage.findMany({
     where: {
       AND: [access, hidden],
       gmail_connection_id: connection.gmail_connection_id,

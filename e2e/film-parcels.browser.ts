@@ -195,6 +195,9 @@ async function main() {
       } else assert.match(await own.text(), SECRET);
       const subjects = (await mail.json()).data.messages.map((message: any) => message.subject).sort();
       assert.deepEqual(subjects, ['Question of a client', 'Shipped by the supplier', ...(role === 'owner' ? ['Your Package Has Shipped'] : [])], `${look}: the mailbox`);
+      // «Открыть письмо» asks for one letter by its id: it shows no more than the list.
+      const one = async (id: string) => (await (await context.request.get(`${BASE}/api/v1/integrations/gmail/messages?id=${id}`)).json()).data.messages.length;
+      assert.deepEqual([await one('fp-m1'), await one('fp-3')], [1, role === 'owner' ? 1 : 0], `${look}: one letter by its id`);
 
       await page.goto(`${BASE}/crm/materials`, {waitUntil: 'domcontentloaded'});
       await page.locator('[data-materials-wait] [data-film-delivery]').first().waitFor({state: 'visible', timeout: 30_000});

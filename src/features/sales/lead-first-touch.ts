@@ -249,7 +249,7 @@ function autoSmsOn() {
   return process.env.LEAD_WELCOME_SMS_ENABLED !== "false" && getTwilioConfig().ready;
 }
 
-async function resolveManagerUserId(preferred?: string | null) {
+export async function resolveManagerUserId(preferred?: string | null) {
   if (preferred) return preferred;
   try {
     const { manager } = await resolveFacebookMessengerActorAndManager(prisma);
@@ -267,7 +267,7 @@ async function resolveManagerUserId(preferred?: string | null) {
   }
 }
 
-async function notify(
+export async function notify(
   recipientUserId: string | null,
   leadId: string,
   typeKey: string,
@@ -292,7 +292,7 @@ async function notify(
  * The same lead notice in Telegram (owner, 2026-12-10: «нам нужно подключить бота Telegram для уведомлений»):
  * to whoever is on first contact, every manager and the owner — those who linked the bot. Never throws.
  */
-async function notifyLeadTeamTelegram(title: string, message: string) {
+export async function notifyLeadTeamTelegram(title: string, message: string) {
   try {
     const { settings, payload } = await readLeadAutoReplySettings();
     if (!payload) return;

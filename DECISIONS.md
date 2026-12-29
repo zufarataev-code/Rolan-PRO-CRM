@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — A client's letter in the company mailbox becomes a lead, and its task opens the letter
+
+- Owner asked (voice) that client letters from the company mailbox land in the CRM as new leads, and that a task «ответить» carries a link to the letter. The CRM reads the inbox every 5 minutes, read only. It never answers a client by itself.
+- A letter counts when a person wrote it and nobody has answered since, also inside an old conversation. One open task per person: a newer letter moves the task to itself. A known client or lead gets the task without a second lead.
+- Newsletters, robots, adverts, staff and suppliers are left out by the letter's own marks (list headers, Gmail categories, sender address). «Не клиент» is the owner's or manager's correction and is remembered for that sender.
+- The letter id lives on the task as `mailMessageId`; only the owner and managers receive it. The link is always `/crm/mail?message=<id>`.
+
 ## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
 
 - Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».

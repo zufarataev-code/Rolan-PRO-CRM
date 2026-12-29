@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fillLeadPhones, leadHref, leadIdsWithoutPhone, leadToShow, projectHref, telHref } from "./task-links";
+import { fillLeadPhones, leadHref, leadIdsWithoutPhone, leadToShow, mailHref, projectHref, telHref } from "./task-links";
 
 test("a lead's task without a phone takes the lead's own number; other rows stay as they are", () => {
   const rows = [
@@ -19,6 +19,8 @@ test("a lead's task without a phone takes the lead's own number; other rows stay
 test("the links a task opens: lead and project addresses, the dialled number", () => {
   assert.equal(leadHref("a b"), "/crm/leads#show=a%20b");
   assert.equal(projectHref("o1"), "/crm/projects/o1");
+  assert.equal(mailHref("18f0a_b-9"), "/crm/mail?message=18f0a_b-9");
+  assert.equal(mailHref("a&b"), "/crm/mail?message=a%26b");
   assert.equal(telHref("+1 (818) 555-0100"), "tel:+18185550100");
   assert.equal(telHref("818-555-0100"), "tel:8185550100");
   assert.equal(telHref("12"), "", "too short to be a number: no button");

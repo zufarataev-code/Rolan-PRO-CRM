@@ -282,6 +282,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Letters to leads (info@ → «Новые лиды», task opens the letter)
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/mail-leads.browser.ts
+
+      - name: Letters to leads screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mail-leads-screenshots
+          path: test-results/mail-leads/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Smart film general scheme for the client
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

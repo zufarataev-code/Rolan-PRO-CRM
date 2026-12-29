@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 
+import { closeLeadMailTasks } from "@/features/gmail/mail-leads";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -260,6 +261,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   // «15 касаний»: booked or declined stops the chain; a decline also closes the call tasks (nothing while it is off).
   const chainStop = stageStopReason(lead.stageCode);
   if (chainStop === "booked" || chainStop === "declined") await stopLeadTouchChain(lead.lead_id, chainStop);
+
+  // A letter that turned out not to be a client's: nothing to answer, the task closes with the lead.
+  if (lead.stageCode === "SPAM" || lead.stageCode === "DISQUALIFIED") await closeLeadMailTasks(lead.lead_id, auth.session.user.user_id);
 
   return apiSuccess({
     lead_id: lead.lead_id,

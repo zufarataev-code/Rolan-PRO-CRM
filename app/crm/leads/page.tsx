@@ -22,7 +22,7 @@ import { CallHistory, LeadCallButton, LeadCardForm, type LeadCallMode } from "@/
 import { LeadMessages } from "@/features/crm-shell/lead-messages";
 import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
 import { LeadCallback } from "@/features/crm-shell/lead-callback";
-import { leadToShow } from "@/features/crm-shell/task-links";
+import { leadToShow, mailHref } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { DoNotCallSwitch, type DoNotCallMarks } from "@/features/pwi-phone/do-not-call-switch";
@@ -300,6 +300,27 @@ function cardGaps(row: LeadRow) {
   });
 }
 
+/** A letter that is not from a client: one press takes the lead and its task away, and the sender's next letters stay out. */
+function NotClientButton({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const mark = async () => {
+    setBusy(true);
+    const problem = await patchLead(row.id, { pipeline_status_code: "SPAM", expected_status_codes: [row.statusCode], stage_reason: "Письмо не от клиента" }, "Не удалось убрать лида. Обновите список и попробуйте ещё раз.");
+    setError(problem);
+    setBusy(false);
+    if (!problem) onChanged();
+  };
+  return (
+    <>
+      <Button variant="outline" className="min-h-11 md:min-h-9" disabled={busy} onClick={() => void mark()} data-testid="lead-not-client">
+        Не клиент
+      </Button>
+      {error ? <p className="text-destructive text-xs" role="alert">{error}</p> : null}
+    </>
+  );
+}
+
 function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, show, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; doNotCall?: DoNotCallMark; onDoNotCall: () => void; fill?: boolean; show?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
   const [editing, setEditing] = useState(false);
@@ -407,6 +428,14 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
           {row.phone ? <LeadCallButton leadId={row.id} phone={row.phone} mode={callMode} onCalled={() => setCallTick((tick) => tick + 1)} /> : null}
           {row.phone ? <DoNotCallSwitch entity="lead" id={row.id} mark={doNotCall} onChanged={onDoNotCall} /> : null}
           {!row.stageClosed ? <LeadCallback leadId={row.id} onChanged={() => setCallTick((tick) => tick + 1)} /> : null}
+          {row.mailMessageId ? (
+            <Button variant="outline" className="min-h-11 md:min-h-9" asChild>
+              <Link href={mailHref(row.mailMessageId)} data-testid="lead-mail">
+                <MailIcon /> Открыть письмо
+              </Link>
+            </Button>
+          ) : null}
+          {row.mailMessageId && row.statusCode === "NEW_LEAD" && !row.stageClosed ? <NotClientButton row={row} onChanged={onChanged} /> : null}
           {link?.archived ? (
             <span className="text-muted-foreground text-sm">Проект в архиве{link.number ? ` · ${link.number}` : ""}</span>
           ) : link?.projectId ? (

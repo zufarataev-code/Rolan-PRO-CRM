@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { BriefcaseIcon, SparklesIcon, UserIcon, UserRoundIcon, UsersIcon, ZapIcon } from "lucide-react";
+import { BriefcaseIcon, MailIcon, SparklesIcon, UserIcon, UserRoundIcon, UsersIcon, ZapIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { CrmTaskRow, CrmTasks } from "@/features/crm-shell/types";
@@ -12,7 +12,7 @@ import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filte
 import { rowsInProjectPeriod } from "@/features/crm-shell/project-period";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import type { LeadCallMode } from "@/features/crm-shell/lead-call";
-import { leadHref, projectHref } from "@/features/crm-shell/task-links";
+import { leadHref, mailHref, projectHref } from "@/features/crm-shell/task-links";
 import { TaskCallButton, useOpenClient } from "@/features/crm-shell/task-call";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +41,7 @@ function dueLabel(task: CrmTaskRow) {
 }
 
 /** A chip that opens what the task is about. */
-const LINK_CHIP = "bg-card hover:bg-muted inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border px-2.5 text-xs font-semibold";
+const LINK_CHIP = "bg-card hover:bg-muted inline-flex min-h-11 max-w-full md:min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold";
 
 /**
  * Owner, 2026-12-19: «в задачах пишется, что нужно сделать, но нет ссылки на клиента. В задаче, если написано
@@ -68,9 +68,15 @@ function TaskRow({ task, overdue, callMode, openClient }: { task: CrmTaskRow; ov
           </span>
         ) : null}
       </div>
-      {task.client || task.leadId || task.project || task.prospect || task.agent || task.mine ? (
+      {task.client || task.leadId || task.mailMessageId || task.project || task.prospect || task.agent || task.mine ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {task.mine ? <Pill tone="ok">Моя</Pill> : null}
+          {task.mailMessageId ? (
+            <Link className={LINK_CHIP} href={mailHref(task.mailMessageId)} title="Открыть письмо в «Почте»" data-testid="task-mail">
+              <MailIcon className="size-3.5 shrink-0" />
+              <span className="truncate">Открыть письмо</span>
+            </Link>
+          ) : null}
           {task.client && task.clientId ? (
             <button type="button" className={LINK_CHIP} onClick={() => openClient(task.clientId)} title="Открыть клиента">
               <UserRoundIcon className="size-3.5 shrink-0" />

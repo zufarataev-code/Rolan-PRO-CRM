@@ -398,12 +398,27 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
   // The unified list is a read-only preview. Once the user opens a full
   // mailbox message, use the same read path as clicking its row.
   useEffect(() => {
-    if (loading || !pendingDeepLink.current) return;
-    const message = messages.find(item => item.id === pendingDeepLink.current);
-    if (!message) return;
+    const wanted = pendingDeepLink.current;
+    if (loading || !statusConnected || !wanted) return;
     pendingDeepLink.current = null;
-    void selectMessage(message);
-  }, [loading, messages, selectMessage]);
+    const message = messages.find(item => item.id === wanted);
+    if (message) {
+      void selectMessage(message);
+      return;
+    }
+    // A task or a lead can lead to a letter that is not among the newest ones: bring that one letter in.
+    void gmailApi<{ messages: GmailMessage[] }>(`/messages?id=${encodeURIComponent(wanted)}`)
+      .then((result) => {
+        const found = result.messages?.[0];
+        if (!found) {
+          setError("Письмо не найдено: возможно, его удалили из почты.");
+          return;
+        }
+        setMessages(current => current.some(item => item.id === found.id) ? current : [...current, found].sort((a, b) => b.sent_at.localeCompare(a.sent_at)));
+        void selectMessage(found);
+      })
+      .catch((caught) => setError(caught instanceof Error ? caught.message : "Не удалось открыть письмо."));
+  }, [loading, messages, selectMessage, statusConnected]);
 
   function changeFolder(nextFolder: MailFolder) {
     setActiveLabel(null);

@@ -103,3 +103,16 @@ test("text from outside cannot become markup in the CRM, and deadlines are compa
   const again = planTask(one, { title: "Замер", responsible: "u_m1", due_at: "2026-12-08T10:00:00-08:00" }, { scope: null, source: "chatgpt" }, now);
   assert.equal(again.added, false);
 });
+
+// Owner, 2026-12-28: «задачу пишешь, ответить, а нету ссылок на эту почту. Как нам найти?»
+test("a task about a letter keeps the letter, so «Открыть письмо» works; a wrong id is refused", async () => {
+  const { planTask } = await rules();
+  const letter = planTask(payload(), { title: "Ответить на письмо", responsible: "Misha Ivanov", mail_message_id: "18f0abc_-9" }, { scope: null, source: "codex", actorUserId: "u" }, now);
+  assert.equal(letter.ok && letter.task.mailMessageId, "18f0abc_-9");
+  const plain = planTask(payload(), { title: "Позвонить поставщику", responsible: "Misha Ivanov" }, { scope: null, source: "codex", actorUserId: "u" }, now);
+  assert.equal("mailMessageId" in plain.task, false);
+  const wrong = planTask(payload(), { title: "Ответить", responsible: "Misha Ivanov", mail_message_id: "https://evil.example/?a=1" }, { scope: null, source: "codex", actorUserId: "u" }, now);
+  assert.deepEqual([wrong.ok, wrong.code], [false, "invalid_payload"]);
+  const tool = MCP_TOOLS.find((item) => item.name === "add_crm_task");
+  assert.ok((tool?.inputSchema as any).properties.mail_message_id);
+});

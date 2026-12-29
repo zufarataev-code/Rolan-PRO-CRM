@@ -194,6 +194,8 @@ test("a task opens what it is about: the client, the lead, the project, and «П
       { id: "a4", title: "Перезвонить холодному", dueAt: "2026-11-24T12:00", status: "open", prospectId: "cp1" },
       { id: "a5", title: "Перезвонить отказнику", dueAt: "2026-11-24T13:00", status: "open", prospectId: "cp2", clientId: "c4", phone: "+13235550104" },
       { id: "a6", title: "Купить ракель", dueAt: "2026-11-24T14:00", status: "open" },
+      { id: "a7", title: "Ответить на письмо: Ann", dueAt: "2026-11-24T15:00", status: "open", leadId: "lead-1", mailMessageId: "18c2f0ab", source: "mail_reply_task" },
+      { id: "a8", title: "Чужая ссылка", dueAt: "2026-11-24T16:00", status: "open", mailMessageId: "https://example.com/x" },
     ],
   };
   const byId = (rows: CrmTasks["open"]) => Object.fromEntries(rows.map((row) => [row.id, row]));
@@ -204,6 +206,7 @@ test("a task opens what it is about: the client, the lead, the project, and «П
   assert.deepEqual([tasks.a4?.prospect, tasks.a4?.phone], [{ id: "cp1", name: "Glass Co" }, "+18185550199"]);
   assert.equal(tasks.a5?.phone, "", "a cold contact that asked not to be called gets no call button");
   assert.deepEqual([tasks.a6?.project, tasks.a6?.leadId, tasks.a6?.phone, tasks.a6?.call], [null, "", "", false]);
+  assert.deepEqual([tasks.a7?.leadId, tasks.a7?.mailMessageId, tasks.a8?.mailMessageId, tasks.a6?.mailMessageId], ["lead-1", "18c2f0ab", "", ""], "the letter to answer opens from the task");
   // A manager sees only their own projects, so another manager's project is named but not linked.
   const manager = byId(runCrmEngine<CrmTasks>(withTasks, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "tasks" }, script).open);
   if (manager.a1) assert.equal(manager.a1.project?.id, "o2");

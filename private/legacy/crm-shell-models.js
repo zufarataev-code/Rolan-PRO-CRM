@@ -1187,6 +1187,8 @@ function crmShellTasks(user) {
       client: client ? text(clientDisplayName(client) || client.name) : '',
       clientId: client ? client.id : '',
       leadId: links.leadId,
+      // The letter to answer opens from the task (Owner, 2026-12-28).
+      mailMessageId: /^[a-zA-Z0-9_-]{1,128}$/.test(text(t.mailMessageId)) && ['owner', 'manager'].includes(user.role) ? text(t.mailMessageId) : '',
       project: links.project,
       prospect: links.prospect,
       phone: links.phone,

@@ -1586,6 +1586,9 @@ model GmailMessage {
   legacy_order_id         String?          @db.VarChar(120)
   raw_headers             Json?
   attachment_meta         Json?
+  /// When «письма клиентов → лиды» looked at the letter, and what it did (lead, lead_task, client_task or why not).
+  lead_checked_at         DateTime?        @db.Timestamptz(6)
+  lead_outcome            String?          @db.VarChar(40)
   created_at              DateTime         @default(now()) @db.Timestamptz(6)
   updated_at              DateTime         @updatedAt @db.Timestamptz(6)
   connection              GmailConnection @relation(fields: [gmail_connection_id], references: [gmail_connection_id], onDelete: Cascade)
