@@ -792,8 +792,14 @@ export function mergeFieldWorkspace(
         const protectedEvents = currentTimeline.filter(
           (event) => isObject(event) && FINANCIAL_TIMELINE_KEYS.has(String(event.key || "")),
         );
+        // Staff notes stay as the office saved them. A field save cannot add, edit or archive them.
+        const keptNotes = currentTimeline.filter((event) => isObject(event) && String(event.key || "") === "notes");
+        const submittedWithoutNotes = (Array.isArray(submittedTimeline) ? submittedTimeline : []).filter(
+          (event) => !(isObject(event) && String(event.key || "") === "notes"),
+        );
         next.timeline = [
-          ...(Array.isArray(submittedTimeline) ? submittedTimeline : []),
+          ...submittedWithoutNotes,
+          ...clone(keptNotes),
           ...clone(protectedEvents),
         ].sort((a, b) =>
           String(isObject(a) ? a.at || "" : "").localeCompare(String(isObject(b) ? b.at || "" : "")),

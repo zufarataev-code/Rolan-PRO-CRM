@@ -42,6 +42,9 @@ export type CrmProjectCard = {
   material?: { stage: string; eta: string; progress: number; late: boolean } | null;
   /** Film on its way (Owner, 2026-12-28): the state and the day, never the supplier or the number. */
   delivery?: { title: string; day: string; tone: CrmDeliveryTone } | null;
+  /** Active staff notes already stored on the project timeline. */
+  notesCount?: number;
+  notesPreview?: string;
 };
 
 export type CrmDeliveryTone = "good" | "plain" | "warn" | "bad";

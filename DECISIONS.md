@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Staff notes stay on the existing comment and activity records
+
+- A project note is the existing order comment: a timeline event with `key: "notes"`. A lead note is a row of the existing activity log, `lead.staff_note`. The lead's intake text in `Lead.notes` is unchanged. When a lead becomes a project, its notes are copied onto that project and marked «из лида». Notes are archived, not deleted. The owner and managers write; field roles read notes on their assigned projects. No client message is sent.
+
 ## 2026-12-29 — Dated tasks stand on the shared calendar
 
 - The office calendar shows open tasks that have a date, next to consultations, measurements, installs and claims. A task without a date stays in «Задачи». The owner sees every such task. A manager sees his own tasks and the shared tasks that have no assignee. The same task is shown once. Field calendars stay as they were.

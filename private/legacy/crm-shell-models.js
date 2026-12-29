@@ -118,6 +118,8 @@ function crmShellCard(o) {
     // Owner, 2026-12-22: a skipped email, service, address or phone is a mark on the card, never a block.
     missing: crmShellIntakeGaps(o),
     delivery: (() => { try { const v = o.filmDelivery && (o.filmDelivery.status !== 'delivered' || !(typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled']).includes(o.status)) ? projectFilmDeliveryView(o) : null; return v ? { title: v.title, day: v.day, tone: v.tone } : null; } catch (error) { return null; } })(),
+    notesCount: (Array.isArray(o.timeline) ? o.timeline : []).filter(event => event && event.key === 'notes' && String(event.note || '').trim() && event.archived !== true).length,
+    notesPreview: (() => { const notes = (Array.isArray(o.timeline) ? o.timeline : []).filter(event => event && event.key === 'notes' && String(event.note || '').trim() && event.archived !== true); const last = notes[notes.length - 1]; return last ? String(last.note).trim().slice(0, 140) : ''; })(),
     material: (() => { try { const t = o.materialReadiness; if (!t) return null; return { stage: typeof materialReadinessStageLabel === 'function' ? materialReadinessStageLabel(t.stage, t.stockReserved) : t.stage, eta: t.eta || t.readyDate || '', progress: typeof materialReadinessProgress === 'function' ? materialReadinessProgress(t) : 0, late: !!t.late }; } catch (error) { return null; } })(),
   };
 }

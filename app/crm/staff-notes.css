@@ -1,0 +1,176 @@
+/* Staff notes on lead and project cards. Colours follow the /crm theme tokens. */
+
+.rp-crm .crm-notes,
+.crm-notes {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid #d2e3da;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #002e32;
+}
+
+.crm-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.crm-notes-count,
+.crm-notes-chip,
+.crm-note-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.25rem;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: #d2e3da;
+  color: #002e32;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.crm-notes-add {
+  display: flex;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+
+.crm-notes-add input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid #3f4f4b;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #002e32;
+  font-weight: 600;
+}
+
+.crm-notes-save {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border: 0;
+  border-radius: 8px;
+  background: #004d4f;
+  color: #f7f8f9;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.crm-notes-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.crm-note {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.crm-note-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+.crm-note-avatar-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #004d4f;
+  color: #f7f8f9;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.crm-note-body { min-width: 0; flex: 1 1 auto; }
+.crm-note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: baseline;
+  font-size: 0.75rem;
+  color: #004d4f;
+}
+.crm-note-meta b { color: #002e32; }
+.crm-note p {
+  margin: 0.15rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #002e32;
+}
+.crm-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+}
+.crm-note-actions button,
+.crm-notes-more {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #004d4f;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.crm-notes-empty,
+.crm-notes-error {
+  margin: 0.4rem 0 0;
+  color: #004d4f;
+  font-size: 0.8rem;
+}
+.crm-notes-error { color: #8f2027; }
+.crm-note.is-archived { opacity: 0.78; }
+
+html[data-rp-crm-theme="emerald"] .crm-notes {
+  background: #0f3d30;
+  border-color: #8fd0b4;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-notes-count,
+html[data-rp-crm-theme="emerald"] .crm-notes-chip,
+html[data-rp-crm-theme="emerald"] .crm-note-pill {
+  background: #1c4236;
+  color: #effbf5;
+}
+html[data-rp-crm-theme="emerald"] .crm-notes-add input {
+  background: #1c4236;
+  border-color: #d5efe4;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-notes-save {
+  background: #0b6b4e;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-note-avatar-empty {
+  background: #0b6b4e;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-note-meta,
+html[data-rp-crm-theme="emerald"] .crm-note-actions button,
+html[data-rp-crm-theme="emerald"] .crm-notes-more,
+html[data-rp-crm-theme="emerald"] .crm-notes-empty {
+  color: #bad8ce;
+}
+html[data-rp-crm-theme="emerald"] .crm-note-meta b,
+html[data-rp-crm-theme="emerald"] .crm-note p {
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-notes-error { color: #ffb3b8; }

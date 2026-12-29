@@ -27629,7 +27629,7 @@ function renderOrderKanbanCard(o) {
         </div>
         ${typeof projectTagsHtml === 'function' ? `<div class="mt-1">${projectTagsHtml(o)}</div>` : ''}
         <div class="kanban-card-chips mt-2 flex flex-wrap gap-1">
-          <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
+          <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}${typeof staffNotesChipHtml === 'function' ? staffNotesChipHtml(o) : ''}
           ${urgency ? `<span class="kanban-chip ${urgency.cls}">${urgency.label}</span>` : ''}
         </div>
         <div class="kanban-card-stripes">${typeof installStripesHtml === 'function' ? installStripesHtml(o) : ''}</div>
@@ -30622,6 +30622,10 @@ async function convertLeadOnce(leadId, options = {}) {
     if (addr) stampOrderAddress(o, addr);
   }
   db.orders.push(o);
+  if (canonical && typeof staffNotesCarryFromLead === 'function') {
+    o._staffNotesCarried = true;
+    await staffNotesCarryFromLead(o);
+  }
   save();
   if (canonical) {
     // The lead is closed only after the server confirmed the project. If the
@@ -39235,6 +39239,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent, notices })}
+      ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
       ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
       <!-- next step lives at the top of the feed (2026-10-24) -->
@@ -39281,6 +39286,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
         </div>
       </section>
       ${renderInstallerServiceProgress(o, u)}
+      ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
       <div class="card p-0 overflow-hidden">
         ${renderTechnicalSheetHtml(o)}
       </div>
