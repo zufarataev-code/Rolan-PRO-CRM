@@ -3428,6 +3428,8 @@
      подгрузке, инерция делает прокрутку привычной для iOS. */
   html { overflow-anchor: auto; }
   body { -webkit-overflow-scrolling: touch; }
+  #messenger-thread-text, #client-conversation-text, #whatsapp-phone-thread-text { padding: .6rem .8rem; }
+  .rp-bot-bubble { border-color: #34bd79 !important; }
   [data-scroll-key] {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
@@ -17397,6 +17399,15 @@ function renderWhatsAppPhoneThread(phone) {
   }).join('');
 }
 function openWhatsAppPhoneThread(phone) { openPhoneThread(phone, 'whatsapp'); }
+// Owner, 2026-12-28: «Кто писал? Лид». The card of the person is one press away from every conversation: the project,
+// the lead, or a new lead when the CRM has neither. `from` is where the conversation is opened again: messenger,
+// sms or whatsapp, and the id or the number.
+function personCardButton({ order, leadId, close, from }) {
+  const button = (action, label) => `<button type="button" class="btn-ghost text-sm" data-person-card onclick="${action}">${label}</button>`;
+  if (order) return button(`${close}openOrder('${academyEsc(jsQuote(order.id))}')`, '📁 Открыть проект');
+  if (leadId) return button(`(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(leadId)}')`, '⚡ Открыть лида');
+  return from && ['owner', 'manager'].includes(currentUser()?.role) ? button(`openLeadFromConversation('${from[0]}','${academyEsc(jsQuote(from[1]))}')`, '+ Завести лида') : '';
+}
 // The project this number belongs to. A project met in the messages counts only when its client has this number.
 function phoneThreadOrder(phone, channel) {
   const key = zadarmaPhoneKey(phone);
@@ -17407,15 +17418,16 @@ function phoneThreadHeaderHtml(phone, channel) {
   const contact = phoneContact(phone, channel);
   const linked = phoneThreadOrder(phone, channel);
   const lead = linked ? null : contact.lead;
-  return `<div class="text-xs font-black text-emerald-700 uppercase">${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} · ${linked ? 'проект ' + academyEsc(linked.number || '') : lead ? 'лид без проекта' : contact.name ? 'клиент без проекта' : 'новый клиент'}</div>
+  return `<div class="text-xs font-black text-emerald-700 uppercase">${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} · ${linked ? 'проект ' + academyEsc(linked.number || '') : lead ? 'лид без проекта' : contact.name ? 'клиент без проекта' : 'лида ещё нет'}</div>
     <h3 class="text-xl font-black truncate">${academyEsc(contact.name || phone)}</h3>
     <div class="text-xs text-slate-500 mt-1">${contact.name ? academyEsc(phone) : ''}${channel === 'whatsapp' ? `${contact.name ? ' · ' : ''}После вашего ответа бот молчит 12 часов` : ''}</div>
-    ${linked ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="closeWhatsAppPhoneThread();openOrder('${academyEsc(jsQuote(linked.id))}')">📁 Открыть проект</button>` : lead ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(lead.lead_id)}')">⚡ Открыть лида</button>` : ''}`;
+    <div class="mt-2">${personCardButton({ order: linked, leadId: lead?.lead_id, close: 'closeWhatsAppPhoneThread();', from: [channel, phone] })}</div>`;
 }
 // One window for a number without a project, SMS or WhatsApp.
 function openPhoneThread(phone, channel) {
   state.whatsappThreadPhone = phone;
   state.phoneThreadChannel = channel;
+  state.messengerThreadId = null;
   const whatsapp = channel === 'whatsapp';
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeWhatsAppPhoneThread()">
@@ -17424,6 +17436,7 @@ function openPhoneThread(phone, channel) {
           <div id="whatsapp-phone-thread-header" class="min-w-0">${phoneThreadHeaderHtml(phone, channel)}</div>
           <button class="btn-ghost" onclick="closeWhatsAppPhoneThread()">✕</button>
         </div>
+        ${conversationTabsHtml(phone, channel)}
         <div id="whatsapp-phone-thread" class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-2">${renderWhatsAppPhoneThread(phone)}</div>
         <div class="border-t bg-white p-4">
           <div id="whatsapp-phone-thread-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
@@ -17446,6 +17459,7 @@ function refreshWhatsAppPhoneThread() {
   const el = document.getElementById('whatsapp-phone-thread');
   if (!el || !state.whatsappThreadPhone) return;
   el.innerHTML = renderWhatsAppPhoneThread(state.whatsappThreadPhone);
+  markInboundMessagesRead(whatsappPhoneThreadMessages(state.whatsappThreadPhone).filter(x => x.direction === 'in').map(x => x.id));
   el.scrollTop = el.scrollHeight;
   const header = document.getElementById('whatsapp-phone-thread-header');
   if (header) header.innerHTML = phoneThreadHeaderHtml(state.whatsappThreadPhone, state.phoneThreadChannel || 'whatsapp');
@@ -17511,45 +17525,113 @@ function openLatestInboundMessage() {
   openInboundMessagesInbox();
 }
 function openLatestInboundSms() { openLatestInboundMessage(); }
-function openInboundMessagesInbox() {
-  const messages = visibleInboundClientMessages().slice(0, 100);
+// One line for a person and a channel, newest first (owner, 2026-12-28: «когда все в одном окне»). Before it was
+// one card for every incoming message of SMS and WhatsApp.
+function inboundConversations() {
   const read = new Set(inboundMessageReadIds());
-  messages.forEach(message => read.add(message.id));
-  communicationSettings().inboundMessageReadIdsByUser[state.currentUserId] = [...read].slice(-500);
+  const keyOf = (message, phone) => (message.channel === 'whatsapp' ? 'whatsapp' : 'sms') + ':' + (zadarmaPhoneKey(phone) || phone);
+  const groups = new Map();
+  visibleInboundClientMessages().forEach(message => {
+    const key = keyOf(message, whatsappThreadPhone(message));
+    const group = groups.get(key) || { key, channel: message.channel === 'whatsapp' ? 'whatsapp' : 'sms', message, last: message, ids: [], unread: 0 };
+    group.ids.push(message.id);
+    if (!read.has(message.id)) group.unread += 1;
+    groups.set(key, group);
+  });
+  twilioRemoteMessages.forEach(message => {
+    const group = message.direction === 'in' ? null : groups.get(keyOf(message, whatsappThreadPhone(message)));
+    if (group && String(message.at) > String(group.last.at)) group.last = message;
+  });
+  return [
+    ...[...groups.values()].map(group => ({ ...group, at: group.last.at })),
+    ...messengerThreads.map(thread => ({ key: thread.id, channel: thread.platform, thread, at: thread.lastAt, unread: thread.unread || 0 })),
+  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+function markInboundMessagesRead(ids) {
+  const read = inboundMessageReadIds();
+  const fresh = ids.filter(id => !read.includes(id));
+  if (!fresh.length) return;
+  communicationSettings().inboundMessageReadIdsByUser[state.currentUserId] = [...read, ...fresh].slice(-500);
   save();
+}
+function markInboundConversationRead(key) {
+  markInboundMessagesRead(inboundConversations().find(x => x.key === key)?.ids || []);
+}
+function markAllConversationsRead() {
+  markInboundMessagesRead(visibleInboundClientMessages().map(x => x.id));
+  messengerThreads.forEach(t => markMessengerRead(t.id));
+  openInboundMessagesInbox();
+}
+function showInboxChannel(channel) {
+  state.inboxChannel = channel;
+  openInboundMessagesInbox();
+}
+function openInboundMessagesInbox() {
+  const all = inboundConversations();
+  // A service number cannot be opened or answered: seen in the list is read.
+  markInboundMessagesRead(all.filter(x => !x.thread && zadarmaPhoneKey(whatsappThreadPhone(x.message)).length !== 10).flatMap(x => x.ids));
+  const inChannel = (x, channel) => channel === 'all' || x.channel === channel;
+  const channels = ['all', 'messenger', ...(all.some(x => x.channel === 'instagram') ? ['instagram'] : []), 'whatsapp', 'sms'];
+  const picked = channels.includes(state.inboxChannel) ? state.inboxChannel : 'all';
+  const shown = all.filter(x => inChannel(x, picked)).slice(0, 100);
+  const waiting = all.reduce((sum, x) => sum + x.unread, 0);
   const contacts = new Map();
   const contactOf = (phone, channel) => {
     const key = channel + zadarmaPhoneKey(phone);
     if (!contacts.has(key)) contacts.set(key, phoneContact(phone, channel));
     return contacts.get(key);
   };
+  const card = ({ key, channel, sender, about, at, unread, text, media, action }) => `<div class="card" data-conversation="${channel}">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0"><div class="font-black text-slate-900 break-words">${channelIcon(channel)} ${academyEsc(sender)}${unread ? ` <span class="inline-flex items-center justify-center rounded-full bg-red-500 text-white text-xs font-black px-2" style="min-width:20px;height:20px" aria-label="Новых: ${unread}">${unread}</span>` : ''}</div><div class="text-xs text-slate-500 mt-1">${CHANNEL_NAMES[channel]}${about ? ' · ' + about : ''}</div></div>
+                <div class="text-xs text-slate-500 whitespace-nowrap">${at ? fmtDateTime(at) : ''}</div>
+              </div>
+              <div class="mt-3 text-sm whitespace-pre-wrap break-words text-slate-800">${text}</div>${media || ''}
+              <div class="flex flex-wrap items-center gap-2 mt-3">${action}</div>
+            </div>`;
+  const line = (who, body) => `${who ? `<span class="text-slate-500">${academyEsc(who)}: </span>` : ''}${academyEsc(body || '')}`;
+  const messengerCard = ({ key, channel, thread, at, unread }) => {
+    const order = contactOf(thread.phone, 'sms').order;
+    const who = !thread.last || thread.last.direction === 'in' ? '' : thread.last.author === 'bot' ? 'Gene' : 'RolanPRO';
+    const about = [order ? 'проект ' + academyEsc(order.number || '') : thread.leadId ? 'лид, проекта ещё нет' : 'лида ещё нет', thread.botPausedUntil ? 'отвечаете вы' : 'отвечает Gene'].join(' · ');
+    return card({
+      key, channel, at, unread, about, sender: thread.name, text: line(who, thread.last?.text),
+      action: `<button class="btn-primary text-sm" onclick="${order ? `openClientConversation('${order.id}','messenger')` : `openMessengerThread('${academyEsc(jsQuote(thread.id))}')`}">${order ? 'Открыть весь диалог' : '💬 Открыть переписку и ответить'}</button>${personCardButton({ order, leadId: thread.leadId, close: 'closeModal();', from: ['messenger', thread.id] })}`,
+    });
+  };
+  const phoneCard = ({ key, channel: channelKey, message, last, at, unread }) => {
+    const contact = contactOf(message.meta?.from, channelKey);
+    const order = inboundMessageOrder(message, contact);
+    const linked = order || getOrder(message.orderId);
+    const client = getClient(order?.clientId || message.clientId || linked?.clientId);
+    const phone = whatsappThreadPhone(message);
+    const canAnswer = zadarmaPhoneKey(phone).length === 10;
+    const seen = `markInboundConversationRead('${academyEsc(jsQuote(key))}');`;
+    return card({
+      key, channel: channelKey, at, unread,
+      sender: client?.name || contact.name || message.meta?.from || 'Неизвестный номер',
+      about: linked ? 'проект ' + academyEsc(linked.number || '') : contact.lead ? 'лид, проекта ещё нет' : message.orderId ? 'заказ из прежней базы или без привязки' : contact.name ? 'клиент без проекта' : canAnswer ? 'лида ещё нет' : 'служебный номер',
+      text: line(last.direction === 'in' ? '' : 'RolanPRO', last.body),
+      media: messageMediaHtml(last),
+      action: (order ? `<button class="btn-primary text-sm" onclick="${seen}openClientConversation('${order.id}','${channelKey}')">Открыть весь диалог</button>` : canAnswer ? `<button class="btn-primary text-sm" onclick="${seen}openPhoneThread('${academyEsc(jsQuote(phone))}','${channelKey}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-800">Сообщение можно прочитать здесь, но ответить нельзя: оно пришло с короткого служебного номера.</div>`)
+        + personCardButton({ order: linked, leadId: contact.lead?.lead_id, close: 'closeModal();', from: canAnswer ? [channelKey, phone] : null }),
+    });
+  };
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
       <div class="modal-content workspace-modal overflow-hidden p-0" data-inbound-inbox style="max-width:50rem;height:min(760px,92vh);display:flex;flex-direction:column;">
         <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
-          <div><div class="text-xs font-black text-blue-700 uppercase">SMS и WhatsApp</div><h3 class="text-xl font-black">Входящие сообщения</h3><div class="text-xs text-slate-500 mt-1">Сообщения по доступным вам заказам</div></div>
-          <button class="btn-ghost" onclick="closeModal()">✕</button>
+          <div><h3 class="text-xl font-black">Сообщения</h3><div class="text-xs text-slate-500 mt-1">${waiting ? `Новых: ${waiting}` : 'Всё прочитано'}</div></div>
+          <div class="flex items-center gap-2">${waiting ? '<button class="btn-ghost text-sm" onclick="markAllConversationsRead()">Прочитано всё</button>' : ''}<button class="btn-ghost" onclick="closeModal()" aria-label="Закрыть">✕</button></div>
         </div>
-        <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3">
-          ${messages.length ? messages.map(message => {
-            const channelKey = message.channel === 'whatsapp' ? 'whatsapp' : 'sms';
-            const contact = contactOf(message.meta?.from, channelKey);
-            const order = inboundMessageOrder(message, contact);
-            const linked = order || getOrder(message.orderId);
-            const client = getClient(order?.clientId || message.clientId || linked?.clientId);
-            const channel = channelKey === 'whatsapp' ? 'WhatsApp' : 'SMS';
-            const phone = whatsappThreadPhone(message);
-            const canAnswer = zadarmaPhoneKey(phone).length === 10;
-            const sender = client?.name || contact.name || message.meta?.from || 'Неизвестный номер';
-            return `<div class="card">
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0"><div class="font-black text-slate-900">${message.channel === 'whatsapp' ? '💬' : '📱'} ${academyEsc(sender)}</div><div class="text-xs text-slate-500 mt-1">${channel}${linked ? ` · ${academyEsc(linked.number || '')}` : contact.lead ? ' · лид, проекта ещё нет' : ' · заказ из прежней базы или без привязки'}</div></div>
-                <div class="text-xs text-slate-400 whitespace-nowrap">${fmtDateTime(message.at)}</div>
-              </div>
-              <div class="mt-3 text-sm whitespace-pre-wrap break-words text-slate-800">${academyEsc(message.body || '')}</div>${messageMediaHtml(message)}
-              ${order ? `<button class="btn-primary text-sm mt-3" onclick="openClientConversation('${order.id}','${channelKey}')">Открыть весь диалог</button>` : canAnswer ? `<button class="btn-primary text-sm mt-3" onclick="openPhoneThread('${academyEsc(jsQuote(phone))}','${channelKey}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-700 mt-3">Сообщение можно прочитать здесь, но ответить нельзя: оно пришло с короткого служебного номера.</div>`}
-            </div>`;
-          }).join('') : `<div class="card text-center text-gray-500">Входящих сообщений по вашим заказам пока нет.</div>`}
+        <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50" role="group" aria-label="Откуда сообщения" data-rp-keep-layout>
+          ${channels.map(channel => {
+            const count = all.filter(x => inChannel(x, channel)).reduce((sum, x) => sum + x.unread, 0);
+            return `<button class="${channel === picked ? 'btn-primary' : 'btn-ghost'} text-sm" aria-pressed="${channel === picked}" onclick="showInboxChannel('${channel}')">${channel === 'all' ? 'Все' : channelIcon(channel) + ' ' + CHANNEL_NAMES[channel]}${count ? ' · ' + count : ''}</button>`;
+          }).join('')}
+        </div>
+        <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3" data-inbound-list data-scroll-key="inbox-${picked}">
+          ${shown.length ? shown.map(x => x.thread ? messengerCard(x) : phoneCard(x)).join('') : `<div class="card text-center text-slate-500">${picked === 'all' ? 'Клиенты ещё не писали.' : picked === 'messenger' ? 'Переписки из Messenger здесь пока нет: она появится, когда обновим бота.' : `В ${CHANNEL_NAMES[picked]} клиенты ещё не писали.`}</div>`}
         </div>
       </div>
     </div>`;
@@ -17584,6 +17666,7 @@ const CHAT_SMS_FILE_MAX = 580 * 1024;   // a little under it
 const CHAT_DROP_HINT = '<span class="chat-drop-hint">Фото и файлы можно перетащить сюда или вставить</span>';
 let chatTray = null;
 function chatFilesPlace() {
+  if (messengerDialogField()) return null; // Messenger keeps its files in messengerFiles
   if (state.clientConversationOrderId && document.getElementById('client-conversation-text')) {
     const client = getClient(getOrder(state.clientConversationOrderId)?.clientId);
     const whatsapp = state.clientConversationChannel === 'whatsapp';
@@ -17621,6 +17704,8 @@ function chatFileSizeLabel(bytes) {
 /** Puts the tray, its notice and the state of the send button back into the dialog. Runs after every redraw of the CRM. */
 function chatFilesDraw() {
   if (!chatTray) return;
+  // The Messenger tab of the same client: the files of SMS and WhatsApp wait until he is back on their tab.
+  if (messengerDialogField() && chatTray.key === 'order:' + state.clientConversationOrderId) return;
   const place = chatFilesPlace();
   if (!place || place.key !== chatTray.key) { chatFilesClear(); return; }
   const box = document.getElementById(place.prefix + '-files');
@@ -17717,7 +17802,7 @@ function chatFilesAdd(fileList) {
 function chatFilesPick(inputEl) {
   const files = Array.from(inputEl?.files || []);
   if (inputEl) inputEl.value = '';
-  chatFilesAdd(files);
+  chatDropTarget()?.add(files);
 }
 /** Sends the tray: one file per message, the text goes with the first of them. WhatsApp drops the text of a PDF, so there it waits for a photo or a video. */
 async function chatFilesSend() {
@@ -17792,8 +17877,23 @@ async function chatFilesSend() {
   await syncTwilioMessages();
   place.refresh();
 }
+/** The same buttons in every dialog: chatFilesPick gives the files to the channel that is open. */
 function chatFilesButtonsHtml() {
-  return `<label class="btn-ghost text-sm cursor-pointer chat-file-button" title="Фото и видео MP4">🖼 Фото<input type="file" accept="image/*,video/*" multiple class="hidden" data-chat-pick="photo" onchange="chatFilesPick(this)"></label><label class="btn-ghost text-sm cursor-pointer chat-file-button" title="PDF, фото или видео MP4">📎 Файл<input type="file" multiple class="hidden" data-chat-pick="file" onchange="chatFilesPick(this)"></label>`;
+  const messenger = state.messengerThreadId || (state.clientConversationOrderId && state.clientConversationChannel === 'messenger');
+  const video = messenger ? 'видео' : 'видео MP4';
+  return `<label class="btn-ghost text-sm cursor-pointer chat-file-button" title="Фото и ${video}">🖼 Фото<input type="file" accept="image/*,video/*" multiple class="hidden" data-chat-pick="photo" onchange="chatFilesPick(this)"></label><label class="btn-ghost text-sm cursor-pointer chat-file-button" title="PDF, фото или ${video}">📎 Файл<input type="file" multiple class="hidden" data-chat-pick="file" onchange="chatFilesPick(this)"></label>`;
+}
+/** The text field of the open dialog when it writes to Messenger or Instagram. */
+function messengerDialogField() {
+  if (state.messengerThreadId) return document.getElementById('messenger-thread-text');
+  return state.clientConversationOrderId && state.clientConversationChannel === 'messenger' ? document.getElementById('client-conversation-text') : null;
+}
+/** Where a dropped or pasted file goes: the text field of the open dialog and the way to add the file to it. */
+function chatDropTarget() {
+  const field = messengerDialogField();
+  if (field) return { field, add: addMessengerFiles };
+  const place = chatFilesPlace();
+  return place ? { field: document.getElementById(place.prefix + '-text'), add: chatFilesAdd } : null;
 }
 let chatDropTimer = null;
 function chatDropHide() {
@@ -17802,12 +17902,12 @@ function chatDropHide() {
 }
 function chatDropOver(event) {
   if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
-  const place = chatFilesPlace();
-  if (!place) return;
+  const target = chatDropTarget();
+  if (!target) return;
   // Without this the browser opens the dropped file instead of the CRM.
   event.preventDefault();
   event.dataTransfer.dropEffect = 'copy';
-  const box = document.getElementById(place.prefix + '-text')?.closest('.modal-content');
+  const box = target.field?.closest('.modal-content');
   if (box && !document.getElementById('chat-drop')) {
     const rect = box.getBoundingClientRect();
     const zone = document.createElement('div');
@@ -17822,22 +17922,305 @@ function chatDropOver(event) {
 }
 function chatDropFiles(event) {
   chatDropHide();
-  if (!Array.from(event.dataTransfer?.types || []).includes('Files') || !chatFilesPlace()) return;
+  const target = chatDropTarget();
+  if (!target || !Array.from(event.dataTransfer?.types || []).includes('Files')) return;
   event.preventDefault();
-  chatFilesAdd(event.dataTransfer.files);
+  target.add(event.dataTransfer.files);
 }
 function chatPasteFiles(event) {
   const data = event.clipboardData;
-  if (!data?.files?.length || !chatFilesPlace()) return;
+  const target = chatDropTarget();
+  if (!data?.files?.length || !target) return;
   // A cell copied from a spreadsheet carries its own picture: there the text is what is being pasted.
   if (data.getData('text/html') && data.getData('text/plain').trim()) return;
   event.preventDefault();
-  chatFilesAdd(data.files);
+  target.add(data.files);
 }
 document.addEventListener('dragenter', chatDropOver);
 document.addEventListener('dragover', chatDropOver);
 document.addEventListener('drop', chatDropFiles);
 document.addEventListener('paste', chatPasteFiles);
+
+// ---------- MESSENGER В «СООБЩЕНИЯХ» (Owner, 2026-12-28) ----------
+// «Чтобы можно было видеть переписку… это же круто, когда все в одном окне». The conversations of the Facebook page
+// (and Instagram) come from the server and stand in the same list and the same windows as SMS and WhatsApp.
+let messengerThreads = [];
+let messengerDetails = {}; // contact id → the conversation with its messages
+let messengerFiles = []; // files chosen for the open conversation and not sent yet
+const MESSENGER_FILE_LIMIT = 25 * 1024 * 1024;
+const CHANNEL_NAMES = { messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp', sms: 'SMS' };
+function channelIcon(channel, size = 18) {
+  const paths = {
+    messenger: '<path d="M12 3C6.8 3 3 6.7 3 11.3c0 2.6 1.2 4.8 3.2 6.3V21l3-1.7c.9.2 1.8.4 2.8.4 5.2 0 9-3.7 9-8.4S17.2 3 12 3Z"/><path d="m7.2 13.4 3.1-3.3 3.1 2.2 3.4-2.5"/>',
+    whatsapp: '<path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3Z"/><path d="M8.8 8.2c0 4 3 7 7 7l.6-1.8-2-1-1 1c-1.1-.5-2.2-1.6-2.7-2.8l1-1-1-2Z"/>',
+    sms: '<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-4.5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',
+    instagram: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',
+  };
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-0.2em;flex:none">${paths[channel] || paths.sms}</svg>`;
+}
+async function messengerApi(path = '', body = null) {
+  if (ROLANPRO_LOCAL_FILE) throw new Error('Открыта локальная копия CRM. Messenger работает только в рабочей CRM: ' + ROLANPRO_PRODUCTION_URL);
+  const r = await fetch('/api/v1/messenger/threads' + path, {
+    credentials: 'same-origin', cache: 'no-store',
+    ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  });
+  const payload = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(payload?.errors?.[0]?.message || `сервер ответил ${r.status}`);
+  return payload?.data;
+}
+function messengerOffice() { return ['owner', 'manager'].includes(currentUser()?.role); }
+function getMessengerThread(contactId) { return messengerThreads.find(t => t.id === contactId) || messengerDetails[contactId] || null; }
+function messengerUnreadCount() { return messengerThreads.reduce((sum, t) => sum + (t.unread || 0), 0); }
+function unreadMessagesTotal() { return unreadInboundClientMessages().length + messengerUnreadCount(); }
+async function syncMessengerThreads() {
+  if (!ROLANPRO_CLOUD || !messengerOffice()) return;
+  try {
+    const result = await messengerApi();
+    const next = Array.isArray(result?.threads) ? result.threads : [];
+    const look = list => list.map(t => [t.id, t.name, t.phone, t.leadId, t.lastAt, t.unread, t.botPausedUntil, t.canReply].join(':')).join('|');
+    if (look(messengerThreads) === look(next)) return;
+    messengerThreads = next;
+    const shown = shownMessengerThreads();
+    if (shown.length) shown.forEach(t => loadMessengerThread(t.id));
+    else if (typeof state.modal === 'string' && state.modal.includes('data-inbound-inbox')) openInboundMessagesInbox();
+    else renderBackground();
+  } catch (e) {
+    console.warn('[Messenger] sync failed', e);
+  }
+}
+// The conversations on the screen now: the open Messenger window, or the client's dialog of a project.
+function shownMessengerThreads() {
+  if (state.messengerThreadId && document.getElementById('messenger-thread')) return messengerThreads.filter(t => t.id === state.messengerThreadId);
+  if (state.clientConversationOrderId && document.getElementById('client-conversation-history')) return clientMessengerThreads(state.clientConversationOrderId);
+  return [];
+}
+async function loadMessengerThread(contactId) {
+  try {
+    messengerDetails[contactId] = await messengerApi('/' + encodeURIComponent(contactId));
+  } catch (e) {
+    if (state.messengerThreadId === contactId) messengerSay('messenger-thread-notice', 'bg-rose-50 text-rose-700', 'Переписка не загрузилась: ' + (e.message || e));
+    return;
+  }
+  refreshMessengerThread();
+  refreshClientConversationDialog();
+  markMessengerRead(contactId);
+}
+function markMessengerRead(contactId) {
+  const thread = messengerThreads.find(t => t.id === contactId);
+  if (!thread?.unread) return;
+  thread.unread = 0;
+  messengerApi('/' + encodeURIComponent(contactId), { action: 'read' }).catch(e => console.warn('[Messenger] read mark', e));
+}
+// The same person in Messenger and by phone: the bot asks for the number and saves it in the lead.
+function messengerThreadsOfPhone(phone) {
+  const key = zadarmaPhoneKey(phone);
+  return key.length < 10 ? [] : messengerThreads.filter(t => zadarmaPhoneKey(t.phone) === key);
+}
+function clientMessengerThreads(orderId) {
+  const client = getClient(getOrder(orderId)?.clientId);
+  return [...new Set([client?.phone, client?.whatsappPhone].flatMap(messengerThreadsOfPhone))];
+}
+function clientMessengerMessages(orderId) {
+  return clientMessengerThreads(orderId).flatMap(t => (messengerDetails[t.id]?.messages || []).map(m => ({ ...m, channel: t.platform })));
+}
+function messengerAuthor(m) {
+  return m.author === 'client' ? 'Клиент' : m.author === 'bot' ? 'Gene, бот' : m.author === 'manager' ? (m.authorName || 'Менеджер') : 'Страница RolanPRO';
+}
+function messengerFilesHtml(files, mine = false) {
+  if (!files?.length) return '';
+  return `<div class="flex flex-wrap gap-2 mt-2">${files.map(file => {
+    const url = academyEsc(file.url || '');
+    const word = file.type === 'image' ? 'Фото' : file.type === 'video' ? 'Видео' : file.type === 'audio' ? 'Голосовое сообщение' : 'Файл';
+    const gone = `<span class="text-sm">${word}: здесь больше не открывается, оно есть в самом Messenger</span>`;
+    if (!url) return gone;
+    if (file.type === 'image') return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Фото" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.outerHTML='${academyEsc(gone.replace(/'/g, ''))}'" style="max-width:220px;max-height:220px;border-radius:10px;display:block"></a>`;
+    return `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold ${mine ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}">📎 ${academyEsc(file.name || word)}: открыть</a>`;
+  }).join('')}</div>`;
+}
+// A photo gets its height only when it loads: the conversation stays at its last message
+// unless the person has scrolled up to read.
+const CONVERSATION_LISTS = '#messenger-thread, #client-conversation-history, #whatsapp-phone-thread';
+document.addEventListener('scroll', event => {
+  const list = event.target;
+  if (!list.matches?.(CONVERSATION_LISTS)) return;
+  if (list.scrollHeight - list.scrollTop - list.clientHeight < 80) list.dataset.reading = '';
+  else if (list.scrollTop < Number(list.dataset.top || 0)) list.dataset.reading = '1';
+  list.dataset.top = list.scrollTop;
+}, true);
+document.addEventListener('load', event => {
+  const list = event.target.closest?.(CONVERSATION_LISTS);
+  if (list && !list.dataset.reading) list.scrollTop = list.scrollHeight;
+}, true);
+function messengerDay(at) {
+  const zone = { timeZone: 'America/Los_Angeles' };
+  return new Date(at).toLocaleString('ru-RU', { ...zone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+}
+function renderMessengerThread(contactId) {
+  const detail = messengerDetails[contactId];
+  if (!detail) return '<div class="text-center text-sm text-slate-500">Загружаем переписку…</div>';
+  if (!detail.messages.length) return '<div class="text-center text-sm text-slate-500">Сообщений пока нет.</div>';
+  return detail.messages.map(m => {
+    const mine = m.direction === 'out';
+    const failed = m.status === 'failed';
+    const bot = m.author === 'bot';
+    const look = failed ? 'bg-rose-50 text-rose-700 border border-rose-200' : !mine ? 'bg-white text-slate-800 border' : bot ? 'bg-white text-slate-800 border rp-bot-bubble' : 'bg-emerald-600 text-white';
+    const small = failed ? 'text-rose-700' : !mine ? 'text-slate-500' : bot ? 'text-emerald-700' : 'text-white';
+    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${look}">${academyEsc(m.body || '')}${messengerFilesHtml(m.attachments, mine && !bot && !failed)}<div class="text-[11px] mt-1 ${small}">${academyEsc(messengerAuthor(m))} · ${fmtDateTime(m.at)}${failed ? ' · не отправлено' + (m.error ? ': ' + academyEsc(m.error) : '') : ''}</div></div></div>`;
+  }).join('');
+}
+// Who answers the client now, and whether Facebook still lets us write.
+function messengerStateHtml(contactId) {
+  const thread = getMessengerThread(contactId);
+  if (!thread) return '';
+  if (thread.canReply === false) return `<span class="text-amber-800">С последнего сообщения клиента прошло 24 часа, Facebook ответ не пропустит.${zadarmaPhoneKey(thread.phone).length === 10 ? ' Напишите SMS.' : ''}</span>`;
+  return thread.botPausedUntil
+    ? `<span>Gene молчит до ${messengerDay(thread.botPausedUntil)}</span> <button type="button" class="btn-ghost text-sm" onclick="returnMessengerBot('${academyEsc(jsQuote(contactId))}')">Вернуть Gene</button>`
+    : '<span>Сейчас отвечает Gene. После вашего ответа бот молчит 12 часов</span>';
+}
+async function returnMessengerBot(contactId) {
+  const notice = document.getElementById('messenger-thread') ? 'messenger-thread-notice' : 'client-conversation-notice';
+  try {
+    await messengerApi('/' + encodeURIComponent(contactId), { action: 'return_bot' });
+    [messengerThreads.find(t => t.id === contactId), messengerDetails[contactId]].forEach(t => { if (t) t.botPausedUntil = null; });
+    refreshMessengerThread();
+    refreshClientConversationDialog();
+    messengerSay(notice, 'bg-emerald-50 text-emerald-700', 'Gene снова отвечает этому клиенту');
+  } catch (e) {
+    messengerSay(notice, 'bg-rose-50 text-rose-700', 'Не получилось: ' + (e.message || e));
+  }
+}
+function messengerSay(id, look, text) {
+  const notice = document.getElementById(id);
+  if (notice) { notice.className = `mb-2 rounded-lg p-2 text-sm ${look}`; notice.textContent = text; }
+}
+// The person's other channels, one tap away. Nothing is drawn when there is only one.
+function conversationTabsHtml(phone, active) {
+  const messengers = messengerThreadsOfPhone(phone);
+  if (!messengers.length) return '';
+  const tab = (channel, action) => `<button type="button" class="${channel === active ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="${action}">${channelIcon(channel)} ${CHANNEL_NAMES[channel]}</button>`;
+  const number = academyEsc(jsQuote(phone));
+  const whatsapp = active === 'whatsapp' || whatsappPhoneThreadMessages(phone, 'whatsapp').length > 0;
+  return `<div class="flex flex-wrap gap-2 px-5 py-3 border-b bg-slate-50" data-rp-keep-layout>${messengers.map(t => tab(t.platform, `openMessengerThread('${academyEsc(jsQuote(t.id))}')`)).join('')}${tab('sms', `openPhoneThread('${number}','sms')`)}${whatsapp ? tab('whatsapp', `openPhoneThread('${number}','whatsapp')`) : ''}</div>`;
+}
+function messengerThreadHeaderHtml(contactId) {
+  const thread = getMessengerThread(contactId);
+  const order = phoneContact(thread?.phone, 'sms').order;
+  return `<div class="text-xs font-black text-emerald-700 uppercase">${CHANNEL_NAMES[thread?.platform] || 'Messenger'} · ${order ? 'проект ' + academyEsc(order.number || '') : thread?.leadId ? 'лид без проекта' : 'лида ещё нет'}</div>
+    <h3 class="text-xl font-black truncate">${academyEsc(thread?.name || 'Клиент')}</h3>
+    ${thread?.phone ? `<div class="text-xs text-slate-500 mt-1">${academyEsc(thread.phone)}</div>` : ''}
+    <div class="mt-2">${personCardButton({ order, leadId: thread?.leadId, close: 'closeMessengerThread();', from: ['messenger', contactId] })}</div>`;
+}
+function openMessengerThread(contactId) {
+  if (state.messengerThreadId !== contactId) messengerFiles = [];
+  state.messengerThreadId = contactId;
+  state.whatsappThreadPhone = null;
+  state.phoneThreadChannel = null;
+  const thread = getMessengerThread(contactId);
+  state.modal = `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeMessengerThread()">
+      <div class="modal-content workspace-modal overflow-hidden p-0" data-messenger-thread style="max-width:44rem;height:min(760px,92vh);display:flex;flex-direction:column;">
+        <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
+          <div id="messenger-thread-header" class="min-w-0">${messengerThreadHeaderHtml(contactId)}</div>
+          <button class="btn-ghost" onclick="closeMessengerThread()" aria-label="Закрыть">✕</button>
+        </div>
+        ${conversationTabsHtml(thread?.phone, thread?.platform)}
+        <div id="messenger-thread" class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-2">${renderMessengerThread(contactId)}</div>
+        <div class="border-t bg-white p-4">
+          <div id="messenger-thread-state" class="mb-2 text-sm text-slate-600">${messengerStateHtml(contactId)}</div>
+          <div id="messenger-thread-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
+          <div data-messenger-files>${messengerFilesChosenHtml()}</div>
+          <textarea id="messenger-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту в ${CHANNEL_NAMES[thread?.platform] || 'Messenger'}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendMessengerThreadMessage();}"></textarea>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-500">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button id="messenger-thread-send" class="btn-primary" onclick="sendMessengerThreadMessage()">Отправить</button></div>
+        </div>
+      </div>
+    </div>`;
+  render();
+  setTimeout(() => { const el = document.getElementById('messenger-thread'); if (el) el.scrollTop = el.scrollHeight; }, 30);
+  loadMessengerThread(contactId);
+}
+function closeMessengerThread() {
+  state.messengerThreadId = null;
+  messengerFiles = [];
+  closeModal();
+}
+function refreshMessengerThread() {
+  const contactId = state.messengerThreadId;
+  const el = document.getElementById('messenger-thread');
+  if (!el || !contactId) return;
+  const below = el.scrollHeight - el.scrollTop - el.clientHeight < 80 || el.textContent.includes('Загружаем переписку');
+  el.innerHTML = renderMessengerThread(contactId);
+  if (below) el.scrollTop = el.scrollHeight;
+  document.getElementById('messenger-thread-header').innerHTML = messengerThreadHeaderHtml(contactId);
+  document.getElementById('messenger-thread-state').innerHTML = messengerStateHtml(contactId);
+}
+// Chosen files wait here with their names: what goes to a client cannot be taken back.
+function messengerFilesChosenHtml() {
+  return messengerFiles.length ? `<div class="flex flex-wrap gap-2 mb-2">${messengerFiles.map((file, i) => `<span class="inline-flex items-center gap-2 rounded-lg px-3 py-1 text-sm bg-slate-100 text-slate-800"><span class="break-words">📎 ${academyEsc(file.name || 'Фото')}</span><button type="button" class="font-bold" style="min-width:44px;min-height:44px" onclick="messengerFiles.splice(${i},1);showMessengerFiles()" aria-label="Убрать файл ${academyEsc(file.name || '')}">✕</button></span>`).join('')}</div>` : '';
+}
+function showMessengerFiles() {
+  document.querySelectorAll('[data-messenger-files]').forEach(el => { el.innerHTML = messengerFilesChosenHtml(); });
+}
+function addMessengerFiles(list) {
+  const notice = document.getElementById('messenger-thread') ? 'messenger-thread-notice' : 'client-conversation-notice';
+  for (const file of Array.from(list || [])) {
+    const type = crmFileType(file);
+    if (!/^(image|video)\//.test(type) && type !== 'application/pdf') messengerSay(notice, 'bg-rose-50 text-rose-700', `Можно отправить фото, видео или PDF. Не подходит: ${file.name}`);
+    else if (file.size > MESSENGER_FILE_LIMIT && !type.startsWith('image/')) messengerSay(notice, 'bg-rose-50 text-rose-700', `Facebook берёт файлы до 25 МБ. Больше: ${file.name}`);
+    else if (messengerFiles.length >= 10) messengerSay(notice, 'bg-amber-50 text-amber-800', 'За один раз можно отправить 10 файлов.');
+    else messengerFiles.push(file);
+  }
+  showMessengerFiles();
+}
+// Messenger does not open HEIC and Instagram takes photos up to 8 MB: such photos go as an ordinary JPEG.
+async function messengerPhoto(file) {
+  const type = crmFileType(file);
+  if (!type.startsWith('image/') || (!/hei[cf]/.test(type) && file.size <= 8 * 1024 * 1024)) return file;
+  const data = await crmShrinkPhoto(file);
+  if (!data) throw new Error(`фото ${file.name} не читается, сохраните его как JPEG`);
+  const blob = await (await fetch(data)).blob();
+  return new File([blob], String(file.name || 'photo').replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+}
+// Sends what is in the field and the chosen files. The window says whether it went.
+async function sendMessengerFrom(contactId, ids) {
+  const input = document.getElementById(ids.text);
+  const button = document.getElementById(ids.send);
+  const text = input?.value.trim() || '';
+  const files = [...messengerFiles];
+  if (!contactId || (!text && !files.length) || button?.disabled) return false;
+  const label = button?.textContent;
+  if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
+  // The answer about the previous message must not look like the answer about this one.
+  messengerSay(ids.notice, 'bg-slate-50 text-slate-600', 'Отправляем…');
+  try {
+    const uploaded = [];
+    for (const file of files) {
+      messengerSay(ids.notice, 'bg-slate-50 text-slate-600', `Загружаем файл ${uploaded.length + 1} из ${files.length}…`);
+      const ready = await messengerPhoto(file);
+      const saved = await crmUploadMedia(ready, 'messenger');
+      uploaded.push({ key: saved.key, contentType: saved.mime, name: ready.name });
+    }
+    messengerDetails[contactId] = await messengerApi('/' + encodeURIComponent(contactId), { action: 'send', text, files: uploaded });
+    const listed = messengerThreads.find(t => t.id === contactId);
+    if (listed) Object.assign(listed, { botPausedUntil: messengerDetails[contactId].botPausedUntil, lastAt: messengerDetails[contactId].lastAt, unread: 0 });
+    if (input) input.value = '';
+    messengerFiles = [];
+    showMessengerFiles();
+    messengerSay(ids.notice, 'bg-emerald-50 text-emerald-700', 'Отправлено');
+    return true;
+  } catch (e) {
+    messengerSay(ids.notice, 'bg-rose-50 text-rose-700', 'Не отправлено: ' + (e.message || e));
+    if (/^Ушло/.test(e.message || '')) { if (input && /текст клиент получил/.test(e.message)) input.value = ''; messengerSay(ids.notice, 'bg-amber-50 text-amber-800', e.message); loadMessengerThread(contactId); }
+    return false;
+  } finally {
+    if (button) { button.disabled = false; button.textContent = label; }
+  }
+}
+async function sendMessengerThreadMessage() {
+  await sendMessengerFrom(state.messengerThreadId, { text: 'messenger-thread-text', send: 'messenger-thread-send', notice: 'messenger-thread-notice' });
+  refreshMessengerThread();
+  const el = document.getElementById('messenger-thread');
+  if (el) el.scrollTop = el.scrollHeight;
+}
 // The project's messages plus what the same number wrote before there was a project (the message has no order,
 // or an order that is gone), and our texts that still wait in the queue.
 function clientConversationMessages(orderId) {
@@ -17849,17 +18232,18 @@ function clientConversationMessages(orderId) {
     .sort((a,b) => String(a.at).localeCompare(String(b.at)));
 }
 function renderClientConversationMessages(orderId) {
-  const messages = clientConversationMessages(orderId);
+  const messages = [...clientConversationMessages(orderId), ...clientMessengerMessages(orderId)].sort((a, b) => String(a.at).localeCompare(String(b.at)));
   if (!messages.length) return `<div class="h-full min-h-64 flex items-center justify-center text-center text-sm text-slate-400 p-8">Переписка пока пустая.<br>Напишите клиенту первое сообщение ниже.</div>`;
   return messages.map(x => {
     const incoming = x.direction === 'in';
-    const channel = x.channel === 'whatsapp' ? 'WhatsApp' : 'SMS';
+    const channel = CHANNEL_NAMES[x.channel] || 'SMS';
+    const messenger = ['messenger', 'instagram'].includes(x.channel);
     const waits = x.status === 'scheduled';
     return `<div class="flex ${incoming ? 'justify-start' : 'justify-end'} mb-3">
       <div class="max-w-[82%] rounded-2xl px-4 py-3 ${incoming ? 'bg-white border border-slate-200 rounded-bl-md' : waits ? 'bg-amber-50 text-amber-800 border border-amber-200 rounded-br-md' : 'bg-blue-600 text-white rounded-br-md'} shadow-sm">
-        <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : waits ? 'text-amber-800' : 'text-blue-100'} mb-1">${x.channel === 'whatsapp' ? '💬' : '📱'} ${channel} · ${incoming ? 'клиент' : 'ROLANPRO'}</div>
-        <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messageMediaHtml(x, !incoming)}
-        <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : waits ? 'text-amber-800' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + academyEsc(clientMessageStateLabel(x))}</div>
+        <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : waits ? 'text-amber-800' : 'text-blue-100'} mb-1">${channelIcon(x.channel, 14)} ${channel} · ${incoming ? 'клиент' : messenger ? academyEsc(messengerAuthor(x)) : 'ROLANPRO'}</div>
+        <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messengerFilesHtml(x.attachments, !incoming)}${messageMediaHtml(x, !incoming)}
+        <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : waits ? 'text-amber-800' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + academyEsc(messenger && x.status === 'failed' ? 'не отправлено' : clientMessageStateLabel(x))}</div>
       </div>
     </div>`;
   }).join('');
@@ -17872,12 +18256,20 @@ function refreshClientConversationDialog() {
     history.innerHTML = renderClientConversationMessages(orderId);
     history.scrollTop = history.scrollHeight;
   }
+  const messengerState = document.getElementById('client-conversation-messenger');
+  if (messengerState) messengerState.innerHTML = messengerStateHtml(state.clientConversationMessengerId);
 }
 function openClientConversation(orderId, preferredChannel = 'sms') {
   const o = getOrder(orderId);
   const c = getClient(o?.clientId);
   if (!o || !c) return;
-  const channel = preferredChannel === 'whatsapp' ? 'whatsapp' : 'sms';
+  // The conversations of the same person in Messenger and Instagram: the one who wrote last is answered.
+  const messengers = clientMessengerThreads(orderId);
+  const messenger = messengers[0] || null;
+  const channel = preferredChannel === 'whatsapp' ? 'whatsapp' : preferredChannel === 'messenger' && messenger ? 'messenger' : 'sms';
+  if (state.clientConversationOrderId !== orderId) messengerFiles = [];
+  state.clientConversationMessengerId = channel === 'messenger' ? messenger.id : null;
+  state.messengerThreadId = null;
   state.clientConversationOrderId = orderId;
   state.clientConversationChannel = channel;
   markInboundSmsReadForOrder(orderId);
@@ -17887,25 +18279,28 @@ function openClientConversation(orderId, preferredChannel = 'sms') {
     <div class="modal-backdrop" onclick="if(event.target===this) closeClientConversation()">
       <div class="modal-content workspace-modal overflow-hidden p-0" style="max-width:54rem;height:min(760px,92vh);display:flex;flex-direction:column;">
         <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
-          <div class="min-w-0"><div class="text-xs font-black text-blue-700 uppercase">Диалог с клиентом</div><h3 class="text-xl font-black truncate">${academyEsc(c.name || 'Клиент')}</h3><div class="text-xs text-slate-500 mt-1">${academyEsc(o.number)} · ${academyEsc(phone)}</div></div>
+          <div class="min-w-0"><div class="text-xs font-black text-blue-700 uppercase">Диалог с клиентом</div><h3 class="text-xl font-black truncate">${academyEsc(c.name || 'Клиент')}</h3><div class="text-xs text-slate-500 mt-1">${academyEsc(o.number)} · ${academyEsc(phone)}</div><div class="mt-2">${personCardButton({ order: o, close: 'closeClientConversation();' })}</div></div>
           <button class="btn-ghost" onclick="closeClientConversation()">✕</button>
         </div>
-        <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50">
-          <button class="${channel === 'sms' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('sms')">📱 SMS</button>
-          <button class="${channel === 'whatsapp' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('whatsapp')" ${!waReady ? 'title="Сначала подключите WhatsApp Sender в Twilio"' : ''}>💬 WhatsApp ${waReady ? '✓' : '· настройка'}</button>
-          <div class="w-full sm:w-auto sm:ml-auto text-xs self-center ${channel === 'whatsapp' && !waReady ? 'text-amber-700' : 'text-emerald-700'}">${channel === 'whatsapp' ? (waReady ? 'Twilio подключён' : 'Twilio WhatsApp ещё не активирован') : 'Twilio SMS'}</div>
+        <div class="flex flex-wrap gap-2 px-4 sm:px-5 py-3 border-b bg-slate-50" data-rp-keep-layout>
+          ${messenger ? `<button class="${channel === 'messenger' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('messenger')">${channelIcon(messenger.platform)} ${CHANNEL_NAMES[messenger.platform]}</button>` : ''}
+          <button class="${channel === 'sms' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('sms')">${channelIcon('sms')} SMS</button>
+          <button class="${channel === 'whatsapp' ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="switchClientConversationChannel('whatsapp')" ${!waReady ? 'title="Сначала подключите WhatsApp Sender в Twilio"' : ''}>${channelIcon('whatsapp')} WhatsApp ${waReady ? '✓' : '· настройка'}</button>
+          <div class="${channel === 'messenger' ? 'hidden' : ''} w-full sm:w-auto sm:ml-auto text-xs self-center ${channel === 'whatsapp' && !waReady ? 'text-amber-700' : 'text-emerald-700'}">${channel === 'whatsapp' ? (waReady ? 'Twilio подключён' : 'Twilio WhatsApp ещё не активирован') : 'Twilio SMS'}</div>
         </div>
         <div id="client-conversation-history" class="flex-1 overflow-y-auto bg-slate-100 p-5">${renderClientConversationMessages(orderId)}</div>
         <div class="border-t bg-white p-4">
+          ${channel === 'messenger' ? `<div id="client-conversation-messenger" class="mb-2 text-sm text-slate-600">${messengerStateHtml(messenger.id)}</div>` : ''}
           <div id="client-conversation-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
-          <div id="client-conversation-files" class="chat-files hidden"></div>
+          ${channel === 'messenger' ? `<div data-messenger-files>${messengerFilesChosenHtml()}</div>` : '<div id="client-conversation-files" class="chat-files hidden"></div>'}
           <textarea id="client-conversation-text" rows="3" class="w-full" placeholder="Напишите сообщение клиенту…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendClientConversationMessage();}">${academyEsc(state.clientConversationDraft || '')}</textarea>
-          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="chat-hint text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка${CHAT_DROP_HINT}</span><div class="flex-1"></div>${chatFilesButtonsHtml()}<button class="btn-ghost text-sm" onclick="aiDraftClientConversationReply()">✨ AI-черновик</button><button id="client-conversation-send" class="btn-primary" onclick="sendClientConversationMessage()">Отправить ${channel === 'messenger' ? 'в ' + CHANNEL_NAMES[messenger.platform] : channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}</button></div>
         </div>
       </div>
     </div>`;
   render();
   setTimeout(refreshClientConversationDialog, 30);
+  messengers.forEach(t => loadMessengerThread(t.id));
 }
 function switchClientConversationChannel(channel) {
   const input = document.getElementById('client-conversation-text');
@@ -17916,9 +18311,17 @@ function closeClientConversation() {
   state.clientConversationOrderId = null;
   state.clientConversationChannel = null;
   state.clientConversationDraft = '';
+  state.clientConversationMessengerId = null;
+  messengerFiles = [];
   closeModal();
 }
 async function sendClientConversationMessage() {
+  if (state.clientConversationChannel === 'messenger') {
+    const sent = await sendMessengerFrom(state.clientConversationMessengerId, { text: 'client-conversation-text', send: 'client-conversation-send', notice: 'client-conversation-notice' });
+    if (sent) state.clientConversationDraft = '';
+    refreshClientConversationDialog();
+    return;
+  }
   if (chatTray?.items.length) return chatFilesSend();
   const o = getOrder(state.clientConversationOrderId);
   const c = getClient(o?.clientId);
@@ -17957,8 +18360,8 @@ async function aiDraftClientConversationReply() {
   const c = getClient(o?.clientId);
   const input = document.getElementById('client-conversation-text');
   if (!o || !c || !input) return;
-  const history = clientConversationMessages(o.id).slice(-12)
-    .map(x => `${x.direction === 'in' ? 'Клиент' : 'ROLANPRO'} (${x.channel === 'whatsapp' ? 'WhatsApp' : 'SMS'}): ${x.body}`)
+  const history = [...clientConversationMessages(o.id), ...clientMessengerMessages(o.id)].sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-12)
+    .map(x => `${x.direction === 'in' ? 'Клиент' : 'ROLANPRO'} (${CHANNEL_NAMES[x.channel] || 'SMS'}): ${x.body}`)
     .join('\n');
   input.disabled = true;
   try {
@@ -22812,6 +23215,8 @@ function currentAlertIds() {
   if (!state.currentUserId || !db || !Array.isArray(db.notifications)) return [];
   const ids = myNotifications().filter(n => !n.readAt).map(n => 'n:' + n.id);
   try { unreadInboundClientMessages().forEach(m => ids.push('m:' + m.id)); } catch (e) {}
+  // While Gene talks to the client there is nothing to do; the sound is for a conversation a person leads.
+  try { messengerThreads.filter(t => t.unread && t.botPausedUntil).forEach(t => ids.push('g:' + t.id + ':' + t.replyUntil)); } catch (e) {}
   return ids;
 }
 function checkNotifySound() {
@@ -23923,10 +24328,15 @@ function renderNow() {
   __lastRenderedHtml = html;
   root.innerHTML = html;
   chatFilesDraw();
+  // The window of a conversation is kept as the text it was opened with. Messages that came later are put back
+  // here: otherwise a redraw nobody started returns the open window to «Загружаем переписку…» and leaves it there.
+  refreshMessengerThread();
+  refreshClientConversationDialog();
   document.body.classList.toggle('rp-keep-modal', hadModal);
   document.body.classList.toggle('rp-keep-view', sameView);
   __lastRenderedView = state.view;
   attachGlobalListeners();
+  refreshWhatsAppPhoneThread(); // the same for the SMS and WhatsApp window of a number
   restoreRenderPositionStable(snapshot);
 }
 
@@ -24197,31 +24607,50 @@ function openCreateSheet() {
   render();
 }
 
+// The conversation the lead is made from: it is opened again after «Сохранить» and after ✕.
+let manualLeadFrom = null;
+function openLeadFromConversation(channel, id) {
+  const thread = channel === 'messenger' ? getMessengerThread(id) : null;
+  const phone = thread ? thread.phone : id;
+  state.messengerThreadId = null;
+  state.whatsappThreadPhone = null;
+  state.phoneThreadChannel = null;
+  openManualLeadModal({ name: thread?.name || '', phone: phone || '', source: thread ? 'facebook' : channel === 'whatsapp' ? 'whatsapp' : '', from: [channel, id] });
+}
+function closeManualLeadModal() {
+  const from = manualLeadFrom;
+  manualLeadFrom = null;
+  if (!from) closeModal();
+  else if (from[0] === 'messenger') openMessengerThread(from[1]);
+  else openPhoneThread(from[1], from[0]);
+}
 /** The «+» tile «Новый лид». Same save as /api/v1/leads. Opening the list is not creating a lead. */
-function openManualLeadModal() {
+function openManualLeadModal(prefill = null) {
   const role = currentUser()?.role;
   if (!['owner', 'manager'].includes(role)) return;
+  manualLeadFrom = prefill?.from || null;
   state.modal = `
-  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+  <div class="modal-backdrop" onclick="if(event.target===this) closeManualLeadModal()">
     <form class="modal-content workspace-modal p-5" style="max-width:28rem" onsubmit="saveManualLead(event)" onclick="event.stopPropagation()">
-      <div class="flex items-center justify-between"><h3 class="font-semibold text-lg">Новый лид</h3><button type="button" class="btn-ghost" aria-label="Закрыть" onclick="closeModal()">✕</button></div>
-      <label class="block text-sm mt-3">Имя<input name="name" required class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="name"></label>
-      <label class="block text-sm mt-3">Телефон<input name="phone" class="mt-1 w-full rounded-lg border px-3 py-2" inputmode="tel" autocomplete="tel"></label>
-      <label class="block text-sm mt-3">Почта<input name="email" type="email" class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="email"></label>
-      <label class="block text-sm mt-3">Источник<select name="source" class="mt-1 w-full rounded-lg border px-3 py-2">
+      <div class="flex items-center justify-between"><h3 class="font-semibold text-lg">Новый лид</h3><button type="button" class="btn-ghost" aria-label="Закрыть" onclick="closeManualLeadModal()">✕</button></div>
+      <label class="block text-sm mt-3" style="color:inherit">Имя<input name="name" value="${academyEsc(prefill?.name || '')}" required class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="name"></label>
+      <label class="block text-sm mt-3" style="color:inherit">Телефон<input name="phone" value="${academyEsc(prefill?.phone || '')}" class="mt-1 w-full rounded-lg border px-3 py-2" inputmode="tel" autocomplete="tel"></label>
+      <label class="block text-sm mt-3" style="color:inherit">Почта<input name="email" type="email" class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="email"></label>
+      <label class="block text-sm mt-3" style="color:inherit">Источник<select name="source" class="mt-1 w-full rounded-lg border px-3 py-2" ${prefill ? 'required' : ''}>
+        ${prefill && !prefill.source ? '<option value="">Откуда узнал о нас</option>' : ''}
         <option value="website">Сайт</option>
         <option value="call">Звонок</option>
-        <option value="whatsapp">WhatsApp</option>
+        <option value="whatsapp" ${prefill?.source === 'whatsapp' ? 'selected' : ''}>WhatsApp</option>
         <option value="telegram">Telegram</option>
         <option value="email">Почта</option>
         <option value="referral">Реферал</option>
-        <option value="facebook">Meta</option>
+        <option value="facebook" ${prefill?.source === 'facebook' ? 'selected' : ''}>Meta</option>
         <option value="google_lead_form">Google форма</option>
         <option value="yelp">Yelp</option>
       </select></label>
-      <label class="block text-sm mt-3">Заметка<textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border px-3 py-2"></textarea></label>
+      <label class="block text-sm mt-3" style="color:inherit">Заметка<textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border px-3 py-2"></textarea></label>
       <p class="text-sm mt-2" data-lead-error hidden style="color:#b91c1c"></p>
-      <button class="mt-4 w-full rounded-lg py-3 font-semibold text-white" style="background:#087a58" type="submit">Сохранить лид</button>
+      <button class="btn-primary w-full mt-4" type="submit">Сохранить лид</button>
     </form>
   </div>`;
   render();
@@ -24254,8 +24683,22 @@ async function saveManualLead(event) {
       if (button) button.disabled = false;
       return;
     }
-    closeModal();
-    selectAppView('leads');
+    if (!manualLeadFrom) {
+      closeModal();
+      selectAppView('leads');
+      return;
+    }
+    // The lead exists from here on: a failure below must not offer to save it again.
+    const [channel, id] = manualLeadFrom;
+    let trouble = '';
+    if (channel === 'messenger') {
+      await messengerApi('/' + encodeURIComponent(id), { action: 'link_lead', lead_id: body.data.lead_id })
+        .then(() => [messengerThreads.find(t => t.id === id), messengerDetails[id]].forEach(t => { if (t) t.leadId = body.data.lead_id; }))
+        .catch(e => { trouble = `Лид создан, но переписка к нему не привязалась: ${e.message || e}`; });
+    }
+    await fetchCanonicalLeads();
+    closeManualLeadModal();
+    if (trouble) alert(trouble);
   } catch (err) {
     show('Сервер не ответил.');
     if (button) button.disabled = false;
@@ -24400,7 +24843,7 @@ function renderAppShell() {
           ${pwaInstallButtonHtml()}
           <div class="topbar-user-pill" title="${academyEsc(u.name)}"><span class="topbar-avatar">${staffTopbarPhotoHtml(u)}</span><span class="topbar-user-lines"><b>${academyEsc(u.name)}</b><small>${T(u.role)}</small></span></div>
           <button class="btn-ghost text-sm" onclick="logout()">Сменить</button>
-          <button class="topbar-icon-btn relative ${unreadInboundClientMessages().length ? 'bg-rose-50 text-rose-700 border border-rose-200' : ''}" onclick="openInboundMessagesInbox()" title="Открыть входящие SMS и WhatsApp" aria-label="Входящие сообщения${unreadInboundClientMessages().length ? ': ' + unreadInboundClientMessages().length + ' новых' : ''}"><img class="topbar-3d-icon" src="/brand/menu/messages.webp" alt="" aria-hidden="true" width="24" height="24">${unreadInboundClientMessages().length ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-black">${unreadInboundClientMessages().length}</span>` : ''}</button>
+          <button class="topbar-icon-btn relative ${unreadMessagesTotal() ? 'bg-rose-50 text-rose-700 border border-rose-200' : ''}" onclick="openInboundMessagesInbox()" title="Сообщения клиентов: Messenger, WhatsApp, SMS" aria-label="Входящие сообщения${unreadMessagesTotal() ? ': ' + unreadMessagesTotal() + ' новых' : ''}"><img class="topbar-3d-icon" src="/brand/menu/messages.webp" alt="" aria-hidden="true" width="24" height="24">${unreadMessagesTotal() ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-black">${unreadMessagesTotal()}</span>` : ''}</button>
           <button class="topbar-icon-btn relative" onclick="state.view='notifications'; markAllRead();" title="Уведомления" aria-label="Уведомления${unreadCount() > 0 ? ': ' + unreadCount() + ' новых' : ''}">
             <img class="topbar-3d-icon" src="/brand/menu/bell.webp" alt="" aria-hidden="true" width="24" height="24">${unreadCount() > 0 ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">${unreadCount()}</span>` : ''}
           </button>
@@ -54635,6 +55078,7 @@ async function cloudBoot() {
     else render();
       cloudLeaveDeviceView();
     syncTwilioMessages();
+    syncMessengerThreads();
     refreshTwilioStatus();
     refreshEmailChannelStatus(true);
     await refreshZadarmaStatus();
@@ -54668,6 +55112,7 @@ if (ROLANPRO_CLOUD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => null);
 }
 setInterval(() => { if (ROLANPRO_CLOUD && cloudReady) syncTwilioMessages(); }, 15000);
+setInterval(() => { if (ROLANPRO_CLOUD && cloudReady) syncMessengerThreads(); }, 15000);
 setInterval(() => { if (ROLANPRO_CLOUD && cloudReady) syncZadarmaCalls(); }, 15000);
 setInterval(() => { if (ROLANPRO_CLOUD && cloudReady) refreshEmailChannelStatus(true); }, 300000);
 
@@ -54689,10 +55134,10 @@ const cloudLiveUpdate = { timer: null, inFlight: false, release: window.__ROLANP
 function cloudWorkspaceReady() {
   return !ROLANPRO_CLOUD || cloudReady;
 }
-/** How many notices and client messages (SMS, WhatsApp) the signed-in person has not read: the bell of /crm. */
+/** How many notices and client messages (Messenger, WhatsApp, SMS) the signed-in person has not read: the bell of /crm. */
 function crmUnreadCounts() {
   if (!currentUser()) return { notices: 0, messages: 0 };
-  return { notices: unreadCount(), messages: unreadInboundClientMessages().length };
+  return { notices: unreadCount(), messages: unreadMessagesTotal() };
 }
 function cloudHasPendingChanges() {
   return !!cloudSaveTimer || cloudSaveInFlight || cloudSaveQueued || !!cloudRetryTimer || cloudRetryAttempt > 0;

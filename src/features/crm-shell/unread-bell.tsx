@@ -75,7 +75,7 @@ export function UnreadBell({ className }: { className?: string }) {
         onClick={reopen("/crm/section/inbox", "#/inbox")}
         className={cn(button, counts.messages ? "border-destructive bg-destructive/10" : "")}
         aria-current={pathname === "/crm/section/inbox" ? "page" : undefined}
-        title="Сообщения клиентов: SMS и WhatsApp"
+        title="Сообщения клиентов: Messenger, WhatsApp, SMS"
         aria-label={`Сообщения клиентов${counts.messages ? `: непрочитанных ${counts.messages}` : ""}`}
       >
         <TopIcon src={UNREAD_ICONS.messages} />

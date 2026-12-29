@@ -383,6 +383,7 @@ model ServiceSmsAdExclusion {
 
 model Lead {
   website_service_sms_consent  WebsiteServiceSmsConsent?
+  messenger_contacts           MessengerContact[]
   lead_id                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   lead_code                    String?           @unique @db.VarChar(40)
   name                         String            @db.VarChar(160)
@@ -1686,6 +1687,64 @@ model TwilioMessage {
   @@index([legacy_order_id])
   @@index([sent_at])
   @@map("twilio_messages")
+}
+
+/// A person who writes to the Rolan PRO page in Messenger or Instagram (2026-12-28).
+model MessengerContact {
+  contact_id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform            String             @db.VarChar(20)
+  page_id             String             @db.VarChar(64)
+  external_contact_id String             @db.VarChar(128)
+  name                String?            @db.VarChar(160)
+  lead_id             String?            @db.Uuid
+  /// While it is in the future the bot Gene stays silent: a manager is talking to the client.
+  bot_paused_until    DateTime?          @db.Timestamptz(6)
+  last_inbound_at     DateTime?          @db.Timestamptz(6)
+  last_message_at     DateTime?          @db.Timestamptz(6)
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime           @updatedAt @db.Timestamptz(6)
+  lead                Lead?              @relation(fields: [lead_id], references: [lead_id], onDelete: SetNull)
+  messages            MessengerMessage[]
+  reads               MessengerRead[]
+
+  @@unique([platform, page_id, external_contact_id])
+  @@index([lead_id])
+  @@index([last_message_at])
+  @@map("messenger_contacts")
+}
+
+model MessengerMessage {
+  message_id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contact_id          String           @db.Uuid
+  /// Meta's own id of the message: the same message never gets in twice.
+  external_message_id String?          @unique @db.VarChar(255)
+  direction           String           @db.VarChar(3)
+  /// client, bot, manager (written in the CRM) or page (written on the Facebook page, by hand).
+  author              String           @db.VarChar(10)
+  actor_user_id       String?          @db.Uuid
+  body                String           @db.Text
+  attachments         Json?
+  status              String           @default("sent") @db.VarChar(20)
+  error_detail        String?          @db.VarChar(500)
+  /// Loaded from the page's history: it never counts as unread.
+  from_history        Boolean          @default(false)
+  sent_at             DateTime         @db.Timestamptz(6)
+  created_at          DateTime         @default(now()) @db.Timestamptz(6)
+  contact             MessengerContact @relation(fields: [contact_id], references: [contact_id], onDelete: Cascade)
+
+  @@index([contact_id, sent_at])
+  @@map("messenger_messages")
+}
+
+/// Up to what moment a person of the team has read a conversation.
+model MessengerRead {
+  contact_id String           @db.Uuid
+  user_id    String           @db.Uuid
+  read_at    DateTime         @db.Timestamptz(6)
+  contact    MessengerContact @relation(fields: [contact_id], references: [contact_id], onDelete: Cascade)
+
+  @@id([contact_id, user_id])
+  @@map("messenger_reads")
 }
 
 model GoogleAdsDailyCost {
