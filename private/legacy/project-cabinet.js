@@ -381,6 +381,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     <section class="rpc-card project-command-hero">${projectPassHtml(o, c)}
       ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
     </section>
+    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <section class="rpc-rings" aria-label="Ход проекта по услугам">
       ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}
