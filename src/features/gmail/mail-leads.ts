@@ -4,6 +4,7 @@ import {
   closeMailTasksOf, mailClient, mailIdentity, mailLeadNotes, mailPhone, mailSenderName, mailSkipReason, mailSubject, mailTaskTitle,
   mailThreadState, newMailText, putMailTask, type MailLetter,
 } from "@/features/gmail/mail-lead-core";
+import { hiddenFromManagers } from "@/features/gmail/manager-mail";
 import { gmailThreadMessages, primaryGmailConnection, pullNewInboxMail } from "@/features/gmail/service";
 import { stampLeadSource } from "@/features/leads/stamp-source";
 import { getPipelineStatusId } from "@/features/sales/api";
@@ -123,6 +124,8 @@ async function leadOf(sender: string) {
 async function handleLetter(connection: GmailConnection, message: GmailMessage, around: Around, now: Date) {
   const letter = letterOf(message);
   const sender = letter.senderEmail?.trim().toLowerCase() || "";
+  // The parcel service writes to the owner alone; a task with its letter would show it to a manager.
+  if (hiddenFromManagers(sender)) return "owner_only";
   const client = sender ? mailClient(around.payload, sender) : null;
   let lead = sender ? await leadOf(sender) : null;
   const base = { mailbox: connection.email_address, staffEmails: around.staffEmails, supplierEmails: around.supplierEmails, known: Boolean(client || lead) };

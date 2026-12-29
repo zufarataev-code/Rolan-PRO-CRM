@@ -117,6 +117,7 @@ function crmShellCard(o) {
     withoutMeasure: crmShellWithoutMeasure(o),
     // Owner, 2026-12-22: a skipped email, service, address or phone is a mark on the card, never a block.
     missing: crmShellIntakeGaps(o),
+    delivery: (() => { try { const v = o.filmDelivery && (o.filmDelivery.status !== 'delivered' || !(typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled']).includes(o.status)) ? projectFilmDeliveryView(o) : null; return v ? { title: v.title, day: v.day, tone: v.tone } : null; } catch (error) { return null; } })(),
     material: (() => { try { const t = o.materialReadiness; if (!t) return null; return { stage: typeof materialReadinessStageLabel === 'function' ? materialReadinessStageLabel(t.stage, t.stockReserved) : t.stage, eta: t.eta || t.readyDate || '', progress: typeof materialReadinessProgress === 'function' ? materialReadinessProgress(t) : 0, late: !!t.late }; } catch (error) { return null; } })(),
   };
 }

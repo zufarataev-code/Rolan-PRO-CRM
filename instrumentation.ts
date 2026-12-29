@@ -31,6 +31,9 @@ export async function register() {
     // Owner, 2026-12-28: a client's letter in the company mailbox becomes a lead with a task that opens the letter.
     const { startGmailLeadScheduler } = await import("./src/features/gmail/mail-leads");
     startGmailLeadScheduler();
+    // Owner, 2026-12-28: the day the film arrives, from the letters of UPS and by the tracking number.
+    const { startFilmParcelScheduler } = await import("./src/features/film-parcels/service");
+    startFilmParcelScheduler();
     // The working CRM page is stitched once per release (src/features/legacy-crm/page-cache.ts).
     // Do it shortly after start, so the first person who opens the CRM does not wait for it.
     const { loadLegacyPage } = await import("./src/features/legacy-crm/page-cache");

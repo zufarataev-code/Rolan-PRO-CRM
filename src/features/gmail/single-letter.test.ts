@@ -23,7 +23,8 @@ test("a manager opens letters of the shared box and their own, not a colleague's
 
 test("the single letter goes through the mailbox access and through the private-mail filter", () => {
   const route = readFileSync("app/api/v1/integrations/gmail/messages/route.ts", "utf8");
-  assert.match(route, /loaded && \(!mailflare \|\| canViewMailRow\(mailflare, mailViewerOf\(auth\.session\), loaded\)\) \? loaded : null/);
+  assert.match(route, /allowed && \(!mailflare \|\| canViewMailRow\(mailflare, mailViewerOf\(auth\.session\), loaded\)\) \? loaded : null/);
+  assert.match(route, /const allowed = loaded && \(isOwner \|\| !hiddenFromManagers\(loaded\.sender_email\)\)/, "the parcel service's letters are the owner's");
   assert.match(route, /messageId \? \(single \? \[single\] : \[\]\)/);
   const service = readFileSync("src/features/gmail/service.ts", "utf8");
   const load = service.slice(service.indexOf("export async function loadPrimaryGmailMessage"));

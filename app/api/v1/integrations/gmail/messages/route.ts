@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { holdForClientHours } from "@/features/client-hours/queue";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
+import { hiddenFromManagers, managerMailFilter } from "@/features/gmail/manager-mail";
 import { loadPrimaryGmailMessage, primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
 import { sendingMailbox } from "@/features/mail/mailflare-core";
 import { activeMailflare, canViewMailRow, mailboxOfRow, mailboxReadFilter, mailViewerOf } from "@/features/mail/mailflare";
@@ -26,13 +27,16 @@ export async function GET(request: NextRequest) {
   // With Mailflare each manager has an own mailbox: the owner sees all, a manager the shared info@ plus their own.
   const mailflare = activeMailflare();
   const access = mailflare ? mailboxReadFilter(mailflare, mailViewerOf(auth.session), mailbox || null) : {};
-  // «Открыть письмо» on a task or a lead opens one letter by its id, however old it is — under the same mailbox access.
+  const isOwner = auth.session.roles.includes(ROLE_CODES.OWNER);
+  const hidden = isOwner ? {} : managerMailFilter();
+  // «Открыть письмо» on a task or a lead opens one letter by its id, however old it is — it shows no more than the list does.
   const messageId = request.nextUrl.searchParams.get("id")?.trim() || "";
   const loaded = messageId ? await loadPrimaryGmailMessage(messageId) : null;
-  const single = loaded && (!mailflare || canViewMailRow(mailflare, mailViewerOf(auth.session), loaded)) ? loaded : null;
+  const allowed = loaded && (isOwner || !hiddenFromManagers(loaded.sender_email));
+  const single = allowed && (!mailflare || canViewMailRow(mailflare, mailViewerOf(auth.session), loaded)) ? loaded : null;
   const messages = messageId ? (single ? [single] : []) : await prisma.gmailMessage.findMany({
     where: {
-      AND: [access],
+      AND: [access, hidden],
       gmail_connection_id: connection.gmail_connection_id,
       ...(labelId ? { label_ids: { has: labelId } } : {}),
       ...(orderId ? { legacy_order_id: orderId } : {}),
