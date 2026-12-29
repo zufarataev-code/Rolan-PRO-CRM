@@ -521,7 +521,7 @@ test('the crew sees every service of the project in the work order and tech shee
   assert.match(rows, /projectLineQtyText\(line\)/);
   assert.match(rows, /projectLineCrewText\(line\)/);
   assert.doesNotMatch(rows, /price|fmtMoney/i);
-  assert.match(html, /<div class="wo-block-title">Услуги проекта<\/div>/);
+  assert.match(html, /<div class="wo-block-title">УСЛУГИ ПРОЕКТА<\/div>/);
   assert.match(html, /\$\{projectLines\(order\)\.length \? `<div class="mb-5"><h3 class="font-black mb-2">Услуги проекта<\/h3>/);
   assert.match(html, /onclick: `openWorkOrder\('\$\{o\.id\}'\)`, disabled: !ctx\.hasMeasurements && !projectLines\(o\)\.length, primary: true/);
   assert.match(html, /onclick: `printTechnicalSheet\('\$\{o\.id\}'\)`, disabled: !hasMeasurements && !projectLines\(o\)\.length/);

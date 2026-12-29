@@ -37,6 +37,8 @@ import { refuseManualProposalAcceptance } from "@/features/legacy-crm/client-acc
 import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
+import { issueWorkOrders } from "@/features/work-orders/issue";
+import { workOrdersAfterSave } from "@/features/work-orders/send";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
 import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
 import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
@@ -412,6 +414,9 @@ export async function PUT(request: NextRequest) {
   // Owner, 2026-11-30: режим наладки lets a save with a repeated phone or email through too.
   if (introducedDuplicate && !testingMode) return duplicateClientError(introducedDuplicate);
 
+  // Confirming the installation issues the work order; a later date or scope raises its version.
+  issueWorkOrders(currentWorkspace.payload, nextPayload);
+
   const updated = await prisma.legacyWorkspace.updateMany({
     where: {
       workspace_id: WORKSPACE_ID,
@@ -438,6 +443,8 @@ export async function PUT(request: NextRequest) {
 
   // Phone pushes for new assignments, measurements and accepted proposals.
   pushAfterLegacySave(currentWorkspace.payload, nextPayload, auth.session.user.user_id);
+  // Automatic work-order messages stay off until the owner turns the toggle on.
+  void workOrdersAfterSave(currentWorkspace.payload, nextPayload);
 
   const workspace = await prisma.legacyWorkspace.findUniqueOrThrow({
     where: { workspace_id: WORKSPACE_ID },

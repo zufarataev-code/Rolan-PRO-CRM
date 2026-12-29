@@ -808,6 +808,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Work order on a 390 px phone, light theme
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/work-order-phone.browser.ts
+
+      - name: Work order phone screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: work-order-phone-screenshots
+          path: test-results/work-order-phone/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Every screen, window and chip is readable
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

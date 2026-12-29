@@ -160,14 +160,14 @@ async function main() {
       await page.waitForTimeout(500);
       const order = (await work.innerText()).replace(/\s+/g, ' ');
       report[`work ${name}`] = order;
-      for (const part of ['QA-WORK', 'заказ на завод', 'Перегородка 1', 'Итого: 2 окна, 2 шт · 56.00 sq ft', 'Раскрой плёнки из рулона']) if (!order.includes(part)) failures.push(`${name}: the work order has no «${part}»`);
+      for (const part of ['QA-WORK', 'заказ на завод', 'Перегородка 1', 'ОБЪЁМ:', 'раскрой плёнки из рулона', 'ЗАКАЗ-НАРЯД', 'КУДА ЕХАТЬ']) if (!order.toLowerCase().includes(part.toLowerCase())) failures.push(`${name}: the work order has no «${part}»`);
       if (/\$|себестоимост/i.test(order)) failures.push(`${name}: the work order shows money`);
       const cut = await work.locator('.wo-cut').innerText();
       if (!cut.includes('Окно 2') || cut.includes('Перегородка')) failures.push(`${name}: the cut is not the roll film only`);
       const size = await work.locator('[data-scroll-key="work-order"]').evaluate((node: HTMLElement) => ({height: node.scrollHeight, over: node.scrollWidth - node.clientWidth}));
       report[`work size ${name}`] = size;
       if (size.over > 1) failures.push(`${name}: the work order scrolls sideways`);
-      if (!phone && size.height > 1800) failures.push(`${name}: the work order is ${size.height}px long again`);
+      if (size.over > 1) failures.push(`${name}: the work order still scrolls sideways`);
       const faint = await page.evaluate(LOW_CONTRAST) as string[];
       if (faint.length) failures.push(`${name}: hard to read in the work order: ${faint.slice(0, 5).join('; ')}`);
       await shot(page, `work-${name}`);

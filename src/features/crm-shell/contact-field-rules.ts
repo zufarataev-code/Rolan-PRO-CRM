@@ -25,6 +25,7 @@ export type BusinessRules = {
     bundleServices: boolean;
     fixedCosts: boolean;
     writeoffReversal: boolean;
+    workOrderAutoSend: boolean;
   };
 };
 
@@ -65,6 +66,7 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
     bundleServices: false,
     fixedCosts: false,
     writeoffReversal: false,
+    workOrderAutoSend: false,
   },
 };
 
@@ -123,6 +125,7 @@ export function businessRules(value: unknown): BusinessRules {
       bundleServices: automations.bundleServices === true,
       fixedCosts: automations.fixedCosts === true,
       writeoffReversal: automations.writeoffReversal === true,
+      workOrderAutoSend: automations.workOrderAutoSend === true,
     },
   };
 }

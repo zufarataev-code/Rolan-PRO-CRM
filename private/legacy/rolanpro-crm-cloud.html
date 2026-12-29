@@ -13195,6 +13195,13 @@ function windowSVG(w, opts = {}) {
   const type = normalizeWinTypeKey(w.winType || 'single_hung');
   const maxPx = opts.maxPx || 180;
   const showDims = opts.showDims !== false;
+  const drafting = opts.drafting === true;
+  const ink = drafting ? '#111111' : '#1e3a5f';
+  const paper = drafting ? '#ffffff' : '#eef6fb';
+  const glass = drafting ? '#ffffff' : '#dbeefc';
+  const glassAlt = drafting ? '#ffffff' : '#cfe7f7';
+  const mullionFill = drafting ? '#ffffff' : '#c8dff0';
+  const dimInk = drafting ? '#111111' : '#475569';
   const scale = Math.min(maxPx / width, maxPx / height);
   const W = width * scale, H = height * scale;
   const pad = showDims ? 42 : 8;
@@ -13204,18 +13211,18 @@ function windowSVG(w, opts = {}) {
   const dimH = inUnits ? mm_to_inches(height).toFixed(1) + '"' : height + ' мм';
 
   const frame = `
-    <rect x="0" y="0" width="${W}" height="${H}" fill="#eef6fb" stroke="#1e3a5f" stroke-width="2.2"/>
-    <rect x="${F}" y="${F}" width="${W-2*F}" height="${H-2*F}" fill="#dbeefc" stroke="#1e3a5f" stroke-width="1.4"/>`;
+    <rect x="0" y="0" width="${W}" height="${H}" fill="${paper}" stroke="${ink}" stroke-width="2.2"/>
+    <rect x="${F}" y="${F}" width="${W-2*F}" height="${H-2*F}" fill="${glass}" stroke="${ink}" stroke-width="1.4"/>`;
 
   // Штрихи открывания (архитектурная нотация: пунктирный "конверт" к петлям)
   function opening(x, y, w2, h2, hinge /* 'left'|'right' */) {
     const midY = y + h2/2;
     return hinge === 'left'
-      ? `<path d="M ${x+w2} ${y} L ${x} ${midY} L ${x+w2} ${y+h2}" fill="none" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4 3" opacity=".7"/>`
-      : `<path d="M ${x} ${y} L ${x+w2} ${midY} L ${x} ${y+h2}" fill="none" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4 3" opacity=".7"/>`;
+      ? `<path d="M ${x+w2} ${y} L ${x} ${midY} L ${x+w2} ${y+h2}" fill="none" stroke="${ink}" stroke-width="1" stroke-dasharray="4 3" opacity=".7"/>`
+      : `<path d="M ${x} ${y} L ${x+w2} ${midY} L ${x} ${y+h2}" fill="none" stroke="${ink}" stroke-width="1" stroke-dasharray="4 3" opacity=".7"/>`;
   }
-  function mullionV(x) { return `<rect x="${x - F/2}" y="${F}" width="${F}" height="${H-2*F}" fill="#c8dff0" stroke="#1e3a5f" stroke-width="1.2"/>`; }
-  function mullionH(y) { return `<rect x="${F}" y="${y - F/2}" width="${W-2*F}" height="${F}" fill="#c8dff0" stroke="#1e3a5f" stroke-width="1.2"/>`; }
+  function mullionV(x) { return `<rect x="${x - F/2}" y="${F}" width="${F}" height="${H-2*F}" fill="${mullionFill}" stroke="${ink}" stroke-width="1.2"/>`; }
+  function mullionH(y) { return `<rect x="${F}" y="${y - F/2}" width="${W-2*F}" height="${F}" fill="${mullionFill}" stroke="${ink}" stroke-width="1.2"/>`; }
   function verticalPanels(count, arrows = false) {
     const n = Math.max(1, Math.min(6, parseInt(count) || 1));
     let out = '';
@@ -13226,7 +13233,7 @@ function windowSVG(w, opts = {}) {
         const dir = i % 2 === 0 ? 1 : -1;
         const x1 = cx - dir * Math.min(18, iW / n * .25);
         const x2 = cx + dir * Math.min(18, iW / n * .25);
-        out += `<line x1="${x1}" y1="${H/2}" x2="${x2}" y2="${H/2}" stroke="#1e3a5f" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
+        out += `<line x1="${x1}" y1="${H/2}" x2="${x2}" y2="${H/2}" stroke="${ink}" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
       }
     }
     return out;
@@ -13244,9 +13251,9 @@ function windowSVG(w, opts = {}) {
   const iW = W - 2*F, iH = H - 2*F;
   const panels = measureWindowPanels({ ...w, width, height, winType: type });
   const plainDoorTypes = ['single_door', 'double_door', 'panoramic_door'];
-  const panelStroke = '#1e3a5f';
-  const panelFill = '#dbeefc';
-  const panelAltFill = '#cfe7f7';
+  const panelStroke = ink;
+  const panelFill = glass;
+  const panelAltFill = glassAlt;
   function panelDimText(p) {
     const pw = Number(p.width) || 0;
     const ph = Number(p.height) || 0;
@@ -13258,8 +13265,8 @@ function windowSVG(w, opts = {}) {
     const showText = pw > 42 && ph > 34;
     return `
       <rect x="${x}" y="${y}" width="${Math.max(2, pw)}" height="${Math.max(2, ph)}" fill="${idx % 2 ? panelAltFill : panelFill}" stroke="${panelStroke}" stroke-width="1.1"/>
-      ${showText ? `<text x="${x + pw/2}" y="${y + ph/2 - 4}" text-anchor="middle" font-family="system-ui" font-size="9" font-weight="700" fill="#1e3a5f">${label}</text>
-      <text x="${x + pw/2}" y="${y + ph/2 + 8}" text-anchor="middle" font-family="system-ui" font-size="8" fill="#475569">${dim}</text>` : ''}`;
+      ${showText ? `<text x="${x + pw/2}" y="${y + ph/2 - 4}" text-anchor="middle" font-family="system-ui" font-size="9" font-weight="700" fill="${ink}">${label}</text>
+      <text x="${x + pw/2}" y="${y + ph/2 + 8}" text-anchor="middle" font-family="system-ui" font-size="8" fill="${dimInk}">${dim}</text>` : ''}`;
   }
   function measuredVerticalPanels(arrows = false) {
     const ps = panels.length ? panels : measureDefaultPanels({ width, height, winType: type });
@@ -13276,7 +13283,7 @@ function windowSVG(w, opts = {}) {
         const dir = idx % 2 === 0 ? 1 : -1;
         const x1 = cx - dir * Math.min(18, pw * .25);
         const x2 = cx + dir * Math.min(18, pw * .25);
-        out += `<line x1="${x1}" y1="${y + ph/2}" x2="${x2}" y2="${y + ph/2}" stroke="#1e3a5f" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
+        out += `<line x1="${x1}" y1="${y + ph/2}" x2="${x2}" y2="${y + ph/2}" stroke="${ink}" stroke-width="2" marker-end="url(#arr${w.id||'x'})"/>`;
       }
       x += pw;
     });
@@ -13326,19 +13333,19 @@ function windowSVG(w, opts = {}) {
   }
   if (type === 'sliding_window' || type === 'sliding_door') {
     inner = measuredVerticalPanels(true);
-    if (type === 'sliding_door') inner += `<rect x="${W-F*3}" y="${H*0.45}" width="${F*1.4}" height="${F*3}" rx="${F*.4}" fill="#1e3a5f" opacity=".55"/>`;
+    if (type === 'sliding_door') inner += `<rect x="${W-F*3}" y="${H*0.45}" width="${F*1.4}" height="${F*3}" rx="${F*.4}" fill="${ink}" opacity=".55"/>`;
   } else if (type === 'single_hung' || type === 'double_hung' || type === 'transom') {
     inner = measuredStackPanels();
   } else if (type === 'french_window' || type === 'french_door_single' || type === 'french_door_double') {
     inner = measuredFrenchGrid();
-    if (type.includes('door')) inner += `<circle cx="${type === 'french_door_double' ? W*.54 : W*.86}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#1e3a5f" opacity=".65"/>`;
+    if (type.includes('door')) inner += `<circle cx="${type === 'french_door_double' ? W*.54 : W*.86}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="${ink}" opacity=".65"/>`;
   } else if (type === 'casement_double' || type === 'casement_triple' || type === 'casement_single' || type === 'panoramic' || plainDoorTypes.includes(type)) {
     inner = measuredVerticalPanels(false);
     if (type === 'casement_single') inner += opening(F, F, iW, iH, 'left');
-    if (type === 'single_door') inner += opening(F, F, iW, iH, 'left') + `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#1e3a5f" opacity=".65"/>`;
-    if (type === 'double_door') inner += opening(F, F, iW/2, iH, 'left') + opening(F + iW/2, F, iW/2, iH, 'right') + `<circle cx="${W/2-F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="#1e3a5f" opacity=".65"/><circle cx="${W/2+F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="#1e3a5f" opacity=".65"/>`;
-    if (type === 'panoramic' || type === 'panoramic_door') inner += `<line x1="${F}" y1="${F}" x2="${W-F}" y2="${H-F}" stroke="#9fc4e0" stroke-width="1" opacity=".35"/><line x1="${W-F}" y1="${F}" x2="${F}" y2="${H-F}" stroke="#9fc4e0" stroke-width="1" opacity=".35"/>`;
-    if (type === 'panoramic_door') inner += `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="#1e3a5f" opacity=".65"/>`;
+    if (type === 'single_door') inner += opening(F, F, iW, iH, 'left') + `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="${ink}" opacity=".65"/>`;
+    if (type === 'double_door') inner += opening(F, F, iW/2, iH, 'left') + opening(F + iW/2, F, iW/2, iH, 'right') + `<circle cx="${W/2-F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="${ink}" opacity=".65"/><circle cx="${W/2+F*1.2}" cy="${H*.52}" r="${Math.max(2, F*.55)}" fill="${ink}" opacity=".65"/>`;
+    if (type === 'panoramic' || type === 'panoramic_door') inner += `<line x1="${F}" y1="${F}" x2="${W-F}" y2="${H-F}" stroke="${ink}" stroke-width="1" opacity=".35"/><line x1="${W-F}" y1="${F}" x2="${F}" y2="${H-F}" stroke="${ink}" stroke-width="1" opacity=".35"/>`;
+    if (type === 'panoramic_door') inner += `<circle cx="${W-F*2.4}" cy="${H*.52}" r="${Math.max(2, F*.7)}" fill="${ink}" opacity=".65"/>`;
   } else if (type === 'picture') {
     inner = measuredVerticalPanels(false);
   } else {
@@ -13347,7 +13354,7 @@ function windowSVG(w, opts = {}) {
 
   // Размерные линии (стрелки, засечки, подписи) — как на строительном чертеже
   const dims = !showDims ? '' : `
-    <g stroke="#475569" stroke-width="1" fill="#475569" font-family="system-ui" font-size="11">
+    <g stroke="${dimInk}" stroke-width="1" fill="${dimInk}" font-family="system-ui" font-size="11">
       <line x1="0" y1="${H+16}" x2="${W}" y2="${H+16}"/>
       <line x1="0" y1="${H+11}" x2="0" y2="${H+21}"/><line x1="${W}" y1="${H+11}" x2="${W}" y2="${H+21}"/>
       <text x="${W/2}" y="${H+30}" text-anchor="middle">${dimW}</text>
@@ -13357,7 +13364,7 @@ function windowSVG(w, opts = {}) {
     </g>`;
 
   return `<svg viewBox="-6 -6 ${W + pad + 6} ${H + pad + 6}" width="${W + pad}" height="${H + pad}" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="arr${w.id||'x'}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#1e3a5f"/></marker></defs>
+    <defs><marker id="arr${w.id||'x'}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="${ink}"/></marker></defs>
     ${frame}${inner}${dims}
   </svg>`;
 }
@@ -16343,6 +16350,82 @@ function orderWorkPlanRows(order) {
   }).join('');
 }
 
+
+const WORK_ORDER_LIVE = ['installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress'];
+function workOrderFingerprint(order) {
+  const rooms = (order?.measurements?.rooms || []).map(room => ({
+    id: String(room.id || ''), name: String(room.name || ''),
+    windows: (room.windows || []).map(win => ({
+      id: String(win.id || ''), name: String(win.name || ''), width: Number(win.width) || 0, height: Number(win.height) || 0,
+      qty: Number(win.qty) || 1, glassType: String(win.glassType || ''), orientation: String(win.orientation || ''),
+      side: String(win.side || ''), access: String(win.access || ''), catalogId: String(win.catalogId || ''),
+      filmType: String(win.filmType || ''), winType: String(win.winType || ''),
+    })),
+  }));
+  const schedules = (order?.serviceSchedules || []).map(item => ({
+    id: String(item.id || ''), installationAt: String(item.installationAt || ''),
+    installerIds: [...(item.installerIds || [])].map(String).sort(),
+    hiredNames: [...(item.hiredNames || [])].map(String).sort(),
+  }));
+  const lines = (order?.extraServices || []).map(item => ({ id: String(item.id || ''), label: String(item.label || item.name || ''), qty: Number(item.qty) || 0 }));
+  return JSON.stringify({
+    installationAt: String(order?.installationAt || ''),
+    installerIds: [...(order?.installerIds || [])].map(String).sort(),
+    address: String(order?.address || ''), notes: String(order?.notes || ''),
+    schedules, rooms, lines,
+  });
+}
+function ensureProjectWorkOrder(order) {
+  if (!order) return null;
+  const live = WORK_ORDER_LIVE.includes(order.status);
+  const prev = order.workOrder && Number(order.workOrder.version) >= 1 ? order.workOrder : null;
+  if (!live) return prev;
+  const fingerprint = workOrderFingerprint(order);
+  const now = new Date().toISOString();
+  if (!prev) order.workOrder = { version: 1, createdAt: now, updatedAt: now, fingerprint };
+  else if (prev.fingerprint !== fingerprint) order.workOrder = { ...prev, version: Number(prev.version) + 1, updatedAt: now, fingerprint };
+  else order.workOrder = { ...prev, fingerprint };
+  return order.workOrder;
+}
+function workOrderOpeningsWord(n) {
+  const n10 = n % 10, n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return 'ПРОЁМ';
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return 'ПРОЁМА';
+  return 'ПРОЁМОВ';
+}
+function workOrderSheetsWord(n) {
+  const n10 = n % 10, n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return 'ЛИСТ';
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return 'ЛИСТА';
+  return 'ЛИСТОВ';
+}
+/** Name once, then windows, crew, date and area as separate items. */
+function workOrderServiceRowsHtml(order) {
+  return projectLines(order).map(line => {
+    const crew = projectLineCrewText(line);
+    const note = projectLineNote(line) || '';
+    const windows = line.kind === 'windows' ? `${line.windows.length} ${projectWindowsWord(line.windows.length)}` : note.replace(line.name, '').replace(/^\s*·\s*/, '');
+    const qty = projectLineQtyText(line);
+    return `<div class="wo-service-row" data-project-line="${academyEsc(line.key)}"><b class="wo-service-name">${academyEsc(line.name)}</b><div class="wo-service-meta">${windows ? `<span>${academyEsc(windows)}</span>` : ''}<span>${academyEsc(crew.people)}</span><span>${academyEsc(crew.date)}</span><span>${academyEsc(qty)}</span></div></div>`;
+  }).join('');
+}
+function workOrderWindowCutHtml(order, win) {
+  if (windowIsSmartFilm(order, win)) return `<div class="wo-window-cut"><div class="wo-block-title">Раскрой</div><div>Смарт-плёнка: заказ на завод по размерам. Раскрой не нужен.</div></div>`;
+  let plan;
+  try { plan = rollFilmCutPlan(order); } catch (_) { return ''; }
+  const pieces = (plan?.pieces || []).filter(piece => piece.window?.id === win.id);
+  if (!pieces.length) return '';
+  const combos = [];
+  (plan.combinations || []).forEach((combo, planIndex) => (combo.items || []).forEach(item => { if (item.window?.id === win.id) combos.push({ combo, item, planIndex }); }));
+  const rows = pieces.map((piece, index) => {
+    const hit = combos.find(entry => entry.item.id === piece.id) || combos[index];
+    const roll = hit ? filmCutInLabel(hit.combo.rollWidth, 0) : '';
+    const cut = hit ? `отрез ${hit.planIndex + 1}` : '';
+    return `<div class="wo-cut-line"><span>Лист ${academyEsc(filmCutSheetLabel(piece))}</span><span>Стекло ${academyEsc(filmCutGlassLabel(piece))}</span>${roll ? `<span>Рулон ${academyEsc(roll)}</span>` : ''}${cut ? `<span>${academyEsc(cut)}</span>` : ''}</div>`;
+  }).join('');
+  return `<div class="wo-window-cut"><div class="wo-block-title">РАСКРОЙ · ${pieces.length} ${workOrderSheetsWord(pieces.length)}</div>${rows}</div>`;
+}
+
 function renderWorkOrderHtml(order, printMode = false) {
   const client = getClient(order.clientId) || {};
   const site = projectSiteInfo(order, client);
@@ -16357,36 +16440,32 @@ function renderWorkOrderHtml(order, printMode = false) {
   const cut = renderWorkOrderCut(order);
   const visitAt = projectNextInstallPlan(order)?.installationAt || order.installationAt;
   const visit = visitAt ? fmtDateTime(visitAt) : 'не назначен';
+  const issued = order.workOrder && Number(order.workOrder.version) >= 1 ? order.workOrder : null;
+  const phone = client.phone ? formatClientPhoneDisplay(client.phone) : '';
 
-  // Owner, 2026-12-26: «он очень большой, нужно сделать компактнее, чтобы листать, и адаптация под комп».
-  // Where to go and what to do come first in one short row, then every size, then the cut of the roll films.
   return `
     <div class="work-order ${printMode ? '' : 'work-order-screen'}">
-
-      ${printMode ? `<div class="wo-head">
+      <div class="wo-head">
         <div>
           <div class="wo-label">ЗАКАЗ-НАРЯД</div>
           <h1 class="wo-number">${academyEsc(order.number)}</h1>
           <div class="wo-service">${academyEsc(orderServiceSummaryLabel(order))}</div>
+          ${issued ? `<div class="wo-version">Версия ${issued.version}</div>` : ''}
         </div>
-        <div class="wo-when">
-          <div class="wo-when-label">Выезд</div>
-          <div class="wo-when-value">${visit}</div>
-        </div>
-      </div>` : ''}
+      </div>
+
+      <div class="wo-depart">
+        <div class="wo-depart-label">ВЫЕЗД</div>
+        <div class="wo-depart-value">${visit}</div>
+      </div>
 
       <div class="wo-info">
-      ${printMode ? '' : `<div class="wo-block wo-visit">
-        <div class="wo-block-title">Выезд</div>
-        <div class="wo-address-value">${visit}</div>
-      </div>`}
-
       <div class="wo-block wo-address">
-        <div class="wo-block-title">Куда ехать</div>
+        <div class="wo-block-title">КУДА ЕХАТЬ</div>
         <div class="wo-address-value">${academyEsc(orderAddress(order, client) || 'адрес не указан')}</div>
         <div class="wo-contact">
           ${academyEsc(client.name || '')}
-          ${client.phone ? ' · ' + academyEsc(client.phone) : ''}
+          ${phone ? ' · ' + academyEsc(phone) : ''}
         </div>
       </div>
 
@@ -16399,8 +16478,8 @@ function renderWorkOrderHtml(order, printMode = false) {
 
       ${projectLines(order).length ? `
       <div class="wo-block">
-        <div class="wo-block-title">Услуги проекта</div>
-        <div class="grid gap-2 wo-services">${projectLineScopeRows(order)}</div>
+        <div class="wo-block-title">УСЛУГИ ПРОЕКТА</div>
+        <div class="wo-services">${workOrderServiceRowsHtml(order)}</div>
       </div>` : ''}
 
       ${workPlan ? `
@@ -16411,17 +16490,16 @@ function renderWorkOrderHtml(order, printMode = false) {
 
       ${notes ? `
       <div class="wo-block wo-notes">
-        <div class="wo-block-title">Особенности объекта</div>
+        <div class="wo-block-title">ОСОБЕННОСТИ ОБЪЕКТА</div>
         <div>${academyEsc(notes)}</div>
       </div>` : ''}
-
       </div>
 
       ${technicalWarnings.length ? `
       <div class="wo-block wo-technical-warning">
-        <div class="wo-block-title">⚠ ОБЯЗАТЕЛЬНО УТОЧНИТЬ НА ОБЪЕКТЕ ДО НАЧАЛА РАБОТ</div>
-        <ul>${workOrderWarningGroups(technicalWarnings, order).map(item => `<li><b>${academyEsc(item.fact)}:</b> ${academyEsc(item.where)}</li>`).join('')}</ul>
-        <div class="wo-warning-foot">Замерщик или бригадир должен зафиксировать эти данные в CRM до монтажа плёнки.</div>
+        <div class="wo-block-title">ОБЯЗАТЕЛЬНО УТОЧНИТЬ НА ОБЪЕКТЕ ДО НАЧАЛА РАБОТ</div>
+        <ul>${technicalWarnings.map(item => `<li>${academyEsc(item)}</li>`).join('')}</ul>
+        <div class="wo-warning-foot">Замерщик или бригадир должен зафиксировать эти данные в CRM до монтажа</div>
       </div>` : ''}
 
       ${renderWorkOrderWindows(order, rows)}
@@ -16508,42 +16586,35 @@ function renderWorkOrderWindows(order, rows) {
       `Сторона монтажа: ${side || 'НЕ УКАЗАНО'}`,
       `Доступ: ${managerSolarAccessOption(w.access)?.label || 'НЕ УКАЗАНО'}`,
     ] : [];
-    return { ...sizes[idx], technical, smart: windowIsSmartFilm(order, w), type: measureWindowTypeShortName(winTypeInfo(w.winType)), frame: windowFrameLabel(w), draw: windowSizeEntered(w) ? windowSVG({ id: `wo_${w.id}`, width: w.width, height: w.height, winType: w.winType, panelCount: w.panelCount, panels: w.panels, frenchCols: w.frenchCols, frenchRows: w.frenchRows }, { maxPx: 44, showDims: false }) : '' };
+    const film = sizes[idx]?.film || '';
+    return { ...sizes[idx], win: w, room: r.room?.name || sizes[idx]?.room || '', technical, smart: windowIsSmartFilm(order, w), type: measureWindowTypeShortName(winTypeInfo(w.winType)), frame: windowFrameLabel(w), film, draw: windowSizeEntered(w) ? windowSVG({ id: `wo_${w.id}`, width: w.width, height: w.height, winType: w.winType, panelCount: w.panelCount, panels: w.panels, frenchCols: w.frenchCols, frenchRows: w.frenchRows }, { maxPx: 220, showDims: true, drafting: true }) : '' };
   });
-  const facts = technical => technical.length ? `<div class="wo-facts">${technical.map(item => `<span class="${item.includes('НЕ УКАЗАНО') ? 'wo-missing' : ''}">${academyEsc(item)}</span>`).join('')}</div>` : '';
-  const total = list => {
-    const counted = list.filter(item => !item.excluded);
-    return { windows: list.length, qty: counted.reduce((sum, item) => sum + item.qty, 0), area: counted.reduce((sum, item) => sum + item.area, 0) };
-  };
-  const film = item => item.film === 'плёнка не выбрана' ? `<small class="wo-missing">${item.film}</small>` : `<small>${academyEsc(item.film)}</small>`;
-  const group = (list, title) => {
-    if (!list.length) return '';
-    const rooms = [];
-    list.forEach(item => {
-      if (!rooms.length || rooms[rooms.length - 1].id !== item.roomId) rooms.push({ id: item.roomId, name: item.room, items: [] });
-      rooms[rooms.length - 1].items.push(item);
-    });
-    const sum = total(list);
-    return `
-      <div class="wo-block wo-sizes">
-        <div class="wo-sizes-head"><div class="wo-block-title">${title}</div><b>Итого: ${sum.windows} ${projectWindowsWord(sum.windows)}, ${sum.qty} шт · ${sum.area.toFixed(2)} sq ft</b></div>
-        <div class="wo-rooms">${rooms.map(room => {
-          const one = key => new Set(room.items.map(key)).size === 1;
-          const sameFilm = one(item => item.film);
-          const sameFacts = one(item => item.technical.join('|'));
-          return `
-          <div class="wo-room">
-            <div class="wo-room-head"><b>${academyEsc(room.name)}</b><span>${sameFilm ? film(room.items[0]) : ''}</span><b class="wo-num">${total(room.items).area.toFixed(2)} sq ft</b></div>
-            <div class="wo-size wo-size-head"><span>№</span><span>Окно</span><span class="wo-num">Ширина, ${unit}</span><span class="wo-num">Высота, ${unit}</span><span class="wo-num">Шт</span><span class="wo-num">sq ft</span></div>
-            ${room.items.map(item => `<div class="wo-size${item.excluded ? ' off' : ''}"><span>${item.n}</span><span class="wo-name">${item.missing || !item.draw ? '' : `<span class="wo-draw">${item.draw}</span>`}<b>${academyEsc(item.name)}</b> <small>${academyEsc([item.type, item.frame ? `рама: ${item.frame.toLowerCase()}` : '', item.note].filter(Boolean).join('; '))}</small>${sameFilm ? '' : ` ${film(item)}`}</span><b class="wo-num">${item.missing ? '—' : item.width}</b><b class="wo-num">${item.missing ? '—' : item.height}</b><span class="wo-num">${item.qty}</span><span class="wo-num">${item.area.toFixed(2)}</span>${sameFacts ? '' : facts(item.technical)}</div>`).join('')}
-            ${sameFacts ? facts(room.items[0].technical) : ''}
-          </div>`;
-        }).join('')}</div>
-      </div>`;
-  };
+  const counted = items.filter(item => !item.excluded);
+  const area = counted.reduce((sum, item) => sum + (Number(item.area) || 0), 0);
   const smart = items.filter(item => item.smart);
   const roll = items.filter(item => !item.smart);
-  return `${group(roll, smart.length ? 'Размеры: плёнка из рулона' : 'Размеры')}${group(smart, 'Размеры: смарт-плёнка, заказ на завод. Раскрой не нужен')}`;
+  const card = item => `
+    <article class="wo-window${item.excluded ? ' off' : ''}">
+      <header class="wo-window-head">
+        <span class="wo-badge">${item.n}</span>
+        <div>
+          <b>${academyEsc(item.room)} · ${academyEsc(item.name)}</b>
+          <small>${academyEsc([item.type, item.frame ? `рама: ${item.frame.toLowerCase()}` : ''].filter(Boolean).join(' · '))} · ${Number(item.area || 0).toFixed(2)} sq ft</small>
+        </div>
+      </header>
+      ${item.draw ? `<div class="wo-draw-lg">${item.draw}</div>` : '<div class="wo-missing">Размеры не внесены</div>'}
+      <div class="wo-film">${item.film === 'плёнка не выбрана' ? `<span class="wo-missing">${academyEsc(item.film)}</span>` : academyEsc(item.film || '')}</div>
+      <dl class="wo-facts-list">
+        <div><dt>Размер</dt><dd>${item.missing ? '—' : `${academyEsc(String(item.width))} × ${academyEsc(String(item.height))} ${unit}`}</dd></div>
+        ${item.technical.map(fact => { const [label, ...rest] = fact.split(': '); const value = rest.join(': '); return `<div><dt>${academyEsc(label)}</dt><dd class="${value.includes('НЕ УКАЗАНО') ? 'wo-missing' : ''}">${academyEsc(value)}</dd></div>`; }).join('')}
+      </dl>
+      ${workOrderWindowCutHtml(order, item.win)}
+    </article>`;
+  const group = (list, title) => list.length ? `<div class="wo-block wo-sizes"><div class="wo-block-title">${title}</div><div class="wo-windows">${list.map(card).join('')}</div></div>` : '';
+  return `
+    <div class="wo-volume">ОБЪЁМ: ${items.length} ${workOrderOpeningsWord(items.length)} · ${area.toFixed(2)} SQFT</div>
+    ${group(roll, smart.length ? 'Размеры: плёнка из рулона' : 'Окна')}
+    ${group(smart, 'Размеры: смарт-плёнка, заказ на завод. Раскрой не нужен')}`;
 }
 
 /** The roll cut as a sheet of small strips: every cut keeps its place on the roll's width, many are seen at once. */
@@ -16583,16 +16654,19 @@ function renderWorkOrderCut(order) {
 function openWorkOrder(orderId) {
   const order = getOrder(orderId);
   if (!order) return;
+  ensureProjectWorkOrder(order);
+  const office = ['owner', 'manager'].includes(currentUser()?.role);
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-0 project-sizes-modal work-order-modal" role="dialog" aria-label="Заказ-наряд" data-rp-keep-layout>
       <style>${workOrderBodyCss()}</style>
       <div class="project-sizes-head">
-        <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(orderServiceSummaryLabel(order))}</p></div>
+        <div class="project-sizes-title"><h3>Заказ-наряд · ${academyEsc(order.number || '')}</h3><p>${academyEsc(orderServiceSummaryLabel(order))}${order.workOrder?.version ? ` · версия ${order.workOrder.version}` : ''}</p></div>
         <button type="button" class="btn-ghost project-sizes-close" aria-label="Закрыть" onclick="closeModal()">✕</button>
         <div class="project-sizes-actions">
           <button type="button" class="btn-primary" data-work-order-pdf onclick="saveWorkOrderPdf('${order.id}', this)">Скачать PDF</button>
-          <button type="button" class="btn-ghost" data-work-order-print onclick="${rpPdfOpensPhoneMenu() ? `saveWorkOrderPdf('${order.id}', this)` : `printWorkOrder('${order.id}')`}">Печать</button>
+          <button type="button" class="btn-ghost" data-work-order-print onclick="${rpPdfOpensPhoneMenu() ? `saveWorkOrderPdf('${order.id}', this)` : `printWorkOrder('${order.id}')`}">Распечатать</button>
+          ${office ? `<button type="button" class="btn-ghost" data-work-order-send onclick="sendWorkOrderToInstallers('${order.id}', this)">Отправить монтажникам</button>` : ''}
         </div>
         ${rpPdfOpensPhoneMenu() ? '<p class="work-order-pdf-hint">Откроется меню телефона: сохранить в «Файлы», отправить или напечатать.</p>' : ''}
       </div>
@@ -16602,8 +16676,26 @@ function openWorkOrder(orderId) {
     </div>
   </div>`;
   render();
-  // The phone's menu opens only right after a tap, so the file is made ready while he reads.
   if (rpPdfOpensPhoneMenu()) setTimeout(() => workOrderPdfFile(order).catch(() => {}), 400);
+}
+
+async function sendWorkOrderToInstallers(orderId, button) {
+  const order = getOrder(orderId);
+  if (!order || button?.disabled) return;
+  ensureProjectWorkOrder(order);
+  save();
+  const label = button?.textContent || 'Отправить монтажникам';
+  if (button) { button.disabled = true; button.textContent = 'Отправляю…'; }
+  try {
+    const response = await fetch('/api/v1/work-orders/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: orderId }) });
+    const body = await response.json().catch(() => null);
+    const message = body?.data?.message || body?.errors?.[0]?.message || (response.ok ? 'Заказ-наряд отправлен.' : 'Не удалось отправить заказ-наряд.');
+    alert(message);
+  } catch (error) {
+    alert('Не удалось отправить заказ-наряд. Проверьте связь и нажмите ещё раз.');
+  } finally {
+    if (button) { button.disabled = false; button.textContent = label; }
+  }
 }
 
 // Owner, 2026-11-10 (iPad): «ТЗ для монтажников открывается белым экраном, с которого не выйти».
@@ -16902,92 +16994,103 @@ function rpPdfBytes(pages, title) {
 
 function workOrderPrintCss() {
   return `
-    body { font-family: -apple-system, Arial, sans-serif; margin: 0; padding: 14mm; color: #0f172a; }
-    .wo-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
-               border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
-    .wo-label { font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #2563eb; }
-    .wo-number { font-size: 24px; font-weight: 900; margin: 2px 0; }
-    .wo-service { font-size: 13px; color: #475569; }
-    .wo-when { text-align: right; }
-    .wo-when-label { font-size: 10px; color: #64748b; }
-    .wo-when-value { font-size: 15px; font-weight: 800; }
-    .wo-block { margin-bottom: 14px; break-inside: avoid; }
-    .wo-block-title { font-size: 11px; font-weight: 800; color: #2563eb;
-                      text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
-    .wo-address-value { font-size: 16px; font-weight: 800; }
-    .wo-contact { font-size: 13px; color: #475569; margin-top: 2px; }
-    .wo-notes { padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; }
-    .wo-work-row { padding: 6px 10px; margin-bottom: 4px; background: #f8fafc; }
+    body { font-family: -apple-system, Arial, sans-serif; margin: 0; padding: 12mm; color: #002e32; background: #fff; }
+    .wo-head { border-bottom: 2px solid #002e32; padding-bottom: 10px; margin-bottom: 12px; }
+    .wo-label { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #004d4f; }
+    .wo-number { font-size: 26px; font-weight: 900; margin: 2px 0; color: #002e32; }
+    .wo-service, .wo-version { font-size: 14px; color: #004d4f; font-weight: 700; }
+    .wo-block { margin-bottom: 12px; break-inside: avoid; }
+    .wo-block-title { font-size: 12px; font-weight: 800; color: #004d4f; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+    .wo-address-value { font-size: 18px; font-weight: 800; color: #002e32; }
+    .wo-contact { font-size: 14px; color: #004d4f; margin-top: 2px; }
+    .wo-notes { padding: 10px 12px; background: #fff; border: 1px solid #d2e3da; border-radius: 8px; }
+    .wo-work-row { padding: 6px 10px; margin-bottom: 4px; background: #f7f8f9; }
     .wo-work-name { font-weight: 800; font-size: 13px; }
-    .wo-work-meta { font-size: 11px; color: #64748b; }
-    .smart-work-order-kit { padding: 10px; border: 1px solid #bfdbfe; border-radius: 4px; background: #eff6ff; }
+    .wo-work-meta { font-size: 12px; color: #004d4f; }
+    .smart-work-order-kit { padding: 10px; border: 1px solid #d2e3da; border-radius: 8px; background: #fff; }
     .smart-install-plan { margin: 14px 0; break-inside: auto; }
     .smart-install-plan-head, .smart-room-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .smart-install-plan-head h2 { margin: 2px 0; font-size: 16px; }
     .smart-room-plan { margin-top: 10px; }
-    .smart-room-title { padding: 5px 8px; border-radius: 6px; background: #dbeafe; }
-    .smart-room-title span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; background: #1d4ed8; color: #fff; }
-    .smart-room-title small { margin-left: auto; color: #475569; }
+    .smart-room-title { padding: 5px 8px; border-radius: 6px; background: #f7f8f9; color: #002e32; }
+    .smart-room-title span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; background: #004d4f; color: #f7f8f9; }
+    .smart-room-title small { margin-left: auto; color: #004d4f; }
     .smart-room-diagrams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-    .smart-room-diagram { padding: 7px; border: 1px solid #dbeafe; border-radius: 4px; break-inside: avoid; }
+    .smart-room-diagram { padding: 7px; border: 1px solid #d2e3da; border-radius: 4px; break-inside: avoid; }
     .smart-install-svg { display: block; width: 100%; height: auto; }
     .smart-room-route { margin-top: 4px; font-size: 10px; line-height: 1.4; }
-    .wo-photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .wo-photos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
     .wo-photos img { width: 100%; height: 90px; object-fit: cover; border-radius: 5px; }
     .wo-checklist label { display: block; font-size: 13px; margin: 4px 0; }
-    .wo-sign { display: flex; gap: 40px; margin-top: 26px; font-size: 11px; color: #64748b; }
+    .wo-sign { display: flex; gap: 24px; margin-top: 20px; font-size: 12px; color: #004d4f; }
     .wo-sign > div { flex: 1; }
-    .wo-sign-line { border-bottom: 1px solid #0f172a; height: 34px; margin-bottom: 4px; }
+    .wo-sign-line { border-bottom: 1px solid #002e32; height: 34px; margin-bottom: 4px; }
     ${workOrderBodyCss()}
     .wo-block.wo-sizes, .wo-block.wo-cut { break-inside: auto; }
-    .wo-block-title, .wo-sizes-head, .wo-cut-help, .wo-roll-head, .smart-install-plan-head, .smart-room-title { break-after: avoid; }
-    .wo-services > div { display: flex; justify-content: space-between; gap: 12px; padding: 0 0 4px !important; }
-    .wo-services > div > span:first-child > span { display: block; font-size: 11px; color: #475569; }
-    .smart-work-order-kit .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 6px; }
-    @page { margin: 10mm; }
+    .wo-window { break-inside: avoid; }
+    @page { margin: 10mm; size: letter; }
     @media print { body { padding: 0; } }
   `;
 }
-/** One look for the sizes and the cut, on the screen and on paper: colours come from the text, so both themes read. */
+/** One look for the work order on the phone, the computer, and paper. Colours follow the theme. */
 function workOrderBodyCss() {
   const line = part => `color-mix(in srgb, currentColor ${part}%, transparent)`;
   return `
-    .wo-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px 22px; align-items: start; }
-    .wo-services > div { padding: 4px 8px !important; border: 0 !important; background: transparent !important; font-size: 13px; }
-    .wo-services > div > span:first-child { min-width: 0; }
-    .wo-services > div > span:last-child { white-space: nowrap; font-weight: 700; }
-    .wo-technical-warning { padding: 9px 12px; border: 1px solid ${line(22)}; border-left: 4px solid #f97316; border-radius: 4px; font-size: 13px; line-height: 1.4; }
-    .wo-technical-warning ul { margin: 0; padding: 0; list-style: none; }
-    .wo-warning-foot { margin-top: 4px; }
-    .wo-sizes-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; margin-bottom: 6px; font-size: 14px; }
-    .wo-sizes-head .wo-block-title { margin: 0; }
-    .wo-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: 10px 14px; align-items: start; }
-    .wo-room { min-width: 0; border: 1px solid ${line(24)}; border-radius: 4px; overflow: hidden; break-inside: avoid; }
-    .wo-room-head { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; background: ${line(9)}; font-size: 14px; }
-    .wo-room-head > span { flex: 1; min-width: 0; }
-    .wo-size { display: grid; grid-template-columns: 24px minmax(0, 1fr) 70px 70px 28px 58px; gap: 0 8px; align-items: baseline; padding: 3px 10px; border-top: 1px solid ${line(12)}; font-size: 14px; line-height: 1.35; }
-    .wo-size-head { font-size: 11px; align-items: end; }
-    .wo-size.off > .wo-num { text-decoration: line-through; }
-    .wo-size small, .wo-room small { font-size: 12px; }
-    .wo-name { min-width: 0; overflow-wrap: anywhere; }
-    /* The drawing of the window (Owner, 2026-12-26): it left the sizes window and stands here, for the installer. */
-    .wo-size:has(.wo-draw) { align-items: center; }
-    .wo-draw { display: inline-grid; place-items: center; width: 48px; margin-right: 8px; vertical-align: middle; }
-    .wo-draw svg { display: block; }
-    .wo-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .wo-size-head .wo-num { white-space: normal; }
-    .wo-facts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 12px; line-height: 1.4; }
-    .wo-room > .wo-facts { padding: 4px 10px 5px; border-top: 1px solid ${line(12)}; }
-    .wo-missing { color: var(--lg-danger-text, #b91c1c); font-weight: 700; }
+    .work-order { max-width: 100%; overflow-x: hidden; }
+    .wo-head { margin-bottom: 10px; }
+    .wo-label { font-size: 12px; font-weight: 800; letter-spacing: .08em; }
+    .wo-number { font-size: 28px; line-height: 1.1; font-weight: 900; margin: 2px 0; }
+    .wo-service, .wo-version { font-size: 15px; font-weight: 700; }
+    .wo-depart { background: #002e32; color: #f7f8f9; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+    .wo-depart-label { font-size: 12px; font-weight: 800; letter-spacing: .08em; }
+    .wo-depart-value { font-size: 22px; font-weight: 900; line-height: 1.2; margin-top: 2px; }
+    .wo-info { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .wo-block { border: 1px solid ${line(24)}; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+    .wo-block-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+    .wo-address-value { font-size: 18px; font-weight: 800; overflow-wrap: anywhere; }
+    .wo-contact { font-size: 15px; margin-top: 4px; font-weight: 600; }
+    .wo-service-row { padding: 8px 0; border-top: 1px solid ${line(16)}; }
+    .wo-service-row:first-child { border-top: 0; padding-top: 0; }
+    .wo-service-name { display: block; font-size: 16px; font-weight: 800; }
+    .wo-service-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
+    .wo-service-meta span { font-size: 14px; font-weight: 600; border: 1px solid ${line(24)}; border-radius: 6px; padding: 2px 8px; }
+    .wo-technical-warning { border: 2px solid #8f2027; }
+    .wo-technical-warning .wo-block-title, .wo-warning-foot, .wo-missing { font-weight: 800; }
+    .wo-technical-warning ul { margin: 0; padding: 0 0 0 18px; }
+    .wo-technical-warning li { margin: 4px 0; font-size: 14px; font-weight: 600; }
+    .wo-warning-foot { margin-top: 8px; font-size: 13px; }
+    .wo-volume { font-size: 16px; font-weight: 900; letter-spacing: .02em; margin: 4px 0 10px; }
+    .wo-windows { display: grid; gap: 10px; }
+    .wo-window { border: 1px solid ${line(24)}; border-radius: 10px; padding: 12px; max-width: 100%; overflow: hidden; }
+    .wo-window-head { display: flex; gap: 10px; align-items: flex-start; }
+    .wo-badge { flex: 0 0 32px; height: 32px; border-radius: 8px; background: #004d4f; color: #f7f8f9; display: grid; place-items: center; font-weight: 900; }
+    .wo-window-head b { display: block; font-size: 16px; }
+    .wo-window-head small { display: block; margin-top: 2px; font-weight: 600; }
+    .wo-draw-lg { margin: 10px 0; background: #fff !important; color: #111 !important; display: flex; justify-content: center; }
+    .wo-draw-lg svg { max-width: 100%; height: auto; }
+    .wo-film { font-size: 15px; font-weight: 800; margin: 6px 0; overflow-wrap: anywhere; }
+    .wo-facts-list { margin: 0; }
+    .wo-facts-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid ${line(16)}; font-size: 14px; }
+    .wo-facts-list dt { font-weight: 700; }
+    .wo-facts-list dd { margin: 0; font-weight: 800; text-align: right; }
+    .wo-window-cut { margin-top: 8px; padding-top: 8px; border-top: 1px solid ${line(16)}; }
+    .wo-cut-line { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; font-weight: 600; margin-top: 4px; }
     .wo-cut-help { font-size: 12px; line-height: 1.4; margin-bottom: 6px; }
     .wo-roll { margin-bottom: 10px; }
     .wo-roll-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; font-size: 13px; margin-bottom: 5px; }
-    .wo-strips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 7px 14px; }
-    .wo-strip { min-width: 0; break-inside: avoid; }
+    .wo-strips { display: grid; grid-template-columns: 1fr; gap: 7px; }
+    .wo-strip { min-width: 0; }
     .wo-strip-head { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 1.35; }
-    .wo-strip-roll { position: relative; border: 1px solid ${line(45)}; border-radius: 2px; overflow: hidden; background: repeating-linear-gradient(45deg, ${line(14)} 0 1px, transparent 1px 6px); }
-    .wo-piece { position: absolute; top: 0; box-sizing: border-box; overflow: hidden; padding: 1px 5px; border-right: 1px solid ${line(60)}; border-bottom: 1px solid ${line(60)}; background: var(--wo-paper, #fff); font-size: 11px; line-height: 15px; }
+    .wo-strip-roll { position: relative; border: 1px solid ${line(45)}; border-radius: 2px; overflow: hidden; background: #fff; color: #002e32; }
+    .wo-piece { position: absolute; top: 0; box-sizing: border-box; overflow: hidden; padding: 1px 5px; border-right: 1px solid #002e32; border-bottom: 1px solid #002e32; background: #fff; color: #002e32; font-size: 11px; line-height: 15px; }
     .wo-piece b, .wo-piece span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .work-order-modal .project-sizes-actions { display: grid; grid-template-columns: 1fr; gap: 8px; width: 100%; }
+    .work-order-modal .project-sizes-actions button { min-height: 44px; width: 100%; white-space: nowrap; }
+    @media (min-width: 768px) {
+      .wo-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wo-windows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .work-order-modal .project-sizes-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
   `;
 }
 
@@ -23497,6 +23600,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   if (typeof opts.beforeCommit === 'function') opts.beforeCommit(o);
   o.status = newStatus;
   if (entersInstallation) refreshManualFilmNeededBy(o);
+  if (typeof ensureProjectWorkOrder === 'function' && (entersInstallation || ['installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress'].includes(newStatus))) ensureProjectWorkOrder(o);
   // «КП принято» from the card: the latest open proposal says so too (Owner's user test, 2026-10-23).
   // The client's online signature (premiumApplyServerProposalState) is not sent to /approve again.
   if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o, { signedOnline: opts.proposalSignedOnline === true });
@@ -36864,6 +36968,7 @@ function projectCardConfirmInstallation(oid) {
   };
   if (changeStatus(oid, 'installation_scheduled', state.currentUserId, { skipClientAuto: true })) {
     refreshManualFilmNeededBy(o);
+    if (typeof ensureProjectWorkOrder === 'function') ensureProjectWorkOrder(getOrder(oid) || o);
     save();
     notifyClientEventScheduled(oid, 'install');
     return;
