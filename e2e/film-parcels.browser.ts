@@ -210,6 +210,9 @@ async function main() {
       if (await chip.waitFor({state: 'visible', timeout: 20_000}).then(() => true, () => false)) {
         await chip.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center', inline: 'center'}));
         await check(page, '.rp-kanban-card [data-film-delivery]', 'the board');
+        // The day is what the manager looks for: a narrow column must not cut it off.
+        const cut = await page.locator('.rp-kanban-card [data-film-delivery] .crm-pill').evaluateAll((pills: HTMLElement[]) => pills.filter((pill) => pill.getBoundingClientRect().right > pill.closest('.rp-kanban-card')!.getBoundingClientRect().right).length);
+        assert.equal(cut, 0, `${look}: the film's day is cut off on the board`);
       } else console.log(`${look}: no film on the first view of the board`);
       await shot('5-board');
 

@@ -55,7 +55,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
         </div>
       ) : null}
       {card.delivery ? (
-        <div className="mt-2" data-film-delivery={card.delivery.tone}>
+        <div className="mt-2 [&_.crm-pill]:max-w-full [&_.crm-pill]:rounded-xl [&_.crm-pill]:whitespace-normal" data-film-delivery={card.delivery.tone}>
           <Pill tone={DELIVERY_TONE[card.delivery.tone]}>{card.delivery.title}{card.delivery.day ? ` · ${card.delivery.day}` : ""}</Pill>
         </div>
       ) : null}
