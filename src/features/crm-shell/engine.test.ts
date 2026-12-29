@@ -125,6 +125,27 @@ test("the calendar is the working calendar's events, with consultations booked f
   assert.deepEqual([wide.from, wide.to], ["2026-01-01", "2026-01-07"], "a range longer than two months is cut to a week");
 });
 
+test("the calendar shows dated open tasks once, and a manager sees his own plus the shared ones", () => {
+  const withTasks = {
+    ...payload,
+    tasks: [
+      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open" },
+      { id: "t-shared", title: "Общая задача", dueAt: "2026-04-22T14:00", teamIds: [], responsibleId: "", status: "open" },
+      { id: "t-other", title: "Чужая задача", dueAt: "2026-04-22T15:00", teamIds: ["u_m2"], responsibleId: "u_m2", status: "open" },
+      { id: "t-nodate", title: "Без даты", dueAt: "", teamIds: [], responsibleId: "u_o1", status: "open" },
+      { id: "t-done", title: "Сделано", dueAt: "2026-04-22T09:00", status: "done", doneAt: "2026-04-22T18:00:00.000Z" },
+      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open" },
+    ],
+  };
+  const ownerCal = runCrmEngine<CrmCalendar>(withTasks, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
+  const ownerTasks = ownerCal.events.filter((event) => event.kind === "task").map((event) => event.title);
+  assert.deepEqual(ownerTasks, ["Задача менеджера", "Общая задача", "Чужая задача"]);
+  assert.equal(ownerCal.events.filter((event) => event.id === "task:t-own").length, 1, "the same task is not copied twice");
+  assert.ok(ownerCal.events.some((event) => event.kind === "install" && event.projectId === "o1"), "project visits stay on the calendar");
+  const managerCal = runCrmEngine<CrmCalendar>(withTasks, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
+  assert.deepEqual(managerCal.events.filter((event) => event.kind === "task").map((event) => event.title), ["Задача менеджера", "Общая задача"]);
+});
+
 test("calendar events carry the coordinates the working map already found, and the map starts at the CRM's own center", () => {
   const consultation = {
     consultation_id: "c-78", status: "scheduled", scheduled_start_at: "2026-04-26T20:00:00Z", scheduled_end_at: "2026-04-26T21:00:00Z",

@@ -312,7 +312,7 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 
 export type CrmCalendarEvent = {
   id: string;
-  kind: "consultation" | "measure" | "install" | "complaint";
+  kind: "consultation" | "measure" | "install" | "complaint" | "task";
   /** Work type of one service card: film, electric, finish, silicone, other. */
   workKind?: string;
   /** Every work type on the job. A job with several types counts in each installer chip. */

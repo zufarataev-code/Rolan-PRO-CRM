@@ -40,6 +40,8 @@ test("calendar cards and map use role-aware full project links; lead consultatio
   assert.equal(calendarEventHref(project, "manager"), "/crm/projects/p-1?returnTo=%2Fcrm%2Fcalendar");
   assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "measurer"), "/legacy-crm#/consultation/c-1");
   assert.equal(calendarEventHref({projectId: "", consultationId: "c-1", leadId: "l-1"}, "owner"), "/crm/leads#show=l-1");
+  assert.equal(calendarEventHref({projectId: "", consultationId: "", leadId: "", kind: "task"}, "owner"), "/crm/tasks");
+  assert.equal(calendarEventHref({projectId: "p-1", consultationId: "", leadId: "", kind: "task"}, "manager"), "/crm/projects/p-1?returnTo=%2Fcrm%2Fcalendar");
 });
 
 // Next keeps one remembered answer for /legacy-crm with the «#…» of the first link, so a tap on a visit opened «Сегодня».

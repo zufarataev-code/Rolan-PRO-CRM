@@ -883,7 +883,77 @@ function crmShellCalendar(user, from, to) {
       mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
   }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
-  return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+  // Open tasks with a date sit on the same calendar as the visits. A task without a day stays in «Задачи».
+  const fromKey = key(start);
+  const toKey = key(end);
+  const seenTasks = new Set();
+  (Array.isArray(db.tasks) ? db.tasks : []).forEach(task => {
+    if (!task || task.status === 'done' || !task.id || seenTasks.has(String(task.id))) return;
+    if (user.role !== 'owner' && user.role !== 'manager') return;
+    const due = String(task.dueAt || '').trim();
+    if (!due) return;
+    const dayKey = typeof taskDueDateKey === 'function' ? taskDueDateKey(due, task) : due.slice(0, 10);
+    if (!dayKey || dayKey < fromKey || dayKey > toKey) return;
+    const team = Array.isArray(task.teamIds) ? task.teamIds.map(String) : [];
+    const assigned = Boolean(task.responsibleId) || team.length > 0;
+    const mine = task.responsibleId === user.id || team.includes(user.id);
+    // A manager sees his own tasks and the shared ones that have no assignee.
+    if (user.role === 'manager' && !mine && assigned) return;
+    seenTasks.add(String(task.id));
+    const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
+    const hasTime = timeMatch && !(timeMatch[1] === '00' && timeMatch[2] === '00');
+    let time = '';
+    let at = '';
+    if (hasTime) {
+      const legacyUtc = !/(?:Z|[+-]\d{2}:?\d{2})$/.test(due)
+        && (/^📞 Перезвонить:/.test(task.title || '') || /^AI follow-up:/.test(task.title || ''));
+      const stamp = legacyUtc ? `${due}Z` : due;
+      const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(stamp);
+      const when = zoned ? new Date(stamp) : new Date(stamp);
+      if (Number.isFinite(when.getTime())) {
+        at = when.toISOString();
+        time = zoned
+          ? `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
+          : `${timeMatch[1]}:${timeMatch[2]}`;
+      } else {
+        time = `${timeMatch[1]}:${timeMatch[2]}`;
+      }
+    }
+    if (!at) at = `${dayKey}T12:00:00.000Z`;
+    const links = typeof crmShellTaskLinks === 'function' ? crmShellTaskLinks(task, user) : { client: null, project: null, leadId: '' };
+    const client = links.client;
+    const people = [task.responsibleId, ...team].map(id => { const person = id ? getUser(id) : null; return person ? String(person.name || '').trim() : ''; }).filter(Boolean);
+    const uniquePeople = [...new Set(people)];
+    events.push({
+      id: `task:${task.id}`,
+      kind: 'task',
+      workKind: '',
+      workKinds: [],
+      service: '',
+      title: String(task.title || '').trim() || 'Задача',
+      color: '#7c3aed',
+      at,
+      day: dayKey,
+      time,
+      client: client ? String(clientDisplayName(client) || client.name || '') : '',
+      people: uniquePeople.join(', '),
+      address: '',
+      lat: null,
+      lon: null,
+      note: String(task.notes || '').trim(),
+      number: links.project?.label || '',
+      projectId: links.project?.open ? String(links.project.id) : '',
+      stage: '',
+      tagIds: [],
+      withoutMeasure: false,
+      leadId: links.leadId || '',
+      consultationId: '',
+      lead: false,
+      mine: user.role === 'owner' || mine || !assigned,
+    });
+  });
+  events.sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.id).localeCompare(String(b.id)));
+  return { user: crmShellUser(user), from: fromKey, to: toKey, today: key(new Date()), events, map: crmShellMapCenter() };
 }
 
 /**
