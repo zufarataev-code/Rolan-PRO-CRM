@@ -24,6 +24,10 @@ export async function register() {
     // Owner, 2026-12-19: «нужно, чтобы ты слушал и давал мне анализ» — every recorded call gets its text and review.
     const { startAutoCallReviewScheduler } = await import("./src/features/zadarma/auto-review");
     startAutoCallReviewScheduler();
+    // Owner, 2026-12-28: «нужно все записи туда дублировать» — the CRM reads Zadarma's call statistics itself,
+    // so calls and recordings reach «Звонки команды» even before the PBX notification address is entered.
+    const { startZadarmaHistorySyncScheduler } = await import("./src/features/zadarma/history-sync");
+    startZadarmaHistorySyncScheduler();
     // Owner, 2026-12-23: «15 касаний» — touches 5–15 until the client books, declines or writes STOP. Off by default.
     const { startLeadTouchChainScheduler } = await import("./src/features/sales/lead-touch-chain");
     startLeadTouchChainScheduler();

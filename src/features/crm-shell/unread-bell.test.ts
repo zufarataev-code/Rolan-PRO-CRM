@@ -48,7 +48,7 @@ test("the working CRM opens notices (marking them read) and client messages by t
   assert.match(html, /data-inbound-inbox/);
   assert.match(html, /else if \(typeof state\.modal === 'string' && state\.modal\.includes\('data-inbound-inbox'\)\) openInboundMessagesInbox\(\);/);
   assert.match(readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8"), /if \(win\.location\.hash !== hash\) \{\n\s+win\.location\.hash = hash;/);
-  assert.match(html, /function crmUnreadCounts\(\) \{\n  if \(!currentUser\(\)\) return \{ notices: 0, messages: 0 \};\n  return \{ notices: unreadCount\(\), messages: unreadInboundClientMessages\(\)\.length \};\n\}/);
+  assert.match(html, /function crmUnreadCounts\(\) \{\n  if \(!currentUser\(\)\) return \{ notices: 0, messages: 0 \};\n  return \{ notices: unreadCount\(\), messages: unreadMessagesTotal\(\) \};\n\}/);
 });
 
 // Owner, 2026-12-07: «зелёная чёрточка большая на пол-экрана — замени на что-нибудь полезное».
@@ -65,7 +65,7 @@ test("inside /crm the working CRM hides its own bell and client messages: one of
   assert.match(css, /\$\{ON\} \.app-topbar button\[onclick="openInboundMessagesInbox\(\)"\],/);
   assert.match(css, /\$\{ON\} \.app-topbar button\[onclick\*="state\.view='notifications'"\],/);
   assert.match(html, /<button class="topbar-icon-btn relative" onclick="state\.view='notifications'; markAllRead\(\);" title="Уведомления"/);
-  assert.match(html, /onclick="openInboundMessagesInbox\(\)" title="Открыть входящие SMS и WhatsApp"/);
+  assert.match(html, /onclick="openInboundMessagesInbox\(\)" title="Сообщения клиентов: Messenger, WhatsApp, SMS"/);
 });
 
 // Owner, 2026-12-13: «ты забыл про иконку сообщений сверху и уведомления».

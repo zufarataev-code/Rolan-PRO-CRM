@@ -64,7 +64,7 @@ test("a full device cache allows the owner and manager to open and save the shar
       parseHash: noop,
       renderNow: () => calls.push("rendered"),
       cloudLeaveDeviceView: () => calls.push("unlocked"),
-      syncTwilioMessages: noop, refreshTwilioStatus: noop, refreshEmailChannelStatus: noop,
+      syncTwilioMessages: noop, syncMessengerThreads: noop, refreshTwilioStatus: noop, refreshEmailChannelStatus: noop,
       refreshZadarmaStatus: noop, syncZadarmaCalls: noop,
       projectMonthRevenueCache: null, wizCleanupRunning: false,
       cloudScheduleSave: () => saved.push(structuredClone(context.db)),
