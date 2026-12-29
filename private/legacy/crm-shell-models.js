@@ -901,21 +901,23 @@ function crmShellCalendar(user, from, to) {
     if (user.role === 'manager' && !mine && assigned) return;
     seenTasks.add(String(task.id));
     const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
-    const hasTime = timeMatch && !(timeMatch[1] === '00' && timeMatch[2] === '00');
+    // A wall-clock 00:00 means the task has a day and no hour. A timestamp with a zone is a real instant:
+    // 00:00 UTC is 16:00 or 17:00 of the previous Los Angeles day, and that hour must stay on the card.
+    const legacyUtc = !/(?:Z|[+-]\d{2}:?\d{2})$/.test(due)
+      && (/^📞 Перезвонить:/.test(task.title || '') || /^AI follow-up:/.test(task.title || ''));
+    const stamp = legacyUtc ? `${due}Z` : due;
+    const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(stamp);
+    const hasTime = Boolean(timeMatch) && (zoned || !(timeMatch[1] === '00' && timeMatch[2] === '00'));
     let time = '';
     let at = '';
     if (hasTime) {
-      const legacyUtc = !/(?:Z|[+-]\d{2}:?\d{2})$/.test(due)
-        && (/^📞 Перезвонить:/.test(task.title || '') || /^AI follow-up:/.test(task.title || ''));
-      const stamp = legacyUtc ? `${due}Z` : due;
-      const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(stamp);
-      const when = zoned ? new Date(stamp) : new Date(stamp);
+      const when = new Date(stamp);
       if (Number.isFinite(when.getTime())) {
         at = when.toISOString();
         time = zoned
           ? `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
           : `${timeMatch[1]}:${timeMatch[2]}`;
-      } else {
+      } else if (timeMatch) {
         time = `${timeMatch[1]}:${timeMatch[2]}`;
       }
     }

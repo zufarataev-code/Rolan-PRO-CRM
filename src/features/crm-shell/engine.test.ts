@@ -135,11 +135,14 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
       { id: "t-nodate", title: "Без даты", dueAt: "", teamIds: [], responsibleId: "u_o1", status: "open" },
       { id: "t-done", title: "Сделано", dueAt: "2026-04-22T09:00", status: "done", doneAt: "2026-04-22T18:00:00.000Z" },
       { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open" },
+      { id: "t-utc", title: "Полночь UTC", dueAt: "2026-04-23T00:00:00.000Z", teamIds: [], responsibleId: "u_o1", status: "open" },
     ],
   };
   const ownerCal = runCrmEngine<CrmCalendar>(withTasks, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
   const ownerTasks = ownerCal.events.filter((event) => event.kind === "task").map((event) => event.title);
-  assert.deepEqual(ownerTasks, ["Задача менеджера", "Общая задача", "Чужая задача"]);
+  assert.deepEqual(ownerTasks, ["Задача менеджера", "Общая задача", "Чужая задача", "Полночь UTC"]);
+  const midnight = ownerCal.events.find((event) => event.id === "task:t-utc");
+  assert.deepEqual([midnight?.day, midnight?.time, midnight?.at], ["2026-04-22", "17:00", "2026-04-23T00:00:00.000Z"], "UTC midnight keeps its Los Angeles hour");
   assert.equal(ownerCal.events.filter((event) => event.id === "task:t-own").length, 1, "the same task is not copied twice");
   assert.ok(ownerCal.events.some((event) => event.kind === "install" && event.projectId === "o1"), "project visits stay on the calendar");
   const managerCal = runCrmEngine<CrmCalendar>(withTasks, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
