@@ -83,6 +83,9 @@ jobs:
       ENABLE_DEMO_LOGIN: "false"
       WEBSITE_LEAD_INGEST_SECRET: ci-only-website-ingest-secret-not-for-production
       CALLRAIL_WEBHOOK_SIGNING_KEY: ci-only-callrail-signing-key-not-for-production
+      # The Messenger test plays the bot's Worker itself: CI never calls the live one.
+      FACEBOOK_MESSENGER_SHARED_SECRET: ci-only-messenger-shared-secret-not-for-production
+      FACEBOOK_MESSENGER_WORKER_URL: http://127.0.0.1:3199
       CALLRAIL_COMPANY_ID: "900000001"
       GOOGLE_ADS_AUTO_SYNC: "off"
       APP_URL: http://127.0.0.1:3000
@@ -153,6 +156,21 @@ jobs:
           echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
 
+      - name: Manager sizes window on the whole screen
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/manager-sizes.browser.ts
+
+      - name: Manager sizes window screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-sizes-screenshots
+          path: test-results/manager-sizes/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: A booked measurement is not a finished one, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -204,6 +222,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Mail mailboxes (Ящики, От кого), owner and manager
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/mail-mailboxes.browser.ts
+
+      - name: Mail mailboxes screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mail-mailboxes-screenshots
+          path: test-results/mail-mailboxes/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Call-back screens (Перезвонить)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -216,6 +249,21 @@ jobs:
         with:
           name: lead-callback-screenshots
           path: test-results/lead-callback/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Team calls read from Zadarma's statistics, both themes, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/team-calls-sync.browser.ts
+
+      - name: Team calls screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: team-calls-sync-screenshots
+          path: test-results/team-calls-sync/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -426,6 +474,22 @@ jobs:
         with:
           name: chat-files-screenshots
           path: test-results/chat-files/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Messenger, WhatsApp and SMS in one list, answers and files, phone and desktop
+        if: ${{ !cancelled() }}
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/messenger-inbox.browser.ts
+
+      - name: Messenger inbox screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: messenger-inbox-screenshots
+          path: test-results/messenger-inbox/
           if-no-files-found: ignore
           retention-days: 7
 

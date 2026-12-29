@@ -413,6 +413,7 @@ const PG_TYPE_KINDS: Record<string, { kind: PushKind; withOwners: boolean; title
   "site.absent": { kind: "site_notice", withOwners: false, title: "Работа сдана без клиента" },
   "lead.whatsapp_message": { kind: "client_message", withOwners: true, title: "Новое сообщение WhatsApp" },
   "lead.sms_reply": { kind: "client_message", withOwners: true, title: "Новое SMS" },
+  "messenger.client_message": { kind: "client_message", withOwners: true, title: "Новое сообщение Messenger" },
 };
 
 export const PG_PUSH_TYPES = Object.keys(PG_TYPE_KINDS);

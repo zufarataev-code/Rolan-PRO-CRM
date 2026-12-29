@@ -17,7 +17,80 @@ export type CallAnalysis = {
   clientMood?: string;
   /** Whether the call ended with a concrete next step (a date, a measurement, a sent price); null when unclear. */
   nextStepAgreed?: boolean | null;
+  /**
+   * Owner, 2026-12-28: «бот должен учиться на разговорах Данила… обучать того бота, кто сейчас на Фейсбуке».
+   * What the Messenger bot can learn from this call. No client details and no prices, see scrubLessonText.
+   */
+  lessons?: CallLesson[];
+  /** Tokens billed for this review and what they cost, so the owner sees the real price per call. */
+  usage?: CallReviewUsage;
 };
+
+export const CALL_LESSON_KINDS = ["product", "answer", "objection", "phrase", "avoid"] as const;
+export type CallLessonKind = (typeof CALL_LESSON_KINDS)[number];
+/**
+ * product: a fact about a film or the service; answer: a client question and how it was answered;
+ * objection: a doubt and how it was handled; phrase: wording that moved the call on; avoid: what not to do.
+ */
+export type CallLesson = { kind: CallLessonKind; question: string; answer: string };
+
+export type CallReviewUsage = { model: string; inputTokens: number; outputTokens: number; costCents: number };
+
+/** Dollars per million tokens, input and output (Anthropic list prices). */
+const MODEL_PRICES: Record<string, [number, number]> = {
+  "claude-haiku-4-5-20251001": [1, 5],
+  "claude-sonnet-4-6": [3, 15],
+  "claude-opus-4-6": [5, 25],
+};
+
+export function reviewUsage(
+  model: string,
+  usage: { input_tokens: number; output_tokens: number } | null,
+): CallReviewUsage | undefined {
+  if (!usage) return undefined;
+  const [inPrice, outPrice] = MODEL_PRICES[model] ?? MODEL_PRICES["claude-sonnet-4-6"];
+  const dollars = (usage.input_tokens * inPrice + usage.output_tokens * outPrice) / 1_000_000;
+  return { model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, costCents: Math.round(dollars * 10_000) / 100 };
+}
+
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const URL_TEXT = /\b(?:https?:\/\/|www\.)\S+/gi;
+const PHONE = /\+?\d[\d\s().-]{6,}\d/g;
+const MONEY = /\$\s?\d[\d,.]*(?:\s?k\b)?|\d[\d,.]*\s?(?:k\b\s?)?(?:\$|usd\b|dollars?\b|bucks\b|долл\S*|бакс\S*)/gi;
+const STREET = /\b\d{1,6}\s+(?:[A-Za-z]+\s){0,3}(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|ct|court|pl|place|hwy|pkwy)\b\.?/gi;
+
+/**
+ * A lesson goes to another bot, so client details and prices never ride along, even if the model slipped:
+ * e-mails, links, phone numbers, street addresses and amounts of money are cut out.
+ */
+export function scrubLessonText(value: string) {
+  return value
+    .replace(EMAIL, "")
+    .replace(URL_TEXT, "")
+    .replace(STREET, "")
+    .replace(MONEY, "")
+    .replace(PHONE, "")
+    .replace(/\s+([,.!?;:])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function cleanLessons(value: unknown): CallLesson[] {
+  if (!Array.isArray(value)) return [];
+  const lessons: CallLesson[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const kind = String(record.kind ?? "").trim().toLowerCase() as CallLessonKind;
+    if (!CALL_LESSON_KINDS.includes(kind)) continue;
+    const question = scrubLessonText(cleanText(record.question, 300));
+    const answer = scrubLessonText(cleanText(record.answer, 400));
+    if (answer.length < 8) continue;
+    lessons.push({ kind, question, answer });
+    if (lessons.length >= 6) break;
+  }
+  return lessons;
+}
 
 const MAX_TRANSCRIPT_CHARS = 28_000;
 const DEFAULT_TAGS: CallAnalysisTagOption[] = [
@@ -70,7 +143,9 @@ export function buildCallAnalysisPrompt(input: {
     ' "promises": ["что менеджер пообещал клиенту (цену, срок, перезвонить, прислать КП), до 5 пунктов; пустой массив если ничего"],',
     ' "client_mood": "настроение клиента в 2–5 словах по-русски",',
     ' "next_step_agreed": "true если договорились о конкретном следующем шаге (дата, замер, отправка цены), false если звонок закончился без него",',
-    ' "score": "оценка работы менеджера от 1 до 10 (число)"}',
+    ' "score": "оценка работы менеджера от 1 до 10 (число)",',
+    ' "lessons": [{"kind": "product | answer | objection | phrase | avoid", "question": "что спросил или в чём сомневался клиент, по-русски (для product и phrase можно пусто)", "answer": "как ответил менеджер или что надо знать, по-русски, так чтобы этим мог пользоваться бот в переписке"}]}',
+    "lessons — до 6 уроков для бота, который переписывается с клиентами в Facebook: факты о плёнках и услуге (product), вопрос клиента и удачный ответ (answer), возражение и как его сняли (objection), удачная фраза (phrase), чего делать не надо (avoid). Не пиши в уроках имена, телефоны, адреса, почту, названия компаний клиентов и любые цены или суммы. Если учиться нечему — пустой массив.",
     "",
     "Расшифровка звонка:",
     '"""',
@@ -128,5 +203,6 @@ export function parseCallAnalysis(text: string, tags: CallAnalysisTagOption[] = 
     promises: cleanList(data.promises, 5),
     clientMood: cleanText(data.client_mood ?? data.clientMood, 80),
     nextStepAgreed: agreed(data.next_step_agreed ?? data.nextStepAgreed),
+    lessons: cleanLessons(data.lessons),
   };
 }
