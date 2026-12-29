@@ -1,4 +1,4 @@
-import { ROLE_CODES } from "@/lib/auth/constants";
+import { ROLE_CODES, normalizeRoleCode, normalizeRoleCodes } from "@/lib/auth/constants";
 import { prisma } from "@/lib/db";
 
 /**
@@ -61,7 +61,7 @@ export async function resolvePreviewSession<P>(
   }
 
   const subject = await loadSessionUser(previewUserId);
-  if (!subject || !subject.is_active || subject.user_accesses.some((access) => access.role.code === ROLE_CODES.OWNER)) {
+  if (!subject || !subject.is_active || subject.user_accesses.some((access) => normalizeRoleCode(access.role.code) === ROLE_CODES.OWNER)) {
     return null;
   }
 
@@ -70,7 +70,7 @@ export async function resolvePreviewSession<P>(
 
   return {
     user: { ...subject, user_accesses: accesses },
-    roles: accesses.map((access) => access.role.code),
+    roles: normalizeRoleCodes(accesses.map((access) => access.role.code)),
     payload: realSession.payload,
     preview: {
       actorUserId: realSession.user.user_id,

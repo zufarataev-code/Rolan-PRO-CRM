@@ -1,4 +1,4 @@
-import { ROLE_CODES } from "@/lib/auth/constants";
+import { ROLE_CODES, normalizeRoleCodes } from "@/lib/auth/constants";
 import { prisma } from "@/lib/db";
 
 /**
@@ -263,7 +263,7 @@ export async function loadDirectoryMembers(
   const linked = new Set([...ownIds.values()].flat());
   const members: DirectoryMember[] = [];
   for (const user of ordered) {
-    const roles = user.user_accesses.map((access) => access.role.code);
+    const roles = normalizeRoleCodes(user.user_accesses.map((access) => access.role.code));
     let legacyUserIds = ownIds.get(user.user_id) ?? [];
     const shared = legacyUserIds.length !== user.legacy_user_ids.length;
     const legacyRoles = legacyRolesForServerRoles(roles);
