@@ -24,7 +24,7 @@ function leaves(role: FieldRole, hash: string, framed = false) {
   window.self = window;
   window.top = framed ? {} : window;
   vm.runInNewContext(script, { window });
-  return to;
+  return to as string | null;
 }
 
 test("an installer and a measurer never land in the working CRM: sign-in, notifications, calendar and old addresses lead to /crm", () => {

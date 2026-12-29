@@ -456,7 +456,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       const shown = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`document.documentElement.dataset.rpCrmTheme || 'light'`)));
       if (!shown.every((name) => name === theme)) throw new Error('a frame shows another theme');
       result = await audit(page);
-      if (theme === 'light' && (role === 'installer' || role === 'measurer')) {
+      if (theme === 'light') {
         const dark = (await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(DARK_PANELS).catch(() => [])))).flat();
         if (dark.length) failures.push(`${key}: dark panels in the light theme: ${dark.join('; ')}`);
       }

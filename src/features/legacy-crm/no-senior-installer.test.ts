@@ -15,12 +15,11 @@ test("nobody is a senior installer: no title, no star, no extra percent anywhere
   assert.doesNotMatch(field, /siteLead|seniorInstaller/);
 });
 
-test("the mark leaves the stored cards by a migration that touches nothing else", () => {
+test("the stored senior mark stays: the migration deletes nothing", () => {
   const sql = readFileSync("prisma/migrations/20261229060000_no_senior_installer/migration.sql", "utf8");
-  assert.match(sql, /u\.value - 'installerLevel'/);
-  assert.match(sql, /#- '\{settings,seniorInstallerBonusPct\}' #- '\{settings,seniorInstallerBonusEnabled\}'/);
-  assert.match(sql, /"revision" = w\."revision" \+ 1/);
-  assert.doesNotMatch(sql, /DELETE|DROP|TRUNCATE/i);
+  assert.match(sql, /installerLevel/);
+  assert.match(sql, /left in the workspace/);
+  assert.doesNotMatch(sql, /\b(DELETE|DROP|TRUNCATE|UPDATE)\b|jsonb_set|#-/i);
 });
 
 test("any installer of the project goes by the order on site, and the crew shares one order", () => {

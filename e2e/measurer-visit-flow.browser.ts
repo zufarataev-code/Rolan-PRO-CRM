@@ -277,7 +277,7 @@ async function main() {
           const oneShell = async (where: string) => {
             need(await page.evaluate('window.sameShell === true'), `${where}: the page was loaded again`);
             need(new URL(page.url()).pathname.startsWith('/crm'), `${where}: left the CRM for ${page.url()}`);
-            for (const item of page.frames().filter((frame) => frame !== page.mainFrame())) {
+            for (const item of page.frames().filter((frame: { url(): string }) => frame !== page.mainFrame())) {
               need(!(await item.evaluate(() => [...document.querySelectorAll('.app-topbar, .mobile-primary-nav, .app-sidebar')].some((node) => (node as HTMLElement).getBoundingClientRect().height > 0)).catch(() => false)), `${where}: a second menu or header`);
             }
             if (iphone) {

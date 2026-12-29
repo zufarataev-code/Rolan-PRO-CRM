@@ -542,6 +542,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Every menu item stays in the one CRM shell
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/one-crm-shell.browser.ts
+
       - name: New /crm interface is the landing page (#578)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

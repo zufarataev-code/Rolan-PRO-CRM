@@ -78,7 +78,9 @@ export function countMoney(own: OwnWorkspace, week: string, period: { from: stri
 /** What the day screen needs after every press: quick, without the pay calculation. */
 export async function dayPart(userId: string, now = new Date()) {
   const today = dateInZone(now, DAY_ZONE);
-  const [byUser, site] = await Promise.all([loadDays([userId], addDays(today, -14), today, now), loadSiteSteps({ orderIds: rows(own.payload.orders).map((order) => String(order.id ?? "")).filter(Boolean), since: addDays(today, -45) })]);
+  const team = await readTeamWorkspace();
+  const orderIds = team ? rows(ownWorkspace(team.payload, team.members, userId).payload.orders).map((order) => String(order.id ?? "")).filter(Boolean) : [];
+  const [byUser, site] = await Promise.all([loadDays([userId], addDays(today, -14), today, now), loadSiteSteps({ orderIds, since: addDays(today, -45) })]);
   const days = byUser.get(userId)!;
   const date = workDate(days, now);
   const current = days.get(date);
