@@ -41,6 +41,8 @@ function load(order: Row, role = 'owner', flag = '1') {
     catalogLabel: (item: Row) => item?.name || '',
     mm_to_inches: (mm: number) => mm / 25.4,
     // The working card's stage line: 9 buttons, 4 done, 1 skipped, payment opens a card workspace.
+    // The same card as on the working page; its own test is project-pass.test.ts.
+    projectPassHtml: (o: Row, c: Row) => `<div data-project-pass>${o.number} ${c?.name}</div>`,
     renderOrderCleanProgress: () => ['done', 'skipped', 'done', 'done', 'done', 'current', 'next', 'next', 'next']
       .map((state, index) => `<button type="button" class="order-clean-stage-btn ${state}" onclick="${index === 7 ? "projectCardOpenWorkspace('payment')" : `stage${index}()`}"></button>`).join(''),
     projectCardOpenWorkspace: (key: string) => { calls.push(`workspace:${key}`); return true; },

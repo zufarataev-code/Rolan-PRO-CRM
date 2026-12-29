@@ -98,10 +98,20 @@ export type AnthropicApiRequest = {
   system?: string;
 };
 
+export type AnthropicUsage = { input_tokens: number; output_tokens: number };
+
 export async function requestAnthropicMessage(
   apiKey: string,
   request: AnthropicApiRequest,
 ) {
+  return (await requestAnthropicMessageWithUsage(apiKey, request)).text;
+}
+
+/** Same request, plus the tokens Anthropic billed for it, so a caller can store what the answer cost. */
+export async function requestAnthropicMessageWithUsage(
+  apiKey: string,
+  request: AnthropicApiRequest,
+): Promise<{ text: string; usage: AnthropicUsage | null }> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -115,7 +125,7 @@ export async function requestAnthropicMessage(
   });
 
   const payload = (await response.json().catch(() => null)) as
-    | { content?: Array<{ type?: string; text?: string }>; error?: { message?: string } }
+    | { content?: Array<{ type?: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number }; error?: { message?: string } }
     | null;
 
   if (!response.ok) {
@@ -137,5 +147,8 @@ export async function requestAnthropicMessage(
     throw new AnthropicRequestError("empty_response", "Anthropic returned an empty response.", 502);
   }
 
-  return text;
+  const input = Number(payload?.usage?.input_tokens);
+  const output = Number(payload?.usage?.output_tokens);
+  const usage = Number.isFinite(input) && Number.isFinite(output) ? { input_tokens: input, output_tokens: output } : null;
+  return { text, usage };
 }
