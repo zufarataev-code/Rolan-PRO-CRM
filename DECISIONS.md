@@ -6,6 +6,12 @@
 - The owner sets this in Settings → «Уведомления сотрудникам». The checkbox «Получать уведомления о новых лидах» is on by default for the owner and managers, and off and disabled for field roles. A field cabinet does not ring for new leads.
 - Defaults live in `staff-routing.ts`. Saved role rules and the per-user checkbox override them. The migration only adds the two user columns. A person with no saved choice follows the role checkbox.
 
+## 2026-12-29 — Measurement property type chooses the room names
+
+- Owner, 2026-12-29. A measurement starts with «Резиденция» or «Коммерческое». The choice is stored on the measurement and can be changed later. A new measurement for a B2B client or a company defaults to commercial; otherwise residential. An existing measurement without a stored type stays residential and is not rewritten.
+- This replaces, for the operating measurement, the older rule that site type is never inferred from B2B/B2C. New Order still asks for the site type itself.
+- Room-name lists are owner settings, not a hard-coded catalog beyond the starting defaults. Commercial offices and meeting rooms number themselves. Facade windows may add a side and a floor.
+
 ## 2026-12-29 — A manager login sees the shared calendar even when the role or the staff card is written differently
 
 - The office calendar is one schedule for the owner and every manager. A login whose role is stored as `manager`, `sales`, `office` or `Менеджер` is a manager. A login whose staff card is linked only while the calendar is opening still gets that card. Field roles stay on their own visits.
