@@ -142,12 +142,29 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   pointer-events: none;
 }
 :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy {
+  --rp-coastal-plate: rgb(7 43 51 / .76);
+  --rp-coastal-ink: #f0faf8;
+  --rp-coastal-soft: #d6eee9;
+  --rp-coastal-link: #d6eee9;
+  --rp-coastal-link-hover: #fff;
   flex-basis: auto;
   padding: 5px 9px;
   border-radius: 6px;
-  background-color: rgb(7 43 51 / .76);
+  background-color: var(--rp-coastal-plate);
 }
-:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(h1,p) { color: #f0faf8 !important; }
+/* Owner, 2026-12-26: no dark boxes in the light theme. In the CRM's light theme the header's title sits on a light
+   plate over the sea photo, in dark letters; the dark theme keeps the dark plate above. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy {
+  --rp-coastal-plate: rgb(255 255 255 / .92);
+  --rp-coastal-ink: #153339;
+  --rp-coastal-soft: #405f65;
+  --rp-coastal-link: #004d4f;
+  --rp-coastal-link-hover: #002e32;
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(h1,p) {
+  color: var(--rp-coastal-ink) !important;
+  -webkit-text-fill-color: var(--rp-coastal-ink);
+}
 :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header :is(a,button):focus-visible {
   outline: 2px solid #b9f8d1;
   outline-offset: 3px;
@@ -183,19 +200,21 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
 }
 .rp-glass-route .rp-coastal-utility-ribbon :is(button,a) > svg { color: var(--ccs-cyan); }
 .rp-glass-route .rp-coastal-utility-ribbon :is(button,a):focus-visible { outline: 2px solid var(--ccs-cyan); }
-.rp-glass-route .rp-coastal-page-header-copy .cc-sub { color:#f0faf8; }
+.rp-glass-route .rp-coastal-page-header-copy .cc-sub { color: var(--rp-coastal-ink); }
 /* Keep headings readable over the photo regardless of the route's muted token. */
 :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy {
-  --lg-muted: #d6eee9;
-  --muted-foreground: #d6eee9;
+  --lg-muted: var(--rp-coastal-soft);
+  --muted-foreground: var(--rp-coastal-soft);
 }
 :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy .rp-coastal-subtitle {
-  color: #d6eee9 !important;
+  color: var(--rp-coastal-soft) !important;
+  -webkit-text-fill-color: var(--rp-coastal-soft);
 }
 :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(a,button) {
-  color: #d6eee9 !important;
+  color: var(--rp-coastal-link) !important;
+  -webkit-text-fill-color: var(--rp-coastal-link);
 }
 :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(a,button):hover {
-  color: #fff !important;
+  color: var(--rp-coastal-link-hover) !important;
   text-decoration: underline;
 }

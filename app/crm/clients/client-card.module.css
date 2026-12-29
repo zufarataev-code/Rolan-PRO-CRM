@@ -1,7 +1,11 @@
 /* Colour and hierarchy from the approved client-card reference, not a new view. */
 .card {
   --cc-deep: #064e53;
-  --cc-banner-ink: #f4ffff;
+  --cc-banner-ink: #002e32;
+  --cc-banner-soft: #33555b;
+  --cc-chip: #ffffff;
+  --cc-chip-line: #a8c7c8;
+  --cc-chip-ink: #004d4f;
   --cc-divider: #a8c7c8;
   --cc-surface: #edf7f7;
   --cc-tile: #e2f1f1;
@@ -19,6 +23,11 @@
 
 :global(html[data-rp-crm-theme="emerald"]) .card {
   --cc-deep: #07504b;
+  --cc-banner-ink: #f4ffff;
+  --cc-banner-soft: #d1eeea;
+  --cc-chip: #0b3a43;
+  --cc-chip-line: #8fc9c4;
+  --cc-chip-ink: #f4ffff;
   --cc-divider: #43766f;
   --cc-surface: #112f2a;
   --cc-tile: #1b4239;
@@ -42,10 +51,10 @@
 
 /* The general-purpose badge colors assume a pale card, not the teal hero. */
 .banner > div:last-child > span {
-  border: 1px solid #8fc9c4;
+  border: 1px solid var(--cc-chip-line);
   border-radius: 3px;
-  color: var(--cc-banner-ink);
-  background: transparent;
+  color: var(--cc-chip-ink);
+  background: var(--cc-chip);
 }
 .banner > div:last-child > :global(.text-success) {
   border-color: #b6e4d4;
@@ -62,7 +71,7 @@
   overflow-wrap: anywhere;
 }
 
-.representative { margin-top: 4px; color: #d1eeea; font-size: .78rem; overflow-wrap: anywhere; }
+.representative { margin-top: 4px; color: var(--cc-banner-soft); font-size: .78rem; overflow-wrap: anywhere; }
 
 .contacts, .metrics, .source, .projects {
   min-width: 0;
@@ -130,23 +139,33 @@
   .contacts a { min-height: 28px; display: inline-flex; align-items: center; }
 }
 
-/* The right side keeps the original photographic pixels unobscured. */
+/* Owner, 2026-12-26: no dark panels in the light theme. In the light theme the sea header is the daylight photo under a
+   white veil, with dark letters; the dark theme keeps the night photo below, and its right side keeps the photo's own
+   pixels unobscured. */
 .banner {
   min-height: 116px;
-  background: linear-gradient(90deg,#062d35fa 0%,#082e35e8 40%,#0a343990 60%,transparent 93%),
-    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat #064e53;
+  border-block-end: 1px solid #c4dbd8;
+  background: linear-gradient(90deg, rgb(255 255 255 / .95) 0%, rgb(255 255 255 / .88) 40%, rgb(255 255 255 / .45) 72%, rgb(255 255 255 / .1) 100%),
+    url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee;
+}
+@media (max-width: 760px) {
+  .banner {
+    background: linear-gradient(180deg, rgb(255 255 255 / .93) 0%, rgb(255 255 255 / .86) 100%),
+      url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee;
+  }
 }
 :global(html[data-rp-crm-theme="emerald"]) .banner {
+  border-block-end: 0;
   background: linear-gradient(90deg,#061d29fc 0%,#082734ec 40%,#0b304392 60%,transparent 93%),
     url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat #07504b;
 }
 .banner > div:first-child {
   max-width: 100%;
   border-radius: 6px;
-  background: rgb(5 39 45 / .74);
+  background: transparent;
   padding: 3px 5px;
 }
-.banner > div:last-child > span { background: #0b3a43; }
+:global(html[data-rp-crm-theme="emerald"]) .banner > div:first-child { background: rgb(5 39 45 / .74); }
 .card { border-block-start: 3px solid #08a779; }
 :global(html:not([data-rp-crm-theme="emerald"])) .card {
   --cc-surface: #fff;
@@ -168,30 +187,3 @@
 :global(html[data-rp-crm-theme="emerald"]) .facebookIcon { background: #87b9ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-mail) { color: #d5b7ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-map-pin) { color: #8cc7ff; }
-
-/* Owner, 2026-12-26: no dark panels in the light theme. The card's sea header keeps the sea as the light theme's
-   daylight photo, under a white veil, with dark letters; the dark theme keeps the night photo above. */
-:global(html:not([data-rp-crm-theme="emerald"])) .banner {
-  --cc-banner-ink: #002e32;
-  border-block-end: 1px solid #c4dbd8;
-  background: linear-gradient(90deg, rgb(255 255 255 / .95) 0%, rgb(255 255 255 / .88) 40%, rgb(255 255 255 / .45) 72%, rgb(255 255 255 / .1) 100%),
-    url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee;
-}
-:global(html:not([data-rp-crm-theme="emerald"])) .banner > div:first-child { background: transparent; }
-:global(html:not([data-rp-crm-theme="emerald"])) .representative { color: #33555b; }
-:global(html:not([data-rp-crm-theme="emerald"])) .banner > div:last-child > span {
-  border-color: #a8c7c8;
-  color: #004d4f;
-  background: #ffffff;
-}
-:global(html:not([data-rp-crm-theme="emerald"])) .banner > div:last-child > :global(.text-success) {
-  border-color: #b6e4d4;
-  color: #173c37;
-  background: #cdeae1;
-}
-@media (max-width: 760px) {
-  :global(html:not([data-rp-crm-theme="emerald"])) .banner {
-    background: linear-gradient(180deg, rgb(255 255 255 / .93) 0%, rgb(255 255 255 / .86) 100%),
-      url("/brand/bg-ocean-1280.webp") center 55% / cover no-repeat #dcecee;
-  }
-}

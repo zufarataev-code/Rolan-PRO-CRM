@@ -85,25 +85,27 @@ html[data-rp-crm-theme="emerald"] .rp-crm header.rp-crm-topbar .rp-user-text sma
   -webkit-text-fill-color: #d7f3e8 !important;
 }
 
-/* The account menu keeps dark letters, so its surface stays light and opaque. */
-.rp-crm .rp-user-menu,
-.rp-crm .rp-user-menu button {
-  background: #f4fbf7 !important;
-  color: #08372c !important;
-  -webkit-text-fill-color: #08372c !important;
+/* The account menu: one rule, its colours from the theme. Light theme: a light opaque surface with dark letters.
+   Owner, 2026-12-26: no white boxes in the dark theme, so there it is emerald with light letters. */
+.rp-crm .rp-user-menu {
+  --rp-user-menu-bg: #f4fbf7;
+  --rp-user-menu-ink: #08372c;
+  --rp-user-menu-hover: #d7f3e8;
 }
-.rp-crm .rp-user-menu button:hover { background: #d7f3e8 !important; }
-/* Owner, 2026-12-26: no white boxes in the dark theme. There the account menu is emerald with light letters. */
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu {
-  background: #0f3d30 !important;
+  --rp-user-menu-bg: #0f3d30;
+  --rp-user-menu-ink: #f7fffb;
+  --rp-user-menu-hover: #145a4c;
   border-color: #8fd0b4;
 }
-html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu button {
-  background: transparent !important;
-  color: #f7fffb !important;
-  -webkit-text-fill-color: #f7fffb !important;
+.rp-crm .rp-user-menu,
+.rp-crm .rp-user-menu button {
+  background: var(--rp-user-menu-bg) !important;
+  color: var(--rp-user-menu-ink) !important;
+  -webkit-text-fill-color: var(--rp-user-menu-ink) !important;
 }
-html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu button:hover { background: #145a4c !important; }
+.rp-crm .rp-user-menu button { background: transparent !important; }
+.rp-crm .rp-user-menu button:hover { background: var(--rp-user-menu-hover) !important; }
 
 /* Light letters on the green create button. The old dark ink failed on the mid green. */
 .rp-crm .rp-create,
@@ -224,7 +226,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9 {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-/* The dark plate of the chosen section is for the dark theme only; light-theme.css keeps it light. */
+/* The dark plate of the chosen section is for the dark theme only. In the light theme the chosen section keeps the light look of light-theme.css. */
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-nav-active,
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"],
 html[data-rp-crm-theme="emerald"] .rp-crm a.rp-nav-active,

@@ -1087,18 +1087,28 @@ html:has(.rp-crm-working-section.is-shown) body {
   outline-offset: 1px;
 }
 
+/* The note on «Подрядчики»: a light plate with dark letters in the light theme (owner, 2026-12-26: no dark boxes in
+   the light theme), the dark plate with light letters in the dark theme. */
+.rp-crm :is(.crm-contractors-lead, .crm-contractors-hired) {
+  --crm-contractors-plate: rgb(255 255 255 / .92);
+  --crm-contractors-ink: #153339;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm :is(.crm-contractors-lead, .crm-contractors-hired) {
+  --crm-contractors-plate: rgb(4 28 32 / .72);
+  --crm-contractors-ink: #e7f6ef;
+}
 .rp-crm .crm-contractors-lead {
-  color: #e7f6ef !important;
-  -webkit-text-fill-color: #e7f6ef;
-  background: rgb(4 28 32 / .72);
+  color: var(--crm-contractors-ink) !important;
+  -webkit-text-fill-color: var(--crm-contractors-ink);
+  background: var(--crm-contractors-plate);
   border-radius: 6px;
   padding: 0.55rem 0.7rem;
 }
 .rp-crm .crm-contractors-hired {
-  color: #e7f6ef !important;
-  -webkit-text-fill-color: #e7f6ef;
+  color: var(--crm-contractors-ink) !important;
+  -webkit-text-fill-color: var(--crm-contractors-ink);
   border-color: #8fd0b4 !important;
-  background: rgb(4 28 32 / .72);
+  background: var(--crm-contractors-plate);
 }
 
 .rp-crm .crm-team-tabs button {

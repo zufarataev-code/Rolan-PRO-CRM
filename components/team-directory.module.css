@@ -153,13 +153,8 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(0, 15, 13, 0.72);
-}
-
-/* Owner, 2026-12-26: no dark boxes in the light theme; the dimming behind this window is a pale haze there. */
-:global(html:not([data-rp-crm-theme="emerald"])) .overlay {
-  background: rgb(226 241 235 / 0.62);
-  backdrop-filter: blur(6px);
+  background: var(--rp-overlay-dim, rgba(0, 15, 13, 0.72));
+  backdrop-filter: var(--rp-overlay-blur, none);
 }
 
 .dialog {
