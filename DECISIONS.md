@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Explicit review of one paid historical import
+
+- Full-payment acceptance can be verified separately from a draft proposal. A historical close and its accounting date alone never qualify. The owner must verify the individual receipt, actual acceptance instant and original attribution. The existing immutable sale snapshot retains that review. No approval, signature, receipt, marketing permission or deal stage is inferred.
+- This narrow recovery uses the original Google click only. No batch backfill, Meta event, contact match or automatic retry after an uncertain submission. Ordinary sales keep their existing rules.
+
 ## 2026-12-29 — Staff notes stay on the existing comment and activity records
 
 - A project note is the existing order comment: a timeline event with `key: "notes"`. A lead note is a row of the existing activity log, `lead.staff_note`. The lead's intake text in `Lead.notes` is unchanged. When a lead becomes a project, its notes are copied onto that project and marked «из лида». Notes are archived, not deleted. The owner and managers write; field roles read notes on their assigned projects. No client message is sent.

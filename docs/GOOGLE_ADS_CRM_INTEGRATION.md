@@ -182,6 +182,25 @@ refunds, opt-outs and prior sales for investigation. Use the normal immutable
 sale and Google outbox only. Never post a second payment, move the deal,
 approve a draft, notify the customer or batch-convert historical projects.
 
+Use the owner-only `POST /api/v1/integrations/google-ads/project` operation
+`confirm_paid_import` only after checking the customer's acceptance and
+original receipt, the Google click report and the absence of an earlier upload.
+Supply the existing `order_id`, `payment_id`, integer `amount_cents`, the
+original instant `accepted_at` in UTC ISO format with milliseconds, and the
+reviewed `customer_id`, `campaign_id` and Converted Lead `action_id` as strings.
+The explicit `confirmation` is `CUSTOMER_ACCEPTED_BY_FULL_PAYMENT`. The payment
+day must agree in Los Angeles. Resolve an unverified date or conflicting
+amount against the original evidence before proceeding.
+
+The operation handles a single USD receipt on a completed import with one
+linked deal and an unambiguous production website GCLID. It records the
+owner's review in the immutable event snapshot. It never rewrites the project.
+The ordinary worker sends the approved GCLID only, with the recorded consent
+state. Unknown consent stays unknown. Missing or denied ad-user-data consent
+blocks this operation. Queued means local booking only. Check the saved
+request status and Google reporting separately. Investigate an uncertain
+attempt before taking any other action.
+
 Corrections recorded before destination setup receive missing delivery rows
 after configuration, through both the native worker and the owner adjustment
 processor. Replays retain the original financial facts and any existing delivery
