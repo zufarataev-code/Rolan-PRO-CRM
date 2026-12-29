@@ -192,9 +192,16 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, 
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .done {
   color: #0b3d30 !important;
   -webkit-text-fill-color: #0b3d30 !important;
+  background: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err button {
+  color: #8f2424 !important;
+  -webkit-text-fill-color: #8f2424 !important;
 }
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-dim-label {
   fill: #111 !important;

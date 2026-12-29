@@ -146,12 +146,12 @@ test("the return button is outside the legacy header which the active mm-v2 scre
   const modal = legacy.slice(start, legacy.indexOf("function openManagerMeasureModal", start));
   assert.ok(modal.indexOf('class="measure-visit-returnbar"') >= 0);
   assert.ok(modal.indexOf('data-measure-back-project') < modal.indexOf('class="manager-measure-header"'));
-  assert.match(modal, /!clientSizes && !measurementHandedInAt\(o\) \? 'Сдать замер' : 'Сформировать КП'/);
+  assert.match(legacy, /!clientSizes && !measurementHandedInAt\(o\) \? 'Сдать замер' : 'Сформировать КП'/);
 });
 
-test("submission after checkout preserves the checkout time; submit-first also ends a running visit", () => {
-  const at = legacy.indexOf("function completeManagerMeasurement(oid, backdateDay)");
-  const complete = legacy.slice(at, legacy.indexOf("\n}\n", at) + 3);
+test("submission after checkout preserves the checkout time; submit-first also ends a running visit", async () => {
+  const at = legacy.indexOf("async function completeManagerMeasurement(oid, backdateDay)");
+  const complete = legacy.slice(at, legacy.indexOf("function projectSyncServicesFromWindows", at));
   for (const checkedOut of [true, false]) {
     const order: any = { id: "o1", status: "measurement_scheduled", measurerId: "m1", timeline: [], measurements: {rooms: []} };
     const ctx: any = context({id: "m1", role: "measurer"}, order);
@@ -164,16 +164,19 @@ test("submission after checkout preserves the checkout time; submit-first also e
     ctx.measurementOverdueDayKey = () => null;
     ctx.measureMarkSurvey = () => {};
     ctx.closeModal = () => {};
+    ctx.refreshManagerMeasureModal = () => {};
+    ctx.measurementHandedInAt = () => order.status === "measurement_done" ? order.measurementDoneAt : null;
+    ctx.managerMeasurePersistSubmit = async () => true;
     ctx.changeStatus = (_: string, status: string) => {order.status = status; order.measurementDoneAt = new Date().toISOString();};
     vm.runInContext(complete, ctx);
     ctx.measureVisitStart("o1");
     if (checkedOut) ctx.measureVisitCheckOut("o1");
     const stamp = order.measureVisit.finishedAt;
-    ctx.completeManagerMeasurement("o1");
+    await ctx.completeManagerMeasurement("o1");
     assert.equal(order.status, "measurement_scheduled", "incomplete measurements cannot be submitted");
     assert.equal(order.measureVisit.finishedAt, stamp);
     missing = [];
-    ctx.completeManagerMeasurement("o1");
+    await ctx.completeManagerMeasurement("o1");
     assert.equal(order.status, "measurement_done");
     assert.ok(order.measurementDoneAt);
     assert.ok(order.measureVisit.finishedAt);

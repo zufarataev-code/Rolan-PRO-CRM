@@ -103,6 +103,14 @@ function positive(value: unknown): number {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
+function windowQty(win: Json, actual = false): number {
+  const raw = actual && win.actualQty != null && win.actualQty !== "" ? win.actualQty : win.qty;
+  if (raw === 0 || raw === "0") return 0;
+  if (raw == null || raw === "") return 1;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 1;
+  return Math.min(999, Math.floor(n));
+}
 function round(value: number, digits: number) {
   const k = 10 ** digits;
   return Math.round(value * k) / k;
@@ -124,13 +132,13 @@ export function windowPanels(win: Json, type: string): number {
 export function windowAreaSqft(win: Json): number {
   const panels = list(win.panels).filter((panel) => positive(panel.width) && positive(panel.height));
   if (Array.isArray(win.panels) && win.panels.length && win.actualPanels == null) {
-    const qty = positive(win.qty) || 1;
+    const qty = windowQty(win);
     if (panels.length) return panels.reduce((sum, panel) => sum + mm2ToSqft(positive(panel.width) * positive(panel.height)), 0) * qty;
     return mm2ToSqft(positive(win.width) * positive(win.height)) * qty;
   }
   const width = positive(win.actualWidth) || positive(win.width);
   const height = positive(win.actualHeight) || positive(win.height);
-  const qty = positive(win.actualQty) || positive(win.qty) || 1;
+  const qty = windowQty(win, true);
   return mm2ToSqft(width * height) * qty;
 }
 
@@ -177,7 +185,7 @@ function projectCard(order: Json, clients: Map<string, Json>, myIds: ReadonlySet
     address: orderAddress(order, client),
     measurementAt: text(order.measurementAt),
     mine: everyOrderIsMine || myIds.has(text(order.measurerId)),
-    windowCount: windows.reduce((sum, win) => sum + (positive(win.qty) || 1), 0),
+    windowCount: windows.reduce((sum, win) => sum + windowQty(win, true), 0),
     sizesMissing: windows.filter((win) => !windowSizeEntered(win) || windowAreaSqft(win) <= 0).length,
     totalSqft: round(windows.reduce((sum, win) => sum + windowAreaSqft(win), 0), 1),
   };

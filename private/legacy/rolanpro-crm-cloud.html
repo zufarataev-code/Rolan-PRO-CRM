@@ -4182,7 +4182,39 @@
   .mm-v2-title { display:block; font-size:16px; }
   .mm-v2-meta b, .mm-v2-meta span, .mm-v2-hint { color:#f7fffb; }
   .mm-v2-hint { display:block; margin-top:4px; color:#d7f3e8; font-size:12px; }
-  .mm-v2-sizes { display:grid; grid-template-columns:58px 1fr 1fr auto; gap:6px; margin-top:8px; align-items:end; }
+  .mm-v2-sizes { display:grid; grid-template-columns:minmax(92px, 118px) 1fr 1fr auto; gap:6px; margin-top:8px; align-items:end; }
+  .mm-v2-qty { display:flex; align-items:center; gap:2px; }
+  .mm-v2-qty input { min-width:0; text-align:center; }
+  .mm-v2-qty button { flex:0 0 28px; min-height:36px; border:0; background:transparent; color:#f7fffb; font-size:20px; font-weight:900; }
+  .mm-v2-row.is-zero { opacity:.72; }
+  .mm-v2-saved { margin-top:8px; padding:10px; border:1px solid #9ef0c4; border-radius:16px; background:#0f3d30; color:#f7fffb; }
+  .mm-v2-saved b { display:block; font-size:16px; }
+  .mm-v2-saved-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .mm-v2-saved-actions button, .mm-v2-sticky-add { min-height:48px; border:0; border-radius:12px; font-weight:900; }
+  .mm-v2-saved-actions .more { background:#0b6b4e; color:#f7fffb; }
+  .mm-v2-saved-actions .done { background:#f7fffb; color:#0b3d30; }
+  .mm-v2-same { width:100%; min-height:44px; margin-top:8px; border:1px solid #8fd0b4; border-radius:12px; background:#12382e; color:#f7fffb; font-weight:800; }
+  .mm-v2-sticky-add { position:sticky; bottom:0; z-index:3; width:100%; margin-top:8px; background:#0b6b4e; color:#f7fffb; }
+  .mm-v2-save-state { display:block; font-size:12px; font-weight:800; }
+  .mm-v2-save-state.unsaved { color:#f0c27a; }
+  .mm-v2-save-state.saved { color:#9ef0c4; }
+  .mm-v2-photo-status { display:block; margin-top:4px; font-size:12px; font-weight:800; }
+  .mm-v2-photo-status.err { color:#ffb3b8; }
+  .mm-v2-submit { display:flex; flex-direction:column; gap:6px; min-width:140px; }
+  .mm-v2-submit .retry { min-height:40px; border:0; border-radius:10px; background:#8f2424; color:#fff5f5; font-weight:800; }
+  html:not([data-rp-crm-theme="emerald"]) .manager-measure-modal.mm-v2-on,
+  html:not([data-rp-crm-theme="emerald"]) .manager-measure-modal.mm-v2-on .manager-measure-body,
+  html:not([data-rp-crm-theme="emerald"]) .manager-measure-modal.mm-v2-on .mm-v2 { background:#f7f8f9 !important; color:#002e32 !important; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-card,
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-row,
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-saved { background:#ffffff; color:#002e32; border-color:#d2e3da; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-field { background:#ffffff; color:#002e32; border-color:#3f4f4b; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-field input,
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-qty button { color:#002e32; -webkit-text-fill-color:#002e32; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-meta b,
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-meta span,
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-row-copy b { color:#002e32; }
+  html:not([data-rp-crm-theme="emerald"]) .mm-v2-row-meta { color:#004d4f !important; -webkit-text-fill-color:#004d4f !important; }
   .mm-v2-field { background:#0a221c; border:1px solid #8fd0b4; border-radius:14px; padding:4px 8px; color:#f7fffb; }
   .mm-v2-field.active { outline:2px solid #a0ecd0; }
   .mm-v2-field span { display:block; font-size:11px; color:#d7f3e8; font-weight:800; }
@@ -9107,10 +9139,40 @@
   }
 </style>
 <style>
-html body .manager-measure-modal.mm-v2-on .mm-v2,
-html body .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
+html[data-rp-crm-theme="emerald"] body .manager-measure-modal.mm-v2-on .mm-v2,
+html[data-rp-crm-theme="emerald"] body .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .manager-measure-body,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2 {
+  background: #f7f8f9 !important;
+  color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, label, p, input) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-card,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-row,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-saved {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  border-color: #3f4f4b !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-pad button {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-add,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-sticky-add,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .more {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
 }
 html body .manager-measure-modal.mm-v2-on .mm-v2-row small { color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; }
 html body .manager-measure-modal.mm-v2-on .mm-v2-kp { color: #0b3d30 !important; -webkit-text-fill-color: #0b3d30 !important; }
@@ -9149,15 +9211,21 @@ html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-field,
 html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-card,
 html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-row { border-radius: 16px !important; }
 html body:has(.app-shell) .manager-measure-modal.mm-v2-on .mm-v2-row-main { border-radius: 12px !important; }
-html body .manager-measure-modal.mm-v2-on .mm-v2-field,
-html body .manager-measure-modal.mm-v2-on .mm-v2-field input,
-html[data-rp-crm-theme] body .manager-measure-modal.mm-v2-on .mm-v2-field input,
-html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+html[data-rp-crm-theme="emerald"] body .manager-measure-modal.mm-v2-on .mm-v2-field,
+html[data-rp-crm-theme="emerald"] body .manager-measure-modal.mm-v2-on .mm-v2-field input {
   background: #0a221c !important;
   background-color: #0a221c !important;
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
   caret-color: #f7fffb !important;
+}
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-field,
+html:not([data-rp-crm-theme="emerald"]) body .manager-measure-modal.mm-v2-on .mm-v2-field input {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  caret-color: #002e32 !important;
 }
 </style>
 <style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.flex{display:flex}.grid{display:grid}.min-h-screen{min-height:100vh}.w-auto{width:auto}.w-full{width:100%}.max-w-md{max-width:28rem}.cursor-pointer{cursor:pointer}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-2{gap:0.5rem}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:6px}.rounded-lg{border-radius:4px}.border-t{border-top-width:1px}.bg-gray-50{--tw-bg-opacity:1;background-color:rgb(249 250 251 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-blue-500{--tw-gradient-from:#3b82f6 var(--tw-gradient-from-position);--tw-gradient-to:rgb(59 130 246 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-indigo-500{--tw-gradient-from:#6366f1 var(--tw-gradient-from-position);--tw-gradient-to:rgb(99 102 241 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-purple-500{--tw-gradient-from:#a855f7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(168 85 247 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.to-blue-700{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.to-indigo-700{--tw-gradient-to:#4338ca var(--tw-gradient-to-position)}.to-purple-700{--tw-gradient-to:#7e22ce var(--tw-gradient-to-position)}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-semibold{font-weight:600}.tracking-tight{letter-spacing:-0.025em}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-90{opacity:0.9}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-105:hover{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style></head>
@@ -13727,7 +13795,7 @@ function measureWindowPanels(win) {
 }
 function measurePanelAreaSqft(win) {
   const panels = measureWindowPanels(win);
-  const qty = Number(win?.qty) || 1;
+  const qty = typeof windowQtyOf === 'function' ? windowQtyOf(win) : ((win?.qty === 0 || win?.qty === '0') ? 0 : (Number(win?.qty) || 1));
   if (!panels.length) return mm2_to_sqft((win?.width || 0) * (win?.height || 0)) * qty;
   return panels.reduce((s, p) => s + mm2_to_sqft((Number(p.width) || 0) * (Number(p.height) || 0)), 0) * qty;
 }
@@ -13786,7 +13854,8 @@ function measurementBaseSizeForPanels(win, panels) {
   };
 }
 function measurementCutPiecesForWindow(w) {
-  const qty = Math.max(1, Math.round(measurementPositiveNumber(w?.actualQty, w?.qty, 1)));
+  const qty = typeof windowActualQtyOf === 'function' ? windowActualQtyOf(w) : ((w?.actualQty === 0 || w?.actualQty === '0' || w?.qty === 0 || w?.qty === '0') ? 0 : (Number(w?.actualQty) > 0 ? Number(w.actualQty) : (Number(w?.qty) || 1)));
+  if (qty <= 0) return [];
   const sourceInfo = measurementPanelSourcesForWindow(w);
   const source = sourceInfo.panels;
   const actualWidth = measurementPositiveNumber(w?.actualWidth, w?.width);
@@ -14501,7 +14570,7 @@ function smartWindowsInRoom(room) {
 function smartWindowZoneCount(win) {
   // One physical Smart panel is one controllable zone. A card may represent
   // several equal panels through qty, so all of them count.
-  return Math.max(1, parseInt(win?.qty) || 1);
+  return typeof windowQtyOf === 'function' ? windowQtyOf(win) : ((win?.qty === 0 || win?.qty === '0') ? 0 : (Number(win?.qty) || 1));
 }
 function smartRoomMetrics(room) {
   const windows = smartWindowsInRoom(room);
@@ -14515,7 +14584,7 @@ function smartRoomMetrics(room) {
 function syncSmartWindowPlan(win, roomName = '') {
   if (!win || win.measureScope !== 'smart_film') return win;
   const current = win.smart || {};
-  const qty = Math.max(1, parseInt(win.qty) || 1);
+  const qty = typeof windowQtyOf === 'function' ? windowQtyOf(win) : ((win?.qty === 0 || win?.qty === '0') ? 0 : (Number(win?.qty) || 1));
   const baseZone = String(current.zone || win.filmZone || `${roomName || 'Room'} · ${win.name || 'Window'}`).trim();
   const existingZones = Array.isArray(current.zones) ? current.zones : (Array.isArray(win.zones) ? win.zones : []);
   const zones = Array.from({ length: qty }, (_, index) => ({
@@ -15170,7 +15239,7 @@ function openEngineeringMeasureStudio(orderId) {
                   <div class="measure-three-col">
                     <div>
                       <label>Кол-во</label>
-                      <input id="ms-qty" type="number" inputmode="decimal" min="1" value="${win?.qty || 1}" oninput="measureStudioPreview()">
+                      <input id="ms-qty" type="text" inputmode="numeric" value="${win ? windowQtyFieldValue(win) : '1'}" oninput="measureStudioPreview()" onblur="this.value = String(parseWindowQty(this.value, {blank:'zero'})); measureStudioPreview()">
                     </div>
                     <div><label>Ширина (${unit})</label><input id="ms-w" type="number" inputmode="decimal" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(win?.width || 1200)}" oninput="measureStudioRefreshPanelTable(true)"></div>
                     <div><label>Высота (${unit})</label><input id="ms-h" type="number" inputmode="decimal" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(win?.height || 1500)}" oninput="measureStudioRefreshPanelTable(true)"></div>
@@ -15454,7 +15523,7 @@ function measureStudioBaseWindowFromForm() {
   return {
     width: measureInputToMm(document.getElementById('ms-w')?.value),
     height: measureInputToMm(document.getElementById('ms-h')?.value),
-    qty: parseFloat(document.getElementById('ms-qty')?.value) || 1,
+    qty: parseWindowQty(document.getElementById('ms-qty')?.value, { blank: 'zero' }),
     winType,
     panelCount: parseInt(document.getElementById('ms-panel-count')?.value) || null,
     frenchCols: parseInt(document.getElementById('ms-french-cols')?.value) || null,
@@ -15550,7 +15619,7 @@ function measureStudioApplyTypeGuidance(resetPanels = false) {
 function measureStudioFormWindow() {
   const width = measureInputToMm(document.getElementById('ms-w')?.value);
   const height = measureInputToMm(document.getElementById('ms-h')?.value);
-  const qty = parseFloat(document.getElementById('ms-qty')?.value) || 1;
+  const qty = parseWindowQty(document.getElementById('ms-qty')?.value, { blank: 'zero' });
   const catalogId = document.getElementById('ms-catalog')?.value || null;
   const cat = catalogId ? getCatalogItem(catalogId) : null;
   const scopeKey = document.getElementById('ms-scope')?.value || measureScopeByCatalog(cat);
@@ -16232,7 +16301,8 @@ function renderSmartRoomInstallationPlans(order) {
     system,
     windows: smartWindowsInRoom(room).flatMap(win => {
       syncSmartWindowPlan(win, room.name || '');
-      const qty = Math.max(1, parseInt(win.qty) || 1);
+      const qty = typeof windowQtyOf === 'function' ? windowQtyOf(win) : ((win?.qty === 0 || win?.qty === '0') ? 0 : (Number(win?.qty) || 1));
+      if (qty <= 0) return [];
       return Array.from({ length: qty }, (_, index) => ({
         ...win,
         id: `${win.id}-zone-${index + 1}`,
@@ -17027,7 +17097,7 @@ function renderTechnicalSheetHtml(order, printMode = false) {
         </div>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-5 text-sm">
-        <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Окон</div><div class="font-black text-lg">${rows.reduce((s,x)=>s+(Number(x.win.qty)||1),0)}</div></div>
+        <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Окон</div><div class="font-black text-lg">${rows.reduce((s,x)=>s+windowQtyOf(x.win),0)}</div></div>
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Площадь</div><div class="font-black text-lg">${orderPlannedAreaSqft(order).toFixed(2)} sqft</div></div>
         ${smart.windows ? `<div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart load</div><div class="font-black text-lg">${Math.round(smart.totalW)}W</div></div>
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart блоки</div><div class="font-black text-lg">${smart.blocks || '—'}</div></div>
@@ -17046,7 +17116,7 @@ function renderTechnicalSheetHtml(order, printMode = false) {
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <h3 class="font-black">${idx + 1}. ${academyEsc(room.name)} · ${academyEsc(win.name || 'Окно')}</h3>
-                  <div class="text-sm text-gray-600">${academyEsc(winTypeInfo(win.winType).label)} · ${measurePanelSummary(win)} · ${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · qty ${win.qty || 1} · ${windowAreaSqft(win).toFixed(2)} sqft</div>
+                  <div class="text-sm text-gray-600">${academyEsc(winTypeInfo(win.winType).label)} · ${measurePanelSummary(win)} · ${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · qty ${windowQtyOf(win)} · ${windowAreaSqft(win).toFixed(2)} sqft</div>
                 </div>
                 <span class="tag" style="background:${scope.accent}18;color:${scope.accent}">${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} · ${academyEsc(measureCompassLabel(win.orientation))}</span>
               </div>
@@ -21229,6 +21299,39 @@ function filmRate(filmTypeName) {
   return explicit != null ? explicit : filmDefaultRate(filmTypeName);
 }
 // Window area helpers (sqft and m²)
+const WINDOW_QTY_MAX = 999;
+/** Typed window count. Empty stays empty while typing; on blur empty becomes 0. */
+function parseWindowQty(raw, opts = {}) {
+  const blank = opts.blank === 'zero' ? 'zero' : 'keep';
+  const text = String(raw ?? '').trim();
+  if (text === '') return blank === 'zero' ? 0 : '';
+  if (!/^\d+$/.test(text)) return blank === 'zero' ? 0 : '';
+  const n = parseInt(text, 10);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(WINDOW_QTY_MAX, n);
+}
+/** Stored count: a missing value is 1 (old windows); 0 is a real zero. */
+function windowQtyOf(win) {
+  if (!win) return 1;
+  const raw = win.qty;
+  if (raw === 0 || raw === '0') return 0;
+  if (raw == null || raw === '') return 1;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 1;
+  return Math.min(WINDOW_QTY_MAX, Math.floor(n));
+}
+function windowActualQtyOf(win) {
+  if (!win) return 1;
+  if (win.actualQty === 0 || win.actualQty === '0') return 0;
+  if (win.actualQty != null && win.actualQty !== '') {
+    const n = Number(win.actualQty);
+    if (Number.isFinite(n) && n >= 0) return Math.min(WINDOW_QTY_MAX, Math.floor(n));
+  }
+  return windowQtyOf(win);
+}
+function windowQtyFieldValue(win) {
+  return String(windowQtyOf(win));
+}
 function windowAreaSqft(w) {
   return measurePanelAreaSqft(w);
 }
@@ -21236,8 +21339,8 @@ function windowActualAreaSqft(w) {
   if (Array.isArray(w.panels) && w.panels.length && w.actualPanels == null) return measurePanelAreaSqft(w);
   const aw = Number(w.actualWidth) > 0 ? Number(w.actualWidth) : Number(w.width);
   const ah = Number(w.actualHeight) > 0 ? Number(w.actualHeight) : Number(w.height);
-  const aq = Number(w.actualQty) > 0 ? Number(w.actualQty) : Number(w.qty);
-  return mm2_to_sqft((aw || 0) * (ah || 0)) * (aq || 1);
+  const aq = typeof windowActualQtyOf === 'function' ? windowActualQtyOf(w) : ((w?.actualQty === 0 || w?.actualQty === '0') ? 0 : (w?.actualQty != null && w.actualQty !== '' && Number(w.actualQty) >= 0 ? Number(w.actualQty) : ((w?.qty === 0 || w?.qty === '0') ? 0 : (Number(w?.qty) || 1))));
+  return mm2_to_sqft((aw || 0) * (ah || 0)) * aq;
 }
 function windowRemovalRequired(w) {
   return w?.removalRequired === true || w?.removal_required === true;
@@ -21251,7 +21354,7 @@ function windowMeasurementIsVerified(w) {
   return windowMeasurementSource(w) === 'SURVEYOR_VERIFIED'
     && Number(w?.actualWidth || w?.width) > 0
     && Number(w?.actualHeight || w?.height) > 0
-    && Number(w?.actualQty || w?.qty || 1) > 0;
+    && windowActualQtyOf(w) >= 0;
 }
 function markWindowMeasurementUnverified(w) {
   if (!w) return;
@@ -21265,7 +21368,7 @@ function markWindowMeasurementVerified(w, by = state.currentUserId) {
   if (!w) return;
   w.actualWidth = Number(w.width) || Number(w.actualWidth) || 0;
   w.actualHeight = Number(w.height) || Number(w.actualHeight) || 0;
-  w.actualQty = Number(w.qty) || Number(w.actualQty) || 1;
+  w.actualQty = windowQtyOf(w);
   w.measurementSource = 'SURVEYOR_VERIFIED';
   w.measurement_source = 'SURVEYOR_VERIFIED';
   w.verificationStatus = 'VERIFIED';
@@ -23318,7 +23421,7 @@ function orderMeasurementMissing(o, { film = true, stage = false } = {}) {
     (win.measureScope || orderMeasureScope(o)) === scopeKey
     && Number(win.width) > 0
     && Number(win.height) > 0
-    && Number(win.qty || 1) > 0
+    && windowQtyOf(win) > 0
   )) && !quickArea.some(line => line.serviceType === scopeKey));
   if (missingScopes.length) issues.push('Добавьте размеры для каждой услуги: ' + missingScopes.map(key => measureScopeInfo(key).short).join(', '));
   const missingOfferings = finished ? [] : projectSelectedSizedOfferings(o).filter(offering => !windows.some(({ win }) => win.offeringId === offering.id && windowActualAreaSqft(win) > 0) && !quickArea.some(line => line.offeringId === offering.id));
@@ -27604,7 +27707,7 @@ function renderOrderKanbanCard(o) {
   const debt = orderKanbanDebt(o);
   const sqft = orderActualAreaSqft(o) || orderPlannedAreaSqft(o);
   const rooms = (o.measurements?.rooms || []).length;
-  const windows = (o.measurements?.rooms || []).reduce((s,r) => s + (r.windows || []).reduce((ss,w) => ss + (w.actualQty != null ? w.actualQty : (w.qty || 1)), 0), 0);
+  const windows = (o.measurements?.rooms || []).reduce((s,r) => s + (r.windows || []).reduce((ss,w) => ss + windowActualQtyOf(w), 0), 0);
   const installers = (o.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', ');
   const manager = getUser(o.managerId)?.name || '—';
   const urgency = orderKanbanUrgency(o);
@@ -34094,7 +34197,7 @@ function smartCashierDesiredLines(o) {
       const panels = smartSlidePanelCount(win);
       if (!panels) return;
       const group = byPanels.get(panels) || { qty: 0, rooms: [] };
-      group.qty += Math.max(1, parseInt(win.qty) || 1);
+      group.qty += typeof windowQtyOf === 'function' ? windowQtyOf(win) : ((win?.qty === 0 || win?.qty === '0') ? 0 : (Number(win?.qty) || 1));
       group.rooms.push(item);
       byPanels.set(panels, group);
     }));
@@ -39492,7 +39595,7 @@ function renderOrderDetails(id) {
 	                      </td>
                       <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispW}" ${(canMeasure||canManage)?'':'readonly'} onchange="updateWinDim('${o.id}','${r.id}','${w.id}','width',this.value)"></td>
                       <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispH}" ${(canMeasure||canManage)?'':'readonly'} onchange="updateWinDim('${o.id}','${r.id}','${w.id}','height',this.value)"></td>
-                      <td class="p-1"><input type="number" value="${w.qty||1}" ${(canMeasure||canManage)?'':'readonly'} onchange="updateWin('${o.id}','${r.id}','${w.id}','qty',parseFloat(this.value)||1)"></td>
+                      <td class="p-1"><input type="text" inputmode="numeric" value="${windowQtyFieldValue(w)}" ${(canMeasure||canManage)?'':'readonly'} onblur="updateWin('${o.id}','${r.id}','${w.id}','qty',parseWindowQty(this.value,{blank:'zero'}))"></td>
                       <td class="p-1 font-semibold text-blue-600 whitespace-nowrap">${windowAreaSqft(w).toFixed(2)}</td>
                       <td class="p-1">
                         <select ${(canMeasure||canManage)?'':'disabled'} onchange="setWinCatalog('${o.id}','${r.id}','${w.id}',this.value)">
@@ -39569,7 +39672,7 @@ function renderOrderDetails(id) {
                       <td class="p-1 text-xs"><span class="tag">${c ? c.brand + ' — ' + c.model : (w.filmType || '—')}</span></td>
                       <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispAW}" onchange="updateActualWinDim('${o.id}','${r.id}','${w.id}','actualWidth',this.value)"></td>
                       <td class="p-1"><input type="number" step="${inUnits?'0.25':'1'}" value="${dispAH}" onchange="updateActualWinDim('${o.id}','${r.id}','${w.id}','actualHeight',this.value)"></td>
-                      <td class="p-1"><input type="number" value="${w.actualQty ?? w.qty}" onchange="updateActualWin('${o.id}','${r.id}','${w.id}','actualQty',parseFloat(this.value)||1)"></td>
+                      <td class="p-1"><input type="text" inputmode="numeric" value="${windowActualQtyOf(w)}" onblur="updateActualWin('${o.id}','${r.id}','${w.id}','actualQty',parseWindowQty(this.value,{blank:'zero'}))"></td>
                       <td class="p-1 font-semibold text-amber-700 whitespace-nowrap">${actual.toFixed(2)}</td>
                       <td class="p-1 text-xs">$${rate.toFixed(2)}</td>
                       <td class="p-1 font-semibold text-purple-700 whitespace-nowrap">${fmtMoney(payout)}</td>
@@ -39981,8 +40084,9 @@ function updateWin(oid, rid, wid, field, val) {
     w[field] = normalizeMeasureWindowTypeForScope(w.measureScope || orderMeasureScope(o), val);
     syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
   } else {
-    w[field] = val;
+    w[field] = field === 'qty' || field === 'actualQty' ? parseWindowQty(val, { blank: 'zero' }) : val;
   }
+  if (field === 'qty') w.actualQty = w.qty;
   if (['width','height','qty','actualWidth','actualHeight','actualQty'].includes(field)) markWindowMeasurementUnverified(w);
   save();
   // re-render totals but keep focus:
@@ -40990,6 +41094,19 @@ function managerMeasureFormKp(oid) {
   if (typeof projectEstimateIsApproved === 'function' && projectEstimateIsApproved(o) && typeof openProposalWizard === 'function') { openProposalWizard(oid); return; }
   if (typeof openProjectEstimateWorkspace === 'function') openProjectEstimateWorkspace(oid);
 }
+async function managerMeasurePersistSubmit(oid) {
+  save();
+  if (!(typeof ROLANPRO_CLOUD !== 'undefined' && ROLANPRO_CLOUD && typeof cloudReady !== 'undefined' && cloudReady)) return true;
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Сервер не ответил вовремя')), 20000));
+  try {
+    const ok = await Promise.race([cloudPersistConfirmed(), timeout]);
+    if (!ok) throw new Error('Сервер не сохранил замер');
+    return true;
+  } catch (error) {
+    cloudScheduleSave();
+    throw error;
+  }
+}
 function measureWindowDrawingSvg(widthText, heightText) {
   const inches = (text) => {
     const parsed = measureParseSize(text);
@@ -41056,9 +41173,9 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
     const winFilmName = winFilm ? (catalogFilmName(winFilm) || catalogFilmModel(winFilm) || catalogLabel(winFilm)) : '';
     const tone = measureOpeningTone(o, room, win);
     const roomTone = measureRoomTone(room.id, rooms);
-    return `<article class="mm-v2-row is-${tone.tone}">
+    return `<article class="mm-v2-row is-${tone.tone}${windowQtyOf(win) === 0 ? ' is-zero' : ''}">
       <button type="button" class="mm-v2-row-main" onclick="managerSelectRoom('${oid}','${room.id}'); managerMobileSelectWindow('${oid}','${room.id}','${scopeKey}','${win.id}'); managerSetMeasureList('${oid}', false)">
-        <span class="mm-v2-row-copy"><b><i class="mm-v2-room-dot" style="background:${roomTone}" aria-hidden="true"></i>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')}</b><span class="mm-v2-row-meta">${win.qty || 1} шт · ${windowSizeEntered(win) ? `${measureMmToField(win.width || 0)} × ${win.sizePlaceholder?.height ? '—' : measureMmToField(win.height || 0)}` : '—'}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span><span class="mm-v2-badge ${tone.tone}">${academyEsc(tone.badge)}</span></span>
+        <span class="mm-v2-row-copy"><b><i class="mm-v2-room-dot" style="background:${roomTone}" aria-hidden="true"></i>${academyEsc(room.name || '')} · ${academyEsc(win.name || 'Окно')}</b><span class="mm-v2-row-meta">${windowQtyOf(win) === 0 ? '0 окон' : `${windowQtyOf(win)} шт`} · ${windowSizeEntered(win) ? `${measureMmToField(win.width || 0)} × ${win.sizePlaceholder?.height ? '—' : measureMmToField(win.height || 0)}` : '—'}${winFilmName ? ` · ${academyEsc(winFilmName)}` : ''} · ${managerWindowPhotoCount(o, room.id, win.id) ? 'фото' : 'нет фото'}${scopeKey === 'smart_film' ? ` · шина ${academyEsc(win.smart?.busbarSide || win.smart?.connectionPointSide || 'сверху')}` : ''}</span><span class="mm-v2-badge ${tone.tone}">${academyEsc(tone.badge)}</span></span>
         <b class="mm-v2-row-sqft">${windowSizeEntered(win) && !win.sizePlaceholder?.height ? windowActualAreaSqft(win).toFixed(2) : '—'}</b>
       </button>
       <div class="mm-v2-row-actions"><button type="button" onclick="managerDuplicateWin('${oid}','${room.id}','${win.id}',1)">Дубль</button><button type="button" onclick="managerDeleteWin('${oid}','${room.id}','${win.id}')">Удалить</button></div>
@@ -41072,13 +41189,14 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
           ${photo ? `<img src="${academyEsc(photo.dataUrl)}" alt=""><span class="mm-v2-check">✓</span>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg>'}
           <span>${photo ? 'Фото' : 'добавь фото'}</span>
         </button>
+        ${managerWindowPhotoStatusHtml(oid, activeRoom.id, active.id)}
       </div>
       <div class="mm-v2-meta">
         <div class="mm-v2-head"><b class="mm-v2-title"><i class="mm-v2-room-dot" style="background:${measureRoomTone(activeRoom.id, rooms)}" aria-hidden="true"></i>${academyEsc(activeRoom.name || '')} · ${academyEsc(active.name || 'Окно')}</b><span class="mm-v2-badge ${activeTone.tone}">${academyEsc(activeTone.badge)}</span></div>
         ${filmName ? `<button type="button" class="mm-v2-film is-ok" onclick="managerMeasurePickFilm('${oid}')">Плёнка: ${academyEsc(filmName)}</button>` : `<button type="button" class="mm-v2-film is-warn" onclick="managerMeasurePickFilm('${oid}')">плёнка не выбрана</button>`}
         ${state._mmFilmPick === active.id ? `<label class="mm-v2-film-pick">Плёнка<select onchange="projectSetWindowSolution('${oid}','${activeRoom.id}','${active.id}','catalogId',this.value,true)"><option value="">Выбрать</option>${(db.settings.catalog || []).filter(item => !item.archived).slice(0, 40).map(item => `<option value="${academyEsc(item.id)}" ${item.id === active.catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select></label>` : ''}
         <div class="mm-v2-sizes">
-          <label class="mm-v2-field ${Number(active.qty) > 0 ? 'filled' : 'empty'}"><span>Кол-во${Number(active.qty) > 0 ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-v2-qty" inputmode="none" value="${active.qty || 1}" onchange="managerUpdateWin('${oid}','${activeRoom.id}','${active.id}','qty',parseFloat(this.value)||1)"></label>
+          <label class="mm-v2-field ${windowQtyOf(active) >= 0 ? 'filled' : 'empty'}"><span>Количество окон</span><div class="mm-v2-qty"><button type="button" aria-label="Меньше окон" onclick="managerNudgeWinQty('${oid}','${activeRoom.id}','${active.id}',-1)">−</button><input id="mm-v2-qty" aria-label="Количество окон" inputmode="numeric" autocomplete="off" value="${academyEsc(windowQtyFieldValue(active))}" onfocus="managerMeasureFocusField(this)" oninput="managerQtyDraft('${oid}','${activeRoom.id}','${active.id}',this.value)" onblur="managerCommitWinQty('${oid}','${activeRoom.id}','${active.id}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"><button type="button" aria-label="Больше окон" onclick="managerNudgeWinQty('${oid}','${activeRoom.id}','${active.id}',1)">+</button></div></label>
           <label class="mm-v2-field active ${widthVal ? 'filled' : 'empty'}"><span>Ширина${widthVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-width-${active.id}" aria-label="Ширина" inputmode="none" autocomplete="off" value="${academyEsc(String(widthVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','width',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','width')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','width',this.value)"></label>
           <label class="mm-v2-field ${heightVal ? 'filled' : 'empty'}"><span>Высота${heightVal ? ' <i class="mm-v2-check">✓</i>' : ''}</span><input id="mm-height-${active.id}" aria-label="Высота" inputmode="none" autocomplete="off" value="${academyEsc(String(heightVal))}" onfocus="managerMeasureFocusField(this)" oninput="managerSizeDraft('${oid}','${activeRoom.id}','${active.id}','height',this.value); managerMeasureLiveSqft('${active.id}'); managerMeasurePaintField(this)" onkeydown="managerMeasureHidKey(event,'${oid}','${activeRoom.id}','${active.id}','height')" onchange="managerUpdateWinDim('${oid}','${activeRoom.id}','${active.id}','height',this.value)"></label>
           <div class="mm-v2-sqft"><span>sqft</span><b id="mm-v2-sqft">${windowSizeEntered(active) && heightVal ? windowActualAreaSqft(active).toFixed(2) : '—'}</b></div>
@@ -41097,7 +41215,9 @@ function managerMeasureV2Html(oid, o, activeRoom, scopeKey, windows) {
     <div class="mm-v2-chips">${groups.map(group => `<button type="button" class="mm-v2-chip ${kind === group.key ? 'on' : ''}" onclick="managerSetRoomAddKind('${oid}','${activeRoom?.id || ''}','${group.key}')">${academyEsc(group.label)}</button>`).join('')}</div>
     <button type="button" class="mm-v2-add" onclick="managerPhotoFirstOpening('${oid}')">Окно + · сначала фото</button>
     <div class="mm-v2-desk-list">${listHtml}</div>
+    ${managerMeasureSavedHtml(oid, activeRoom, active)}
     <div class="mm-v2-stage ${listMode ? 'is-list' : 'is-entry'}">${listMode ? listHtml : entryHtml}</div>
+    <button type="button" class="mm-v2-sticky-add" onclick="managerMeasureAddAnother('${oid}', false)">+ Добавить окно</button>
   </section>`;
 }
 function managerSetMeasureList(oid, on) {
@@ -41136,6 +41256,8 @@ function managerMeasureFocusField(input) {
 function managerMeasurePad(key) {
   const input = document.getElementById(state._measureActiveInput) || document.querySelector('.mm-v2-field.active input');
   if (!input) return;
+  const qtyField = input.id === 'mm-v2-qty';
+  if (qtyField && (key === "'" || key.includes('/') || key === '.')) return;
   if (key === '⌫') input.value = String(input.value || '').slice(0, -1);
   else if (key === "'" || key.includes('/')) input.value = `${String(input.value || '').trim()} ${key}`.trim();
   else input.value = `${input.value || ''}${key}`;
@@ -41168,6 +41290,98 @@ function managerMeasurePadNextWindow(oid, rid, wid) {
   const wins = (room?.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === scope);
   const index = wins.findIndex(w => w.id === wid);
   if (index >= 0 && index + 1 < wins.length) managerMobileSelectWindow(oid, rid, scope, wins[index + 1].id);
+}
+function measureSaveStateText() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'офлайн, черновик на телефоне';
+  if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges()) return 'не сохранено на сервере';
+  return 'сохранено';
+}
+function measureSaveStateClass() {
+  return measureSaveStateText() === 'сохранено' ? 'saved' : 'unsaved';
+}
+function managerQtyDraft(oid, rid, wid, val) {
+  try { localStorage.setItem(managerSizeDraftKey(oid, wid, 'qty'), String(val ?? '')); } catch (_) { /* private mode */ }
+  const parsed = parseWindowQty(val, { blank: 'keep' });
+  if (parsed === '') return;
+  const o = getOrder(oid);
+  const w = o?.measurements?.rooms?.find(room => room.id === rid)?.windows?.find(item => item.id === wid);
+  if (!w) return;
+  w.qty = parsed;
+  w.actualQty = parsed;
+  managerMeasureLiveSqft(wid);
+}
+function managerCommitWinQty(oid, rid, wid, val) {
+  const qty = parseWindowQty(val, { blank: 'zero' });
+  try { localStorage.removeItem(managerSizeDraftKey(oid, wid, 'qty')); } catch (_) { /* private mode */ }
+  managerUpdateWin(oid, rid, wid, 'qty', qty);
+}
+function managerNudgeWinQty(oid, rid, wid, delta) {
+  const o = getOrder(oid);
+  const w = o?.measurements?.rooms?.find(room => room.id === rid)?.windows?.find(item => item.id === wid);
+  if (!w) return;
+  managerCommitWinQty(oid, rid, wid, Math.max(0, Math.min(WINDOW_QTY_MAX, windowQtyOf(w) + Number(delta || 0))));
+}
+function managerMeasureSavedHtml(oid, room, win) {
+  const saved = state._mmJustSaved;
+  if (!saved || saved.oid !== oid) return '';
+  const o = getOrder(oid);
+  const currentRoom = o?.measurements?.rooms?.find(item => item.id === saved.rid) || room;
+  const currentWin = currentRoom?.windows?.find(item => item.id === saved.wid) || win;
+  if (!currentWin) return '';
+  const size = windowSizeEntered(currentWin) ? `${measureMmToField(currentWin.width || 0)} × ${measureMmToField(currentWin.height || 0)}` : 'без размера';
+  return `<div class="mm-v2-saved" role="status"><b>${academyEsc(currentWin.name || 'Окно')} сохранено ✓</b><span>${academyEsc(currentRoom?.name || '')} · ${academyEsc(size)} · ${windowQtyOf(currentWin) === 0 ? '0 окон' : `${windowQtyOf(currentWin)} шт`} · ${windowActualAreaSqft(currentWin).toFixed(2)} sqft</span>
+    <div class="mm-v2-saved-actions"><button type="button" class="more" onclick="managerMeasureAddAnother('${oid}', false)">+ Ещё окно</button><button type="button" class="done" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button></div>
+    <button type="button" class="mm-v2-same" onclick="managerMeasureAddAnother('${oid}', true)">Такое же как предыдущее</button></div>`;
+}
+function managerMeasureAddAnother(oid, sameAsPrevious) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const room = managerActiveRoom(o) || o.measurements?.rooms?.[0];
+  if (!room) return;
+  const previous = managerMobileActiveWindow(oid, room.id, managerActiveMeasureScope(o), (room.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === managerActiveMeasureScope(o)));
+  state._mmJustSaved = null;
+  const win = managerPushNewWindow(o, room);
+  if (previous) {
+    win.catalogId = previous.catalogId || win.catalogId;
+    win.filmType = previous.filmType || win.filmType;
+    win.offeringId = previous.offeringId || win.offeringId;
+    win.measureScope = previous.measureScope || win.measureScope;
+    if (sameAsPrevious && windowSizeEntered(previous)) {
+      win.width = previous.width;
+      win.height = previous.height;
+      win.actualWidth = previous.actualWidth || previous.width;
+      win.actualHeight = previous.actualHeight || previous.height;
+      win.qty = windowQtyOf(previous);
+      win.actualQty = win.qty;
+      delete win.sizePlaceholder;
+    }
+  }
+  save();
+  refreshManagerMeasureModal(oid);
+}
+function managerMeasureNoteSaved(oid, rid, wid) {
+  const o = getOrder(oid);
+  const room = o?.measurements?.rooms?.find(item => item.id === rid);
+  const win = room?.windows?.find(item => item.id === wid);
+  if (!win || !windowSizeEntered(win) || !(Number(win.width) > 0) || !(Number(win.height) > 0)) return;
+  state._mmJustSaved = { oid, rid, wid };
+  setTimeout(() => document.querySelector('.mm-v2-saved')?.scrollIntoView({ block: 'start' }), 40);
+}
+function managerWindowPhotoStatusHtml(oid, roomId, windowId) {
+  const item = (state._mmPhotoQueue || []).find(entry => entry.oid === oid && entry.roomId === roomId && entry.windowId === windowId && entry.status !== 'done');
+  if (!item) return '';
+  if (item.status === 'error') return `<span class="mm-v2-photo-status err">Ошибка фото: ${academyEsc(item.error || 'не загрузилось')} <button type="button" class="btn-ghost" onclick="managerRetryWindowPhoto('${academyEsc(item.id)}')">Повторить</button></span>`;
+  return `<span class="mm-v2-photo-status">Загрузка фото ${Math.max(0, Math.min(100, Number(item.progress) || 0))}%</span>`;
+}
+function managerMeasureSubmitHtml(oid, o, clientSizes) {
+  const submit = state._mmSubmit || {};
+  const label = !clientSizes && !measurementHandedInAt(o) ? 'Сдать замер' : 'Сформировать КП';
+  if (submit.oid === oid && submit.state === 'sending') return `<button type="button" class="mm-v2-kp" disabled>Отправляется…</button>`;
+  if (submit.oid === oid && submit.state === 'done') return `<button type="button" class="mm-v2-kp" disabled>Сдано ✓</button>`;
+  if (submit.oid === oid && submit.state === 'error') return `<button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">${academyEsc(label)}</button><button type="button" class="retry" onclick="managerMeasureFormKp('${oid}')">Ошибка: ${academyEsc(submit.error || 'не сдалось')} — Повторить</button>`;
+  const ready = measureReadyCount(o, managerActiveMeasureScope(o));
+  const left = ready.total - ready.ready;
+  return `<button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">${label}${left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''}</button>`;
 }
 function managerMeasureLiveSqft(wid) {
   const width = measureParseSize(document.getElementById(`mm-width-${wid}`)?.value);
@@ -41202,6 +41416,7 @@ function managerRepeatLastOpening(oid) {
   managerDuplicateWin(oid, last.room.id, last.win.id, 1);
 }
 function managerMeasureFocusActive() {
+  if (state._mmJustSaved) return;
   const width = document.querySelector('.mm-v2 input[aria-label="Ширина"]');
   const height = document.querySelector('.mm-v2 input[aria-label="Высота"]');
   const target = width && !String(width.value || '').trim() ? width : (height || width);
@@ -41309,8 +41524,8 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход <i class="mm-v2-waste ${measureWasteTone(measureOpeningsHaveFilm(o) ? measureNestingWastePct(o) : null)}">${measureWasteLabel(o)}</i> · ${navigator.onLine === false ? 'офлайн, черновик на телефоне' : 'черновик сохранён'}</span><span class="mm-v2-ready ${(() => { const ready = measureReadyCount(o, activeScopeKey); return ready.total && ready.ready === ready.total ? 'ok' : ready.ready ? 'warn' : 'bad'; })()}">${measureReadyCount(o, activeScopeKey).ready} из ${measureReadyCount(o, activeScopeKey).total} готово</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
-        <button type="button" class="mm-v2-kp" onclick="managerMeasureFormKp('${oid}')">${!clientSizes && !measurementHandedInAt(o) ? 'Сдать замер' : 'Сформировать КП'}${(() => { const ready = measureReadyCount(o, activeScopeKey); const left = ready.total - ready.ready; return left ? `<span class="mm-v2-kp-warn">${left}</span>` : ''; })()}</button>
+        <div class="text-xs mm-measure-saved"><b class="mm-running-total">${windows.length} ${measureOpeningWord(windows.length)} · ${windows.reduce((sum, w) => sum + windowActualAreaSqft(w), 0).toFixed(2)} sqft стекла</b><span>Рулон ${Number(db.settings.measureRollWidthIn || 60)}" · отход <i class="mm-v2-waste ${measureWasteTone(measureOpeningsHaveFilm(o) ? measureNestingWastePct(o) : null)}">${measureWasteLabel(o)}</i> · <i class="mm-v2-save-state ${measureSaveStateClass()}">${academyEsc(measureSaveStateText())}</i></span><span class="mm-v2-ready ${(() => { const ready = measureReadyCount(o, activeScopeKey); return ready.total && ready.ready === ready.total ? 'ok' : ready.ready ? 'warn' : 'bad'; })()}">${measureReadyCount(o, activeScopeKey).ready} из ${measureReadyCount(o, activeScopeKey).total} готово</span>${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="mm-v2-submit">${managerMeasureSubmitHtml(oid, o, clientSizes)}</div>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -41345,7 +41560,7 @@ function managerWindowCardHtml(oid, o, r, w, wi, roomScopeKey, clientSizes, phon
       ${inPanel ? '' : `<div>${managerWindowTypeCompactHtml(oid, r.id, w, scopeKey)}</div>`}
       <div class="manager-window-fields">
         <div class="manager-window-field mm-opt-direction"><label>Направление плёнки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','filmDirection',this.value)">${managerFilmDirectionOptionsHtml(w.filmDirection || '')}</select></div>
-        ${inPanel ? '' : `<div class="manager-window-field"><label>Количество</label><input id="mm-qty-${w.id}" aria-label="Количество панелей" type="number" min="1" step="1" value="${w.qty || 1}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','qty',parseFloat(this.value)||1)"></div>
+        ${inPanel ? '' : `<div class="manager-window-field"><label>Количество окон</label><input id="mm-qty-${w.id}" aria-label="Количество окон" type="text" inputmode="numeric" value="${academyEsc(windowQtyFieldValue(w))}" oninput="managerQtyDraft('${oid}','${r.id}','${w.id}',this.value)" onblur="managerCommitWinQty('${oid}','${r.id}','${w.id}',this.value)"></div>
         <div class="manager-window-field"><label>Ширина (${inUnits ? 'in' : 'мм'})</label><input id="mm-width-${w.id}" aria-label="Ширина" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" ${w.sizePlaceholder?.width ? `value="" placeholder="${measureMmToInput(w.width || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.width || 0)}"`} oninput="managerSizeDraft('${oid}','${r.id}','${w.id}','width',this.value)" onkeydown="managerSizeKey(event,'${oid}','${r.id}','${w.id}','width')" onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','width',this.value)"><small class="mm-size-hint">36 1/2 или 3' 6"</small></div>
         <div class="manager-window-field"><label>Высота (${inUnits ? 'in' : 'мм'})</label><input id="mm-height-${w.id}" aria-label="Высота" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" ${w.sizePlaceholder?.height ? `value="" placeholder="${measureMmToInput(w.height || 0)}" class="manager-size-placeholder"` : `value="${measureMmToInput(w.height || 0)}"`} oninput="managerSizeDraft('${oid}','${r.id}','${w.id}','height',this.value)" onkeydown="managerSizeKey(event,'${oid}','${r.id}','${w.id}','height')" onchange="managerUpdateWinDim('${oid}','${r.id}','${w.id}','height',this.value)"><small class="mm-size-hint">Дробь и футы можно</small></div>
         <div class="manager-window-field readonly"><label>Площадь, sqft</label><input aria-label="Площадь" value="${windowSizeEntered(w) ? windowActualAreaSqft(w).toFixed(2) : '—'}" readonly></div>
@@ -41504,7 +41719,7 @@ function managerNewWindowHtml(oid, o, room, scopeKey) {
             <label for="mm-new-frame"><span>Рама</span><select id="mm-new-frame" onchange="managerEntrySet('${oid}','frame',this.value)">${managerFrameOptionsHtml(state._mmFrameType || '')}</select></label>
             ${size('width', `Ширина, ${inches ? 'дюймы' : 'мм'}`, 'height')}
             ${size('height', `Высота, ${inches ? 'дюймы' : 'мм'}`, '')}
-            <label for="mm-new-qty"><span>Шт.</span><input id="mm-new-qty" type="number" inputmode="numeric" min="1" step="1" value="${academyEsc(draft.qty || '1')}" oninput="managerNewWindowInput('${oid}')" onkeydown="if(event.key==='Enter'){event.preventDefault();managerQuickAddWindow('${oid}')}"></label>
+            <label for="mm-new-qty"><span>Количество окон</span><input id="mm-new-qty" type="text" inputmode="numeric" value="${academyEsc(draft.qty === '' || draft.qty == null ? '1' : String(draft.qty))}" oninput="managerNewWindowInput('${oid}')" onblur="this.value = String(parseWindowQty(this.value, {blank:'zero'})); managerNewWindowInput('${oid}')" onkeydown="if(event.key==='Enter'){event.preventDefault();managerQuickAddWindow('${oid}')}"></label>
             <button type="button" id="mm-new-add" class="btn-primary" onclick="managerQuickAddWindow('${oid}')">+ ${academyEsc(managerObjectKindInfo(kind).addLabel)}</button>
             <button type="button" class="mm-link mm-cs-nosize" onclick="managerAddWindowWithoutSize('${oid}')">Без размеров</button>
           </div>
@@ -41584,7 +41799,7 @@ function managerWindowRowHtml(oid, o, r, w, number, clientSizes = true) {
             <select id="mm-frame-${w.id}" aria-label="Рама" onchange="managerUpdateWin(${ids},'frameType',this.value)">${managerFrameOptionsHtml(windowFrameType(w))}</select>
             ${size('width', 'Ширина')}
             ${size('height', 'Высота')}
-            <input id="mm-qty-${w.id}" aria-label="Количество" type="number" min="1" step="1" value="${Number(w.qty) || 1}" onchange="managerUpdateWin(${ids},'qty',parseFloat(this.value)||1)">
+            <input id="mm-qty-${w.id}" aria-label="Количество окон" type="text" inputmode="numeric" value="${academyEsc(windowQtyFieldValue(w))}" oninput="managerQtyDraft(${ids},this.value)" onblur="managerCommitWinQty(${ids},this.value)">
             ${managerRowFilmHtml(oid, o, r, w)}
             <span class="mm-cs-row-actions"><button type="button" class="mm-link" aria-expanded="${sketch}" onclick="managerSketchToggle('${oid}','${w.id}')">Эскиз</button><button type="button" class="mm-link" aria-expanded="${open}" title="${gaps.length ? academyEsc(`Осталось: ${gaps.join(', ')}`) : clientSizes ? 'Услуга, стекло, фото, заметки' : 'Доступ, стекло, фото, старая плёнка, заметки'}" onclick="managerClientPanel('${oid}','window','${w.id}')">Ещё${gaps.length ? ` · ${gaps.length}` : ''}</button><button type="button" class="mm-cs-row-del" title="Удалить" aria-label="Удалить ${academyEsc(w.name || `окно ${number}`)}" onclick="managerDeleteWin(${ids})">✕</button></span>
           </div>${sketch ? `<div class="mm-cs-sketch" id="mm-sketch-${w.id}">${windowSVG({ id: `mini_${w.id}`, width: w.width, height: w.height, winType: w.winType, panelCount: w.panelCount, panels: w.panels, frenchCols: w.frenchCols, frenchRows: w.frenchRows }, { maxPx: 170, showDims: false })}<span>${academyEsc(w.name || `Окно ${number}`)} · ${windowSizeEntered(w) ? `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)}${db.settings.inputUnits === 'inches' ? '″' : ' мм'}` : 'без размеров'}. Этот рисунок монтажник увидит в заказ-наряде.</span></div>` : ''}`;
@@ -41735,7 +41950,7 @@ function managerQuickAddWindow(oid) {
     w.winType = managerRoomAddTypeValue(room.id, kind, w.measureScope || orderMeasureScope(o));
     if (state._mmFrameType) w.frameType = state._mmFrameType;
   }
-  Object.assign(w, { width, height, actualWidth: width, actualHeight: height, qty: Math.max(1, Math.round(Number(field('qty')?.value) || 1)) });
+  Object.assign(w, { width, height, actualWidth: width, actualHeight: height, qty: parseWindowQty(field('qty')?.value, { blank: 'zero' }), actualQty: parseWindowQty(field('qty')?.value, { blank: 'zero' }) });
   delete w.sizePlaceholder;
   measureRememberWindowCut(w);
   syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
@@ -41839,19 +42054,42 @@ function managerSmartMeasurementIssues(order) {
   });
   return issues;
 }
-function completeManagerMeasurement(oid, backdateDay) {
+async function completeManagerMeasurement(oid, backdateDay) {
   const o = getOrder(oid);
   if (!o) return;
+  if (state._mmSubmit?.oid === oid && state._mmSubmit.state === 'sending') return;
+  if (measurementHandedInAt(o) && o.status === 'measurement_done') {
+    state._mmSubmit = { oid, state: 'sending' };
+    refreshManagerMeasureModal(oid);
+    try {
+      await managerMeasurePersistSubmit(oid);
+      state._mmSubmit = { oid, state: 'done' };
+    } catch (error) {
+      state._mmSubmit = { oid, state: 'error', error: error?.message || 'связь прервалась' };
+    }
+    refreshManagerMeasureModal(oid);
+    return;
+  }
+  state._mmSubmit = { oid, state: 'sending' };
+  refreshManagerMeasureModal(oid);
+  const fail = (message) => {
+    state._mmSubmit = { oid, state: 'error', error: message };
+    refreshManagerMeasureModal(oid);
+  };
   if (currentUser()?.role === 'measurer') {
     // The measurer hands the measurement in: sizes and on-site details, film optional.
     const missing = [...new Set([...orderWorkflowTransitionIssues(o, 'measurement_done'), ...orderTechnicalMeasurementIssues(o)])];
     const box = document.getElementById('mm-finish-issues');
     if (missing.length) {
+      state._mmSubmit = null;
+      refreshManagerMeasureModal(oid);
       if (box) { box.hidden = false; box.innerHTML = `<b>Чтобы сдать замер:</b><ul>${missing.map(item => `<li>${academyEsc(item)}</li>`).join('')}</ul>`; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
       else alert('Чтобы сдать замер:\n\n• ' + missing.join('\n• '));
       return;
     }
     if (measurementOverdueDayKey(o) && backdateDay === undefined) {
+      state._mmSubmit = null;
+      refreshManagerMeasureModal(oid);
       if (box) { box.hidden = false; box.innerHTML = measurementBackdatePromptHtml(o, 'completeManagerMeasurement'); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
       backdateDay = measurementOverdueDayKey(o);
     }
@@ -41860,33 +42098,52 @@ function completeManagerMeasurement(oid, backdateDay) {
     if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
     if (typeof measureMarkSurvey === 'function') measureMarkSurvey(o);
     const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
-    closeModal();
-    changeStatus(oid, 'measurement_done', undefined, backdated ? { skipClientAuto: true } : {});
-    state.view = 'measurements';
-    render();
+    try {
+      await managerMeasurePersistSubmit(oid);
+      changeStatus(oid, 'measurement_done', undefined, backdated ? { skipClientAuto: true } : {});
+      await managerMeasurePersistSubmit(oid);
+      state._mmSubmit = { oid, state: 'done' };
+      closeModal();
+      state.view = 'measurements';
+      render();
+    } catch (error) {
+      fail(error?.message || 'связь прервалась');
+    }
     return;
   }
   const issues = orderMeasurementCompletionIssues(o);
-  if (issues.length) { alert('Замер ещё не готов:\n\n• ' + issues.join('\n• ')); return; }
+  if (issues.length) { state._mmSubmit = null; refreshManagerMeasureModal(oid); alert('Замер ещё не готов:\n\n• ' + issues.join('\n• ')); return; }
   const technical = typeof measureFieldPrefs === 'function' && !measureFieldPrefs().has('tech') ? [] : orderTechnicalMeasurementIssues(o);
   if (technical.length) {
     alert('Расчёт, КП и дату монтажа можно оформить по внесённым размерам.\n\nДо начала работ на объекте нужно уточнить:\n\n• ' + technical.join('\n• '));
   }
   if (o.status === 'measurement_done') {
     invalidateProjectEstimate(o, 'Замер изменён — требуется повторный расчёт проекта');
-    save();
-    openProjectEstimateWorkspace(oid);
+    try {
+      await managerMeasurePersistSubmit(oid);
+      state._mmSubmit = { oid, state: 'done' };
+      openProjectEstimateWorkspace(oid);
+    } catch (error) {
+      fail(error?.message || 'связь прервалась');
+    }
     return;
   }
   // Owner, 2026-12-17: closing remotely, the manager fills the client's card first, as before a measurement.
   const cardGaps = typeof orderClientCardGaps === 'function' ? orderClientCardGaps(o) : [];
-  if (cardGaps.length) { if (typeof openClientCardGapsPrompt === 'function') openClientCardGapsPrompt(o, cardGaps); return; }
+  if (cardGaps.length) { state._mmSubmit = null; refreshManagerMeasureModal(oid); if (typeof openClientCardGapsPrompt === 'function') openClientCardGapsPrompt(o, cardGaps); return; }
   // Owner, 2026-12-10: sizes typed by the manager are the client's own. A visit somebody did start on site is
   // closed as before and stays a measurement.
   const visitStarted = typeof measureVisit === 'function' && Boolean(measureVisit(o).startedAt);
   if (visitStarted && typeof measureVisitFinish === 'function') measureVisitFinish(o);
   else if (typeof measureMarkClientSizes === 'function') measureMarkClientSizes(o);
-  changeStatus(oid, 'measurement_done');
+  try {
+    await managerMeasurePersistSubmit(oid);
+    changeStatus(oid, 'measurement_done');
+    await managerMeasurePersistSubmit(oid);
+    state._mmSubmit = { oid, state: 'done' };
+  } catch (error) {
+    fail(error?.message || 'связь прервалась');
+  }
 }
 function projectSyncServicesFromWindows(oid) {
   const o = getOrder(oid);
@@ -42190,7 +42447,7 @@ function managerSetRoomRemoval(oid, rid, scopeKey, enabled) {
 }
 /** Windows whose typed sizes still wait for the «точный замер» confirmation. */
 function managerConfirmableWindows(o) {
-  return measureAllWindows(o).filter(({ win }) => !windowMeasurementIsVerified(win) && windowSizeEntered(win) && Number(win.width) > 0 && Number(win.height) > 0 && Number(win.qty || 1) > 0);
+  return measureAllWindows(o).filter(({ win }) => !windowMeasurementIsVerified(win) && windowSizeEntered(win) && Number(win.width) > 0 && Number(win.height) > 0);
 }
 /**
  * One confirmation for every window measured on site (Owner's user test,
@@ -42212,7 +42469,7 @@ function openManagerConfirmAllWindowMeasurements(oid) {
     const rid = jsQuote(room.id);
     const wid = jsQuote(win.id);
     const field = (key, label, value, attrs) => `<label class="manager-confirm-field"><span>${label}</span><input type="number" inputmode="decimal" ${attrs} value="${value}" aria-label="${academyEsc(label)}" onchange="managerConfirmEditWin('${jsQuote(oid)}','${rid}','${wid}','${key}',this.value)"></label>`;
-    return `<li class="manager-measure-confirm-row" data-confirm-window="${academyEsc(win.id)}"><div class="manager-confirm-row-head"><b>${academyEsc(managerRoomNumberedName(o, room))} · ${academyEsc(win.name || 'Окно')}</b><button type="button" class="btn-ghost manager-confirm-open" onclick="managerOpenWindowFromConfirm('${jsQuote(oid)}','${rid}','${wid}')">Править</button></div><div class="manager-confirm-fields">${field('width', `Ширина, ${unit}`, measureMmToInput(win.width), `step="${step}" min="0"`)}<span class="manager-confirm-x">×</span>${field('height', `Высота, ${unit}`, measureMmToInput(win.height), `step="${step}" min="0"`)}${field('qty', 'Шт.', Number(win.qty || 1), 'step="1" min="1"')}</div></li>`;
+    return `<li class="manager-measure-confirm-row" data-confirm-window="${academyEsc(win.id)}"><div class="manager-confirm-row-head"><b>${academyEsc(managerRoomNumberedName(o, room))} · ${academyEsc(win.name || 'Окно')}</b><button type="button" class="btn-ghost manager-confirm-open" onclick="managerOpenWindowFromConfirm('${jsQuote(oid)}','${rid}','${wid}')">Править</button></div><div class="manager-confirm-fields">${field('width', `Ширина, ${unit}`, measureMmToInput(win.width), `step="${step}" min="0"`)}<span class="manager-confirm-x">×</span>${field('height', `Высота, ${unit}`, measureMmToInput(win.height), `step="${step}" min="0"`)}${field('qty', 'Количество окон', String(win.qty === 0 || win.qty === '0' ? 0 : (win.qty || 1)), 'inputmode="numeric"')}</div></li>`;
   }).join('');
   const more = '';
   const skipped = missing.length ? `<div class="alert alert-warning mt-3">Без размеров останутся: ${missing.length}. Они не будут допущены к производству и монтажу.</div>` : '';
@@ -42310,11 +42567,11 @@ function openManagerConfirmWindowMeasurement(oid, rid, wid) {
   const room = o?.measurements?.rooms?.find(item => item.id === rid);
   const w = room?.windows?.find(item => item.id === wid);
   if (!o || !room || !w) return;
-  if (Number(w.width) <= 0 || Number(w.height) <= 0 || Number(w.qty || 1) <= 0 || !windowSizeEntered(w)) {
+  if (Number(w.width) <= 0 || Number(w.height) <= 0 || windowQtyOf(w) < 0 || !windowSizeEntered(w)) {
     alert('Сначала внесите точную ширину, высоту и количество.');
     return;
   }
-  const dimensions = `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · ${Number(w.qty || 1)} шт.`;
+  const dimensions = `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · ${windowQtyOf(w)} шт.`;
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${jsQuote(oid)}')"><div class="modal-content workspace-modal p-5" style="max-width:34rem" onclick="event.stopPropagation()"><div class="text-xs font-bold text-blue-700 uppercase">Точный замер</div><h3 class="text-xl font-black mt-1">Подтвердить размеры окна?</h3><div class="manager-measure-confirm-one mt-4"><b>${academyEsc(room.name || 'Помещение')} · ${academyEsc(w.name || 'Окно')}</b><span>${academyEsc(dimensions)}</span></div><p class="text-sm text-gray-500 mt-3">После подтверждения эти размеры используются для расчёта раскроя и допуска к монтажу.</p><div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Отмена</button><button class="btn-primary" onclick="managerConfirmWindowMeasurement('${jsQuote(oid)}','${jsQuote(rid)}','${jsQuote(wid)}')">✓ Подтвердить точные размеры</button></div></div></div>`;
   render();
 }
@@ -42327,11 +42584,11 @@ async function managerConfirmWindowMeasurement(oid, rid, wid) {
     alert('Точные размеры этого окна уже подтверждены. Если изменить ширину, высоту или количество, потребуется подтвердить их повторно.');
     return false;
   }
-  if (Number(w.width) <= 0 || Number(w.height) <= 0 || Number(w.qty || 1) <= 0 || !windowSizeEntered(w)) {
+  if (Number(w.width) <= 0 || Number(w.height) <= 0 || windowQtyOf(w) < 0 || !windowSizeEntered(w)) {
     alert('Сначала внесите точную ширину, высоту и количество.');
     return false;
   }
-  const dimensions = `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · ${Number(w.qty || 1)} шт.`;
+  const dimensions = `${measureMmToInput(w.width)} × ${measureMmToInput(w.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · ${windowQtyOf(w)} шт.`;
   markWindowMeasurementVerified(w);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: w.measurementVerifiedAt, key: 'measurement_verified', by: state.currentUserId, note: `${room.name || 'Помещение'} · ${w.name || 'Окно'}: ${dimensions}` });
@@ -42349,7 +42606,8 @@ function managerUpdateWin(oid, rid, wid, field, val) {
     syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
   }
   else if (field === 'qty') {
-    w[field] = Math.max(1, parseFloat(val) || 1);
+    w[field] = parseWindowQty(val, { blank: 'zero' });
+    w.actualQty = w[field];
     markWindowMeasurementUnverified(w);
   }
   else w[field] = val;
@@ -42445,6 +42703,13 @@ function managerRestoreSizeDrafts(oid) {
     try { draft = localStorage.getItem(managerSizeDraftKey(oid, wid, field)) || ''; } catch (_) { draft = ''; }
     if (draft) input.value = draft;
   });
+  const qtyInput = document.getElementById('mm-v2-qty');
+  if (qtyInput) {
+    const wid = managerMobileActiveWindow(oid, managerActiveRoom(getOrder(oid))?.id || '', managerActiveMeasureScope(getOrder(oid)), (managerActiveRoom(getOrder(oid))?.windows || []))?.id;
+    let draft = '';
+    try { draft = wid ? localStorage.getItem(managerSizeDraftKey(oid, wid, 'qty')) || '' : ''; } catch (_) { draft = ''; }
+    if (draft !== '') qtyInput.value = draft;
+  }
 }
 function managerSizeKey(event, oid, rid, wid, field) {
   if (event.key !== 'Enter') return;
@@ -42547,6 +42812,7 @@ function managerUpdateWinDim(oid, rid, wid, field, val) {
   syncOrderWindowRemovalService(o);
   invalidateProjectEstimate(o, 'Изменены размеры окна');
   save();
+  if (field === 'height') managerMeasureNoteSaved(oid, rid, wid);
   refreshManagerMeasureModalAfterFieldChange(oid);
 }
 function managerSetWinCatalog(oid, rid, wid, catalogId) {
@@ -45668,7 +45934,7 @@ async function crmShrinkPhoto(file, maxSide = 2048, quality = 0.82) {
   try {
     const img = new Image();
     img.src = url;
-    await img.decode();
+    await Promise.race([img.decode(), new Promise((_, reject) => setTimeout(() => reject(new Error('decode timeout')), 8000))]);
     const width = img.naturalWidth, height = img.naturalHeight;
     if (!width || !height) return '';
     const scale = Math.min(1, maxSide / Math.max(width, height));
@@ -45750,7 +46016,9 @@ async function crmUploadMedia(file, scope) {
   });
   const json = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(json?.errors?.[0]?.message || 'Хранилище недоступно');
-  const put = await fetch(json.data.upload_url, { method: 'PUT', body: file, headers: { 'content-type': type } });
+  const putAbort = typeof AbortController === 'function' ? new AbortController() : null;
+  const putTimer = putAbort ? setTimeout(() => putAbort.abort(), 30000) : null;
+  const put = await fetch(json.data.upload_url, { method: 'PUT', body: file, headers: { 'content-type': type }, signal: putAbort?.signal }).finally(() => { if (putTimer) clearTimeout(putTimer); });
   if (!put.ok) throw new Error('загрузка не прошла (' + put.status + ')');
   const thumb = await crmMakeThumb(file);
   return {
@@ -45783,6 +46051,65 @@ async function crmAddMediaFiles(files, scope, makeEntry) {
 function managerWindowPhotoCount(order, roomId, windowId) {
   return (order?.photos || []).filter(photo => photo.roomId === roomId && photo.windowId === windowId).length;
 }
+async function crmPhotoToJpegFile(file, maxSide = 1600, quality = 0.82) {
+  if (!file || !(crmFileType(file).startsWith('image/') || /\.(heic|heif)$/i.test(file.name || ''))) return file;
+  const dataUrl = await crmShrinkPhoto(file, maxSide, quality);
+  if (!dataUrl) return file;
+  const blob = await (await fetch(dataUrl)).blob();
+  const name = String(file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+  return new File([blob], name, { type: 'image/jpeg' });
+}
+function managerPhotoQueue() {
+  state._mmPhotoQueue = state._mmPhotoQueue || [];
+  return state._mmPhotoQueue;
+}
+async function managerUploadQueuedPhoto(item) {
+  const o = getOrder(item.oid);
+  if (!o) return;
+  item.status = 'uploading';
+  item.progress = 8;
+  item.error = '';
+  refreshManagerMeasureModal(item.oid);
+  try {
+    const jpeg = await crmPhotoToJpegFile(item.file, 1600, 0.82);
+    item.progress = 35;
+    refreshManagerMeasureModal(item.oid);
+    o.photos = o.photos || [];
+    if (await crmStorageReady()) {
+      const media = await crmUploadMedia(jpeg, 'order-' + item.oid);
+      item.progress = 90;
+      o.photos.push({
+        id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, ...media,
+        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
+      });
+    } else {
+      const dataUrl = await crmShrinkPhoto(jpeg, 1600, 0.8);
+      if (!dataUrl) throw new Error('не удалось прочитать фото');
+      o.photos.push({
+        id: item.photoId, name: jpeg.name, category: 'measurement', roomId: item.roomId, windowId: item.windowId, dataUrl,
+        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
+      });
+    }
+    item.status = 'done';
+    item.progress = 100;
+    save();
+  } catch (error) {
+    item.status = 'error';
+    item.error = error?.message || 'не загрузилось';
+    if (!item.retried) {
+      item.retried = true;
+      setTimeout(() => managerUploadQueuedPhoto(item), 800);
+      return;
+    }
+  }
+  refreshManagerMeasureModal(item.oid);
+}
+function managerRetryWindowPhoto(id) {
+  const item = managerPhotoQueue().find(entry => entry.id === id);
+  if (!item) return;
+  item.retried = false;
+  managerUploadQueuedPhoto(item);
+}
 function addWindowMeasurementPhoto(oid, roomId, windowId, camera = false) {
   const inp = document.createElement('input');
   inp.type = 'file';
@@ -45790,31 +46117,12 @@ function addWindowMeasurementPhoto(oid, roomId, windowId, camera = false) {
   inp.multiple = !camera;
   if (camera) inp.setAttribute('capture', 'environment');
   inp.onchange = async () => {
-    const o = getOrder(oid);
-    if (!o) return;
-    o.photos = o.photos || [];
-    if (await crmStorageReady()) {
-      const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
-        id: uid(), name: file.name, category: 'measurement', roomId, windowId, ...media,
-        uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
-      }));
-      o.photos.push(...added);
-      save();
-      refreshManagerMeasureModal(oid);
-      return;
+    const files = Array.from(inp.files || []);
+    for (const file of files) {
+      const item = { id: uid(), photoId: uid(), oid, roomId, windowId, file, status: 'queued', progress: 0, error: '', retried: false };
+      managerPhotoQueue().push(item);
+      managerUploadQueuedPhoto(item);
     }
-    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (file, dataUrl) => ({
-      id: uid(),
-      name: file.name,
-      category: 'measurement',
-      roomId,
-      windowId,
-      dataUrl,
-      uploadedAt: new Date().toISOString(),
-      uploadedBy: state.currentUserId,
-    })));
-    save();
-    refreshManagerMeasureModal(oid);
   };
   inp.click();
 }
@@ -56088,11 +56396,14 @@ async function cloudPersist(options = {}) {
   let snapshot = JSON.parse(JSON.stringify(db));
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
+      const abort = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = abort ? setTimeout(() => abort.abort(), 20000) : null;
       const response = await fetch('/api/v1/legacy-crm/state', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revision: cloudRevision, payload: snapshot }),
-      });
+        signal: abort?.signal,
+      }).finally(() => { if (timer) clearTimeout(timer); });
       const result = await response.json();
       if (response.status === 401) {
         location.assign('/login');
