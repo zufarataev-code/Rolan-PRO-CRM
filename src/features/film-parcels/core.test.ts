@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { cleanTracking, EMPTY_PARCEL, isUpsSender, isUpsTracking, projectsNamed, readUpsLetter, senderNotForged, shippingRequest, trackingNumbersIn, withNews, type NamedProject } from "./core";
+import { cleanTracking, EMPTY_PARCEL, isUpsSender, isUpsTracking, projectsByNumber, projectsNamed, readUpsLetter, senderNotForged, shippingRequest, trackingNumbersIn, withNews, type NamedProject } from "./core";
 
 // The wording is UPS's own, the numbers and the senders are made up.
 const TRACK = "1Z999AA10123456784";
@@ -102,4 +102,13 @@ test("the line for the supplier names the project and the mailbox, and no price"
   assert.match(text, /UPS reference field/);
   assert.match(text, /info@rolan-pro\.com/);
   assert.match(shippingRequest(["R-1", "R-2"]), /project numbers: R-1, R-2/);
+});
+
+test("the owner's own numbers: short for an open project, whole for any, and never a guess", () => {
+  const all: NamedProject[] = [
+    { id: "a", number: "R-261223-502", open: true }, { id: "b", number: "R-261101-502", open: false }, { id: "c", number: "R-261225-510", open: true }, { id: "d", number: "R-261020-510", open: true },
+  ];
+  assert.deepEqual(projectsByNumber(["502", "#502", "r-261223-502"], all), { ids: ["a"], unknown: [], several: [] });
+  assert.deepEqual(projectsByNumber(["R-261101-502"], all), { ids: ["b"], unknown: [], several: [] });
+  assert.deepEqual(projectsByNumber(["510", "999", ""], all), { ids: [], unknown: ["999"], several: ["510"] });
 });

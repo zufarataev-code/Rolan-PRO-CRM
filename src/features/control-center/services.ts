@@ -205,7 +205,7 @@ const ACTIONS: Record<string, string> = {
   create_task: "Поставил задачу", add_crm_task: "Поставил задачу", update_task: "Изменил задачу", create_consultation: "Записал консультацию",
   record_measurements: "Внёс размеры", draft_crm_measurements: "Подготовил размеры", replace_crm_project_windows: "Заменил окна проекта",
   edit_crm_project_window: "Изменил окно проекта", set_crm_project_film: "Поставил плёнку в проект", create_crm_proposal: "Собрал черновик КП",
-  update_crm_proposal: "Изменил черновик КП", add_stock_receipt: "Принял плёнку на склад", upsert_cold_prospects: "Добавил компании в холодную базу",
+  update_crm_proposal: "Изменил черновик КП", add_stock_receipt: "Принял плёнку на склад", add_film_parcel: "Добавил посылку UPS", upsert_cold_prospects: "Добавил компании в холодную базу",
   transcribe_call: "Расшифровал звонок",
 };
 

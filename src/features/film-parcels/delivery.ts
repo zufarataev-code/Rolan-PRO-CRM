@@ -92,6 +92,15 @@ export function russianDay(day: string, weekday = true) {
   return new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", day: "numeric", month: "long", ...(weekday ? { weekday: "short" } : {}) }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+/** What is worth telling about the film's day: it got one, it moved, or the film is here. */
+export function dayNotice(label: string, before: { status: string; eta: string | null } | null, next: { status: string; eta: string | null; time?: string }) {
+  const day = next.eta ? russianDay(next.eta) : "";
+  if (next.status === "delivered") return before?.status === "delivered" ? null : { title: `Плёнка приехала: ${label}`, body: day ? `Доставлена ${day}.` : "Доставлена." };
+  if (!day) return null;
+  if (!before?.eta) return { title: `Плёнка в пути: ${label}`, body: `Приедет ${day}${next.time ? `, ${next.time}` : ""}.` };
+  return before.eta === next.eta ? null : { title: `Дата плёнки изменилась: ${label}`, body: `Была ${russianDay(before.eta)}, теперь ${day}.` };
+}
+
 /** The project's place for this in the CRM workspace. Returns what the manager should hear about, or null. */
 export function applyDelivery(order: Row, payload: Row, delivery: Omit<FilmDelivery, "letter"> | null, now = new Date()): { changed: boolean; notice: { title: string; body: string } | null } {
   const before = order.filmDelivery as FilmDelivery | undefined;
@@ -118,11 +127,7 @@ export function applyDelivery(order: Row, payload: Row, delivery: Omit<FilmDeliv
   if (same) return { changed, notice: null };
 
   const number = String(order.number || "проект");
-  const day = next.eta ? russianDay(next.eta) : "";
-  const notice = next.status === "delivered" && before?.status !== "delivered" ? { title: `Плёнка приехала: ${number}`, body: `Доставлена ${day}.` }
-    : next.status !== "delivered" && day && !before?.eta ? { title: `Плёнка в пути: ${number}`, body: `Приедет ${day}${next.time ? `, ${next.time}` : ""}.` }
-    : next.status !== "delivered" && day && before?.eta && before.eta !== next.eta ? { title: `Дата плёнки изменилась: ${number}`, body: `Была ${russianDay(before.eta)}, теперь ${day}.` }
-    : null;
+  const notice = dayNotice(number, before ?? null, next);
   if (notice) {
     order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
     order.timeline.push({ at: now.toISOString(), key: "film_delivery", by: null, note: `${notice.title.split(":")[0]}. ${notice.body}` });

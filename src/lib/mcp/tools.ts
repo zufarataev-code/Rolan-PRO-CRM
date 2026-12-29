@@ -588,6 +588,24 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "add_film_parcel",
+    action: "add_film_parcel",
+    write: true,
+    description:
+      "The owner hands over a UPS tracking number of a film parcel: the CRM ties it to his projects (or to the stock), follows the day by itself, tells the project's manager and the owner when the day is known or moves, and answers with the arrival day right away. " +
+      "Say which projects the film is for by number; with neither projects nor stock the parcel waits in «Ожидают материал» for the owner's choice. The same number again changes its projects. The owner's key only: managers never see where film comes from. Orders and pays nothing.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tracking: { type: "string", description: "UPS tracking number, 18 characters, starts with 1Z." },
+        projects: { type: "array", maxItems: 20, items: { type: "string" }, description: "Project numbers: «502» (an open project) or «R-261223-502»." },
+        stock: { type: "boolean", description: "true: the film is for the warehouse, not for a project." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["tracking"],
+    },
+  },
+  {
     name: "add_cold_prospects",
     action: "upsert_cold_prospects",
     write: true,

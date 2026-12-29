@@ -8,8 +8,8 @@ import { fetchParcelLetters, type ParcelLetter } from "@/features/gmail/service"
 import { activeUsersWithRole, kickPushCycle, legacyUserMap, queuePushEvents } from "@/features/push/dispatcher";
 import { prisma } from "@/lib/db";
 
-import { cleanTracking, EMPTY_PARCEL, isUpsSender, laDay, projectsNamed, readUpsLetter, senderNotForged, trackingNumbersIn, withNews, type NamedProject, type ParcelNews, type ParcelState, type ParcelStatus } from "./core";
-import { addNotice, applyDelivery, clientLetterDue, clientLetterOn, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, markLettersQueued, projectRuns, russianDay, syncLateTask, type FilmDelivery } from "./delivery";
+import { cleanTracking, EMPTY_PARCEL, isUpsSender, laDay, projectsByNumber, projectsNamed, readUpsLetter, senderNotForged, trackingNumbersIn, withNews, type NamedProject, type ParcelNews, type ParcelState, type ParcelStatus } from "./core";
+import { addNotice, applyDelivery, clientLetterDue, clientLetterOn, dayNotice, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, markLettersQueued, projectRuns, russianDay, syncLateTask, type FilmDelivery } from "./delivery";
 import { UpsApiError, upsBatch, upsToken, upsTrack, type UpsKey } from "./ups-api";
 
 /**
@@ -62,7 +62,33 @@ const dataOf = (state: ParcelState) => ({
 async function saveNews(news: ParcelNews, source: string, now: Date) {
   const current = await prisma.filmParcel.findUnique({ where: { tracking: news.tracking } });
   if (!current) return prisma.filmParcel.create({ data: { tracking: news.tracking, source, ...dataOf(withNews(EMPTY_PARCEL, news, now)) } });
-  return prisma.filmParcel.update({ where: { parcel_id: current.parcel_id }, data: dataOf(withNews(stateOf(current), news, now)) });
+  const saved = await prisma.filmParcel.update({ where: { parcel_id: current.parcel_id }, data: dataOf(withNews(stateOf(current), news, now)) });
+  await tellAboutStock(current, saved, now);
+  return saved;
+}
+
+type OwnerNews = { key: string; title: string; body: string; url: string };
+
+/** «Бот просто будет уведомлять дату, когда прибудет» (owner, 2026-12-29): his phone hears of every day, whoever runs the project. */
+async function pushToOwner(news: OwnerNews[]) {
+  if (!news.length) return;
+  const recipients = await activeUsersWithRole("OWNER");
+  await queuePushEvents(news.map((item) => ({ ...item, kind: "film_parcel" as const, recipients })));
+  kickPushCycle();
+}
+
+/** A parcel for the stock has no project to carry its day, so the owner hears about it here. */
+async function tellAboutStock(before: FilmParcel, after: FilmParcel, now: Date) {
+  if (after.place !== "stock") return;
+  const view = (parcel: FilmParcel) => ({ status: parcel.status, eta: parcel.status === "delivered" ? parcel.delivered_on ?? parcel.eta : parcel.eta, time: parcel.eta_time });
+  const notice = dayNotice("на склад", view(before), view(after));
+  if (!notice) return;
+  await changeWorkspace((payload) => {
+    const owners = rows(payload.users).filter((user) => user.role === "owner" && user.active !== false);
+    for (const owner of owners) addNotice(payload, { userId: String(owner.id), orderId: null, id: noticeId(), now, ...notice });
+    return owners.length > 0;
+  });
+  await pushToOwner([{ key: `film-parcel:stock:${after.parcel_id}:${after.status}:${after.eta ?? ""}:${laDay(now)}`, ...notice, url: "/crm/materials" }]);
 }
 
 /** Ties an unsorted parcel to the projects that were named; anything unclear stays for the owner. */
@@ -143,6 +169,7 @@ async function askUps(now: Date, only?: string) {
       const news = await upsTrack(token, parcel.tracking, fetch, now);
       const state = news ? dataOf(withNews(stateOf(parcel), news, now)) : {};
       const saved = await prisma.filmParcel.update({ where: { parcel_id: parcel.parcel_id }, data: { ...state, checked_at: now } });
+      await tellAboutStock(parcel, saved, now);
       if (news?.references.length) await tie(saved, projectsNamed(news.references.map((item) => `Reference ${item}`).join("\n"), projects), true);
       asked += 1;
     } catch (error) {
@@ -180,8 +207,9 @@ export async function syncProjects(now = new Date()) {
   for (const parcel of parcels) for (const id of parcel.legacy_order_ids) byOrder.set(id, [...(byOrder.get(id) ?? []), parcel]);
   let late: Array<{ orderId: string; number: string; responsibleId: string; eta: string }> = [];
   let letters: Array<{ orderId: string; clientId: string; to: string; name: string; install: string }> = [];
+  let told: OwnerNews[] = [];
   await changeWorkspace((payload) => {
-    late = []; letters = [];
+    late = []; letters = []; told = [];
     let changed = false;
     const owner = rows(payload.users).find((user) => user.role === "owner" && user.active !== false);
     const active = new Set(rows(payload.users).filter((user) => user.active !== false).map((user) => String(user.id)));
@@ -195,6 +223,10 @@ export async function syncProjects(now = new Date()) {
       const result = applyDelivery(order, payload, delivery, now);
       changed ||= result.changed;
       if (result.notice && manager) addNotice(payload, { userId: manager, orderId: String(order.id), id: noticeId(), now, ...result.notice });
+      if (result.notice && owner) {
+        if (String(owner.id) !== manager) addNotice(payload, { userId: String(owner.id), orderId: String(order.id), id: noticeId(), now, ...result.notice });
+        told.push({ key: `film-parcel:day:${order.id}:${delivery?.status ?? ""}:${delivery?.eta ?? ""}:${laDay(now)}`, ...result.notice, url: `/legacy-crm#/order/${encodeURIComponent(String(order.id))}` });
+      }
       const task = syncLateTask(order, payload, { responsibleId: manager, now, id: `t_film_${randomUUID().slice(0, 12)}` });
       if (task) changed = true;
       if (task === "added") late.push({ orderId: String(order.id), number: String(order.number ?? ""), responsibleId: manager, eta: delivery?.eta ?? "" });
@@ -207,6 +239,7 @@ export async function syncProjects(now = new Date()) {
     }
     return changed;
   });
+  await pushToOwner(told);
   const queued = new Map<string, string>();
   for (const letter of letters) {
     const text = lateFilmLetter(letter);
@@ -311,6 +344,26 @@ export async function addParcel(input: { tracking?: unknown; projects?: unknown;
     : await prisma.filmParcel.create({ data: { tracking, source: "owner", place, legacy_order_ids: projects, asked_at: now } });
   await askUps(now, parcel.parcel_id).catch((error) => console.error("[film-parcels] UPS did not answer", error instanceof Error ? error.message : ""));
   await syncProjects(now);
+}
+
+/** The same from the chat: he names the project by its number and hears the day back at once. */
+export async function addParcelByNumbers(input: { tracking?: unknown; projects: string[]; stock?: boolean }, now = new Date()) {
+  const payload = await readPayload();
+  const all = namedProjects(payload);
+  const { ids, unknown, several } = projectsByNumber(input.projects, all);
+  if (unknown.length) throw new ParcelError(`Нет такого открытого проекта: ${unknown.join(", ")}. Проверьте номер.`);
+  if (several.length) throw new ParcelError(`Номер ${several.join(", ")} есть у нескольких проектов: назовите его целиком, например R-261223-502.`);
+  if (ids.length && input.stock) throw new ParcelError("Посылка либо для проекта, либо на склад.");
+  await addParcel({ tracking: input.tracking, projects: ids, stock: input.stock }, now);
+  const [parcel, key] = await Promise.all([prisma.filmParcel.findUniqueOrThrow({ where: { tracking: cleanTracking(input.tracking)! } }), getServiceKey("ups")]);
+  const orders = rows(payload?.orders);
+  return {
+    id: parcel.parcel_id, place: parcel.place, status: parcel.status, eta: parcel.eta, etaTime: parcel.eta_time, deliveredOn: parcel.delivered_on, follows: Boolean(key),
+    projects: parcel.legacy_order_ids.map((id) => orders.find((order) => String(order.id) === id)).filter((order): order is Row => Boolean(order)).map((order) => {
+      const install = installDayOf(order, now);
+      return { id: String(order.id), number: String(order.number ?? ""), install: install || null, risk: installAtRisk({ status: parcel.status as ParcelStatus, eta: parcel.eta }, install, now) };
+    }),
+  };
 }
 
 export async function placeParcel(parcelId: string, input: { place?: unknown; projects?: unknown }, now = new Date()) {

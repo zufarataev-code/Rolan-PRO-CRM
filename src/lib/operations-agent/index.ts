@@ -30,6 +30,7 @@ import { replaceCrmProjectWindows } from "@/lib/operations-agent/crm-project-win
 import { createCrmProposal, editCrmProjectWindow, setCrmProjectFilm, updateCrmProposal } from "@/lib/operations-agent/crm-project-manager";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
+import { addFilmParcel } from "@/lib/operations-agent/film-parcel";
 import { draftCrmMeasurements } from "@/lib/operations-agent/measurement-draft";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
@@ -975,6 +976,14 @@ async function executeWrite(
       receipt: rest,
       items: rolls,
     };
+  }
+
+  // A UPS number from the owner's chat. His key only: it answers with nothing about the sender, and a manager's key gets no answer at all.
+  if (action === "add_film_parcel") {
+    if (actor.cold_scope) return invalidResult(action, "Only the owner's key adds film parcels.", "forbidden");
+    const outcome = await addFilmParcel(args);
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return { ok: true, action, summary: outcome.summary, entity_type: "film_parcel", entity_id: outcome.parcel.id, parcel: outcome.parcel, items: outcome.parcel.projects };
   }
 
   if (action === "transcribe_call") {
