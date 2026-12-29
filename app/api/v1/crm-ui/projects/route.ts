@@ -133,6 +133,8 @@ export async function POST(request: NextRequest) {
         lines,
         retroactive: body.retroactive === true,
         fromTintwiz: body.fromTintwiz === true,
+        buildingId: String(body.buildingId ?? ""),
+        unit: String(body.unit ?? ""),
       }, { legacyUserId });
     } catch (error) {
       return apiError(400, "invalid_payload", error instanceof Error ? error.message : "Проверьте поля");

@@ -24484,10 +24484,11 @@ function clientAccountPortalUrl(clientId) {
   const access = clientPortalAccess(c);
   if (!access) return '';
   const publicUrl = db.settings?.publicBaseUrl?.trim();
-  const path = '#/account/' + encodeURIComponent(clientId) + '/' + encodeURIComponent(access.token);
-  if (publicUrl) return publicUrl.replace(/\/+$/, '') + path;
-  const base = location.href.split('#')[0];
-  return `${base}${path}`;
+  // The client opens /cabinet/<token> without a staff login. The old #/account hash stays as a staff preview.
+  const path = '/cabinet/' + encodeURIComponent(access.token);
+  if (publicUrl) return publicUrl.replace(/\/+$/, '').replace(/\/legacy-crm$/i, '') + path;
+  const origin = (location.origin && location.origin !== 'null') ? location.origin : '';
+  return `${origin}${path}`;
 }
 function issueClientPortalAccess(clientId, rotate = false) {
   const c = getClient(clientId);
@@ -30766,6 +30767,7 @@ function settingsSections() {
     { key: 'proposal-payments', icon: '🏦', title: 'Оплата из КП', description: 'Chase, Zelle, ACH и карта в предложении' },
     { key: 'holiday-decor', icon: '🎄', title: 'Праздничное оформление', description: 'Шапка Санты, сердечко, тыква: иконка праздника в КП и приветствие клиенту' },
     { key: 'public-url', icon: '🌐', title: 'Публичный URL CRM', description: 'Внешняя ссылка для кабинета клиента' },
+    { key: 'client-cabinet', icon: '🪪', title: 'Кабинет клиента', description: 'Личный кабинет постоянных и B2B клиентов. По умолчанию выключен, клиентам ничего не уходит само' },
     { key: 'followups', icon: '⏰', title: 'Автоматические follow-ups', description: 'Повторные касания после сделки и монтажа' },
     { key: 'ai', icon: '✨', title: 'AI-ассистент', description: 'Модель, API-ключ и тон помощника' },
     { key: 'sms', icon: '📱', title: 'SMS-уведомления', description: 'Способ отправки и шаблоны сообщений' },
@@ -30866,6 +30868,17 @@ function holidayDecorPanelHtml() {
             <span><b>${h.icon} ${h.title}</b><br><span class="text-xs text-gray-500">${h.when} · ${h.what}</span></span>
           </label>`).join('')}
       </div>`;
+}
+
+function setClientCabinetSetting(key, value) {
+  const cur = db.settings.clientCabinet && typeof db.settings.clientCabinet === 'object' ? db.settings.clientCabinet : {};
+  const next = { enabled: cur.enabled === true, linkHours: Number(cur.linkHours) || 168, codeMinutes: Number(cur.codeMinutes) || 60, codeLength: Number(cur.codeLength) || 6, eligible: cur.eligible || 'regular_or_b2b' };
+  if (key === 'enabled') next.enabled = value === true;
+  else if (key === 'eligible') next.eligible = String(value || 'regular_or_b2b');
+  else next[key] = Number(value) || next[key];
+  db.settings.clientCabinet = next;
+  save();
+  render();
 }
 
 function settingsPanelAttrs(key) {
@@ -31467,6 +31480,28 @@ function renderSettings() {
         <label>Общие инструкции / способ отправки подтверждения</label>
         <textarea rows="3" onchange="db.settings.paymentInstructions=this.value; save();">${s.paymentInstructions||''}</textarea>
       </div>
+    </div>
+
+    <div ${settingsPanelAttrs('client-cabinet')}>
+      <h3 class="font-semibold mb-3">🪪 Кабинет клиента</h3>
+      <p class="text-sm text-gray-600 mb-3">Личный кабинет постоянных и B2B клиентов. Пока выключатель выключен, ссылка клиенту не открывается. CRM ничего не отправляет сама: ссылку и код менеджер копирует из карточки клиента.</p>
+      <label class="flex items-center gap-2 cursor-pointer p-3 rounded-lg border mb-3">
+        <input type="checkbox" ${s.clientCabinet?.enabled === true ? 'checked' : ''} onchange="setClientCabinetSetting('enabled', this.checked)" style="width:18px;height:18px">
+        <span><b>Кабинет клиента</b><br><span class="text-xs text-gray-500">Выключено, пока владелец не включит</span></span>
+      </label>
+      <label>Срок ссылки, часов</label>
+      <input type="number" min="1" max="2160" value="${Number(s.clientCabinet?.linkHours) || 168}" onchange="setClientCabinetSetting('linkHours', this.value)">
+      <label class="mt-3">Срок кода, минут</label>
+      <input type="number" min="5" max="1440" value="${Number(s.clientCabinet?.codeMinutes) || 60}" onchange="setClientCabinetSetting('codeMinutes', this.value)">
+      <label class="mt-3">Длина кода</label>
+      <input type="number" min="4" max="8" value="${Number(s.clientCabinet?.codeLength) || 6}" onchange="setClientCabinetSetting('codeLength', this.value)">
+      <label class="mt-3">Кому можно открыть кабинет</label>
+      <select onchange="setClientCabinetSetting('eligible', this.value)">
+        <option value="regular_or_b2b" ${(s.clientCabinet?.eligible || 'regular_or_b2b') === 'regular_or_b2b' ? 'selected' : ''}>Постоянные и B2B</option>
+        <option value="regular" ${s.clientCabinet?.eligible === 'regular' ? 'selected' : ''}>Только постоянные</option>
+        <option value="b2b" ${s.clientCabinet?.eligible === 'b2b' ? 'selected' : ''}>Только B2B</option>
+        <option value="all" ${s.clientCabinet?.eligible === 'all' ? 'selected' : ''}>Все клиенты</option>
+      </select>
     </div>
 
     <div ${settingsPanelAttrs('public-url')}>

@@ -1,0 +1,31 @@
+/* Form fields on the Clients screens: solid field, readable placeholder, both themes. */
+.rp-crm .rp-client-field {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid #3f4f4b;
+  border-radius: 8px;
+  padding: 0 0.7rem;
+  background: #ffffff;
+  color: #002e32;
+  font-weight: 600;
+}
+.rp-crm textarea.rp-client-field {
+  min-height: 5rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.rp-crm .rp-client-field::placeholder {
+  color: #004d4f;
+  -webkit-text-fill-color: #004d4f;
+  opacity: 1;
+  font-weight: 600;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-client-field {
+  border-color: #d5efe4;
+  background: #1c4236;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-client-field::placeholder {
+  color: #bad8ce;
+  -webkit-text-fill-color: #bad8ce;
+}

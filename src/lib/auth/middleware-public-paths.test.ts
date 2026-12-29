@@ -24,6 +24,9 @@ test("the company data form is public and nothing beside that path is", () => {
   assert.equal(isPublicPath("/api/webhooks/twilio/inbound"), true);
   assert.equal(isPublicPath("/api/webhooks/twilio/status"), true);
   assert.equal(isPublicPath("/api/v1/public/company-intake"), false);
+  assert.equal(isPublicPath("/api/v1/public/cabinet"), true);
+  assert.equal(isPublicPath("/api/v1/public/cabinet/session"), true);
+  assert.equal(isPublicPath("/api/v1/crm-ui/client-cabinet"), false);
   assert.equal(isPublicPath("/api/v1/crm-ui/projects"), false);
 });
 

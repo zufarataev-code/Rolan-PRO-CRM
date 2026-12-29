@@ -44,6 +44,9 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [relationship, setRelationship] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<{ id: string; link: string } | null>(null);
+  const [buildings, setBuildings] = useState<Array<{ id: string; name: string; address: string; units: string[] }>>([]);
+  const [buildingId, setBuildingId] = useState("");
+  const [unit, setUnit] = useState("");
   const [sites, setSites] = useState<string[]>([""]);
   const [contacts, setContacts] = useState<Array<{ name: string; role: string; decisionMaker: boolean }>>([{ name: "", role: "", decisionMaker: false }]);
   const summaryRef = useRef<HTMLDetailsElement>(null);
@@ -89,6 +92,14 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       })
       .catch(() => undefined);
     return () => controller.abort();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    void fetch("/api/v1/crm-ui/serviced-buildings", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((body) => setBuildings(body?.data?.buildings ?? []))
+      .catch(() => undefined);
   }, [open]);
 
   const pick = (hit: Hit) => {
@@ -191,6 +202,8 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
           contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
           retroactive,
           fromTintwiz,
+          buildingId,
+          unit,
         }),
       });
       const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
@@ -278,6 +291,24 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 <input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" aria-invalid={Boolean(fieldErrors.email)} />
                 {fieldErrors.email ? <small className="rp-intake-error">{fieldErrors.email}</small> : null}
               </label>
+              {buildings.length ? (
+                <label>Объект на обслуживании
+                  <select value={buildingId} onChange={(event) => {
+                    const id = event.target.value;
+                    setBuildingId(id);
+                    const building = buildings.find((item) => item.id === id);
+                    if (building?.address) setAddressParts({ ...addressParts, street: building.address, unit: unit || addressParts.unit });
+                  }}>
+                    <option value="">Не выбран</option>
+                    {buildings.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+              ) : null}
+              {buildingId ? (
+                <label>Помещение / suite
+                  <input value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="Suite, unit" />
+                </label>
+              ) : null}
               <AddressFields parts={addressParts} onChange={setAddressParts} invalid={Boolean(fieldErrors.address)} />
               {fieldErrors.address ? <small className="rp-intake-error">{fieldErrors.address}</small> : null}
               {accountType === "b2b" ? (
