@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-import { composeEngineSource, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
+import { composeEngineSource, ENGINE_CACHE_MS, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmMoneyFrame, crmMoneyTab, crmNavFor, crmSectionMoved, crmSectionSrc } from "./nav";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
@@ -310,7 +310,7 @@ test("the owner opens «Звонки команды» from the new menu; a manag
   assert.ok(!items("manager").some((item) => item.href === "/crm/calls"));
 });
 
-// Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a few seconds.
+// Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a minute.
 test("the same question about the same data is answered from memory, briefly, and only for the same viewer", (t) => {
   const counter = new vm.Script("var crmShellRun = function (input) { return JSON.stringify({ input: JSON.parse(input), run: Math.random() }); };");
   type Answer = { input: { viewer: { role: string } }; run: number; extra?: string };
@@ -327,8 +327,8 @@ test("the same question about the same data is answered from memory, briefly, an
   assert.notEqual(ask({ orders: [1] }, owner, { model: "projects" }).run, first.run, "another question is calculated");
   assert.equal(runCrmEngine<Answer>({ orders: [1] }, owner, { model: "overview" }, new vm.Script("var crmShellRun = function () { return JSON.stringify({ run: -1 }); };")).run, -1, "a rebuilt script starts empty");
   const now = Date.now();
-  t.mock.method(Date, "now", () => now + 16_000);
-  assert.notEqual(ask({ orders: [1] }).run, first.run, "after a few seconds it is calculated again");
+  t.mock.method(Date, "now", () => now + ENGINE_CACHE_MS + 1000);
+  assert.notEqual(ask({ orders: [1] }).run, first.run, "after its time it is calculated again");
 });
 
 // CRM speed (Owner, 2026-12-16: «срм долго грузится»): stored pictures do not travel through every calculation.
