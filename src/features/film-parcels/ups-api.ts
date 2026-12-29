@@ -88,3 +88,8 @@ export function upsCheckDue(parcel: { status: string; eta: string | null; checke
   const near = parcel.eta !== null && parcel.eta <= addDays(laDay(now), 1);
   return now.getTime() - parcel.checkedAt.getTime() >= (near ? 2 : 6) * 3_600_000;
 }
+
+/** What one round asks about. The limit comes after the choice, so numbers nobody asks about any more take no place in it. */
+export function upsBatch<T extends Parameters<typeof upsCheckDue>[0]>(parcels: T[], now = new Date(), limit = 60) {
+  return parcels.filter((parcel) => upsCheckDue(parcel, now)).slice(0, limit);
+}

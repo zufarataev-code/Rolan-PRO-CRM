@@ -42,7 +42,6 @@ function page(role: "owner" | "manager", order: any) {
   };
   vm.createContext(ctx);
   vm.runInContext(stages, ctx);
-  ctx.projectFirstInstallAt = (o: any) => o.installationAt || "";
   return ctx;
 }
 const day = (shift: number) => { const date = new Date(); date.setDate(date.getDate() + shift); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
@@ -65,6 +64,8 @@ test("the project card says when the film comes and warns when it misses the ins
   assert.match(html(order({ status: "delivered", eta: day(0) })), /Плёнка приехала/);
   assert.match(html(order({ status: "waiting", eta: "" })), /даты пока нет/);
   assert.equal(html({ id: "o1", status: "new" } as any), "");
+  const staged = { ...order({}, day(-5)), productionStages: [{ id: "a", serviceId: "s1", startsAt: `${day(-5)}T09:00:00`, status: "done" }, { id: "b", serviceId: "s1", startsAt: `${day(3)}T09:00:00`, status: "planned" }], serviceSchedules: [{ id: "s1", installationAt: `${day(-5)}T09:00:00` }] };
+  assert.match(html(staged), /data-film-delivery-tone="bad"/, "the next stage is the installation, not the finished one");
   assert.doesNotMatch(html(order({})), /crm\/materials/, "the manager gets no way to the owner's parcels");
   assert.match(html(order({}), "owner"), /crm\/materials/);
 });

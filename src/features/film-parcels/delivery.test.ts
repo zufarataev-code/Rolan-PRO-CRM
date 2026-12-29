@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyDelivery, clientLetterDue, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, projectRuns, syncLateTask, type LinkedParcel } from "./delivery";
+import { applyDelivery, clientLetterDue, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, markLettersQueued, projectRuns, syncLateTask, type LinkedParcel } from "./delivery";
 
 const NOW = new Date("2027-01-02T18:00:00Z");
 const parcel = (extra: Partial<LinkedParcel> = {}): LinkedParcel => ({ status: "transit", eta: "2027-01-05", etaTime: "до 21:00", movedFrom: null, movedAt: null, deliveredOn: null, ...extra });
@@ -121,4 +121,33 @@ test("the letter is plain, promises no new day and names no supplier, carrier or
   assert.doesNotMatch(subject + body, /UPS|carrier|supplier|factory|China|customs|tracking|1Z/i);
   assert.match(lateFilmLetter({ name: "Новый клиент", install: "2027-01-07" }).body, /^Hi there,/);
   assert.match(lateFilmLetter({ name: "-", install: "2027-01-07" }).body, /^Hi there,/);
+});
+
+test("a service done in stages: the next unfinished stage is the installation day", () => {
+  const staged = order({
+    installationAt: "2026-12-20T16:00:00.000Z",
+    serviceSchedules: [{ id: "s1", installationAt: "2026-12-20T16:00:00.000Z" }],
+    serviceProgress: { s1: { status: "in_progress" } },
+    productionStages: [
+      { id: "a", serviceId: "s1", startsAt: "2026-12-20T16:00:00.000Z", status: "done" },
+      { id: "b", serviceId: "s1", startsAt: "2027-01-07T16:00:00.000Z", status: "planned" },
+    ],
+  });
+  assert.equal(installDayOf(staged, NOW), "2027-01-07");
+  const payload = crm(staged);
+  applyDelivery(staged, payload, late(), NOW);
+  assert.equal(syncLateTask(staged, payload, { responsibleId: "m1", now: NOW, id: "t1" }), "added");
+  staged.productionStages[1].status = "done";
+  assert.equal(installDayOf(staged, NOW), "");
+});
+
+test("the client's letter stays due until it really is in the queue", () => {
+  const one = order();
+  const payload = crm(one);
+  applyDelivery(one, payload, late(), NOW);
+  one.filmDelivery.letter = { install: "2027-01-07", eta: "2027-01-08", at: NOW.toISOString(), pending: true };
+  assert.equal(clientLetterDue(one, payload, NOW)?.install, "2027-01-07", "the queue failed: the next round tries again");
+  assert.equal(markLettersQueued(payload, new Map([[String(one.id), "2027-01-20"]])), false, "another day's letter");
+  assert.equal(markLettersQueued(payload, new Map([[String(one.id), "2027-01-07"]])), true);
+  assert.equal(clientLetterDue(one, payload, NOW), null);
 });

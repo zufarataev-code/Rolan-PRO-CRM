@@ -9,8 +9,8 @@ import { activeUsersWithRole, kickPushCycle, legacyUserMap, queuePushEvents } fr
 import { prisma } from "@/lib/db";
 
 import { cleanTracking, EMPTY_PARCEL, isUpsSender, laDay, projectsNamed, readUpsLetter, senderNotForged, trackingNumbersIn, withNews, type NamedProject, type ParcelNews, type ParcelState, type ParcelStatus } from "./core";
-import { addNotice, applyDelivery, clientLetterDue, clientLetterOn, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, projectRuns, russianDay, syncLateTask, type FilmDelivery } from "./delivery";
-import { UpsApiError, upsCheckDue, upsToken, upsTrack, type UpsKey } from "./ups-api";
+import { addNotice, applyDelivery, clientLetterDue, clientLetterOn, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, markLettersQueued, projectRuns, russianDay, syncLateTask, type FilmDelivery } from "./delivery";
+import { UpsApiError, upsBatch, upsToken, upsTrack, type UpsKey } from "./ups-api";
 
 /**
  * Owner, 2026-12-28: he orders film, the tracking number comes by mail (or he hands it over), the CRM takes it, ties it
@@ -132,8 +132,8 @@ async function readLetters(payload: Row | null, now: Date) {
 async function askUps(now: Date, only?: string) {
   const key = (await getServiceKey("ups")) as UpsKey | null;
   if (!key) return 0;
-  const parcels = await prisma.filmParcel.findMany({ where: only ? { parcel_id: only } : { place: { not: "hidden" }, status: { notIn: ["delivered", "returned"] } }, orderBy: { checked_at: { sort: "asc", nulls: "first" } }, take: 60 });
-  const due = parcels.filter((parcel) => only || upsCheckDue({ status: parcel.status, eta: parcel.eta, checkedAt: parcel.checked_at, createdAt: parcel.created_at }, now));
+  const parcels = await prisma.filmParcel.findMany({ where: only ? { parcel_id: only } : { place: { not: "hidden" }, status: { notIn: ["delivered", "returned"] } }, orderBy: { checked_at: { sort: "asc", nulls: "first" } } });
+  const due = only ? parcels : upsBatch(parcels.map((parcel) => ({ ...parcel, checkedAt: parcel.checked_at, createdAt: parcel.created_at })), now);
   if (!due.length) return 0;
   const token = await upsToken(key);
   const projects = namedProjects(await readPayload());
@@ -200,19 +200,28 @@ export async function syncProjects(now = new Date()) {
       if (task === "added") late.push({ orderId: String(order.id), number: String(order.number ?? ""), responsibleId: manager, eta: delivery?.eta ?? "" });
       const letter = clientLetterDue(order, payload, now);
       if (letter) {
-        (order.filmDelivery as FilmDelivery).letter = { install: letter.install, eta: order.filmDelivery.eta, at: now.toISOString() };
+        const view = order.filmDelivery as FilmDelivery;
+        if (view.letter?.install !== letter.install) { view.letter = { install: letter.install, eta: view.eta, at: now.toISOString(), pending: true }; changed = true; }
         letters.push({ orderId: String(order.id), clientId: String(order.clientId ?? ""), ...letter });
-        changed = true;
       }
     }
     return changed;
   });
+  const queued = new Map<string, string>();
   for (const letter of letters) {
     const text = lateFilmLetter(letter);
-    // The CRM's own queue: client hours only, and the letter stays in the client's correspondence.
-    await queueClientMessage({ channel: "email", to: letter.to, subject: text.subject, body: text.body, kind: "film_late", legacyOrderId: letter.orderId, legacyClientId: letter.clientId || null, actorUserId: null }, (await clientBroadcastSendAt(now)) ?? now, now)
-      .catch((error) => console.error("[film-parcels] the client's letter was not queued", error instanceof Error ? error.message : error));
+    try {
+      // The text names the installation day, so a row with it means that an earlier round had queued it and stopped after.
+      const before = await prisma.clientMessageQueue.findFirst({ where: { kind: "film_late", legacy_order_id: letter.orderId, body: text.body }, select: { client_message_queue_id: true } });
+      // The CRM's own queue: client hours only, and the letter stays in the client's correspondence.
+      if (!before) await queueClientMessage({ channel: "email", to: letter.to, subject: text.subject, body: text.body, kind: "film_late", legacyOrderId: letter.orderId, legacyClientId: letter.clientId || null, actorUserId: null }, (await clientBroadcastSendAt(now)) ?? now, now);
+      queued.set(letter.orderId, letter.install);
+    } catch (error) {
+      // Its mark stays «pending», so the next round tries again while the installation is still at risk.
+      console.error("[film-parcels] the client's letter was not queued", error instanceof Error ? error.message : error);
+    }
   }
+  if (queued.size) await changeWorkspace((payload) => markLettersQueued(payload, queued));
   if (late.length) {
     const users = await legacyUserMap();
     await queuePushEvents(late.flatMap((item) => {

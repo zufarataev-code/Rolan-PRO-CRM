@@ -15498,6 +15498,19 @@ function projectFilmMaterialBadgeHtml(o) {
  * The server keeps o.filmDelivery by the letters of UPS (src/features/film-parcels). It holds the day and the state only:
  * the supplier, the tracking number and the letters are the owner's and are not in this data at all.
  */
+/** The nearest installation still ahead; a service done in stages is read by its unfinished stages (server: installDayOf). */
+function projectFilmInstallDay(o) {
+  const today = localDateKey(new Date());
+  const stages = Array.isArray(o.productionStages) ? o.productionStages : [];
+  const staged = new Set(stages.map(stage => stage.serviceId));
+  const done = id => o.serviceProgress?.[id]?.status === 'done';
+  const plans = [
+    ...stages.filter(stage => stage.startsAt && stage.status !== 'done' && !done(stage.serviceId)).map(stage => stage.startsAt),
+    ...(Array.isArray(o.serviceSchedules) ? o.serviceSchedules : []).filter(plan => plan.installationAt && !staged.has(plan.id) && !done(plan.id)).map(plan => plan.installationAt),
+  ];
+  return (plans.length ? plans : [o.installationAt]).filter(value => value && !Number.isNaN(Date.parse(value)))
+    .map(value => localDateKey(new Date(value))).filter(day => day >= today).sort()[0] || '';
+}
 function projectFilmDeliveryView(o) {
   const d = o?.filmDelivery;
   if (!d) return null;
@@ -15505,10 +15518,9 @@ function projectFilmDeliveryView(o) {
   const day = key => { const [y, m, n] = String(key || '').split('-').map(Number); return y && m && n ? new Date(y, m - 1, n).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }) : ''; };
   const parts = d.total > 1 && d.arrived > 0 && d.arrived < d.total ? `пришло ${d.arrived} из ${d.total}` : '';
   if (d.status === 'delivered') return { title: 'Плёнка приехала', day: day(d.eta), note: '', tone: 'good' };
-  const planned = projectFirstInstallAt(o) || o.installationAt || '';
-  const install = planned && !Number.isNaN(Date.parse(planned)) ? localDateKey(new Date(planned)) : '';
+  const install = projectFilmInstallDay(o);
   const eta = d.eta && d.eta < today ? today : d.eta;
-  const risk = !!(install && install >= today && eta && eta >= install);
+  const risk = !!(install && eta && eta >= install);
   const moved = d.movedFrom && d.movedFrom !== d.eta ? `раньше обещали ${day(d.movedFrom)}` : '';
   const title = !d.eta ? 'Плёнка в пути' : d.eta < today ? 'Плёнка задерживается' : d.eta === today ? 'Плёнка приедет сегодня' : risk || d.status === 'late' ? 'Плёнка задерживается' : 'Плёнка в пути';
   return { title, day: d.eta ? (d.eta < today ? `ждали ${day(d.eta)}` : d.eta === today ? (d.time || '') : `${day(d.eta)}${d.time ? `, ${d.time}` : ''}`) : 'даты пока нет',

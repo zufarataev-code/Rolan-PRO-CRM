@@ -19,8 +19,10 @@ export type FilmDelivery = {
   movedFrom: string;
   movedAt: string;
   /** The apology letter: one per planned installation day. */
-  letter?: { install: string; eta: string; at: string };
+  letter?: FilmLetter;
 };
+/** «pending» until the letter really is in the queue: a round that failed in between tries it again. */
+export type FilmLetter = { install: string; eta: string; at: string; pending?: true };
 
 type Row = Record<string, any>;
 export type LinkedParcel = { status: ParcelStatus | string; eta: string | null; etaTime: string; movedFrom: string | null; movedAt: Date | null; deliveredOn: string | null };
@@ -62,10 +64,18 @@ function dayOfVisit(value: unknown) {
   return Number.isNaN(date.getTime()) ? "" : laDay(date);
 }
 
-/** The first planned installation day that has not passed, «» when none is planned. */
+/**
+ * The first planned installation day that has not passed, «» when none is planned. A service done in stages keeps its
+ * earliest stage as the service's day, also after that stage is over, so its unfinished stages are read themselves.
+ */
 export function installDayOf(order: Row, now = new Date()) {
   const progress = order.serviceProgress && typeof order.serviceProgress === "object" ? (order.serviceProgress as Record<string, Row>) : {};
-  const plans = rows(order.serviceSchedules).filter((plan) => plan.installationAt && progress[String(plan.id)]?.status !== "done").map((plan) => dayOfVisit(plan.installationAt));
+  const stages = rows(order.productionStages);
+  const staged = new Set(stages.map((stage) => String(stage.serviceId)));
+  const plans = [
+    ...stages.filter((stage) => stage.startsAt && stage.status !== "done" && progress[String(stage.serviceId)]?.status !== "done").map((stage) => dayOfVisit(stage.startsAt)),
+    ...rows(order.serviceSchedules).filter((plan) => plan.installationAt && !staged.has(String(plan.id)) && progress[String(plan.id)]?.status !== "done").map((plan) => dayOfVisit(plan.installationAt)),
+  ];
   const days = (plans.length ? plans : [dayOfVisit(order.installationAt)]).filter((day) => day && day >= laDay(now)).sort();
   return days[0] ?? "";
 }
@@ -184,7 +194,7 @@ export function clientLetterDue(order: Row, payload: Row, now = new Date()): { t
   if (!clientLetterOn(payload) || !projectRuns(order)) return null;
   const delivery = order.filmDelivery as FilmDelivery | undefined;
   const install = installDayOf(order, now);
-  if (!delivery || !installAtRisk(delivery, install, now) || delivery.letter?.install === install) return null;
+  if (!delivery || !installAtRisk(delivery, install, now) || (delivery.letter?.install === install && !delivery.letter.pending)) return null;
   // Only a day that UPS moved later. A film that was late from the start is the manager's call alone.
   if (!delivery.movedFrom || delivery.movedFrom >= delivery.eta) return null;
   const soon = install <= addDays(laDay(now), 2);
@@ -194,6 +204,18 @@ export function clientLetterDue(order: Row, payload: Row, now = new Date()): { t
   if (!client || client.emailOptOut === true || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to) || /^(no|none|test|noemail)@/i.test(to)) return null;
   if (legacyCallbackPausedUntil(payload, String(order.id), now)) return null;
   return { to, name: String(client.name ?? ""), install };
+}
+
+/** The letters that are now in the queue are no longer «pending». */
+export function markLettersQueued(payload: Row, queued: Map<string, string>) {
+  let changed = false;
+  for (const order of rows(payload.orders)) {
+    const letter = (order.filmDelivery as FilmDelivery | undefined)?.letter;
+    if (!letter?.pending || queued.get(String(order.id)) !== letter.install) continue;
+    delete letter.pending;
+    changed = true;
+  }
+  return changed;
 }
 
 /** Clients read English only (owner, 2026-12-17). No supplier, no carrier, no number, and no promise of a new day. */

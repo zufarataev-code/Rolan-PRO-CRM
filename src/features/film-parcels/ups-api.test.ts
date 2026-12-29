@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readUpsAnswer, upsCheckDue, upsToken, upsTrack, UpsApiError } from "./ups-api";
+import { readUpsAnswer, upsBatch, upsCheckDue, upsToken, upsTrack, UpsApiError } from "./ups-api";
 
 const TRACK = "1Z999AA10123456784";
 const NOW = new Date("2027-01-02T18:00:00Z");
@@ -37,4 +37,12 @@ test("every 6 hours, every 2 hours from the day before, never after the arrival"
   assert.equal(upsCheckDue(row({ checkedAt: null }), NOW), true);
   assert.equal(upsCheckDue(row({ status: "delivered", checkedAt: null }), NOW), false);
   assert.equal(upsCheckDue(row({ eta: null, checkedAt: null, createdAt: new Date(NOW.getTime() - 50 * 86_400_000) }), NOW), false);
+});
+
+test("numbers nobody asks about any more never take the place of the ones on their way", () => {
+  const row = (extra: object = {}) => ({ status: "transit", eta: "2027-01-09" as string | null, checkedAt: null as Date | null, createdAt: NOW, ...extra });
+  const old = Array.from({ length: 80 }, () => row({ eta: null, createdAt: new Date(NOW.getTime() - 50 * 86_400_000) }));
+  const live = row();
+  assert.deepEqual(upsBatch([...old, live], NOW), [live]);
+  assert.equal(upsBatch(Array.from({ length: 80 }, () => row()), NOW).length, 60);
 });
