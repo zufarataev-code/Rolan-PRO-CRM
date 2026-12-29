@@ -2,6 +2,7 @@ import { PASSWORD_MIN_LENGTH } from "@/lib/auth/password-policy";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import { PASSWORD_RESET_SUBJECT, primaryGmailConnection, sendPrivatePrimaryGmail } from "@/features/gmail/service";
+import { activeMailflare } from "@/features/mail/mailflare";
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
@@ -130,7 +131,7 @@ function buildResetLink(token: string) {
 export async function requestPasswordReset(rawEmail: string) {
   const email = normalizeEmail(rawEmail);
   const gmail = await primaryGmailConnection();
-  if (!gmail?.is_active) {
+  if (!gmail?.is_active && !activeMailflare()) {
     throw new PasswordRecoveryError(
       "delivery_unavailable",
       "Рабочая почта CRM сейчас не подключена. Обратитесь к владельцу системы.",
