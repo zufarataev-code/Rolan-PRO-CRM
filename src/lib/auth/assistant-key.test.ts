@@ -10,7 +10,7 @@ const keyRoute = readFileSync("app/api/v1/settings/integration-keys/route.ts", "
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 
 test("the assistant key is an integration key and acts only as an active owner", () => {
-  assert.match(keys, /INTEGRATIONS = \["google_ads", "assistant", "claude", "chatgpt"\]/);
+  assert.match(keys, /INTEGRATIONS = \["google_ads", "assistant", "claude", "chatgpt", "pwi_phone"\]/);
   assert.match(server, /if \(!token\) \{\s*return assistantKeySession\(request\);/);
   assert.match(server, /assistantKeyOwnerId\(key\)/);
   assert.match(server, /if \(!user \|\| !user\.is_active\) return null;/);

@@ -1,0 +1,2 @@
+# Public half of the owner's backup key (age). Safe to publish: it can only lock copies, never open them.
+age18anzr4w8hj3mvu5fzjsm63c344k2a9jhp0tzmelzylej7th6lalqwle79w
