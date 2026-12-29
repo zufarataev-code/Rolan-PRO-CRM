@@ -4945,7 +4945,7 @@ function projectSizesRows(o) {
       name: String(win.name || '').trim() || `Окно ${index + 1}`,
       width: measureMmToInput(width),
       height: measureMmToInput(height),
-      qty: Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1,
+      qty: typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1),
       area: windowActualAreaSqft(win) || 0,
       film: film ? `${film.brand || ''} ${film.model || ''}`.trim() : String(win.filmType || '').trim() || 'плёнка не выбрана',
       filmEn: rpClientText(film ? premiumCatalogTitleEn(film) : win.filmType, 'to be selected'),
@@ -4964,7 +4964,7 @@ function projectSizesPanes(win) {
   const sizes = new Map();
   pieces.forEach(piece => { const key = `${measureMmToInput(piece.width)} × ${measureMmToInput(piece.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
   const list = [...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ');
-  const several = (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1) > 1;
+  const several = (typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1)) > 1;
   return `стёкла${several ? ' в каждом окне' : ''}: ${list}`;
 }
 /** What the project is made of, the way the client reads it in the КП: no internal lines and no prices. */

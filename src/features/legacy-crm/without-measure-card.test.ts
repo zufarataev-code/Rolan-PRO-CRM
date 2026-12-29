@@ -35,10 +35,11 @@ test("a company also needs its name and legal address", () => {
 });
 
 test("the manager's sizes are not counted into a proposal until the card is full, and nothing reaches the client", () => {
-  const done = fn(html, "completeManagerMeasurement");
+  const doneStart = html.indexOf("async function completeManagerMeasurement(oid, backdateDay)");
+  const done = html.slice(doneStart, html.indexOf("function projectSyncServicesFromWindows", doneStart));
   const check = done.indexOf("orderClientCardGaps(o)");
   assert.ok(check > 0 && check < done.indexOf("measureMarkClientSizes(o)"), "the card is checked before the sizes are accepted");
-  assert.match(done, /if \(cardGaps\.length\) \{ if \(typeof openClientCardGapsPrompt === 'function'\) openClientCardGapsPrompt\(o, cardGaps\); return; \}/);
+  assert.match(done, /if \(cardGaps\.length\) \{ state\._mmSubmit = null; refreshManagerMeasureModal\(oid\); if \(typeof openClientCardGapsPrompt === 'function'\) openClientCardGapsPrompt\(o, cardGaps\); return; \}/);
   // The mark is internal: it is in the project card, not in the proposal.
   assert.match(html, /\$\{typeof orderClosedWithoutMeasureHtml === 'function' \? orderClosedWithoutMeasureHtml\(o\) : ''\}/);
   assert.match(fn(stages, "orderClosedWithoutMeasureHtml"), /Закрыт без замера\./);
