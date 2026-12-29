@@ -3184,12 +3184,14 @@ function calendarEventsForOrder(o, type) {
       return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: name, service: { name, kind, end, day: index + 1, days: days.length } }));
     }));
   }
+  // Each trip keeps its own measurer: an additional measurement (Owner, 2026-12-28) is not the first one's.
+  const trips = type === 'measure' && (o.extraMeasurements || []).length > 0;
   return calendarEventDatesForOrder(o, type).map((x, idx) => ({
     id: `${o.id}_${type}_${x.source || idx}`,
-    o,
+    o: trips ? { ...o, extraMeasurements: [], measurerId: x.title ? x.measurerId : o.measurerId } : o,
     kind: type,
     dt: new Date(x.at),
-    info,
+    info: x.title ? { ...info, title: x.title } : info,
     note: x.note || '',
   })).filter(ev => !Number.isNaN(ev.dt.getTime()));
 }

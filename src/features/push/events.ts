@@ -162,6 +162,21 @@ export function legacyPushEvents(before: unknown, after: unknown, map: LegacyPeo
         });
       }
 
+      const extraVisits = (value: unknown) => (Array.isArray(value) ? value : [])
+        .filter((visit): visit is JsonObject => Boolean(visit) && typeof visit === "object" && !(visit as JsonObject).cancelledAt);
+      const booked = new Set(extraVisits(prev?.extraMeasurements).map((visit) => `${visit.id}:${visit.measurerId}`));
+      for (const visit of extraVisits(order.extraMeasurements)) {
+        if (!visit.measurerId || !visit.at || booked.has(`${visit.id}:${visit.measurerId}`) || !futureOrUnknown(visit.at, now)) continue;
+        events.push({
+          key: `legacy:extra-measure:${id}:${visit.id}:${visit.measurerId}:${visit.at}`,
+          kind: "assigned_measure",
+          title: "Вам назначен доп. замер",
+          body: [number, name, formatVisit(visit.at), address].filter(Boolean).join(" · "),
+          url,
+          recipients: people([String(visit.measurerId)], map),
+        });
+      }
+
       const wasOn = new Set(Array.isArray(prev?.installerIds) ? prev.installerIds.map(String) : []);
       const added = (Array.isArray(order.installerIds) ? order.installerIds.map(String) : []).filter((installer) => installer && !wasOn.has(installer));
       if (added.length && futureOrUnknown(order.installationAt, now)) {

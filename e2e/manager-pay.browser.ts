@@ -8,6 +8,7 @@ import {ROLE_CODES} from '../src/lib/auth/constants';
 import {closeDarkSection, dimTexts, openDarkSection} from './dark-theme-text';
 import {assertServerUsesTestDatabase} from './guard';
 import {PAY_CLIENT_ID, PAY_FILM, PAY_FILM_NO_STOCK, PAY_OFFERING, PAY_ROLL, payExpense, payProject} from './manager-pay-data';
+import {loadAgain} from './fresh-load';
 
 // Owner, 2026-12-22: the manager's plan is counted in sales, the percent only from closed projects;
 // rework that is not his fault does not lower it; projects under 20% and big discounts are shown to the owner.
@@ -92,7 +93,7 @@ async function main() {
       };
       const open = async (page: any, hash: string) => {
         await page.goto(`${base}/legacy-crm?workspace=project&check=1${hash}`, {waitUntil: 'networkidle'});
-        await page.reload({waitUntil: 'networkidle'});
+        await loadAgain(page);
       };
       const check = async (page: any, name: string, scope?: string) => {
         const result = await overflowOf(page, scope);

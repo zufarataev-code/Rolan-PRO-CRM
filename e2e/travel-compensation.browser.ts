@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {loadAgain} from './fresh-load';
 
 // Owner, 2026-12-22: the road compensation is typed on the project for each installer and is its
 // own line «Компенсация за дорогу» in «Зарплата» and in the installer's own pay. This opens the
@@ -119,7 +120,7 @@ async function main() {
 
       // 1. The project's entry card: the owner types a sum for each installer.
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${ORDER_ID}`, {waitUntil: 'networkidle'});
-      await page.reload({waitUntil: 'networkidle'});
+      await loadAgain(page);
       await page.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
       const section = page.locator('[data-travel-compensation]');
       await section.waitFor({state: 'visible', timeout: 5_000});
@@ -139,7 +140,7 @@ async function main() {
 
       // 2. «Зарплата», the week of the installation: its own line «Компенсация за дорогу».
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/section/payroll`, {waitUntil: 'networkidle'});
-      await page.reload({waitUntil: 'networkidle'});
+      await loadAgain(page);
       await page.waitForFunction(() => typeof (window as any).renderPayroll === 'function');
       const doneDay = laYmd(new Date(Date.now() - 86400000));
       const thisMonday = await page.evaluate(() => (window as any).payrollPeriodBounds('week', 0).startYmd);

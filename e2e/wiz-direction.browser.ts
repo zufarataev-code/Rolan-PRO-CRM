@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {loadAgain} from './fresh-load';
 
 // #592 (Owner, 2026-11-22): projects imported from TintWiz came in as solar film, but
 // they are privacy. The owner changes the direction on a paid project from its card,
@@ -110,7 +111,7 @@ async function main() {
 
       // 1. The card of a paid imported project asks to check its direction.
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${IDS[0]}`, {waitUntil: 'networkidle'});
-      await page.reload({waitUntil: 'networkidle'});
+      await loadAgain(page);
       // Owner, 2026-11-30: an imported project opens its one entry card (no funnel).
       await page.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
       const notice = page.locator('[data-wiz-direction-notice]');
@@ -150,7 +151,7 @@ async function main() {
 
       // 3. The projects list: the owner fixes the other two imports at once.
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/section/orders`, {waitUntil: 'networkidle'});
-      await page.reload({waitUntil: 'networkidle'});
+      await loadAgain(page);
       const open = page.getByRole('button', {name: /Импорт TintWiz/});
       await open.first().waitFor({state: 'visible', timeout: 10_000});
       // After the server saved it, the moved project keeps its money.
@@ -178,7 +179,7 @@ async function main() {
       });
       await shot(page, `bulk-after-${label}`);
       await settled();
-      await page.reload({waitUntil: 'networkidle'});
+      await loadAgain(page);
       await page.waitForFunction((id: string) => typeof (window as any).getOrder === 'function' && !!(window as any).getOrder(id), IDS[1]);
       const bulkReloaded = await Promise.all(IDS.slice(1).map(money));
       report.push(`bulk-reloaded@${label}: ${JSON.stringify(bulkReloaded)}`);

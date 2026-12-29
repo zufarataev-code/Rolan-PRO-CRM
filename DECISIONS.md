@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-28 — «Создать событие»: a project event needs its project, an own event has its own colour
+
+- Owner, 2026-12-28 (voice). An event about a project cannot be created without choosing the project. An event that is not about a project is allowed, and its creator picks the colour. Inside a project the same button offers the list of events: consultation, measurement, additional measurement («доп. замер»), installation, claim.
+- The button never makes a second way to save a visit: every type opens the form the project already has, and a claim joins the one form of «Рекламации». Only the additional measurement is new. It is another trip, so it touches neither the first measurement's date nor the stage.
+- Own events are private to the person who made them, and their colours are never the four colours of project visits.
+
 ## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
 
 - Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».

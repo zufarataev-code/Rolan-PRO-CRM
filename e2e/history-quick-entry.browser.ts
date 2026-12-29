@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {loadAgain} from './fresh-load';
 
 // Owner, 2026-12-23: «из раздела "Выполненные проекты" через строку поиска найти данный контакт, чтобы он
 // подгрузился… "Итог проекта" не пишется… умный поиск адреса… "Нету такого адреса"… компактный». One search over
@@ -98,7 +99,7 @@ async function main() {
 
       // 1. The section: one search line on top, «+ Новый проект задним числом».
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/section/quickEntry`, {waitUntil: 'networkidle'});
-      await page.reload({waitUntil: 'networkidle'});
+      await loadAgain(page);
       await page.locator('[data-hist-search]').waitFor({state: 'visible', timeout: 15_000});
       await page.getByRole('button', {name: '+ Новый проект задним числом'}).first().waitFor({state: 'visible', timeout: 10_000}).catch(async () => {
         const seen = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => /Новый проект задним числом/.test(b.textContent || '')).map(b => ({display: getComputedStyle(b).display, hidden: !!b.closest('[aria-hidden="true"],[inert]'), rect: b.getBoundingClientRect().width})));
