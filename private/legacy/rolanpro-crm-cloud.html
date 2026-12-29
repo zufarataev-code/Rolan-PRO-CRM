@@ -37497,7 +37497,7 @@ function projectPassVisits(o, now = Date.now()) {
       past: Date.parse(plan.endsAt || plan.installationAt) < now,
     };
   };
-  const others = projectPlannedSchedules(o).filter(plan => plan !== nextPlan && !Number.isNaN(Date.parse(plan?.installationAt || '')))
+  const others = projectPlannedSchedules(o).filter(plan => plan.id !== nextPlan?.id && !Number.isNaN(Date.parse(plan?.installationAt || '')))
     .sort((a, b) => Date.parse(a.installationAt) - Date.parse(b.installationAt)).map(row);
   return { next: nextPlan ? row(nextPlan) : null, others };
 }

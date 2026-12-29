@@ -33,7 +33,8 @@ function load(role = "owner") {
     currentUser: () => ({ id: "u", role }), orderUserCanManage: (u: Row) => ["owner", "manager"].includes(u.role),
     getUser: (id: string) => ({ i1: { name: "Первый", phone: "+13105550199" }, i2: { name: "Второй" }, m: { name: "Менеджер" } } as Row)[id],
     orderAddress: (o: Row) => o.address ?? "100 Test Street", clientAddressLinkHtml: (a: string) => `<a data-client-address href="map">${a}</a>`,
-    projectPlannedSchedules: (o: Row) => o.plans || [], projectServiceProgress: (o: Row, key: string) => ({ status: o.done?.includes(key) ? "done" : "planned" }),
+    // The CRM builds these anew on every call when the project has no saved plan.
+    projectPlannedSchedules: (o: Row) => (o.plans || []).map((plan: Row) => ({ ...plan })), projectServiceProgress: (o: Row, key: string) => ({ status: o.done?.includes(key) ? "done" : "planned" }),
     projectServiceGroups: () => [{ id: "power", name: "Электромонтаж", lines: [] }, { id: "film", name: "Смарт", windows: [{}] }, { id: "zone", name: "Подключение зоны", lines: [] }],
     serviceOffering: () => undefined, installPlanEnd: (p: Row) => (p?.installationAt ? new Date(Date.parse(p.installationAt) + 8 * 3600_000) : null),
     measureAllWindows: () => [{}], projectLines: () => [], fmtDateTime: String,
@@ -64,6 +65,8 @@ test("the visit on the card is the coming one, not the electrician who was there
   assert.equal(context.projectNextInstallPlan({ ...smart(), done: ["film"] }, NOW).id, "zone", "a finished visit gives way to the next");
   assert.equal(context.projectNextInstallPlan({ plans: [] }, NOW), null);
   assert.match(context.projectPassVisitHtml({ id: "o1" }), /Дата не назначена/);
+  const single = { ...smart(), plans: [smart().plans[1]] };
+  assert.equal(context.projectPassVisits(single, NOW).others.length, 0, "the only visit is not named a second time as «Ещё»");
 });
 
 test("the next step and the work order name the same visit as the card", () => {
