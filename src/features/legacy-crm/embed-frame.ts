@@ -137,6 +137,12 @@ html[data-rp-embed="1"] .paybar > span {
 html[data-rp-embed="1"] .app-main {
   padding-bottom: calc(72px + env(safe-area-inset-bottom));
 }
+/* 2026-12-29: on a computer that room for the mascot was an empty strip that cut the page off mid-line.
+   The page now runs to the bottom edge; the room is at the end of the scroll. */
+@media (min-width: 841px) {
+  html[data-rp-embed="1"] .app-shell:is(.role-owner, .role-manager) .app-main { padding-bottom: 0; }
+  html[data-rp-embed="1"]:not(#_) .app-shell:is(.role-owner, .role-manager) .app-content { padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+}
 html[data-rp-embed="1"] .order-clean-topbar .order-clean-heading,
 html[data-rp-embed="1"] .order-clean-heading[data-rp-contrast],
 html[data-rp-embed="1"] .project-command-hero .project-command-title,
@@ -246,7 +252,7 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
   html[data-rp-embed="1"] .ai-agent-launcher { display: none !important; }
   html[data-rp-embed="1"] .project-command-contacts {
     display: grid !important;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--contacts, 4), minmax(0, 1fr));
     width: 100%;
   }
   html[data-rp-embed="1"] .project-command-contact {
