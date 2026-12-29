@@ -211,7 +211,8 @@ async function main() {
             need(saved?.academyRecord?.lessons?.['installer-client-home'] === true && saved?.academyRecord?.exams?.['installer-client-home']?.correct === 5, `${at}: the short test is not saved: ${JSON.stringify(saved?.academyRecord || null)}`);
             await page.reload({waitUntil: 'networkidle'});
             await page.waitForTimeout(2_000);
-            need(await page.mainFrame().evaluate(`academyProgress()['${lesson}'] === true`), `${at}: the passed lesson is gone after a reload`);
+            const again = page.frames().find((item: any) => item !== page.mainFrame() && item.url().includes('legacy-crm')) || page.mainFrame();
+            need(await again.evaluate(`academyProgress()['${lesson}'] === true`), `${at}: the passed lesson is gone after a reload`);
           }
           await context.close();
         }

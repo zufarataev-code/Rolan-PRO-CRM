@@ -438,7 +438,6 @@ Target tables:
 Owns:
 
 - installer payout rules
-- senior installer bonus
 - per-service payroll calculations
 - payroll holds
 - release to pay

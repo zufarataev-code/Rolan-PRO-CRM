@@ -182,3 +182,25 @@ test("submission after checkout preserves the checkout time; submit-first also e
     assert.doesNotMatch(ctx.measureVisitBarHtml(order), /замер ещё не сдан/);
   }
 });
+
+// Owner, 2026-12-29: «если я завтра выезжаю, я же не могу сейчас выехать туда».
+test("«Выехал на объект» is there only on the day of the measure in Los Angeles", () => {
+  const order: any = { id: "o1", number: "R-1", status: "measurement_scheduled", measurerId: "m1", timeline: [], measurementAt: new Date(Date.now() + 26 * 3_600_000).toISOString() };
+  const ctx = context({ id: "m1", role: "measurer", name: "Timur" }, order);
+  // Midnight is Los Angeles midnight, not London's.
+  assert.equal(ctx.fieldDayReached("2026-12-30T18:00:00.000Z", new Date("2026-12-30T07:59:00.000Z")), false);
+  assert.equal(ctx.fieldDayReached("2026-12-30T18:00:00.000Z", new Date("2026-12-30T08:01:00.000Z")), true);
+  assert.equal(ctx.fieldDayReached("", new Date()), false, "a measure without a date has no day to leave on");
+
+  const before = ctx.measureVisitCardHtml(order, { name: "Client", phone: "+13105550100" });
+  assert.match(before, /data-visit-waits/);
+  assert.match(before, /появится в день замера/);
+  assert.doesNotMatch(before, /<button/);
+  ctx.measureVisitDepart("o1");
+  assert.equal(order.measureVisit?.enRouteAt, undefined, "a call from an old page does not leave either");
+
+  order.measurementAt = new Date().toISOString();
+  assert.match(ctx.measureVisitCardHtml(order, { name: "Client", phone: "+13105550100" }), /Выехал на объект/);
+  ctx.measureVisitDepart("o1");
+  assert.ok(order.measureVisit.enRouteAt);
+});

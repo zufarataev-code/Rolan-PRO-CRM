@@ -204,6 +204,8 @@ function allowedFieldStatuses(roles: readonly string[]) {
     for (const status of [
       "installation_scheduled",
       "installation_accepted",
+      // «Выехал»: his button sent it and the server dropped it, so the office never saw the crew on the way.
+      "installation_en_route",
       "installation_in_progress",
       "installation_done",
     ]) {

@@ -1,5 +1,16 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — One cabinet for the installer and one for the measurer; a new screen replaces the old one in the same PR
+
+- Owner, 2026-12-28 and 29 (call): «опять у монтажников два каких-то кабинета», «удали старую, не делай задвоения, возьми это за правило: у нас есть ядро, мы меняем в нём», and of the measurer: «я жму календарь, у меня открывается наш старый кабинет», «да, это нормальный вид». The look of `/crm/calendar` is the cabinet.
+- Every section of a field employee is a page of `/crm`, listed once in `src/features/crm-shell/field-sections.ts`. `/legacy-crm` opened by itself sends him there. The old menu, header, «Ещё», «Мой замер» and the installer's old screens are deleted.
+- The rule for the whole CRM: change the core; the old screen is deleted in the same PR; there is never a second screen for the same job. It stands in `AGENTS.md`.
+- There is no senior installer. Owner, 2026-12-29: «просто монтажники, все, никаких поблажек». `installerLevel`, `seniorInstallerBonusPct` and `seniorInstallerBonusEnabled` are gone from the code and are removed from the workspace by the migration `20261229060000_no_senior_installer`. The order of work on a site is the same list for every installer on the job. This supersedes the senior percent of 2026-12-23 and the senior part of the service pay rule. Sums already counted do not change: the percent has been off since 2026-12-23.
+- A trip starts on the day of the visit in Los Angeles, not before, for the measurer and for the crew. The screen shows date, time and address until then, and the server refuses an earlier departure.
+- «Сегодня» of the measurer is only the list of his measures. A tap opens the project, and the steps are there.
+- An installer starts his working day from 8:00 to 18:00 Los Angeles time. A day that is already going is not cut at 18:00.
+- «Зарплата» names every sum: object and address, work, amount and rate, coefficient, his part of the crew, extra pay with its reason, hours. Each person sees only his own.
+
 ## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
 
 - Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».
