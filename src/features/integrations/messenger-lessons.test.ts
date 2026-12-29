@@ -13,7 +13,7 @@ import {
   type LessonSet,
 } from "../../../integrations/facebook-messenger-worker/src/lessons";
 import { signCrmBody } from "../../../integrations/facebook-messenger-worker/src/crm";
-import { lessonReportText, lessonReviewFromAnalysis, parseLessonSourceRequest } from "./messenger-lessons-core";
+import { lessonReportText } from "./messenger-lessons-core";
 
 // Owner, 2026-12-28: «все боты… должны обучаться ежедневно». Prices and promises never change by themselves,
 // and no client's personal details go into a lesson.
@@ -105,7 +105,7 @@ function fakeEnv(initial: Record<string, string> = {}) {
   };
 }
 
-test("the daily run learns from call reviews and chats, keeps a snapshot per day, reports, and can be rolled back", async () => {
+test("the daily run learns from Danil's call lessons and chats, keeps a snapshot per day, reports, and can be rolled back", async () => {
   const now = new Date("2026-12-29T11:00:00Z");
   const { env, kv, puts } = fakeEnv({
     "messenger:1": JSON.stringify({
@@ -123,8 +123,17 @@ test("the daily run learns from call reviews and chats, keeps a snapshot per day
     const url = String(input);
     const body = init?.body ? JSON.parse(init.body) : {};
     seen.push({ url, body });
-    if (url.endsWith("/lessons-source")) {
-      return new Response(JSON.stringify({ data: { reviews: [{ mistakes: ["Named a price too early"], strengths: ["Asked about the view"], next_step: "", score: 7 }] } }), { status: 200 });
+    if (url.endsWith("/call-lessons")) {
+      // The pack of PR 1061 (docs/CALL_LESSONS.md), version 1.
+      return new Response(JSON.stringify({ data: {
+        version: 1, since: "2026-12-28T11:00:00.000Z", until: "2026-12-29T11:00:00.000Z", extensions: ["100"],
+        callsReviewed: 2, costCents: 4.1,
+        lessons: [
+          { kind: "answer", question: "How long does the install take?", answer: "An office is done in one day, no dust.", score: 9, callId: "pbx-secret-1", at: "2026-12-28T18:00:00.000Z" },
+          { kind: "objection", question: "Is it cheaper elsewhere?", answer: "Danil held the price until the measurement visit.", score: 7, callId: "pbx-secret-2", at: "2026-12-28T19:00:00.000Z" },
+          { kind: "rumour", question: "?", answer: "Not a kind the pack knows.", score: 5, callId: "pbx-secret-3", at: "2026-12-28T20:00:00.000Z" },
+        ],
+      } }), { status: 200 });
     }
     if (url.endsWith("/lessons-report")) return new Response(JSON.stringify({ data: { notified: 1 } }), { status: 200 });
     return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({
@@ -143,8 +152,14 @@ test("the daily run learns from call reviews and chats, keeps a snapshot per day
     const input = JSON.stringify(model.body.messages);
     assert.doesNotMatch(input, /818-555-0100/, "a phone never reaches the model");
     assert.doesNotMatch(input, /\bold\b/, "only yesterday's chats are read");
-    assert.match(input, /Named a price too early/);
-    assert.deepEqual(seen.find((call) => call.url.endsWith("/lessons-source"))!.body.internal_numbers, ["100"]);
+    assert.match(input, /An office is done in one day/);
+    assert.doesNotMatch(input, /pbx-secret|2026-12-28T18/, "the call id and time stay in the Worker");
+    assert.doesNotMatch(input, /rumour/, "an unknown kind is left out");
+    const sent = JSON.parse(String((model.body.messages as Array<{ content: string }>)[0].content)) as { call_lessons: Array<{ kind: string; money_or_promise: boolean }> };
+    assert.deepEqual(sent.call_lessons.map((lesson) => [lesson.kind, lesson.money_or_promise]), [["answer", false], ["objection", true]],
+      "a call lesson about the price is marked, so what Gene learns from it waits for the owner");
+    const pack = seen.find((call) => call.url.endsWith("/call-lessons"))!.body;
+    assert.equal(pack.since, "2026-12-28T11:00:00.000Z");
 
     const report = seen.find((call) => call.url.endsWith("/lessons-report"))!.body;
     assert.deepEqual(report.added, ["Ask which rooms get the sun before naming any film."]);
@@ -180,26 +195,35 @@ test("the CRM's look at the lessons needs the shared-secret signature", async ()
   assert.equal((await signed.json() as { data: LessonSet }).data.day, "2026-12-28");
 });
 
-test("the CRM hands over only the coaching part of a call review, without phones, money or the summary", () => {
-  const review = lessonReviewFromAnalysis({
-    summary: "Клиентка Мария с Ventura Blvd хочет смарт-плёнку",
-    mistakes: ["Назвал цену $1,200 до замера", "Не перезвонил на 818-555-0100"],
-    strengths: ["Спросил про солнце в комнатах"],
-    nextStep: "Записать на замер",
-    score: 6,
-    promises: ["Скидка 10%"],
-  });
-  assert.deepEqual(review, {
-    mistakes: ["Назвал цену [amount] до замера", "Не перезвонил на [phone]"],
-    strengths: ["Спросил про солнце в комнатах"],
-    next_step: "Записать на замер",
-    score: 6,
-  });
-  assert.equal(lessonReviewFromAnalysis({ summary: "only a summary" }), null);
-  const request = parseLessonSourceRequest({ since: "2020-01-01T00:00:00Z", internal_numbers: ["100", "abc", "101"] });
-  assert.deepEqual(request.internalNumbers, ["100", "101"]);
-  assert.ok(request.since.getTime() > Date.parse("2020-01-02"), "never more than a week back");
+test("a call-lessons pack that is missing or of another version teaches nothing, and the chats still teach", async () => {
+  const now = new Date("2026-12-30T11:00:00Z");
+  for (const answer of [
+    new Response(JSON.stringify({ data: null, errors: [{ code: "not_found" }] }), { status: 404 }),
+    new Response(JSON.stringify({ data: { version: 2, lessons: [{ kind: "answer", question: "q", answer: "Some new shape of lesson." }] } }), { status: 200 }),
+  ]) {
+    const { env } = fakeEnv({
+      "messenger:1": JSON.stringify({ updated: "2026-12-30T02:00:00Z", history: [{ role: "user", content: "do you do cars?" }, { role: "assistant", content: "We do homes and offices." }] }),
+    });
+    let modelInput = "";
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: unknown, init?: { body?: string }) => {
+      const url = String(input);
+      if (url.endsWith("/call-lessons")) return answer.clone();
+      if (url.endsWith("/lessons-report")) return new Response(JSON.stringify({ data: { notified: 1 } }), { status: 200 });
+      modelInput = init?.body ?? "";
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ lessons: [{ text: "Say early that Rolan PRO does homes and offices.", source: "chats" }] }) }] }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const result = await runDailyLearning(env as never, now);
+      assert.deepEqual(result.added, ["Say early that Rolan PRO does homes and offices."]);
+      assert.match(modelInput, /\\"call_lessons\\":\[\]/);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }
+});
 
+test("the owner's bell line says what Gene learned and what waits for him", () => {
   const bell = lessonReportText({ day: "2026-12-28", added: ["Ask about the view."], removed: [], pending: ["Hold the price."] });
   assert.match(bell!.title, /Gene выучил за 2026-12-28: \+1, −0/);
   assert.match(bell!.message, /Ждут вас/);

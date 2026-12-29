@@ -1,28 +1,8 @@
 /**
- * What the CRM gives Gene's daily learning from the call reviews: only the coaching part of each review
- * (what the seller did well and badly, the next step, the score). No transcript, no summary, no phone,
- * no client name, no money: the Worker learns how to talk, not who called.
+ * The CRM side of Gene's daily learning: the owner's bell line after each run. The lessons themselves come
+ * from the call-lessons pack (src/features/zadarma/call-lessons-core.ts, docs/CALL_LESSONS.md).
  */
-export type LessonCallReview = {
-  mistakes: string[];
-  strengths: string[];
-  next_step: string;
-  score: number | null;
-};
-
-const MAX_REVIEWS = 30;
 const MAX_ITEM_CHARS = 240;
-
-export function parseLessonSourceRequest(value: unknown) {
-  const body = (value && typeof value === "object" ? value : {}) as { since?: unknown; internal_numbers?: unknown };
-  const sinceMs = Date.parse(String(body.since ?? ""));
-  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
-  const since = new Date(Number.isFinite(sinceMs) ? Math.max(sinceMs, weekAgo) : Date.now() - 24 * 3600 * 1000);
-  const internalNumbers = Array.isArray(body.internal_numbers)
-    ? body.internal_numbers.map((item) => String(item).trim()).filter((item) => /^\d{1,6}$/.test(item)).slice(0, 10)
-    : [];
-  return { since, internalNumbers };
-}
 
 export function scrubLessonText(text: string) {
   return String(text ?? "")
@@ -33,27 +13,6 @@ export function scrubLessonText(text: string) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_ITEM_CHARS);
-}
-
-function list(value: unknown) {
-  return Array.isArray(value) ? value.map((item) => scrubLessonText(String(item))).filter(Boolean).slice(0, 8) : [];
-}
-
-/** analysis is the stored CallAnalysis JSON of a ZadarmaCall; anything that is not coaching is left out. */
-export function lessonReviewFromAnalysis(analysis: unknown): LessonCallReview | null {
-  if (!analysis || typeof analysis !== "object") return null;
-  const value = analysis as Record<string, unknown>;
-  const review: LessonCallReview = {
-    mistakes: list(value.mistakes),
-    strengths: list(value.strengths),
-    next_step: scrubLessonText(String(value.nextStep ?? "")),
-    score: typeof value.score === "number" && Number.isFinite(value.score) ? value.score : null,
-  };
-  return review.mistakes.length || review.strengths.length ? review : null;
-}
-
-export function lessonReviews(rows: Array<{ analysis: unknown }>) {
-  return rows.map((row) => lessonReviewFromAnalysis(row.analysis)).filter((row): row is LessonCallReview => row !== null).slice(0, MAX_REVIEWS);
 }
 
 /** The owner's bell line after Gene's daily run: what Gene learned, what it dropped, what waits for him. */

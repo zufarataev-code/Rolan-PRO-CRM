@@ -1,21 +1,6 @@
-import { lessonReportText, lessonReviews, parseLessonSourceRequest } from "@/features/integrations/messenger-lessons-core";
+import { lessonReportText } from "@/features/integrations/messenger-lessons-core";
 import { activeUsersWithRole } from "@/features/push/dispatcher";
 import { prisma } from "@/lib/db";
-
-/** Call reviews analysed since `since`, for Gene's daily lessons (coaching fields only). */
-export async function listMessengerLessonSource(value: unknown) {
-  const { since, internalNumbers } = parseLessonSourceRequest(value);
-  const rows = await prisma.zadarmaCall.findMany({
-    where: {
-      analyzed_at: { gte: since },
-      ...(internalNumbers.length ? { internal_number: { in: internalNumbers } } : {}),
-    },
-    orderBy: { analyzed_at: "desc" },
-    take: 60,
-    select: { analysis: true },
-  });
-  return { reviews: lessonReviews(rows) };
-}
 
 /** The Worker reports each daily run; every owner gets one line in the CRM bell. */
 export async function reportMessengerLessons(value: unknown) {

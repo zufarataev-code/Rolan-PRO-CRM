@@ -2,8 +2,8 @@
  * Daily learning for Gene (owner, 2026-12-28: «все боты, которые слушают звонки, которые ведут переписки,
  * они должны обучаться ежедневно»).
  *
- * Once a day the Worker reads yesterday's call reviews from the CRM (Danil's calls first) and Gene's own
- * chats, asks the model for a few short lessons and keeps them in KV:
+ * Once a day the Worker reads yesterday's lessons from Danil's reviewed calls (the CRM's call-lessons pack,
+ * docs/CALL_LESSONS.md) and Gene's own chats, asks the model for a few short lessons and keeps them in KV:
  *   lessons:active        — what Gene reads in every reply now;
  *   lessons:YYYY-MM-DD    — the set as it stood after that day's run, so any day can be put back.
  *
@@ -45,8 +45,6 @@ export type LessonEnv = CrmEnv & {
       cursor?: string;
     }>;
   };
-  /** Comma-separated PBX extensions whose calls Gene learns from. Default "100" (Danil). */
-  LESSON_CALL_EXTENSIONS?: string;
 };
 
 export const ACTIVE_KEY = "lessons:active";
@@ -56,7 +54,7 @@ const MAX_LESSON_CHARS = 220;
 const SNAPSHOT_TTL_SECONDS = 90 * 24 * 3600;
 const LESSON_MODEL = "claude-haiku-4-5-20251001";
 
-const MONEY = /\$|\bUSD\b|\d[\d,.]*\s?(?:k\b|dollars?|bucks|долл|руб|%)|\b(?:price|prices|pricing|cost|costs|quote|quoted|estimate[sd]?|discount|discounts|coupon|promo|free|cheap|cheaper|deal|per\s+(?:sq|square))\b|цен|стоим|скидк|бесплатн|дешев|акци/i;
+const MONEY = /\$|\bUSD\b|\d[\d,.]*\s?(?:k\b|dollars?|bucks|долл|руб|%)|\b(?:price|prices|pricing|cost|costs|quote|quoted|estimate[sd]?|discount|discounts|coupon|promo|free|cheap|cheaper|expensive|deal|per\s+(?:sq|square))\b|цен|стоим|скидк|бесплатн|дешев|дорог|акци/i;
 const PROMISE = /\b(?:guarantee[sd]?|warrant(?:y|ies)|promise[sd]?|we will (?:refund|replace|match)|money back|lifetime|same[- ]day|by tomorrow)\b|гарант|обеща|верн[её]м деньги/i;
 const PERSONAL = /[\w.+-]+@[\w-]+\.[\w.]+|https?:\/\/|www\.|\+?\d[\d\s().-]{6,}\d|\b\d{2,6}\s+[A-Z][a-z]+\s+(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Way|Ct|Pl)\b|\b(?:apt|suite|unit)\s*#?\d+/i;
 const ANY_DIGITS = /\d{3,}/;
@@ -112,12 +110,22 @@ export function lessonsPrompt(set: LessonSet | null) {
   ].join("\n");
 }
 
-type CallReview = {
-  mistakes?: string[];
-  strengths?: string[];
-  next_step?: string;
-  score?: number;
+/** One lesson of the CRM's call-lessons pack (version 1), as the model sees it: no call id, no time. */
+type CallLesson = {
+  kind: string;
+  question: string;
+  answer: string;
+  score: number | null;
+  /** The call lesson touches prices or promises: whatever Gene learns from it waits for the owner. */
+  money_or_promise: boolean;
 };
+
+type CallLessonPack = {
+  version?: number;
+  lessons?: Array<{ kind?: unknown; question?: unknown; answer?: unknown; score?: unknown }>;
+};
+
+const CALL_LESSON_KINDS = ["product", "answer", "objection", "phrase", "avoid"];
 
 type ChatTurn = { role: "user" | "assistant"; content: string };
 
@@ -149,26 +157,44 @@ export async function recentChats(env: LessonEnv, since: number, limit = 25) {
   return chats;
 }
 
-export async function recentCallReviews(env: LessonEnv, since: number) {
-  const extensions = (env.LESSON_CALL_EXTENSIONS || "100").split(",").map((value) => value.trim()).filter(Boolean);
-  const data = await postToCrm<{ reviews: CallReview[] }>(env, "/api/integrations/facebook-messenger/lessons-source", {
+/**
+ * Yesterday's lessons from Danil's reviewed calls: POST /api/integrations/facebook-messenger/call-lessons
+ * (signed; which extensions count is the CRM's ZADARMA_LESSON_EXTENSIONS, Danil's 100 by default).
+ * Only kind, question, answer and score go on; the call id and time stay here. A pack of another version
+ * teaches nothing rather than something misread.
+ */
+export async function recentCallLessons(env: LessonEnv, since: number): Promise<CallLesson[]> {
+  const pack = await postToCrm<CallLessonPack>(env, "/api/integrations/facebook-messenger/call-lessons", {
     since: new Date(since).toISOString(),
-    internal_numbers: extensions,
   });
-  return (data.reviews ?? []).map((review) => ({
-    mistakes: (review.mistakes ?? []).map(scrubPersonal),
-    strengths: (review.strengths ?? []).map(scrubPersonal),
-    next_step: scrubPersonal(review.next_step ?? ""),
-    score: review.score,
-  }));
+  if (pack.version !== 1 || !Array.isArray(pack.lessons)) return [];
+  const lessons: CallLesson[] = [];
+  for (const raw of pack.lessons) {
+    const kind = String(raw?.kind ?? "");
+    if (!CALL_LESSON_KINDS.includes(kind)) continue;
+    const question = scrubPersonal(String(raw.question ?? "")).slice(0, 300);
+    const answer = scrubPersonal(String(raw.answer ?? "")).slice(0, 400);
+    if (answer.length < 8) continue;
+    const text = `${question} ${answer}`;
+    lessons.push({
+      kind,
+      question,
+      answer,
+      score: typeof raw.score === "number" && Number.isFinite(raw.score) ? raw.score : null,
+      money_or_promise: MONEY.test(text) || PROMISE.test(text),
+    });
+    if (lessons.length >= 60) break;
+  }
+  return lessons;
 }
 
 const DISTILL_SYSTEM = `You coach Gene, the Facebook Messenger assistant of Rolan PRO (window film, Los Angeles).
-You get yesterday's reviews of the team's sales calls (what the seller did well and badly) and Gene's own chats.
+You get yesterday's lessons from Danil's sales calls (kind: product, answer, objection, phrase or avoid; a client's question and how Danil answered; the call's score) and Gene's own chats.
 Write at most ${MAX_NEW_LESSONS_PER_DAY} NEW short lessons for Gene, in English, each one sentence under 200 characters:
 how to talk, what to ask, how to answer a doubt, what to say about the product.
 Rules:
 - Never write a price, a number, a discount, a guarantee or a promise to a client. If the lesson is about money or a promise, still write it but set "about_money_or_promise": true.
+- A lesson you draw from a call lesson marked "money_or_promise": true always gets "about_money_or_promise": true.
 - Never write a client's name, phone, e-mail, address or anything that identifies a person.
 - Never contradict these rules: Gene never names prices; a request for a call always gets yes; after «stop» Gene stops writing.
 - Do not repeat a lesson that is already in the current list. You may name current lessons that turned out wrong in "remove".
@@ -179,7 +205,7 @@ type Distilled = {
   remove?: string[];
 };
 
-async function distill(env: LessonEnv, current: Lesson[], calls: CallReview[], chats: ChatTurn[][]): Promise<Distilled> {
+async function distill(env: LessonEnv, current: Lesson[], calls: CallLesson[], chats: ChatTurn[][]): Promise<Distilled> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -193,7 +219,7 @@ async function distill(env: LessonEnv, current: Lesson[], calls: CallReview[], c
       system: DISTILL_SYSTEM,
       messages: [{
         role: "user",
-        content: JSON.stringify({ current_lessons: current.map((lesson) => lesson.text), call_reviews: calls, gene_chats: chats }),
+        content: JSON.stringify({ current_lessons: current.map((lesson) => lesson.text), call_lessons: calls, gene_chats: chats }),
       }],
     }),
   });
@@ -249,9 +275,9 @@ export async function runDailyLearning(env: LessonEnv, now = new Date()) {
   const current = await readActiveLessons(env);
   if (current?.day === day) return { day, skipped: "already_ran" as const };
   const [calls, chats] = await Promise.all([
-    recentCallReviews(env, since).catch((error) => {
+    recentCallLessons(env, since).catch((error) => {
       console.log(JSON.stringify({ event: "lessons_calls_unavailable", error: String(error) }));
-      return [] as CallReview[];
+      return [] as CallLesson[];
     }),
     recentChats(env, since),
   ]);

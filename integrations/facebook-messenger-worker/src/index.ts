@@ -53,8 +53,6 @@ type Env = CrmEnv & {
   HUMAN_PAUSE_MS?: string;
   MESSENGER_APP_SECRET: string;
   SYS_PROMPT?: string;
-  /** PBX extensions whose reviewed calls Gene learns from every day; default "100" (Danil). */
-  LESSON_CALL_EXTENSIONS?: string;
   CHAT: KvNamespace;
 };
 

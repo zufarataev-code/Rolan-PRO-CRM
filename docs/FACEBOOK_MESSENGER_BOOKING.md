@@ -273,10 +273,12 @@ Deployment requires authenticated Cloudflare access plus the protected
 
 Once a day (Cron Trigger `0 11 * * *`, 3 AM Pacific) the Worker:
 
-1. reads the coaching part of yesterday's call reviews from
-   `POST /api/integrations/facebook-messenger/lessons-source` (signed as above; mistakes, strengths, next
-   step and score only, from extensions in `LESSON_CALL_EXTENSIONS`, default `100` = Danil; no transcript,
-   summary, phone, client name or amount leaves the CRM);
+1. reads the last 24 hours of lessons from Danil's reviewed calls from
+   `POST /api/integrations/facebook-messenger/call-lessons` (signed as above; the pack format, version 1,
+   is in `docs/CALL_LESSONS.md`; which extensions count is the CRM's `ZADARMA_LESSON_EXTENSIONS`, `100` =
+   Danil by default). Only each lesson's kind, question, answer and score reach the model; the call id and
+   time stay in the Worker, and a pack of another version teaches nothing. A call lesson that touches a
+   price or a promise is marked, and whatever the model learns from it must be parked as pending;
 2. reads Gene's own chats touched in the last 24 hours from KV, with phones, e-mails, links and addresses cut out;
 3. asks the model for at most five new lessons and checks each one in code (`lessons.ts`, `judgeLesson`):
    a lesson with a name, phone, e-mail, address or any long number is dropped; a lesson about a price,
