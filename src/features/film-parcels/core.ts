@@ -187,6 +187,23 @@ export function projectsNamed(text: string, projects: NamedProject[]) {
   return { ids: [...ids], unclear };
 }
 
+/** Numbers the owner said himself («502», «R-261223-502»): a short one means an open project. What fits none or several is named back. */
+export function projectsByNumber(numbers: string[], projects: NamedProject[]) {
+  const ids = new Set<string>();
+  const unknown: string[] = [];
+  const several: string[] = [];
+  for (const said of numbers) {
+    const number = said.trim().replace(/^[#№]\s*/, "").toUpperCase();
+    if (!number) continue;
+    const found = /^\d{3,4}$/.test(number)
+      ? projects.filter((project) => project.open && project.number.split("-").pop() === number)
+      : projects.filter((project) => project.number.toUpperCase() === number);
+    if (found.length === 1) ids.add(found[0].id);
+    else (found.length ? several : unknown).push(said.trim());
+  }
+  return { ids: [...ids], unknown, several };
+}
+
 /** The line added to every order letter to a supplier, so the parcel finds its project by itself. */
 export function shippingRequest(projectNumbers: string[], mailbox = "info@rolan-pro.com") {
   const numbers = [...new Set(projectNumbers.filter(Boolean))];

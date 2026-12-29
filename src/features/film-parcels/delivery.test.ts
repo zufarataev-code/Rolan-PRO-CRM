@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyDelivery, clientLetterDue, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, markLettersQueued, projectRuns, syncLateTask, type LinkedParcel } from "./delivery";
+import { applyDelivery, clientLetterDue, dayNotice, deliveryOf, installAtRisk, installDayOf, lateFilmLetter, markLettersQueued, projectRuns, syncLateTask, type LinkedParcel } from "./delivery";
 
 const NOW = new Date("2027-01-02T18:00:00Z");
 const parcel = (extra: Partial<LinkedParcel> = {}): LinkedParcel => ({ status: "transit", eta: "2027-01-05", etaTime: "до 21:00", movedFrom: null, movedAt: null, deliveredOn: null, ...extra });
@@ -150,4 +150,14 @@ test("the client's letter stays due until it really is in the queue", () => {
   assert.equal(markLettersQueued(payload, new Map([[String(one.id), "2027-01-20"]])), false, "another day's letter");
   assert.equal(markLettersQueued(payload, new Map([[String(one.id), "2027-01-07"]])), true);
   assert.equal(clientLetterDue(one, payload, NOW), null);
+});
+
+test("a parcel for the stock tells its day, its new day and its arrival, once each", () => {
+  const way = (eta: string | null, status = "transit") => ({ status, eta });
+  assert.equal(dayNotice("на склад", way(null), way(null)), null);
+  assert.match(dayNotice("на склад", way(null), way("2027-01-05"))!.title, /Плёнка в пути: на склад/);
+  assert.equal(dayNotice("на склад", way("2027-01-05"), way("2027-01-05")), null);
+  assert.match(dayNotice("на склад", way("2027-01-05"), way("2027-01-07"))!.body, /Была .*5 января.*теперь .*7 января/);
+  assert.match(dayNotice("на склад", way("2027-01-07"), way("2027-01-07", "delivered"))!.title, /приехала/);
+  assert.equal(dayNotice("на склад", way("2027-01-07", "delivered"), way("2027-01-07", "delivered")), null);
 });

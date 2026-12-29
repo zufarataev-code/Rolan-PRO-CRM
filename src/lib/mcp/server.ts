@@ -20,7 +20,8 @@ const INSTRUCTIONS =
   "replace_crm_project_windows replaces a project's measured windows from a list of glass sizes in inches, each with its room (dry_run shows them first), " +
   "edit_crm_project_window adds, changes or removes one window, set_crm_project_film puts a catalog film on the project, a room or windows, " +
   "create_crm_proposal and update_crm_proposal prepare the КП draft (rooms and windows in it, film, payment, hidden sizes; prices from the catalog, the client link after publishing in the CRM), " +
-  "and add_stock_receipt receives a supplier's invoice into the warehouse (the same invoice only once). " +
+  "add_stock_receipt receives a supplier's invoice into the warehouse (the same invoice only once), " +
+  "and add_film_parcel takes a UPS tracking number from the owner, ties it to his projects and answers with the arrival day. " +
   "The connector cannot delete projects, pay, message clients, or change prices or payroll.";
 
 export type McpContext = {
