@@ -323,3 +323,40 @@ test('the proposal shows the project services by name next to measured rooms', (
   const empty: Row = { id: 'e', measurements: { rooms: [] }, extraServices: [] };
   assert.equal(c.premiumProjectServicesPanel(empty), '');
 });
+
+// Owner, 2026-12-29: «Нажал кнопку, открыл, увидел, что входит туда, какие услуги добавлены». Before the КП the manager
+// opens «Заказ-наряд»: a service added after the sizes must be there under its own name, with its film and its area.
+test('before the КП the work order names every service of the project, its film and its area', () => {
+  const { c } = load();
+  const o = project();
+  o.extraServices.push({ id: 'auto_window_removal', type: 'removal', autoWindowRemoval: true, label: 'Film Removal', serviceType: 'solar_film', unit: 'sqft', qty: 455.31, unitPrice: 5, price: 2276.55 });
+  const removal = c.projectLines(o).find((line: Row) => line.sources[0]?.autoWindowRemoval);
+  assert.equal(removal.name, 'Film Removal', 'the saved line itself is not changed');
+  assert.equal(c.projectLineTitle(removal), 'Снятие старой плёнки');
+  assert.doesNotMatch(c.projectLineNote(removal), /Солнцезащитная/, 'the direction only lends its price');
+
+  const crew = c.projectLineScopeRows(o);
+  assert.match(crew, /Снятие старой плёнки[\s\S]*455\.31 sq ft/);
+  assert.doesNotMatch(crew, /Film Removal|\$|2276|5\.00/);
+  assert.match(crew, /A1 8 mil<\/b><span[^>]*data-line-film>R 8 mil<\/span>/, 'the film stands beside its service');
+  assert.match(c.projectServicesTitle(o), /^A1 8 mil \+ .*Снятие старой плёнки/);
+  assert.match(c.projectLinesTableHtml(o, { money: true, economics: false }), /Снятие старой плёнки/);
+
+  const bare = project();
+  bare.measurements.rooms.forEach((room: Row) => room.windows.forEach((win: Row) => { delete win.catalogId; }));
+  assert.match(c.projectLineScopeRows(bare), /wo-missing">плёнка не выбрана/);
+});
+
+test('the work order keeps the notes of the team and drops the form of the advertisement', () => {
+  const from = html.indexOf('function workOrderSiteNotes(');
+  const context: any = vm.createContext({ String });
+  vm.runInContext(html.slice(from, html.indexOf('function renderWorkOrderHtml(', from)), context);
+  const clean = (text: string) => context.workOrderSiteNotes(text);
+  const lead = ['Meta instant form quote request', 'what_do_you_need?: solar', 'Campaign: Test campaign', 'Ad set: Test set', 'Ad: Test ad', 'Form: 1234567890'].join('\n');
+  assert.equal(clean(`${lead}\nСобака во дворе, звонить заранее.\nВорота с кодом.`), 'Собака во дворе, звонить заранее.\nВорота с кодом.');
+  assert.equal(clean(lead), '');
+  assert.equal(clean(lead.replace(/\n/g, ' ')), '', 'a note saved in one line');
+  assert.equal(clean('Facebook Messenger inquiry\nMessenger identity: abc\nService: Solar\nMessage: Two big windows upstairs\nAd: Test (ad 1)'), 'Клиент пишет: Two big windows upstairs');
+  assert.equal(clean('Address: enter from the yard\nService: ring twice'), 'Address: enter from the yard\nService: ring twice', 'a note of the team is never cut');
+  assert.equal(clean(''), '');
+});
