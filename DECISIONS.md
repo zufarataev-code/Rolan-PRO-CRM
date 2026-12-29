@@ -1,5 +1,17 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Dated tasks stand on the shared calendar
+
+- The office calendar shows open tasks that have a date, next to consultations, measurements, installs and claims. A task without a date stays in «Задачи». The owner sees every such task. A manager sees his own tasks and the shared tasks that have no assignee. The same task is shown once. Field calendars stay as they were.
+
+## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
+
+- Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».
+- The shared CRM data holds only the state and the day of the film (`order.filmDelivery`). The supplier, order number, sum, tracking number, customs and places stay in the owner's tables and are removed on the server for everyone else.
+- The shared mailbox stays shared: a manager sees suppliers' letters in «Почта» («инфо это общая почта, они должны видеть»), only UPS's own letters are the owner's. The rule stands in one file, `src/features/gmail/manager-mail.ts`.
+- The day comes from UPS's own letters and its official tracking service. The CRM never reads the public tracking page: UPS forbids programs there.
+- When UPS moves the day and the film misses the installation, the project's manager gets a task. The automatic apology to the client is a separate switch of the owner, off by default, at most one letter per planned installation day.
+
 ## 2026-12-28 — One «Сообщения» section for every channel (Owner)
 
 - Owner, 2026-12-28 (voice): Messenger conversations must be visible in the CRM, in one place with WhatsApp and SMS, and files must be sendable from the conversation.
