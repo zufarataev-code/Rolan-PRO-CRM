@@ -269,7 +269,8 @@ async function main() {
           const [now, later = ''] = (await list.innerText()).split('Ближайшие замеры');
           need(now.includes('Анна Тестова') && now.includes('Борис Пример') && !now.includes('Вера'), `the measures of today are wrong: ${now.replace(/\s+/g, ' ').slice(0, 300)}`);
           need(later.includes('Вера Образцова'), 'the measure of another day is not listed ahead');
-          need(await list.locator('button').count() === 0, 'there are working buttons on «Сегодня»');
+          need(await list.locator('.field-task-status').count() > 0, 'the measure card has no status pill');
+          need(!(await list.innerText()).split('\n').some((line: string) => line.trim() === '-'), '«Сегодня» shows a dash instead of a name');
           await readable(day, '[data-measurer-today]', '«Сегодня»');
           await shot('7-measurer-day');
           // One shell from here on: a menu tap never loads the page again and never brings a second menu.

@@ -37,6 +37,10 @@ function themeCss(theme: keyof typeof THEMES) {
     `${scope} :is(small,.iday-muted,.iday-muted *,li){${text(c.muted)}}`,
     `${scope} .iday-line>b{${text(c.value)}}`,
     `${scope} .iday-card{background:${c.card} ${c.cardImage}!important;border:1px solid ${c.line}!important}`,
+    // The status pill keeps its own ink. The day stylesheet otherwise paints every span with the card ink.
+    `${scope} .field-task-status.is-accepted,${scope} .field-task-status.is-done{background:#d5f0df!important;border-color:#2f8f5b!important;${text("#0f5a34")}}`,
+    `${scope} .field-task-status.is-waiting{background:#fff1cc!important;border-color:#d29a1f!important;${text("#6b4300")}}`,
+    `${scope} .iday-visit-card{background:${c.card} ${c.cardImage}!important;border:1px solid ${c.line}!important}`,
     // Words that stand on the photo, not on a card, get a plate of their own.
     `${scope} :is(.iday-head h2,.iday-title,.iday-over){background:${c.card}!important;border:1px solid ${c.line}!important}`,
     `${scope} .iday-line+.iday-line{border-top:1px solid ${c.separator}!important}`,

@@ -31623,6 +31623,48 @@ function measurerArchiveHtml(archive) {
  * проект, и там уже у меня эти функции появляются». So this is a list and nothing else: the steps of the visit stand
  * inside the project. It is also the only list of his measures.
  */
+/** A stored «-» is not a name. The card shows the company, the person, or the address. */
+function fieldShownName(value) {
+  const text = String(value || '').trim();
+  return text && text !== '-' && text !== '—' && text !== '–' ? text : '';
+}
+function fieldVisitTitle(order, client) {
+  return fieldShownName(typeof clientDisplayName === 'function' ? clientDisplayName(client) : '')
+    || fieldShownName(client?.companyName)
+    || fieldShownName(client?.name)
+    || fieldShownName(order?.leadName)
+    || fieldShownName(order?.clientName)
+    || fieldShownName(typeof orderAddress === 'function' ? orderAddress(order, client) : '')
+    || fieldShownName(order?.number)
+    || 'Адрес не указан';
+}
+function fieldVisitClock(order) {
+  if (!order?.measurementAt) return '—';
+  if (typeof measureWindowTimeText === 'function') {
+    const windowText = measureWindowTimeText(order);
+    if (windowText) return windowText;
+  }
+  return new Date(order.measurementAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+function buildMeasurerRouteBar() {
+  const today = fieldDayKey();
+  const todays = measurerVisibleOrders(currentUser().id)
+    .filter(o => o.measurementAt && fieldDayKey(o.measurementAt) === today && !measurementHandedInAt(o))
+    .sort((a, b) => String(a.measurementAt).localeCompare(String(b.measurementAt)));
+  const stops = todays.map(o => ({ order: o, address: orderAddress(o, getClient(o.clientId)) })).filter(stop => stop.address);
+  if (!stops.length) return '';
+  const origin = encodeURIComponent(db.settings.officeAddress || 'Los Angeles, CA');
+  const dest = encodeURIComponent(stops[stops.length - 1].address);
+  const waypoints = stops.slice(0, -1).map(stop => encodeURIComponent(stop.address)).join('%7C');
+  const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${waypoints ? '&waypoints=' + waypoints : ''}&travelmode=driving`;
+  return `<div class="field-route-strip">
+    <div>
+      <div class="field-route-title">Замеры сегодня: ${stops.length}</div>
+      <div class="field-route-line">${stops.map(stop => `${academyEsc(fieldVisitClock(stop.order))} — ${academyEsc(fieldVisitTitle(stop.order, getClient(stop.order.clientId)))}`).join(' → ')}</div>
+    </div>
+    <a class="field-route-go" href="${url}" target="_blank" rel="noopener">Маршрут в Google Maps</a>
+  </div>`;
+}
 function renderMeasurerDashboard() {
   const mine = measurerVisibleOrders(currentUser().id);
   const { main: open, archive } = measurerOpenTasksOrdered(mine);
@@ -31632,8 +31674,16 @@ function renderMeasurerDashboard() {
   const today = open.filter(o => dayKey(o) === todayKey);
   const late = open.filter(o => dayKey(o) && dayKey(o) < todayKey);
   const ahead = open.filter(o => !dayKey(o) || dayKey(o) > todayKey);
+  const month = new Date();
+  const completedThisMonth = mine.filter(o => measurementHandedInAt(o) && new Date(o.measurementDoneAt).getMonth() === month.getMonth() && new Date(o.measurementDoneAt).getFullYear() === month.getFullYear()).length;
   const head = (title, count) => `<div class="field-section-head"><h3>${title}</h3>${count ? `<span class="text-sm text-gray-500">${count}</span>` : ''}</div>`;
   return `<div data-measurer-today>
+    <div class="field-metric-strip" aria-label="Сводка замерщика">
+      <div><small>Сегодня</small><strong>${today.length}</strong></div>
+      <div><small>Впереди</small><strong>${ahead.length}</strong></div>
+      <div><small>Сдано за месяц</small><strong>${completedThisMonth}</strong></div>
+    </div>
+    ${buildMeasurerRouteBar()}
     ${head('Сегодня', today.length)}
     ${today.length ? renderMeasurerList(today) : '<div class="card text-center text-gray-500">На сегодня замеров нет</div>'}
     ${late.length ? head('Прошёл день, не сданы', late.length) + renderMeasurerList(late) : ''}
@@ -31650,28 +31700,34 @@ function renderMeasurerList(tasks) {
       const c = getClient(o.clientId);
       const accepted = !!o.measurementAcceptedAt;
       const open = measurerTaskOpen(o);
+      const action = measurerOrderPrimaryAction(o);
+      const title = fieldVisitTitle(o, c);
       const scopes = [...new Set([...orderMeasureScopes(o), ...measureAllWindows(o).map(({ win }) => win.measureScope).filter(Boolean)])];
       const sqft = orderMeasuredSqft(o);
       const windows = measureAllWindows(o).length;
+      const status = !open ? 'Сдан' : accepted ? 'Принят' : 'Ждёт принятия';
+      const tone = !open ? 'is-done' : accepted ? 'is-accepted' : 'is-waiting';
       return `
-      <article class="field-task-card field-task-open" role="link" tabindex="0" data-measure-open="${academyEsc(o.id)}" aria-label="Открыть проект ${academyEsc(c?.name || o.number)}" onclick="openOrder('${o.id}')" onkeydown="if (event.key === 'Enter') openOrder('${o.id}')">
+      <article class="field-task-card field-task-open" role="link" tabindex="0" data-measure-open="${academyEsc(o.id)}" aria-label="Открыть проект ${academyEsc(title)}" onclick="openOrder('${o.id}')" onkeydown="if (event.key === 'Enter') openOrder('${o.id}')">
         <div class="field-task-card-main">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <div class="field-task-kicker">${academyEsc(o.number)}</div>
-            <h3>${academyEsc(c?.name || 'Клиент')}</h3>
-            <div class="field-task-meta">${academyEsc(orderAddress(o, c) || 'Адрес не указан')}</div>
-          </div>
-          <span class="tag ${!open ? 'bg-emerald-100 text-emerald-800' : accepted ? 'bg-blue-50 text-blue-800' : 'bg-amber-100 text-amber-800'}">${!open ? '✓ Сдан' : accepted ? 'Принят' : 'Ждёт принятия'}</span>
+        <div class="field-task-head">
+          <b class="field-task-time">${academyEsc(fieldVisitClock(o))}</b>
+          <span class="field-task-status ${tone}">${status}</span>
         </div>
-        <div class="mt-2 flex flex-wrap gap-2 text-xs">
-          ${scopes.map(key => { const d = rpDir(key); return `<span class="tag" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${rpDirPhoto(key, 18, 'inline', measureScopeInfo(key).icon)} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
-        </div>
-        <div class="mt-3 text-sm bg-blue-50 border-l-4 border-blue-500 p-2 rounded flex justify-between gap-2">
-          <span>📅 ${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)}</span>${open ? `<b>${academyEsc(fieldDayLabel(o.measurementAt))}</b>` : ''}
+        <div class="field-task-kicker">${academyEsc(o.number)}${open && o.measurementAt ? ` · ${academyEsc(fieldDayLabel(o.measurementAt))}` : ''}</div>
+        <h3>${academyEsc(title)}</h3>
+        <div class="field-task-meta">${academyEsc(orderAddress(o, c) || 'Адрес не указан')}</div>
+        <div class="field-task-chips">
+          ${scopes.map(key => { const d = rpDir(key); return `<span class="field-task-chip" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${rpDirPhoto(key, 16, 'inline', measureScopeInfo(key).icon)} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
         </div>
         ${typeof measureArrivalBadgeHtml === 'function' && measureArrivalBadgeHtml(o) ? `<div class="mt-2">${measureArrivalBadgeHtml(o)}</div>` : ''}
-        ${windows ? `<div class="mt-2 text-sm text-gray-600">${windows} ${windows === 1 ? 'окно' : windows < 5 ? 'окна' : 'окон'} · <b>${sqft.toFixed(1)} sq ft</b></div>` : ''}
+        ${windows ? `<div class="field-task-size">${windows} ${windows === 1 ? 'окно' : windows < 5 ? 'окна' : 'окон'} · <b>${sqft.toFixed(1)} sq ft</b></div>` : ''}
+        </div>
+        <div class="field-task-actions" data-rp-keep-layout onclick="event.stopPropagation()">
+          <button type="button" class="field-primary-action" ${action.disabled ? 'disabled' : ''} onclick="event.stopPropagation();${action.disabled ? '' : action.onclick}">${academyEsc(action.title)}</button>
+          <button type="button" onclick="event.stopPropagation();openOrder('${o.id}')">Проект</button>
+          <button type="button" aria-label="Позвонить" onclick="event.stopPropagation();startCall('${academyEsc(c?.phone || '')}','${academyEsc(c?.id || '')}','${o.id}')">Позвонить</button>
+          <a href="${whatsappLink(c?.phone || '', 'Здравствуйте, я замерщик Rolan PRO, еду к вам на замер.')}" target="_blank" rel="noopener" aria-label="WhatsApp" onclick="event.stopPropagation()">Написать</a>
         </div>
       </article>`;
     }).join('')}
@@ -31850,7 +31906,9 @@ async function installerGeofenceOverride(orderId) {
 }
 
 function installerFirstName(client) {
-  return String(client?.name || 'Клиент').trim().split(/\s+/)[0] || 'Клиент';
+  const title = typeof fieldVisitTitle === 'function' ? fieldVisitTitle(null, client) : String(client?.name || '').trim();
+  const shown = title && title !== '-' && title !== '—' ? title : '';
+  return shown.split(/\s+/)[0] || 'Клиент';
 }
 function installerAfterPhotoMissing(order) {
   if (db.settings?.installerAfterPhotosRequired === false) return false;

@@ -80,7 +80,7 @@ test("the working CRM has no cabinet of its own for them any more", () => {
   // Its menu, phone dock and home screens are gone, not hidden.
   const menus = legacy.slice(legacy.indexOf("const navItems ="), legacy.indexOf("const compactViewport ="));
   assert.doesNotMatch(menus, /role === '(installer|measurer)'/);
-  for (const name of ["renderMeasurerTasks", "buildMeasurerRouteBar", "renderInstallerDashboard", "renderInstallerMore", "renderInstallerPayHistory", "renderInstallerAnalytics", "renderCanonicalInstallerWorkday", "installerPayCardHtml", "installerServiceRingsHtml"]) {
+  for (const name of ["renderMeasurerTasks", "renderInstallerDashboard", "renderInstallerMore", "renderInstallerPayHistory", "renderInstallerAnalytics", "renderCanonicalInstallerWorkday", "installerPayCardHtml", "installerServiceRingsHtml"]) {
     assert.ok(!legacy.includes(`function ${name}(`), name);
     assert.ok(!legacy.includes(`${name}(`), `${name} is not called`);
   }

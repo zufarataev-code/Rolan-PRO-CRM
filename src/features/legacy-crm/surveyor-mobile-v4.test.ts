@@ -12,17 +12,24 @@ const fnOf = (name: string) => {
   return legacy.slice(from, legacy.indexOf("\n}\n", from) + 2);
 };
 
-test("«Сегодня» of the measurer is the list of his measures: a tap opens the project, no working buttons", () => {
+test("«Сегодня» of the measurer is the list of his measures: a tap opens the project, and the card keeps a clean action row", () => {
   const dashboard = fnOf("renderMeasurerDashboard");
   assert.match(dashboard, /const mine = measurerVisibleOrders\(currentUser\(\)\.id\);/);
   assert.match(dashboard, /const todayKey = fieldDayKey\(\);/, "the day of Los Angeles");
   assert.match(dashboard, /Ближайшие замеры/);
-  assert.doesNotMatch(dashboard, /<button|onclick=/);
+  assert.match(dashboard, /Сдано за месяц/);
+  assert.match(dashboard, /buildMeasurerRouteBar/);
   const list = fnOf("renderMeasurerList");
   assert.match(list, /data-measure-open/);
   assert.match(list, /openOrder\('\$\{o\.id\}'\)/);
   assert.match(list, /sq ft/);
-  assert.doesNotMatch(list, /<button|measurerOrderPrimaryAction|measureVisitDepart|startCall|whatsappLink/, "every action is inside the project");
+  assert.match(list, /field-task-status/);
+  assert.match(list, /field-task-time/);
+  assert.match(list, /fieldVisitTitle/);
+  assert.match(list, /field-task-actions/);
+  assert.match(fnOf("fieldVisitTitle"), /companyName/);
+  assert.match(fnOf("buildMeasurerRouteBar"), /fieldVisitTitle/);
+  assert.doesNotMatch(fnOf("buildMeasurerRouteBar"), /\|\| o\.number/);
   assert.ok(!legacy.includes("function renderMeasurerTasks("), "one list, not two");
 });
 

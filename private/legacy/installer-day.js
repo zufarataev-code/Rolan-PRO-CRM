@@ -356,7 +356,20 @@ function installerDayPlanTile(user, orders) {
   if (!orders.length) return installerDayTile('meal', '<div class="iday-k">Сегодня</div><h2>Объектов на сегодня нет</h2><div>Что впереди, смотри ниже.</div>', { lit: false });
   const first = orders[0], client = getClient(first.clientId);
   const access = projectSiteSummary(first, client);
-  return installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>Монтаж сегодня</div><h1>${academyEsc(installerFirstName(client))}</h1><div>${academyEsc(installerDayWork(first, user))}</div><div class="iday-stops">${installerDayLine('<b class="iday-at">8:00</b> Начало рабочего дня')}${orders.map(order => installerDayLine(`<b class="iday-at">${installerDayClock(order.installationAt) || '—'}</b> ${academyEsc(orderAddress(order, getClient(order.clientId)) || 'Адрес не внесён')}`)).join('')}</div>${access ? `<small>${academyEsc(access)}</small>` : ''}`);
+  const title = typeof fieldVisitTitle === 'function' ? fieldVisitTitle(first, client) : installerFirstName(client);
+  const status = first.status === 'installation_accepted' ? 'Принят' : first.status === 'installation_scheduled' ? 'Ждёт принятия' : 'В работе';
+  const tone = first.status === 'installation_scheduled' ? 'is-waiting' : 'is-accepted';
+  return `<article class="field-task-card iday-visit-card">
+    <div class="field-task-card-main">
+      <div class="field-task-head"><b class="field-task-time">${academyEsc(installerDayClock(first.installationAt) || '—')}</b><span class="field-task-status ${tone}">${status}</span></div>
+      <div class="field-task-kicker">Монтаж сегодня${first.number ? ` · ${academyEsc(first.number)}` : ''}</div>
+      <h3>${academyEsc(title)}</h3>
+      <div class="field-task-meta">${academyEsc(orderAddress(first, client) || 'Адрес не внесён')}</div>
+      <div class="field-task-chips"><span class="field-task-chip">${academyEsc(installerDayWork(first, user))}</span></div>
+      ${access ? `<div class="field-task-size">${academyEsc(access)}</div>` : ''}
+      ${orders.slice(1).map(order => `<div class="field-task-size"><b>${academyEsc(installerDayClock(order.installationAt) || '—')}</b> ${academyEsc(typeof fieldVisitTitle === 'function' ? fieldVisitTitle(order, getClient(order.clientId)) : installerFirstName(getClient(order.clientId)))} · ${academyEsc(orderAddress(order, getClient(order.clientId)) || 'Адрес не внесён')}</div>`).join('')}
+    </div>
+  </article>`;
 }
 /** The working day is started from 8:00 to 18:00 in Los Angeles. The server checks the same hours by its own clock. */
 function installerDayStartHours() {
