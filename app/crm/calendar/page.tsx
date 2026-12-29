@@ -254,7 +254,10 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const numberedByDay = useMemo(() => {
     if (!office) return byDay;
     const next = new Map<string, CrmCalendarEvent[]>();
-    for (const [day, events] of byDay) next.set(day, events.map((event, index) => ({ ...event, mapNumber: index + 1 })));
+    for (const [day, events] of byDay) {
+      let mapNumber = 0;
+      next.set(day, events.map((event) => (event.kind === "task" ? event : { ...event, mapNumber: ++mapNumber })));
+    }
     return next;
   }, [byDay, office]);
   const periodEvents = useMemo(() => [...numberedByDay.values()].flat(), [numberedByDay]);
