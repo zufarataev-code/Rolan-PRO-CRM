@@ -13,6 +13,7 @@ type RouteContext = { params: Promise<{ leadId: string }> };
 export const dynamic = "force-dynamic";
 
 async function leadExists(leadId: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId)) return null;
   return prisma.lead.findUnique({ where: { lead_id: leadId }, select: { lead_id: true } });
 }
 

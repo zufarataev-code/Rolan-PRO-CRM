@@ -17,6 +17,13 @@
   margin-bottom: 0.45rem;
   font-size: 0.9rem;
 }
+.crm-notes-title {
+  font-weight: 700;
+  color: #002e32;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-notes-title {
+  color: #f7fffb;
+}
 
 .crm-notes-count,
 .crm-notes-chip,
@@ -48,6 +55,10 @@
   background: #ffffff;
   color: #002e32;
   font-weight: 600;
+}
+.crm-notes-add input::placeholder {
+  color: #004d4f;
+  opacity: 1;
 }
 
 .crm-notes-save {
@@ -154,6 +165,10 @@ html[data-rp-crm-theme="emerald"] .crm-notes-add input {
   background: #1c4236;
   border-color: #d5efe4;
   color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-notes-add input::placeholder {
+  color: #d7f3e8;
+  opacity: 1;
 }
 html[data-rp-crm-theme="emerald"] .crm-notes-save {
   background: #0b6b4e;

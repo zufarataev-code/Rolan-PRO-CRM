@@ -117,7 +117,7 @@ export function LeadNotes({ leadId, onCount }: { leadId: string; onCount?: (coun
   return (
     <section className="crm-notes" data-lead-notes={leadId}>
       <div className="crm-notes-head">
-        <b>Заметки</b>
+        <span className="crm-notes-title">Заметки</span>
         {active.length ? <span className="crm-notes-count">{active.length}</span> : null}
       </div>
       {canWrite ? (

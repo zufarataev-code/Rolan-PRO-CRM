@@ -135,9 +135,19 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   color: #F7FFFB !important;
   -webkit-text-fill-color: #F7FFFB !important;
 }
-html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(p, span, small, .field-task-meta, .text-gray-500, .text-slate-500, .installer-action-note):not(.tech-sheet *, .pdf-document *) {
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(p, span, small, .field-task-meta, .text-gray-500, .text-slate-500, .installer-action-note):not(.tech-sheet *, .pdf-document *, .crm-notes *) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
+}
+/* Notes on the installer card stay a light sheet, so their letters stay dark. */
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .crm-notes,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .crm-notes *:not(.crm-notes-save) {
+  color: #10312b !important;
+  -webkit-text-fill-color: #10312b !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .crm-notes-save {
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
 }
 /* The technical sheet stays a light document, with dark letters. */
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.tech-sheet, .pdf-document, .card:has(.tech-sheet)) {
