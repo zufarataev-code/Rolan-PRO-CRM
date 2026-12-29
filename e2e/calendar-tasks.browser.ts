@@ -42,6 +42,11 @@ async function main() {
       createdAt: new Date().toISOString(), managerId: managerCard.id, measurerId: cards.find((card) => card.role === "measurer")?.id || "",
       measurementAt: `${today}T20:00:00.000Z`, serviceType: "solar_film", serviceTypes: ["solar_film"], installerIds: [],
       extraServices: [], extraExpenses: [], payments: [], timeline: [], paid: 0, measurements: { rooms: [] },
+    }, {
+      id: "cal-install", number: "QA-CAL-2", clientId: "cal-c1", address: null, title: "QA", status: "installation_scheduled",
+      createdAt: new Date().toISOString(), managerId: otherManager.id, installerIds: [cards.find((card) => card.role === "installer")?.id || ""],
+      installationAt: `${today}T18:00:00.000Z`, serviceType: "solar_film", serviceTypes: ["solar_film"],
+      extraServices: [], extraExpenses: [], payments: [], timeline: [], paid: 0, measurements: { rooms: [] },
     }];
     payload.tasks = [
       { id: "cal-own", title: "Задача менеджера QA", dueAt: `${today}T11:30`, teamIds: [managerCard.id], responsibleId: managerCard.id, clientId: "cal-c1", notes: "", status: "open" },
@@ -79,6 +84,7 @@ async function main() {
       if (role === "owner") assert.match(body, /Чужая задача QA/, `owner ${width}: the owner sees every dated task`);
       else assert.doesNotMatch(body, /Чужая задача QA/, `manager ${width}: another manager's own task stays off`);
       assert.match(body, /Замер/, `${role} ${width}: the project visit stays on the calendar`);
+      assert.match(body, /Монтаж/, `${role} ${width}: today's install stays on the calendar, including another manager's project`);
       await page.screenshot({ path: `${OUT}/${role}-${width}.png`, fullPage: true });
       await context.close();
     };

@@ -23915,6 +23915,25 @@ function calendarEventDatesForOrder(o, type) {
   const info = orderEventInfo(type);
   return info.field && o[info.field] ? [{ at: o[info.field], source: info.field }] : [];
 }
+function calendarEventInstant(value) {
+  const text = String(value || '').trim();
+  if (!text) return null;
+  // A date with no time is that Los Angeles day, not the previous evening from UTC midnight.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const noon = typeof officeWallIso === 'function' ? officeWallIso(text, '12:00') : '';
+    const day = new Date(noon || `${text}T12:00:00`);
+    return Number.isNaN(day.getTime()) ? null : day;
+  }
+  // A stored wall clock with no zone is the office clock, even when the server itself is on UTC.
+  const wall = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(text);
+  if (wall && typeof officeWallIso === 'function') {
+    const iso = officeWallIso(wall[1], wall[2]);
+    const at = new Date(iso || text);
+    return Number.isNaN(at.getTime()) ? null : at;
+  }
+  const at = new Date(text);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
 function calendarEventsForOrder(o, type) {
   const info = orderEventInfo(type);
   // A plan at «КП принято» is a draft until «Подтвердить монтаж».
@@ -23922,8 +23941,8 @@ function calendarEventsForOrder(o, type) {
   if (type === 'install' && o.serviceSchedules?.length) {
     return projectServiceGroups(o).flatMap(group => {
       const assignment = projectServiceAssignment(o, group);
-      const dt = new Date(assignment.installationAt);
-      if (!assignment.installationAt || Number.isNaN(dt.getTime())) return [];
+      const dt = calendarEventInstant(assignment.installationAt);
+      if (!dt) return [];
       const scoped = { ...o, installerIds: assignment.installerIds || [], installationAt: assignment.installationAt };
       // A service that runs several days shows on each of them (Owner, 2026-10-25).
       const kind = typeof installWorkKind === 'function' ? installWorkKind(group) : 'film';
@@ -23944,10 +23963,10 @@ function calendarEventsForOrder(o, type) {
     id: `${o.id}_${type}_${x.source || idx}`,
     o,
     kind: type,
-    dt: new Date(x.at),
+    dt: calendarEventInstant(x.at),
     info,
     note: x.note || '',
-  })).filter(ev => !Number.isNaN(ev.dt.getTime()));
+  })).filter(ev => ev.dt);
 }
 function orderScheduledEvents(o) {
   return ['consultation', 'measure', 'install', 'complaint']
@@ -51169,10 +51188,16 @@ function calendarEventAssigneeIds(o, eventType) {
   if (eventType === 'install') return (o.installerIds || []).filter(Boolean);
   return [o.managerId].filter(Boolean);
 }
+function orderUserCanSeeSchedule(o, user = currentUser()) {
+  if (!o || !user) return false;
+  // The office calendar is one shared schedule. A manager sees every visit, not only his own projects.
+  if (user.role === 'owner' || user.role === 'manager') return true;
+  return orderUserCanAccess(o, user);
+}
 function orderMatchesCalendarRole(o, eventType) {
   const u = currentUser();
   if (!u) return true;
-  if (!orderUserCanAccess(o, u)) return false;
+  if (!orderUserCanSeeSchedule(o, u)) return false;
   if (u.role === 'measurer') return eventType === 'measure' && o.measurerId === u.id;
   if (u.role === 'installer') return eventType === 'install' && (o.installerIds || []).includes(u.id);
   const assignee = calendarAssigneeFilterValue();
@@ -51203,12 +51228,14 @@ function calConsultationsOnDay(dateObj) {
 function calItemsInRange(startDate, endDate) {
   const out = [];
   db.orders.forEach(o => {
-    ['consultation', 'measure', 'install', 'complaint'].forEach(type => {
-      if (!orderMatchesCalendarRole(o, type)) return;
-      calendarEventsForOrder(o, type).forEach(ev => {
-        if (ev.dt >= startDate && ev.dt <= endDate && orderMatchesCalendarRole(ev.o, type)) out.push(ev);
+    try {
+      ['consultation', 'measure', 'install', 'complaint'].forEach(type => {
+        if (!orderMatchesCalendarRole(o, type)) return;
+        calendarEventsForOrder(o, type).forEach(ev => {
+          if (ev.dt >= startDate && ev.dt <= endDate && orderMatchesCalendarRole(ev.o, type)) out.push(ev);
+        });
       });
-    });
+    } catch (error) { /* one broken project must not empty the whole calendar */ }
   });
   canonicalConsultations.forEach(item => {
     const o = canonicalConsultationOrder(item);

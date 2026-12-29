@@ -147,6 +147,22 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
   assert.ok(ownerCal.events.some((event) => event.kind === "install" && event.projectId === "o1"), "project visits stay on the calendar");
   const managerCal = runCrmEngine<CrmCalendar>(withTasks, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
   assert.deepEqual(managerCal.events.filter((event) => event.kind === "task").map((event) => event.title), ["Задача менеджера", "Общая задача"]);
+  assert.ok(managerCal.events.some((event) => event.kind === "install"), "the manager still sees the install on the shared calendar");
+});
+
+test("a date-only install stays on that Los Angeles day, and a manager sees the team's visits", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Array<Record<string, unknown>> };
+  changed.orders = [{
+    id: "today-install", number: "R-261229-201", clientId: "c1", status: "installation_scheduled",
+    managerId: "u_m2", installerIds: ["u_i1"], installationAt: "2026-12-29", measurementAt: "2026-12-29T19:00:00.000Z",
+    measurerId: "u_z1", serviceType: "solar_film", extraServices: [], payments: [], timeline: [], measurements: { rooms: [] },
+  }];
+  const ownerCal = runCrmEngine<CrmCalendar>(changed, owner, { model: "calendar", from: "2026-12-29", to: "2026-12-29" }, script);
+  const install = ownerCal.events.find((event) => event.kind === "install");
+  assert.equal(install?.day, "2026-12-29", "a date with no time stays on that day");
+  const managerCal = runCrmEngine<CrmCalendar>(changed, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-12-29", to: "2026-12-29" }, script);
+  assert.ok(managerCal.events.some((event) => event.kind === "install"), "the manager sees the other manager's install");
+  assert.ok(managerCal.events.some((event) => event.kind === "measure"), "the manager sees the measurement");
 });
 
 test("calendar events carry the coordinates the working map already found, and the map starts at the CRM's own center", () => {
