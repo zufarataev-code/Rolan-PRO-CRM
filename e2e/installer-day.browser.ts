@@ -8,6 +8,7 @@ import {ROLE_CODES} from '../src/lib/auth/constants';
 import {addDays, dateInZone, weekStartOf, zonedInstant} from '../src/features/installer-day/ledger';
 import {dimTexts} from './dark-theme-text';
 import {assertServerUsesTestDatabase} from './guard';
+import {loadAgain} from './fresh-load';
 
 // Owner, 2026-12-26: the installer's cabinet «как убер такси» (the day, pay, analytics, papers, academy), our own
 // helper that does not talk about prices and the company, and his own screen with the disputed days.
@@ -269,7 +270,7 @@ async function main() {
       await shot(view.page, `21-zufar-marshrut-${label}`);
       if (!phone) {
         await view.page.evaluate("localStorage.removeItem('rolanpro.crm.theme.v1')");
-        await view.page.reload({waitUntil: 'networkidle'});
+        await loadAgain(view.page);
         await view.page.evaluate("selectAppView('installerOps')");
         await seen(view.page, /Спорные дни/, 'owner light');
         await shot(view.page, 'svetlaya-zufar-dni');

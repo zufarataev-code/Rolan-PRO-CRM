@@ -7,6 +7,7 @@ import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {closeDarkSection, dimTexts, openDarkSection} from './dark-theme-text';
 import {assertServerUsesTestDatabase} from './guard';
+import {loadAgain} from './fresh-load';
 
 // Owner, 2026-12-22: smart film is bought from the factory for each project. The owner enters the
 // purchase as a row of the project's costs — the film and the sum — and the CRM divides it by the
@@ -95,7 +96,7 @@ async function main() {
 
     // 1. The project's estimate: the purchase row in «Прямые расходы проекта» reads «Не внесена», then the owner enters it.
     await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${LIVE_ID}`, {waitUntil: 'networkidle'});
-    await page.reload({waitUntil: 'networkidle'});
+    await loadAgain(page);
     await page.waitForFunction(() => typeof (window as any).openProjectEstimateWorkspace === 'function');
     await page.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), LIVE_ID);
     const row = () => page.locator('[data-workspace="project-estimate"] tr.smart-film-purchase').first();
@@ -132,7 +133,7 @@ async function main() {
 
     // 2. The input card of a completed project: the same row in «Расходы», in that card's own fields.
     await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${HISTORY_ID}`, {waitUntil: 'networkidle'});
-    await page.reload({waitUntil: 'networkidle'});
+    await loadAgain(page);
     const hist = () => page.locator('.hist-expenses .smart-film-purchase').first();
     try {
       await hist().waitFor({state: 'visible', timeout: 15_000});
