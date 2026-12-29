@@ -175,18 +175,30 @@ html[data-rp-crm-theme="emerald"] .rp-crm-working-skeleton {
   -webkit-text-fill-color: #d7f3e8 !important;
 }
 
+/* The chosen section: its colours come from the theme. Light theme: a pale green button with dark letters.
+   Dark theme: the emerald plate with light letters. */
+.rp-crm :is(.rp-nav-active, .rp-crm-nav-link[aria-current="page"]) {
+  --rp-nav-on-bg: #d2e3da;
+  --rp-nav-on-ink: #002e32;
+  --rp-nav-on-line: #004d4f;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm :is(.rp-nav-active, .rp-crm-nav-link[aria-current="page"]) {
+  --rp-nav-on-bg: #0f3d30;
+  --rp-nav-on-ink: #f7fffb;
+  --rp-nav-on-line: #8fd0b4;
+}
 .rp-crm .rp-nav-active,
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
-  background: #0f3d30 !important;
+  background: var(--rp-nav-on-bg) !important;
   background-image: none !important;
-  color: #f7fffb !important;
-  -webkit-text-fill-color: #f7fffb !important;
-  border-color: #8fd0b4 !important;
+  color: var(--rp-nav-on-ink) !important;
+  -webkit-text-fill-color: var(--rp-nav-on-ink) !important;
+  border-color: var(--rp-nav-on-line) !important;
 }
 .rp-crm .rp-nav-active *,
 .rp-crm .rp-crm-nav-link[aria-current="page"] * {
-  color: #f7fffb !important;
-  -webkit-text-fill-color: #f7fffb !important;
+  color: var(--rp-nav-on-ink) !important;
+  -webkit-text-fill-color: var(--rp-nav-on-ink) !important;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .text-warning {

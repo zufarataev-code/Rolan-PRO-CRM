@@ -9,6 +9,9 @@ test("the chosen menu item has a dark plate only in the dark theme, fixed in its
   const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
   assert.doesNotMatch(tokens, /^\.rp-crm \.rp-nav-active span\.truncate/m);
   assert.match(tokens, /html\[data-rp-crm-theme="emerald"\] \.rp-crm \.rp-nav-active span\.truncate/);
+  // Its name's letters come from the same theme token as the button: dark in the light theme, light in the dark one.
+  assert.match(tokens, /\.rp-crm :is\(\.rp-nav-active, \.rp-crm-nav-link\[aria-current="page"\]\) \{\n {2}--rp-nav-on-bg: #d2e3da;\n {2}--rp-nav-on-ink: #002e32;/);
+  assert.match(tokens, /\.rp-crm-nav-link\[aria-current="page"\] \* \{\n {2}color: var\(--rp-nav-on-ink\) !important;/);
   const light = readFileSync("app/crm/light-theme.css", "utf8");
   assert.doesNotMatch(light, /aria-current="page"\]\) span \{/);
 });
