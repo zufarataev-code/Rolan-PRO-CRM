@@ -5,9 +5,9 @@ import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { getEnv } from "@/lib/env";
 import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
-// What this employee may see is decided in one place — the working CRM's state
-// endpoint. The new interface reads through it and never around it.
-import { GET as readLegacyState } from "../../../app/api/v1/legacy-crm/state/route";
+// What this employee may see is decided in one place, the same for the working CRM's
+// state endpoint. The new interface reads through it and never around it.
+import { readViewerWorkspace } from "@/features/legacy-crm/viewer-workspace";
 import { GET as readConsultations } from "../../../app/api/v1/consultations/route";
 import { prisma } from "@/lib/db";
 import { withAnalyticsMoney, withBankMoney, withOverviewMoney } from "@/features/crm-shell/money-server";
@@ -35,10 +35,7 @@ const LOS_ANGELES_MODELS: ReadonlySet<EngineRequest["model"]> = new Set(["overvi
 export async function crmShellResponse(request: NextRequest, model: EngineRequest) {
   const auth = await requireRequestSession(request, model.model === "calendar" ? CRM_CALENDAR_ROLES : OWNER_MODELS.has(model.model) ? [ROLE_CODES.OWNER] : CRM_SHELL_ROLES);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");
-  const state = await readLegacyState(request);
-  if (!state.ok) return state;
-  const body = (await state.json()) as { data?: { payload?: Record<string, unknown> } };
-  const payload = body.data?.payload;
+  const payload = await readViewerWorkspace(auth.session);
   if (!payload) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
 
   // The calendar also shows consultations booked from leads; the working CRM
