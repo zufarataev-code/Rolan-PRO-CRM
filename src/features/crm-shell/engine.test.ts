@@ -165,6 +165,22 @@ test("a date-only install stays on that Los Angeles day, and a manager sees the 
   assert.ok(managerCal.events.some((event) => event.kind === "measure"), "the manager sees the measurement");
 });
 
+test("a manager card named Менеджер still sees the team's visits, including another manager's install", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { users: Array<Record<string, unknown>>; orders: Array<Record<string, unknown>> };
+  const card = changed.users.find((user) => user.id === "u_m1");
+  if (card) card.role = "Менеджер";
+  changed.users.push({ id: "u_m1_old", role: "installer", name: "Старая карточка", active: true });
+  changed.orders = [{
+    id: "today-install", number: "R-261229-202", clientId: "c1", status: "installation_scheduled",
+    managerId: "u_m2", installerIds: ["u_i1"], installationAt: "2026-12-29T18:00:00.000Z", measurementAt: "2026-12-29T19:00:00.000Z",
+    measurerId: "u_z1", serviceType: "solar_film", extraServices: [], payments: [], timeline: [], measurements: { rooms: [] },
+  }];
+  const managerCal = runCrmEngine<CrmCalendar>(changed, { legacyUserIds: ["u_m1", "u_m1_old"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-12-29", to: "2026-12-29" }, script);
+  assert.equal(managerCal.user.role, "manager");
+  assert.ok(managerCal.events.some((event) => event.kind === "install"), "the manager sees the other manager's install");
+  assert.ok(managerCal.events.some((event) => event.kind === "measure"), "the manager sees the measurement");
+});
+
 test("calendar events carry the coordinates the working map already found, and the map starts at the CRM's own center", () => {
   const consultation = {
     consultation_id: "c-78", status: "scheduled", scheduled_start_at: "2026-04-26T20:00:00Z", scheduled_end_at: "2026-04-26T21:00:00Z",

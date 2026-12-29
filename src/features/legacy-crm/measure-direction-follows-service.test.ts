@@ -86,8 +86,11 @@ test("a room is picked by cards only and is never added twice", () => {
     getOrder: () => order,
     document: { getElementById: () => null },
     roomTermsForOrder: () => ({ defaultName: "Комната" }),
-    isCustomRoomPreset: (value: string) => ["Другое", "Custom room", "__custom"].includes(value),
-    roomPresetsForOrder: () => ["Гостиная", "Спальня", "Другое"],
+    isCustomRoomPreset: (value: string) => ["Другое", "Своё название", "Custom room", "__custom"].includes(value),
+    roomPresetsForOrder: () => ["Гостиная", "Спальня", "Своё название"],
+    roomPresetRecordByName: () => null,
+    unusedRoomPresetRecords: () => [{ id: "bedroom", name: "Спальня" }],
+    nextNumberedRoomName: (base: string) => base,
     academyEsc: (value: string) => value,
     jsQuote: (value: string) => value,
     managerActiveMeasureScope: () => "protective_film",
@@ -98,7 +101,7 @@ test("a room is picked by cards only and is never added twice", () => {
     save: () => undefined,
     refreshManagerMeasureModal: () => { refreshed++; },
   });
-  vm.runInContext([fn("managerFindRoomByName"), fn("managerRoomPresetChipsHtml"), fn("managerCreateRoom"), fn("managerAddRoomFromForm")].join("\n"), ctx);
+  vm.runInContext([fn("managerFindRoomByName"), fn("managerRoomPresetChipsHtml"), fn("managerCreateRoom"), fn("managerAddRoomFromForm"), "function measurementFacadePickHtml(){return '';}"].join("\n"), ctx);
 
   const chips = ctx.managerRoomPresetChipsHtml("o1", order) as string;
   assert.doesNotMatch(chips, /Гостиная/, "a room already in the project is not offered again");

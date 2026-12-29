@@ -93,6 +93,38 @@ async function main() {
     await look("owner", "owner@rolanpro.local", 1280);
     await look("manager", "manager@rolanpro.local", 390);
     await look("manager", "manager@rolanpro.local", 1280);
+
+    // A manager whose login is not linked to a staff card yet must still see the
+    // shared calendar. The workspace read links the card; the calendar used to
+    // keep the empty link from the session and answer that no card exists.
+    const savedIds = managerUser.legacy_user_ids;
+    await prisma.user.update({ where: { user_id: managerUser.user_id }, data: { legacy_user_ids: [] } });
+    try {
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        timezoneId: "America/Los_Angeles",
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+      });
+      await context.route("https://photon.komoot.io/**", (route: { abort: () => Promise<void> }) => route.abort());
+      await context.addInitScript(`try { localStorage.setItem('rolanpro.crm.theme.v1', 'light'); localStorage.setItem('rp-crm-calendar-map', '0'); } catch {}`);
+      const login = await context.request.post(`${BASE}/api/v1/auth/login`, { data: { email: "manager@rolanpro.local", password } });
+      assert.equal(login.status(), 200, "unlinked manager login");
+      await context.addCookies((await context.cookies()).map((cookie: Record<string, unknown>) => ({ ...cookie, secure: false })));
+      const page = await context.newPage();
+      await page.goto(`${BASE}/crm/calendar`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "День", exact: true }).click({ timeout: 45_000 });
+      await page.locator(".crm-cal-event").filter({ hasText: "Замер" }).first().waitFor({ timeout: 20_000 });
+      const body = await page.locator("body").innerText();
+      assert.match(body, /Замер/, "unlinked manager: today's measurement is on the calendar");
+      assert.match(body, /Монтаж/, "unlinked manager: today's install is on the calendar");
+      assert.doesNotMatch(body, /не привязана карточка/, "unlinked manager: the calendar does not stop at a missing staff card");
+      await page.screenshot({ path: `${OUT}/manager-unlinked-390.png`, fullPage: true });
+      await context.close();
+    } finally {
+      await prisma.user.update({ where: { user_id: managerUser.user_id }, data: { legacy_user_ids: savedIds } });
+    }
   } finally {
     await prisma.legacyWorkspace.update({ where: { workspace_id: "primary" }, data: { payload: original.payload as object, revision: { increment: 1 } } });
     await browser.close();

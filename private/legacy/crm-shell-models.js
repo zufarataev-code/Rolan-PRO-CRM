@@ -7,14 +7,24 @@
 // Модуль подключается только к серверному расчёту и в страницу CRM не входит.
 
 /** The CRM card the signed-in employee works as: the same choice the CRM makes at start. */
+function crmShellOfficeRole(role) {
+  const text = String(role || '').trim().toLowerCase();
+  if (text === 'owner' || text === 'владелец') return 'owner';
+  if (text === 'manager' || text === 'sales' || text === 'office' || text === 'менеджер') return 'manager';
+  if (text === 'installer' || text === 'монтажник') return 'installer';
+  if (text === 'measurer' || text === 'consultant' || text === 'замерщик') return 'measurer';
+  return text;
+}
 function crmShellViewer(viewer) {
   let allowed = Array.isArray(viewer.legacyUserIds) ? viewer.legacyUserIds : [];
   if (Array.isArray(db._allowedLegacyUserIds)) allowed = allowed.filter(id => db._allowedLegacyUserIds.includes(id));
   const cards = allowed.map(getUser).filter(Boolean);
-  const card = cards.find(item => item.role === viewer.role) || (cards.length === 1 ? cards[0] : null);
+  const want = crmShellOfficeRole(viewer.role);
+  const card = cards.find(item => crmShellOfficeRole(item.role) === want) || (cards.length === 1 ? cards[0] : null);
   if (!card) return null;
   // One card whose role lags behind the server role: the server role wins, in memory only.
-  if (card.role !== viewer.role) card.role = viewer.role;
+  if (crmShellOfficeRole(card.role) !== want) card.role = want;
+  else card.role = want;
   // Owner, 2026-12-24: one calendar for every role. The measurer reads the calendar model only (the server allows no other).
   return ['owner', 'manager', 'installer', 'measurer'].includes(card.role) ? card : null;
 }
