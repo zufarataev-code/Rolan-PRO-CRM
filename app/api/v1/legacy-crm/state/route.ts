@@ -43,6 +43,7 @@ import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/featu
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
+import { viewerWorkspacePayload } from "@/features/legacy-crm/viewer-workspace";
 
 import { businessRules, contactFieldRules, requiredFieldRules, rulesAudit } from "@/features/crm-shell/contact-field-rules";
 
@@ -88,28 +89,8 @@ export async function GET(request: NextRequest) {
     return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
   }
 
-  // Employee cards always come from PostgreSQL (one employee directory).
-  // During "view as employee" this read must not write anything.
-  const members = await loadDirectoryMembers((workspace.payload as { users?: unknown }).users ?? [], {
-    persist: !auth.session.preview,
-  });
-  // A manager may also have a field role but normally has one manager card.
-  // In a role preview, derive this employee's cards from the isolated session
-  // roles, in memory only; the directory and production assignments stay intact.
-  const viewerMembers = auth.session.preview ? members.map(member => member.userId === auth.session.user.user_id
-    ? { ...member, roles: auth.session.roles } : member) : members;
-  const payload = applyEmployeeDirectory(workspace.payload as Record<string, unknown>, viewerMembers);
-  const legacyUserIds =
-    members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ??
-    auth.session.user.legacy_user_ids;
-  const responsePayload = isPrivilegedLegacyWorkspaceRole(auth.session.roles)
-    // Owner, 2026-12-11: a manager does not see company finances or anyone else's pay.
-    ? (hidesOwnerMoney(auth.session.roles) ? withoutOwnerMoney(payload, legacyUserIds) : payload)
-    : createFieldWorkspace(payload, auth.session.roles, legacyUserIds);
-
   const data = {
-    payload: serviceSolutionsForViewer(responsePayload, auth.session.roles.includes(ROLE_CODES.OWNER),
-      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : [], legacyUserIds),
+    payload: await viewerWorkspacePayload(workspace, auth.session),
     revision: workspace.revision,
     updated_at: workspace.updated_at,
   };
@@ -124,8 +105,8 @@ export async function GET(request: NextRequest) {
     return response;
   }
   // The browser's own request for the workspace may be answered «not modified»
-  // (304). Server-side readers (the new interface, the field screens) call this
-  // handler with their own request and always get the full body.
+  // (304). The new interface and the field screens do not come through here: they
+  // read the same view on the server (viewer-workspace.ts).
   if (request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
     // Owner, 2026-12-18 («СРМ тормозит»): the browser gets previews of stored photos as short
     // addresses, not as pictures inside the workspace (src/features/legacy-crm/photo-thumbs.ts).

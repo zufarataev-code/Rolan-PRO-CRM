@@ -93,7 +93,15 @@ test("a manager's patch save is applied to the same view they read and still kee
 
 test("the state route hides money on read and keeps it on a manager's save", () => {
   const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
-  assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\) \? withoutOwnerMoney\(payload, legacyUserIds\)/);
+  const view = readFileSync("src/features/legacy-crm/viewer-workspace.ts", "utf8");
+  assert.match(route, /payload: await viewerWorkspacePayload\(workspace, auth\.session\)/);
+  assert.match(view, /hidesOwnerMoney\(session\.roles\) \? withoutOwnerMoney\(payload, legacyUserIds\)/);
+  // The screens of /crm and the field screens take the same view, never the workspace itself.
+  for (const file of ["src/features/crm-shell/server.ts", "src/features/field-measure/server.ts", "app/api/v1/crm-ui/owner-home/route.ts"]) {
+    const reader = readFileSync(file, "utf8");
+    assert.match(reader, /readViewerWorkspace\(auth\.session\)/, file);
+    assert.doesNotMatch(reader, /readLegacyState|readWorkspaceShared|legacyWorkspace\./, file);
+  }
   assert.match(route, /isPrivileged && hidesOwnerMoney\(auth\.session\.roles\)\) \{\s*keepOwnerMoney\(currentWorkspace\.payload/);
   assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\)\s*\? withoutOwnerMoney\(directoryView, viewerLegacyIds\)/, "a patch save uses the manager's own view");
 });

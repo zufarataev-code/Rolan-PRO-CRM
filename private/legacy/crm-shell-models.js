@@ -1220,6 +1220,40 @@ function crmShellMyPay(user, from, to) {
   };
 }
 
+/**
+ * Owner, 2026-12-28: «СРМ очень долго грузится». One answer asked for the same project's lines, revenue and pay
+ * dozens of times (its card, its margin, the debts, the payroll) and looked every window's film up again each time.
+ * An answer only reads, in a context of its own that ends with it, so each of these is worked out once per answer.
+ * Only pure functions of a project or a window belong here: never one whose result a caller changes, and never one
+ * that depends on who is looking.
+ */
+function crmShellRememberAnswers() {
+  const NONE = Symbol('no second argument');
+  const remember = fn => {
+    if (typeof fn !== 'function') return fn;
+    const seen = new WeakMap();
+    return function (subject, second) {
+      const plain = arguments.length === 1 || (arguments.length === 2 && typeof second === 'string');
+      if (!plain || !subject || typeof subject !== 'object') return fn.apply(this, arguments);
+      let answers = seen.get(subject);
+      if (!answers) seen.set(subject, answers = new Map());
+      const key = arguments.length === 2 ? second : NONE;
+      if (!answers.has(key)) answers.set(key, fn.apply(this, arguments));
+      return answers.get(key);
+    };
+  };
+  windowCatalog = remember(windowCatalog);
+  windowActualAreaSqft = remember(windowActualAreaSqft);
+  projectLines = remember(projectLines);
+  orderRevenue = remember(orderRevenue);
+  orderInstallerPayoutForUser = remember(orderInstallerPayoutForUser);
+  orderPSS = remember(orderPSS);
+  // The name of a month is asked for once per project and is slow to format.
+  const monthLabel = projectMonthLabel;
+  const months = {};
+  projectMonthLabel = date => (months[projectMonthKey(date)] ??= monthLabel(date));
+}
+
 /** The installer's own cabinet on the server (Owner, 2026-12-25). It runs over the field workspace, where client
  *  prices, other people's pay and other people's projects are already removed, and gives back ready lines only:
  *  the same count as «Зарплата», the list for the warehouse and his finished objects. */
@@ -1287,6 +1321,7 @@ function crmShellRun(input) {
   // Nothing changes a project from here on, so its film plan is worked out once per answer,
   // the same way the working CRM does it for one screen (renderNow).
   __filmPlanRenderCache = new WeakMap();
+  crmShellRememberAnswers();
   // Consultations booked from leads live in the database, not in the workspace.
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
   if (request.model === 'ownerDynamics') return JSON.stringify(ownerDynamicsModel(user, request));

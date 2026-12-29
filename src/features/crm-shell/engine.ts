@@ -229,6 +229,13 @@ export function slimEnginePayload(payload: unknown, request: EngineRequest): unk
   return result;
 }
 
+/**
+ * A stop for a calculation that never ends, nothing more. It counts time on the clock, not work: at five seconds
+ * a busy server (a build, several screens at once) turned a slow answer into «Не удалось посчитать данные» and an
+ * empty board (Owner, 2026-12-28).
+ */
+const ENGINE_TIMEOUT_MS = 20_000;
+
 /** Prepares the CRM script once after a server start, so the first screen someone opens does not wait for it. */
 export function warmCrmEngine() {
   engineScript();
@@ -264,7 +271,7 @@ export function runCrmEngine<T>(
   process.env.TZ = timeZone;
   try {
     script.runInContext(context);
-    const output = vm.runInContext("crmShellRun(__crmShellInput)", context, { timeout: 5000 }) as string;
+    const output = vm.runInContext("crmShellRun(__crmShellInput)", context, { timeout: ENGINE_TIMEOUT_MS }) as string;
     const result = JSON.parse(output) as T;
     cache.delete(key);
     cache.set(key, { at: now, output });
@@ -283,11 +290,11 @@ export function runCrmEngine<T>(
  * Server speed (Owner, 2026-12-09: «делай дальше»). Every screen of the new interface asks the engine, and each
  * answer used to load the whole working CRM script (about 4 MB) again — the same screen opened twice, or by two
  * of its parts at once, paid for it twice. The same workspace, viewer, question and time zone get the same answer
- * for a few seconds: the key is a hash of exactly what the engine is given, so a change in the data, another
+ * for a minute: the key is a hash of exactly what the engine is given, so a change in the data, another
  * employee or another question is a new key and is calculated again. Kept per script, so a rebuilt script in
  * development starts empty; only the text of the answer is kept, never a live object.
  */
-export const ENGINE_CACHE_MS = 15_000;
+export const ENGINE_CACHE_MS = 60_000;
 export const ENGINE_CACHE_SIZE = 50;
 const engineCaches = new WeakMap<vm.Script, Map<string, { at: number; output: string }>>();
 function engineCache(script: vm.Script) {
