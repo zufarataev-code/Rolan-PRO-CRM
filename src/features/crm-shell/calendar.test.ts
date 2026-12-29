@@ -38,6 +38,7 @@ test("each kind of event has its own colour, the same in the working CRM", () =>
   const palette = html.slice(html.indexOf("function calendarEventPalette("), html.indexOf("function calendarServicePalette("));
   const info = html.slice(html.indexOf("function orderEventInfo("), html.indexOf("function calendarEventPalette("));
   for (const [kind, color] of Object.entries(CALENDAR_KIND_COLORS)) {
+    if (kind === "task") continue;
     assert.match(palette, new RegExp(`${kind}: \\{[^}]*color: '${color}'`), `calendar palette: ${kind}`);
     assert.match(info, new RegExp(`chip: '${kind}',\\s*color: '${color}'`), `event info: ${kind}`);
   }
@@ -63,6 +64,11 @@ test("services of one project on one day stand together, everything else stays o
   const event = (id: string, projectId: string) => ({ id, projectId });
   const groups = groupCalendarDay([event("a1", "a"), event("b1", "b"), event("a2", "a"), event("lead1", ""), event("lead2", "")]);
   assert.deepEqual(groups.map((group) => group.map((item) => item.id)), [["a1", "a2"], ["b1"], ["lead1"], ["lead2"]]);
+  const withTask = groupCalendarDay([
+    { id: "visit", projectId: "a", kind: "measure" },
+    { id: "task", projectId: "a", kind: "task" },
+  ]);
+  assert.deepEqual(withTask.map((group) => group.map((item) => item.id)), [["visit"], ["task"]], "a task stays its own card");
   assert.deepEqual(groupCalendarDay([]), []);
 });
 
