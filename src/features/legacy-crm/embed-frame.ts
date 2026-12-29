@@ -287,8 +287,16 @@ html:not([data-rp-crm-theme="emerald"]) .installer-adjust-modal :is(h3, label) {
     color: #0f172a !important;
     -webkit-text-fill-color: #0f172a !important;
   }
-  html[data-rp-embed="1"] .tech-sheet svg text {
+  html[data-rp-embed="1"] .tech-sheet svg:not(.smart-install-svg) {
+    background: #fff !important;
+  }
+  html[data-rp-embed="1"] .tech-sheet svg:not(.smart-install-svg) text {
     fill: #0f172a !important;
+  }
+  html[data-rp-embed="1"] .smart-install-svg text[fill="#93c5fd"],
+  html[data-rp-embed="1"] .smart-install-svg text[fill="#fff"],
+  html[data-rp-embed="1"] .smart-install-svg text[fill="#cbd5e1"] {
+    fill: #f8fafc !important;
   }
   html[data-rp-embed="1"] .tech-sheet .tag {
     color: #7c2d12 !important;

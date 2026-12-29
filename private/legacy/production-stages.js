@@ -1,4 +1,8 @@
 // Service production module. Loaded into the established CRM script before boot.
+/** Light theme buttons stay the brand green. The dark theme keeps the colour the window already uses. */
+function rpLightFill(color) {
+  return document.documentElement.getAttribute('data-rp-crm-theme') === 'emerald' ? color : '#004d4f';
+}
 function projectStages(o, serviceId) {
   return (o?.productionStages || []).filter(s => !serviceId || s.serviceId === serviceId);
 }
@@ -4254,7 +4258,7 @@ function openProjectInvoice(oid) {
         ${noBank ? `<div class="text-amber-800 mt-1">Банковские реквизиты не заполнены — впишите их сами в «Настройки → Как клиент платит → Банковский перевод». В чат и сообщения их не отправляйте.</div>` : ''}
       </div>
       <div class="flex gap-2 flex-wrap mt-4">
-        <button class="btn-primary flex-1" style="background:${d.color}!important;border-color:${d.color}!important" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
+        <button class="btn-primary flex-1" style="background:${rpLightFill(d.color)}!important;border-color:${rpLightFill(d.color)}!important" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
         <button class="btn-ghost" onclick="copyProjectInvoiceText('${o.id}')">Текст для письма</button>
         ${inv.balance > 0.01 ? `<button class="btn-ghost" onclick="closeModal(); openPaymentModal('${o.id}',{kind:'final'})">Отметить оплату</button>` : ''}
       </div>
@@ -6555,8 +6559,8 @@ function installWindowHtml(o) {
   }).join('');
   const draft = o.status === 'proposal_accepted';
   const footer = draft
-    ? (plannedCount ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:#0F2440 !important;border-color:#0F2440 !important;color:#fff !important" onclick="installConfirm('${o.id}')">${readinessIssues.length ? 'Проверить готовность и опубликовать' : 'Опубликовать монтаж'}: ${plannedCount} ${projectPlural(plannedCount, 'услуга', 'услуги', 'услуг')}</button>` : '<div class="text-sm text-gray-500 text-center">Назначьте хотя бы одну услугу — остальные можно позже.</div>')
-    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:#0F2440 !important;border-color:#0F2440 !important;color:#fff !important" onclick="closeInstallWindow()">Готово</button>`;
+    ? (plannedCount ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:${rpLightFill('#0F2440')} !important;border-color:${rpLightFill('#0F2440')} !important;color:#fff !important" onclick="installConfirm('${o.id}')">${readinessIssues.length ? 'Проверить готовность и опубликовать' : 'Опубликовать монтаж'}: ${plannedCount} ${projectPlural(plannedCount, 'услуга', 'услуги', 'услуг')}</button>` : '<div class="text-sm text-gray-500 text-center">Назначьте хотя бы одну услугу — остальные можно позже.</div>')
+    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:${rpLightFill('#0F2440')} !important;border-color:${rpLightFill('#0F2440')} !important;color:#fff !important" onclick="closeInstallWindow()">Готово</button>`;
   return shell('#DC2626', `${head(`НАЗНАЧИТЬ МОНТАЖ · ${academyEsc(o.number)}`, academyEsc(getClient(o.clientId)?.name || 'Проект'), `Назначено ${plannedCount} из ${rows.length} · остальные можно назначить позже`, 'closeInstallWindow()')}
     <div class="install-progress"><span style="width:${rows.length ? Math.round(plannedCount / rows.length * 100) : 0}%"></span></div>
     <div class="order-workspace-modal-body rp-dirwin-body">
@@ -8958,7 +8962,7 @@ async function projectGeocode(address) {
   const hit = await geocodeAddress(address);
   if (hit && !hit.notFound && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lon))) return { lat: Number(hit.lat), lon: Number(hit.lon) };
   try {
-    const r = await fetch('https://photon.komoot.io/api/?limit=1&lang=en&q=' + encodeURIComponent(address));
+    const r = await fetch('https://photon.komoot.io/api/?limit=1&lang=en&q=' + encodeURIComponent(address), typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(4000) } : {});
     const [lon, lat] = r.ok ? ((await r.json())?.features?.[0]?.geometry?.coordinates || []) : [];
     if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
   } catch (error) { console.warn('[distance] photon', error); }

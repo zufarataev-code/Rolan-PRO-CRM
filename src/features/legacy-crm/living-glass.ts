@@ -302,7 +302,13 @@ ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-field input {
 }
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-chip.on,
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pill.on,
-${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs button.on,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-tabs button.on {
+  background: #d2e3da !important;
+  background-color: #d2e3da !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #004d4f !important;
+}
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-add,
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   background: #004d4f !important;
@@ -310,6 +316,19 @@ ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   color: #f7f8f9 !important;
   -webkit-text-fill-color: #f7f8f9 !important;
   border-color: #004d4f !important;
+}
+${LIGHT_THEME} .tech-sheet .tag {
+  color: #7c2d12 !important;
+  -webkit-text-fill-color: #7c2d12 !important;
+}
+${LIGHT_THEME} .cut-roll-run-controls button {
+  color: #1e293b !important;
+  -webkit-text-fill-color: #1e293b !important;
+}
+@media (max-width: 767px) {
+  ${THEME} .tech-window {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo,
 ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad,
