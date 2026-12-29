@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Dated tasks stand on the shared calendar
+
+- The office calendar shows open tasks that have a date, next to consultations, measurements, installs and claims. A task without a date stays in «Задачи». The owner sees every such task. A manager sees his own tasks and the shared tasks that have no assignee. The same task is shown once. Field calendars stay as they were.
+
 ## 2026-12-28 — One clock and the client's language in every message to a client
 
 - Dates and times in the CRM and in client messages are Los Angeles time on every device. A form field that shows a time saves it by the same clock (`datetimeLocalValue` with `officeInputIso`).
