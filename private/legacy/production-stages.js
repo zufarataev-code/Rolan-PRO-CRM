@@ -3309,10 +3309,26 @@ function projectDirectionWindowAddService(oid, directionKey) {
   openServiceCashier(oid, 'direction');
   serviceCashierPick('direction', directionKey);
 }
+/**
+ * Owner, 2026-12-26: «если менеджер выбирает тип плёнки „определить на замере“, то „Внести размеры“ не нужна». True for the
+ * office while the project waits for its measurement: a service that needs a film, no film anywhere, no size typed.
+ * The measurer of the project keeps the window; so does everyone once a film or a size is there.
+ */
+function projectFilmDecidedOnMeasure(o, user = currentUser()) {
+  if (!o || !user || user.role === 'measurer' || orderUserCanMeasure(o, user)) return false;
+  // Someone is on site already: the sizes are being taken now, whoever types them.
+  if (!PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status) || o.measurementDoneAt || o.measureVisit?.startedAt || o.filmPickedOnSite || projectEnteredRetroactively(o)) return false;
+  const windows = measureAllWindows(o).map(({ win }) => win);
+  if (windows.some(win => windowSizeEntered(win) || win.catalogId || win.filmOnSite) || projectFilmVariants(o).length) return false;
+  const services = projectSelectedSizedOfferings(o).filter(offering => !serviceOfferingNoFilm(offering));
+  if (!services.length && !o.filmChoicePending) return false;
+  return !services.some(offering => projectOfferingCatalogId(o, offering.id)) && !Object.values(o.projectFilmByScope || {}).some(id => getCatalogItem(id || ''));
+}
 function projectDirectionWindowMeasure(oid, directionKey) {
+  const o = getOrder(oid);
+  if (projectFilmDecidedOnMeasure(o)) { state._directionWindow = null; return scheduleMeasurementPrompt(oid); }
   state._directionWindow = { ...(state._directionWindow || {}), oid, key: directionKey, step: 'measure' };
   openManagerMeasureModal(oid);
-  const o = getOrder(oid);
   if (o && orderMeasureScopes(o).includes(directionKey)) managerSelectMeasureScope(oid, directionKey);
 }
 /** What the ✕ in the direction window may take out: not a package part, not finished work. */
@@ -3398,7 +3414,7 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
 // belongs to «Новые лиды»; here the second choice is always the measurer's visit.
 function projectDirectionWhoMeasuresHtml(o, directionKey) {
   return `<div class="rp-dirwin-whomeasures" data-who-measures><div class="rp-dirwin-group">Кто делает замер?</div>
-    <button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Замер уже сделан или размеры есть — откроются окна и размеры.</span></button>
+    ${projectFilmDecidedOnMeasure(o) ? '' : `<button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Замер уже сделан или размеры есть — откроются окна и размеры.</span></button>`}
     <button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleMeasurementPrompt('${o.id}')"><b>📐 Назначить замер</b><span>Дата, время и замерщик. Клиент получит уведомление.</span></button></div>`;
 }
 function projectDirectionWindowHtml(o, directionKey, step) {
@@ -3425,7 +3441,7 @@ function projectDirectionWindowHtml(o, directionKey, step) {
     body = `<p class="rp-dirwin-hint">Только окна этого направления. Окна других направлений — в их окнах.</p>
       ${[...rooms.values()].map(({ room, list }) => `<div class="rp-dirwin-group">${academyEsc(room.name || 'Помещение')} · ${list.length} ${projectWindowsWord(list.length)}</div>${list.map(win => `<div class="rp-dirwin-row"><div><b>${academyEsc(win.name || 'Окно')}</b><span>${academyEsc(size(win))}</span></div><div class="rp-dirwin-num">${windowMeasurementIsVerified(win) ? '<span class="rp-dirwin-ok">✓ точно</span>' : '<span class="rp-dirwin-wait">от клиента</span>'}</div></div>`).join('')}`).join('') || '<div class="rp-dirwin-empty">Окон этого направления пока нет.</div>'}
       ${unsized ? `<div class="rp-dirwin-warn">Без размеров: ${unsized} ${projectWindowsWord(unsized)}</div>` : ''}
-      ${windows.length || !edit ? `<button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>` : projectDirectionWhoMeasuresHtml(o, directionKey)}`;
+      ${edit && projectFilmDecidedOnMeasure(o) ? projectDirectionWhoMeasuresHtml(o, directionKey) : windows.length || !edit ? `<button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>` : projectDirectionWhoMeasuresHtml(o, directionKey)}`;
   } else if (step === 'price') {
     const cost = direction.lines.reduce((sum, line) => sum + (Number(line.materialCost) || 0) + (Number(line.installerPay) || 0), 0);
     // Owner, 2026-10-26: the manager sees the price sheet and types a price by hand.
@@ -5536,7 +5552,12 @@ function projectDirectionAddFilmLater(oid, directionKey, offeringId, mode) {
   projectDirectionAddService(oid, directionKey, offeringId, '');
   const o = getOrder(oid);
   if (!o || !projectLines(o).concat(projectPendingSizedServices(o)).some(item => (item.offeringId || item.id) === offeringId)) return;
-  if (mode === 'onsite') { projectDirectionWindowMeasure(oid, directionKey); return; }
+  if (mode === 'onsite') {
+    // «Клиент выберет на месте»: the sizes are typed now, without a film.
+    projectCardEdit(() => { o.filmPickedOnSite = true; save(); });
+    projectDirectionWindowMeasure(oid, directionKey);
+    return;
+  }
   state._directionWindow = null;
   scheduleMeasurementPrompt(oid);
 }
@@ -6067,6 +6088,63 @@ async function assistantKeyRevoke() {
   if (currentUser()?.role !== 'owner' || !confirm('Отключить ключ? Бот-ассистент сразу потеряет доступ к CRM.')) return;
   await fetch('/api/v1/settings/integration-keys?integration=assistant', { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
   loadAssistantKey(true);
+}
+
+// ---------- КЛЮЧ ДЛЯ PWI PHONE ----------
+// Opens only /phone-crm/v1 (contacts, Do Not Call, finished calls); shown once and can be switched off here.
+async function loadPwiPhoneKey(force = false) {
+  if (currentUser()?.role !== 'owner') return;
+  const s = state.pwiPhoneKey || {};
+  if (s.loading || (!force && s.loadedAt)) return;
+  state.pwiPhoneKey = { ...s, loading: true };
+  const response = await fetch('/api/v1/settings/integration-keys?integration=pwi_phone', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+  const payload = response?.ok ? await response.json().catch(() => null) : null;
+  state.pwiPhoneKey = { key: payload?.data || null, loadedAt: Date.now(), loading: false, error: response?.ok ? '' : `Сервер ответил ${response?.status || 'нет ответа'}` };
+  render();
+}
+function pwiPhoneKeyPanelHtml() {
+  if (currentUser()?.role !== 'owner') return '';
+  const a = state.pwiPhoneKey;
+  if (!a || (!a.loadedAt && !a.loading)) setTimeout(() => loadPwiPhoneKey(), 0);
+  const key = a?.key;
+  return `<div class="p-4 border ${key?.active ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-white'}" data-pwi-phone-key>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <div class="font-semibold text-sm mb-1">📞 PWI Phone</div>
+        <p class="text-xs text-gray-600">${key?.active ? `Ключ активен (${academyEsc(key.key_prefix || '')}…)${key.last_used_at ? ` · телефон обращался ${academyEsc(new Date(key.last_used_at).toLocaleString('ru-RU'))}` : ' · телефон ещё не обращался'}` : 'Не подключено.'} Телефон видит имена, номера, почту и проекты всех клиентов и лидов, проверяет «Не звонить» и присылает завершённые звонки. Больше ключ ничего не открывает.</p>
+        ${a?.error ? `<p class="text-xs text-red-700 mt-1">${academyEsc(a.error)}</p>` : ''}
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <button class="btn-primary text-sm" onclick="pwiPhoneKeyCreate()">${key?.active ? 'Новый ключ' : 'Создать ключ'}</button>
+        ${key?.active ? `<button class="btn-ghost text-sm text-red-600" onclick="pwiPhoneKeyRevoke()">Отключить</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+async function pwiPhoneKeyCreate() {
+  if (currentUser()?.role !== 'owner') return;
+  if (state.pwiPhoneKey?.key?.active && !confirm('Создать новый ключ? Старый сразу перестанет работать — исходящие звонки PWI Phone остановятся, пока ключ не заменят.')) return;
+  try {
+    const response = await fetch('/api/v1/settings/integration-keys', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ integration: 'pwi_phone' }) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.data?.key) throw new Error(payload?.errors?.[0]?.message || `Сервер ответил ${response.status}`);
+    state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:40rem">
+      <h3 class="font-semibold text-lg mb-1">Ключ для PWI Phone</h3>
+      <p class="text-sm text-gray-600 mb-3">Показан один раз. Вставьте его в консоли PWI Phone: адрес CRM — <code>${academyEsc(location.origin)}</code>, тип ключа — Bearer.</p>
+      <textarea id="pwi-phone-key-value" readonly aria-label="Ключ для PWI Phone" style="width:100%;height:4.5rem;font-family:monospace;font-size:13px">${academyEsc(payload.data.key)}</textarea>
+      <div class="flex gap-2 mt-3 justify-end"><button class="btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('pwi-phone-key-value').value); this.textContent='Скопировано'">Скопировать ключ</button><button class="btn-ghost" onclick="closeModal()">Готово</button></div>
+    </div></div>`;
+    state.pwiPhoneKey = { ...(state.pwiPhoneKey || {}), loadedAt: 0 };
+    loadPwiPhoneKey(true);
+  } catch (error) {
+    alert('Не удалось создать ключ: ' + (error?.message || error));
+  }
+}
+async function pwiPhoneKeyRevoke() {
+  if (currentUser()?.role !== 'owner' || !confirm('Отключить ключ? PWI Phone сразу потеряет доступ к CRM, исходящие звонки остановятся.')) return;
+  const response = await fetch('/api/v1/settings/integration-keys?integration=pwi_phone', { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
+  if (!response?.ok) alert('Ключ не отключён. Попробуйте ещё раз.');
+  loadPwiPhoneKey(true);
 }
 
 // ---------- ШЛЮЗ ДЛЯ CLAUDE И CHATGPT (Owner, 2026-12-07) ----------
@@ -13890,6 +13968,21 @@ function windowFilmQuickSelectHtml(o, room, win) {
   if (current && !films.some(film => film.id === current.id)) films.unshift(current);
   const groups = {};
   films.forEach(film => { const key = (inOwn(film) ? measureScopeInfo(own).short : measureScopeInfo(measureScopeByCatalog(film)).short) || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  if (typeof managerSizesDesktop === 'function' && managerSizesDesktop()) {
+    // A computer: the same steps as the project's film; what is outside them stays in one list below.
+    const key = `win:${win.id}`;
+    const other = Object.keys(groups).filter(name => groups[name].some(film => !inOwn(film)));
+    // The films of the window's service, or of the one its project has (serviceFilmFamilyFilter).
+    const ofService = serviceFilmFamilyFilter(serviceOffering(win.offeringId) || managerActiveOffering(o), films.filter(inOwn));
+    const stepFilms = current && inOwn(current) && !ofService.some(film => film.id === current.id) ? [current, ...ofService] : ofService;
+    return `<div class="window-film" data-window-film-quick>Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key, film: current, steps: true, note: current ? projectFilmWindowNote(o, win) : '', picker: () => `${filmStepsHtml(stepFilms, current?.id || '', projectFilmDraft(o.id, key, current), {
+      category: `projectSetFilmDraft('${o.id}','${key}','category'`,
+      brand: `projectSetFilmDraft('${o.id}','${key}','brand'`,
+      query: `projectSetFilmDraft('${o.id}','${key}','query',this.value)`,
+      pick: `projectSetWindowFilm('${o.id}','${room.id}','${win.id}'`,
+      pickAfter: ',true',
+    })}<select aria-label="Другой выбор плёнки" onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)"><option value="">Другой выбор</option><option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option><option value="${windowFilmOnSiteValue()}">🎨 Клиент выберет на месте</option>${other.map(name => `<optgroup label="${academyEsc(name)}">${groups[name].filter(film => !inOwn(film)).map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}</select>` })}${windowFilmOnSiteNoteHtml(o, win)}</div>`;
+  }
   const chosen = current ? `<div class="text-xs" data-window-film-chosen style="color:#14675d;font-weight:800;margin-top:4px">✓ Плёнка: ${academyEsc(catalogShortLabel(current))}</div>` : '';
   return `<label class="manager-window-field" data-window-film-quick>Плёнка этого окна<select onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)">
     <option value="">${current ? '' : 'Выберите плёнку'}</option>

@@ -42,6 +42,8 @@ const PUBLIC_MAIL = new Set(["gmail.com", "googlemail.com", "yahoo.com", "icloud
 const ROBOT = /^(?:.*[._+-])?(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|postmaster|bounces?|notifications?|notify|alerts?|newsletters?|news|digest|automated|auto-confirm|receipts?)(?:[._+-].*)?$/i;
 const FILM = /\b(?:window|windows|film|films|tint|tinting|glass|glazing|skylight|privacy|frosted|solar|uv|glare|sun\s?control|security film|safety film|smart film|switchable|storefront|install|installation|estimate|quote|measure|measurement|proposal|bid|rfp|sq\.?\s?ft|square feet)\b|пл[её]нк|тонировк|стекл|окн|замер|смет/i;
 const PITCH = /\b(?:seo|search engine optimi[sz]ation|backlinks?|guest post|link building|lead generation|generate (?:more )?leads|qualified leads|first page of google|rank (?:higher|#?1)|web ?site (?:re)?design|redesign your website|app development|virtual assistants?|outsourc\w+|merchant cash advance|business (?:loan|funding|capital)|working capital|book a (?:quick )?demo|15[- ]minute call|opt[- ]?out|unsubscribe)\b/i;
+/** Mailflare keeps no mail headers, so there a mailing is known by its own footer. */
+const MAILING_FOOTER = /\bunsubscribe\b|view (?:this email|it)? ?in (?:your |a )?browser|manage (?:your )?(?:email )?preferences|отписаться/i;
 /** Nobody who needs film writes this, even next to «solar installation». */
 const SURE_PITCH = /\b(?:get|getting|bring(?:ing)?|find|book|generate|land)\b.{0,40}\bmore (?:[\w-]+ ){0,2}(?:jobs|leads|customers|clients|calls|appointments)\b|\b(?:installation|roofing|contractor|exclusive|qualified|home ?owner) leads\b/i;
 
@@ -89,6 +91,7 @@ export function mailSkipReason(letter: MailLetter, context: MailContext): MailSk
   if (header(letter, "List-Unsubscribe") || header(letter, "List-Id") || header(letter, "Feedback-ID") || /^(?:bulk|list|junk)$/i.test(header(letter, "Precedence"))) return "bulk";
   if (["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS"].some((label) => labels.has(label))) return "promotion";
   if (context.weWroteInThread) return null;
+  if (header(letter, "provider") === "mailflare" && MAILING_FOOTER.test(newMailText(letter.body))) return "bulk";
   if (labels.has("CATEGORY_UPDATES")) return "updates";
   const text = `${letter.subject}\n${newMailText(letter.body) || letter.snippet}`;
   if (SURE_PITCH.test(text) || (PITCH.test(text) && !FILM.test(text))) return "pitch";

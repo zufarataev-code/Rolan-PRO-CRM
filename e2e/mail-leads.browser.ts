@@ -8,6 +8,7 @@ import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {encryptGmailToken} from '../src/features/gmail/crypto';
 import {runGmailLeadCycle} from '../src/features/gmail/mail-leads';
+import {loadPrimaryGmailMessage} from '../src/features/gmail/service';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-28: a client's letter in the company mailbox becomes a new lead, and the task «Ответить на письмо»
@@ -68,6 +69,39 @@ function replaceGmail() {
     return letter ? Response.json(resource(letter)) : new Response('{}', {status: 404});
   };
   return () => { globalThis.fetch = real; };
+}
+
+/** One round with the mail switched to Mailflare: its answers are made up, a call to Google fails the check. */
+async function mailflareRound(check: () => Promise<void>) {
+  const settings: Record<string, string> = {
+    CRM_MAIL_PROVIDER: 'mailflare', CRM_MAILFLARE_URL: 'https://mailflare.film-company.test', CRM_MAILFLARE_API_KEY: 'made-up', CRM_MAILFLARE_MAILBOX_ID: 'box-shared',
+    CRM_MAILFLARE_FROM: MAILBOX, CRM_MAILFLARE_WEBHOOK_SECRET: 'made-up-secret-made-up-secret-1234',
+    CRM_MAILFLARE_MAILBOXES: JSON.stringify([{id: 'box-own', address: 'manager@film-company.test', user_id: 'made-up-user'}]),
+  };
+  const row = (name: string, from: string, subject: string, textBody: string) => ({id: id(name), direction: 'inbound', fromAddr: from, toAddr: MAILBOX, subject, textBody, threadId: id(`t${name}`), read: false, status: 'received', createdAt: NOW - HOUR});
+  const boxes: Record<string, unknown[]> = {
+    'box-shared': [
+      row('f1', `Nora Hill <${address('nora.hill')}>`, 'Privacy film', 'Hello, could you measure two bathroom windows?'),
+      row('f2', 'Glass Weekly <hello@glass-weekly.test>', 'Window film news', 'Ten new films this month.\n\nUnsubscribe'),
+    ],
+    'box-own': [row('f3', `Own Client <${address('own.client')}>`, 'Friday', 'Can you come on Friday to measure the windows?')],
+  };
+  const before = Object.fromEntries(Object.keys(settings).map((key) => [key, process.env[key]]));
+  const fetchBefore = globalThis.fetch;
+  Object.assign(process.env, settings);
+  globalThis.fetch = async (input: any, init?: any) => {
+    const url = new URL(typeof input === 'string' ? input : input.url ?? String(input));
+    assert.notEqual(url.hostname, 'gmail.googleapis.com', 'with Mailflare on, Google is not asked');
+    if (url.hostname !== 'mailflare.film-company.test') return fetchBefore(input, init);
+    assert.equal((init?.method || 'GET').toUpperCase(), 'GET', 'the round only reads the mail');
+    return Response.json({messages: boxes[url.searchParams.get('mailboxId') || ''] || []});
+  };
+  try {
+    await check();
+  } finally {
+    globalThis.fetch = fetchBefore;
+    for (const [key, value] of Object.entries(before)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
 }
 
 async function save(name: string, data: Buffer) {
@@ -292,13 +326,28 @@ async function main() {
     assert.equal((await outcomes()).a5, 'not_a_client');
     assert.equal((await leadsOf('anna.lee')).length, 1);
     await context.close();
+
+    // After the move of the work mail to Mailflare: letters come from there, Google is not asked, and only the
+    // shared mailbox makes leads. A manager's own mailbox stays theirs.
+    await mailflareRound(async () => {
+      assert.deepEqual(await runGmailLeadCycle(), {looked: 2, leads: 1, tasks: 1});
+      const [fromShared] = await leadsOf('nora.hill');
+      assert.equal(fromShared.external_submission_id, `mf_${id('f1')}`);
+      assert.equal((await tasksOf()).find((item) => item.leadId === fromShared.lead_id).mailMessageId, `mf_${id('f1')}`);
+      assert.equal((await leadsOf('own.client')).length, 0, 'a letter in a manager\'s own mailbox is not a lead for the team');
+      const mailing = await prisma.gmailMessage.findUniqueOrThrow({where: {gmail_message_id: `mf_${id('f2')}`}});
+      assert.equal(mailing.lead_outcome, 'bulk');
+      assert.equal((await loadPrimaryGmailMessage(`mf_${id('f1')}`))?.gmail_message_id, `mf_${id('f1')}`);
+      assert.equal(await loadPrimaryGmailMessage(`mf_${id('none')}`), null);
+    });
+    console.log('Mail to leads: the Mailflare round passed');
   } finally {
     restoreFetch();
     await browser?.close();
-    const made = (await prisma.lead.findMany({where: {external_source: 'gmail', external_submission_id: {startsWith: `qa${RUN}`}}, select: {lead_id: true}})).map((item) => item.lead_id);
+    const made = (await prisma.lead.findMany({where: {external_source: 'gmail', OR: [{external_submission_id: {startsWith: `qa${RUN}`}}, {external_submission_id: {startsWith: `mf_qa${RUN}`}}]}, select: {lead_id: true}})).map((item) => item.lead_id);
     await prisma.notification.deleteMany({where: {entity_id: {in: made}}});
     await prisma.lead.deleteMany({where: {lead_id: {in: made}}});
-    await prisma.gmailMessage.deleteMany({where: {gmail_message_id: {startsWith: `qa${RUN}`}}});
+    await prisma.gmailMessage.deleteMany({where: {OR: [{gmail_message_id: {startsWith: `qa${RUN}`}}, {gmail_message_id: {startsWith: `mf_qa${RUN}`}}]}});
     await prisma.gmailConnection.deleteMany({where: {email_address: MAILBOX}});
     await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as Prisma.InputJsonValue, revision: {increment: 1}}});
     await prisma.$disconnect();

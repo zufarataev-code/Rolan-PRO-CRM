@@ -9,6 +9,7 @@ import { stampLeadSource } from "@/features/leads/stamp-source";
 import { getPipelineStatusId } from "@/features/sales/api";
 import { notify, notifyLeadTeamTelegram, pickTaskTeam, readLeadAutoReplySettings, resolveManagerUserId } from "@/features/sales/lead-first-touch";
 import { COMPANY_PHONE_DISPLAY, leadTaskDueAt } from "@/features/sales/lead-first-touch-core";
+import { activeMailflare, mailboxReadFilter } from "@/features/mail/mailflare";
 import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
@@ -168,8 +169,11 @@ async function cycle(now: Date) {
   const connection = await primaryGmailConnection();
   if (!connection?.is_active) return { looked: 0, leads: 0, tasks: 0 };
   await pullNewInboxMail(connection, DAYS);
+  // Site leads and clients write to the shared info@; a manager's own mailbox is theirs and makes no leads for the team.
+  const mailflare = activeMailflare();
   const waiting = await prisma.gmailMessage.findMany({
     where: {
+      AND: [mailflare ? mailboxReadFilter(mailflare, { userId: "", isOwner: false }) : {}],
       gmail_connection_id: connection.gmail_connection_id, direction: "inbound", lead_checked_at: null,
       label_ids: { has: "INBOX" }, sent_at: { gte: new Date(now.getTime() - DAYS * 24 * 3_600_000) },
     },

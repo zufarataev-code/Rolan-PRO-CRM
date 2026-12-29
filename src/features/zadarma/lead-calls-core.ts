@@ -103,7 +103,7 @@ export type LeadCallRow = {
   recorded: boolean;
   /** Zadarma call id for the recording, "" for a tap that went through the phone. */
   pbxCallId: string;
-  source: "zadarma" | "phone";
+  source: "zadarma" | "phone" | "pwi_phone";
 };
 
 export function durationLabel(seconds: number) {

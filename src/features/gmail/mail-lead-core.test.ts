@@ -68,6 +68,14 @@ test("only the new text is kept", () => {
   assert.equal(newMailText("On Tuesday we are home.\nFrom: the lobby go left"), "On Tuesday we are home.\nFrom: the lobby go left");
 });
 
+test("Mailflare letters carry no headers: a mailing is known by its footer, a person is not mistaken for one", () => {
+  const headers = { provider: "mailflare", mailbox: "info@company.test" };
+  assert.equal(reason({ headers }), null);
+  assert.equal(reason({ headers, body: "New window film rolls are in stock.\n\nUnsubscribe | View in browser" }), "bulk");
+  assert.equal(reason({ headers, body: "Do you measure windows?\n\nOn Mon, Dec 21, 2026 at 9:00 AM Office <info@company.test> wrote:\n> Unsubscribe" }), null, "only the new text counts");
+  assert.equal(reason({ headers, body: "Unsubscribe" }, { weWroteInThread: true }), null);
+});
+
 test("name, phone, notes and title", () => {
   assert.equal(mailSenderName("Lee, Anna", null), "Anna Lee");
   assert.equal(mailSenderName(null, "anna.lee+film@residence.test"), "Anna Lee");
