@@ -1,6 +1,7 @@
 import type { GmailConnection, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { gmailAliasMailboxes, gmailRowVisible } from "@/features/mail/gmail-aliases-core";
 import {
   buildMailflareSendBody,
   mailflareRowToStored,
@@ -175,15 +176,19 @@ export function mailViewerOf(session: { user: { user_id: string }; roles: string
 }
 
 /**
- * Whether the viewer may open, mark or download from one stored letter. With Mailflare off
- * (one Gmail account for everyone) nothing changes: every mail user keeps seeing everything.
+ * Whether the viewer may open, mark or download from one stored letter. With Mailflare off and no
+ * manager aliases set (one Gmail account for everyone) nothing changes: every mail user sees everything.
  */
 export async function mailAccessAllowed(viewer: MailViewer, messageId: string) {
+  if (viewer.isOwner) return true;
   const config = activeMailflare();
-  if (!config || viewer.isOwner) return true;
+  // Gmail mode with managers' aliases of info@: a letter only to another manager's alias stays theirs.
+  const aliasBoxes = config ? null : gmailAliasMailboxes(process.env);
+  if (!config && !aliasBoxes) return true;
   const row = await prisma.gmailMessage.findUnique({
     where: { gmail_message_id: messageId },
-    select: { gmail_message_id: true, raw_headers: true },
+    select: { gmail_message_id: true, raw_headers: true, sender_email: true, recipient_emails: true, cc_emails: true },
   });
-  return Boolean(row && canViewMailRow(config, viewer, row));
+  if (!row) return false;
+  return config ? canViewMailRow(config, viewer, row) : gmailRowVisible(aliasBoxes!, viewer, row);
 }

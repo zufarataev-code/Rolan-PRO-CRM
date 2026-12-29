@@ -4,6 +4,7 @@ import { decryptGmailToken, encryptGmailToken } from "@/features/gmail/crypto";
 import { cleanGmailLabelName, isGmailMessageId, isGmailUserLabelId, providerLabelChange, userGmailLabels, type GmailMessageMutation } from "@/features/gmail/labels";
 import { applyLocalLabelChange, MAILFLARE_ID_PREFIX, PRIVATE_SUBJECT, type MailViewer } from "@/features/mail/mailflare-core";
 import { activeMailflare, sendViaMailflare, syncMailflare } from "@/features/mail/mailflare";
+import { gmailAliasMailboxes } from "@/features/mail/gmail-aliases-core";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 
@@ -385,6 +386,21 @@ export function buildRawGmailMessage(input: { from: string; to: string; subject:
   return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${input.body}`, "utf8").toString("base64url");
 }
 
+/**
+ * The From of a Gmail letter: info@, or a manager's alias of it that the writer was checked against
+ * (CRM_GMAIL_ALIASES). An address that is not one of them is refused, never swapped silently.
+ * Gmail sends from an alias only when it is a «Send mail as» address of info@; otherwise Google
+ * itself puts info@ in From, so a missing setup never loses the letter.
+ */
+function gmailSendingAddress(accountAddress: string, checked?: string | null) {
+  const wanted = (checked || "").trim().toLowerCase();
+  const account = accountAddress.trim().toLowerCase();
+  if (!wanted || wanted === account) return accountAddress;
+  const alias = gmailAliasMailboxes(process.env)?.find(box => !box.shared && box.address === wanted);
+  if (!alias) throw new Error("This mailbox is not available to you.");
+  return alias.address;
+}
+
 export async function sendPrimaryGmail(input: {
   to: string;
   subject: string;
@@ -393,7 +409,7 @@ export async function sendPrimaryGmail(input: {
   inReplyTo?: string | null;
   legacyOrderId?: string | null;
   legacyClientId?: string | null;
-  /** Mailflare only: who writes and which of their mailboxes the letter goes from. Gmail has one account. */
+  /** Who writes and which of their mailboxes the letter goes from (Mailflare boxes, or Gmail aliases of info@). */
   viewer?: MailViewer | null;
   from?: string | null;
   fromChecked?: string | null;
@@ -404,11 +420,12 @@ export async function sendPrimaryGmail(input: {
   const mailflare = activeMailflare();
   if (mailflare) return sendViaMailflare(mailflare, connection, input);
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
+  const from = gmailSendingAddress(connection.email_address, input.fromChecked);
   const result = await gmailRequest<GmailMessageResource>(connection, "/messages/send", {
     method: "POST",
     body: JSON.stringify({
       raw: buildRawGmailMessage({
-        from: connection.email_address,
+        from,
         to: input.to,
         subject: input.subject,
         body: input.body,

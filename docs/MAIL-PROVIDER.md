@@ -21,6 +21,17 @@ Owner, Dec 28, 2026: both managers see the shared info@ with the site leads, and
 - Old Gmail letters count as info@ history.
 - The sync and the webhook pull every listed box.
 
+## Managers' own addresses while the mail is still Gmail
+
+Owner, Dec 29, 2026: info@ stays in Google for about a month; Daniel's and Misha's Google mailboxes are removed, their addresses become free aliases of info@, and each manager works their own mail in the CRM. `CRM_GMAIL_ALIASES` lists those aliases (address, CRM user id, name). Empty or unset changes nothing.
+
+- A letter sent from an alias, or to it (To or Cc), is that manager's box; every other info@ letter is the shared box. A letter that reached an alias only through Bcc shows as info@, because Gmail does not keep the alias in its headers.
+- The same rule as above: the owner sees every box, a manager info@ plus their own, on the server (list, counters, marking, files), not only on the screen. A letter to both managers is seen by both.
+- A manager replies and writes from their own address by default and may pick info@; the server refuses the other manager's address. Automatic letters go from info@.
+- Gmail sends from an alias only when it is a «Send mail as» address of info@ (Gmail settings → Accounts → «Send mail as»). Without that Google itself puts info@ in From, so nothing is lost. No new Google access is needed: the CRM's existing `gmail.modify` access already lets it send as a verified alias.
+
+Setup (the owner's or an admin's step, in Google): delete the user (move their mail to info@ first if it should stay), add the address as an alternate email of info@, add it in info@ Gmail under «Send mail as», then set `CRM_GMAIL_ALIASES` on the server and restart.
+
 Not covered yet: attachments in and out (Mailflare opens them itself), Plaud by e-mail (it reads Gmail directly), and the old Gmail archive, which is imported into Mailflare from Google Takeout.
 
 ## Switch order (each step needs the owner's yes)
