@@ -361,7 +361,7 @@ export async function addParcelByNumbers(input: { tracking?: unknown; projects: 
     id: parcel.parcel_id, place: parcel.place, status: parcel.status, eta: parcel.eta, etaTime: parcel.eta_time, deliveredOn: parcel.delivered_on, follows: Boolean(key),
     projects: parcel.legacy_order_ids.map((id) => orders.find((order) => String(order.id) === id)).filter((order): order is Row => Boolean(order)).map((order) => {
       const install = installDayOf(order, now);
-      return { id: String(order.id), number: String(order.number ?? ""), install: install || null, risk: installAtRisk({ status: parcel.status as ParcelStatus, eta: parcel.eta }, install, now) };
+      return { id: String(order.id), number: String(order.number ?? ""), install: install || null, risk: installAtRisk({ status: parcel.status === "delivered" ? "delivered" : "transit", eta: parcel.eta ?? "" }, install, now) };
     }),
   };
 }

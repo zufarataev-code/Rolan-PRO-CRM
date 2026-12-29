@@ -68,6 +68,8 @@ export type OperationsAgentResult = {
   project?: unknown;
   company_form_path?: string | null;
   receipt?: unknown;
+  /** add_film_parcel: the parcel's projects and its day, never the sender. */
+  parcel?: unknown;
   changes?: Array<{ field: string; from: string; to: string }>;
   windows?: unknown;
 };
