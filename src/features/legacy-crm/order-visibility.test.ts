@@ -40,9 +40,10 @@ function visibilityContext() {
     currentUser: () => null,
   });
 
-  vm.runInContext(`${html.slice(start, end)}\nthis.visibility = { orderUserCanAccess, orderUserCanSeeMoney, orderUserCanViewProposal, visibleOrdersForUser, visibleClientsForUser };`, context);
+  vm.runInContext(`${html.slice(start, end)}\nthis.visibility = { orderUserCanAccess, orderUserCanSeeSchedule, orderUserCanSeeMoney, orderUserCanViewProposal, visibleOrdersForUser, visibleClientsForUser };`, context);
   return context.visibility as {
     orderUserCanAccess: (order: unknown, user: unknown) => boolean;
+    orderUserCanSeeSchedule: (order: unknown, user: unknown) => boolean;
     orderUserCanSeeMoney: (order: unknown, user: unknown) => boolean;
     orderUserCanViewProposal: (order: unknown, user: unknown) => boolean;
     visibleOrdersForUser: (user: unknown) => Array<{ id: string }>;
@@ -74,6 +75,18 @@ test("manager sees only orders assigned to that manager and their clients", () =
     visibility.visibleClientsForUser(manager).map((client) => client.id),
     ["client-a"],
   );
+});
+
+test("every manager sees the schedule of every project, and still opens only his own", () => {
+  const visibility = visibilityContext();
+  const order = { managerId: "manager-b", measurerId: "measurer-a", installerIds: ["installer-a"] };
+  const manager = { id: "manager-a", role: "manager" };
+
+  assert.equal(visibility.orderUserCanSeeSchedule(order, manager), true);
+  assert.equal(visibility.orderUserCanAccess(order, manager), false);
+  assert.equal(visibility.orderUserCanSeeMoney(order, manager), false);
+  assert.equal(visibility.orderUserCanSeeSchedule(order, { id: "measurer-b", role: "measurer" }), false);
+  assert.equal(visibility.orderUserCanSeeSchedule(order, { id: "installer-b", role: "installer" }), false);
 });
 
 test("field roles see only explicitly assigned work", () => {

@@ -136,6 +136,12 @@ async function main() {
         report.push(`${name}@${label}: scrollWidth=${result.scroll} innerWidth=${result.inner} offenders=${JSON.stringify(result.offenders)}`);
         if (phone && (result.scroll > result.inner || result.offenders.length)) failures.push(`${name}@${label} scrolls sideways: ${JSON.stringify(result)}`);
       };
+      // A fresh load of one screen. The old page is left first: on a reload it could still ask for its icon font (.woff
+      // after a cancelled .woff2) while the new page was opening, nobody answered, and «networkidle» never came.
+      const openFresh = async (hash: string) => {
+        await page.goto('about:blank');
+        await page.goto(`${base}/legacy-crm?workspace=project&check=1${hash}`, {waitUntil: 'networkidle'});
+      };
 
       await page.goto(base + '/legacy-crm?workspace=project&check=1', {waitUntil: 'networkidle'});
       await page.waitForFunction(() => typeof (window as any).openOrderModal === 'function' && typeof (window as any).selectOrderClient === 'function');
@@ -167,9 +173,8 @@ async function main() {
 
       // Project card: made from a Google lead with no services yet, and with two services.
       for (const [id, name] of [[EMPTY_ID, 'card-from-lead'], [TWO_ID, 'card-two-services']]) {
-        await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'networkidle'});
         try {
-          await page.reload({waitUntil: 'networkidle'});
+          await openFresh(`#/order/${id}`);
         } catch (error) {
           throw new Error(`Project card ${id} never became quiet. unfinished=${JSON.stringify([...pending].map(([request, at]) => `${short(request.url())} ${Date.now() - at}ms`))} last=${JSON.stringify(asked.slice(-25))}`, {cause: error});
         }
@@ -215,13 +220,11 @@ async function main() {
 
       if (phone) {
         for (const [hash, name] of [['#/section/leads', 'leads'], ['#/section/calendar', 'calendar']]) {
-          await page.goto(`${base}/legacy-crm?workspace=project&check=1${hash}`, {waitUntil: 'networkidle'});
-          await page.reload({waitUntil: 'networkidle'});
+          await openFresh(hash);
           await page.waitForTimeout(300);
           await check(name);
         }
-        await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${TWO_ID}`, {waitUntil: 'networkidle'});
-        await page.reload({waitUntil: 'networkidle'});
+        await openFresh(`#/order/${TWO_ID}`);
         await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
         await page.evaluate((id: string) => (window as any).openManagerMeasureModal(id), TWO_ID);
         await page.waitForTimeout(300);

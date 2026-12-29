@@ -566,12 +566,6 @@ function orderUserCanAccess(order, user = currentUser()) {
 function installerVisibleOrders(userId) {
   return db.orders.filter(order => !orderIsHistoricalDraft(order) && ((order.installerIds || []).includes(userId) || claimList(order).some(claim => claimAssignedTo(claim, userId))));
 }
-function orderUserCanSeeSchedule(o, user = currentUser()) {
-  if (!o || !user) return false;
-  // The office calendar is one shared schedule. A manager sees every visit, not only his own projects.
-  if (user.role === 'owner' || user.role === 'manager') return true;
-  return orderUserCanAccess(o, user);
-}
 function orderMatchesCalendarRole(o, eventType) {
   const u = currentUser();
   if (!u) return true;
