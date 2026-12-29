@@ -15,7 +15,16 @@ export async function GET(request: NextRequest) {
   // Texts that wait for client hours are not in Twilio yet: the dialog shows them as «not sent yet».
   const office = hasAnyRole(auth.session.roles, MANAGER_ROLES);
   const [messages, scheduled] = await Promise.all([listSmsMessages(), office ? listScheduledChatMessages() : []]);
-  return apiSuccess({ messages, scheduled });
+  if (office) return apiSuccess({ messages, scheduled });
+  // A measurer reads only the conversations of their own assigned visits, never a new lead with no project.
+  const { readWorkspaceShared } = await import("@/features/legacy-crm/workspace-read");
+  const workspace = await readWorkspaceShared();
+  const payload = workspace?.payload && typeof workspace.payload === "object" && !Array.isArray(workspace.payload) ? (workspace.payload as { orders?: Array<{ id?: string; clientId?: string; measurerId?: string }> }) : null;
+  const legacyIds = new Set(auth.session.user.legacy_user_ids ?? []);
+  const ownOrders = new Set((payload?.orders ?? []).filter((order) => order.measurerId && legacyIds.has(order.measurerId)).map((order) => String(order.id)));
+  const ownClients = new Set((payload?.orders ?? []).filter((order) => order.measurerId && legacyIds.has(order.measurerId)).map((order) => String(order.clientId || "")).filter(Boolean));
+  const visible = messages.filter((message) => (message.orderId && ownOrders.has(message.orderId)) || (message.clientId && ownClients.has(message.clientId)));
+  return apiSuccess({ messages: visible, scheduled: [] });
 }
 
 export async function POST(request: NextRequest) {

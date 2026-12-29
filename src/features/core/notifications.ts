@@ -13,20 +13,36 @@ function toIsoDate(value: Date | null | undefined) {
 }
 
 export async function getNotificationSummaryForSession(session: NotificationSession) {
-  const unread = await prisma.notification.count({
-    where: {
-      recipient_user_id: session.user.user_id,
-      is_read: false,
-    },
-  });
+  const { loadStaffNoticePeople, readLeadNoticeRules } = await import("@/features/notifications/staff-prefs");
+  const { canReceiveNotice } = await import("@/features/notifications/staff-routing");
+  const [people, rules, unread] = await Promise.all([
+    loadStaffNoticePeople([session.user.user_id]),
+    readLeadNoticeRules(),
+    prisma.notification.findMany({
+      where: {
+        recipient_user_id: session.user.user_id,
+        is_read: false,
+      },
+      select: {
+        type_key: true,
+        title: true,
+      },
+    }),
+  ]);
+  const person = people[0] ?? { userId: session.user.user_id, roles: session.roles, notifyNewLeads: null, activeCabinet: null };
 
   return {
-    unread,
+    unread: unread.filter((notification) => canReceiveNotice(person, { typeKey: notification.type_key, title: notification.title }, rules)).length,
   };
 }
 
 export async function listNotificationsForSession(session: NotificationSession, limit = 40) {
-  const notifications = await prisma.notification.findMany({
+  const { loadStaffNoticePeople, readLeadNoticeRules } = await import("@/features/notifications/staff-prefs");
+  const { canReceiveNotice } = await import("@/features/notifications/staff-routing");
+  const [people, rules] = await Promise.all([loadStaffNoticePeople([session.user.user_id]), readLeadNoticeRules()]);
+  const person = people[0] ?? { userId: session.user.user_id, roles: session.roles, notifyNewLeads: null, activeCabinet: null };
+
+  const notifications = (await prisma.notification.findMany({
     where: {
       recipient_user_id: session.user.user_id,
     },
@@ -42,7 +58,7 @@ export async function listNotificationsForSession(session: NotificationSession, 
       created_at: "desc",
     },
     take: limit,
-  });
+  })).filter((notification) => canReceiveNotice(person, { typeKey: notification.type_key, title: notification.title }));
 
   const now = new Date();
   const overdueTaskCount = session.roles.some((role) => role === ROLE_CODES.OWNER || role === ROLE_CODES.MANAGER)

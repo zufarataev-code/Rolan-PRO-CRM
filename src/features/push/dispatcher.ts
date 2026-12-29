@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db";
 
+import { leadNoticeRecipientIds, loadStaffNoticePeople, readLeadNoticeRules } from "@/features/notifications/staff-prefs";
+import { canReceiveNotice } from "@/features/notifications/staff-routing";
+
 import { callbackClockEvents } from "./callback-clock";
 import { pushConfig } from "./config";
 import { clip, legacyPushEvents, newLeadEvents, PG_PUSH_TYPES, pgNotificationEvents, purchaseDecisionReminderEvents, textForRecipient, type PushEvent } from "./events";
@@ -40,8 +43,26 @@ export async function rolesByUser(userIds: string[]) {
   return map;
 }
 
+/** Drop recipients whose role, cabinet or owner checkbox does not allow this notice. */
+export async function routePushEvents(events: PushEvent[]) {
+  if (!events.length) return [];
+  const ids = [...new Set(events.flatMap((event) => event.recipients))];
+  const [people, rules] = await Promise.all([loadStaffNoticePeople(ids), readLeadNoticeRules()]);
+  const byId = new Map(people.map((person) => [person.userId, person]));
+  return events
+    .map((event) => ({
+      ...event,
+      recipients: event.recipients.filter((userId) => {
+        const person = byId.get(userId);
+        return person ? canReceiveNotice(person, event, rules) : false;
+      }),
+    }))
+    .filter((event) => event.recipients.length > 0);
+}
+
 /** Queues pushes for the people among the recipients who have a device turned on. */
 export async function queuePushEvents(events: PushEvent[]) {
+  events = await routePushEvents(events);
   if (!pushConfig() || !events.length) return 0;
   const recipients = [...new Set(events.flatMap((event) => event.recipients))];
   if (!recipients.length) return 0;
@@ -118,7 +139,10 @@ async function queuePostgresSources(now: Date) {
     activeUsersWithRole("OWNER"),
   ]);
   const managers = leads.some((lead) => !lead.assigned_manager_id) ? await activeUsersWithRole("MANAGER") : [];
-  const events = [...pgNotificationEvents(notifications, owners), ...newLeadEvents(leads, owners, managers)];
+  const leadRecipients = new Set(await leadNoticeRecipientIds());
+  const leadOwners = owners.filter((id) => leadRecipients.has(id));
+  const leadManagers = managers.filter((id) => leadRecipients.has(id));
+  const events = [...pgNotificationEvents(notifications, owners), ...newLeadEvents(leads, leadOwners, leadManagers)];
   // createMany has its own limits: queue in slices.
   for (let index = 0; index < events.length; index += PAGE_SIZE) await queuePushEvents(events.slice(index, index + PAGE_SIZE));
 }

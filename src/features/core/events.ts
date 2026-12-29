@@ -413,8 +413,10 @@ export async function onLeadCreated(
     eventKey: "lead.created",
   });
 
+  const { filterUserIdsForNotice } = await import("@/features/notifications/staff-prefs");
+  const allowed = await filterUserIdsForNotice([input.managerUserId], { typeKey: "lead.created", title: "Новый лид", kind: "lead" });
   await ensureNotification(tx, {
-    recipientUserId: input.managerUserId ?? null,
+    recipientUserId: allowed[0] ?? null,
     actorUserId: input.actorUserId,
     entityType: input.dealId ? "deal" : "lead",
     entityId: input.dealId ?? input.leadId ?? null,

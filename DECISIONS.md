@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — New-lead notices follow the office role and the open cabinet
+
+- New leads, lead replies and cadence events go to the owner and the managers. A measurer gets only his own measurements and visits. An installer gets only his installs, work orders and shifts.
+- The owner sets this in Settings → «Уведомления сотрудникам». The checkbox «Получать уведомления о новых лидах» is on by default for the owner and managers, and off and disabled for field roles. A field cabinet does not ring for new leads.
+- Defaults live in `staff-routing.ts`. Saved role rules and the per-user checkbox override them. The migration only adds the two user columns. A person with no saved choice follows the role checkbox.
+
 ## 2026-12-29 — Measurement property type chooses the room names
 
 - Owner, 2026-12-29. A measurement starts with «Резиденция» or «Коммерческое». The choice is stored on the measurement and can be changed later. A new measurement for a B2B client or a company defaults to commercial; otherwise residential. An existing measurement without a stored type stays residential and is not rewritten.

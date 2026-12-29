@@ -213,6 +213,14 @@ function allowedFieldStatuses(roles: readonly string[]) {
   return statuses;
 }
 
+const FIELD_LEAD_NOTICE = /новый лид|ответ клиента|клиент написал|пора перезвонить|новое sms|новый whatsapp|новое сообщение (whatsapp|messenger)|whatsapp:/i;
+
+function fieldNoticeAllowed(record: JsonObject, _roles: readonly string[]) {
+  const text = `${record.title ?? ""} ${record.body ?? ""} ${record.kind ?? ""} ${record.type_key ?? ""}`;
+  if (!FIELD_LEAD_NOTICE.test(text) && !String(record.type_key ?? "").startsWith("lead.")) return true;
+  return false;
+}
+
 function legacyRoleNames(roles: readonly string[]) {
   const result = new Set<string>();
   if (roles.includes(ROLE_CODES.CONSULTANT)) result.add("measurer");
@@ -470,7 +478,8 @@ export function createFieldWorkspace(
     }),
     notifications: (Array.isArray(payload.notifications) ? payload.notifications : [])
       .filter(isObject)
-      .filter(linkedRecord)
+      .filter((record) => identityIds.has(String(record.userId || record.user_id || "")))
+      .filter((record) => fieldNoticeAllowed(record, roles))
       .map((record) => redactFinancialData(clone(record))),
     tasks: (Array.isArray(payload.tasks) ? payload.tasks : [])
       .filter(isObject)

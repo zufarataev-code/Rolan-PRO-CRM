@@ -10294,6 +10294,7 @@ const ROLANPRO_PRODUCTION_URL = 'https://rolanpro-crm.143-110-136-211.sslip.io/l
 const ROLANPRO_LOCAL_FILE = location.protocol === 'file:';
 const ROLANPRO_CLOUD = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 let cloudRevision = 0;
+let cloudStaffLeadNotices = null;
 let cloudReady = false;
 let cloudSaveTimer = null;
 let cloudSaveInFlight = false;
@@ -23902,8 +23903,29 @@ function pushInAppNotification(userId, title, body, link) {
   });
   save();
 }
+function staffLeadNoticeText(n) {
+  return `${n?.title || ''} ${n?.body || ''} ${n?.kind || ''} ${n?.type_key || ''}`;
+}
+function staffNoticeIsLeadEvent(n) {
+  const text = staffLeadNoticeText(n);
+  return /новый лид|ответ клиента|клиент написал|пора перезвонить|новое sms|новый whatsapp|новое сообщение (whatsapp|messenger)|whatsapp:/i.test(text)
+    || String(n?.type_key || '').startsWith('lead.');
+}
+function staffLeadNoticesAllowed() {
+  const role = currentUser()?.role;
+  // The open field cabinet does not show lead events, even for an owner who also measures.
+  if (role === 'measurer' || role === 'installer') return false;
+  if (typeof cloudStaffLeadNotices !== 'undefined' && typeof cloudStaffLeadNotices === 'boolean') return cloudStaffLeadNotices;
+  const rules = db.settings?.staffNotifications || {};
+  if (role === 'owner') return rules.owner !== false;
+  if (role === 'manager') return rules.manager !== false;
+  return false;
+}
+function rememberStaffLeadNotices(data) {
+  if (data && typeof data.staff_lead_notices === 'boolean') cloudStaffLeadNotices = data.staff_lead_notices;
+}
 function myNotifications() {
-  return db.notifications.filter(n => n.userId === state.currentUserId).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+  return db.notifications.filter(n => n.userId === state.currentUserId && (!staffNoticeIsLeadEvent(n) || staffLeadNoticesAllowed())).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
 }
 function unreadCount() {
   return myNotifications().filter(n => !n.readAt).length;
@@ -31045,6 +31067,7 @@ function settingsSections() {
     { key: 'company-costs', icon: '🧾', title: 'Ставки и расходы', description: 'Зарплаты, ставки за работу, постоянные и переменные расходы — в одном месте', destination: 'ratesCosts', tab: '' },
     { key: 'telegram', icon: '✈️', title: T('telegramConfigure'), description: 'Telegram-бот и Chat ID сотрудников' },
     { key: 'communication', icon: '💬', title: 'Автосвязь с клиентами', description: 'Каналы, автоматические сообщения и AI-продавец' },
+    { key: 'staff-notifications', icon: '🔔', title: 'Уведомления сотрудникам', description: 'Кто получает новые лиды: владелец, менеджеры, полевые роли' },
     { key: 'integrations', icon: '🔌', title: 'Интеграции', description: 'Google Voice, Gmail, Maps, лиды и внешние сервисы' },
     { key: 'catalog', icon: '🎞', title: T('catalog'), description: 'Плёнки, поставщики, цены и выплаты специалистам по установке' },
     { key: 'complexity', icon: '🪜', title: `${T('complexity')} — ${T('coefficient')}`, description: 'Коэффициенты сложности и стоимость аренды' },
@@ -31372,6 +31395,10 @@ function renderSettings() {
           `).join('')}
         </div>
       </div>
+    </div>
+
+    <div ${settingsPanelAttrs('staff-notifications')}>
+      ${staffNotificationsCardHtml()}
     </div>
 
     <div ${settingsPanelAttrs('communication')}>
@@ -53061,6 +53088,15 @@ async function refreshTwilioStatus() {
 }
 async function syncTwilioMessages() {
   if (!ROLANPRO_CLOUD) return;
+  // Field cabinets do not take office lead traffic into the bell or the SMS badge.
+  if (['measurer', 'installer'].includes(currentUser()?.role) && !staffLeadNoticesAllowed()) {
+    try {
+      const result = await twilioApi('/messages');
+      twilioRemoteMessages = Array.isArray(result?.messages) ? result.messages : [];
+      twilioScheduledMessages = [];
+    } catch (e) { /* the visit dialog stays on the last copy */ }
+    return;
+  }
   try {
     const result = await twilioApi('/messages');
     const next = Array.isArray(result?.messages) ? result.messages : [];
@@ -53205,6 +53241,70 @@ function setLeadAutoReply(key, value) {
   leadAutoReplyRefreshTimer = setTimeout(() => refreshLeadAutoReplyServer(), 2500);
   render();
 }
+let staffNotificationsServer = null;
+async function refreshStaffNotificationsServer() {
+  try {
+    const response = await fetch('/api/v1/settings/staff-notifications', { cache: 'no-store' });
+    const result = await response.json();
+    staffNotificationsServer = response.ok ? result.data : { error: result?.errors?.[0]?.message || 'Не удалось загрузить' };
+  } catch (error) {
+    staffNotificationsServer = { error: 'Сервер не ответил' };
+  }
+  if (state.view === 'settings' && state.settingsSection === 'staff-notifications') render();
+}
+function staffNotificationsCardHtml() {
+  if (!staffNotificationsServer) setTimeout(() => refreshStaffNotificationsServer(), 0);
+  const srv = staffNotificationsServer || {};
+  const rules = db.settings.staffNotifications && typeof db.settings.staffNotifications === 'object' ? db.settings.staffNotifications : {};
+  const roleBox = (key, label) => `
+    <label class="flex items-center gap-2 cursor-pointer p-2 rounded border">
+      <input type="checkbox" data-staff-lead-role="${key}" ${(key === 'owner' || key === 'manager' ? rules[key] !== false : rules[key] === true) ? 'checked' : ''} onchange="setStaffLeadRule('${key}', this.checked)" style="width:16px;height:16px">
+      <span>${label}</span>
+    </label>`;
+  const people = Array.isArray(srv.people) ? srv.people : [];
+  return `
+    <div class="card" data-staff-notifications>
+      <h3 class="font-semibold mb-1">Уведомления о новых лидах</h3>
+      <p class="text-sm text-gray-600 mb-3">Новый лид, ответ клиента и касания получают те, у кого включено «Получать уведомления о новых лидах». Замерщик и монтажник по умолчанию выключены. Кабинет замерщика или монтажа не звенит о лидах.</p>
+      ${srv.error ? `<p class="text-sm text-amber-700">${academyEsc(srv.error)}</p>` : ''}
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-4">
+        ${roleBox('owner', 'Владелец')}
+        ${roleBox('manager', 'Менеджер')}
+        ${roleBox('measurer', 'Замерщик')}
+        ${roleBox('installer', 'Монтажник')}
+      </div>
+      <div class="font-medium text-sm mb-2">По сотрудникам</div>
+      ${people.length ? people.map(person => {
+        const field = person.field_role === true;
+        const checked = person.notify_new_leads === true;
+        return `<label class="flex items-center gap-2 py-2 border-t ${field ? 'opacity-80' : ''}">
+          <input type="checkbox" data-staff-lead-user="${academyEsc(person.user_id)}" ${checked ? 'checked' : ''} ${field ? 'disabled' : ''} onchange="setStaffLeadUser('${academyEsc(person.user_id)}', this.checked)" style="width:16px;height:16px">
+          <span><b>${academyEsc(person.full_name || person.email)}</b><br><span class="text-xs text-gray-500">${field ? 'Полевая роль — уведомления о лидах выключены' : 'Получать уведомления о новых лидах'}</span></span>
+        </label>`;
+      }).join('') : `<p class="text-sm text-gray-500">${srv.error ? '' : 'Загружаем сотрудников…'}</p>`}
+    </div>`;
+}
+async function setStaffLeadRule(key, on) {
+  db.settings.staffNotifications = { ...(db.settings.staffNotifications || {}), [key]: on === true };
+  save();
+  await fetch('/api/v1/settings/staff-notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules: db.settings.staffNotifications }) }).catch(() => null);
+  render();
+}
+async function setStaffLeadUser(userId, on) {
+  await fetch('/api/v1/settings/staff-notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ people: [{ user_id: userId, notify_new_leads: on === true }] }) }).catch(() => null);
+  staffNotificationsServer = null;
+  render();
+}
+function reportStaffCabinet() {
+  const role = currentUser()?.role;
+  if (!role || !ROLANPRO_CLOUD) return;
+  fetch('/api/v1/notifications/cabinet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cabinet: role }) })
+    .then(() => fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }))
+    .then(response => response.ok ? response.json() : null)
+    .then(result => { if (result?.data && typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(result.data); })
+    .catch(() => null);
+}
+
 function leadAutoReplyCardHtml() {
   if (!leadAutoReplyServer) setTimeout(() => refreshLeadAutoReplyServer(), 0);
   const srv = leadAutoReplyServer || {};
@@ -56550,6 +56650,7 @@ function cloudSelectRole(userId) {
   try { localStorage.setItem('rolanpro_cloud_card', userId); } catch (_) {}
   loginAsUser(user);
   cloudRememberDeviceView();
+  if (typeof reportStaffCabinet === 'function') reportStaffCabinet();
   render();
 }
 
@@ -56799,6 +56900,7 @@ async function cloudPersist(options = {}) {
         // The other crew may have finished the last open service meanwhile.
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
+        if (typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(latestResult.data);
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
         cacheCrmWorkspace();
         continue;
@@ -57012,6 +57114,7 @@ async function cloudBoot() {
     cloudCurrentUser = meResult.data.user;
     cloudAllowedLegacyIds = Array.isArray(cloudCurrentUser.legacy_user_ids) ? cloudCurrentUser.legacy_user_ids : [];
     cloudRevision = stateResult.data.revision;
+    if (typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(stateResult.data);
     db = stateResult.data.payload;
     cloudBaseSnapshot = cloneCloudWorkspaceValue(db);
     if (Array.isArray(db._allowedLegacyUserIds)) {
@@ -57039,6 +57142,7 @@ async function cloudBoot() {
     if (roleWasSynchronized) firstAllowed.role = authenticatedLegacyRole;
     state.currentUserId = firstAllowed?.id || null;
     state.lang = firstAllowed?.lang || state.lang;
+    if (typeof reportStaffCabinet === 'function') reportStaffCabinet();
     cloudReady = true;
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
@@ -57133,7 +57237,12 @@ async function cloudPullRemoteChanges() {
   if (response.status === 401) { location.assign('/login'); return false; }
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');
-  if (!(result.data.revision > cloudRevision)) return false;
+  const previousLeadNotices = typeof cloudStaffLeadNotices === 'undefined' ? null : cloudStaffLeadNotices;
+  if (typeof rememberStaffLeadNotices === 'function') rememberStaffLeadNotices(result.data);
+  if (!(result.data.revision > cloudRevision)) {
+    if (previousLeadNotices !== (typeof cloudStaffLeadNotices === 'undefined' ? null : cloudStaffLeadNotices)) renderBackground();
+    return false;
+  }
   const remotePayload = result.data.payload;
   projectYieldTakenFollowUps(remotePayload);
   const merged = mergeCloudWorkspaceSnapshots(cloudBaseSnapshot, JSON.parse(JSON.stringify(db)), remotePayload);

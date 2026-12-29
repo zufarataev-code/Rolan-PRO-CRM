@@ -619,6 +619,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: New-lead notices stay with managers; the measurer bell does not list them
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/lead-notify-roles.browser.ts
+
+      - name: Lead notification routing screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-notify-roles-screenshots
+          path: test-results/lead-notify-roles/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Phone measurement quantity, save flow, photos and submit
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

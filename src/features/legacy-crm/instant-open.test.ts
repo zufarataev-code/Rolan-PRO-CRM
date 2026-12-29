@@ -41,7 +41,7 @@ test("only the browser's own request may get «not modified»; server-side reade
   assert.ok(stateRoute.indexOf("requireRequestSession(request, LEGACY_WORKSPACE_VIEW_ROLES)") < stateRoute.indexOf("jsonWithEtag("), "sign-in is checked first");
   // The browser now revalidates its copy instead of skipping its cache.
   assert.doesNotMatch(html, /fetch\('\/api\/v1\/legacy-crm\/state', \{ cache: 'no-store' \}\)/);
-  assert.equal(html.split("fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' })").length - 1, 4);
+  assert.equal(html.split("fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' })").length - 1, 5);
 });
 
 test("the sign-in key reaches the page before the CRM starts", async () => {
