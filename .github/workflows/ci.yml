@@ -782,6 +782,7 @@ jobs:
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           CONTRAST_SHOTS: '1'
+          CONTRAST_PRINT: '/crm user menu,new project sheet,/crm/clients,/crm/contractors,/crm/team,/crm/section/academy,window: proposal'
         run: node --import tsx e2e/crm-contrast-crawl.browser.ts
 
       - name: Screenshots and the list of unreadable texts

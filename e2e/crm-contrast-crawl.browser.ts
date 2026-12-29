@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {PrismaClient} from '@prisma/client';
 import sharp from 'sharp';
 import {hashPassword} from '../src/lib/auth/password';
@@ -27,6 +27,8 @@ import {assertServerUsesTestDatabase} from './guard';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const OUT = process.env.CONTRAST_OUT || 'test-results/crm-contrast-crawl';
 const SHOTS = process.env.CONTRAST_SHOTS === '1';
+/** CONTRAST_PRINT=<parts of screen names>: those screenshots of the owner also go to the log (artifacts cannot always be fetched). */
+const PRINT = (process.env.CONTRAST_PRINT || '').split(',').map((part) => part.trim()).filter(Boolean);
 const ONLY = process.env.CONTRAST_ONLY || '';
 const THEMES = ['light', 'emerald'] as const;
 const WIDTHS = [1280, 390] as const;
@@ -87,12 +89,17 @@ const WINDOWS: Array<[string, string]> = [
   ['service price', `openServiceOfferingEditor('smart')`],
   ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
   ['new claim', `claimOpenCreate('${HISTORY}')`],
+  ['client contacts', `openClientContactProfile('${CLIENT}', '${P}')`],
+  // «Клиент и связь»: the same button as the client's name on the project page.
+  ['client passport', `projectCardOpenWorkspace('client') || openClientContactProfile('${CLIENT}', '${P}')`],
   ['claim project picker', `claimOpenPicker(); setTimeout(() => { document.getElementById('claim-pick-q').value = 'QA-CONTRAST'; claimPickInput('QA-CONTRAST'); }, 200)`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
 type Role = 'owner' | 'manager' | 'installer' | 'measurer';
-type Row = {measured: number; found: number; samples: Bad[]};
+/** oldShell: the box is drawn by the old shell (/legacy-crm or its frame inside /crm), not by the core. */
+type Surface = {box: string; size: string; light: number; oldShell: boolean};
+type Row = {measured: number; found: number; samples: Bad[]; surfaces?: string[]};
 
 function luminance(r: number, g: number, b: number) {
   const f = (c: number) => {
@@ -106,6 +113,26 @@ function ratioOf(a: Rgb, b: Rgb) {
   const x = luminance(a.r, a.g, a.b);
   const y = luminance(b.r, b.g, b.b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** A dark box in the light theme, or a white one in the dark theme. 0.2 is darker than every light card and
+ *  the brand green button; 0.7 is lighter than every emerald card and the pale mint marks. */
+function wrongSurfaces(theme: string, surfaces: Surface[]) {
+  const seen = new Map<string, string>();
+  for (const item of surfaces) {
+    if (theme === 'light' ? item.light >= 0.2 : item.light <= 0.7) continue;
+    seen.set(item.box, `${item.box} ${item.size} light ${item.light}${item.oldShell ? ' (old shell)' : ''}`);
+  }
+  return [...seen.values()];
+}
+const SURFACE_REPORT_ONLY = process.env.SURFACE_REPORT_ONLY === '1';
+/*
+ * Owner, 2026-12-28: «у нас есть ядро… ты не делай дублирующе, ты меняй». Colours are fixed in the core (/crm) only;
+ * nothing new is laid over the old shell. So a wrong box in the core fails the check, and a wrong box drawn by the
+ * old shell is only reported, as the list of screens that still have to move into /crm (with the old one removed).
+ */
+function coreSurfaces(lines: string[]) {
+  return lines.filter((line) => !line.endsWith(' (old shell)'));
 }
 
 /** Every readable text of one document: own text, field values, placeholders, SVG labels. */
@@ -188,6 +215,52 @@ const COLLECT = `(() => {
   return nodes;
 })()`;
 
+/*
+ * Owner, 2026-12-19 and 26: «на светлой теме не должно быть тёмных экранов». Every large box that paints its own
+ * background (a panel, a card, a bar, a window, a field) is read from the picture: in the light theme it must not be
+ * dark, in the dark theme it must not be white. Photographs, pictures and see-through layers do not count.
+ */
+const SURFACES = `(() => {
+  const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+  const alpha = (value) => {
+    const plain = /^rgba?\\(([^)]+)\\)$/.exec(value);
+    if (plain) { const m = plain[1].split(/[ ,/]+/).filter(Boolean).map(Number); return m[3] === undefined ? 1 : m[3]; }
+    canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = value; canvas.fillRect(0, 0, 1, 1); return canvas.getImageData(0, 0, 1, 1).data[3] / 255;
+  };
+  const opacity = (el) => { let value = 1; for (let at = el; at; at = at.parentElement) value *= Number(getComputedStyle(at).opacity); return value; };
+  const name = (el) => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 3).join('.') : '') + (el.id ? '#' + el.id : '');
+  const out = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!(el instanceof HTMLElement) || ['IMG', 'VIDEO', 'CANVAS', 'IFRAME', 'PICTURE', 'SCRIPT', 'STYLE'].includes(el.tagName)) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 200 || box.height < 44 || box.width * box.height < 16000) continue;
+    if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    const style = getComputedStyle(el);
+    // A photograph is the picture the owner chose, not a dark box.
+    if (/url\\(/.test(style.backgroundImage)) continue;
+    // So is the title plate laid on a photo banner (the ocean header of the client windows): it belongs to the photo.
+    const banner = el.parentElement;
+    if (banner && banner.getBoundingClientRect().height < 220 && /url\\(/.test(getComputedStyle(banner).backgroundImage)) continue;
+    if (!(alpha(style.backgroundColor) >= 0.6 || /gradient/.test(style.backgroundImage))) continue;
+    if (opacity(el) < 0.6) continue;
+    // The dimming behind an open window is dark in the dark theme; in the light theme it is a pale haze and is read
+    // like any other box (owner, Dec 26: no dark boxes in the light theme).
+    if (el.matches('.modal-backdrop, [class*="backdrop"]') && document.documentElement.getAttribute('data-rp-crm-theme') === 'emerald') continue;
+    // The brand-green main button is the same in both themes (owner, Dec 26: «зелёные кнопки нормально»).
+    if (el.matches('.btn-primary, .order-action-card.primary, button[type="submit"]')) continue;
+    const points = [];
+    for (const fx of [0.08, 0.3, 0.5, 0.7, 0.92]) for (const fy of [0.15, 0.5, 0.85]) {
+      const x = Math.round(box.left + box.width * fx);
+      const y = Math.round(box.top + box.height * fy);
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      // Only the bare surface of the box: not a child drawn on top of it.
+      if (document.elementFromPoint(x, y) === el) points.push([x, y]);
+    }
+    if (points.length >= 3) out.push({box: name(el), points, size: Math.round(box.width) + 'x' + Math.round(box.height)});
+  }
+  return out;
+})()`;
+
 /** Text goes transparent so that the screenshot shows what lies behind it. Inline !important beats every layer. */
 const HIDE = `(() => {
   const sheet = document.createElement('style');
@@ -228,7 +301,7 @@ async function visibleFrames(page: any) {
 }
 
 /** A page that moved between reading the texts and the picture gives false colours: look again until it stands still. */
-async function audit(page: any): Promise<{measured: number; bad: Bad[]}> {
+async function audit(page: any): Promise<{measured: number; bad: Bad[]; surfaces: Surface[]}> {
   for (let i = 0; i < 6; i++) {
     const result = await look(page);
     if (result) return result;
@@ -237,10 +310,12 @@ async function audit(page: any): Promise<{measured: number; bad: Bad[]}> {
   throw new Error('the page does not stand still');
 }
 
-async function look(page: any): Promise<{measured: number; bad: Bad[]} | null> {
+async function look(page: any): Promise<{measured: number; bad: Bad[]; surfaces: Surface[]} | null> {
   const frames = await visibleFrames(page);
-  const groups: Array<{x: number; y: number; main: boolean; nodes: any[]; frame: any}> = [];
-  for (const item of frames) groups.push({...item, nodes: await item.frame.evaluate(COLLECT)});
+  // The page /legacy-crm itself, and every frame inside /crm, are the old shell.
+  const OLD_SHELL = new URL(page.url()).pathname.startsWith('/legacy-crm');
+  const groups: Array<{x: number; y: number; main: boolean; nodes: any[]; boxes: any[]; frame: any}> = [];
+  for (const item of frames) groups.push({...item, nodes: await item.frame.evaluate(COLLECT), boxes: await item.frame.evaluate(SURFACES)});
   for (const {frame} of groups) await frame.evaluate(HIDE);
   let moved = false;
   let raw: {data: Buffer; info: {width: number; height: number; channels: number}};
@@ -282,14 +357,34 @@ async function look(page: any): Promise<{measured: number; bad: Bad[]} | null> {
       if (ratio + 0.05 < node.need) bad.push({text: node.text, ratio: Math.round(ratio * 100) / 100, need: node.need, color: node.color, bg: `rgb(${bg.r}, ${bg.g}, ${bg.b})`, tag: node.tag, box: node.box});
     });
   }
-  return {measured, bad};
+  // The surfaces: the middle brightness of the bare box in the picture, text hidden.
+  const surfaces: Surface[] = [];
+  for (const group of groups) {
+    const shown: boolean[][] = group.main ? group.boxes.map((item: any) => item.points.map(() => true)) : await page.evaluate(([list, dx, dy]: [number[][][], number, number]) =>
+      list.map((points) => points.map(([x, y]) => document.elementFromPoint(x + dx, y + dy)?.tagName === 'IFRAME')), [group.boxes.map((item: any) => item.points), group.x, group.y]);
+    group.boxes.forEach((item: any, index: number) => {
+      const values: number[] = [];
+      (item.points as Array<[number, number]>).forEach(([px, py], at) => {
+        const x = Math.round(px + group.x);
+        const y = Math.round(py + group.y);
+        if (!shown[index][at] || x < 0 || y < 0 || x >= raw.info.width || y >= raw.info.height) return;
+        const i = (y * raw.info.width + x) * raw.info.channels;
+        values.push(luminance(raw.data[i], raw.data[i + 1], raw.data[i + 2]));
+      });
+      if (values.length < 3) return;
+      values.sort((a, b) => a - b);
+      surfaces.push({box: item.box, size: item.size, light: Math.round(values[Math.floor(values.length / 2)] * 100) / 100, oldShell: !group.main || OLD_SHELL});
+    });
+  }
+  return {measured, bad, surfaces};
 }
 
 /** Plants unreadable text and one readable line. A check that does not see them proves nothing. */
-async function selfTest(page: any, frame: any, selector: string, where: string, failures: string[]) {
+async function selfTest(page: any, frame: any, selector: string, where: string, failures: string[], theme: string) {
   let seen: string[] = [];
+  let boxes: string[] = [];
   // A redraw of the page can wipe the planted text, so an empty answer is asked again.
-  for (let attempt = 0; attempt < 3 && !seen.length; attempt++) {
+  for (let attempt = 0; attempt < 3 && (!seen.length || !boxes.length); attempt++) {
     await frame.evaluate(`(() => {
       const root = [...document.querySelectorAll(${JSON.stringify(selector)})].pop();
       const box = document.createElement('div');
@@ -305,12 +400,23 @@ async function selfTest(page: any, frame: any, selector: string, where: string, 
         chip.style.setProperty('background', fill, 'important');
         box.append(chip);
       }
+      for (const [id, fill] of [['rp-canary-dark', '#0f3d30'], ['rp-canary-white', '#ffffff']]) {
+        const panel = document.createElement('div');
+        panel.id = id;
+        panel.style.cssText = 'width:320px;height:60px;border:0;box-shadow:none';
+        panel.style.setProperty('background', fill, 'important');
+        box.append(panel);
+      }
       root.append(box);
     })()`);
-    seen = (await audit(page)).bad.map((item) => item.text).filter((text) => text.startsWith('canary')).sort();
+    const result = await audit(page);
+    seen = result.bad.map((item) => item.text).filter((text) => text.startsWith('canary')).sort();
+    boxes = wrongSurfaces(theme, result.surfaces).filter((line) => line.includes('#rp-canary')).map((line) => line.split(' ')[0]);
     await frame.evaluate(`document.getElementById('rp-contrast-canary')?.remove()`);
   }
   if (seen.join('|') !== 'canary dark on dark|canary light on light') failures.push(`self-test in ${where}: planted unreadable text was not reported exactly (saw: ${seen.join(', ') || 'nothing'})`);
+  const box = theme === 'light' ? 'div#rp-canary-dark' : 'div#rp-canary-white';
+  if (boxes.join('|') !== box) failures.push(`self-test in ${where}: the planted ${theme === 'light' ? 'dark' : 'white'} box was not reported exactly (saw: ${boxes.join(', ') || 'nothing'})`);
 }
 
 /** The state that the check needs, on top of what the database already has. */
@@ -344,7 +450,7 @@ function withFixtures(payload: any) {
     {id: 'contrast-smart', name: 'Smart Prime', direction: 'smart', pricePerSqft: 60, installerRatePerSqft: 5, filmIds: [FILM, 'contrast-film-prime80', 'contrast-film-other'], active: true},
     {id: 'contrast-solar', name: 'Solar Control', direction: 'solar', pricePerSqft: 14, installerRatePerSqft: 2.5, filmIds: ['contrast-film-solar'], active: true}];
   payload.inventory = [...keep(payload.inventory), {id: 'contrast-roll', catalogId: FILM, lotNumber: 'QA-95', widthMm: 1524, originalLengthM: 75, remainingLengthM: 75, costTotal: 9000, dateReceived: created}];
-  payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
+  payload.clients = [...keep(payload.clients), {id: CLIENT, name: 'Contrast Test Client', phone: '+13105550188', email: 'contrast@example.com', telegramUsername: '@contrastclient', instagramUsername: '@contrast.client', facebookProfile: 'contrast.client', preferredChannel: 'phone', smsConsent: true, source: 'google', createdAt: created, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'}];
   // An open claim: the one line in the project and in the entry card, and the card in the section.
   const claim = (id: string, orderId: string) => ({complaints: [{id, orderId, clientId: CLIENT, description: 'Пузыри на двух окнах в гостиной', type: 'warranty', source: 'client_call', cause: 'bubbles', status: 'new', photos: [], videos: [], createdAt: created, responsibleInstallerIds: [], audit: []}]});
   payload.orders = [...keep(payload.orders),
@@ -401,7 +507,14 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
 
   const check = async (name: string) => {
     const key = `${combo} ${name}`;
-    if (SHOTS) await page.screenshot({path: `${OUT}/${key.replace(/[^\p{L}\p{N}]+/gu, '-')}.jpg`, type: 'jpeg', quality: 70});
+    const shotPath = `${OUT}/${key.replace(/[^\p{L}\p{N}]+/gu, '-')}.jpg`;
+    if (SHOTS) await page.screenshot({path: shotPath, type: 'jpeg', quality: 70});
+    if (SHOTS && /^\S+ \d+$/.test(combo) && PRINT.some((part) => name.includes(part))) {
+      const data = (await readFile(shotPath)).toString('base64');
+      const shotName = key.replace(/[^\p{L}\p{N}]+/gu, '-');
+      console.log(`@@SHOT ${shotName} ${data.length}`);
+      for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${shotName} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+    }
     // The window is made tall enough to hold the whole screen: what is below the first view counts too.
     const need = await Promise.all((await visibleFrames(page)).map(({frame, y}) => frame.evaluate(`(() => {
       let h = document.documentElement.scrollHeight;
@@ -413,7 +526,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       await page.setViewportSize({width, height: tall});
       await page.waitForTimeout(200);
     }
-    let result: {measured: number; bad: Bad[]};
+    let result: {measured: number; bad: Bad[]; surfaces: Surface[]};
     try {
       const shown = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`document.documentElement.dataset.rpCrmTheme || 'light'`)));
       if (!shown.every((name) => name === theme)) throw new Error('a frame shows another theme');
@@ -424,7 +537,10 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const {measured, bad} = result;
     const seen = new Map(bad.map((item) => [item.tag + item.text, item]));
     if (await page.getByText(/Данные не загрузились/).count()) failures.push(`${key}: the screen shows a load error`);
-    report[key] = {measured, found: seen.size, samples: [...seen.values()]};
+    const surfaces = wrongSurfaces(theme, result.surfaces);
+    report[key] = {measured, found: seen.size, samples: [...seen.values()], surfaces};
+    const core = coreSurfaces(surfaces);
+    if (core.length && !SURFACE_REPORT_ONLY) failures.push(`${key}: ${theme === 'light' ? 'dark' : 'white'} boxes: ${core.slice(0, 4).join('; ')}`);
     if (measured < MIN_TEXTS) failures.push(`${key}: only ${measured} texts were measured, the screen did not draw`);
     if (phone) {
       const spill = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`(() => {
@@ -522,7 +638,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       if (path === '/crm/money' || path === '/crm/analytics') await page.locator('.crm-m-sum').first().waitFor({state: 'visible', timeout: 45_000});
     });
     if (path === '/crm' && wanted(path)) {
-      await selfTest(page, page.mainFrame(), '.rp-crm', `${combo} shell`, failures);
+      await selfTest(page, page.mainFrame(), '.rp-crm', `${combo} shell`, failures, theme);
       await step('/crm user menu', () => page.locator('.rp-user-summary').click());
       await page.keyboard.press('Escape');
     }
@@ -561,7 +677,15 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const chips = await (await crmFrame(page)).locator('.film-brand-picker .btn-primary').allInnerTexts();
     for (const label of ['Smart Prime Imperial', 'Rolan PRO', '1230 sq ft · последняя']) assert.ok(chips.some((chip: string) => chip.includes(label)), `«${label}» is not a selected chip (${chips.join(' | ')})`);
   });
-  if (wanted('film chips')) await selfTest(page, await crmFrame(page), 'body', `${combo} CRM frame`, failures);
+  if (wanted('film chips')) await selfTest(page, await crmFrame(page), 'body', `${combo} CRM frame`, failures, theme);
+
+  // The owner's «Обзор проекта» (Owner, 2026-12-26): light in the light theme, dark in the dark one.
+  await step('project overview', async () => {
+    await page.evaluate(() => localStorage.setItem('rp_project_cabinet', '1'));
+    await open(`/crm/projects/${P}`);
+    await (await crmFrame(page)).locator('.rpc .rpc-card').first().waitFor({state: 'visible', timeout: 45_000});
+  });
+  await page.evaluate(() => localStorage.removeItem('rp_project_cabinet')).catch(() => {});
 
   await step('new project sheet', async () => {
     await open('/crm');
@@ -580,7 +704,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       await frame.evaluate(`state.modal = null; render(); ${call}; undefined`);
       await frame.locator('.modal-content').first().waitFor({state: 'visible', timeout: 8_000});
     });
-    if (first && (await (await crmFrame(page)).locator('.modal-content').count())) await selfTest(page, await crmFrame(page), '.modal-content', `${combo} window`, failures);
+    if (first && (await (await crmFrame(page)).locator('.modal-content').count())) await selfTest(page, await crmFrame(page), '.modal-content', `${combo} window`, failures, theme);
     first = false;
   }
   await context.close();
@@ -630,14 +754,28 @@ async function main() {
   await writeFile(`${OUT}/report.json`, JSON.stringify({failures, report}, null, 2));
   let total = 0;
   let measured = 0;
+  let boxes = 0;
   for (const [name, row] of Object.entries(report)) {
     total += row.found;
     measured += row.measured;
     console.log(`${row.found ? 'FAIL' : 'ok  '} ${name}: ${row.found} of ${row.measured}`);
     for (const item of row.samples.slice(0, 6)) console.log(`       ${item.ratio}:1 (needs ${item.need}) «${item.text}» ${item.color} on ${item.bg} ${item.tag} in ${item.box}`);
+    for (const item of row.surfaces || []) console.log(`       BOX ${name}: ${item}`);
+    boxes += (row.surfaces || []).length;
   }
+  // What still has to move into /crm: the screens where the old shell draws a box in the wrong theme.
+  const owed = new Map<string, Set<string>>();
+  for (const [name, row] of Object.entries(report)) {
+    const theme = name.split(' ')[0];
+    for (const item of row.surfaces || []) if (item.endsWith(' (old shell)')) {
+      const screen = name.split(' ').slice(2).join(' ');
+      if (!owed.has(screen)) owed.set(screen, new Set());
+      owed.get(screen)!.add(theme);
+    }
+  }
+  for (const [screen, themes] of owed) console.log(`OLD SHELL ${[...themes].join('+')}: ${screen}`);
   for (const item of failures) console.log(`FAIL ${item}`);
-  console.log(`contrast: ${Object.keys(report).length} screens, ${measured} texts, ${total} unreadable, ${failures.length} not checked`);
+  console.log(`contrast: ${Object.keys(report).length} screens, ${measured} texts, ${total} unreadable, ${boxes} boxes in the wrong theme, ${failures.length} not checked`);
   if (process.env.CONTRAST_REPORT_ONLY === '1') return;
   assert.deepEqual(failures, [], 'some screens were not checked');
   assert.equal(total, 0, `${total} texts are unreadable (under 4.5:1, or 3:1 for large text)`);
