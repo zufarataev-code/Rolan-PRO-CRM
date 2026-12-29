@@ -82,6 +82,12 @@ test("7. the «Состав» step is not ticked while the КП still has issues
 
 test("the client's КП is English only: known Russian words are translated, the rest falls back", () => {
   assert.equal(clientEnglish("Гостиная"), "Living Room");
+  assert.equal(clientEnglish("Офис 1"), "Office 1");
+  assert.equal(clientEnglish("Фасадные окна"), "Facade windows");
+  assert.equal(clientEnglish("Ресепшен"), "Reception");
+  assert.equal(clientEnglish("Переговорная 2"), "Conference Room 2");
+  assert.equal(clientEnglish("Витрина"), "Storefront");
+  assert.equal(clientEnglish("Входная группа"), "Entrance");
   assert.equal(clientEnglish("Спальня 2"), "Bedroom 2");
   assert.equal(clientEnglish("Смарт плёнка"), "Smart Film");
   assert.equal(clientEnglish("Блок питания"), "Power Supply");
