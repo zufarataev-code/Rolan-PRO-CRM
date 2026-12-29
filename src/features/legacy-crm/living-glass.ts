@@ -317,13 +317,36 @@ ${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   -webkit-text-fill-color: #f7f8f9 !important;
   border-color: #004d4f !important;
 }
-${LIGHT_THEME} .tech-sheet .tag {
+${THEME} .tech-sheet .tag {
   color: #7c2d12 !important;
   -webkit-text-fill-color: #7c2d12 !important;
 }
-${LIGHT_THEME} .cut-roll-run-controls button {
+${THEME} .cut-roll-run-controls button {
   color: #1e293b !important;
   -webkit-text-fill-color: #1e293b !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-film.is-ok,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-badge.ok,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-ready.ok {
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+html:not([data-rp-crm-theme="emerald"]) #iday .iday-ask input {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+html[data-rp-crm-theme="emerald"] #iday .iday-ask input {
+  background: #0d3a32 !important;
+  background-color: #0d3a32 !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-crm-theme="emerald"] #iday .iday-ask input::placeholder {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  opacity: 1 !important;
 }
 @media (max-width: 767px) {
   ${THEME} .tech-window {
