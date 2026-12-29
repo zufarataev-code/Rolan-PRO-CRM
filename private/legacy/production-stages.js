@@ -5255,7 +5255,7 @@ function projectFeedHtml(o, c, u, ctx) {
       ${money ? projectFeedBtn('Invoice', `openProjectInvoice('${o.id}')`) : ''}
       ${money && proposal?.canonicalProposalId && proposal.status !== 'Draft' ? projectFeedBtn('Забрать выбор клиента', `premiumApplyClientOptions('${o.id}')`) : ''}
       ${projectFeedBtn('Заказ-наряд', `openWorkOrder('${o.id}')`)}
-      ${projectFeedBtn('ТЗ-лист', `printTechnicalSheet('${o.id}')`)}
+      ${projectFeedBtn('ТЗ-лист', orderUserCanManage(u) ? `printTechnicalSheet('${o.id}')` : `openWorkOrder('${o.id}')`)}
       ${canManage && typeof openContractorJob === 'function' ? projectFeedBtn('Задание подрядчику', `openContractorJob('${o.id}')`) : ''}
       ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;

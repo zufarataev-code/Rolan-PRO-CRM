@@ -168,4 +168,8 @@ test('the work order opens in the wide window, sizes above the cut, and prints w
   assert.ok(body.indexOf('renderWorkOrderWindows(order, rows)') < body.indexOf('wo-block wo-cut'));
   assert.doesNotMatch(body, /cut-sheet|renderCutSheetHtml/);
   assert.match(between('function workOrderPrintCss(', '/** One look'), /workOrderBodyCss\(\)/);
+  assert.match(html, /function workOrderServiceRowsHtml/);
+  assert.match(html, /ОБЪЁМ:/);
+  assert.match(html, /Распечатать/);
+  assert.match(html, /Отправить монтажникам/);
 });

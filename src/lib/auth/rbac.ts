@@ -93,6 +93,10 @@ export const ROUTE_ROLE_RULES: Array<{
     prefix: "/api/v1/settings",
     roles: [ROLE_CODES.OWNER],
   },
+  {
+    prefix: "/api/v1/work-orders",
+    roles: [ROLE_CODES.OWNER, ROLE_CODES.MANAGER],
+  },
 ];
 
 export function hasRole(userRoles: string[], requiredRole: RoleCode) {

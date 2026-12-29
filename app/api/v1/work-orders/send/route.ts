@@ -1,0 +1,18 @@
+import { NextRequest } from "next/server";
+
+import { sendWorkOrderToInstallers } from "@/features/work-orders/send";
+import { ROLE_CODES } from "@/lib/auth/constants";
+import { requireRequestSession } from "@/lib/auth/server";
+import { apiError, apiSuccess } from "@/lib/http/api-response";
+
+/** Owner or manager sends the issued work order to the assigned installers. */
+export async function POST(request: NextRequest) {
+  const auth = await requireRequestSession(request, [ROLE_CODES.OWNER, ROLE_CODES.MANAGER]);
+  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Отправить заказ-наряд может владелец или менеджер.");
+  if (auth.session.preview) return apiError(403, "preview_read_only", "Просмотр глазами сотрудника — только чтение.");
+  const body = (await request.json().catch(() => null)) as { order_id?: unknown } | null;
+  const orderId = typeof body?.order_id === "string" ? body.order_id.trim() : "";
+  if (!orderId) return apiError(400, "invalid_payload", "Нужен проект.");
+  const result = await sendWorkOrderToInstallers(orderId);
+  return result.ok ? apiSuccess(result) : apiError(409, "work_order_not_sent", result.message);
+}
