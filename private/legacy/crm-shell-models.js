@@ -7,14 +7,24 @@
 // Модуль подключается только к серверному расчёту и в страницу CRM не входит.
 
 /** The CRM card the signed-in employee works as: the same choice the CRM makes at start. */
+function crmShellOfficeRole(role) {
+  const text = String(role || '').trim().toLowerCase();
+  if (text === 'owner' || text === 'владелец') return 'owner';
+  if (text === 'manager' || text === 'sales' || text === 'office' || text === 'менеджер') return 'manager';
+  if (text === 'installer' || text === 'монтажник') return 'installer';
+  if (text === 'measurer' || text === 'consultant' || text === 'замерщик') return 'measurer';
+  return text;
+}
 function crmShellViewer(viewer) {
   let allowed = Array.isArray(viewer.legacyUserIds) ? viewer.legacyUserIds : [];
   if (Array.isArray(db._allowedLegacyUserIds)) allowed = allowed.filter(id => db._allowedLegacyUserIds.includes(id));
   const cards = allowed.map(getUser).filter(Boolean);
-  const card = cards.find(item => item.role === viewer.role) || (cards.length === 1 ? cards[0] : null);
+  const want = crmShellOfficeRole(viewer.role);
+  const card = cards.find(item => crmShellOfficeRole(item.role) === want) || (cards.length === 1 ? cards[0] : null);
   if (!card) return null;
   // One card whose role lags behind the server role: the server role wins, in memory only.
-  if (card.role !== viewer.role) card.role = viewer.role;
+  if (crmShellOfficeRole(card.role) !== want) card.role = want;
+  else card.role = want;
   // Owner, 2026-12-24: one calendar for every role. The measurer reads the calendar model only (the server allows no other).
   return ['owner', 'manager', 'installer', 'measurer'].includes(card.role) ? card : null;
 }
@@ -117,6 +127,7 @@ function crmShellCard(o) {
     withoutMeasure: crmShellWithoutMeasure(o),
     // Owner, 2026-12-22: a skipped email, service, address or phone is a mark on the card, never a block.
     missing: crmShellIntakeGaps(o),
+    delivery: (() => { try { const v = o.filmDelivery && (o.filmDelivery.status !== 'delivered' || !(typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled']).includes(o.status)) ? projectFilmDeliveryView(o) : null; return v ? { title: v.title, day: v.day, tone: v.tone } : null; } catch (error) { return null; } })(),
     material: (() => { try { const t = o.materialReadiness; if (!t) return null; return { stage: typeof materialReadinessStageLabel === 'function' ? materialReadinessStageLabel(t.stage, t.stockReserved) : t.stage, eta: t.eta || t.readyDate || '', progress: typeof materialReadinessProgress === 'function' ? materialReadinessProgress(t) : 0, late: !!t.late }; } catch (error) { return null; } })(),
   };
 }
@@ -882,7 +893,79 @@ function crmShellCalendar(user, from, to) {
       mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
   }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
-  return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+  // Open tasks with a date sit on the same calendar as the visits. A task without a day stays in «Задачи».
+  const fromKey = key(start);
+  const toKey = key(end);
+  const seenTasks = new Set();
+  (Array.isArray(db.tasks) ? db.tasks : []).forEach(task => {
+    if (!task || task.status === 'done' || !task.id || seenTasks.has(String(task.id))) return;
+    if (user.role !== 'owner' && user.role !== 'manager') return;
+    const due = String(task.dueAt || '').trim();
+    if (!due) return;
+    const dayKey = typeof taskDueDateKey === 'function' ? taskDueDateKey(due, task) : due.slice(0, 10);
+    if (!dayKey || dayKey < fromKey || dayKey > toKey) return;
+    const team = Array.isArray(task.teamIds) ? task.teamIds.map(String) : [];
+    const assigned = Boolean(task.responsibleId) || team.length > 0;
+    const mine = task.responsibleId === user.id || team.includes(user.id);
+    // A manager sees his own tasks and the shared ones that have no assignee.
+    if (user.role === 'manager' && !mine && assigned) return;
+    seenTasks.add(String(task.id));
+    const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
+    // A wall-clock 00:00 means the task has a day and no hour. A timestamp with a zone is a real instant:
+    // 00:00 UTC is 16:00 or 17:00 of the previous Los Angeles day, and that hour must stay on the card.
+    const legacyUtc = !/(?:Z|[+-]\d{2}:?\d{2})$/.test(due)
+      && (/^📞 Перезвонить:/.test(task.title || '') || /^AI follow-up:/.test(task.title || ''));
+    const stamp = legacyUtc ? `${due}Z` : due;
+    const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(stamp);
+    const hasTime = Boolean(timeMatch) && (zoned || !(timeMatch[1] === '00' && timeMatch[2] === '00'));
+    let time = '';
+    let at = '';
+    if (hasTime) {
+      const when = new Date(stamp);
+      if (Number.isFinite(when.getTime())) {
+        at = when.toISOString();
+        time = zoned
+          ? `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
+          : `${timeMatch[1]}:${timeMatch[2]}`;
+      } else if (timeMatch) {
+        time = `${timeMatch[1]}:${timeMatch[2]}`;
+      }
+    }
+    if (!at) at = `${dayKey}T12:00:00.000Z`;
+    const links = typeof crmShellTaskLinks === 'function' ? crmShellTaskLinks(task, user) : { client: null, project: null, leadId: '' };
+    const client = links.client;
+    const people = [task.responsibleId, ...team].map(id => { const person = id ? getUser(id) : null; return person ? String(person.name || '').trim() : ''; }).filter(Boolean);
+    const uniquePeople = [...new Set(people)];
+    events.push({
+      id: `task:${task.id}`,
+      kind: 'task',
+      workKind: '',
+      workKinds: [],
+      service: '',
+      title: String(task.title || '').trim() || 'Задача',
+      color: '#7c3aed',
+      at,
+      day: dayKey,
+      time,
+      client: client ? String(clientDisplayName(client) || client.name || '') : '',
+      people: uniquePeople.join(', '),
+      address: '',
+      lat: null,
+      lon: null,
+      note: String(task.notes || '').trim(),
+      number: links.project?.label || '',
+      projectId: links.project?.open ? String(links.project.id) : '',
+      stage: '',
+      tagIds: [],
+      withoutMeasure: false,
+      leadId: links.leadId || '',
+      consultationId: '',
+      lead: false,
+      mine: user.role === 'owner' || mine || !assigned,
+    });
+  });
+  events.sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.id).localeCompare(String(b.id)));
+  return { user: crmShellUser(user), from: fromKey, to: toKey, today: key(new Date()), events, map: crmShellMapCenter() };
 }
 
 /**
@@ -1036,7 +1119,7 @@ function crmShellClients(user) {
       phone: text(c.phone),
       phoneVerified: !!c.phoneVerified,
       email: text(c.email),
-      address: text((primary && primary.address) || c.address),
+      address: clientAddressLine(primary) || text(c.address),
       b2b,
       regular: relationship === 'regular',
       relationship: relationshipLabel(relationship),
@@ -1044,6 +1127,8 @@ function crmShellClients(user) {
       referredBy: referrer ? text(clientDisplayName(referrer) || referrer.name) : '',
       projects: own.length,
       addresses: book.length,
+      // The client's other addresses: each one opens Google Maps from the card.
+      otherAddresses: book.filter(a => clientAddressLine(a) && clientAddressLine(a) !== clientAddressLine(primary)).map(a => ({ label: text(a.label), address: clientAddressLine(a) })),
       revenue: money.reduce((sum, o) => sum + (Number(orderRevenue(o)) || 0), 0),
       debt: money.reduce((sum, o) => sum + (Number(orderDebt(o)) || 0), 0),
       portal: !!clientPortalAccess(c),

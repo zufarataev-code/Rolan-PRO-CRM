@@ -1,5 +1,6 @@
 import { extensionNames } from "@/features/zadarma/lead-calls-core";
 import { TEAM_CALL_LIST_LIMIT, buildTeamCallRows, leadLookupTails, leadsByPhone, teamCallTotalsFromGroups, type TeamCallRange } from "@/features/zadarma/team-calls-core";
+import { zadarmaSyncState } from "@/features/zadarma/history-sync";
 import { getZadarmaConfig } from "@/features/zadarma/service";
 import { prisma } from "@/lib/db";
 
@@ -38,6 +39,7 @@ export async function listTeamCalls(options: TeamCallRange & { extension: string
   const rows = buildTeamCallRows(calls, names, leadsByPhone(leads));
   return {
     zadarma: getZadarmaConfig().ready,
+    sync: zadarmaSyncState(),
     people: [...names.entries()].map(([extension, who]) => ({ extension, who })),
     totals: teamCallTotalsFromGroups(
       all.map((group) => ({

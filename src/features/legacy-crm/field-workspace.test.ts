@@ -538,3 +538,75 @@ test("an installer receives the after-photo and geofence switches, and a window 
   const merged = mergeFieldWorkspace(payload, submitted, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
   assert.deepEqual(merged.orders[0].installerWindowChecks, { other: { w2: true }, install: { w1: true } });
 });
+
+test("Academy marks: a field worker keeps his own, sees nobody else's, and only known shapes are saved", () => {
+  const team = {
+    ...workspace,
+    users: workspace.users.map((user) => user.id === "install" ? { ...user, academyRecord: { lessons: { one: true }, exams: {} } } : user),
+    settings: { ...workspace.settings, academyVideoLinks: { one: "https://youtu.be/one" } },
+  };
+  const own = createFieldWorkspace(team, [ROLE_CODES.INSTALLER], ["install"]);
+  const card = (list: unknown, id: string) => (list as Array<Record<string, unknown>>).find((user) => user.id === id);
+  assert.deepEqual(card(own.users, "install")?.academyRecord, { lessons: { one: true }, exams: {} });
+  assert.deepEqual((own.settings as Record<string, unknown>).academyVideoLinks, { one: "https://youtu.be/one" });
+  const other = createFieldWorkspace(team, [ROLE_CODES.CONSULTANT], ["measure"]);
+  assert.equal(card(other.users, "install")?.academyRecord, undefined);
+
+  const submitted = structuredClone(own);
+  Object.assign(card(submitted.users, "install")!, {
+    role: "owner",
+    academyRecord: {
+      lessons: { one: true, two: true, "<b>": true },
+      exams: { stage2: { score: 900, correct: 2, total: 3, passed: true, at: "2026-12-25T00:00:00.000Z", note: "x".repeat(5000) } },
+      extra: "no",
+    },
+  });
+  const merged = mergeFieldWorkspace(team, submitted, [ROLE_CODES.INSTALLER], ["install"]);
+  const saved = card(merged.users, "install");
+  assert.equal(saved?.role, "installer");
+  assert.deepEqual(saved?.academyRecord, {
+    lessons: { one: true, two: true },
+    exams: { stage2: { score: 100, correct: 2, total: 3, passed: true, at: "2026-12-25T00:00:00.000Z" } },
+  });
+  assert.equal(card(merged.users, "measure")?.academyRecord, undefined);
+});
+
+test("a surveyor's arrival and departure persist exactly once, independent of submission", () => {
+  const arrived = new Date(Date.now() - 30 * 60_000).toISOString();
+  const finished = new Date(Date.now() - 10 * 60_000).toISOString();
+  const roles = [ROLE_CODES.CONSULTANT];
+  const ids = ["measure"];
+  const input = createFieldWorkspace(workspace, roles, ids) as Record<string, any>;
+  input.orders[0].measureVisit = { startedAt: arrived, startedBy: "measure", finishedAt: null };
+  input.orders[0].timeline.push({key: "measure_visit_started", by: "measure", at: arrived});
+  const once = mergeFieldWorkspace(workspace, input, roles, ids) as Record<string, any>;
+  assert.equal(once.orders[0].measureVisit.startedAt, arrived);
+  assert.equal(once.orders[0].status, "measurement_scheduled");
+  const finish = createFieldWorkspace(once, roles, ids) as Record<string, any>;
+  finish.orders[0].measureVisit = {...finish.orders[0].measureVisit, finishedAt: finished, finishedBy: "measure", minutes: 999};
+  const twice = mergeFieldWorkspace(once, finish, roles, ids) as Record<string, any>;
+  assert.equal(twice.orders[0].measureVisit.finishedAt, finished);
+  assert.equal(twice.orders[0].measureVisit.minutes, 20);
+  assert.equal(twice.orders[0].status, "measurement_scheduled");
+  assert.equal(twice.orders[0].measurementDoneAt, undefined);
+  const repeated = mergeFieldWorkspace(twice, finish, roles, ids) as Record<string, any>;
+  const stale = mergeFieldWorkspace(repeated, input, roles, ids) as Record<string, any>;
+  assert.equal(stale.orders[0].measureVisit.finishedAt, finished);
+  for (const key of ["measure_visit_started", "measure_visit_finished"]) assert.equal(stale.orders[0].timeline.filter((x: any) => x.key === key).length, 1);
+  assert.equal(stale.orders[0].paid, 500);
+});
+
+test("foreign actors and installation-only users cannot create measurement stamps", () => {
+  const at = new Date().toISOString();
+  for (const [roles, ids, actor] of [
+    [[ROLE_CODES.CONSULTANT], ["measure"], "other"],
+    [[ROLE_CODES.INSTALLER], ["install"], "install"],
+  ] as const) {
+    const input = createFieldWorkspace(workspace, roles, ids) as Record<string, any>;
+    input.orders[0].measureVisit = {startedAt: at, startedBy: actor};
+    input.orders[0].timeline.push({key: "measure_visit_started", by: actor, at});
+    const result = mergeFieldWorkspace(workspace, input, roles, ids) as Record<string, any>;
+    assert.equal(result.orders[0].measureVisit, undefined);
+    assert.equal(result.orders[0].timeline.some((x: any) => x.key === "measure_visit_started"), false);
+  }
+});

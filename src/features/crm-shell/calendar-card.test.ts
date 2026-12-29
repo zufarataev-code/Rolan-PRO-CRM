@@ -35,8 +35,8 @@ test("the day, the week and the list under the month draw the same cards", () =>
 });
 
 test("a tap opens the project, the installer's order, or the lead", () => {
-  const href = part("eventHref");
-  assert.match(href, /crmProjectOpenHref\(event\.projectId/);
-  assert.match(href, /\/legacy-crm#\/order\//);
-  assert.match(href, /\/crm\/leads#show=/);
+  const href = part("useEventHref");
+  assert.match(href, /calendarEventHref\(event, role/);
+  assert.match(href, /useCrmRole\(\)/);
+  assert.doesNotMatch(href, /querySelector/);
 });

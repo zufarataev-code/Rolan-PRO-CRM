@@ -74,8 +74,9 @@ test("new order requires site type and site type drives room presets", () => {
   assert.match(legacyCrm, /siteType,/);
   assert.match(legacyCrm, /const RESIDENTIAL_ROOM_PRESETS/);
   assert.match(legacyCrm, /const COMMERCIAL_ROOM_PRESETS/);
-  assert.match(legacyCrm, /roomPresetsForOrder\(o\)/);
-  assert.match(legacyCrm, /Техническое помещение/);
+  assert.match(legacyCrm, /function roomPresetsForOrder/);
+  assert.match(legacyCrm, /unusedRoomPresetRecords\(o\)/);
+  assert.match(legacyCrm, /Фасадные окна/);
   assert.match(legacyCrm, /Патио \/ зимний сад/);
   assert.match(legacyCrm, /Residential · жилой · комнаты дома/);
   assert.match(legacyCrm, /Commercial · офисы и зоны/);

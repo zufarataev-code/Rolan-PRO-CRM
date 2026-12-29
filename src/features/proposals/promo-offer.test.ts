@@ -152,3 +152,54 @@ test('valid_until is written once, on the first send; the page hides «Valid thr
   const migration = readFileSync("prisma/migrations/20261224200000_proposal_promo_offer/migration.sql", "utf8");
   assert.match(migration, /ADD COLUMN IF NOT EXISTS "valid_until" TIMESTAMPTZ\(6\)/);
 });
+
+// Owner, 2026-12-28 (Roger, test copy): «чтобы мы могли ему потом применить какую-то скидку, чтобы он скидку тоже увидел».
+test("a percent discount follows the client's picks and shows as its own line", () => {
+  const offer = normalizePromoOffer({ discount_percent: 5, discount_label: "Holiday discount" });
+  assert.ok(offer);
+  assert.equal(offer.discount_percent, 5);
+  assert.equal(offer.discount_amount, null);
+  assert.equal(offer.discount_label, "Holiday discount");
+  const sent = { sent_at: "2026-12-28T20:00:00Z" };
+  const now = new Date("2026-12-29T18:00:00Z");
+  assert.equal(promoActive(offer, sent, now), true);
+  // Recommended picks $9,685.24 → $9,200.98; NS 15 in the kitchen $6,000.19 → $5,700.18.
+  assert.equal(promoSelectedTotal(9685.24, offer, true), 9200.98);
+  assert.equal(promoSelectedTotal(6000.19, offer, true), 5700.18);
+  const client = clientPromoOffer(offer, sent, 6000.19, now);
+  assert.ok(client);
+  assert.equal(client.discount_label, "Holiday discount 5%");
+  assert.equal(client.client_discount, 300.01);
+  assert.equal(client.promo_discount, 0);
+  assert.equal(client.total, 5700.18);
+  assert.equal(client.discount, 300.01);
+});
+
+test("a flat discount never takes the total below zero and stacks after the per-sq-ft promo", () => {
+  const flat = normalizePromoOffer({ discount_amount: 250, discount_label: "Returning client" });
+  assert.equal(promoSelectedTotal(1000, flat, true), 750);
+  assert.equal(promoSelectedTotal(200, flat, true), 0);
+  const both = normalizePromoOffer({ base_per_sqft: 20, promo_per_sqft: 15, area_sqft: 100, discount: 500, discount_percent: 10 });
+  // $2,000 at base, $1,500 after the promo, then 10% → $1,350.
+  assert.equal(promoSelectedTotal(2000, both, true), 1350);
+  assert.equal(promoSelectedTotal(2000, both, false), 2000);
+});
+
+test("a broken or too large discount is no discount, and the label stays English", () => {
+  assert.equal(normalizePromoOffer({ discount_percent: 80 }), null);
+  assert.equal(normalizePromoOffer({ discount_percent: -5 }), null);
+  assert.equal(normalizePromoOffer({ discount_amount: "abc" }), null);
+  const ru = normalizePromoOffer({ discount_percent: 5, discount_label: "Скидка на праздник" });
+  assert.equal(ru?.discount_label, null);
+  const client = clientPromoOffer(ru, { sent_at: "2026-12-28T20:00:00Z" }, 1000, new Date("2026-12-28T21:00:00Z"));
+  assert.equal(client?.discount_label, "Your discount 5%");
+  // A label alone, with no discount, is dropped.
+  assert.equal(normalizePromoOffer({ discount_label: "Holiday" }), null);
+});
+
+test("the client's page recounts the discount as he picks", async () => {
+  const { clientTotalWithOffer } = await import("./promo-offer");
+  const live = { active: true, promo_discount: 0, discount_percent: 5, discount_amount: null };
+  assert.deepEqual(clientTotalWithOffer(9685.24, live), { total: 9200.98, promo: 0, discount: 484.26 });
+  assert.deepEqual(clientTotalWithOffer(9685.24, { ...live, active: false }), { total: 9685.24, promo: 0, discount: 0 });
+});

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { ROLE_CODES } from './constants';
+import { ROLE_CODES, normalizeRoleCode, normalizeRoleCodes } from './constants';
 import * as edge from './preview-edge';
 
 const actor = '11111111-1111-4111-8111-111111111111';
@@ -13,7 +13,7 @@ function harness() {
   const module = { exports: {} as any };
   const source = ts.transpileModule(readFileSync('src/lib/auth/preview.ts','utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
   vm.runInNewContext(source, {module, exports:module.exports, require:(name:string) => {
-    if(name.endsWith('/constants')) return {ROLE_CODES};
+    if(name.endsWith('/constants')) return {ROLE_CODES, normalizeRoleCode, normalizeRoleCodes};
     if(name.endsWith('/preview-edge')) return edge;
     if(name.endsWith('/db')) return {prisma:{user:{findUnique:async()=>subject}}};
     throw new Error(name);

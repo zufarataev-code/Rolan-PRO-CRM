@@ -18,6 +18,7 @@ import {
   MailIcon,
   MapPinIcon,
   PhoneCallIcon,
+  PlugZapIcon,
   ReceiptTextIcon,
   SettingsIcon,
   StarIcon,
@@ -55,7 +56,7 @@ const NAV_IMAGES: Record<string, string> = {
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
   "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
   "Ожидают оплаты": "due", "Деньги": "money", "Зарплата": "payroll", "Отчёты": "reports", "Аналитика": "reports", "Команда": "team",
-  "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
+  "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings", "Центр управления": "control",
 };
 
 /** The colour icon of a menu item, or null when it has none (the line glyph is drawn then). */
@@ -129,6 +130,8 @@ export const CRM_NAV: CrmNavGroup[] = [
       section("Академия", "academy", GraduationCapIcon),
       section("Рефералы", "referrals", GiftIcon),
       section("Отзывы", "reviews", StarIcon),
+      // Owner, 2026-12-28: a section of its own, not the settings: only the outside services and their keys.
+      { title: "Центр управления", href: "/crm/control-center", icon: PlugZapIcon, ownerOnly: true },
       section("Настройки", "settings", SettingsIcon, true),
     ],
   },

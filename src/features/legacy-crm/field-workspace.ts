@@ -302,6 +302,7 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
     active: user.active,
     photo: user.photo,
   };
+  if (own && isObject(user.academyRecord)) result.academyRecord = clone(user.academyRecord);
 
   // An installer may see their own configured work rates, never another
   // employee's compensation settings.
@@ -326,6 +327,32 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
   return result;
 }
 
+/**
+ * Lessons passed and exams of the Academy, kept on the person's own card (Owner, 2026-12-25: every role has its own
+ * section). Only known shapes come in: marks by lesson, and by stage a score with the answers' text left out.
+ */
+export function academyRecordFrom(value: unknown): JsonObject | null {
+  if (!isObject(value)) return null;
+  const key = /^[a-z0-9-]{1,60}$/;
+  const lessons: JsonObject = {};
+  for (const [id, passed] of Object.entries(isObject(value.lessons) ? value.lessons : {}).slice(0, 200)) {
+    if (key.test(id)) lessons[id] = passed === true;
+  }
+  const exams: JsonObject = {};
+  for (const [stage, result] of Object.entries(isObject(value.exams) ? value.exams : {}).slice(0, 20)) {
+    if (!key.test(stage) || !isObject(result)) continue;
+    const number = (input: unknown, max: number) => Math.min(max, Math.max(0, Math.round(Number(input) || 0)));
+    exams[stage] = {
+      score: number(result.score, 100),
+      correct: number(result.correct, 100),
+      total: number(result.total, 100),
+      passed: result.passed === true,
+      at: String(result.at || "").slice(0, 40),
+    };
+  }
+  return { lessons, exams };
+}
+
 function maskStaffSecret(value: unknown) {
   const text = String(value || "").replace(/\s+/g, "");
   if (!text) return "";
@@ -348,6 +375,8 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Client tags on projects (Owner, 2026-11-28): the shared names and colours, so a
     // measurer or an installer sees «Не дозвонился», not an id. They only read them.
     "projectTags",
+    // Links of the Academy's lesson videos: the office adds them, everyone watches.
+    "academyVideoLinks",
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
@@ -641,6 +670,60 @@ function ownerTaskRecipient(payload: JsonObject, id: string) {
   return isObject(user) && (user.role === "owner" || user.role === "manager");
 }
 
+const MEASURE_VISIT_EVENT_KEYS = new Set(["measure_en_route", "measure_visit_started", "measure_visit_finished"]);
+
+/** Keep the first real field stamps when a phone retries or saves a stale copy.
+ * A surveyor can clock only their own assigned, scheduled measurement. Checkout
+ * does not complete the project or assert that a measurement has been submitted. */
+function mergeFieldMeasureVisit(current: JsonObject, submitted: unknown, roles: readonly string[], ids: Set<string>, events: JsonObject[]) {
+  const saved = isObject(current.measureVisit) ? clone(current.measureVisit) : null;
+  const actor = String(current.measurerId || "");
+  if (!roles.includes(ROLE_CODES.CONSULTANT) || !ids.has(actor) ||
+      current.status !== "measurement_scheduled" || !isObject(submitted)) return saved;
+  const visit: JsonObject = saved ?? {};
+  const stamp = (value: unknown) => {
+    const ms = typeof value === "string" ? Date.parse(value) : NaN;
+    const created = Date.parse(String(current.createdAt || ""));
+    return Number.isFinite(ms) && ms <= Date.now() + 5 * 60_000 &&
+      (!Number.isFinite(created) || ms >= created) ? ms : null;
+  };
+  const append = (key: string, at: number, note: string) => {
+    events.push({ key, at: new Date(at).toISOString(), by: actor, note });
+  };
+  const depart = stamp(submitted.enRouteAt);
+  const start = stamp(submitted.startedAt);
+  if (!visit.enRouteAt && !visit.startedAt && depart !== null && submitted.enRouteBy === actor &&
+      (start === null || depart <= start)) {
+    visit.enRouteAt = new Date(depart).toISOString();
+    visit.enRouteBy = actor;
+    append("measure_en_route", depart, "Замерщик выехал к клиенту");
+  }
+  const departedAt = stamp(visit.enRouteAt);
+  if (!visit.startedAt && start !== null && submitted.startedBy === actor && (departedAt === null || start >= departedAt)) {
+    visit.startedAt = new Date(start).toISOString();
+    visit.startedBy = actor;
+    const scheduled = Date.parse(String(current.measurementAt || ""));
+    const until = Date.parse(String(current.measurementWindowEndAt || ""));
+    const end = Number.isFinite(until) && until > scheduled ? until : scheduled;
+    visit.lateMinutes = Number.isFinite(end) && start >= end + 60000 ? Math.max(1, Math.round((start - end) / 60000)) : 0;
+    visit.finishedAt = null;
+    visit.minutes = null;
+    append("measure_visit_started", start, "Замерщик на объекте");
+  }
+  const began = stamp(visit.startedAt);
+  const finish = stamp(submitted.finishedAt);
+  // Finishing someone else's visit, or submitting a finish based on a different
+  // (stale) start, is not allowed from a field account.
+  if (!visit.finishedAt && began !== null && finish !== null && finish >= began &&
+      visit.startedBy === actor && submitted.finishedBy === actor && start === began) {
+    visit.finishedAt = new Date(finish).toISOString();
+    visit.finishedBy = actor;
+    visit.minutes = Math.round((finish - began) / 60000);
+    append("measure_visit_finished", finish, "Выезд закончен · время на объекте " + visit.minutes + " мин");
+  }
+  return Object.keys(visit).length ? visit : null;
+}
+
 export function mergeFieldWorkspace(
   currentPayload: JsonObject,
   submittedPayload: JsonObject,
@@ -671,6 +754,9 @@ export function mergeFieldWorkspace(
 
     const next = clone(currentOrder);
     const serviceEvents: JsonObject[] = [];
+    const visitEvents: JsonObject[] = [];
+    const measureVisit = mergeFieldMeasureVisit(currentOrder, submitted.measureVisit, roles, identityIds, visitEvents);
+    if (measureVisit) next.measureVisit = measureVisit;
     for (const key of MUTABLE_ORDER_FIELDS) {
       if (!(key in submitted)) continue;
       if (key === "productionStages") {
@@ -734,11 +820,12 @@ export function mergeFieldWorkspace(
     // The act signature records (act_signature, act_signed) are the server's too.
     const serverEvent = (event: unknown) =>
       isObject(event) && (SERVICE_TIMELINE_KEYS.has(String(event.key || "")) || event.source === "services"
-        || ACT_SIGNATURE_EVENT_KEYS.has(String(event.key || "")));
+        || ACT_SIGNATURE_EVENT_KEYS.has(String(event.key || "")) || MEASURE_VISIT_EVENT_KEYS.has(String(event.key || "")));
     const timeline: unknown[] = [
       ...(Array.isArray(next.timeline) ? next.timeline : []).filter((event) => !serverEvent(event)),
       ...clone((Array.isArray(currentOrder.timeline) ? currentOrder.timeline : []).filter(serverEvent)),
       ...serviceEvents.map((event) => ({ ...event, note: serviceGroupName(next, String(event.serviceId), currentPayload) })),
+      ...visitEvents,
     ].sort((a, b) => String(isObject(a) ? a.at || "" : "").localeCompare(String(isObject(b) ? b.at || "" : "")));
     next.timeline = timeline;
     // The project follows its services, whatever the browser sent: the last
@@ -847,6 +934,8 @@ export function mergeFieldWorkspace(
     if (!submitted) return user;
     const next = clone(user);
     if (typeof submitted.photo === "string") next.photo = submitted.photo;
+    const academyRecord = academyRecordFrom(submitted.academyRecord);
+    if (academyRecord) next.academyRecord = academyRecord;
     if (roles.includes(ROLE_CODES.INSTALLER) && isObject(submitted.payoutDetails)) {
       const payout = submitted.payoutDetails;
       const method = String(payout.method || "");

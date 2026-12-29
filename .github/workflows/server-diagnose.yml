@@ -47,6 +47,25 @@ jobs:
           echo "== CRM watcher log tail"; tail -n 20 "$CRM_LOG" 2>/dev/null || true
           echo "== kernel out-of-memory kills"; sudo -n dmesg -T 2>/dev/null | grep -iE "out of memory|killed process|oom-kill" | tail -n 20 || echo "dmesg not readable"
           REMOTE
+      - name: Call transcriber and automatic reviews (no call content)
+        run: |
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
+          # Read-only: counts, sizes and log lines only; no recording, transcript, phone or key is printed.
+          T=/home/runcloud/rolanpro-transcriber
+          ENV_FILE=/home/runcloud/webapps/rolanpro-crm/.env.production.local
+          echo "== memory free for the worker (needs 1500 MB)"; awk '/MemAvailable/ {printf "%d MB\n", $2/1024}' /proc/meminfo
+          echo "== cron job"; crontab -l 2>/dev/null | grep -c rolanpro-call-transcriber || true
+          echo "== worker python"; test -x "$T/venv/bin/python" && echo installed || echo missing
+          echo "== speech model on disk"; du -sh "$T/models" 2>/dev/null || echo none
+          for folder in inbox working done failed; do
+            printf '== spool %s: ' "$folder"; ls "$T/spool/$folder"/*.json 2>/dev/null | wc -l
+          done
+          echo "== speed samples (seconds of work per second of audio)"; cat "$T/spool/stats.json" 2>/dev/null || echo none
+          echo "== worker log tail"; tail -n 25 "$T/worker.log" 2>/dev/null || echo "no worker log yet"
+          echo "== review key set"; grep -cE '^ANTHROPIC_API_KEY=["'"'"']?sk-ant-' "$ENV_FILE" 2>/dev/null || echo 0
+          echo "== automatic review switched off"; grep -ciE '^ZADARMA_AUTO_REVIEW=["'"'"']?(off|0|false|no)' "$ENV_FILE" 2>/dev/null || echo 0
+          echo "== CRM: automatic review lines"; grep -E "automatic call review" /home/runcloud/logs/rolanpro-crm-supervisor.log 2>/dev/null | tail -n 20 || echo none
+          REMOTE
       - name: CallRail ingress status (no caller data)
         run: |
           ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'

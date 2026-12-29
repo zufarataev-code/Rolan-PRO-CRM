@@ -36,7 +36,8 @@ import { proposalRecipientName } from "@/features/proposals/recipient";
 import { protectedPaymentInstructions } from "@/features/payments/public-options";
 import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 import { clientEnglish } from "@/features/proposals/client-english";
-import { clientPromoOffer, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
+import { resolveChoiceSelection } from "@/features/proposals/choice-groups";
+import { clientPromoOffer, offerForSelection, offerHasDiscount, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
 import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 
 type SessionLike = {
@@ -382,29 +383,23 @@ async function enforceProposalChoiceGroups(
     select: { proposal_item_id: true, client_selected: true, dynamic_fields: true, sort_order: true, title_en: true },
     orderBy: { sort_order: "asc" },
   });
-  const groups = new Map<string, typeof items>();
-  for (const item of items) {
-    const fields = item.dynamic_fields as Record<string, unknown> | null;
-    const group = fields && typeof fields.choice_group === "string" ? fields.choice_group : "";
-    if (!group) continue;
-    groups.set(group, [...(groups.get(group) ?? []), item]);
-  }
-  const picked = new Set(requested.filter((item) => item.client_selected).map((item) => item.proposal_item_id));
+  // Owner, 2026-12-28: an option may be several lines sold together (smart film = four lines); they follow one tap.
+  const picked = requested.filter((item) => item.client_selected).map((item) => item.proposal_item_id);
+  // The lines were already saved as sent; the first picked line of a group (in the КП's order) decides it.
+  const selection = resolveChoiceSelection(
+    items.map((item) => ({ id: item.proposal_item_id, fields: item.dynamic_fields, selected: item.client_selected })),
+    picked,
+  );
   const chosenTitles: string[] = [];
-  for (const members of groups.values()) {
-    const keep =
-      members.find((item) => picked.has(item.proposal_item_id)) ??
-      members.find((item) => item.client_selected) ??
-      members[0];
-    chosenTitles.push(keep.title_en);
-    for (const item of members) {
-      const selected = item.proposal_item_id === keep.proposal_item_id;
-      if (item.client_selected !== selected) {
-        await tx.proposalItem.update({
-          where: { proposal_item_id: item.proposal_item_id },
-          data: { client_selected: selected, selection_updated_at: new Date() },
-        });
-      }
+  for (const item of items) {
+    const selected = selection.get(item.proposal_item_id);
+    if (selected === undefined) continue;
+    if (selected) chosenTitles.push(item.title_en);
+    if (item.client_selected !== selected) {
+      await tx.proposalItem.update({
+        where: { proposal_item_id: item.proposal_item_id },
+        data: { client_selected: selected, selection_updated_at: new Date() },
+      });
     }
   }
   return chosenTitles;
@@ -1843,7 +1838,7 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
     }
 
     // Owner, 2026-12-24: «КП принято» inside the promo keeps the promo price; after it, the base price.
-    if (proposalPromoOffer(proposal)?.discount) {
+    if (offerHasDiscount(proposalPromoOffer(proposal))) {
       if (!proposal.promo_accepted_at && promoActive(proposalPromoOffer(proposal), proposal)) {
         await tx.proposal.updateMany({ where: { proposal_id: proposalId, promo_accepted_at: null }, data: { promo_accepted_at: new Date() } });
       }
@@ -2112,7 +2107,7 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
   // Owner, 2026-12-24: when the promo has ended since the total was last saved, the page, the approval and
   // the deposit go back to the base price. An approved КП keeps what the client approved.
   const offer = proposalPromoOffer(proposal);
-  if (offer?.discount && !isProposalPublicLocked(proposal.status) && !isProposalSuperseded(proposal.status)) {
+  if (offerHasDiscount(offer) && !isProposalPublicLocked(proposal.status) && !isProposalSuperseded(proposal.status)) {
     const stale = await prisma.$transaction(async (tx) => {
       const before = Number(proposal!.selected_total_amount);
       const totals = await recalculateProposalTotals(tx, proposal!.proposal_id);
@@ -2141,7 +2136,7 @@ function selectedBaseTotal(proposal: { proposal_items?: Array<{ line_price: unkn
 }
 
 function publicProposalOffer(proposal: any) {
-  return clientPromoOffer(proposalPromoOffer(proposal), proposal, selectedBaseTotal(proposal));
+  return clientPromoOffer(offerForSelection(proposalPromoOffer(proposal), proposal.proposal_items ?? null), proposal, selectedBaseTotal(proposal));
 }
 
 /**
@@ -2167,12 +2162,12 @@ async function publicProposalOptions(proposal: { proposal_id: string; variant_gr
       sent_at: true,
       client_viewed_at: true,
       selected_total_amount: true,
-      proposal_items: { select: { line_price: true, client_selected: true } },
+      proposal_items: { select: { line_price: true, client_selected: true, dynamic_fields: true } },
     },
   });
   if (members.length < 2) return [];
   return members.map((member, index) => {
-    const offer = clientPromoOffer(proposalPromoOffer(member), member, selectedBaseTotal(member));
+    const offer = clientPromoOffer(offerForSelection(proposalPromoOffer(member), member.proposal_items), member, selectedBaseTotal(member));
     return {
       token: member.access_token,
       current: member.proposal_id === proposal.proposal_id,
@@ -2183,7 +2178,7 @@ async function publicProposalOptions(proposal: { proposal_id: string; variant_gr
       promo_per_sqft: offer?.active ? offer.promo_per_sqft : null,
       base_total: offer?.base_total ?? toNumber(member.selected_total_amount),
       total: offer?.total ?? toNumber(member.selected_total_amount),
-      promo_active: Boolean(offer?.active && offer.discount),
+      promo_active: Boolean(offer?.active && offer.discount > 0),
       ends_at: offer?.active ? offer.ends_at : null,
       days_from_send: offer?.active ? offer.days_from_send : null,
       includes: offer?.includes ?? null,
@@ -2559,7 +2554,7 @@ export async function signPublicAgreement(
     });
 
     const totals = await recalculateProposalTotals(tx, proposal.proposal_id);
-    if (proposalPromoOffer(proposal)?.discount) {
+    if (offerHasDiscount(proposalPromoOffer(proposal))) {
       await syncUnpaidDepositToTotal(tx, proposal, Number(totals.selected_total_amount));
     }
     await supersedeOtherVariants(tx, variants.group, proposal.proposal_id);

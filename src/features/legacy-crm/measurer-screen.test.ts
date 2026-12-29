@@ -26,7 +26,7 @@ test("measurer statistics count his handed-in measurements, windows, sq ft and t
     orderMeasureScopes: () => [],
   };
   vm.createContext(ctx);
-  vm.runInContext(localDateKey + legacyFn("measurerStatsRows") + legacyFn("measurerStatsSummary"), ctx);
+  vm.runInContext(localDateKey + legacyFn("measurementHandedInAt") + legacyFn("measurerStatsRows") + legacyFn("measurerStatsSummary"), ctx);
   const orders = [
     { id: "a", w: 3, sq: 30, measurementAt: "2026-12-05T10:00:00", measurementDoneAt: "2026-12-05T11:00:00" },
     { id: "b", w: 2, sq: 20, measurementAt: "2026-12-04T10:00:00", measurementDoneAt: "2026-12-06T11:00:00" },
@@ -60,7 +60,7 @@ test("measurer pay shows accrued, paid and left, without preliminary lines", () 
 test("an overdue measurement is handed in on its real day and the client gets no message", () => {
   const ctx: Record<string, unknown> = { state: { currentUserId: "u_z1" }, fmtDate: (v: string) => v.slice(0, 10) };
   vm.createContext(ctx);
-  vm.runInContext(localDateKey + legacyFn("measurementOverdueDayKey") + legacyFn("measurementApplyBackdate"), ctx);
+  vm.runInContext(localDateKey + legacyFn("measurementHandedInAt") + legacyFn("measurementOverdueDayKey") + legacyFn("measurementApplyBackdate"), ctx);
   const overdue = { measurementAt: "2026-12-10T09:30:00", measurementBy: "survey", measurementSurveyAt: "x" };
   ctx.o = overdue;
   assert.equal(vm.runInContext("measurementOverdueDayKey(o, new Date(2026, 11, 20))", ctx), "2026-12-10");

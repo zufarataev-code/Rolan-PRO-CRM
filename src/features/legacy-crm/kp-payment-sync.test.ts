@@ -486,6 +486,6 @@ test('a late GET answer for an older KP version does not touch the current versi
 test('opening the project reads the KP from the server; the deposit step names the client’s choice', () => {
   assert.match(fn(stages, 'projectFeedHtml'), /setTimeout\(\(\) => premiumSyncClientProposal\(o\.id\), 0\);/);
   assert.match(fn(stages, 'premiumSyncClientProposal'), /const requestedId = prop\.canonicalProposalId;\n\s*fetch\(`\/api\/v1\/proposals\/\$\{encodeURIComponent\(requestedId\)\}`/);
-  assert.match(fn(stages, 'premiumSyncClientProposal'), /premiumApplyServerProposalState\(oid, server, requestedId\)/);
+  assert.match(fn(stages, 'premiumSyncClientProposal'), /premiumApplyServerProposalState\(oid, server, requestedId(?:, \{ background \})?\)/);
   assert.match(html, /Клиент подписал КП и выбрал \$\{paymentMethodLabel\(kpOnlinePaymentMethod\(o\.kpOnline\.method\)\)\}/);
 });

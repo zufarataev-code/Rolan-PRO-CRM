@@ -2,7 +2,10 @@ import { NextRequest } from "next/server";
 
 import { holdForClientHours } from "@/features/client-hours/queue";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
+import { managerMailFilter } from "@/features/gmail/manager-mail";
 import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
+import { sendingMailbox } from "@/features/mail/mailflare-core";
+import { activeMailflare, mailboxOfRow, mailboxReadFilter, mailViewerOf } from "@/features/mail/mailflare";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -18,10 +21,16 @@ export async function GET(request: NextRequest) {
   const direction = request.nextUrl.searchParams.get("direction")?.trim() || "";
   const labelId = request.nextUrl.searchParams.get("label_id");
   if (labelId && !isGmailUserLabelId(labelId)) return apiError(400, "invalid_payload", "Invalid Gmail label.");
+  const mailbox = request.nextUrl.searchParams.get("mailbox")?.trim().slice(0, 200) || "";
   const connection = await primaryGmailConnection();
   if (!connection?.is_active) return apiSuccess({ messages: [] });
+  // With Mailflare each manager has an own mailbox: the owner sees all, a manager the shared info@ plus their own.
+  const mailflare = activeMailflare();
+  const access = mailflare ? mailboxReadFilter(mailflare, mailViewerOf(auth.session), mailbox || null) : {};
+  const hidden = auth.session.roles.includes(ROLE_CODES.OWNER) ? {} : managerMailFilter();
   const messages = await prisma.gmailMessage.findMany({
     where: {
+      AND: [access, hidden],
       gmail_connection_id: connection.gmail_connection_id,
       ...(labelId ? { label_ids: { has: labelId } } : {}),
       ...(orderId ? { legacy_order_id: orderId } : {}),
@@ -58,6 +67,7 @@ export async function GET(request: NextRequest) {
       legacy_client_id: message.legacy_client_id,
       legacy_order_id: message.legacy_order_id,
       attachments: message.attachment_meta,
+      mailbox: mailflare ? mailboxOfRow(mailflare, message) : null,
     })),
   });
 }
@@ -73,6 +83,8 @@ export async function POST(request: NextRequest) {
     in_reply_to?: string | null;
     legacy_order_id?: string | null;
     legacy_client_id?: string | null;
+    /** Mailflare: the «От кого» mailbox; must be one this user may write from. */
+    from?: string | null;
     purpose?: "client_correspondence" | "order_transactional" | "marketing" | "broadcast";
     audience?: "staff" | "client";
   };
@@ -85,6 +97,11 @@ export async function POST(request: NextRequest) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || !subject || !messageBody) {
     return apiError(400, "invalid_payload", "Valid to, subject and body fields are required.");
   }
+  const viewer = mailViewerOf(auth.session);
+  const mailflare = activeMailflare();
+  // The mailbox is checked here, before the letter can wait in the client-hours queue.
+  const fromMailbox = mailflare ? sendingMailbox(mailflare, viewer, body?.from ?? null) : null;
+  if (mailflare && !fromMailbox) return apiError(403, "mailbox_forbidden", "This mailbox is not available to you.");
   try {
     // Owner, 2026-12-17: a client gets email only in client hours (8:00–18:00 LA); outside them it waits
     // in the queue and goes at the next 8:00. A reply to a client who wrote within the hour goes at once.
@@ -99,7 +116,7 @@ export async function POST(request: NextRequest) {
         legacyOrderId: body?.legacy_order_id ?? null,
         legacyClientId: body?.legacy_client_id ?? null,
         actorUserId: auth.session.user.user_id,
-        meta: { threadId: body?.thread_id ?? null, inReplyTo: body?.in_reply_to ?? null },
+        meta: { threadId: body?.thread_id ?? null, inReplyTo: body?.in_reply_to ?? null, from: fromMailbox?.address ?? null },
       },
       { audience: body?.audience === "staff" ? "staff" : "client", onlyKnownClients: true },
     );
@@ -112,6 +129,7 @@ export async function POST(request: NextRequest) {
       inReplyTo: body?.in_reply_to,
       legacyOrderId: body?.legacy_order_id,
       legacyClientId: body?.legacy_client_id,
+      fromChecked: fromMailbox?.address ?? null,
     });
     await prisma.activityLog.create({
       data: {
@@ -120,7 +138,7 @@ export async function POST(request: NextRequest) {
         entity_id: null,
         action_key: "gmail.message.sent",
         message: `Email sent to ${to}.`,
-        metadata: { gmail_message_id: sent.id, legacy_order_id: body?.legacy_order_id || null },
+        metadata: { gmail_message_id: sent.id, legacy_order_id: body?.legacy_order_id || null, from: sent.from ?? null },
       },
     });
     return apiSuccess({ message_id: sent.id, thread_id: sent.threadId });

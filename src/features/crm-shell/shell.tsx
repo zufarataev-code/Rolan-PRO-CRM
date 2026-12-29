@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
+import { CrmLink } from "@/features/crm-shell/crm-link";
 import { GlobalSearch } from "@/features/crm-shell/global-search";
 import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
 import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmMoneyFrame, crmMoneyTab, crmNavigateTarget, crmProjectFrame, crmSectionSrc, crmTeamFrame, type CrmMoneyTab, type CrmNavItem } from "@/features/crm-shell/nav";
@@ -114,7 +115,7 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
   const Icon = item.icon;
   // Every section opens the same way — inside this frame, whether it is already redrawn or not.
   return (
-    <Link
+    <CrmLink
       href={item.href}
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
@@ -122,7 +123,7 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
     >
       <NavIcon item={item} Icon={Icon} size={22} />
       <span className="truncate">{item.title}</span>
-    </Link>
+    </CrmLink>
   );
 }
 
@@ -542,7 +543,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           const active = crmNavActive(pathname, item.href);
           const Icon = item.icon;
           return (
-            <Link
+            <CrmLink
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
@@ -551,7 +552,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             >
               <NavIcon item={item} Icon={Icon} size={26} />
               {"label" in item ? item.label : item.title}
-            </Link>
+            </CrmLink>
           );
         })}
         <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : role === "measurer" ? window.location.assign("/legacy-crm#/menu") : setMenuOpen(true)}>

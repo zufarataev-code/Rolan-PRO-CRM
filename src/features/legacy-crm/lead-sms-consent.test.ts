@@ -92,7 +92,7 @@ test('a measurement is not booked without the project address', () => {
 });
 
 test('a project without an address offers to add it in its header', () => {
-  const header = fn(html, 'renderProjectCommandHeader');
+  const header = fn(html, 'projectPassHtml');
   assert.match(header, /data-project-add-address onclick="openProjectAddressPrompt\('\$\{o\.id\}'\)"/);
   assert.match(fn(html, 'openProjectAddressPrompt'), /measurementAddressReady\(getOrder/);
 });

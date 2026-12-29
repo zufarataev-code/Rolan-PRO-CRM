@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { ChoiceGroups, hasRoomChoices } from "@/components/proposal-choice-groups";
 import type { SmartStoryLine } from "@/components/smart-proposal-story";
 import { DIRECTION_SHOWCASES, RP_LOGO_SRC, type ProposalLanguage } from "@/features/proposals/service-showcase";
 import { paginatePriceLines } from "@/features/proposals/smart-story";
@@ -318,7 +319,9 @@ function SolarServices({
           {facts.length ? <span><b>{facts.join(" · ")}</b></span> : null}
         </div>
 
-        {choices.length ? (
+        {hasRoomChoices(choices) ? (
+          <ChoiceGroups lines={choices} disabled={disabled} onPick={onPick} fallbackHeading={t(story.servicesText.filmChoice)} drawings={drawings} />
+        ) : choices.length ? (
           <>
             <div className="sps-group">{t(story.servicesText.filmChoice)}</div>
             <div className="sps-lines">

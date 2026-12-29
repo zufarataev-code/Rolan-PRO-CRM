@@ -142,7 +142,9 @@ test("server keeps exactly one alternative per choice group and counts it in the
   assert.equal(choiceGroupOf({ choice_group: "film_variant" }), "film_variant");
   assert.equal(choiceGroupOf({}), "");
   assert.equal(choiceGroupOf(null), "");
-  assert.match(publisher, /members\.forEach\(\(item\) => \{ item\.clientSelected = item === keep; \}\)/);
+  // Owner, 2026-12-28: one whole option per group (a smart option is a bundle of lines), shared with the server.
+  assert.match(publisher, /const selection = resolveChoiceSelection\(/);
+  assert.match(publisher, /item\.clientSelected = selection\.get\(String\(index\)\) === true;/);
   assert.match(publisher, /!item\.isOptional \|\| \(choiceGroupOf\(item\.dynamicFields\) && item\.clientSelected\)/);
   assert.match(service, /async function enforceProposalChoiceGroups/);
   assert.match(service, /const chosenAlternatives = await enforceProposalChoiceGroups\(tx, proposal\.proposal_id, input\.items\)/);

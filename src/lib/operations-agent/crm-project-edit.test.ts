@@ -72,9 +72,15 @@ test("booking a measurement moves a consultation project to «measurement_schedu
   assert.deepEqual(result.payload.clients, workspace().clients);
 });
 
-test("a measurement needs the address and a measurer by role", () => {
+// Owner, 2026-12-28: «по умолчанию, если назначаешь замер, он должен приходить ко мне. Пока других людей у меня нет».
+test("a measurement needs the address; without a name it goes to the only measurer", () => {
   assert.equal(plan(workspace({ address: "" }), { project: "o1", measurement_at: "2026-12-19 10:00" }).code, "invalid_payload");
-  const noMeasurer = plan(workspace({ measurerId: "" }), { project: "o1", measurement_at: "2026-12-19 10:00" });
+  const only = plan(workspace({ measurerId: "" }), { project: "o1", measurement_at: "2026-12-19 10:00" });
+  assert.equal(only.ok, true);
+  assert.equal(only.payload.orders[0].measurerId, "u_z1");
+  const two = workspace({ measurerId: "" });
+  two.users.push({ id: "u_z2", name: "Second", role: "measurer" });
+  const noMeasurer = plan(two, { project: "o1", measurement_at: "2026-12-19 10:00" });
   assert.equal(noMeasurer.ok, false);
   assert.match(noMeasurer.message, /measurer/);
   const installer = plan(workspace({ measurerId: "" }), { project: "o1", measurement_at: "2026-12-19 10:00", measurer: "u_i2" });

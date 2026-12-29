@@ -1,0 +1,15 @@
+{
+  "name": "RolanPro CRM leads",
+  "sourceId": "${CRM_REPORTING_SOURCE_ID}",
+  "destinationId": "${WAREHOUSE_DESTINATION_ID}",
+  "status": "inactive",
+  "schedule": { "scheduleType": "cron", "cronExpression": "0 15 * * * ?" },
+  "namespaceDefinition": "custom_format",
+  "namespaceFormat": "rolanpro_crm",
+  "nonBreakingSchemaUpdatesBehavior": "disable_connection",
+  "configurations": {
+    "streams": [
+      { "namespace": "crm_reporting", "name": "lead_facts", "syncMode": "full_refresh_overwrite" }
+    ]
+  }
+}

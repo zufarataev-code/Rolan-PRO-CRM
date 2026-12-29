@@ -158,3 +158,46 @@ test('the client sees the total sq ft while the sizes are hidden (falls back to 
   const block = readFileSync('src/components/proposal-offer-block.tsx', 'utf8');
   assert.match(block, /filmLine\(option\.film, option\.area_sqft\)/);
 });
+
+// Owner, 2026-12-28 (call, Roger's kind of house, TEST DATA): «ставь 15, дай скидку, и 12» for the solar rooms,
+// «смарт-пленка… 65 и сделай скидку… по 45» for the kitchen. The solar promo never lowers smart to $12.
+test("mixed project: solar $15 → $12 and smart $65 → $45, each with its own promo price", () => {
+  const { ctx, order } = world("solar_film");
+  ctx.getCatalogItem("sol").retailPerSqft = 15;
+  ctx.getCatalogItem = ((get) => (id: string) => (id === "sm" ? { id: "sm", name: "Smart Prime", model: "Imperial 85", category: "smart", retailPerSqft: 65 } : get(id)))(ctx.getCatalogItem);
+  ctx.windowCatalog = (w: any) => ctx.getCatalogItem(w.catalogId);
+  ctx.windowIsSmartFilm = (_o: any, win: any) => win.catalogId === "sm";
+  order.measurements.rooms = [
+    { id: "rooms", name: "Rooms", windows: [{ id: "w1", catalogId: "sol", area: 357.58 }] },
+    { id: "kitchen", name: "Kitchen", windows: [{ id: "k1", catalogId: "sm", area: 42.43 }] },
+  ];
+  const main = { id: "m", orderId: "o", selections: { rooms: {}, windows: {}, products: {}, services: {} }, offer: { promoPerSqft: 12, promoSmartPerSqft: 45, days: 3 } };
+  const offer = plain(ctx.premiumOfferCalc(main));
+  assert.equal(offer.base_per_sqft, 15, "the regular price the client reads is the solar film's");
+  assert.equal(offer.promo_per_sqft, 12);
+  assert.equal(offer.promo_smart_per_sqft, 45);
+  assert.equal(offer.discount, 1921.34, "$1,072.74 off the rooms and $848.60 off the smart kitchen");
+
+  // The single-rate promo of before would have taken smart down to $12 too.
+  const solarOnly = plain(ctx.premiumOfferCalc({ ...main, offer: { promoPerSqft: 12, days: 3 } }));
+  assert.equal(solarOnly.discount, 1072.74, "no smart promo price — smart keeps $65");
+});
+
+test("each film line carries its sq ft and promo price, so the discount follows the client's pick", () => {
+  const vmCtx: any = {};
+  vm.createContext(vmCtx);
+  vm.runInContext(fnOf(html, "premiumOfferPromoLines"), vmCtx);
+  const items = [
+    { item_kind: "film", unit_label: "sq ft", quantity: 357.58, line_price: 5363.7, client_selected: true, service_code: "SOLAR_FILM" },
+    { item_kind: "film", unit_label: "sq ft", quantity: 42.43, line_price: 2757.95, client_selected: true, service_code: "SMART_FILM", dynamic_fields: { choice_option: "kitchen:a" } },
+    { item_kind: "film", unit_label: "sq ft", quantity: 42.43, line_price: 636.45, client_selected: false, service_code: "SOLAR_FILM", dynamic_fields: { choice_option: "kitchen:b" } },
+    { item_kind: "service", unit_label: "each", quantity: 1, line_price: 1000, client_selected: true, service_code: "SMART_FILM", dynamic_fields: { smart_role: "electrical" } },
+  ];
+  const offer = plain(vmCtx.premiumOfferPromoLines(items, { promo_per_sqft: 12, promo_smart_per_sqft: 45, discount: 1921.34 }));
+  assert.equal(offer.by_line, true);
+  assert.equal(offer.discount, 1921.34);
+  assert.deepEqual(items.map((item: any) => item.dynamic_fields?.promo_per_sqft ?? null), [12, 45, 12, null]);
+  assert.equal((items[1] as any).dynamic_fields.choice_option, "kitchen:a", "the line's own fields stay");
+  const server = normalizePromoOffer(offer);
+  assert.equal(server?.by_line, true);
+});

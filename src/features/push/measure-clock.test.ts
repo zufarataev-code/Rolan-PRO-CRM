@@ -48,6 +48,16 @@ test("an exact time flags at that minute; arrival, a done measurement or a draft
   assert.equal(measureClockEvents([order({ quickEntryDraft: true })], clients, people, end + minutes(10)).length, 0);
 });
 
+// Owner, 2026-12-28: sizes marked «со слов клиента» before the booking hid the visit and silenced its reminders.
+test("a mark older than the booking does not silence the clock; a real hand-in does", () => {
+  const timeline = [{ key: "measurement_scheduled", at: new Date(start - minutes(120)).toISOString() }];
+  const before = new Date(start - minutes(180)).toISOString();
+  const count = (extra: Record<string, unknown>) => measureClockEvents([order({ timeline, ...extra })], clients, people, end + minutes(1)).length;
+  assert.equal(count({ measurementBy: "client", measurementDoneAt: before }), 1);
+  assert.equal(count({ measurementDoneAt: before }), 1);
+  assert.equal(count({ measurementDoneAt: new Date(start + minutes(20)).toISOString() }), 0);
+});
+
 test("a «Начал» left from an earlier date does not hide the flag", () => {
   const stale = order({ measureVisit: { startedAt: new Date(start - 3 * 24 * 60 * minutes(1)).toISOString() } });
   assert.equal(measureClockEvents([stale], clients, people, end + minutes(5)).length, 1);

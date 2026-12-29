@@ -1,5 +1,123 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-29 — Коммерческие названия комнат на замере (Cursor)
+
+- Ветка `cursor/commercial-room-presets-0a4e` от `main`, PR #1081. Не сливать без слова владельца.
+- На замере сверху выбор «Резиденция» / «Коммерческое». Для B2B или компании новый замер открывается как коммерческий. Уже внесённые замеры без типа остаются резиденцией и не переписываются. Тип можно сменить позже; старые имена комнат не меняются.
+- Коммерческие кнопки: Офис 1, Офис 2…, Фасадные окна (сторона и этаж по желанию), Ресепшен, Переговорная, Конференц-зал и остальные из списка владельца. Резиденция — прежние комнаты плюс «Своё название». Оба списка владелец правит в Настройки → «Названия комнат».
+- Имена комнат идут в ТЗ, заказ-наряд, PDF и строки КП как раньше. Английское КП переводит новые имена так же, как «Гостиная».
+- Миграция `20261229180000_measurement_room_presets` только добавляет: пустая таблица списков и необязательный `surveys.property_type`. Рабочие записи не менялись.
+- Проверено: `npm test` 3393/3393, `tsc --noEmit` чисто, `npm run build` прошёл, `e2e/commercial-rooms.browser.ts` на 390 в светлой теме. Снимки: `/opt/cursor/artifacts/commercial_type_selector_light_390.png`, `commercial_room_picker_light_390.png`, `commercial_settings_list_light_390.png`. Не слито.
+
+## 2026-12-29 — Календарь менеджера: карточка входа и роль (Cursor)
+
+- Ветка `cursor/manager-calendar-shared-e8e7` от `main` (`d1adb687`, релиз `v2026.12.29-1`). Не сливать без слова владельца.
+- После выпуска #1071 владелец сообщил: Данила и Миша по-прежнему не видят календарь. Живая база с этой машины недоступна (PostgreSQL продакшена слушает только сам сервер), записи Данилы и Миши не прочитаны и не менялись. Служебный worker кэширует только картинки бренда и сразу забирает новую версию; `/api/health` отвечает.
+- На тестовой копии менеджер с обычной ролью `MANAGER` и привязанной карточкой видит сегодняшний монтаж чужого проекта, замер и задачу. Пустой календарь получился в двух случаях кода: вход без карточки сотрудника (календарь брал пустую связь из сессии и отвечал «карточка не привязана») и роль, записанная не как `MANAGER` (`manager`, `sales`, `office`, `Менеджер`) — такой вход календарь считал замерщиком и не показывал чужие выезды и задачи.
+- Календарь берёт карточку из той же кадровой связи, что и рабочая CRM. Роль менеджера узнаётся и в этих записях. Данные продакшена не менялись.
+- Проверено: `npm test`, `tsc --noEmit`. Снимки менеджера, светлая тема: `/opt/cursor/artifacts/manager_calendar_light_390.png`, `/opt/cursor/artifacts/manager_calendar_light_1280.png`. Не слито.
+
+## 2026-12-29 — Задачи с датой на общем календаре (Cursor)
+
+- Ветка `cursor/calendar-tasks-visible-e8e7` от `main` (`11766a88`). Не сливать без слова владельца.
+- Владелец, 29.12, с телефона: календарь на живой CRM открывается, задач на нём нет ни у владельца, ни у менеджеров. Причина: `/crm/calendar` берёт только выезды проектов (консультации, замеры, монтажи, рекламации). Задачи живут в `db.tasks` и видны в разделе «Задачи», на календарь они не попадали. Фильтр районов и светлая тема тут ни при чём: ответ календаря задач не содержал.
+- На живой CRM `v2026.12.28-23` (`11766a88`) менеджер видел в календаре только выезды своих проектов: чужой монтаж выглядел как пустой день. Владелец этот отбор не проходит; на тестовой копии у владельца сегодняшний монтаж и замер на месте. Дата без времени читалась как полночь UTC и вставала на предыдущий вечер Лос-Анджелеса. Теперь менеджер видит все выезды команды, чужой проект с календаря не открывается, дата без времени остаётся на своём дне, одна битая запись не опустошает календарь.
+- Теперь открытая задача с датой стоит на том же календаре, что и выезды. Владелец видит все такие задачи. Менеджер видит свои и общие, без исполнителя. Задача без даты и выполненная на календарь не попадают. Одна задача показывается один раз. Выезды проектов остаются. На телефоне плитки видов стоят в два ряда по три, чтобы «Рекламации» и «Консультации» не обрезались.
+- Проверено: `npm test` 3387/3387, `tsc --noEmit` чисто, `npm run build` прошёл, `e2e/calendar-tasks.browser.ts` на тестовой базе (до правки тест падал). Снимки: `/opt/cursor/artifacts/calendar_tasks_owner_light_390.png`, `calendar_tasks_manager_light_390.png`. PR #1071. PR #1007 и #1069 тоже правят календарь или `crm-shell-models.js`: кто сольётся вторым, соединяет заново. Не слито.
+
+## 2026-12-29 — Карточка проекта первой и «Скачать PDF» в заказ-наряде (Claude)
+
+- Ветка `claude/project-card-first` от `main` (`beb89e6`). Не сливать и не выпускать без слова владельца.
+- Владелец, 29.12, с телефона: «Я должен видеть карточку проекта. Адрес, контакт», «жму печать заказ-наряд, он не печатается». Причины: в «Обзоре проекта» не было ни контакта, ни адреса, ни заказ-наряда; файла PDF не существовало, обе кнопки только звали окно печати браузера из страницы внутри CRM.
+- Одна карточка (`projectPassHtml`) стоит первой на странице проекта и в «Обзоре»: клиент, адрес с картой, телефон, SMS, WhatsApp, почта, ближайший монтаж с бригадой, кнопка «Заказ-наряд». Предупреждения стоят под карточкой.
+- «Следующий шаг», карточка и заказ-наряд называют один и тот же ближайший выезд (`projectNextInstallPlan`), а не прошедший выезд электрика.
+- «Скачать PDF» собирает файл на самом устройстве (`rpHtmlToPdf`), без сервера и новых библиотек. На iPhone и «Скачать PDF», и «Печать» открывают меню телефона с файлом.
+- На компьютере убрана пустая полоса внизу, которая обрезала страницу; «Следующий шаг» в тёмной теме больше не белый.
+- Схема базы, расчёты, зарплата и сообщения клиентам не менялись. Личные номера монтажников в карточку не попадают.
+- Проверка: `project-pass.test.ts` и тесты карточки, снимки 390 и 1190 px в обеих темах на тестовых данных в WebKit. Не проверено: меню на настоящем iPhone.
+- Дальше: зелёный CI, слово владельца. PR #995 (компактный вид) правит те же файлы: второй из них соединяется с `main` заново.
+
+## 2026-12-28 — Плёнка в пути: посылки UPS в проектах (Claude)
+
+- Ветка `claude/project-thread-sobl14` от `main` (`00dee87c`). Владелец, 28.12 (звонок): выпускать PR #1058.
+- Просьба владельца 28.12 (звонок): трек приходит на почту или он даёт его сам, CRM цепляет посылку к проекту, каждый день проверяет дату, менеджер видит, когда приедет плёнка. Если дата сдвинулась и монтаж под угрозой: задача менеджеру и письмо клиенту с извинением.
+- `src/features/film-parcels`: `core.ts` (что сказано в письме UPS, какие проекты названы), `ups-api.ts` (официальный UPS Tracking по номеру), `delivery.ts` (что видит проект, задача, письмо), `service.ts` (раунд каждые 10 минут, `FILM_PARCELS_ENABLED=false` выключает). Таблицы `film_parcels` и `film_parcel_letters` (миграция `20261228210000_film_parcels`, только добавляет).
+- Источники: письма `pkginfo@ups.com` и `mcinfo@ups.com` на info@, письма поставщиков с номером 1Z, номер от владельца. Страницу отслеживания UPS программа не читает: условия сайта UPS это запрещают. Для номеров, о которых UPS не пишет, нужен ключ UPS в «Центре управления» (сервис `ups`).
+- Проект находится по номеру (`R-261223-502` или «project 502») в письме поставщика или в UPS Reference. Неясное и номера двух проектов сразу CRM не угадывает: спрашивает владельца в `/crm/materials`.
+- Правило владельца: менеджер не видит, откуда плёнка. В данные CRM (`order.filmDelivery`) пишутся только состояние и день. Поставщик, PO, стоимость и трек в «Подготовке материала» менеджеру не отдаёт сервер (`film-origin.ts`), письма самой UPS скрыты у него в «Почте» (`src/features/gmail/manager-mail.ts`, единственное место этого правила), письма поставщиков в info@ он видит (владелец, 28.12, звонок: «инфо это общая почта, они должны видеть»), `/api/v1/film-parcels` отвечает только владельцу.
+- Письмо клиенту выключено (`settings.filmDelivery.clientLetter`), включает владелец в `/crm/materials`. Одно письмо на один день монтажа, новая дата UPS должна продержаться 6 часов (за 2 дня до монтажа без ожидания), только в часы для клиентов.
+- В письмо-заявку поставщику добавлены номер проекта и просьба указать его в UPS (`shippingRequest`), в маршруте, а не в `procurement.ts`: тот файл меняет PR #1005.
+- Не менялось: заявки на закупку и склад по-прежнему показывают менеджеру поставщика (там он сам заказывает плёнку), FedEx не отслеживается.
+- Проверка: `core.test.ts`, `delivery.test.ts`, `ups-api.test.ts`, `film-origin.test.ts`, `e2e/film-parcels.browser.ts` (выдуманные письма, владелец и менеджер, 390 и 1440, обе темы).
+
+## 2026-12-28 — Раздел «Сообщения»: Messenger, WhatsApp и SMS вместе (Claude)
+
+- Ветка `claude/project-thread-rhv7qy`, PR #1037. Владелец, 28.12: «выпускай сейчас» (WhatsApp и SMS, Messenger после обновления бота).
+- Окно «Входящие сообщения» стало разделом «Сообщения»: один список, у каждой строки значок канала, сверху отбор по каналу. В окне клиента рядом с SMS и WhatsApp появилась вкладка Messenger, в карточке лида после касаний стоит вся переписка.
+- Менеджер читает переписку, отвечает текстом, фото или файлом. После ответа из CRM бот Gene молчит с этим клиентом 12 часов, кнопка возвращает его раньше. Через 24 часа после последнего сообщения клиента Facebook ответ не принимает: поле закрыто, причина написана.
+- Владелец, 28.12: «Кто писал? Лид». В списке и в открытой переписке видно имя, канал и лид или проект, карточка открывается одним нажатием. Если лида ещё нет, кнопка «+ Завести лида» открывает заполненную форму и возвращает в переписку; Messenger привязывается к новому лиду (`link_lead`).
+- Соединено с PR #1038 (фото и файлы в диалоге): кнопки «🖼 Фото» и «📎 Файл», перетаскивание и вставка работают и для Messenger. Файл попадает в открытый канал, файлы соседней вкладки ждут там.
+- Открытая переписка не пропадает, когда CRM перерисовывается сама (новый лид, письмо, звонок): сообщения возвращаются в окно после каждой перерисовки, и для SMS с WhatsApp тоже. Ошибку нашла проверка PR #1056.
+- Новые таблицы `messenger_contacts`, `messenger_messages`, `messenger_reads`; старые не менялись. Токен страницы остаётся в воркере бота.
+- Проверено: тесты переписки и воркера, снимки в тёмной и светлой теме делает CI (`e2e/messenger-inbox.browser.ts`). Клиентам ничего не отправлялось.
+- Мешает: воркер выкладывается отдельно от CRM, нужен вход в Cloudflare и секрет `MESSENGER_APP_SECRET`. До этого переписка Messenger в CRM пустая, WhatsApp и SMS работают. Файлы воркера трогают также PR #843 и #619.
+- Дальше: зелёный CI, выпуск CRM (слово владельца есть), воркер отдельно по его слову.
+
+## 2026-12-28 — Академия монтажника: урок «Работа в доме клиента» (Claude)
+
+- Ветка `claude/installer-client-home-lesson-d28h7`, поверх PR #976 (`claude/academy-by-role-k7nps8`). Владелец по телефону: бахилы, обход с хозяином и приёмка стёкол, повреждения без хозяина фотографируем и шлём менеджеру проекта, пол и мебель накрываем плёнкой, вещи двигаем с разрешения, сдача и подпись акта (клиента нет: ссылка), благодарность и отзыв.
+- Новый урок монтажника с коротким тестом из 6 вопросов, проходной балл 80%. Урок отмечается пройденным только тестом, результат хранится на карточке человека, как экзамен. Урок и тест есть в Академии и в кабинете монтажника. Формулировки взяты из сценариев роликов, расхождений нет.
+- Оплата монтажнику в уроке не упоминается: выполненная работа оплачивается и без подписи клиента.
+- Проверка: `academy-by-role.test.ts`, `e2e/academy-by-role.browser.ts` (обе темы, 1440 и 390). Слито в ветку #976, выпускается вместе с ним: владелец 29.12 ответил «Да».
+- Второй Академии нет: правится тот же раздел (`renderAcademy`, `installerDayAcademyHtml`), уроки берутся из одного списка `ACADEMY_LESSONS`. Правило владельца 29.12: новое только в `/crm`. Раздел переезжает туда вместе с кабинетом монтажника, старый тогда удаляется.
+
+## 2026-12-28 — Путь замерщика: карточка клиента, «Я на объекте», потом замер (Claude)
+
+- Ветка `claude/measurer-visit-flow-g4v22f` от `main` (`19ffbd9`, со ссылкой на карту из #1040). Не сливать и не выпускать без слова владельца. Внутри целиком ветка PR #1044 (Codex): слить нужно только один из двух.
+- Просьба владельца 28.12: из календаря замер открывает клиента и проект, а не модуль замера; «Я на объекте» стоит перед замером и работает без «Выехал»; замер открывается отдельной кнопкой, из него всегда есть выход в проект.
+- Карточка выезда в проекте (`measureVisitCardHtml`): до приезда большая «Я на объекте» и вторая «Выехал, сообщить клиенту»; после приезда «Внести замер» и «Закончил». Второй такой же «Следующий шаг» в ленте замерщика убран.
+- Этап «Замер» в строке этапов открывает карточку `openProjectMeasureStage`: размеры есть, видна их таблица и «Изменить или добавить»; размеров нет, видна кнопка «Добавить размеры». Модуль замера открывают только эти кнопки. Для «Определить на замере» учтено правило PR #991 (`projectFilmDecidedOnMeasure`), когда он будет слит.
+- Найдено проверкой в браузере и исправлено: у замерщика и монтажника тап по замеру в календаре (и пункты нижнего меню) открывал «Сегодня». Next запоминал один ответ для страницы `/legacy-crm` вместе с `#…` первой ссылки. Такие адреса теперь открывает обычная ссылка (`src/features/crm-shell/crm-link.tsx`).
+- Владелец, 28.12: «замерщик до сих пор не видит замеры, где я был утром». Причина: размеры отметили «со слов клиента» (это ставит `measurementDoneAt`), а выезд назначили после этого. Старая отметка считалась сдачей и прятала выезд. Теперь `measurementHandedInAt` не считает сданным выезд, пока отметка сделана со слов клиента или старше последнего назначения. По этому правилу работают экран и статистика замерщика, маршрут, «Не прибыл», кнопка «Сдать замер» и напоминания (`measure-clock.ts`). При сдаче пишется настоящая дата вместо старой. Данные проектов не правились.
+- Владелец, 28.12: замер и консультация без выбранного имени назначаются единственному замерщику (`defaultMeasurerId`, и в `update_crm_project`). Если замерщиков несколько, имя выбирает офис.
+- Не меняли: выезд, назначенный уже после этапа КП, виден в календаре, но не на экране «Сегодня».
+- Схема базы, расчёты, зарплата и сообщения клиентам не менялись.
+- Проверка: `measure-stage-card.test.ts`, `measure-visit.test.ts`, `measurer-portal-film.test.ts`, `measure-clock.test.ts`, `crm-project-edit.test.ts`, `stage-line-opens.test.ts`, `e2e/measurer-visit-flow.browser.ts` (замерщик, владелец, менеджер; 390 и 1440; обе темы). TypeScript, сборка и снимки идут в CI этого PR.
+
+## 2026-12-28 — «Центр управления»: внешние сервисы и их ключи (Claude)
+
+- Ветка `claude/project-thread-niwfzw`. Не сливать без слова владельца.
+- Раздел `/crm/control-center`, только владелец: список внешних сервисов, окно «Подключить» с минимальными правами и местом для ключа, доступ Claude и ChatGPT, журнал их действий. Досок, денег и карты проекта в нём нет.
+- Таблица `service_keys` (миграция `20261228040000_service_keys`, только добавляет). Ключ зашифрован, наружу выходят последние 4 знака. API: `/api/v1/control-center`, ассистентам закрыт.
+- Ключи Stripe и Google Ads хранятся там же, где раньше. Остальные ключи пока только хранятся и проверяются: действия в самих сервисах (`getServiceKey`) добавляются отдельно по каждому сервису.
+
+## 2026-12-28 — Фото и файлы из диалога с клиентом (Claude)
+
+- Ветка `claude/project-thread-tkyvku`. Не сливать без слова владельца.
+- Причина жалобы («с компьютера не могу выбрать»): кнопка CRM в тестовой копии открывает выбор и отправляет файл. Вероятно, окно выбора на Mac гасит снимки из программы «Фото», когда в одном фильтре фото, видео и PDF. На Mac владельца не проверено.
+- Файл можно перетащить в диалог, вставить или выбрать: «🖼 Фото» (только фото и видео) и «📎 Файл» (без фильтра). Файлы ждут над полем текста, лишний убирается крестиком, клиенту уходят только по «Отправить». Работает и на вкладке SMS, и на вкладке WhatsApp (владелец: «смс и WhatsApp»), в проекте и в переписке по номеру без проекта.
+- Одно сообщение на файл, текст идёт с первым фото или видео. Не ушедший файл остаётся. Повтор идёт с тем же `clientRef`: если сообщение ушло, а ответ потерялся, сервер находит его в `twilio_messages` и второй раз не отправляет. Вне рабочих часов написано, когда файлы уйдут.
+- Ограничения WhatsApp у Twilio: фото до 5 МБ (HEIC и тяжёлые фото CRM переводит в JPG сама), видео только MP4 до 16 МБ, PDF до 16 МБ. Остальное не добавляется, причина написана по-русски. Видео MOV с iPhone не принимается.
+- SMS с файлом (MMS) идёт с того же номера Twilio 833, что и обычные SMS, новых сервисов нет. Фото Twilio сам ужимает под оператора. PDF и видео не ужимает: с toll-free номера больше 600 КБ не доставляются (11751), поэтому CRM берёт в SMS до 580 КБ, а на больший файл пишет причину и предлагает WhatsApp. PDF по MMS открывается не у всех, об этом есть предупреждение. Цена Twilio на 28.12: около 3 центов за сообщение с файлом против 1,3 цента за часть обычной SMS.
+- STOP клиента и рабочие часы действуют на SMS с файлом так же, как на обычную SMS.
+- Код: `chatFiles*`, `chatDrop*`, `chatPasteFiles` в `private/legacy/rolanpro-crm-cloud.html`; тесты `src/features/twilio/whatsapp-files.test.ts`, `e2e/chat-files.browser.ts` (1440 и 390, обе темы). На сервере: `sentWithClientRef`, `media` в `sendSms`, проверка в `messages/route.ts`, файлы в очереди рабочих часов; база не менялась.
+- Клиентам при проверке ничего не отправлялось. CI после отправки. Не слито.
+
+## 2026-12-28 — Адрес в карточке клиента открывает Google Карты (Claude)
+
+- Ветка `claude/project-thread-bx4uwl`, PR #1040. Не сливать без слова владельца. PR #1016 (рекламации в карточке клиента) правит соседние строки, не те же.
+- Просьба владельца 28.12: адрес в карточке клиента всегда ссылка на Google Карты, жирный и на видном месте. Теперь это отдельная строка сразу под именем: жирный адрес и «Карта ↗», на телефоне высота нажатия от 44 px.
+- Где: карточка в «Клиентах», окно «Контакты и каналы связи», «Адреса» клиента, левая колонка проекта и «Клиент и связь». Переключатель карт в настройках эту ссылку не выключает.
+- Несколько адресов: основной сверху, остальные под строкой «Другие адреса: N», каждый своей ссылкой. Адреса нет: «Адрес не указан» без ссылки, в проекте остаётся кнопка «Добавить адрес объекта».
+- Проверка: `client-address-link.test.ts`, `e2e/client-address.browser.ts` (обе темы, 1440 и 390). Полный `npm test`, TypeScript, сборка и снимки идут в CI этого PR.
+- Адрес пока остаётся текстом на доске проектов, в календаре, в лидах и на «Главной»: владельцу предложено отдельно.
+
+## 2026-12-28 — CRM lead reporting for Metabase (Codex)
+
+- [Review branch](https://github.com/zufarataev-code/Rolan-PRO-CRM/pulls?q=head%3Acodex%2Fmetabase-lead-sync) `codex/metabase-lead-sync` from `423d29f5`. Added a restricted PostgreSQL view and an inactive [hourly Airbyte connection template](analytics/airbyte-leads.json). No production changes.
+- Verified on disposable PostgreSQL 17 with an empty bootstrap, zero Prisma drift and view-only access. All 3,193 unit tests (GNU coreutils), 43 E2E tests, typecheck, build and Airbyte API schema validation passed.
+- Pending review and release approval. Follow the [connection and rollback guide](docs/METABASE_LEADS.md) to configure the restricted source, verify the warehouse destination, enable the sync and reconcile two refreshes in Metabase.
+
 ## 2026-12-28 — Календарь: неоновая карта и районы поверх пульта владельца (Cursor)
 
 - Ветка `cursor/calendar-neon-districts-452f`, PR #986. Подтянута к `main` (`70cfcc3c`) после слияния PR #1035. Не сливать.
@@ -28,6 +146,24 @@
 - В понедельник день монтажа — воскресенье прошлой недели. Проверка открывала прошлую неделю через `state.payrollShift`, а зарплата с 26.12 берёт период из `crmPeriodSet('payroll', 'week', -1)`. Из‑за этого падало `Cannot read properties of undefined (reading 'payrollShift')`.
 - Исправлена только `e2e/travel-compensation.browser.ts`. На тестовой базе проверка прошла на 1440 и 390: карточка, «Зарплата» за 21–27 дек и кабинет монтажника показывают «Компенсация за дорогу».
 - Проверено: `npm test` 3182/3182, `tsc --noEmit` чисто. CI после отправки. Не слито.
+
+## 2026-12-26 — Окно размеров для менеджера на весь экран (Claude)
+
+- Результат (только компьютер, от 1024 px; телефон не тронут): «Внести замер» у менеджера, владельца и замерщика открывается на весь экран, внутри `/crm` поверх меню и панелей. У менеджера сверху «Окно / Дверь / Скайлайт» (у коммерческих ещё перегородка), под ними комната, тип, рама, ширина, высота, «Добавить»; ниже каждое окно одной строкой: размеры, тип, рама и плёнка правятся в строке, «Эскиз» показывает рисунок одного окна, «Ещё» — услугу, стекло, фото, заметки. Ширина, Enter, высота, Enter: окно добавлено. У замерщика на компьютере тот же экран: другие только заголовок «Замер объекта», «Подтвердить точные размеры», нижние кнопки, а поля замера на объекте (стекло, доступ, сторона, старая плёнка, фото, зона смарта) стоят под «Ещё»; число у «Ещё» показывает, сколько полей окна ещё не заполнено.
+- Рисунков на экране размеров нет: они в заказ-наряде (`renderWorkOrderWindows`), там же рама.
+- Плёнки идут по услуге: Magnetron сразу даёт SP 05–70. Правило одно для кассы и окна размеров: `serviceFilmFamilyFilter`.
+- Плёнка «Уточнить на замере» (`projectFilmDecidedOnMeasure`): у менеджера «Внести замер» открывает только выезд замерщика, без «Внести размеры сейчас»; «Плёнка уже известна» открывает размеры. Введённые размеры, плёнка или выбор «на месте» возвращают обычное окно.
+- Сверху повторов нет: направление названо один раз, плёнка проекта одной строкой, у комнаты и окна мелкое «Изменить».
+- Солнцезащитная плёнка выбирается по шагам: категория (`SOLAR_FILM_KINDS`: магнитронные, керамические, зеркальные, другие) → бренд → плёнка (`filmStepsHtml`). Один бренд в категории: шаг пропускается. Название категории меняется только в `SOLAR_FILM_KINDS`.
+- Категория хранится в поле плёнки `solarKind`. `ensureSolarFilmKinds` ставит её при загрузке по каталогу и данным производителей; поставленную вручную не трогает; плёнки не удаляются и не переименовываются. Владелец меняет её в карточке плёнки. Без подтверждения производителя: Stainless Steel, Optivision, Elegance (зеркальные), Traditional, Sunscape Select (другие).
+- Проверка: `manager-sizes-window.test.ts`, `solar-film-kinds.test.ts`, `e2e/manager-sizes.browser.ts` (10 и 26 окон, два экрана компьютера и телефон, обе темы, плёнка по услуге, путь менеджера: три окна с клавиатуры, дверь, закрыть и открыть снова, контраст).
+- Быстрый ввод: при печати без пауз терялись цифры (96 становилось 6) и окна, после удаления пропадал курсор. Причина: перерисовка на кадр позже, второй возврат курсора и выделение числа после первой цифры. Исправлено в `managerQuickAddWindow`, `restoreRenderPositionStable`, `selectNumberFieldOnFocus`, `managerDeleteWin`; `e2e/manager-sizes.browser.ts` печатает десять размеров без пауз. Вместе с #958 (вся ширина `/crm`) проверено: не спорят.
+- Окно хранится готовой разметкой (`state.modal`), поэтому перерисовка со стороны (значок сохранения, новый лид) между двумя цифрами стирала набранное. `restoreNewWindowDraft` возвращает черновик, курсор встаёт в конец числа. У замерщика в тёмной теме «Ещё» и «Выехал в …» снова читаются.
+- Вместе с замером макета v2 (#1015): телефон показывает его без изменений (`mm-v2-on`), компьютер от 1024 px показывает это окно вместо него. Общий разбор размеров `measureParseSize`: на компьютере тоже принимаются `36 1/2`, `36,5`, `3' 6"`, непонятный ввод не сохраняется. Новое окно берёт последнюю плёнку только своего направления.
+- Попутно, иначе проверка кабинета монтажника падала через раз: «Приехал», нажатое, пока ещё сохраняется «Поехал», получало отказ с просьбой включить геолокацию. `/api/v1/installer-geofence` теперь повторяет нажатие на свежих данных, до 4 раз.
+- Вместе с «Я на объекте» (#1046): на компьютере в окне размеров сверху «← Проект», он ведёт в карточку проекта, как на телефоне. После «Я на объекте» размеры открываются любому, даже если плёнка ещё «Уточнить на замере». Дата сдачи берётся из `measurementHandedInAt`.
+- Ветка: `claude/manager-sizes-fullscreen-b9zdo4`, PR #991 в `main`. Миграций нет.
+- Блокер: слияние и выпуск только после слова владельца «сливай».
 
 ## 2026-12-28 — Список замера: количество и одна точка комнаты (Cursor)
 
@@ -129,6 +265,16 @@
 - Снимки всех 12 сочетаний пересняты после исчезновения «Открываю раздел…». На телефоне чек варианта C больше не шире окна: сумма итога видна, таблица прокручивается вбок. Не слито.
 - Владелец выбрал карточки направлений как единственный вид «Состав» в обеих темах. Шапка карточки залита оттенком направления, буквы глубокого цвета, точка убрана. Переключатель `?kpVariant` снят. Цены и логика не менялись. Поля КП получили рамку `1px` `#3f4f4b`, радиус `8px`, высоту `46px` и жирное значение; тот же стандарт записан в `DESIGN.md` для всех форм. Слияние только по слову владельца. Не слито.
 - Итог и аванс перенесены в нижнюю панель вместе с кнопкой, вне прокрутки. Липкая полоса больше не закрывает строку карточки. Не слито.
+
+## 2026-12-24 — Подключение PWI Phone: контакты, «Не звонить», завершённые звонки (Claude)
+
+- Ветка `claude/pwi-phone-connection` от `main` `6c51ae7`, черновик PR #957. Ничего не выпущено и не подключено; ключ не создан.
+- Адреса `/phone-crm/v1/*` отвечают PWI Phone: поиск и карточка контакта, определение номера, проверка «Не звонить», приём завершённых звонков. Открывает их только ключ `pwi_phone` (Настройки → Интеграции), и больше ничего этот ключ не открывает. Ключ закрепляется за первой компанией PWI Phone, которая им воспользовалась.
+- «Не звонить» по номеру: таблица `do_not_call_numbers`, кнопка на карточках лида и клиента, кто и когда — в `activity_log`. Отметки холодной базы читаются там, где они стоят. Кнопка «Позвонить» через Zadarma не изменена и на отметку не смотрит.
+- Звонки PWI Phone (`pwi_phone_calls`) видны в «Звонках» карточки лида рядом с Zadarma; у карточки клиента «Звонки» появились впервые.
+- Миграция `20261225030000_pwi_phone_connection` только добавляет: две таблицы и колонку `integration_api_keys.organization_id`.
+- Проверено на одноразовой базе с выдуманными данными: `e2e/pwi-phone.e2e.ts` 5/5, typecheck и сборка чисто, 2813 из 2816 тестов. Три упавших — `watch-production-releases.test.ts`, на этом Mac они падают и без этих правок. Ответы проверены схемами самого PWI Phone.
+- Дальше: проверка Codex, решение владельца о слиянии, затем ключ и подключение в консоли PWI Phone.
 
 ## 2026-12-26 — Период только на Канбане «Проекты» (Codex)
 
@@ -374,6 +520,18 @@
 - Найдено в живой CRM после релиза v2026.12.25-6 под владельцем, светлая тема: в карточке с несколькими услугами («2 услуги») строки услуг были тёмной плашкой с тёмными буквами `#002e32` (тёмное на тёмном). Так было и до #945.
 - Теперь в светлой теме строка услуги — бледный оттенок цвета своего вида на белом, буквы тёмные; кружки с инициалами светлые. Тёмная тема и монтажник с видом #977 не меняются.
 - Проверки: новый `calendar-rows-light.test.ts`; `crm-shell` 214 из 214.
+
+## 2026-12-25 — Академия: каждой роли свой раздел (Claude)
+
+- Ветка `claude/academy-by-role-k7nps8`. Просьба Zufar: «академия у монтажников только про монтаж», каждой роли свой раздел, и опять тёмный текст на тёмном.
+- Что видит роль, записано в одном месте: `ACADEMY_ROLE_ACCESS` в `private/legacy/rolanpro-crm-cloud.html`. Монтажник: «Монтаж» (сначала работа на объекте, потом сдача и подготовка) и «Видео и экзамены». Замерщик: «Замер», «Видео и экзамены», «База знаний», и у него появился пункт «Академия» в меню. Менеджер: «Воронка», «Направления», «Видео и экзамены», «База знаний». Владелец видит всё, как раньше.
+- Ограничение держится и при прямом вызове вкладки, урока, экзамена, и в поиске. Ссылки на видео добавляют владелец и менеджер.
+- Пройденные уроки и экзамен теперь у каждого свои, в `academyRecord` его карточки; раньше отметки монтажника и замерщика сервер не сохранял. Общий прогресс владельца остался на месте.
+- Читаемый текст Академии для кабинетов вне `/crm`: `src/features/legacy-crm/academy-readable.ts`.
+- 26 декабря: на светлой теме Академия светлая у всех ролей, включая шапку, карточки монтажника и пустую рамку видео («на светлой теме не должно быть тёмных экранов»). Тёмная тема прежняя. Тёмный блок на светлой теме теперь роняет `e2e/academy-by-role.browser.ts`.
+- 27 декабря: сведено с новым кабинетом монтажника (#982). Уроки в «Ещё → Академия» берутся из того же раздела роли, поэтому там тоже только монтаж, без слов о деньгах; кнопка «Все материалы академии» открывает полный раздел монтажника.
+- Новых уроков нет: курс монтажа с фотографиями лежит в PR 951 и ждёт просмотра владельца.
+- Проверки: `academy-by-role.test.ts`, `field-workspace.test.ts`, `e2e/academy-by-role.browser.ts` (четыре роли, две темы, 390 и 1440).
 
 ## 2026-12-25 — Контраст, сплошная шапка и макет нового кабинета монтажника (Cursor)
 
@@ -1477,6 +1635,16 @@
 - Задел под параллельную задачу (спецификация генерации чертежа и паспорта): чертёж собирает одна функция `smartDrawingSvg(plan)`, план — `smartRoomPlans(items)`; паспорт — `smartPassportLinks`. Заменяются в одном месте.
 - Проверка: `src/features/proposals/service-showcase.test.ts` (10 тестов), весь `npm test` (1899), `npm run typecheck`, `npm run build` — зелёные; страница отрендерена на тестовых данных (EN/RU, одно и два направления, без направления). Как выглядит в браузере и на телефоне — не проверено (нет браузера в среде). Печать/PDF КП не менялась (новый блок в печать не идёт).
 - Пересечения: PR #695 правит `client-proposal-view.tsx` и `proposal-premium.css` в других местах; PR #732 — чертёж для цеха в прежней CRM, параллельно. Слияние — только по слову владельца «сливай», выкладка — релизом с откатом.
+
+## 2026-12-11 — Шаг 1 разбора CRM: закрыты дыры доступа и ночная копия базы вне сервера (Claude)
+
+- Owner, 2026-12-11: «Начинай с шага 1» (разбор «CRM RolanPRO: что не так и как чинить»: закрыть дыры доступа и делать ночную копию базы в другом месте; сливать только после его «сливай»). Branch `claude/project-thread-vh4ut5`.
+- Деньги у менеджеров: `src/features/legacy-crm/owner-money.ts`. `GET /api/v1/legacy-crm/state` для менеджера без роли владельца отдаёт пустые `finance` и `opex`, из `payrollPayments` и `payrollBonuses` только его собственные записи, и убирает `payConfig`, `commissionPct`, `hourlyRate` из чужих карточек сотрудников. `PUT` от такого менеджера эти данные не меняет: сервер оставляет свои значения (новая карточка сотрудника сохраняется со своими настройками по умолчанию). Пустые, а не отсутствующие `finance`/`opex` — потому что старый интерфейс подставляет демо-данные вместо отсутствующих.
+- Письмо со сбросом пароля: шло через общую почту info@ и сохранялось в «Почте» CRM, которую видят менеджеры, то есть менеджер мог открыть ссылку сброса пароля владельца. Теперь `sendPrivatePrimaryGmail` (`src/features/gmail/service.ts`) помечает письмо заголовком `X-RolanPRO-Private`, не сохраняет его в CRM и сразу перекладывает копию из «Отправленных» в корзину. `storeMessage` такие письма (и старые письма с темой сброса) не хранит, синхронизация удаляет уже сохранённые. Ограничение: с правом `gmail.modify` удалить навсегда нельзя, копия в корзине info@ живёт до 30 дней и видна тому, кто входит в саму почту info@.
+- SMS и WhatsApp клиентов: история сообщений и файлы (`GET /api/v1/integrations/twilio/messages`, `/media`) теперь только владельцу, менеджерам и замерщикам (`src/features/twilio/access.ts`), монтажники их не читают. Отправка (`POST`) открыта всем сотрудникам как раньше: смена статуса монтажником шлёт служебные SMS.
+- Ночная копия базы: `.github/workflows/nightly-backup.yml` (3:17 ночи LA и вручную), открытый ключ `deploy/backup-recipient.txt`, описание и восстановление `docs/BACKUPS.md`. Копия на сервере в `/home/runcloud/backups/crm-db-nightly` (14 ночей), запертая `age` копия в Artifacts GitHub на 90 дней. Механизм выкладки и отката не трогался. Закрытая половина ключа передаётся владельцу отдельно, в репозиторий она не попадает.
+- Проверка: `owner-money.test.ts` (4), `gmail/private-mail.test.ts` (3), `twilio/access.test.ts` (2); шифрование ключом проверено локально. Сама ночная копия на живом сервере не запускалась: запуск после слияния, вручную из Actions.
+- Не сделано (следующие шаги разбора): выплаты монтажникам внутри заказа (`order.payouts`) всё ещё видны менеджеру; нет ограничения попыток входа; смена пароля без старого пароля; ключ бота `rpk_` с правами владельца; маршруты Twilio `verify`/`status` не менялись.
 
 ## 2026-12-11 — Первый номерной релиз вышел, но страница релиза на GitHub не создалась: исправление (Claude)
 
@@ -4709,3 +4877,19 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Owner asked to connect the verified historical projects, directions, window measurements and cost estimates with general CRM analytics, without treating old jobs as new active leads. Added owner-only read model `clients/history?view=analytics` and historical source card `/crm/clients/history/project?source=...` for independently verified archive identities, with optional exact-current-ID operational link. The same archive snapshot is used; no new production records or bank/stock/payroll mutations.
 - Separate creation-month cohorts and dated TintWiz receipt observations; one direction bucket per project, including mixed and unresolved. Invoice amounts, approved quotes, held amounts and bank/CRM totals remain separate. Cut-plan and source geometry/category must agree before estimating; missing rates, extra work or conflicting scope are not zero. Two crew shares and manager commission are scenario estimates, not actual employee disbursements. Contribution is computed only for the intersection with all three components, before unknown extras and overhead. Full profit remains unknown if extras are unverified. Owner-only existing route rejects preview/API key and returns aggregates without private customer records.
 - Production unchanged until separately reviewed and approved; do not merge the held #1013/#1014 branches with this change. Validate on real owner session after release.
+
+## 2026-12-28 — Calendar project card and measurement attendance (Codex)
+- Branch `codex/visit-calendar-project-checkin-20261228`, starting from `423d29f`. Owner: calendar visit must open the actual project and its customer/contact/telephone, with prominent «Прибыл» and «Закончил»; from the measurement form return directly to that same project. TintWiz's existing project card was checked read-only: separate Check-In and Check-Out, with Checkout disabled before arrival.
+- Day/week/list and map share a role-aware project destination; field calendar links explicitly load the card, not an office route that redirects to the generic field home. Legacy calendar and measurement return close only the open workspace and restore its project. Contact name, actual site telephone and two touch-sized buttons are above the stage line. Clock-in and physical checkout use the existing visit object; submitting the measurement remains subject to the existing checks. No false completion, fabricated windows, payroll, payment, or customer notification.
+- Surveyor workspace merge now saves the assigned surveyor's valid visit stamps and preserves the first arrival/checkout and their timeline events on retry/stale snapshots. No other staff may add those marks. No schema migration.
+- Focused calendar/measurement/field tests passed locally (69), then focused visit/field tests after mobile adjustments (29). Full CI and real mobile flow verification pending; draft PR only. Production untouched until the owner's separate explicit approval.
+- PR #1044 follow-up: a 390px headless Chrome full stitched-page test (invented local fixture; no connection to production) revealed the active mm-v2 CSS deliberately hides the old header. Moved «← Проект» into its own always-visible strip outside the hidden header, used the theme's contrast colors, renamed the surveyor's hand-in button «Сдать замер». Both light and emerald fixture flows passed: arrival → measurements → return → checkout, contact link, 44px targets, no overflow, checkout not a status transition. The full local test run was 3195/3198, with three unrelated production watcher/process tests failing on this Mac; current CI still required. Local typecheck previously only failed on stale generated Prisma ContractorJob types, not this patch; CI generates from the current schema.
+- PR #1044 follow-up QA: after independent checkout, the re-opened form now says «Выезд закончен · [время] · замер ещё не сдан» rather than claiming the measurement was finished, and the old footer also says «Сдать замер». Existing valid hand-in still closes a running timer, and hand-in after physical checkout preserves its original time; invalid submission stays scheduled. All 36 focused visit/unblock/field tests passed, and the offline 390px fixture (light and emerald) passed arrival → form → back → checkout → reload → reopen → back with the same checkout stamp and no browser errors. This is not a real iPhone test. Current draft must pass refreshed CI; no production or unrelated PR merge. Preserve this distinction when subsequently rebasing the held #1014 measurement UI.
+
+- 2026-12-28 release follow-up for approved #1045: cherry-picked its exact functional files into `codex/metabase-lead-sync-release-20261228` from `2686918` (#957); only the two documentation conflicts were resolved, retaining both authors' entries. Original branch unchanged. Read-only production schema preflight: migration role can create schemas, reporting schema absent, all four source tables exist and SHA-256 available. Disposable PostgreSQL 17 CI bootstrap applied all 73 migrations with no Prisma drift; dedicated reader can select the view but not raw leads, touchpoints or activity log. No external connector, reader credentials or production data changed. Existing owner approval for #1045 covers the identical functional change; full fresh CI and ordinary release sequence still required.
+
+## 2026-12-28 PT — Work mail switch Gmail → Mailflare (Claude, branch `claude/project-thread-2r0i8o`)
+- Owner is leaving Google Workspace. One server switch `CRM_MAIL_PROVIDER=mailflare` (+ `CRM_MAILFLARE_*`) sends every CRM letter through Mailflare and pulls incoming mail via a signed webhook `/api/webhooks/mailflare`; letters stay in `gmail_messages` with `mf_` ids. Default and any incomplete setup = Gmail, so merging changes nothing live. Details: [docs/MAIL-PROVIDER.md](docs/MAIL-PROVIDER.md).
+- Decision: Mailflare on Cloudflare Workers ($5/mo Workers Paid for sending), not on the CRM droplet (2 GB RAM, DigitalOcean blocks SMTP). Codex PRs 867/866 (read-only pilots) are not needed for this path.
+- Verification: `npm test` 3205/3205, `tsc --noEmit` clean, `npm run build` OK.
+- Not done / needs owner's yes: Cloudflare sign-in, Workers Paid, Mailflare install, server variables, Takeout import, MX switch, Workspace cancel. Merge only on «сливай».

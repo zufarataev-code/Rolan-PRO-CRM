@@ -29,7 +29,8 @@ test("a key never leaves the media folder", () => {
 test("uploads, staff view and WhatsApp use the server disk when Spaces has no keys", () => {
   assert.match(readFileSync("app/api/v1/files/upload-url/route.ts", "utf8"), /: localSignedUrl\(\{ method: "PUT", key, expiresSeconds: 15 \* 60 \}\)/);
   assert.match(readFileSync("app/api/v1/files/view/route.ts", "utf8"), /if \(!config\) \{\s*const local = localSignedUrl\(\{ method: "GET"/);
-  assert.match(readFileSync("src/features/twilio/service.ts", "utf8"), /localSignedUrl\(\{ method: "GET", key: item\.key, expiresSeconds: 3600, baseUrl: config\.publicBaseUrl \}\)/);
+  assert.match(readFileSync("src/features/twilio/service.ts", "utf8"), /localSignedUrl\(\{ method: "GET", key: item\.key, expiresSeconds: 3600, baseUrl: publicBaseUrl \}\)/);
+  assert.equal(readFileSync("src/features/twilio/service.ts", "utf8").match(/signedFileUrls\(media, config\.publicBaseUrl\)/g)?.length, 2, "SMS and WhatsApp");
   const route = readFileSync("app/api/public/files/route.ts", "utf8");
   assert.match(route, /verifyLocalSignedUrl\(request\.nextUrl\.searchParams, "PUT"\)/);
   assert.match(route, /verifyLocalSignedUrl\(request\.nextUrl\.searchParams, "GET"\)/);

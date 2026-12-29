@@ -2,14 +2,16 @@ import { NextRequest } from "next/server";
 
 import { holdForClientHours, listScheduledChatMessages } from "@/features/client-hours/queue";
 import { MANAGER_ROLES } from "@/features/sales/api";
-import { listSmsMessages, sendSms, sendWhatsApp, websiteServiceSmsBlocked } from "@/features/twilio/service";
+import { CLIENT_MESSAGE_READER_ROLES } from "@/features/twilio/access";
+import { listSmsMessages, sendSms, sendWhatsApp, sentWithClientRef, websiteServiceSmsBlocked } from "@/features/twilio/service";
 import { hasAnyRole } from "@/lib/auth/rbac";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
+// Reading the history: owner, managers, measurer (see src/features/twilio/access.ts).
 export async function GET(request: NextRequest) {
-  const auth = await requireRequestSession(request);
-  if (!auth.ok) return apiError(401, "unauthorized", "Authentication is required.");
+  const auth = await requireRequestSession(request, CLIENT_MESSAGE_READER_ROLES);
+  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Client message history access denied.");
   // Texts that wait for client hours are not in Twilio yet: the dialog shows them as «not sent yet».
   const office = hasAnyRole(auth.session.roles, MANAGER_ROLES);
   const [messages, scheduled] = await Promise.all([listSmsMessages(), office ? listScheduledChatMessages() : []]);
@@ -27,7 +29,11 @@ export async function POST(request: NextRequest) {
     const channel = body.channel === "whatsapp" ? "whatsapp" : "sms";
     const orderId = typeof body.orderId === "string" ? body.orderId : null;
     const clientId = typeof body.clientId === "string" ? body.clientId : null;
-    const media = channel === "whatsapp" ? whatsappMedia(body.media) : [];
+    const media = attachedMedia(body.media);
+    const clientRef = typeof body.clientRef === "string" ? body.clientRef.slice(0, 200) : "";
+    // Before the client-hours gate: a message that went at 17:59 must not be queued again at 18:01.
+    const already = clientRef ? await sentWithClientRef(body.to, clientRef) : null;
+    if (already) return apiSuccess(already);
     // A client who answered STOP gets no SMS and none is queued; the manager sees the reason at once.
     if (channel === "sms" && body.audience !== "staff" && await websiteServiceSmsBlocked(body.to)) {
       return apiError(409, "opted_out", "Клиент отписался от SMS (ответил STOP). Написать ему SMS нельзя, можно позвонить или отправить письмо.");
@@ -55,7 +61,8 @@ export async function POST(request: NextRequest) {
       orderId,
       clientId,
       actorUserId: auth.session.user.user_id,
-      ...(channel === "whatsapp" ? { media } : {}),
+      media,
+      ...(clientRef ? { rawPayload: { client_ref: clientRef } } : {}),
     });
     return apiSuccess(result);
   } catch (error) {
@@ -65,7 +72,7 @@ export async function POST(request: NextRequest) {
 }
 
 /** Files attached in the CRM: storage keys from /api/v1/files/upload-url. */
-function whatsappMedia(value: unknown) {
+function attachedMedia(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value
     .map((item) => (item && typeof item === "object" ? (item as Record<string, unknown>) : null))

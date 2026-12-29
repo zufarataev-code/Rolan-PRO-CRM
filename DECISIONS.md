@@ -1,5 +1,51 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — Measurement property type chooses the room names
+
+- Owner, 2026-12-29. A measurement starts with «Резиденция» or «Коммерческое». The choice is stored on the measurement and can be changed later. A new measurement for a B2B client or a company defaults to commercial; otherwise residential. An existing measurement without a stored type stays residential and is not rewritten.
+- This replaces, for the operating measurement, the older rule that site type is never inferred from B2B/B2C. New Order still asks for the site type itself.
+- Room-name lists are owner settings, not a hard-coded catalog beyond the starting defaults. Commercial offices and meeting rooms number themselves. Facade windows may add a side and a floor.
+
+## 2026-12-29 — A manager login sees the shared calendar even when the role or the staff card is written differently
+
+- The office calendar is one schedule for the owner and every manager. A login whose role is stored as `manager`, `sales`, `office` or `Менеджер` is a manager. A login whose staff card is linked only while the calendar is opening still gets that card. Field roles stay on their own visits.
+
+## 2026-12-29 — Dated tasks stand on the shared calendar
+
+- The office calendar shows open tasks that have a date, next to consultations, measurements, installs and claims. A task without a date stays in «Задачи». The owner sees every such task. A manager sees his own tasks and the shared tasks that have no assignee. The same task is shown once. Field calendars stay as they were.
+
+## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
+
+- Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».
+- The shared CRM data holds only the state and the day of the film (`order.filmDelivery`). The supplier, order number, sum, tracking number, customs and places stay in the owner's tables and are removed on the server for everyone else.
+- The shared mailbox stays shared: a manager sees suppliers' letters in «Почта» («инфо это общая почта, они должны видеть»), only UPS's own letters are the owner's. The rule stands in one file, `src/features/gmail/manager-mail.ts`.
+- The day comes from UPS's own letters and its official tracking service. The CRM never reads the public tracking page: UPS forbids programs there.
+- When UPS moves the day and the film misses the installation, the project's manager gets a task. The automatic apology to the client is a separate switch of the owner, off by default, at most one letter per planned installation day.
+
+## 2026-12-28 — One «Сообщения» section for every channel (Owner)
+
+- Owner, 2026-12-28 (voice): Messenger conversations must be visible in the CRM, in one place with WhatsApp and SMS, and files must be sendable from the conversation.
+- There is one list with a channel icon on each row, not a button per channel. The client's window and the lead's card show the same conversations next to the touches.
+- PostgreSQL keeps the conversation (`messenger_contacts`, `messenger_messages`, `messenger_reads`). The Facebook page token stays in the Worker; the CRM asks the Worker to send.
+- A manager's answer from the CRM silences the bot for that customer for 12 hours. An answer typed in Facebook itself does not.
+
+## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
+
+- Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.
+- The stage «Замер» opens a card with the entered sizes; without sizes it offers «Добавить размеры».
+- A booked visit is handed in only by a hand-in made after the booking. Sizes marked «со слов клиента», or a hand-in older than the last booking, never close it (`measurementHandedInAt`). Pay rules stay as they were.
+- A visit booked without a name goes to the measurer while the team has exactly one. With several, the office chooses.
+
+## 2026-12-28 — «Центр управления» is back as the place for outside services and their keys
+
+- The owner asked for a separate owner-only section that manages only the outside services the company uses (Twilio, WhatsApp, Zadarma, Meta, Google Ads, Cloudflare, DigitalOcean, GitHub, Stripe and others) and the access of the assistants. It is not the CRM settings and not «Сервисы и агенты». The boards, the money figures, the server and the project map of the former screen do not return, and the three sections stay as they are.
+- This changes the August 2026 decision to keep no keys on that page. A key is entered by the owner in the CRM form, checked by one read-only request to the service, and stored encrypted (AES-256-GCM, table `service_keys`). Only the last four characters are ever shown. A key never appears in the repository, the logs, an error, a chat or an answer of the assistants' connector. Passwords are still not stored.
+- An assistant acts through the CRM server and never sees a key. Any change in a service, any spend and any message to a client still needs the owner's separate word. Keys that already stand on the server are shown as standing and are not replaced from the page. Banks and card issuers have no place here.
+
+## 2026-12-28 — Metabase counts canonical CRM leads separately from ad credits
+
+Use one pseudonymous row per lead with the CRM source, Pacific intake date, stage and verified outcome. Airbyte replaces the dedicated snapshot hourly so deletions, attribution corrections and sale retractions reach reporting even when the lead timestamp stays unchanged. Keep contact details, free text, click IDs and raw provider data in the CRM.
+
 ## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
 
 - The owner asked for a KPI pulse on `/crm`. The owner sees period figures, break-even, funnel, missed manager work, low margin, the next 7–14 days, and the orders map. A manager still opens «Срочно сегодня». A missing source is shown as «нет данных», and ad CPL is shown only when ad spend rows exist.
@@ -71,6 +117,12 @@ The owner-only historical report can accept a private rate profile from the auth
 - The measurer and installer phone chrome keeps its light bars with dark letters in the light theme.
 
 Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph», which took the photograph away from the light theme.
+
+## 2026-12-24 — PWI Phone получает отдельный узкий ключ, «Не звонить» хранится по номеру
+
+- Предложено в PR `claude/pwi-phone-connection`, действует после слияния. PWI Phone ходит только в `/phone-crm/v1/*` со своим ключом `pwi_phone`; ключ ассистента там не подходит, а этот ключ не открывает `/api/v1`. Ответы — без обёртки `{data,meta,errors}`: формат задан опубликованным договором PWI Phone.
+- «Не звонить» относится к номеру, а не к карточке: отметка на одной карточке видна на всех с тем же номером. Отметки холодной базы не копируются, проверка читает их вживую. Если CRM не может ответить полностью, она отвечает ошибкой, и телефон не звонит. Отметка отдельна от ответа STOP на SMS.
+- Клиенты и лиды видны в телефоне всем его сотрудникам; компании холодной базы не показываются и участвуют только в проверке «Не звонить». Переписка из PWI Phone в CRM не передаётся.
 
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 
@@ -1278,3 +1330,8 @@ phone import, and the CRM keeps its existing verified Google milestones.
 
 ## 2026-12-26 — Owner analytics sources stay separate
 - A monthly dashboard must distinguish CRM ledger transactions, value of completed work, archived TintWiz project-date invoice/recorded payment, and actual posted bank movements. None are added to one another. An incomplete historical cost or payroll reconciliation must not be represented as net profit, and ambiguous duplicate accounts are excluded rather than totaled.
+
+### 2026-12-28 — Measurement dispatch opens the project first
+- Calendar taps open the actual project for the user's role, where the site contact and visit buttons «Прибыл» / «Закончил» are immediately available. The measurement form has a direct return to that project without changing workflow status.
+- Physical checkout timestamps the end of the visit; it does not substitute for submitting dimensions. Existing on-site measurement validation and the separation between client-provided dimensions and surveyor work remain unchanged.
+- Owner, 2026-12-28 (same day): the arrival button is «Я на объекте», stands before the measurement and never requires «Выехал». The stage «Замер» opens a card with the entered sizes, or «Добавить размеры» when there are none; the measurement window opens only from an explicit button, for every role.

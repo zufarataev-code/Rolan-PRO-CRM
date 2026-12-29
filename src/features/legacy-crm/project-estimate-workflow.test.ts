@@ -589,7 +589,7 @@ test("published proposals synchronize the order stage milestone", () => {
 });
 
 test("solar measurement requires glass, facade, installation side and access complexity", () => {
-  const readiness = source.match(/function managerSolarMeasurementIssues\(order\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const readiness = source.match(/function managerSolarWindowGaps\(order, win\) \{[\s\S]*?\n\}/)?.[0] || "";
   const accessSync = source.match(/function managerSyncOrderComplexityFromWindows\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   assert.match(readiness, /укажите тип стекла/);

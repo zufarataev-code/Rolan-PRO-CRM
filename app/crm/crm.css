@@ -163,6 +163,15 @@
   }
 }
 
+/* A window of the working CRM that asks for the whole screen (the client's sizes, embed-frame.ts) covers the menu, the
+   top bar and the dock. It lives in the utilities layer because z-10 on this box is important there. */
+@layer utilities {
+  .rp-crm .rp-crm-working-section.is-shown[data-rp-full] {
+    inset: 0 !important;
+    z-index: 45 !important;
+  }
+}
+
 /* Owner, 2026-12-17: on iPhone the working CRM «ran around» like a screen inside the screen — a swipe
    that reached the end of the frame scrolled the page under it and dragged the frame along.
    While a working section is on screen the page behind it stays still. */
@@ -1242,17 +1251,6 @@ html:has(.rp-crm-working-section.is-shown) body {
   }
 }
 
-/* The control-center frame must end above the phone dock, or stage titles sit under it. */
-.rp-crm iframe[title="Центр управления"] {
-  height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 0px) - 2rem) !important;
-}
-@media (max-width: 1023px) {
-  .rp-crm iframe[title="Центр управления"] {
-    height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 4.5rem) - 1.75rem) !important;
-    max-height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 4.5rem) - 1.75rem) !important;
-  }
-}
-
 @import "./contrast-tokens.css";
 
 /*
@@ -2128,8 +2126,8 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
  */
 @media (max-width: 1023px) {
   .rp-crm .crm-cal-week .crm-cal-kinds:not(.crm-cal-work-chips) {
-    /* «Все» holds a short word and «Консультации» the longest, so the columns follow the words. */
-    grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.22fr) repeat(3, minmax(0, 1fr));
+    /* Six kinds, «Задачи» included: two rows of three, so «Рекламации» and «Консультации» stay whole. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.2rem;
     margin-bottom: 0.45rem;
     padding-bottom: 0;

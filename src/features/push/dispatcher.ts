@@ -280,7 +280,7 @@ export function startPushScheduler() {
 }
 
 /** Legacy user id → PostgreSQL user id for every active employee. */
-async function legacyUserMap() {
+export async function legacyUserMap() {
   const users = await prisma.user.findMany({ where: { is_active: true, legacy_user_ids: { isEmpty: false } }, select: { user_id: true, legacy_user_ids: true } });
   const map = new Map<string, string>();
   for (const user of users) for (const legacyId of user.legacy_user_ids) map.set(legacyId, user.user_id);

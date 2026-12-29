@@ -86,18 +86,22 @@ test("a room is picked by cards only and is never added twice", () => {
     getOrder: () => order,
     document: { getElementById: () => null },
     roomTermsForOrder: () => ({ defaultName: "Комната" }),
-    isCustomRoomPreset: (value: string) => ["Другое", "Custom room", "__custom"].includes(value),
-    roomPresetsForOrder: () => ["Гостиная", "Спальня", "Другое"],
+    isCustomRoomPreset: (value: string) => ["Другое", "Своё название", "Custom room", "__custom"].includes(value),
+    roomPresetsForOrder: () => ["Гостиная", "Спальня", "Своё название"],
+    roomPresetRecordByName: () => null,
+    unusedRoomPresetRecords: () => [{ id: "bedroom", name: "Спальня" }],
+    nextNumberedRoomName: (base: string) => base,
     academyEsc: (value: string) => value,
     jsQuote: (value: string) => value,
     managerActiveMeasureScope: () => "protective_film",
+    managerActiveRoom: () => rooms[0],
     defaultCatalogIdForOrder: () => null,
     uid: () => "r2",
     invalidateProjectEstimate: () => undefined,
     save: () => undefined,
     refreshManagerMeasureModal: () => { refreshed++; },
   });
-  vm.runInContext([fn("managerFindRoomByName"), fn("managerRoomPresetChipsHtml"), fn("managerAddRoomFromForm")].join("\n"), ctx);
+  vm.runInContext([fn("managerFindRoomByName"), fn("managerRoomPresetChipsHtml"), fn("managerCreateRoom"), fn("managerAddRoomFromForm"), "function measurementFacadePickHtml(){return '';}"].join("\n"), ctx);
 
   const chips = ctx.managerRoomPresetChipsHtml("o1", order) as string;
   assert.doesNotMatch(chips, /Гостиная/, "a room already in the project is not offered again");
@@ -174,10 +178,11 @@ test("the measurer's confirmation hands the measurement in and clears «Не п�
   assert.match(confirmAll, /if \(managerConfirmHandsMeasurementIn\(o\)\) completeManagerMeasurement\(oid\);/);
   let role = "measurer";
   const ctx = vm.createContext({ currentUser: () => ({ role }), completeManagerMeasurement: () => {} });
-  vm.runInContext(fn("managerConfirmHandsMeasurementIn"), ctx);
+  vm.runInContext(fn("measurementHandedInAt") + fn("managerConfirmHandsMeasurementIn"), ctx);
   const handsIn = ctx.managerConfirmHandsMeasurementIn as (o: unknown) => boolean;
   assert.equal(handsIn({ status: "measurement_scheduled" }), true);
   assert.equal(handsIn({ status: "measurement_done" }), false);
+  assert.equal(handsIn({ status: "measurement_scheduled", measurementBy: "client", measurementDoneAt: "2026-12-18T02:00:00Z" }), true, "sizes from the client do not hand in the visit");
   role = "manager";
   assert.equal(handsIn({ status: "measurement_scheduled" }), false, "a manager confirming client sizes is not handing in a visit");
 
@@ -191,7 +196,7 @@ test("the measurer's confirmation hands the measurement in and clears «Не п�
     measureClockText: () => "09:00",
     measureReminderMs: () => 3600000,
   });
-  vm.runInContext(arrival, actx);
+  vm.runInContext(fn("measurementHandedInAt") + arrival, actx);
   const state = (timeline: unknown[]) => (actx.measureArrivalState as (o: unknown, now: number) => { key: string } | null)(
     { status: "measurement_scheduled", measurerId: "u_z1", timeline }, start + 3600000);
   assert.equal(state([{ key: "measurement_verified", by: "u_z1", at: "2026-12-18T17:40:00Z" }]), null, "the measurer confirmed on site");

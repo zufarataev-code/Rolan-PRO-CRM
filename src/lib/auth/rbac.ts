@@ -1,4 +1,4 @@
-import { ROLE_CODES, type RoleCode } from "@/lib/auth/constants";
+import { ROLE_CODES, normalizeRoleCode, type RoleCode } from "@/lib/auth/constants";
 
 export const ROUTE_ROLE_RULES: Array<{
   prefix: string;
@@ -96,11 +96,11 @@ export const ROUTE_ROLE_RULES: Array<{
 ];
 
 export function hasRole(userRoles: string[], requiredRole: RoleCode) {
-  return userRoles.includes(requiredRole);
+  return userRoles.some((role) => normalizeRoleCode(role) === requiredRole);
 }
 
 export function hasAnyRole(userRoles: string[], requiredRoles: readonly RoleCode[]) {
-  return requiredRoles.some((role) => userRoles.includes(role));
+  return requiredRoles.some((role) => hasRole(userRoles, role));
 }
 
 export function getRolesForPath(pathname: string) {
