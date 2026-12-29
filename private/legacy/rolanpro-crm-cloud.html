@@ -13313,16 +13313,14 @@ function windowSVG(w, opts = {}) {
       <rect x="${W+18}" y="${H/2 - 28}" width="16" height="56" fill="#ffffff" stroke="none"/>
       <line x1="0" y1="${H+16}" x2="${W}" y2="${H+16}"/>
       <line x1="0" y1="${H+11}" x2="0" y2="${H+21}"/><line x1="${W}" y1="${H+11}" x2="${W}" y2="${H+21}"/>
-      <text x="${W/2}" y="${H+30}" text-anchor="middle" fill="#0f172a">${dimW}</text>
       <line x1="${W+16}" y1="0" x2="${W+16}" y2="${H}"/>
       <line x1="${W+11}" y1="0" x2="${W+21}" y2="0"/><line x1="${W+11}" y1="${H}" x2="${W+21}" y2="${H}"/>
-      <text x="${W+30}" y="${H/2}" text-anchor="middle" fill="#0f172a" transform="rotate(90 ${W+30} ${H/2})">${dimH}</text>
     </g>`;
 
   return `<svg viewBox="-6 -6 ${W + pad + 6} ${H + pad + 6}" width="${W + pad}" height="${H + pad}" xmlns="http://www.w3.org/2000/svg">
     <defs><marker id="arr${w.id||'x'}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#1e3a5f"/></marker></defs>
     ${frame}${inner}${dims}
-  </svg>`;
+  </svg>${showDims ? `<span class="tech-window-dims">${dimW} × ${dimH}</span>` : ''}`;
 }
 
 // ---------- ENTITY COLOUR CODE (one colour — one meaning) ----------
@@ -17004,7 +17002,7 @@ function renderTechnicalSheetHtml(order, printMode = false) {
         const scope = measureScopeInfo(win.measureScope || measureScopeByCatalog(cat));
         return `
           <div class="tech-window mb-3">
-            <div class="flex items-center justify-center bg-slate-50 rounded-lg border border-slate-100">${windowSVG(win, { maxPx: 150 })}</div>
+            <div class="flex flex-col items-center justify-center bg-slate-50 rounded-lg border border-slate-100">${windowSVG(win, { maxPx: 150, showDims: false })}<div class="tech-window-dims">${db.settings.inputUnits === 'inches' ? `${mm_to_inches(win.width).toFixed(1)}" × ${mm_to_inches(win.height).toFixed(1)}"` : `${win.width} мм × ${win.height} мм`}</div></div>
             <div>
               <div class="flex items-start justify-between gap-3">
                 <div>

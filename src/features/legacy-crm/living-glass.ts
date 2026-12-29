@@ -343,10 +343,18 @@ html[data-rp-crm-theme="emerald"] #iday .iday-ask input {
   color: #f4fff9 !important;
   -webkit-text-fill-color: #f4fff9 !important;
 }
-html[data-rp-crm-theme="emerald"] #iday .iday-ask input::placeholder {
+html[data-rp-crm-theme="emerald"] .iday-ask input::placeholder {
   color: #f4fff9 !important;
   -webkit-text-fill-color: #f4fff9 !important;
   opacity: 1 !important;
+}
+${THEME} .tech-window-dims {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  background: #ffffff !important;
 }
 @media (max-width: 767px) {
   ${THEME} .tech-window {
