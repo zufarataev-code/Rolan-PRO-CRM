@@ -7,6 +7,7 @@ import { ROLE_CODES } from "@/lib/auth/constants";
 import { DAY_ACTIVITIES, addDays, dateInZone, objectHours, summarizeDay, weekEarned, weekStartOf, zonedInstant, type DaySummary, rangeDates, startHours, type DayRange } from "./ledger";
 import type { PressPlaces } from "./press";
 import { loadSiteSteps } from "./site-store";
+import { autoCloseEnabled, autoCloseStaleDays } from "./auto-close";
 import { DAY_ZONE, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate, type StoredDay } from "./store";
 
 type Row = Record<string, unknown>;
@@ -78,6 +79,7 @@ export function countMoney(own: OwnWorkspace, week: string, period: { from: stri
 /** What the day screen needs after every press: quick, without the pay calculation. */
 export async function dayPart(userId: string, now = new Date()) {
   const today = dateInZone(now, DAY_ZONE);
+  await autoCloseStaleDays([userId], now);
   const team = await readTeamWorkspace();
   const orderIds = team ? rows(ownWorkspace(team.payload, team.members, userId).payload.orders).map((order) => String(order.id ?? "")).filter(Boolean) : [];
   const [byUser, site] = await Promise.all([loadDays([userId], addDays(today, -14), today, now), loadSiteSteps({ orderIds, since: addDays(today, -45) })]);
@@ -89,11 +91,13 @@ export async function dayPart(userId: string, now = new Date()) {
   return {
     date, now: now.toISOString(),
     startHours: startHours(),
+    autoClose: await autoCloseEnabled(),
     day: current?.summary ?? summarizeDay(date, [], { now, timeZone: DAY_ZONE }),
     marks: marksOf(current),
     canUndo: Boolean(current?.events.length === 1 && now.getTime() - Date.parse(current.events[0].at) <= 600_000 && !current.summary.endedAt),
     weekMinutes: inWeek.reduce((sum, day) => sum + day.paidMinutes, 0),
     forgotten: forgottenDays(days, date),
+    autoClosed: [...days.entries()].filter(([, item]) => item.summary.warnings.some((warning) => warning.code === "auto_closed") && !item.summary.confirmed).map(([day]) => day),
     corrections: correctionsOf(days),
     site: Object.fromEntries(site.map((item) => [item.orderId, item.steps])),
   };

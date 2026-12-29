@@ -50,6 +50,17 @@ test("an early press far from the warehouse is counted as is and only shown to t
   assert.equal(disputedDay(confirmed), false);
 });
 
+test("an automatic close at the last press keeps the hours the forgotten day already counted", () => {
+  const events = usual().slice(0, -1);
+  const nextDay = new Date(at("9:00", "2027-01-08"));
+  const open = summarizeDay(D, events, { now: nextDay });
+  const closed = summarizeDay(D, [...events, press("16:40", { kind: "end", note: "auto-close" })], { now: nextDay });
+  assert.equal(closed.paidMinutes, open.paidMinutes);
+  assert.equal(closed.endedAt, at("16:40"));
+  assert.ok(closed.warnings.some((item) => item.code === "auto_closed"));
+  assert.equal(disputedDay(closed), true);
+});
+
 test("a forgotten close: the day counts to the last press until the correction is approved", () => {
   const events = usual().slice(0, -1);
   const nextDay = new Date(at("9:00", "2027-01-08"));

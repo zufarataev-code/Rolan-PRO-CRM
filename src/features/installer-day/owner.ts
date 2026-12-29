@@ -4,6 +4,7 @@ import { countMoney, dayRow, marksOf, ownWorkspace, readTeamWorkspace } from "./
 import { addDays, dateInZone, weekEarned, weekStartOf } from "./ledger";
 import { reviewDay, type PressResult } from "./press";
 import { loadSiteSteps } from "./site-store";
+import { autoCloseEnabled, autoCloseStaleDays, saveAutoClose } from "./auto-close";
 import { DAY_ZONE, PAPERS, dateColumn, forgottenDays, loadDays, loadPapers, loadTerms, weekMoney, workDate } from "./store";
 
 type Row = Record<string, unknown>;
@@ -23,6 +24,7 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
   const members = team.members.filter((member) => member.isActive && member.roles.includes(ROLE_CODES.INSTALLER));
   const ids = members.map((member) => member.userId);
   const from = [week, addDays(today, -35)].sort()[0];
+  await autoCloseStaleDays(ids, now);
   const [days, terms, papers, sites] = await Promise.all([
     loadDays(ids, from, today, now), loadTerms(ids), loadPapers(ids, now), loadSiteSteps({ since: week, until: addDays(week, 7) }),
   ]);
@@ -52,7 +54,7 @@ export async function teamDays(options: { owner: boolean; week?: string | null; 
     };
   });
   const names = new Map(team.members.map((member) => [member.userId, member.fullName]));
-  return { week, today, owner: options.owner, installers, sites: sites.map(({ userId, ...site }) => ({ ...site, by: names.get(userId) ?? "" })) };
+  return { week, today, owner: options.owner, autoClose: await autoCloseEnabled(), installers, sites: sites.map(({ userId, ...site }) => ({ ...site, by: names.get(userId) ?? "" })) };
 }
 
 async function isInstaller(userId: unknown) {
@@ -62,6 +64,10 @@ async function isInstaller(userId: unknown) {
 
 /** Everything here is written by the owner's hand and keeps who and when. */
 export async function ownerAct(actorId: string, body: Row, now = new Date()): Promise<PressResult> {
+  if (body.action === "auto_close") {
+    const saved = await saveAutoClose(body.on !== false, actorId);
+    return saved ? { ok: true } : refuse(409, "revision_conflict", "CRM изменилась. Нажми ещё раз.");
+  }
   if (body.action === "decide") {
     const decision = body.decision === "approved" ? "approved" : body.decision === "declined" ? "declined" : null;
     if (!decision || typeof body.review_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.review_id)) return refuse(400, "invalid_decision", "Не понял решение.");

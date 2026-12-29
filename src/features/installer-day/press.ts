@@ -4,7 +4,8 @@ import { milesBetween } from "@/features/installer-operations/geofence";
 import { addressPoint, sitePoint, type SitePoint } from "@/features/installer-operations/site-point";
 import { prisma } from "@/lib/db";
 import { DAY_ACTIVITIES, addDays, dateInZone, pressProblem, summarizeDay, zonedInstant, type DayActivity, type DayReviewKind } from "./ledger";
-import { DAY_ZONE, dateColumn, loadDays, workDate, type StoredDay } from "./store";
+import { autoCloseStaleDays } from "./auto-close";
+import { DAY_ZONE, dateColumn, forgottenDays, loadDays, workDate, type StoredDay } from "./store";
 
 type Row = Record<string, unknown>;
 
@@ -55,6 +56,11 @@ export async function pressDay(userId: string, body: Row, places: PressPlaces, n
   const here = latitude != null && longitude != null ? { lat: latitude, lon: longitude } : null;
   const away = here && (action === "start" || action === "end") ? await milesFrom(here, order, places) : null;
   const today = dateInZone(now, DAY_ZONE);
+  if (action === "start") {
+    await autoCloseStaleDays([userId], now);
+    const openBefore = (await loadDays([userId], addDays(today, -14), addDays(today, -1), now)).get(userId)!;
+    if (forgottenDays(openBefore, today).length) return refuse(409, "day_still_open", "Вчерашний день ещё не закрыт. Новую смену ночью из старого дня не начинают.");
+  }
 
   return prisma.$transaction(async (tx) => {
     // Two quick taps on one phone, or two phones, are taken one after another.

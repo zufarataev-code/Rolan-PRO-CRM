@@ -43,7 +43,7 @@ export type DayReview = {
 };
 
 export type DaySegment = { activity: DayActivity; from: string; to: string; minutes: number; orderId: string | null; orderLabel: string | null };
-export type DayWarning = { code: "early_start" | "away_start" | "not_closed" | "meal_missing" | "meal_late" | "meal_short" | "meal_on_duty" | "correction_waiting" | "away_end"; text: string };
+export type DayWarning = { code: "early_start" | "away_start" | "not_closed" | "auto_closed" | "meal_missing" | "meal_late" | "meal_short" | "meal_on_duty" | "correction_waiting" | "away_end"; text: string };
 
 export type DaySummary = {
   date: string;
@@ -219,6 +219,7 @@ export function summarizeDay(date: string, source: DayEvent[], options: { now: D
   if (!fixedStart && planned - startAt > DAY_RULES.earlyToleranceMinutes * MINUTE) warnings.push({ code: "early_start", text: `Начал в ${clock(startAt)}, раньше ${clock(planned)}` });
   if (!fixedStart && Number(startEvent?.awayMiles) > DAY_RULES.awayMiles) warnings.push({ code: "away_start", text: `Начал в ${round1(startEvent!.awayMiles!)} мили от склада и объекта` });
   if (!closed && !running) warnings.push({ code: "not_closed", text: "Не закрыл день" });
+  if (closed && endEvent?.note === "auto-close" && !fixedEnd) warnings.push({ code: "auto_closed", text: "День закрыт автоматически — проверьте" });
   if (closed && !fixedEnd && Number(endEvent?.awayMiles) > DAY_RULES.awayMiles) warnings.push({ code: "away_end", text: `Закончил в ${round1(endEvent!.awayMiles!)} мили от объекта` });
   if (closed || running) {
     if (!firstMeal && shift > (running ? DAY_RULES.mealBeforeMinutes : DAY_RULES.mealWaiverMinutes)) warnings.push({ code: "meal_missing", text: "Обеда не было. Проверь доплату за час" });
@@ -237,7 +238,7 @@ function round1(value: number) {
 
 /** Days the owner has to look at: anything marked and not yet confirmed. The CRM never takes hours off by itself. */
 export function disputedDay(day: DaySummary) {
-  if (day.warnings.some((item) => item.code === "correction_waiting")) return true;
+  if (day.warnings.some((item) => item.code === "correction_waiting" || item.code === "auto_closed")) return true;
   if (day.confirmed || day.open) return false;
   return day.warnings.length > 0;
 }

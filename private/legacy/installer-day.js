@@ -285,9 +285,40 @@ function installerDayGenaCard() {
   return `<button type="button" class="iday-card iday-side" onclick="selectAppView('gena')"><img class="iday-gena" src="/landing/rolan-mascot.webp" alt="" width="64" height="64"><span><b>Спросить Гену</b><small>Как резать и клеить, что взять, твои часы и заказы</small></span></button>`;
 }
 function installerDayForgottenTile() {
-  const date = installerDayBox().day?.forgotten?.at(-1);
+  const box = installerDayBox();
+  const autoDate = box.day?.autoClosed?.at(-1);
+  if (autoDate) return installerDayTile('warn', `<div class="iday-k"><i class="iday-dot iday-warn"></i>Нужно твоё действие</div><h2>День закрыт автоматически — проверьте</h2><div>${installerDayDate(autoDate, 'long')}. Конец поставлен по последней отметке. Если время неверное, исправь его.</div>`, { click: `installerDayGo('fix:${autoDate}')` });
+  const date = box.day?.forgotten?.at(-1);
   if (!date) return '';
   return installerDayTile('warn', `<div class="iday-k"><i class="iday-dot iday-warn"></i>Нужно твоё действие</div><h2>Смена не закрыта</h2><div>${installerDayDate(date, 'long')}. Скажи, во сколько закончил.</div>`, { click: `installerDayGo('fix:${date}')` });
+}
+function installerDayLiveMinutes(day, key) {
+  const box = installerDayBox();
+  return (day.minutes[key] || 0) + (day.open && day.activity === key ? (Date.now() - box.now) / 60000 : 0);
+}
+function installerDayTimeline(day) {
+  if (!day?.startedAt) return '';
+  const finish = day.endedAt ? installerDayClock(day.endedAt) : 'идёт';
+  const segments = (day.segments || []).map(piece => {
+    const name = piece.activity === 'film' || piece.activity === 'drive' ? (piece.orderLabel || installerDayActivity(piece.activity).name) : installerDayActivity(piece.activity).name;
+    const live = day.open && piece === day.segments.at(-1) ? (Date.now() - installerDayBox().now) / 60000 : 0;
+    return installerDayLine(`${installerDayClock(piece.from)}–${day.open && piece === day.segments.at(-1) ? 'сейчас' : installerDayClock(piece.to)}`, installerDayShort((piece.minutes || 0) + live), academyEsc(name), installerDayActivity(piece.activity).tone);
+  }).join('');
+  const now = day.open ? installerDayActivity(day.activity).now : 'День закрыт';
+  return `<div class="iday-card" data-iday-timeline>
+    <div class="iday-k">Рабочий день</div>
+    <div><b>Начал ${installerDayClock(day.startedAt)}</b> · <b>Закончил ${finish}</b></div>
+    <div>Всего ${installerDayHours(day.paidMinutes + (day.open ? (Date.now() - installerDayBox().now) / 60000 : 0))}</div>
+    <div class="iday-muted">Сейчас: ${academyEsc(now)}</div>
+    ${segments}
+  </div>`;
+}
+function installerDayConfirmHtml(kind) {
+  const clock = installerDayClock(new Date().toISOString());
+  const title = kind === 'start' ? 'Начать рабочий день' : 'Закончить рабочий день';
+  return `${installerDayBack(title)}
+    <div class="iday-card"><h2>${title}?</h2><div>Время будет ${clock}. Место сохранится с этим нажатием. После конца дня место больше не сохраняется.</div></div>
+    ${installerDayButton(kind === 'start' ? `Да, начать в ${clock}` : `Да, закончить в ${clock}`, kind === 'start' ? "installerDayPress({ action: 'start' })" : "installerDayGo('end')")}`;
 }
 
 /* ---------- Сегодня ---------- */
@@ -297,6 +328,7 @@ function renderInstallerDayToday() {
   const wait = installerDayNeed('day');
   if (wait) return installerDayPage(wait);
   const day = box.day.day;
+  if (box.sub === 'confirm-start' || box.sub === 'confirm-end') return installerDayPage(installerDayConfirmHtml(box.sub.slice(8)));
   if (box.sub.startsWith('fix')) return installerDayPage(installerDayFixHtml(box.sub.slice(4) || box.day.date));
   if (box.sub === 'trip') return installerDayPage(installerDayTripHtml(user));
   if (box.sub === 'windows') return installerDayPage(installerDayWindowsHtml(user));
@@ -308,7 +340,7 @@ function renderInstallerDayToday() {
   const body = !day.startedAt ? installerDayStartHtml(user, order, orders)
     : day.endedAt ? installerDayClosedHtml(user)
     : installerDayWorkHtml(user, order, orders);
-  return installerDayPage(installerDayForgottenTile() + body);
+  return installerDayPage(body);
 }
 /** His own open tasks, the ones without a person too: the same rule as in «Мои задачи». */
 function installerDayTasks(user) {
@@ -383,10 +415,10 @@ function installerDayMayStart(now = new Date()) {
 function installerDayStartButton() {
   const { from, to } = installerDayStartHours();
   if (!installerDayMayStart()) return `<div class="iday-foot"><button type="button" class="iday-btn" data-iday-next disabled>Начать рабочий день<small>Можно с ${from}:00 до ${to}:00</small></button></div>`;
-  return installerDayButton('Начать рабочий день', "installerDayPress({ action: 'start' })", `Пойдёт таймер. ${installerDaySaved()}`);
+  return installerDayButton('Начать рабочий день', "installerDayGo('confirm-start')", `Сначала подтверждение. ${installerDaySaved()}`);
 }
 function installerDayStartHtml(user, order, orders) {
-  return `${installerDayPlanTile(user, orders)}
+  return `${installerDayForgottenTile()}${installerDayPlanTile(user, orders)}
     ${order ? `<div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayMap(getOrder('${order.id}'))">Маршрут</button><button type="button" class="iday-gh" onclick="openTechnicalSheet('${order.id}')">Наряд</button><button type="button" class="iday-gh" onclick="openCutSheet('${order.id}')">Раскрой</button></div>` : ''}
     ${installerDayAheadHtml(user, orders.length > 0)}
     ${order ? `${installerDayTakeCard(order)}${installerDaySiteCard(order, user)}` : ''}
@@ -401,10 +433,10 @@ function installerDayWorkHtml(user, order, orders) {
   const next = windows.find(item => !item.done);
   const arrived = order && installerDayArrived(order, user);
   const small = (key, sub) => installerDayTile(installerDayActivity(key).tone, `${installerDayActivity(key).name}<small>${sub}</small>`, { small: true, lit: day.activity === key, pressed: day.activity === key, disabled: box.busy, click: day.activity === key ? 'void 0' : `installerDaySwitch('${key}')` });
-  const minutes = (key) => installerDayShort((day.minutes[key] || 0) + (day.activity === key ? (Date.now() - box.now) / 60000 : 0));
+  const minutes = (key) => installerDayShort(installerDayLiveMinutes(day, key));
   const mealSub = day.minutes.meal || day.activity === 'meal' ? minutes('meal') : day.mealBy ? `начни до ${installerDayClock(day.mealBy)}` : 'не оплачивается';
   const client = order ? installerFirstName(getClient(order.clientId)) : '';
-  return `${installerDayTile(act.tone, `<div class="iday-k"><i class="iday-dot iday-${act.tone}"></i>${act.now}</div><div class="iday-big" data-iday-clock>${installerDayHours(installerDayPaidNow())}</div><div>День начат в ${installerDayClock(day.startedAt)}</div>${box.day.canUndo ? '<button type="button" class="iday-link" onclick="installerDayPress({ action: \'undo_start\' })">Отменить начало</button>' : ''}`)}
+  return `${installerDayForgottenTile()}${installerDayTimeline(day)}${installerDayTile(act.tone, `<div class="iday-k"><i class="iday-dot iday-${act.tone}"></i>${act.now}</div><div>Сейчас ${installerDayShort(installerDayLiveMinutes(day, day.activity))}</div>${box.day.canUndo ? '<button type="button" class="iday-link" onclick="installerDayPress({ action: \'undo_start\' })">Отменить начало</button>' : ''}`)}
     <div class="iday-row iday-tight">${small('film', minutes('film'))}${small('other', minutes('other'))}${small('drive', minutes('drive'))}</div>
     <div class="iday-row iday-tight">${small('rest', minutes('rest'))}${small('meal', mealSub)}</div>
     ${installerDaySiteCard(order, user)}
@@ -414,9 +446,10 @@ function installerDayWorkHtml(user, order, orders) {
     <div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayPhoto('${order.id}','','before')">Фото до</button><button type="button" class="iday-gh" onclick="installerDayCall('${order.id}')">Менеджер</button><button type="button" class="iday-gh iday-alarm" onclick="installerOpenProblem()">Проблема</button></div>` : installerDayTile('film', `<div class="iday-k">Сегодня</div><h2>Объекты закончены</h2><div>Осталось закрыть день.</div>`, { lit: false })}
     ${installerDayAheadHtml(user, true)}
     ${orders.length > 1 ? `<div class="iday-card"><h3>Дальше сегодня</h3>${orders.slice(1).map(item => installerDayLine(academyEsc(installerFirstName(getClient(item.clientId))), installerDayClock(item.installationAt), academyEsc(orderAddress(item, getClient(item.clientId)) || ''), 'film', `openOrder('${item.id}')`)).join('')}</div>` : ''}
-    <div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayGo('trip')"><i class="iday-dot iday-drive"></i>Поездка для компании</button>${order ? `<button type="button" class="iday-gh" onclick="installerDayGo('end')">Закончить день</button>` : ''}</div>
+    <div class="iday-row"><button type="button" class="iday-gh" onclick="installerDayGo('trip')"><i class="iday-dot iday-drive"></i>Поездка для компании</button></div>
     ${installerDayGenaCard()}
-    ${installerDayNext(order, day, arrived, windows, next)}`;
+    ${installerDayNext(order, day, arrived, windows, next)}
+    ${installerDayButton('Закончить рабочий день', "installerDayGo('confirm-end')", 'Сначала подтверждение. После конца место больше не сохраняется.')}`;
 }
 /** One button, one next step. */
 function installerDayNext(order, day, arrived, windows, next) {
@@ -649,13 +682,13 @@ async function installerDayFinish() {
 }
 function installerDayClosedHtml(user) {
   const box = installerDayBox(), day = box.day.day;
-  return `${installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>День закрыт</div><div class="iday-big">${installerDayHours(day.paidMinutes)}</div><div>С ${installerDayClock(day.startedAt)} до ${installerDayClock(day.endedAt)}. Место больше не сохраняется.</div>`)}
+  return `${installerDayForgottenTile()}${installerDayTimeline(day)}${installerDayTile('film', `<div class="iday-k"><i class="iday-dot iday-film"></i>День закрыт</div><div class="iday-big">${installerDayHours(day.paidMinutes)}</div><div>Начал ${installerDayClock(day.startedAt)}. Закончил ${installerDayClock(day.endedAt)}. Место больше не сохраняется.</div>`)}
     <div class="iday-card">${installerDayBar(day.minutes)}${installerDayLines(day.minutes)}</div>
     ${installerDayAheadHtml(user, false)}
     ${installerDayWeekCard()}<button type="button" class="iday-gh" onclick="installerDayGo('fix:${box.day.date}')">Исправить время</button>${installerDayGenaCard()}`;
 }
 function installerDayFixHtml(date) {
-  const box = installerDayBox(), forgotten = box.day.forgotten.includes(date);
+  const box = installerDayBox(), forgotten = box.day.forgotten.includes(date) || (box.day.autoClosed || []).includes(date);
   const kind = box.form.kind || (forgotten || box.day.day.endedAt ? 'end' : 'start');
   const marks = { pending: ['ждёт Зуфара', 'warn'], approved: ['согласен', 'film'], declined: ['не согласовано', 'meal'] };
   const names = { start: 'начало', end: 'конец', meal: 'обед', pay_question: 'вопрос по сумме' };
@@ -1078,7 +1111,8 @@ function installerDayTeamCsv() {
 function installerDayTeamStatus(man) {
   const now = man.status, activity = now.activity ? installerDayActivity(now.activity) : null;
   const text = now.open ? [activity?.now, now.order].filter(Boolean).map(academyEsc).join(', ') : now.endedAt ? `Закончил в ${installerDayClock(now.endedAt)}` : 'День ещё не начат';
-  return installerDayTile(now.open ? activity?.tone || 'other' : 'rest', `<div class="iday-k">${academyEsc(man.name)}</div><div class="iday-mid">${now.startedAt ? installerDayHours(now.minutes) : 'Не на смене'}</div><div>${text}</div>${now.startedAt ? `<small>С ${installerDayClock(now.startedAt)}${now.windows ? `, готово: ${installerDayCount(now.windows, 'окно', 'окна', 'окон')}` : ''}</small>` : ''}`, { lit: now.open });
+  const span = now.startedAt ? `Начал ${installerDayClock(now.startedAt)} · Закончил ${now.endedAt ? installerDayClock(now.endedAt) : now.open ? 'идёт' : '—'}` : '';
+  return installerDayTile(now.open ? activity?.tone || 'other' : 'rest', `<div class="iday-k">${academyEsc(man.name)}</div><div class="iday-mid">${now.startedAt ? installerDayHours(now.minutes) : 'Не на смене'}</div><div>${text}</div>${span ? `<small>${span}${now.windows ? `, готово: ${installerDayCount(now.windows, 'окно', 'окна', 'окон')}` : ''}</small>` : ''}`, { lit: now.open });
 }
 function installerDayTeamManHtml(man) {
   const money = man.money, hourly = money.pay.hourly, extras = Number(man.extras) || 0, waits = Number(man.extrasWait) || 0, second = (money.pay.piece?.topUp || 0) + (money.pay.trips?.total || 0);
@@ -1121,7 +1155,8 @@ function renderInstallerDayTeam() {
   if (sub === 'terms' && man) return installerDayPage(installerDayTeamTermsHtml(man));
   if (sub === 'papers' && man) return installerDayPage(installerDayTeamPapersHtml(man));
   const disputed = data.installers.flatMap(item => item.disputed.map(one => ({ man: item, day: one }))).sort((a, b) => b.day.date.localeCompare(a.day.date));
-  return wide(`${now}
+  const auto = data.owner ? `<div class="iday-card"><h3>Автозакрытие дня</h3><div>Если день не закрыт, с 8:00 следующего утра он закрывается по последней отметке. Оплата от этого сама не меняется.</div><button type="button" class="iday-gh${data.autoClose ? ' iday-on' : ''}" onclick="installerDayTeamSend({ action: 'auto_close', on: ${data.autoClose ? 'false' : 'true'} })">${data.autoClose ? 'Включено' : 'Выключено'}</button></div>` : '';
+  return wide(`${now}${auto}
     ${installerDayTeamSitesHtml(data)}
     ${disputed.length ? `<h2 class="iday-title">Спорные дни: ${disputed.length}</h2><div class="iday-grid">${disputed.map(item => `<div class="iday-card" data-iday-disputed><button type="button" class="iday-line" onclick="installerDayTeamGo('day|${item.man.userId}|${item.day.date}')"><i class="iday-dot iday-warn"></i><span class="iday-line-main"><span><b>${academyEsc(installerFirstName({ name: item.man.name }))}, ${installerDayDate(item.day.date, 'short')}</b></span><small>${installerDayTeamReasons(item.day).join('. ')}</small></span><b>маршрут ›</b></button>${installerDayTeamButtons(item.man, item.day)}</div>`).join('')}</div><div class="iday-card iday-muted">Остальные дни в порядке. CRM сама часы не убирает.</div>`
       : installerDayTile('film', '<div class="iday-k"><i class="iday-dot iday-film"></i>Дни монтажников</div><h2>Всё в порядке</h2><div>Спорных дней нет.</div>')}

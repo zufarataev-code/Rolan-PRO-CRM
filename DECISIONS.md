@@ -9,6 +9,7 @@
 - A trip starts on the day of the visit in Los Angeles, not before, for the measurer and for the crew. The screen shows date, time and address until then, and the server refuses an earlier departure.
 - «Сегодня» of the measurer is only the list of his measures. A tap opens the project, and the steps are there.
 - An installer starts his working day from 8:00 to 18:00 Los Angeles time. A day that is already going is not cut at 18:00.
+- Owner, 2026-12-29: the installer day shows when he started and when he finished, and each stretch of the day. «Начать рабочий день» and «Закончить рабочий день» ask once and stamp the time. A day left open from a previous date closes at the last press from 8:00 the next morning, unless the owner turns that off. The close does not change the pay rules. A new day is not started while yesterday is still open.
 - «Зарплата» names every sum: object and address, work, amount and rate, coefficient, his part of the crew, extra pay with its reason, hours. Each person sees only his own.
 
 ## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager

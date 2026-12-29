@@ -226,11 +226,12 @@ async function main() {
     await page.evaluate('window.sameShell = true');
     await oneShell(page, 'today');
     let view = await inside(page);
-    await seen(page, 'Смена не закрыта', 'start');
+    await seen(page, 'День закрыт автоматически', 'start');
     await shot(page, '01-segodnya-nachalo');
     await seen(page, 'Начать рабочий день', 'the start of the day');
     await view.getByRole('button', {name: /Начать рабочий день/}).click();
-    await seen(page, /День начат в/, 'day');
+    await view.getByRole('button', {name: /Да, начать/}).click();
+    await seen(page, /Начал/, 'day');
     await shot(page, '02-den-idet');
     await view.getByRole('button', {name: /Поехал на объект/}).click();
     await seen(page, /Приехал, начинаю работу/, 'road');
@@ -353,7 +354,7 @@ async function main() {
     // The forgotten day: he says when he finished, the owner decides.
     view = await open(page, 'Сегодня', 'dashboard');
     await view.evaluate("installerDayGo('')");
-    await view.getByText('Смена не закрыта').click();
+    await view.getByText('День закрыт автоматически').click();
     await view.locator('#iday input[type=time]').fill('16:40');
     await view.getByRole('button', {name: 'Забыл', exact: true}).click();
     await shot(page, '10-ispravit-vremya');
@@ -372,7 +373,7 @@ async function main() {
       if (!look.dark) await cabinet.context.addInitScript(() => localStorage.setItem('rolanpro.crm.theme.v1', 'light'));
       try {
         await one.goto(`${base}/crm`, {waitUntil: 'domcontentloaded'});
-        await seen(one, /День начат в/, `${tag} day`);
+        await seen(one, /Начал/, `${tag} day`);
         await one.evaluate('window.sameShell = true');
         await shot(one, `${tag}-01-segodnya`, false);
         if (phone) {
