@@ -96,6 +96,36 @@ export function taskDueAt(date: string, time: string) {
   return `${day}T${hour}:00`;
 }
 
+const OFFICE_ZONE = "America/Los_Angeles";
+
+/** Day and hour the calendar shows for a stored deadline. A zoned timestamp is read in Los Angeles. */
+export function taskFormDue(dueAt: string, title = "") {
+  const due = text(dueAt, 40);
+  if (!due) return { date: "", time: "" };
+  const legacyUtc = !/(?:Z|[+-]\d{2}:?\d{2})$/.test(due)
+    && (/^📞 Перезвонить:/.test(title) || /^AI follow-up:/.test(title));
+  const stamp = legacyUtc ? `${due}Z` : due;
+  const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(stamp);
+  if (!zoned) {
+    const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
+    const hasTime = Boolean(timeMatch) && !(timeMatch?.[1] === "00" && timeMatch?.[2] === "00");
+    return { date: due.slice(0, 10), time: hasTime && timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : "" };
+  }
+  const at = new Date(stamp);
+  if (!Number.isFinite(at.getTime())) return { date: due.slice(0, 10), time: "" };
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: OFFICE_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  return { date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
+}
+
 export type TaskFormInput = {
   title?: unknown;
   date?: unknown;

@@ -60,6 +60,8 @@ export function TaskFormDialog({
     setError("");
     setQuery("");
     setColorTouched(false);
+    setModel(null);
+    setDraft(null);
     const params = new URLSearchParams({ form: "1" });
     if (taskId) params.set("id", taskId);
     void fetch(`/api/v1/crm-ui/tasks?${params}`, { cache: "no-store", credentials: "same-origin" })
@@ -89,6 +91,28 @@ export function TaskFormDialog({
     };
   }, [open, day, time, taskId]);
 
+  useEffect(() => {
+    if (!open) return;
+    const needle = query.trim();
+    if (!needle) return;
+    let gone = false;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ form: "1", q: needle });
+      if (taskId) params.set("id", taskId);
+      void fetch(`/api/v1/crm-ui/tasks?${params}`, { cache: "no-store", credentials: "same-origin" })
+        .then(async (response) => {
+          const body = (await response.json().catch(() => null)) as { data?: FormModel } | null;
+          if (gone || !response.ok || !body?.data) return;
+          setModel((current) => current ? { ...current, projects: body.data!.projects } : body.data!);
+        })
+        .catch(() => undefined);
+    }, 200);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query, taskId]);
+
   const projects = useMemo(() => {
     const rows = model?.projects ?? [];
     const needle = query.trim().toLowerCase();
@@ -110,7 +134,7 @@ export function TaskFormDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!draft) return;
+    if (!draft || !model) return;
     if (!draft.outsideProject && !draft.projectId) {
       setError("Выберите проект или «Вне проекта».");
       return;

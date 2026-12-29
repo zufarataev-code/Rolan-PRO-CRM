@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { staffCardId } from "@/features/crm-shell/quick-project";
 import { crmViewerRole } from "@/features/crm-shell/server";
-import { defaultTaskColor, planOfficeTask, searchTaskProjects, taskPalette, TASK_KIND_COLOR, type TaskFormInput } from "@/features/crm-shell/task-form";
+import { defaultTaskColor, planOfficeTask, searchTaskProjects, taskFormDue, taskPalette, TASK_KIND_COLOR, type TaskFormInput } from "@/features/crm-shell/task-form";
 import { applyEmployeeDirectory, loadDirectoryMembers } from "@/features/team/directory";
 
 type Row = Record<string, unknown>;
@@ -74,9 +74,7 @@ export async function readTaskForm(input: {
     .map((user) => ({ id: text(user.id, 80), name: text(user.name, 120) || "Сотрудник", role: text(user.role, 40) }));
   const taskId = text(input.taskId, 80).replace(/^task:/, "");
   const task = taskId ? rows(payload.tasks).find((item) => text(item.id, 80) === taskId) : null;
-  const due = task ? text(task.dueAt, 40) : "";
-  const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
-  const hasTime = Boolean(timeMatch) && !(timeMatch?.[1] === "00" && timeMatch?.[2] === "00");
+  const due = task ? taskFormDue(text(task.dueAt, 40), text(task.title, 160)) : { date: "", time: "" };
   const responsibleId = task ? text(task.responsibleId, 80) : "";
   return {
     ok: true as const,
@@ -90,8 +88,8 @@ export async function readTaskForm(input: {
         ? {
             id: text(task.id, 80),
             title: text(task.title, 160),
-            date: due.slice(0, 10),
-            time: hasTime && timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : "",
+            date: due.date,
+            time: due.time,
             projectId: text(task.orderId, 80),
             outsideProject: !text(task.orderId, 80),
             responsibleId: team.some((person) => person.id === responsibleId) ? responsibleId : actor.id,
@@ -123,6 +121,12 @@ export async function saveOfficeTask(input: {
     if (taskId && !existing) return { ok: false as const, status: 404, message: "Задача не найдена." };
     const planned = planOfficeTask(view, input.body, actor, { existing });
     if (!planned.ok) return { ok: false as const, status: 400, message: planned.message };
+    if (existing) {
+      const shown = taskFormDue(text(existing.dueAt, 40), text(existing.title, 160));
+      if (text(input.body.date, 10) === shown.date && text(input.body.time, 5) === shown.time) {
+        planned.task.dueAt = text(existing.dueAt, 40) || planned.task.dueAt;
+      }
+    }
     if (planned.task.orderId) {
       const allowed = visibleOrders(view, actor, legacyUserIds).some((order) => text(order.id, 80) === planned.task.orderId);
       if (!allowed) return { ok: false as const, status: 403, message: "Этот проект вам не открыт." };

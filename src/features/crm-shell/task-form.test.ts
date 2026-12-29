@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { defaultTaskColor, planOfficeTask, searchTaskProjects, TASK_KIND_COLOR, taskDueAt } from "./task-form";
+import { defaultTaskColor, planOfficeTask, searchTaskProjects, TASK_KIND_COLOR, taskDueAt, taskFormDue } from "./task-form";
 
 const actor = { id: "u_o1", role: "owner" };
 const manager = { id: "u_m1", role: "manager" };
@@ -80,4 +80,10 @@ test("a due day without an hour is stored as midnight, which the calendar reads 
   assert.equal(taskDueAt("2026-12-29", ""), "2026-12-29T00:00:00");
   assert.equal(taskDueAt("2026-12-29", "09:15"), "2026-12-29T09:15:00");
   assert.equal(taskDueAt("bad", "09:15"), null);
+});
+
+test("a zoned deadline opens on the Los Angeles day and hour the calendar shows", () => {
+  assert.deepEqual(taskFormDue("2026-12-29T01:30:00.000Z"), { date: "2026-12-28", time: "17:30" });
+  assert.deepEqual(taskFormDue("2026-12-29T11:30"), { date: "2026-12-29", time: "11:30" });
+  assert.deepEqual(taskFormDue("2026-12-29T00:00:00"), { date: "2026-12-29", time: "" });
 });
