@@ -19455,16 +19455,16 @@ function finishProjectCallback(orderId, outcome) {
 }
 async function dispatchClientCommunication(o, subject, body, timelineKey, opts = {}) {
   const c = getClient(o?.clientId);
-  if (!o || !c) return [];
+  if (!o || !c) { const empty = []; empty.reachedClient = false; return empty; }
   // Explicit manager sends are still allowed. Only background automation is
   // muted, so staff can contact the customer deliberately when needed.
-  if (opts.manual !== true && !projectClientAutoNotificationsAllowed(o)) return [];
+  if (opts.manual !== true && !projectClientAutoNotificationsAllowed(o)) { const empty = []; empty.reachedClient = false; return empty; }
   // «Перезвонить» (Owner, 2026-12-26): until the agreed call no automatic message; visit notices still go.
   const callbackHold = opts.manual !== true && opts.kind !== 'operational' ? orderCallbackPause(o) : null;
   if (callbackHold) {
     o.timeline = o.timeline || [];
     o.timeline.push({ at: new Date().toISOString(), key: 'client_message_held', note: `Автосообщение «${String(subject || timelineKey || '').slice(0, 80)}» не ушло: клиент просил перезвонить ${callbackWhenText(callbackHold.until)}` });
-    return [];
+    const held = []; held.reachedClient = false; return held;
   }
   const cfg = communicationSettings();
   const notes = [];
@@ -19643,6 +19643,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
     note: notes.join('; '),
   });
   save();
+  notes.reachedClient = reachedClient;
   return notes;
 }
 async function sendAutomaticClientNotice(orderId, templateKey = 'appointment') {
@@ -24311,8 +24312,8 @@ function clientNoticePortalText(o) {
 }
 async function sendClientOperationalMessage(o, subject, body, timelineKey, opts = {}) {
   const c = getClient(o.clientId);
-  if (!c) return;
-  if (!projectClientAutoNotificationsAllowed(o)) return;
+  if (!c) return false;
+  if (!projectClientAutoNotificationsAllowed(o)) return false;
   if (communicationSettings().autoOnSchedule === false && /client_notice/i.test(timelineKey || '')) {
     o.timeline = o.timeline || [];
     o.timeline.push({
@@ -24322,9 +24323,10 @@ async function sendClientOperationalMessage(o, subject, body, timelineKey, opts 
       note: 'Автоуведомления по событиям выключены в настройках',
     });
     save();
-    return;
+    return false;
   }
-  await dispatchClientCommunication(o, subject, body, timelineKey, { ...opts, kind: 'operational' });
+  const notes = await dispatchClientCommunication(o, subject, body, timelineKey, { ...opts, kind: 'operational' });
+  return notes?.reachedClient === true;
 }
 // Owner, 2026-11-27: the link in the notice opens the client's visit page — who is
 // coming (photo, name), when, and «Перенести» — even before there is a proposal.
@@ -24345,7 +24347,8 @@ async function notifyClientEventScheduled(orderId, type) {
   // Owner, 2026-12-18: a measurement booked as a window reaches the client as the same window.
   const when = clientEventWhenText(o, type);
   if (!when) return;
-  if (clientNoticeAlreadySent(o, type, o[info.field])) return;
+  const endIso = clientEventEndIso(o, type);
+  if (clientNoticeAlreadySent(o, type, o[info.field], endIso)) return;
   const title = clientEventTitle(type);
   const address = orderAddress(o, c) || 'to be confirmed';
   const subject = `Your Rolan Pro ${title} is scheduled: ${o.number}`;
@@ -24354,8 +24357,11 @@ async function notifyClientEventScheduled(orderId, type) {
   const smsTemplate = clientSmsTemplate(statusKey);
   const smsText = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `Hi, your Rolan Pro ${title} for ${o.number} is scheduled for ${when}. Questions? Call ${CLIENT_CALLBACK_PHONE}.`;
   const smsBody = link && !smsText.includes(link) ? `${smsText} Details: ${link}` : smsText;
-  rememberClientNotice(o, type, o[info.field]);
-  sendClientOperationalMessage(o, subject, body, `${type}_client_notice`, { smsBody, emailBody: body });
+  const delivered = await sendClientOperationalMessage(o, subject, body, `${type}_client_notice`, { smsBody, emailBody: body });
+  if (delivered) {
+    rememberClientNotice(o, type, o[info.field], endIso);
+    if (typeof save === 'function') save();
+  }
 }
 function notifyClientRequestResolved(orderId, requestId, accepted) {
   const o = getOrder(orderId);
@@ -53138,22 +53144,37 @@ function clientFollowUpText(rule) {
     fu_nurture_d7: { subject: 'Last reminder', text: 'Hi, {client}, last reminder from Rolan Pro: a free measurement is available with no obligation. Reply YES if you are still interested. Call (424) 325-0512. Reply STOP to opt out.' },
   })[rule?.id] || { subject: 'Rolan Pro', text: clientHasCyrillic(rule?.template) ? '' : (rule?.template || '') };
 }
-function clientNoticeAlreadySent(o, type, startIso, nowMs) {
-  const start = Date.parse(startIso || '');
-  const startKey = Number.isFinite(start) ? new Date(start).toISOString() : '';
-  const now = nowMs || Date.now();
-  return (o?.clientNoticeLog || []).some(row => {
-    if (row.type === type && row.start === startKey) return true;
-    const sentAt = Date.parse(row.at || '');
-    const other = Date.parse(row.start || '');
-    if (!Number.isFinite(sentAt) || !Number.isFinite(start) || !Number.isFinite(other)) return false;
-    return (now - sentAt) <= 60000 && Math.abs(other - start) <= 60000;
-  });
+function clientNoticeStamp(iso) {
+  const at = Date.parse(iso || '');
+  return Number.isFinite(at) ? new Date(at).toISOString() : '';
 }
-function rememberClientNotice(o, type, startIso) {
-  const start = Date.parse(startIso || '');
+function clientNoticeKey(visitId, type, startIso, endIso) {
+  return [visitId || '', type || '', clientNoticeStamp(startIso), clientNoticeStamp(endIso)].join('|');
+}
+function clientNoticeAlreadySent(o, type, startIso, endIso, nowMs) {
+  const key = clientNoticeKey(o?.id, type, startIso, endIso);
+  const start = clientNoticeStamp(startIso);
+  const end = clientNoticeStamp(endIso);
+  const log = o?.clientNoticeLog || [];
+  const latestSameType = [...log].reverse().find(row => row.visitId === o?.id && row.type === type);
+  if (latestSameType && latestSameType.key === key) return true;
+  const latest = log[log.length - 1];
+  if (!latest || latest.visitId !== o?.id) return false;
+  const sentAt = Date.parse(latest.at || '');
+  const now = nowMs || Date.now();
+  if (!Number.isFinite(sentAt) || (now - sentAt) > 60000) return false;
+  return latest.start === start && latest.end === end;
+}
+function rememberClientNotice(o, type, startIso, endIso) {
   o.clientNoticeLog = o.clientNoticeLog || [];
-  o.clientNoticeLog.push({ type, start: Number.isFinite(start) ? new Date(start).toISOString() : '', at: new Date().toISOString() });
+  o.clientNoticeLog.push({
+    visitId: o.id,
+    type,
+    start: clientNoticeStamp(startIso),
+    end: clientNoticeStamp(endIso),
+    key: clientNoticeKey(o.id, type, startIso, endIso),
+    at: new Date().toISOString(),
+  });
 }
 function clientSafeTemplate(text, fallback) {
   return text && !clientHasCyrillic(text) ? text : fallback;

@@ -44,8 +44,8 @@ test('all background customer paths use the same project guard', () => {
   assert.match(scheduler, /const resumedAt = Date\.parse\(o\.clientNotificationsEnabledAt \|\| ''\);/);
   assert.match(scheduler, /if \(Number\.isFinite\(resumedAt\) && dueAt < resumedAt\) continue;/, 'missed follow-ups are not replayed after unmuting');
   assert.match(fn(html, 'autoNotifyClient'), /if \(!projectClientAutoNotificationsAllowed\(o\)\) return;/);
-  assert.match(fn(html, 'sendClientOperationalMessage'), /if \(!projectClientAutoNotificationsAllowed\(o\)\) return;/);
-  assert.match(fn(html, 'dispatchClientCommunication'), /if \(opts\.manual !== true && !projectClientAutoNotificationsAllowed\(o\)\) return \[\];/);
+  assert.match(fn(html, 'sendClientOperationalMessage'), /if \(!projectClientAutoNotificationsAllowed\(o\)\) return false;/);
+  assert.match(fn(html, 'dispatchClientCommunication'), /if \(opts\.manual !== true && !projectClientAutoNotificationsAllowed\(o\)\) \{ const empty = \[\]; empty\.reachedClient = false; return empty; \}/);
 
   const manual = fn(html, 'sendAutomaticClientNotice');
   assert.match(manual, /dispatchClientCommunication[\s\S]*\{ manual: true \}/, 'an explicit manager send remains available');

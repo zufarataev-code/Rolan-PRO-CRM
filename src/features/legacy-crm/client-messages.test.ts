@@ -25,7 +25,7 @@ const HELPERS = [
   "clientHasCyrillic", "clientFirstName", "clientGreeting", "clientLaParts", "clientClock", "clientWhenText",
   "clientEventEndIso", "clientEventWhenText", "clientEventTitle", "clientStatusEnglish", "clientEnglishSmsTemplate",
   "clientEnglishEmailTemplate", "clientSmsTemplate", "clientEmailTemplate", "clientFollowUpText",
-  "clientNoticeAlreadySent", "rememberClientNotice", "clientSafeTemplate", "smsVars", "emailVars", "fillTemplate",
+  "clientNoticeStamp", "clientNoticeKey", "clientNoticeAlreadySent", "rememberClientNotice", "clientSafeTemplate", "smsVars", "emailVars", "fillTemplate",
   "getSmsTemplate", "getEmailTemplate", "orderEventInfo", "clientNoticePortalText", "notifyClientEventScheduled",
   "notifyClientRequestResolved", "autoNotifyClient", "orderCommunicationVars", "orderCommunicationTemplates",
   "orderCommunicationBody",
@@ -65,7 +65,9 @@ function context(extra: { order?: Record<string, unknown>; client?: Record<strin
     orderClientActiveEvent: () => ({ type: "measure", at: order.measurementAt, title: "Замер" }),
     sendClientOperationalMessage: (_o: unknown, subject: string, body: string, key: string, opts: any = {}) => {
       sent.push({ subject, body, key, sms: opts.smsBody, email: opts.emailBody });
+      return true;
     },
+    save: () => {},
     dispatchClientCommunication: async (_o: unknown, subject: string, body: string, key: string, opts: any = {}) => {
       sent.push({ subject, body, key, sms: opts.smsBody, email: opts.emailBody });
     },
@@ -120,13 +122,65 @@ test("consultation and installation use the same clock", async () => {
   assert.match(String(sent[1].sms), /installation for R-100 is scheduled for Thu, Dec 31, 12:00 PM/);
 });
 
-test("the same visit is not messaged twice, including consultation then measurement within a minute", async () => {
+test("the same visit window is not messaged twice", async () => {
   const { ctx, sent, order } = context();
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(sent.length, 1);
+  assert.equal(order.clientNoticeLog.length, 1);
+  assert.equal(order.clientNoticeLog[0].key, "o1|measure|2026-12-30T20:00:00.000Z|2026-12-30T21:00:00.000Z");
+});
+
+test("consultation then measurement of the same window within a minute sends once", async () => {
+  const { ctx, sent, order } = context({ order: { consultationEndAt: ONE } });
   await ctx.notifyClientEventScheduled("o1", "consultation");
   await ctx.notifyClientEventScheduled("o1", "measure");
-  await ctx.notifyClientEventScheduled("o1", "consultation");
   assert.equal(sent.length, 1);
-  assert.equal((order.clientNoticeLog as unknown[]).length, 1);
+  assert.equal(order.clientNoticeLog.length, 1);
+});
+
+test("a failed or disabled send is not remembered, so a later retry still goes", async () => {
+  const failed = context();
+  failed.ctx.sendClientOperationalMessage = () => false;
+  await failed.ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(failed.order.clientNoticeLog, undefined);
+  failed.ctx.sendClientOperationalMessage = (_o: unknown, subject: string, body: string, key: string, opts: any = {}) => {
+    failed.sent.push({ subject, body, key, sms: opts.smsBody });
+    return true;
+  };
+  await failed.ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(failed.sent.length, 1);
+  assert.equal(failed.order.clientNoticeLog.length, 1);
+
+  const disabled = context();
+  disabled.ctx.state = { currentUserId: "u1" };
+  disabled.ctx.communicationSettings = () => ({ autoOnSchedule: false });
+  disabled.ctx.sendClientOperationalMessage = undefined;
+  // Use the real sender: schedule notices stay off, so nothing is recorded.
+  const htmlNow = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const start = htmlNow.search(/^async function sendClientOperationalMessage\(/m);
+  const end = htmlNow.indexOf("\n}\n", start);
+  vm.runInContext(htmlNow.slice(start, end + 3), disabled.ctx);
+  await disabled.ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(disabled.sent.length, 0);
+  assert.equal(disabled.order.clientNoticeLog, undefined);
+});
+
+test("changing the window, or moving a visit and back, sends the updated confirmation", async () => {
+  const { ctx, sent, order } = context();
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  order.measurementWindowEndAt = "2026-12-30T22:00:00.000Z";
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(sent.length, 2);
+  assert.match(String(sent[1].sms), /12:00-2:00 PM/);
+  order.measurementAt = "2026-12-31T20:00:00.000Z";
+  order.measurementWindowEndAt = "2026-12-31T21:00:00.000Z";
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  order.measurementAt = NOON;
+  order.measurementWindowEndAt = ONE;
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(sent.length, 4);
+  assert.match(String(sent[3].sms), /Wed, Dec 30, 12:00-1:00 PM/);
 });
 
 test("a later measurement on another day still sends", async () => {
@@ -134,7 +188,6 @@ test("a later measurement on another day still sends", async () => {
   await ctx.notifyClientEventScheduled("o1", "consultation");
   order.measurementAt = "2026-12-31T20:00:00.000Z";
   order.measurementWindowEndAt = "2026-12-31T21:00:00.000Z";
-  order.clientNoticeLog = [{ type: "consultation", start: NOON, at: "2026-12-28T20:00:00.000Z" }];
   await ctx.notifyClientEventScheduled("o1", "measure");
   assert.equal(sent.length, 2);
   assert.match(String(sent[1].sms), /Thu, Dec 31, 12:00-1:00 PM/);
