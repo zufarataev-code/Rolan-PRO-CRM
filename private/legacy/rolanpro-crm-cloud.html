@@ -1997,13 +1997,13 @@
   /* #577: from 1600px the card is two columns — header, sums, stage strip, next step and
      documents on the left; «Состав проекта» on the right — so 1–3 services fit 1920×1080. */
   @media (min-width:1600px) {
-    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:auto 1fr; grid-auto-rows:auto; column-gap:14px; row-gap:8px; align-items:start; }
+    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); grid-template-rows:auto auto; grid-auto-rows:auto; column-gap:14px; row-gap:8px; align-items:start; }
     html body .order-clean-shell:has(> .project-feed) > .project-feed { display:contents; }
-    html body .order-clean-shell:has(> .project-feed) > .project-command-hero { grid-column:1; grid-row:1; min-width:0; }
+    html body .order-clean-shell:has(> .project-feed) > .project-command-hero { grid-column:1 / -1; grid-row:1; min-width:0; }
     /* Independent left/right stacks keep history immediately beneath services and avoid
        expanding empty grid tracks as either services or owner financial metrics grow. */
-    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-left { grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:8px; min-width:0; }
-    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-right { grid-column:2; grid-row:1 / 3; display:flex; flex-direction:column; gap:8px; min-width:0; }
+    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-left { grid-column:2; grid-row:2; display:flex; flex-direction:column; gap:8px; min-width:0; }
+    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-right { grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:8px; min-width:0; }
     html body .order-clean-shell:has(> .project-feed) .rp-owner-finance { padding:.4rem .55rem; gap:3px; }
     html body .order-clean-shell:has(> .project-feed) .rp-owner-finance-title .project-feed-btn { flex:0 0 auto; width:auto; }
     html body .order-clean-shell:has(> .project-feed) .project-feed-services .project-service-list { padding:.25rem .5rem .4rem; gap:.35rem; }
@@ -2022,6 +2022,17 @@
   }
   /* Owner 2026-12-30: one calm light project card, with colours only for stage navigation and service directions.
      Use the same solid neon progress strips as the board, and entity-tinted service groups. Notes and history are in normal flow. */
+  .project-v2-office .project-command-hero-main { grid-template-columns:minmax(0,1fr); }
+  .project-v2-office .project-pass-client { min-width:0; }
+  .project-v2-office .project-command-facts { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
+  .project-v2-office .project-command-fact { min-width:0; }
+  .project-owner-breakdown { grid-column:1/-1; min-width:0; }
+  .project-owner-breakdown > summary { padding:.55rem .65rem; cursor:pointer; font-weight:700; }
+  .project-stage-workbox .project-pass-visit { width:auto; margin:.45rem 0 0; }
+  .project-touch-tracker details { overflow-wrap:anywhere; margin:.4rem 0; }
+  .project-touch-tracker summary { cursor:pointer; padding:.55rem 0; font-weight:700; }
+  .order-clean-shell .project-feed-docs.project-feed-section { padding:.6rem; }
+  @media(max-width:680px) { .project-v2-office .project-command-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .order-clean-shell .project-feed-left > .crm-notes { min-width:0; max-width:100%; margin:0; }
   .order-clean-shell .project-feed-right > .project-feed-history { min-width:0; }
   .project-feed-history .project-history-list { margin:0; padding:0; list-style:none; display:grid; gap:0; }
@@ -38193,16 +38204,16 @@ function projectPassVisitHtml(o) {
   </div>`;
 }
 /** Owner, 2026-12-29: «Я должен видеть карточку проекта. Адрес, контакт». One card for the project page and its overview. */
-function projectPassHtml(o, c) {
+function projectPassHtml(o, c, { showVisit = true } = {}) {
   // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
   const address = orderAddress(o, c);
   const addressHtml = address ? clientAddressLinkHtml(address) : !c || !orderUserCanManage(currentUser())
     ? '<div class="client-address-empty">Адрес объекта не указан</div>'
     : `<button type="button" class="project-command-client project-pass-add-address" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
-  return `<div class="project-command-hero-main" data-project-pass><div class="project-pass-client"><div class="project-pass-top"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><div class="project-command-meta">${academyEsc(manager)}</div></div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${addressHtml}${projectCommandContactsHtml(o, c)}</div>${projectPassVisitHtml(o)}</div>`;
+  return `<div class="project-command-hero-main" data-project-pass><div class="project-pass-client"><div class="project-pass-top"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><div class="project-command-meta">${academyEsc(manager)}</div></div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1>${addressHtml}${projectCommandContactsHtml(o, c)}</div>${showVisit ? projectPassVisitHtml(o) : ''}</div>`;
 }
-function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null, notices = '' } = {}) {
+function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null, notices = '', office = false, user = null, internalEconomics = false } = {}) {
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
   // Merge with P0 rounds 6–10 (2026-12-06; Codex merge review, MAJOR 1): the fact is always
   // «Сумма по строкам»; an approved amount that differs is named beside it (P0's note «Утверждено … ·
@@ -38210,11 +38221,17 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const totals = money && typeof projectCardLineTotals === 'function' ? projectCardLineTotals(o) : { lines: money ? orderRevenue(o) : 0, pending: 0, revenue: money ? orderRevenue(o) : 0, differs: false };
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
-  return `<section class="project-command-hero">
-    ${projectPassHtml(o, c)}
+  const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
+  const areaLines = money && typeof projectLineUnitPrice === 'function' ? projectLines(o).filter(line => !line.excluded && line.kind === 'windows' && line.qty > 0) : [];
+  const rates = [...new Set(areaLines.map(line => Math.round(projectLineUnitPrice(o, line) * 100) / 100))];
+  const rate = rates.length === 1 ? fmtMoneyCents(rates[0]) : rates.length ? 'По услугам' : '—';
+  const metric = (label, value) => `<div class="project-command-fact"><span>${academyEsc(label)}</span><strong>${academyEsc(value)}</strong></div>`;
+  const finances = internalEconomics && typeof projectOwnerFinanceHtml === 'function' ? projectOwnerFinanceHtml(o, user, { historical: projectIsHistory(o), compact: true }) : '';
+  return `<section class="project-command-hero ${office ? 'project-v2-office' : ''}">
+    ${projectPassHtml(o, c, { showVisit: !office })}
     ${notices.trim() ? `<div class="project-pass-notices">${notices}</div>` : ''}
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
-    <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
+    <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div>${office ? metric('Метраж', area > 0 ? area.toFixed(2) + ' sq ft' : 'Нет замеров') + metric('Цена за sq ft', rate) : ''}<div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${office && typeof orderClientOwes === 'function' && !orderClientOwes(o) && !orderPaidBeforeCrm(o) ? 'КП не принято' : fmtMoneyCents(orderDebt(o))}</strong></div>${finances}` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
 }
@@ -39887,7 +39904,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     <div class="order-clean-shell">
-      ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent, notices })}
+      ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent, notices, office: canManage, user: u, internalEconomics: canSeeInternalEconomics })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
       <!-- next step lives at the top of the feed (2026-10-24) -->
       <div class="order-workspace-grid project-workspace-templates" aria-hidden="true">

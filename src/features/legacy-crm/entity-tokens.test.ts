@@ -34,7 +34,7 @@ test('every legacy alias resolves to a declared direction', () => {
 });
 
 test('the head snippet carries CSS variables and window.RP_ENTITY', () => {
-  assert.match(ENTITY_TOKENS_HTML, /^<style id="rolanpro-entity-tokens">:root\{--dir-solar:#D97706;/);
+  assert.match(ENTITY_TOKENS_HTML, /^<style id="rolanpro-entity-tokens">:root\{--dir-solar:#F5B82E;/);
   assert.match(ENTITY_TOKENS_HTML, /--stock-low:#CA8A04;/);
   assert.match(ENTITY_TOKENS_HTML, /<script id="rolanpro-entity-tokens-js">window\.RP_ENTITY=\{"directions":/);
   assert.doesNotMatch(ENTITY_TOKENS_HTML, /<\/script>.*<\/script>/s, 'the JSON must not close the script early');
@@ -78,4 +78,8 @@ test('film directions show a real photo; unknown keys keep their fallback icon',
   assert.match(context.rpDirCover('decorative_film'), /rp-dir-cover[\s\S]*decorative.jpg/);
   assert.equal(context.rpDirCover('general_works', '<span>🧰</span>'), '<span>🧰</span>');
   assert.equal(context.rpDirPhoto('nope', 40, '', 'X'), 'X');
+});
+
+test("the four customer-facing film directions have fixed bright and distinct colours", () => {
+  assert.deepEqual([DIRECTIONS.solar.color, DIRECTIONS.protective.color, DIRECTIONS.smart.color, DIRECTIONS.privacy.color], ["#F5B82E", "#3B82F6", "#A855F7", "#14B8A6"]);
 });

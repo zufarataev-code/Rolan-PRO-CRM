@@ -27,7 +27,7 @@ function fixture() {
     projectFeedBtn: () => '<button>Расходы / расчёт</button>',
   });
   vm.runInContext(source, context);
-  return { render: (role = 'owner', historical = false, paid = 250) => context.projectOwnerFinanceHtml({id:'order',status:'completed',paid}, {role}, {historical}),
+  return { render: (role = 'owner', historical = false, paid = 250, compact = false) => context.projectOwnerFinanceHtml({id:'order',status:'completed',paid}, {role}, {historical, compact}),
     setMissing: (v: string[]) => { missing = v; }, setHistoricPaid: () => { historicPaid = true; receiptAmount = 0; },
     deny: () => { allowed = false; } };
 }
@@ -53,8 +53,12 @@ test('incomplete expenses and historical paid marker do not claim bank receipts 
   assert.doesNotMatch(card,/Расчётная прибыль до налога/);
 });
 test('same overview is present on the working and historical cards, not client documents', () => {
-  assert.match(stages,/ctx\.canSeeInternalEconomics && \(lines\.length \|\| projectPendingSizedServices\(o\)\.length\) \? projectOwnerFinanceHtml/);
+  assert.match(html,/internalEconomics && typeof projectOwnerFinanceHtml === 'function' \? projectOwnerFinanceHtml\(o, user, \{ historical: projectIsHistory\(o\), compact: true \}\)/);
   assert.match(stages,/owner && !draft \? projectOwnerFinanceHtml\(o, currentUser\(\), \{ historical: true \}\)/);
   assert.match(html,/html\[data-rp-crm-theme="emerald"\] \.rp-owner-finance/);
   assert.match(html,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test('V2 owner compact header opens the same breakdown, and missing costs never masquerade as profit', () => {
+ const f=fixture();const card=f.render('owner',false,250,true);assert.match(card,/data-project-owner-summary="cost"/);assert.match(card,/data-project-owner-summary="profit"/);assert.match(card,/<details class="project-owner-breakdown">/);assert.equal(f.render('manager',false,250,true),'');f.setMissing(['плёнка']);assert.match(f.render('owner',false,250,true),/Нет полного расчёта/);
 });

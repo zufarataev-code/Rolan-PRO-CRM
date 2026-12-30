@@ -46,17 +46,17 @@ export type DirectionKey = (typeof DIRECTION_KEYS)[number];
 export const DIRECTIONS: Record<DirectionKey, EntityTone> = {
   solar: {
     photo: "/brand/directions/solar.jpg",
-    color: "#D97706", tint: "#FFF4E0", deep: "#B45309", short: "Solar",
+    color: "#F5B82E", tint: "#FFF4D9", deep: "#854D0E", short: "Solar",
     icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   },
   protective: {
     photo: "/brand/directions/protective.jpg",
-    color: "#1D4ED8", tint: "#E9EFFF", deep: "#1E40AF", short: "Security",
+    color: "#3B82F6", tint: "#E9EFFF", deep: "#1E40AF", short: "Security",
     icon: '<path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>',
   },
   smart: {
     photo: "/brand/directions/smart.jpg",
-    color: "#6D28D9", tint: "#F0EAFF", deep: "#5B21B6", short: "Smart",
+    color: "#A855F7", tint: "#F0EAFF", deep: "#5B21B6", short: "Smart",
     icon: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   },
   decorative: {
@@ -66,7 +66,7 @@ export const DIRECTIONS: Record<DirectionKey, EntityTone> = {
   },
   privacy: {
     photo: "/brand/directions/privacy.jpg",
-    color: "#475569", tint: "#E2E8F0", deep: "#334155", short: "Privacy",
+    color: "#14B8A6", tint: "#DFF7F3", deep: "#115E59", short: "Privacy",
     icon: '<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4 10 7-.4 1.1-1.2 2.4-2.3 3.6M6.6 6.6C4.3 8 2.7 10 2 12c1 3 5 7 10 7 1.5 0 2.9-.3 4.1-.9"/>',
   },
 };

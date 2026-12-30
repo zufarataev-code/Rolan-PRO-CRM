@@ -5343,7 +5343,7 @@ function projectFeedHistoryHtml(o, user) {
 }
 
 /** Internal overview, never an invoice or a client proposal. No writes or additional accruals. */
-function projectOwnerFinanceHtml(o, u, { historical = false } = {}) {
+function projectOwnerFinanceHtml(o, u, { historical = false, compact = false } = {}) {
   if (u?.role !== 'owner' || !orderUserCanSeeInternalEconomics(o, u)) return '';
   const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
   const receipts = Math.max(0, Number(orderPaidTotal(o)) || 0);
@@ -5371,7 +5371,7 @@ function projectOwnerFinanceHtml(o, u, { historical = false } = {}) {
   const metric = (key, label, value) => `<div class="rp-owner-metric" data-owner-finance-item="${key}"><span>${academyEsc(label)}</span><b>${academyEsc(value)}</b></div>`;
   const crewNames = (crew || []).filter(row => Number(row.amount) > 0).map(row => `${row.name}: ${fmtMoneyCents(row.amount)}`).join(' · ');
   const detail = historical ? '' : projectFeedBtn('Расходы / расчёт', `openProjectEstimateWorkspace('${o.id}')`);
-  return `<section class="rp-owner-finance" data-owner-finance aria-label="Внутренние финансы проекта">
+  const detailed = `<section class="rp-owner-finance" data-owner-finance aria-label="Внутренние финансы проекта">
     <div class="rp-owner-finance-title"><h3>Финансы проекта</h3><span>Только владельцу</span>${detail}</div>
     <div class="rp-owner-finance-grid">
       ${metric('revenue', 'Цена клиенту', fmtMoneyCents(revenue))}
@@ -5388,6 +5388,12 @@ function projectOwnerFinanceHtml(o, u, { historical = false } = {}) {
     ${missing.length ? `<div class="rp-owner-finance-note" data-finance-missing>Неполные затраты: ${academyEsc([...new Set(missing)].join(', '))}. Это не подтверждённая прибыль.</div>` : ''}
     <div class="rp-owner-finance-note">${closed ? 'Данные проекта; начисления не означают выплату.' : 'Предварительный расчёт; до завершения расходы могут измениться.'}${hasHistoricalPayment && !paid ? ' Оплачен до CRM, отдельные поступления не записаны.' : ''}</div>
   </section>`;
+  if (!compact) return detailed;
+  const cost = missing.length ? 'Неполный расчёт' : fmtMoneyCents(total);
+  const profit = missing.length ? 'Нет полного расчёта' : fmtMoneyCents(result);
+  return `<div class="project-command-fact" data-project-owner-summary="cost"><span>Расходы проекта</span><strong>${academyEsc(cost)}</strong></div>
+    <div class="project-command-fact" data-project-owner-summary="profit"><span>Прибыль · расчётная</span><strong>${academyEsc(profit)}</strong></div>
+    <details class="project-owner-breakdown"><summary>Расшифровка расходов и прибыли · только владельцу</summary>${detailed}</details>`;
 }
 
 function projectFeedHtml(o, c, u, ctx) {
@@ -5454,10 +5460,12 @@ function projectFeedHtml(o, c, u, ctx) {
     <div class="project-feed-left">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${canManage && typeof projectPassVisitHtml === 'function' ? `<section class="project-feed-section project-stage-workbox"><div class="project-feed-head"><h3>Календарь проекта</h3></div>${projectPassVisitHtml(o)}</section>` : ''}
+    <div class="project-feed-docs project-feed-section"><div class="project-feed-head"><h3>Документы проекта</h3></div>${docs}</div>
     ${projectPastProjectsHtml(o, money)}
-    ${ctx.canSeeInternalEconomics && (lines.length || projectPendingSizedServices(o).length) ? projectOwnerFinanceHtml(o, u, { historical: projectIsHistory(o) }) : ''}
+
     ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u) : ''}
-    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
+
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
@@ -5469,7 +5477,8 @@ function projectFeedHtml(o, c, u, ctx) {
     ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     ${projectRunningDepositHtml(o, { canManage, money })}
-    <div class="project-feed-docs">${docs}</div>
+
+    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
     ${projectFeedHistoryHtml(o, u)}
     ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
     ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}

@@ -225,13 +225,13 @@ async function main() {
           const hero = document.querySelector('.project-command-hero') as HTMLElement | null;
           return {
             columns: shell ? getComputedStyle(shell).gridTemplateColumns.split(' ').length : 0,
-            sideBySide: Boolean(services && hero && services.getBoundingClientRect().left > hero.getBoundingClientRect().right - 1),
+            fullWidthHeader: Boolean(services && hero && services.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 1 && Math.abs(services.getBoundingClientRect().left - hero.getBoundingClientRect().left) < 4 && hero.getBoundingClientRect().width > services.getBoundingClientRect().width),
             shellBottom: Math.round(shell?.getBoundingClientRect().bottom || 0) + Math.round(window.scrollY),
             pageHeight: document.documentElement.scrollHeight,
           };
         });
         report.push(`${name}@${label}: ${JSON.stringify(layout)}`);
-        if (viewport.width >= 1600 && !layout.sideBySide) failures.push(`${name}@${label}: services are not beside the header: ${JSON.stringify(layout)}`);
+        if (viewport.width >= 1600 && !layout.fullWidthHeader) failures.push(`${name}@${label}: V2 services are not under the full-width header: ${JSON.stringify(layout)}`);
         // #577 follow-up: with service rows collapsed, the two-service card fits one 1920 screen.
         if (viewport.width >= 1600 && layout.shellBottom > viewport.height) failures.push(`${name}@${label}: the card is taller than one screen: ${JSON.stringify(layout)}`);
         await check(name);
