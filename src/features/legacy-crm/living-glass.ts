@@ -861,11 +861,11 @@ ${EMERALD} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone
   color: #f4fff9 !important;
   border-color: #43766f !important;
 }
-/* Owner: in the light theme there is no dark screen. The contacts window is a white sheet, dark letters, white fields. */
+/* Owner: light theme stays light, and cards stay coloured. The contacts window is a pale emerald sheet, not a white block. */
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) {
-  background: #ffffff !important;
+  background: #e7f6ef !important;
   color: #002e32 !important;
-  border: 1px solid #d2e3da !important;
+  border: 1px solid #8fd0b4 !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) :is(label, p, .text-gray-500, .text-sm, span) {
   color: #002e32 !important;
@@ -875,7 +875,7 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-p
   background: #ffffff !important;
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
-  border: 1px solid #3f4f4b !important;
+  border: 1px solid #8fd0b4 !important;
   border-radius: 8px !important;
   min-height: 44px;
   font-weight: 600;
@@ -887,7 +887,7 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-p
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) label.rounded-lg.border {
   background: #ffffff !important;
-  border-color: #3f4f4b !important;
+  border-color: #8fd0b4 !important;
   color: #002e32 !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) .btn-primary {
@@ -900,7 +900,7 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-p
   background: #ffffff !important;
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
-  border: 1px solid #3f4f4b !important;
+  border: 1px solid #8fd0b4 !important;
 }
 
 ${UI} .grid:has(> .card > div > [data-client-projects]) {
@@ -1101,13 +1101,13 @@ ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
 ${UI}.order-workspace-modal:has(.client-passport) .order-workspace-close {
   background: #0b3844;
 }
-/* Light theme: the contacts header follows the sheet, with dark letters. */
+/* Light theme: the contacts header is an emerald strip, with light letters on that strip. */
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child {
   min-height: 0;
-  background: #f7f8f9 !important;
+  background: #004d4f !important;
   background-image: none !important;
-  color: #002e32 !important;
-  border-bottom: 1px solid #d2e3da;
+  color: #f7f8f9 !important;
+  border-bottom: 3px solid #8fd0b4;
   border-radius: 10px 10px 0 0;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child::before {
@@ -1118,24 +1118,29 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-p
   padding: 0;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child :is(h3, p, .text-blue-600, .text-gray-500, .text-xs) {
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child .text-blue-600,
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child p {
-  color: #004d4f !important;
-  -webkit-text-fill-color: #004d4f !important;
+  color: #d2e3da !important;
+  -webkit-text-fill-color: #d2e3da !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost {
-  background: #ffffff !important;
-  color: #002e32 !important;
-  -webkit-text-fill-color: #002e32 !important;
-  border: 1px solid #3f4f4b !important;
+  background: transparent !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border: 1px solid #8fd0b4 !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) .client-address-link {
   background: #ffffff !important;
   color: #004d4f !important;
-  border-color: #3f4f4b !important;
+  border-color: #8fd0b4 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) .claim-card {
+  background: #ffffff !important;
+  border: 1px solid #8fd0b4 !important;
+  color: #002e32 !important;
 }
 ${UI} .card:has(> div > [data-client-projects]) { border-block-start: 3px solid #0aac7c; }
 ${UI} .card:has(> div > [data-client-projects]) [data-client-projects] .client-project-row {
@@ -1372,20 +1377,33 @@ ${EMERALD} .modal-content.installer-adjust-modal :is(input[type="number"], input
   -webkit-text-fill-color: #f7fffb !important;
   border: 1px solid #8fd0b4 !important;
 }
-/* Light theme: extra installer pay is a white card and a white window, with dark letters. */
+/* Light theme: extra installer pay is a pale emerald card and window, with dark letters. */
 ${LIGHT_THEME} .installer-adjust,
 ${LIGHT_THEME} .modal-content.installer-adjust-modal,
 ${LIGHT_THEME} .installer-pay-breakdown {
-  background: #ffffff !important;
+  background: #e7f6ef !important;
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
-  border: 1px solid #d2e3da !important;
+  border: 1px solid #8fd0b4 !important;
+  box-shadow: inset 4px 0 0 #004d4f !important;
+}
+${LIGHT_THEME} .modal-content.installer-adjust-modal h3 {
+  margin: -1.5rem -1.5rem 0.75rem !important;
+  padding: 0.9rem 1.5rem !important;
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border-bottom: 3px solid #8fd0b4 !important;
 }
 ${LIGHT_THEME} .installer-adjust :is(b, span, div, label),
-${LIGHT_THEME} .modal-content.installer-adjust-modal :is(h3, label, span),
+${LIGHT_THEME} .modal-content.installer-adjust-modal :is(label, span),
 ${LIGHT_THEME} .installer-pay-breakdown :is(summary, div) {
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .modal-content.installer-adjust-modal h3 {
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
 }
 ${LIGHT_THEME} .installer-adjust-preview {
   color: #004d4f !important;
@@ -1402,14 +1420,14 @@ ${LIGHT_THEME} .installer-adjust .btn-ghost,
 ${LIGHT_THEME} .modal-content.installer-adjust-modal .btn-ghost {
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
-  border: 1px solid #3f4f4b !important;
+  border: 1px solid #8fd0b4 !important;
   background: #ffffff !important;
 }
 ${LIGHT_THEME} .modal-content.installer-adjust-modal :is(input[type="number"], input[type="date"], input[type="text"], input[type="search"]) {
   background: #ffffff !important;
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
-  border: 1px solid #3f4f4b !important;
+  border: 1px solid #8fd0b4 !important;
 }
 
 /* Owner, 2026-12-23: the project overview uses the same dark emerald cards in the dark theme. Light ink stays on those cards.

@@ -92,7 +92,31 @@ const FIND = `(() => {
     };
     contrast = {title: sample(title), input: sample(input), modal: sample(modal)};
   }
-  return {hits, contrast};
+  const tintOf = (el) => {
+    if (!el) return null;
+    const st = getComputedStyle(el);
+    const bg = parse(st.backgroundColor);
+    const border = parse(st.borderTopColor || st.borderLeftColor);
+    const nearWhite = bg.a > 0.55 && bg.r >= 250 && bg.g >= 250 && bg.b >= 250;
+    const chroma = Math.max(bg.r, bg.g, bg.b) - Math.min(bg.r, bg.g, bg.b);
+    const borderChroma = Math.max(border.r, border.g, border.b) - Math.min(border.r, border.g, border.b);
+    const tinted = !nearWhite && bg.a > 0.4;
+    const accent = borderChroma >= 20 || chroma >= 8;
+    return {ok: tinted || accent, bg: st.backgroundColor, border: st.borderTopColor, nearWhite};
+  };
+  const key = {};
+  const contacts = document.querySelector('.modal-content.workspace-modal:has(#client-contact-phone)');
+  if (contacts) {
+    key.contacts = tintOf(contacts);
+    key.contactsHeader = tintOf(contacts.querySelector(':scope > .flex'));
+  }
+  const adjust = document.querySelector('.installer-adjust, .installer-adjust-modal');
+  if (adjust) key.adjust = tintOf(adjust);
+  const lead = document.querySelector('.crm-contractors-lead');
+  if (lead) key.contractors = tintOf(lead);
+  const tab = document.querySelector('.crm-team-tabs button');
+  if (tab) key.team = tintOf(tab);
+  return {hits, contrast, key};
 })()`;
 
 function withFixtures(payload: any) {
@@ -135,9 +159,14 @@ async function scan(page: any, label: string, failures: string[]) {
   const hits: any[] = [];
   let contrast: any = null;
   for (const frame of frames) {
-    const found = await frame.evaluate(FIND).catch(() => ({hits: [], contrast: null}));
+    const found = await frame.evaluate(FIND).catch(() => ({hits: [], contrast: null, key: {}}));
     hits.push(...found.hits);
     if (found.contrast) contrast = found.contrast;
+    if (found.key) {
+      for (const [name, row] of Object.entries(found.key) as Array<[string, any]>) {
+        if (row && !row.ok) failures.push(`${label}: ${name} is a plain white block (${row.bg}, border ${row.border})`);
+      }
+    }
   }
   if (hits.length) failures.push(`${label}: dark surface ${hits.map((hit) => hit.name + ' ' + hit.bg).join('; ')}`);
   if (contrast) {
@@ -201,6 +230,18 @@ async function main() {
       await page.evaluate(`document.getElementById('light-surface-canary')?.remove()`);
       await frame.evaluate(`document.getElementById('light-surface-canary')?.remove()`);
       if (!planted.hits.some((hit: any) => /canary dark panel/.test(hit.text) || (hit.bg === 'rgb(11, 44, 40)' && /card/.test(hit.name)))) failures.push(`${width}: the check did not see a planted dark panel`);
+      await page.evaluate(`(() => {
+        const box = document.createElement('div');
+        box.className = 'crm-contractors-lead';
+        box.id = 'light-tint-canary';
+        box.textContent = 'canary plain white';
+        box.style.cssText = 'position:fixed;left:12px;top:220px;z-index:2147483647;width:220px;height:48px;background:#ffffff;border:1px solid #ffffff;color:#002e32';
+        document.body.append(box);
+      })()`);
+      const whitePlant: string[] = [];
+      await scan(page, `${width} white-canary`, whitePlant);
+      await page.evaluate(`document.getElementById('light-tint-canary')?.remove()`);
+      if (!whitePlant.some((item) => /plain white block/.test(item))) failures.push(`${width}: the check did not see a planted plain white card`);
 
       for (const [name, call] of WINDOWS) {
         if (width < 500 && name === 'proposal') continue;

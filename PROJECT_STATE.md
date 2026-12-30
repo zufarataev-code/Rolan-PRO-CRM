@@ -1,14 +1,13 @@
 # ROLANPRO CRM — Current Project State
 
-## 2026-12-30 — Светлая тема: окно контактов и другие тёмные панели (Cursor)
+## 2026-12-30 — Светлая тема: цветные панели, не белые блоки (Cursor)
 
-- Ветка `cursor/light-theme-contacts-modal-0a43` от `main` (`9b0a6c3f`, #1096). Не сливать без слова владельца.
-- В светлой теме окно «Контакты и каналы связи» на `/crm/projects/[id]` было тёмно-зелёным, поля тоже тёмные, значения почти не читались. Причина: `living-glass.ts` красил это окно `#0b2c28` в обеих темах, а `ink.ts` держал его в списке всегда тёмных коробок.
-- В светлой теме окно белое, шапка светлая, буквы тёмные, поля белые с рамкой `#3f4f4b`, главная кнопка зелёная. Тёмная тема не менялась.
-- Тем же правилом в светлой теме стали светлыми: блок и окно «Доплаты монтажникам», подсказка и кнопки «Подрядчики», вкладки «Команда», поля замера v2. Занавес за окном в светлой теме светлый.
-- Проверка `e2e/light-theme-surfaces.browser.ts` открывает главные окна в светлой теме на 1440 и 390 и падает на тёмной панели или контрасте ниже 4.5:1. Обход контраста тоже открывает окно контактов.
-- Рядом открыты черновики #1017, #999 и #1066 про ту же светлую тему; этот PR идёт от текущего `main` и не трогает их ветки.
-- Проверено: `npm test` 3444/3444, `tsc --noEmit`, `npm run build`, `e2e/light-theme-surfaces.browser.ts` на тестовой базе. Снимки: `/opt/cursor/artifacts/before_contacts_light_1440.png`, `before_contacts_light_390.png`, `after_contacts_light_1440.png`, `after_contacts_light_390.png`, `after_contacts_light_1440_bottom.png`, `after_contacts_light_390_bottom.png`, `after_project_adjust_light_1440.png`, `after_project_adjust_light_390.png`, `after_adjust_modal_light_1440.png`, `after_adjust_modal_light_390.png`, `after_contractors_light_1440.png`, `after_contractors_light_390.png`, `after_team_light_1440.png`, `after_team_light_390.png`. Данные на снимках вымышленные. Не слито.
+- Ветка `cursor/light-theme-contacts-modal-0a43` от `main` (`9b0a6c3f`, #1096), PR #1098. Не сливать без слова владельца.
+- Владелец отверг первый вид: светлая тема не должна быть тёмной, и карточки нельзя обесцвечивать до простого белого. Календарные карточки #1096 не трогались.
+- Окно «Контакты и каналы связи»: бледно-изумрудная панель `#e7f6ef`, изумрудная шапка `#004d4f`, белые поля с рамкой `#8fd0b4`, зелёная главная кнопка. Тёмная тема прежняя.
+- Так же окрашены блок и окно «Доплаты монтажникам», подсказка и кнопки «Подрядчики», вкладки «Команда».
+- Проверка `e2e/light-theme-surfaces.browser.ts` падает на тёмной панели, на контрасте ниже 4.5:1 и на ключевой карточке без оттенка и без цветной кромки.
+- Проверено: `npm test`, `tsc --noEmit`, `npm run build`, `e2e/light-theme-surfaces.browser.ts` на тестовой базе. Снимки: `/opt/cursor/artifacts/after_contacts_tinted_light_1440.png`, `after_contacts_tinted_light_390.png`, `after_adjust_panel_tinted_light_1440.png`, `after_adjust_panel_tinted_light_390.png`, `after_adjust_modal_tinted_light_1440.png`, `after_adjust_modal_tinted_light_390.png`, `after_contractors_tinted_light_1440.png`, `after_contractors_tinted_light_390.png`, `after_team_tinted_light_1440.png`, `after_team_tinted_light_390.png`. Данные вымышленные. Не слито.
 
 ## 2026-12-30 — Цветные карточки календаря (Cursor)
 

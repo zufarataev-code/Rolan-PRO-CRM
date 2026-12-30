@@ -11,13 +11,14 @@ test("the client contacts editor is dark emerald only in the dark theme", () => 
   assert.doesNotMatch(glass, /\$\{UI\}\.workspace-modal:has\(#client-contact-phone\) \{\s*background: #0b2c28/);
 });
 
-test("in the light theme the client contacts editor is a white sheet with dark letters and bordered fields", () => {
+test("in the light theme the client contacts editor is a pale emerald sheet with an emerald header", () => {
   const light = '${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone)';
-  assert.ok(glass.includes(`${light} {\n  background: #ffffff !important;`));
+  assert.ok(glass.includes(`${light} {\n  background: #e7f6ef !important;`));
   assert.ok(glass.includes(`${light} :is(input:not([type="checkbox"]), select, textarea) {\n  background: #ffffff !important;`));
-  assert.ok(glass.includes("border: 1px solid #3f4f4b !important;"));
+  assert.ok(glass.includes("border: 1px solid #8fd0b4 !important;"));
   assert.ok(glass.includes(`${light} .btn-primary {\n  background: #004d4f !important;`));
-  assert.ok(glass.includes(`${light} > .flex:first-child {\n  min-height: 0;\n  background: #f7f8f9 !important;`));
+  assert.ok(glass.includes(`${light} > .flex:first-child {\n  min-height: 0;\n  background: #004d4f !important;`));
+  assert.doesNotMatch(glass, /contacts window is a white sheet/);
 });
 
 test("ink keeps the contacts editor and extra-payment boxes dark only in the dark theme", () => {
@@ -26,10 +27,11 @@ test("ink keeps the contacts editor and extra-payment boxes dark only in the dar
   assert.doesNotMatch(always, /installer-adjust/);
   assert.match(ink, /const DARK_ONLY_IN_EMERALD/);
   assert.match(ink, /\$\{EMERALD\} :where\(\$\{DARK_ONLY_IN_EMERALD\.join\(", "\)\}\)/);
+  assert.match(ink, /emerald header strip/);
 });
 
-test("contractor notes and team tabs are light in the light theme", () => {
-  assert.match(crm, /\.rp-crm \.crm-contractors-lead \{[\s\S]*?background: #ffffff;/);
-  assert.match(crm, /\.rp-crm \.crm-team-tabs button \{[\s\S]*?background: #ffffff;/);
+test("contractor notes and team tabs are pale emerald in the light theme", () => {
+  assert.match(crm, /\.rp-crm \.crm-contractors-lead \{[\s\S]*?background: #e7f6ef;/);
+  assert.match(crm, /\.rp-crm \.crm-team-tabs button \{[\s\S]*?background: #e7f6ef;/);
   assert.match(crm, /html\[data-rp-crm-theme="emerald"\] \.rp-crm \.crm-team-tabs button \{[\s\S]*?background: #0d2821;/);
 });

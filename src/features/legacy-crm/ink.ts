@@ -89,6 +89,8 @@ ${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
 ${EMERALD} .mm-cs-panel :is(.manager-window-card, .manager-window-card-head, .manager-window-service-bar, .manager-room-focus-head, .manager-measure-services, .manager-size-placeholder) { ${LIGHT_INK} ${ALIASES} }
 ${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(${DARK_ONLY_IN_EMERALD.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+/* Light theme: the emerald header strip of the contacts window and the extra-pay window keeps light letters. */
+${LIGHT} :where(.modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child, .modal-content.installer-adjust-modal h3) { ${LIGHT_INK} ${ALIASES} }
 /* Measurement v2 is a dark emerald sheet in the dark theme. In the light theme the sheet is pale, so its letters stay dark. */
 ${EMERALD} :where(.manager-measure-modal.mm-v2-on, .manager-measure-modal.mm-v2-on .manager-measure-body, .manager-measure-modal.mm-v2-on .manager-measure-footer) { ${LIGHT_INK} ${ALIASES} }
 /* Owner, 2026-12-26: the project overview is dark only in the dark theme. In the light theme its cards are white

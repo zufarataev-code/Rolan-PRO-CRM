@@ -1091,16 +1091,17 @@ html:has(.rp-crm-working-section.is-shown) body {
 .rp-crm .crm-contractors-lead {
   color: #004d4f !important;
   -webkit-text-fill-color: #004d4f;
-  background: #ffffff;
-  border: 1px solid #d2e3da;
+  background: #e7f6ef;
+  border: 1px solid #8fd0b4;
+  border-left: 4px solid #004d4f;
   border-radius: 6px;
   padding: 0.55rem 0.7rem;
 }
 .rp-crm .crm-contractors-hired {
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32;
-  border-color: #3f4f4b !important;
-  background: #ffffff;
+  border-color: #8fd0b4 !important;
+  background: #d2e3da;
 }
 html[data-rp-crm-theme="emerald"] .rp-crm .crm-contractors-lead {
   color: #e7f6ef !important;
@@ -1119,8 +1120,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-contractors-hired {
   min-height: 44px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid #3f4f4b;
-  background: #ffffff;
+  border: 1px solid #8fd0b4;
+  background: #e7f6ef;
   color: #002e32;
   font-weight: 700;
 }
