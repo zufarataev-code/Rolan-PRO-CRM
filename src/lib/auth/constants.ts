@@ -58,3 +58,19 @@ export function normalizeRoleCode(code: string): string {
 export function normalizeRoleCodes(codes: readonly string[]): string[] {
   return [...new Set(codes.map((code) => normalizeRoleCode(code)).filter(Boolean))];
 }
+
+/**
+ * Who the shared calendar is for.
+ * Owner and manager see every visit. A login that is only an installer, only a
+ * measurer, or only those two field roles sees its own visits. Any other staff
+ * login, including a role the CRM does not recognise, gets the office calendar.
+ */
+export function calendarViewerKind(roles: readonly string[]): "owner" | "manager" | "installer" | "measurer" {
+  const normalized = normalizeRoleCodes(roles);
+  if (normalized.includes(ROLE_CODES.OWNER)) return "owner";
+  if (normalized.includes(ROLE_CODES.MANAGER)) return "manager";
+  const fieldOnly = normalized.length > 0 && normalized.every((role) => role === ROLE_CODES.INSTALLER || role === ROLE_CODES.CONSULTANT);
+  if (fieldOnly && normalized.includes(ROLE_CODES.INSTALLER) && !normalized.includes(ROLE_CODES.CONSULTANT)) return "installer";
+  if (fieldOnly && normalized.includes(ROLE_CODES.CONSULTANT)) return "measurer";
+  return "manager";
+}

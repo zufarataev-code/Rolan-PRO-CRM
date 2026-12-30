@@ -27,6 +27,8 @@ test("the calendar map falls back to the free map instead of Google's error wind
   assert.match(source, /gm-err-container/);
   const unavailable = source.slice(source.indexOf('if (neon && provider === "unavailable")'), source.indexOf("return (\n    <section className={cnMap"));
   assert.match(unavailable, /Маршрут: \{routeDayLabel\}/, "the day route stays when the embedded map is down");
+  assert.match(unavailable, /role === "owner" && googleError/, "the owner sees Google's error name on the placeholder");
+  assert.match(unavailable, /Google: \{googleError\}/);
 });
 
 test("on a phone the calendar is compact: the map can be hidden, the cards come first", async () => {

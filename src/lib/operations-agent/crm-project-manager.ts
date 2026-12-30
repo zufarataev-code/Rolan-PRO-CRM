@@ -20,7 +20,8 @@ import { legacyProjectSummary } from "./legacy-read";
  *  - set_crm_project_film: put a catalog film on the whole project, a room or listed windows;
  *  - create_crm_proposal / update_crm_proposal: prepare the КП draft (which rooms and windows, film per window,
  *    payment and deposit, hidden sizes, expiry). Prices come from the CRM catalog as in the CRM; the client link
- *    appears when the КП is published in the CRM. Nothing here sends anything to the client.
+ *    appears when the КП is published (publish_crm_proposal, crm-proposal-publish.ts). Nothing here sends anything
+ *    to the client.
  * Still closed: deleting projects, payments, messages to clients, prices by hand, payroll.
  */
 
@@ -708,7 +709,7 @@ export function planProposal(payload: Row, args: Row, input: { scope: TaskScope;
       })),
     })),
     windows_without_film: noFilm,
-    next: "Prices are counted in the CRM from the catalog. The client link appears when the КП is published in the CRM (project → КП → send); the CRM asks to confirm the calculation first if it is not confirmed. Nothing was sent to the client.",
+    next: "Prices are counted in the CRM from the catalog. publish_crm_proposal publishes this КП and gives the client link; a calculation that is not confirmed yet is confirmed there by its total. Nothing was sent to the client.",
     estimate_confirmed: Boolean(order.projectEstimateApprovedAt),
     dry_run: flag(args.dry_run),
   };
@@ -729,7 +730,7 @@ export type ManagerResult =
   | { ok: true; changed: boolean; summary: string; detail: Row; project: ReturnType<typeof legacyProjectSummary> }
   | Fail;
 
-async function commit(plan: (payload: Row) => PlanResult, input: Input): Promise<ManagerResult> {
+export async function commit(plan: (payload: Row) => PlanResult, input: Input): Promise<ManagerResult> {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const workspace = await readWorkspace();
     if (!workspace) return { ok: false, code: "workspace_not_initialized", message: "CRM workspace is not initialized." };

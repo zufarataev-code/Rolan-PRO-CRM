@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 import { leadConversation } from "@/features/messenger/lead-conversation";
 import { leadMessengerThreads } from "@/features/messenger/service";
-import { buildLeadAccessWhere, getRecordManagerScope } from "@/features/sales/access";
+import { buildLeadAccessWhere, getRecordManagerScope, isLeadUuid } from "@/features/sales/access";
 import { MANAGER_ROLES } from "@/features/sales/api";
 import { LeadSmsError, leadSmsSelect, readLeadTexts, sendLeadSms } from "@/features/sales/lead-sms";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -18,6 +18,7 @@ async function openLead(request: NextRequest, context: RouteContext) {
   const auth = await requireRequestSession(request, MANAGER_ROLES);
   if (!auth.ok) return { ok: false as const, response: apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Lead messages denied.") };
   const { leadId } = await context.params;
+  if (!isLeadUuid(leadId)) return { ok: false as const, response: apiError(404, "not_found", "Лид не найден.") };
   const scope = (await crmTestingModeOn()) ? undefined : getRecordManagerScope(auth.session);
   const lead = await prisma.lead.findFirst({ where: buildLeadAccessWhere(leadId, scope), select: leadSmsSelect });
   return lead

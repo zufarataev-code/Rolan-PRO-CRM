@@ -36,8 +36,8 @@ Send MCP JSON-RPC with `Authorization: Bearer <token>` to `https://<crm>/api/mcp
 
 Read: `find_crm_projects`, `get_crm_project`, `find_crm_clients`, `find_lead_or_deal`, `list_proposals`, `list_services`, `list_crm_team`, `list_crm_tasks`, `list_calls`.
 
-Write, only when the owner allowed write for that client: `create_crm_client`, `create_crm_project`, `update_crm_project`, `add_crm_measurements`, `add_measurements_from_text`, `replace_crm_project_windows`, `edit_crm_project_window`, `set_crm_project_film`, `create_crm_proposal`, `update_crm_proposal`, `add_crm_project_expense`, `add_crm_task`, `add_stock_receipt`.
+Write, only when the owner allowed write for that client: `create_crm_client`, `create_crm_project`, `update_crm_project`, `add_crm_measurements`, `add_measurements_from_text`, `replace_crm_project_windows`, `edit_crm_project_window`, `set_crm_project_film`, `create_crm_proposal`, `update_crm_proposal`, `publish_crm_proposal`, `add_crm_project_expense`, `add_crm_task`, `add_stock_receipt`.
 
 `add_measurements_from_text` and `add_measurements_from_photo` store draft rows only. A person confirms them in the measurement window. The capture switch ships off.
 
-A proposal tool prepares a draft. It does not send the proposal to the client.
+`create_crm_proposal` and `update_crm_proposal` prepare a draft. `publish_crm_proposal` publishes it with the same checks, total and server function as the CRM's «Собрать КП», and returns the client link; a КП that is already published only gives its link again. None of them sends the proposal to the client. `list_proposals` also shows the link of each published КП.

@@ -6,6 +6,7 @@ import {PrismaClient} from '@prisma/client';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {gotoQuiet, reloadQuiet} from './quiet';
 
 // Owner, 2026-12-28: «пришли новые лиды, и мы хотим написать новым лидам смс-ку… нету такой возможности». The first SMS
 // to a lead nobody has written to, what the phone company says about it, a lead with no consent on record, and STOP.
@@ -93,8 +94,8 @@ async function main() {
       });
       const cardOf = (name: string) => page.locator('[data-slot="card"]', {hasText: name}).first();
       const openLead = async (name: string) => {
-        await page.goto(`${base}/crm/leads#show=${leads[name]}`, {waitUntil: 'networkidle'});
-        await page.reload({waitUntil: 'networkidle'});
+        await gotoQuiet(page, `${base}/crm/leads#show=${leads[name]}`);
+        await reloadQuiet(page);
         await cardOf(name).waitFor({state: 'visible', timeout: 15_000});
       };
       const fits = async (what: string) => check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${what} fits the width`);

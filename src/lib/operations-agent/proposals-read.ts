@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db";
 
+import { proposalClientLink } from "./crm-proposal-publish";
+
 /**
  * Owner, 2026-12-07: «периодически проверяй», which sent КП the client has
  * opened. Read-only list for the AI gateway: proposal, client, total, when it
@@ -60,6 +62,7 @@ export async function listProposalViews(args: Args, managerUserId: string | null
       select: {
         proposal_id: true,
         proposal_code: true,
+        access_token: true,
         title: true,
         status: true,
         total_with_tax: true,
@@ -90,6 +93,8 @@ export async function listProposalViews(args: Args, managerUserId: string | null
       client_viewed_at: row.client_viewed_at?.toISOString() ?? null,
       client_last_change_at: row.client_updated_at?.toISOString() ?? null,
       legacy_order_id: row.deal?.legacy_order_id ?? null,
+      // Owner, 2026-12-29: a published КП's client link is given right here, no need to open the CRM for it.
+      client_link: row.deal?.legacy_order_id && row.access_token ? proposalClientLink(row.access_token) : null,
     };
   });
 

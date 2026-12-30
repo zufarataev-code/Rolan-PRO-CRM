@@ -36,6 +36,7 @@ async function main() {
     const payload = structuredClone(original.payload) as any;
     payload.clients = [
       { id: "cal-c1", name: "Анна Тестова", phone: "+13105550101", email: "anna@example.com", address: ADDRESS, createdAt: new Date().toISOString() },
+      { id: "cal-c2", name: "Чужой замер QA", phone: "+13105550102", email: "other-measure@example.com", address: ADDRESS, createdAt: new Date().toISOString() },
     ];
     payload.orders = [{
       id: "cal-visit", number: "QA-CAL-1", clientId: "cal-c1", address: ADDRESS, title: "QA", status: "measurement_scheduled",
@@ -47,6 +48,11 @@ async function main() {
       createdAt: new Date().toISOString(), managerId: otherManager.id, installerIds: [cards.find((card) => card.role === "installer")?.id || ""],
       installationAt: `${today}T18:00:00.000Z`, serviceType: "solar_film", serviceTypes: ["solar_film"],
       extraServices: [], extraExpenses: [], payments: [], timeline: [], paid: 0, measurements: { rooms: [] },
+    }, {
+      id: "cal-other-measure", number: "QA-CAL-3", clientId: "cal-c2", address: ADDRESS, title: "QA", status: "measurement_scheduled",
+      createdAt: new Date().toISOString(), managerId: otherManager.id, measurerId: cards.find((card) => card.role === "measurer")?.id || "",
+      measurementAt: `${today}T21:00:00.000Z`, serviceType: "solar_film", serviceTypes: ["solar_film"], installerIds: [],
+      extraServices: [], extraExpenses: [], payments: [], timeline: [], paid: 0, measurements: { rooms: [] },
     }];
     payload.tasks = [
       { id: "cal-own", title: "Задача менеджера QA", dueAt: `${today}T11:30`, teamIds: [managerCard.id], responsibleId: managerCard.id, clientId: "cal-c1", notes: "", status: "open" },
@@ -57,6 +63,20 @@ async function main() {
       { id: "cal-own", title: "Задача менеджера QA", dueAt: `${today}T11:30`, teamIds: [managerCard.id], responsibleId: managerCard.id, clientId: "cal-c1", notes: "", status: "open" },
     ];
     await prisma.legacyWorkspace.update({ where: { workspace_id: "primary" }, data: { payload, revision: { increment: 1 } } });
+
+    const consultantUser = await prisma.user.findFirstOrThrow({ where: { email: "consultant@rolanpro.local" } });
+    const consultation = await prisma.consultation.create({
+      data: {
+        title: "Чужая консультация QA",
+        assigned_consultant_id: consultantUser.user_id,
+        assigned_manager_id: ownerUser.user_id,
+        created_by: ownerUser.user_id,
+        scheduled_start_at: new Date(`${today}T19:00:00.000-08:00`),
+        scheduled_end_at: new Date(`${today}T20:00:00.000-08:00`),
+        location_address: ADDRESS,
+        status: "scheduled",
+      },
+    });
 
     const look = async (role: "owner" | "manager", email: string, width: number) => {
       const context = await browser.newContext({
@@ -85,6 +105,11 @@ async function main() {
       else assert.doesNotMatch(body, /Чужая задача QA/, `manager ${width}: another manager's own task stays off`);
       assert.match(body, /Замер/, `${role} ${width}: the project visit stays on the calendar`);
       assert.match(body, /Монтаж/, `${role} ${width}: today's install stays on the calendar, including another manager's project`);
+      assert.match(body, /Чужой замер QA/, `${role} ${width}: another employee's measurement is on the shared calendar`);
+      const calendarApi = await context.request.get(`${BASE}/api/v1/crm-ui/calendar?from=${today}&to=${today}`);
+      assert.equal(calendarApi.status(), 200, `${role} ${width}: calendar API`);
+      const calendarBody = (await calendarApi.json()) as { data?: { events?: Array<{ consultationId?: string }> } };
+      assert.ok(calendarBody.data?.events?.some((event) => event.consultationId === consultation.consultation_id), `${role} ${width}: another manager's lead consultation is on the shared calendar`);
       await page.screenshot({ path: `${OUT}/${role}-${width}.png`, fullPage: true });
       await context.close();
     };
@@ -125,7 +150,82 @@ async function main() {
     } finally {
       await prisma.user.update({ where: { user_id: managerUser.user_id }, data: { legacy_user_ids: savedIds } });
     }
+
+    // Odd role values still open the office calendar and show the owner's visits.
+    const managerRole = await prisma.role.findFirstOrThrow({ where: { code: "MANAGER" } });
+    try {
+    for (const odd of ["sales", "office", "Менеджер", "SALES_LEAD"]) {
+      const role = await prisma.role.upsert({
+        where: { code: odd },
+        update: { is_active: true },
+        create: { code: odd, name_ru: odd, name_en: odd, is_active: true, is_system: false },
+      });
+      await prisma.userAccess.updateMany({ where: { user_id: managerUser.user_id, role_id: managerRole.role_id }, data: { is_active: false } });
+      await prisma.userAccess.upsert({
+        where: { user_id_role_id: { user_id: managerUser.user_id, role_id: role.role_id } },
+        update: { is_active: true },
+        create: { user_id: managerUser.user_id, role_id: role.role_id, is_active: true },
+      });
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "America/Los_Angeles", isMobile: true, hasTouch: true });
+      await context.addInitScript(`try { localStorage.setItem('rolanpro.crm.theme.v1', 'light'); localStorage.setItem('rp-crm-calendar-map', '0'); } catch {}`);
+      const login = await context.request.post(`${BASE}/api/v1/auth/login`, { data: { email: "manager@rolanpro.local", password } });
+      assert.equal(login.status(), 200, `manager login as ${odd}`);
+      await context.addCookies((await context.cookies()).map((cookie: Record<string, unknown>) => ({ ...cookie, secure: false })));
+      const page = await context.newPage();
+      await page.goto(`${BASE}/crm/calendar`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "День", exact: true }).click({ timeout: 45_000 });
+      await page.locator(".crm-cal-event").filter({ hasText: "Замер" }).first().waitFor({ timeout: 20_000 });
+      const body = await page.locator("body").innerText();
+      assert.match(body, /Замер/, `role ${odd}: the manager sees the measurement`);
+      assert.match(body, /Монтаж/, `role ${odd}: the manager sees the install`);
+      assert.match(body, /Чужой замер QA/, `role ${odd}: the manager sees another employee's measurement`);
+      await context.close();
+      await prisma.userAccess.updateMany({ where: { user_id: managerUser.user_id, role_id: role.role_id }, data: { is_active: false } });
+    }
+    } finally {
+      await prisma.userAccess.updateMany({ where: { user_id: managerUser.user_id, role_id: managerRole.role_id }, data: { is_active: true } });
+    }
+
+    // A measurer sees his own measurement and not the installer's visit.
+    const consultant = await prisma.user.findFirstOrThrow({ where: { email: "consultant@rolanpro.local" } });
+    const measurerCard = cards.find((card) => card.role === "measurer");
+    assert.ok(measurerCard, "the test workspace needs a measurer card");
+    await prisma.user.update({ where: { user_id: consultant.user_id }, data: { must_change_password: false, password_hash: hashPassword(password), legacy_user_ids: [measurerCard.id] } });
+    const measurerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "America/Los_Angeles" });
+    await measurerContext.addInitScript(`try { localStorage.setItem('rolanpro.crm.theme.v1', 'light'); localStorage.setItem('rp-crm-calendar-map', '0'); } catch {}`);
+    const measurerLogin = await measurerContext.request.post(`${BASE}/api/v1/auth/login`, { data: { email: "consultant@rolanpro.local", password } });
+    assert.equal(measurerLogin.status(), 200, "measurer login");
+    await measurerContext.addCookies((await measurerContext.cookies()).map((cookie: Record<string, unknown>) => ({ ...cookie, secure: false })));
+    const measurerPage = await measurerContext.newPage();
+    await measurerPage.goto(`${BASE}/crm/calendar`, { waitUntil: "domcontentloaded" });
+    await measurerPage.getByRole("button", { name: "День", exact: true }).click({ timeout: 45_000 });
+    await measurerPage.locator(".crm-cal-event").filter({ hasText: "Замер" }).first().waitFor({ timeout: 20_000 });
+    const measurerBody = await measurerPage.locator("body").innerText();
+    assert.match(measurerBody, /Замер/, "measurer sees his own measurement");
+    assert.equal(await measurerPage.locator(".crm-cal-event").filter({ hasText: "Монтаж" }).count(), 0, "measurer does not see the install");
+    await measurerContext.close();
+
+    // The login form must land a manager on the office CRM, then the calendar
+    // shows another employee's measurement. A direct API login hid a redirect
+    // that sent an unrecognised office role back to /login.
+    const formContext = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "America/Los_Angeles", isMobile: true, hasTouch: true });
+    await formContext.addInitScript(`try { localStorage.setItem('rolanpro.crm.theme.v1', 'light'); localStorage.setItem('rp-crm-calendar-map', '0'); } catch {}`);
+    const formPage = await formContext.newPage();
+    await formPage.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+    await formPage.locator('input[type="email"]').fill("manager@rolanpro.local");
+    await formPage.locator('input[autocomplete="current-password"]').fill(password);
+    const [loginResponse] = await Promise.all([
+      formPage.waitForResponse((response: { url: () => string; request: () => { method: () => string } }) => response.url().includes("/api/v1/auth/login") && response.request().method() === "POST", { timeout: 20_000 }),
+      formPage.getByRole("button", { name: "Войти" }).click(),
+    ]);
+    assert.equal(loginResponse.status(), 200, "manager form login");
+    await formPage.waitForURL(/\/crm/, { timeout: 30_000 });
+    await formPage.goto(`${BASE}/crm/calendar`, { waitUntil: "domcontentloaded" });
+    await formPage.getByRole("button", { name: "День", exact: true }).click({ timeout: 45_000 });
+    await formPage.locator(".crm-cal-event").filter({ hasText: "Чужой замер QA" }).first().waitFor({ timeout: 20_000 });
+    await formContext.close();
   } finally {
+    await prisma.consultation.deleteMany({ where: { title: "Чужая консультация QA" } }).catch(() => undefined);
     await prisma.legacyWorkspace.update({ where: { workspace_id: "primary" }, data: { payload: original.payload as object, revision: { increment: 1 } } });
     await browser.close();
     await prisma.$disconnect();

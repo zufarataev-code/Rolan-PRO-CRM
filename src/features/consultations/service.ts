@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { ROLE_CODES } from "@/lib/auth/constants";
+import { consultationCalendarWhere } from "@/features/consultations/api";
 import { serializeConsultationDetail, serializeConsultationListItem } from "@/features/consultations/serializers";
 import { logConsultationActivity } from "@/features/consultations/activity";
 import { onConsultationScheduled, onSurveyCompleted } from "@/features/core/events";
@@ -294,6 +295,20 @@ function canAccessConsultation(session: SessionLike, consultation: { assigned_co
 export async function listConsultationsForSession(session: SessionLike) {
   const consultations = await prisma.consultation.findMany({
     where: buildConsultationListWhere(session),
+    orderBy: [{ scheduled_start_at: "asc" }, { created_at: "desc" }],
+    include: consultationListInclude,
+  });
+
+  return consultations.map(serializeConsultationListItem);
+}
+
+export { consultationCalendarWhere };
+
+export async function listConsultationsForCalendar(session: SessionLike) {
+  const where = consultationCalendarWhere(session.roles, session.user.user_id);
+  if (!where) return [];
+  const consultations = await prisma.consultation.findMany({
+    where,
     orderBy: [{ scheduled_start_at: "asc" }, { created_at: "desc" }],
     include: consultationListInclude,
   });
