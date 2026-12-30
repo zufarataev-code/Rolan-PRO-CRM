@@ -1841,6 +1841,7 @@
   /* Owner-only model uses the same calm panels and neon semantic accents as the CRM. */
   .rp-owner-finance { --ink:#10312b; --ink-muted:#38544a; --text:var(--ink); --text-muted:var(--ink-muted); --lg-text:var(--ink); --lg-muted:var(--ink-muted); margin:0 .65rem; padding:.55rem .65rem; min-width:0; border:1px solid #c8ddd1; border-radius:8px; background:#f2f8f5; color:#10312b; display:flex; flex-direction:column; gap:5px; }
   .hist-card > .rp-owner-finance { margin:0; }
+  .project-feed > .rp-owner-finance { margin:0; }
   .rp-owner-finance-title { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
   .rp-owner-finance-title h3 { font-size:.84rem; font-weight:800; margin:0; }
   .rp-owner-finance-title > span { font-size:.68rem; font-weight:650; }
@@ -1979,6 +1980,14 @@
     /* The history shares the services column on wide screens, instead of adding a seventh
        full-width row below the notes and document controls. Long histories still grow naturally. */
     html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-history { grid-column:2; grid-row:5 / 7; }
+    /* The owner financial summary occupies the left column, not a stacked
+       duplicate above the service list; long content remains in normal flow. */
+    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) { grid-template-rows:repeat(7,auto); }
+    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) > .project-feed > .project-feed-services { grid-row:1 / 6; }
+    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) > .project-feed > .project-feed-history { grid-row:6 / 8; }
+    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) .rp-owner-finance { padding:.4rem .55rem; gap:3px; }
+    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) .rp-owner-finance-title .project-feed-btn { flex:0 0 auto; width:auto; }
+
     html body .order-clean-shell:has(> .project-feed) .project-command-hero { padding:.45rem .6rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-facts { margin-top:.6rem; gap:.4rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-fact { padding:.42rem .55rem; }
