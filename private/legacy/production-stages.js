@@ -5462,7 +5462,7 @@ function projectFeedHtml(o, c, u, ctx) {
           ${nextHtml}
           ${typeof projectPassVisitHtml === 'function' ? projectPassVisitHtml(o) : ''}
           ${scopeSummary}
-          ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
+          ${(tab === 'overview' || tab === 'card') && typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
         </div>
       </div>
     </section>
@@ -5492,7 +5492,7 @@ function projectFeedHtml(o, c, u, ctx) {
     </section>
     <section class="project-page-panel" data-panel="history">
       <div class="project-feed-section"><div class="project-feed-head"><h3>История</h3></div>${history}</div>
-      ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
+      ${tab === 'history' && typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
       <button type="button" class="btn-ghost" onclick="projectCardOpenWorkspace('history')">Вся история</button>
     </section>
     <div class="project-page-steps">

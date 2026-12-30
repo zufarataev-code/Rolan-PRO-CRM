@@ -2263,8 +2263,8 @@
   .project-office-line { display:flex; align-items:center; gap:8px; min-width:0; }
   .project-office-line .client-address-link, .project-office-line .project-pass-phone { display:flex; align-items:center; gap:8px; min-width:0; color:inherit; text-decoration:none; }
   .project-office-money { display:flex; flex-wrap:wrap; gap:8px 14px; font-size:.82rem; }
-  .project-office-icons { display:flex; gap:6px; }
-  .project-office-icons .project-command-contact { width:44px; min-width:44px; min-height:44px; padding:0; justify-content:center; }
+  .project-office-icons { display:flex; flex-wrap:wrap; gap:6px; max-width:100%; }
+  .project-office-icons .project-command-contact { width:auto; min-width:44px; min-height:44px; padding:0 10px; justify-content:center; flex:0 1 auto; }
   .project-windows-table-wrap { overflow:auto; margin:8px 0; }
   .project-windows-table { width:100%; border-collapse:collapse; font-size:.86rem; }
   .project-windows-table th, .project-windows-table td { padding:6px 8px; text-align:left; border-bottom:1px solid #8fd0b4; }
@@ -38304,10 +38304,10 @@ function projectOfficeHeaderHtml(o, c, money, view, totals) {
   const tel = phone.replace(/[^+\d]/g, '');
   const email = String(c?.email || '').trim();
   const icons = [
-    phone ? `<button type="button" class="project-command-contact" onclick="openClientConversation('${o.id}','sms')" aria-label="SMS"><span aria-hidden="true">✉</span></button>` : '',
-    phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')" aria-label="WhatsApp"><span aria-hidden="true">💬</span></button>` : '',
-    email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}" aria-label="Почта"><span aria-hidden="true">📧</span></a>` : '',
-    c ? `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card aria-label="Карточка"><span aria-hidden="true">👤</span></button>` : '',
+    phone ? `<button type="button" class="project-command-contact" onclick="openClientConversation('${o.id}','sms')" aria-label="SMS"><span aria-hidden="true">✉</span><span>SMS</span></button>` : '',
+    phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')" aria-label="WhatsApp"><span aria-hidden="true">💬</span><span>WhatsApp</span></button>` : '',
+    email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}" aria-label="Почта"><span aria-hidden="true">📧</span><span>Почта</span></a>` : '',
+    c ? `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card aria-label="Карточка"><span aria-hidden="true">👤</span><span>Карточка</span></button>` : '',
   ].filter(Boolean).join('');
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   return `<div class="project-office-head" data-project-pass>
@@ -38331,7 +38331,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   return `<section class="project-command-hero">
     ${office ? projectOfficeHeaderHtml(o, c, money, view, totals) : projectPassHtml(o, c)}
     ${notices.trim() ? `<div class="project-pass-notices">${notices}</div>` : ''}
-    ${office ? '' : (typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : '')}
+    ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     ${office ? '' : `<div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>`}${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
     ${typeof projectPageOffice === 'function' && projectPageOffice(currentUser()) ? '' : (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')}
