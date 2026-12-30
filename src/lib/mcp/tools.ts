@@ -12,6 +12,8 @@ export type McpTool = {
   name: string;
   action: OperationsAgentAction;
   write: boolean;
+  /** The step itself never repeats its work, so each call looks at the CRM anew instead of replaying the day's first answer. */
+  repeatable?: true;
   description: string;
   inputSchema: Record<string, unknown>;
 };
@@ -99,14 +101,14 @@ export const MCP_TOOLS: McpTool[] = [
     action: "list_proposals",
     write: false,
     description:
-      "List sent proposals (КП, PRC-…) with the client, manager, total, when it was sent and whether and when the client first opened the link. Filter viewed=yes|no, by text (code, title, client name, phone, email) or sent_since. Newest sent first.",
+      "List sent proposals (КП, PRC-…) with the client, manager, total, when it was sent, whether and when the client first opened the link, and client_link, the client's page itself (opening it marks the КП as viewed, so give the link, do not open it). Filter viewed=yes|no, by text (code, title, client name, phone, email) or sent_since. Newest sent first.",
     inputSchema: {
       type: "object",
       properties: {
         viewed: { type: "string", enum: ["yes", "no", "any"], description: "yes = the client opened it, no = not yet. Default any." },
         query: { type: "string" },
         sent_since: { type: "string", description: "ISO date, e.g. 2026-12-01" },
-        include_drafts: { type: "boolean", description: "Also list КП that were never sent." },
+        include_drafts: { type: "boolean", description: "Also list КП that were never sent (published but not sent ones too)." },
         ...paging,
       },
     },
@@ -487,7 +489,7 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Prepare a commercial proposal (КП) draft for a project from its windows, as the CRM's КП screen does: a new version after the last one. " +
       "Choose rooms and windows to leave out, the film for all or for single windows, payment (deposit_10, deposit_50, full, custom with custom_deposit, after_completion, financing), " +
-      "hide_sizes and how many days it is valid. Prices come from the CRM catalog; no manual prices or discounts. Nothing is sent to the client: the client link appears when the КП is published in the CRM.",
+      "hide_sizes and how many days it is valid. Prices come from the CRM catalog; no manual prices or discounts. Nothing is sent to the client: publish_crm_proposal then publishes the draft and gives the client link.",
     inputSchema: {
       type: "object",
       properties: {
@@ -539,6 +541,26 @@ export const MCP_TOOLS: McpTool[] = [
         hide_sizes: { type: "boolean", description: "Hide window sizes in the КП." },
         expires_days: { type: "integer", description: "Days the КП is valid from now, 1–90." },
         dry_run: { type: "boolean", description: "Show the change; write nothing." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
+    },
+  },
+  {
+    name: "publish_crm_proposal",
+    action: "publish_crm_proposal",
+    write: true,
+    repeatable: true,
+    description:
+      "Publish the project's current КП and get the client link, the same way the CRM's «Собрать КП» button does: same checks, same total, same history. Sends NOTHING to the client: no letter, no SMS; the owner passes the link on himself. Call with dry_run first: it shows the total, films, windows, whether sizes are shown, and what is missing. If the calculation is not confirmed in the CRM yet, expected_total must equal the shown total; that confirms it. A КП published before is not published again: its link is returned. Prices are never changed here.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-…." },
+        dry_run: { type: "boolean", description: "Show what the client would get; write nothing." },
+        expected_total: { type: "number", description: "The total in dollars from dry_run. Another total stops the publishing; needed when the calculation is not confirmed yet." },
+        republish: { type: "boolean", description: "Put later changes on the same link. Only for a КП the client has not been sent or opened; otherwise make a new version." },
+        client_id: { type: "string", description: "Client card to use when the answer was client_identity_conflict." },
         idempotency_key: { type: "string", description: "Optional." },
       },
       required: ["project"],
