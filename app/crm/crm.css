@@ -2015,7 +2015,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-wk-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   gap: 4px;
+}
+/* A task on the phone week is a short pill. It does not grow into a column over the day. */
+.rp-crm .crm-wk .crm-wk-task {
+  align-self: start;
+  height: auto;
+  max-height: 3.4rem;
+  overflow: hidden;
+  padding: 3px 3px 7px;
+}
+.rp-crm .crm-wk .crm-wk-task .crm-wk-kind,
+.rp-crm .crm-wk .crm-wk-task .crm-wk-client {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 :root .rp-crm .crm-wk .crm-wk-card {
   padding: 4px 2px 9px;

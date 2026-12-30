@@ -147,7 +147,7 @@ function WeekCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?:
     {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
     {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
   </>);
-  const className = "bg-card crm-cal-event crm-wk-card";
+  const className = event.kind === "task" ? "bg-card crm-cal-event crm-wk-card crm-wk-task" : "bg-card crm-cal-event crm-wk-card";
   const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
   const href = useEventHref(event);
   if (event.kind === "task" && onOpenTask) {
@@ -396,92 +396,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
-      {/* On a phone the cards come first and the map after them; on a computer the map stays on top. */}
+      {/* The week and the day stay under the counters. The map and the districts follow, on a computer and on a phone. */}
       <div className="flex flex-col">
-      {data ? (
-        <div className="order-last lg:order-none">
-          <div className="crm-cal-map-bar mb-1 flex flex-wrap items-center gap-2">
-          {showMap ? (
-          <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
-            {(["period", "day"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={mapScope === value}
-                onClick={() => setMapScope(value)}
-                className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mapScope === value ? "bg-card shadow-xs" : "text-muted-foreground")}
-              >
-                {value === "period" ? (office ? (mode === "week" ? "Неделя" : "Месяц") : mode === "week" ? "Вся неделя" : "Весь месяц") : office ? dayParts(selectedDay).long : dayParts(selectedDay).long}
-              </button>
-            ))}
-          </div>
-          ) : null}
-            {/* The map's own switch, on every screen: the one in the top bar is not shown on a phone. */}
-            <Button variant="outline" size="sm" className="ml-auto hidden lg:inline-flex" aria-pressed={showMap} onClick={toggleMap}>
-              <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
-            </Button>
-          </div>
-          {showMap ? (
-            <CalendarMap
-              events={office ? mapEvents : mapScope === "day" || mode === "day" ? dayEvents : periodEvents}
-              config={data.map}
-              routeDayLabel={dayParts(selectedDay).long}
-              routeEvents={dayEvents}
-              neon={office}
-              role={role}
-            />
-          ) : null}
-          {office && showMap ? (
-            <ol className="crm-cal-legend mt-2" aria-label="Цвет маркера">
-              {CALENDAR_KINDS.filter((chip) => chip.id !== "all").map((chip) => (
-                <li key={chip.id}><i style={{ background: chip.color }} />{chip.title}</li>
-              ))}
-            </ol>
-          ) : null}
-          {office ? (
-            <section className="crm-cal-districts mt-3" aria-label="Районы">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold">Районы</h2>
-                <div className="bg-muted ml-auto inline-flex rounded-lg p-0.5" role="group" aria-label="Период районов">
-                  {([["3", "3 мес"], ["6", "6 мес"], ["12", "12 мес"], ["all", "Всё"]] as const).map(([id, label]) => (
-                    <button key={id} type="button" aria-pressed={districtPeriod === id} onClick={() => { setDistrictPeriod(id); setDistrict(""); }} className={cn("min-h-8 rounded-md px-2 text-xs font-semibold", districtPeriod === id && "bg-card")}>{label}</button>
-                  ))}
-                </div>
-              </div>
-              {districts.error ? <p className="text-sm">{districts.error}</p> : null}
-              {!districts.data && districts.loading ? <p className="text-sm">Считаю районы…</p> : null}
-              {districts.data?.rows.length ? (
-                <ol className="grid gap-2">
-                  {districts.data.rows.map((row) => {
-                    const max = districts.data?.rows[0]?.orders || 1;
-                    return (
-                      <li key={row.name}>
-                        <button type="button" aria-pressed={district === row.name} onClick={() => setDistrict(district === row.name ? "" : row.name)} className="crm-cal-district w-full rounded-lg border px-3 py-2 text-left">
-                          <span className="flex items-baseline justify-between gap-2">
-                            <b className="min-w-0 wrap-anywhere">{row.name}</b>
-                            <span className="shrink-0 text-xs font-semibold tabular-nums">{row.orders} зак.</span>
-                          </span>
-                          {districts.data?.showMoney && row.revenue != null ? (
-                            <span className="mt-0.5 block text-xs">{money(row.revenue)} · средний {money(row.average || 0)}</span>
-                          ) : null}
-                          <span className="crm-cal-district-bar mt-1 block" style={{ width: `${Math.max(8, (row.orders / max) * 100)}%` }} />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : districts.data ? <p className="crm-cal-district-empty text-sm">За этот период районов нет.</p> : null}
-            </section>
-          ) : null}
-        </div>
-      ) : null}
-      {data && mode !== "week" ? (
-        <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
-          <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
-            <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
-          </Button>
-        </div>
-      ) : null}
       {data ? (
         <div className="mb-4">
           {/* Days: the month is a seven-day grid; the week is seven columns, on a phone they scroll sideways. */}
@@ -598,12 +514,97 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ) : null}
         </div>
       ) : null}
+      {data && mode !== "week" ? (
+        <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
+          <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
+            <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
+          </Button>
+        </div>
+      ) : null}
+      {data ? (
+        <div>
+          <div className="crm-cal-map-bar mb-1 flex flex-wrap items-center gap-2">
+          {showMap ? (
+          <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
+            {(["period", "day"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mapScope === value}
+                onClick={() => setMapScope(value)}
+                className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mapScope === value ? "bg-card shadow-xs" : "text-muted-foreground")}
+              >
+                {value === "period" ? (office ? (mode === "week" ? "Неделя" : "Месяц") : mode === "week" ? "Вся неделя" : "Весь месяц") : office ? dayParts(selectedDay).long : dayParts(selectedDay).long}
+              </button>
+            ))}
+          </div>
+          ) : null}
+            {/* The map's own switch, on every screen: the one in the top bar is not shown on a phone. */}
+            <Button variant="outline" size="sm" className="ml-auto hidden lg:inline-flex" aria-pressed={showMap} onClick={toggleMap}>
+              <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
+            </Button>
+          </div>
+          {showMap ? (
+            <CalendarMap
+              events={office ? mapEvents : mapScope === "day" || mode === "day" ? dayEvents : periodEvents}
+              config={data.map}
+              routeDayLabel={dayParts(selectedDay).long}
+              routeEvents={dayEvents}
+              neon={office}
+              role={role}
+            />
+          ) : null}
+          {office && showMap ? (
+            <ol className="crm-cal-legend mt-2" aria-label="Цвет маркера">
+              {CALENDAR_KINDS.filter((chip) => chip.id !== "all").map((chip) => (
+                <li key={chip.id}><i style={{ background: chip.color }} />{chip.title}</li>
+              ))}
+            </ol>
+          ) : null}
+          {office ? (
+            <section className="crm-cal-districts mt-3" aria-label="Районы">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold">Районы</h2>
+                <div className="bg-muted ml-auto inline-flex rounded-lg p-0.5" role="group" aria-label="Период районов">
+                  {([["3", "3 мес"], ["6", "6 мес"], ["12", "12 мес"], ["all", "Всё"]] as const).map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={districtPeriod === id} onClick={() => { setDistrictPeriod(id); setDistrict(""); }} className={cn("min-h-8 rounded-md px-2 text-xs font-semibold", districtPeriod === id && "bg-card")}>{label}</button>
+                  ))}
+                </div>
+              </div>
+              {districts.error ? <p className="text-sm">{districts.error}</p> : null}
+              {!districts.data && districts.loading ? <p className="text-sm">Считаю районы…</p> : null}
+              {districts.data?.rows.length ? (
+                <ol className="grid gap-2">
+                  {districts.data.rows.map((row) => {
+                    const max = districts.data?.rows[0]?.orders || 1;
+                    return (
+                      <li key={row.name}>
+                        <button type="button" aria-pressed={district === row.name} onClick={() => setDistrict(district === row.name ? "" : row.name)} className="crm-cal-district w-full rounded-lg border px-3 py-2 text-left">
+                          <span className="flex items-baseline justify-between gap-2">
+                            <b className="min-w-0 wrap-anywhere">{row.name}</b>
+                            <span className="shrink-0 text-xs font-semibold tabular-nums">{row.orders} зак.</span>
+                          </span>
+                          {districts.data?.showMoney && row.revenue != null ? (
+                            <span className="mt-0.5 block text-xs">{money(row.revenue)} · средний {money(row.average || 0)}</span>
+                          ) : null}
+                          <span className="crm-cal-district-bar mt-1 block" style={{ width: `${Math.max(8, (row.orders / max) * 100)}%` }} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : districts.data ? <p className="crm-cal-district-empty text-sm">За этот период районов нет.</p> : null}
+            </section>
+          ) : null}
+        </div>
+      ) : null}
       </div>
       <TaskFormDialog
         open={Boolean(taskForm)}
         day={taskForm?.day || selectedDay}
         time={taskForm?.time}
         taskId={taskForm?.taskId}
+        calendar
         onClose={() => setTaskForm(null)}
         onSaved={() => void reload()}
       />

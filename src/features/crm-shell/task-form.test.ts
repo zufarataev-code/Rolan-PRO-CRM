@@ -146,6 +146,12 @@ test("a task with no date stays undated, which the Tasks page still allows", () 
   const dialog = readFileSync("src/features/crm-shell/task-form-dialog.tsx", "utf8");
   const calendar = readFileSync("app/crm/calendar/page.tsx", "utf8");
   assert.match(tasksPage, /dateOptional/);
+  const server = readFileSync("src/features/crm-shell/task-form-server.ts", "utf8");
+  const models = readFileSync("private/legacy/crm-shell-models.js", "utf8");
+  assert.match(calendar, /\n        calendar\n/);
+  assert.match(dialog, /from: "calendar"/);
+  assert.match(server, /planned\.task\.source = "calendar"/);
+  assert.match(models, /String\(task\.source \|\| ''\) !== 'calendar'/);
   assert.match(dialog, /required=\{!dateOptional\}/);
   assert.doesNotMatch(calendar, /dateOptional/);
 });

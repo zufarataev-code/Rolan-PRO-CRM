@@ -895,12 +895,14 @@ function crmShellCalendar(user, from, to) {
       mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
   }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
-  // Open tasks with a date sit on the same calendar as the visits. A task without a day stays in «Задачи».
+  // The calendar shows project and lead visits, and only a task a person saved with «Создать задачу».
+  // That save stamps source "calendar". Any other task stays in «Задачи», including a new auto type.
   const fromKey = key(start);
   const toKey = key(end);
   const seenTasks = new Set();
   (Array.isArray(db.tasks) ? db.tasks : []).forEach(task => {
     if (!task || task.status === 'done' || !task.id || seenTasks.has(String(task.id))) return;
+    if (String(task.source || '') !== 'calendar') return;
     if (user.role !== 'owner' && user.role !== 'manager') return;
     const due = String(task.dueAt || '').trim();
     if (!due) return;

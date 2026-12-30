@@ -38,6 +38,7 @@ export function TaskFormDialog({
   time,
   taskId,
   dateOptional = false,
+  calendar = false,
   onClose,
   onSaved,
 }: {
@@ -47,6 +48,8 @@ export function TaskFormDialog({
   taskId?: string;
   /** The Tasks page could already save a task with no day. The calendar still asks for the day. */
   dateOptional?: boolean;
+  /** A save from the calendar is stamped so the calendar can show it. The Tasks page does not stamp. */
+  calendar?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -153,7 +156,7 @@ export function TaskFormDialog({
         method: draft.id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify(draft),
+        body: JSON.stringify(calendar ? { ...draft, from: "calendar" } : draft),
       });
       const body = (await response.json().catch(() => null)) as { data?: { id?: string }; errors?: { message?: string }[] } | null;
       if (!response.ok || !body?.data?.id) {
