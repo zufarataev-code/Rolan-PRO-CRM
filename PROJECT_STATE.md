@@ -1,5 +1,15 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-30 — Светлая тема: окно контактов и другие тёмные панели (Cursor)
+
+- Ветка `cursor/light-theme-contacts-modal-0a43` от `main` (`9b0a6c3f`, #1096). Не сливать без слова владельца.
+- В светлой теме окно «Контакты и каналы связи» на `/crm/projects/[id]` было тёмно-зелёным, поля тоже тёмные, значения почти не читались. Причина: `living-glass.ts` красил это окно `#0b2c28` в обеих темах, а `ink.ts` держал его в списке всегда тёмных коробок.
+- В светлой теме окно белое, шапка светлая, буквы тёмные, поля белые с рамкой `#3f4f4b`, главная кнопка зелёная. Тёмная тема не менялась.
+- Тем же правилом в светлой теме стали светлыми: блок и окно «Доплаты монтажникам», подсказка и кнопки «Подрядчики», вкладки «Команда», поля замера v2. Занавес за окном в светлой теме светлый.
+- Проверка `e2e/light-theme-surfaces.browser.ts` открывает главные окна в светлой теме на 1440 и 390 и падает на тёмной панели или контрасте ниже 4.5:1. Обход контраста тоже открывает окно контактов.
+- Рядом открыты черновики #1017, #999 и #1066 про ту же светлую тему; этот PR идёт от текущего `main` и не трогает их ветки.
+- Проверено: `npm test` 3444/3444, `tsc --noEmit`, `npm run build`, `e2e/light-theme-surfaces.browser.ts` на тестовой базе. Снимки: `/opt/cursor/artifacts/before_contacts_light_1440.png`, `before_contacts_light_390.png`, `after_contacts_light_1440.png`, `after_contacts_light_390.png`, `after_contacts_light_1440_bottom.png`, `after_contacts_light_390_bottom.png`, `after_project_adjust_light_1440.png`, `after_project_adjust_light_390.png`, `after_adjust_modal_light_1440.png`, `after_adjust_modal_light_390.png`, `after_contractors_light_1440.png`, `after_contractors_light_390.png`, `after_team_light_1440.png`, `after_team_light_390.png`. Данные на снимках вымышленные. Не слито.
+
 ## 2026-12-30 — Цветные карточки календаря (Cursor)
 
 - Ветка `cursor/calendar-colored-cards-cbde` от `main` (`7b474e2f`, #1092). Не сливать без слова владельца.
