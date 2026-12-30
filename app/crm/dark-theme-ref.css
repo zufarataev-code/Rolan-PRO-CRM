@@ -174,10 +174,20 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-bar.is-bad > span {
   }
 
   html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand :is(h1, h2) {
-    background: transparent !important;
-    background-color: transparent !important;
-    border-radius: 0 !important;
+    background: rgb(8 40 44 / .94) !important;
+    background-color: rgb(8 40 44 / .94) !important;
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
+    border-radius: 10px !important;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.2rem 0.55rem;
   }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-card .crm-m-chip.is-good { background: #d5f0df !important; color: #0f5a34 !important; -webkit-text-fill-color: #0f5a34 !important; }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-card .crm-m-chip.is-warn { background: #fff1cc !important; color: #6b4300 !important; -webkit-text-fill-color: #6b4300 !important; }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-card .crm-m-chip.is-bad { background: #fbdcd8 !important; color: #8a1f15 !important; -webkit-text-fill-color: #8a1f15 !important; }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-card .crm-m-chip.is-info { background: #dbe8fb !important; color: #17427f !important; -webkit-text-fill-color: #17427f !important; }
 
   html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand p.border-dashed,
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-empty-state {

@@ -436,11 +436,47 @@ html[data-rp-embed="1"][data-rp-crm-theme="emerald"] :is(.project-service-list, 
   color: #f4fff9 !important;
   -webkit-text-fill-color: #f4fff9 !important;
 }
-html[data-rp-embed="1"]:not(#_#_#)[data-rp-crm-theme="emerald"] body #app .project-expenses,
-html[data-rp-embed="1"]:not(#_#_#)[data-rp-crm-theme="emerald"] body #app .project-expenses :is(h4, p, div, span, b, strong),
-html[data-rp-embed="1"]:not(#_#_#)[data-rp-crm-theme="emerald"] body #app .project-service-ledger :is(h4, p, div, span, b, strong) {
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-expenses,
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-expenses :is(h4, p, div, span, b, strong),
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-service-ledger :is(h4, p, div, span, b, strong) {
   color: #f4fff9 !important;
   -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-feed-services,
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-feed-services :is(h3, b, span, p, div) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-feed-gate .project-feed-gate-cnt {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-direction-tile {
+  background: #0a2c2c !important;
+  color: #f4fff9 !important;
+}
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-direction-tile :is(b, span) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-service-row,
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-service-status {
+  background: #0a2c2c !important;
+  background-color: #0a2c2c !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  border-color: rgb(143 208 180 / .35) !important;
+}
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-service-row :is(div, span, b, strong),
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-service-footer :is(label, span, b, strong) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"]:not(#_#_)[data-rp-crm-theme="emerald"] body #app .app-shell .project-cashier-add-toggle {
+  background: #0f3d30 !important;
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+  border-color: #8fd0b4 !important;
 }
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-pass-notices > * {
   background: rgb(8 40 44 / .94) !important;
