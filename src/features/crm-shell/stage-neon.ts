@@ -3,12 +3,14 @@
  * The funnel's own colours are made for thin borders and small dots; a glowing strip needs a brighter one, and
  * «Закрыто» is nearly black in the funnel. One bright colour per stage, taken from the picture the owner approved.
  */
-const STAGE_NEON: Record<string, string> = {
+export const STAGE_NEON: Record<string, string> = {
   lead: "#1f4bff",
   consult: "#00b8f0",
   measure: "#9628ff",
   proposal: "#ff8400",
+  production: "#ff2d95",
   install: "#00cd5f",
+  act: "#eab308",
   payment: "#ff2f45",
   done: "#485ce1",
 };

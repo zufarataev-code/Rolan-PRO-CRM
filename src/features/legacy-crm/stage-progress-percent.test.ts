@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { ENTITY_TOKENS } from './entity-tokens';
+import { stageNeon } from '../crm-shell/stage-neon';
 
 // Owner, 2026-12-20: «этапы проекта должны иметь цветовой индикатор на каждом этапе… от 0 до 100».
 // Each stage's line fills 0–100% in its own colour, and the project shows its overall percent.
@@ -17,7 +19,7 @@ const slice = (from: string, to: string) => {
 
 function load(proposal: Row | null = null, step = 2, revenue = 0, paid = 0) {
   const context: any = vm.createContext({
-    Math, Date,
+    Math, Date, RP_ENTITY: ENTITY_TOKENS,
     getOrderStatus: () => ({ step }),
     projectProductionPrepared: () => false,
     PROJECT_PRE_PROPOSAL_STATUSES: ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done'],
@@ -44,7 +46,8 @@ test('passed stages are 100%, the current one shows its own percent, later ones 
   const c = load(null, 2);
   const out = c.renderOrderCleanProgress({ id: 'o', status: 'measurement_scheduled', consultationAt: '2026-12-01T10:00:00Z', measurementAt: '2026-12-01T10:00:00Z', windows: [1, 2, 3] });
   assert.deepEqual(pcts(out), ['100', '100', '70', '0', '0', '0', '0', '0', '0']);
-  assert.match(out, /--stage:#0891b2;--stage-pct:70%/, 'the measurement line fills 70% in its own colour');
+  assert.match(out, new RegExp('--stage:' + stageNeon('measure', '') + ';--stage-pct:70%'), 'the measurement line fills 70% in the same neon colour as the board');
+  assert.deepEqual([...out.matchAll(/--stage:(#[0-9a-fA-F]+);--stage-pct:/g)].map(m => m[1]), ['lead','consult','measure','proposal','production','install','act','payment','done'].map(k => stageNeon(k, 'missing')));
   assert.match(out, /3 окон · 10 sq ft · 70%/, 'the current stage names its percent');
   assert.match(out, /Проект выполнен на <b>30%<\/b>/, '(100+100+70)/9 = 30');
   assert.match(out, /этап 3 из 9/);

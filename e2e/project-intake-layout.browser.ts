@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {stageNeon} from '../src/features/crm-shell/stage-neon';
 import {gotoQuiet, reloadQuiet} from './quiet';
 
 // #577 (Owner, 2026-11-21): the «Новый проект» window and the project card fit one
@@ -194,6 +195,27 @@ async function main() {
           if (!empty.cards && empty.add !== '+ Направление / услуга') failures.push(`card-from-lead@${label}: no direction cards and no add button: ${JSON.stringify(empty)}`);
           if (empty.tiles) failures.push(`card-from-lead@${label}: big direction tiles are back`);
           if (empty.addServicesBar) failures.push(`card-from-lead@${label}: the big «Добавить услуги проекта» bar is still shown`);
+        }
+        if (id === TWO_ID) {
+          const colours = await page.evaluate(() => {
+            const style = (node: Element) => getComputedStyle(node);
+            const stages = Array.from(document.querySelectorAll('.order-clean-shell .order-clean-stage-btn'));
+            const directions = Array.from(document.querySelectorAll('.order-clean-shell .project-direction-card:not(.excluded)'));
+            return {
+              stages: stages.map(node => style(node).getPropertyValue('--stage').trim().toLowerCase()),
+              stageFills: stages.map(node => style(node.querySelector('.order-clean-stage-btn-fill')!).backgroundColor),
+              tiles: directions.map(node => style(node.querySelector('.project-direction-tile')!).backgroundColor),
+              services: directions.map(node => style(node.querySelector('.project-service-row')!).backgroundColor),
+            };
+          });
+          const expected = ['lead','consult','measure','proposal','production','install','act','payment','done'].map(key => stageNeon(key, 'missing').toLowerCase());
+          const rgb = (hex: string) => `rgb(${parseInt(hex.slice(1,3),16)}, ${parseInt(hex.slice(3,5),16)}, ${parseInt(hex.slice(5,7),16)})`;
+          report.push(`card-neon@${label}: ${JSON.stringify(colours)}`);
+          if (JSON.stringify(colours.stages) !== JSON.stringify(expected)) failures.push(`card-neon@${label}: stage colours drift from the board`);
+          if (colours.stageFills.some((fill, index) => fill !== rgb(expected[index]))) failures.push(`card-neon@${label}: progress strips are not solid stage colours: ${JSON.stringify(colours.stageFills)}`);
+          for (const group of [colours.tiles, colours.services]) {
+            if (group.length !== 2 || new Set(group).size !== 2 || group.some(colour => ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'].includes(colour))) failures.push(`card-neon@${label}: two direction backgrounds must be distinct and tinted: ${JSON.stringify(group)}`);
+          }
         }
         const layout = await page.evaluate(() => {
           const shell = document.querySelector('.order-clean-shell') as HTMLElement | null;

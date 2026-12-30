@@ -62,8 +62,10 @@ test("server refuses pre-installation additions or edits but preserves unchanged
   assert.match(route, /settleProductionProject\(previous, order,[\s\S]*?installerAdjustmentChangeAllowed\(adjustmentBefore, order\)/);
 });
 
-test("light card uses the existing emerald accent; no palette change in calendar or other screens", () => {
-  assert.match(html,/html:not\(\[data-rp-crm-theme="emerald"\]\) \.order-clean-shell \.order-clean-stage-btn\.current \{ background:#087a58/);
-  assert.match(html,/\.order-clean-shell \.project-service-row\.selected \{ background:#f5f9f6/);
+test("card uses the existing neon stage and direction colours while preserving calm neutral panels", () => {
+  assert.match(html,/\.order-clean-stage-btn\.current \{\s+background:color-mix\(in srgb,var\(--stage\) 52%,#06231d\)/);
+  assert.match(html,/\.order-clean-stage-btn-fill \{\s+background:var\(--stage\) !important/);
+  assert.match(html,/\.project-service-row\.selected \{\s+background:color-mix\(in srgb,var\(--direction-color\) 18%,#fff\)/);
+  assert.match(html,/\.project-direction-card:not\(\.excluded\) \.project-direction-tile \{\s+background:color-mix\(in srgb,var\(--direction-color\) 22%,#fff\)/);
   assert.match(html,/\.order-clean-shell \.installer-adjust :is\(b,span,div,label\) \{ color:#10312b/);
 });

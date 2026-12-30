@@ -1965,8 +1965,8 @@
     html body .order-clean-shell:has(> .project-feed) .project-service-facts { margin-top:.35rem; }
     html body .order-clean-shell:has(> .project-feed) .project-service-fact { padding:.28rem .4rem; }
   }
-  /* Owner 2026-12-30: one calm light project card, with status as the only strong accent.
-     Keep category colours as small markers, not competing backgrounds. Notes and history are in normal flow. */
+  /* Owner 2026-12-30: one calm light project card, with colours only for stage navigation and service directions.
+     Use the same solid neon progress strips as the board, and entity-tinted service groups. Notes and history are in normal flow. */
   .order-clean-shell .project-feed > .crm-notes { min-width:0; max-width:100%; margin:0; }
   .order-clean-shell .project-feed > .project-feed-history { min-width:0; }
   .project-feed-history .project-history-list { margin:0; padding:0; list-style:none; display:grid; gap:0; }
@@ -1985,18 +1985,55 @@
     color:#10312b !important;
   }
   html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-command-fact { background:#f5f9f6 !important; border-color:#d2e3da; }
-  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn {
-    --stage:#087a58 !important; background:#f5f8f6; border-color:#d2e3da; box-shadow:none; max-height:none;
+  /* One stage, one neon hue — the very same palette as the board and analytics.
+     The strip fills 0–100%; colour identifies navigation, a dark current tile identifies position. */
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn:not(.skipped) {
+    background:color-mix(in srgb,var(--stage) 12%,#fff) !important;
+    border-color:color-mix(in srgb,var(--stage) 38%,#fff); box-shadow:none; max-height:none;
   }
-  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.next { --stage:#aebfb8 !important; background:#fff; }
-  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.done { background:#e8f4ed; border-color:#b7d6c7; }
-  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.current { background:#087a58; border-color:#087a58; }
-  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.current .order-clean-stage-btn-label { color:#fff !important; -webkit-text-fill-color:#fff !important; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.done {
+    background:color-mix(in srgb,var(--stage) 24%,#fff) !important;
+    border-color:color-mix(in srgb,var(--stage) 55%,#fff);
+  }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.current {
+    background:color-mix(in srgb,var(--stage) 52%,#06231d) !important;
+    border-color:var(--stage);
+  }
+  html .order-clean-shell .order-clean-stage-btn:not(.skipped) .order-clean-stage-btn-line {
+    background:color-mix(in srgb,var(--stage) 30%,transparent) !important;
+    min-height:5px;
+  }
+  html .order-clean-shell .order-clean-stage-btn:not(.skipped) .order-clean-stage-btn-fill {
+    background:var(--stage) !important;
+    box-shadow:0 0 7px 1px color-mix(in srgb,var(--stage) 65%,transparent);
+  }
+  html .order-clean-shell .order-clean-stage-btn.done .order-clean-stage-btn-line {
+    background:var(--stage) !important;
+    box-shadow:0 0 6px color-mix(in srgb,var(--stage) 55%,transparent);
+  }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.current .order-clean-stage-btn-label {
+    color:#fff !important; -webkit-text-fill-color:#fff !important;
+  }
   html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-feed-next-kicker { color:#526862; }
   html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-feed-next .order-action-card.primary { background:#087a58 !important; border-color:#087a58 !important; color:#fff !important; box-shadow:none; }
   html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-feed-next .order-action-card.primary :is(.order-action-title,.order-action-sub) { color:#fff !important; -webkit-text-fill-color:#fff !important; }
-  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-direction-tile { background:#fff !important; border-bottom:1px solid #d2e3da; }
-  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-service-row.selected { background:#f5f9f6 !important; box-shadow:inset 3px 0 #087a58; }
+  /* Keep direction and its individual services together in the source-of-truth entity colour.
+     Both themes already treat project-direction-card as a light box. */
+  html .order-clean-shell .project-direction-card:not(.excluded) {
+    background:color-mix(in srgb,var(--direction-color) 8%,#fff) !important;
+    border-color:color-mix(in srgb,var(--direction-color) 35%,#fff) !important;
+  }
+  html .order-clean-shell .project-direction-card:not(.excluded) .project-direction-tile {
+    background:color-mix(in srgb,var(--direction-color) 22%,#fff) !important;
+    border-bottom:1px solid color-mix(in srgb,var(--direction-color) 30%,#fff);
+  }
+  html .order-clean-shell .project-direction-card:not(.excluded) :is(.project-service-row,.project-service-pending) {
+    background:color-mix(in srgb,var(--direction-color) 10%,#fff) !important;
+  }
+  html .order-clean-shell .project-direction-card:not(.excluded) .project-service-row.selected {
+    background:color-mix(in srgb,var(--direction-color) 18%,#fff) !important;
+    box-shadow:inset 3px 0 var(--direction-color);
+  }
   html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .installer-adjust :is(b,span,div,label) { color:#10312b !important; -webkit-text-fill-color:#10312b !important; }
   html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .installer-adjust .btn-primary { background:#087a58 !important; color:#fff !important; -webkit-text-fill-color:#fff !important; }
   html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .installer-adjust .btn-ghost { color:#087a58 !important; -webkit-text-fill-color:#087a58 !important; }
@@ -33842,16 +33879,17 @@ function renderOrderCleanProgress(o) {
     money && orderRevenue(o) > 0 ? `${fmtMoneyCents(paidTotal)} из ${fmtMoneyCents(orderRevenue(o))}` : '',
     '',
   ];
+  const neon = (key, fallback) => (typeof RP_ENTITY !== "undefined" && RP_ENTITY.stageNeon?.[key]) || fallback;
   const stages = [
-    { color: '#64748b', onclick: canManage ? ws('client') : '' },
-    { color: '#f59e0b', onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
-    { color: '#0891b2', onclick: canMeasure ? `openProjectMeasureStage('${o.id}')` : `openWorkOrder('${o.id}')` },
-    { color: '#d97706', onclick: canManage ? `openProposalWizard('${o.id}')` : '' },
-    { color: '#7c3aed', onclick: canManage ? `openProjectProductionWorkspace('${o.id}')` : '' },
-    { color: '#10b981', onclick: canManage ? `if(!projectCardOpenWorkspace('schedule')) scheduleInstallationPrompt('${o.id}')` : `openWorkOrder('${o.id}')` },
-    { color: '#2563eb', onclick: role === 'installer' || canManage ? `openActSignature('${o.id}')` : '' },
-    { color: '#059669', onclick: canManage ? ws('payment') : '' },
-    { color: '#141A26', onclick: ws('history') },
+    { color: neon('lead', '#64748b'), onclick: canManage ? ws('client') : '' },
+    { color: neon('consult', '#f59e0b'), onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
+    { color: neon('measure', '#0891b2'), onclick: canMeasure ? `openProjectMeasureStage('${o.id}')` : `openWorkOrder('${o.id}')` },
+    { color: neon('proposal', '#d97706'), onclick: canManage ? `openProposalWizard('${o.id}')` : '' },
+    { color: neon('production', '#7c3aed'), onclick: canManage ? `openProjectProductionWorkspace('${o.id}')` : '' },
+    { color: neon('install', '#10b981'), onclick: canManage ? `if(!projectCardOpenWorkspace('schedule')) scheduleInstallationPrompt('${o.id}')` : `openWorkOrder('${o.id}')` },
+    { color: neon('act', '#2563eb'), onclick: role === 'installer' || canManage ? `openActSignature('${o.id}')` : '' },
+    { color: neon('payment', '#059669'), onclick: canManage ? ws('payment') : '' },
+    { color: neon('done', '#141A26'), onclick: ws('history') },
   ];
   // Owner, 2026-12-20: «этапы проекта должны иметь цветовой индикатор на каждом этапе… от 0 до 100».
   // Each stage's line fills in its own colour: a passed stage 100%, the current one as far as its
