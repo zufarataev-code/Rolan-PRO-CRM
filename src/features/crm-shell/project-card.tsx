@@ -5,6 +5,7 @@ import Link from "next/link";
 import { dateTime, money } from "@/features/crm-shell/format";
 import type { CrmProjectCard } from "@/features/crm-shell/types";
 import { Pill, UrgencyPill } from "@/features/crm-shell/ui";
+import { ColourChips } from "@/features/crm-shell/project-colour-chips";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 
@@ -28,6 +29,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
         {card.address ? ` · ${card.address}` : ""}
         {card.miles && card.miles > 0 ? ` · ${card.miles.toFixed(1)} миль` : ""}
       </div>
+      <ColourChips directions={card.directions} workKinds={card.workKinds} />
       {card.tags?.length ? (
         <div className="mt-1.5 flex flex-wrap gap-1" data-project-tags>
           {card.tags.map((tag, index) => (

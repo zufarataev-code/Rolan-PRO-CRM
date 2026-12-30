@@ -36,7 +36,7 @@ test('work kind gives the stripe colour: film red, silicone grey', () => {
   assert.equal(kind({ name: 'Силикон', windows: [] }), 'silicone');
   assert.equal(kind({ name: 'Блок питания', windows: [] }), 'electric');
   assert.equal(kind({ name: 'Edge', windows: [], lines: [{ offeringId: 's' }] }), 'silicone');
-  assert.equal(vm.runInContext("installWorkKindMeta('film').color", ctx), '#DC2626');
+  assert.equal(vm.runInContext("installWorkKindMeta('film').color", ctx), '#22c55e');
   assert.equal(vm.runInContext("installWorkKindMeta('silicone').label", ctx), 'Силикон');
 });
 

@@ -5464,7 +5464,7 @@ function projectFeedHtml(o, c, u, ctx) {
     <div class="project-feed-docs project-feed-section"><div class="project-feed-head"><h3>Документы проекта</h3></div>${docs}</div>
     ${projectPastProjectsHtml(o, money)}
 
-    ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u) : ''}
+    ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u, canSeeMoney) : ''}
 
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
@@ -6671,13 +6671,16 @@ function installWorkKind(group) {
   return 'other';
 }
 function installWorkKindMeta(kind) {
-  return ({
-    film: { color: '#DC2626', label: 'Монтаж плёнки' },
-    electric: { color: '#2563EB', label: 'Электрика' },
-    finish: { color: '#7C3AED', label: 'Стройка и отделка' },
-    silicone: { color: '#6B7280', label: 'Силикон' },
-    other: { color: '#475569', label: 'Работа' },
-  })[kind] || { color: '#475569', label: 'Работа' };
+  const known = {
+    film: { color: '#22c55e', label: 'Монтаж плёнки' },
+    electric: { color: '#38bdf8', label: 'Электрика' },
+    finish: { color: '#c084fc', label: 'Стройка и отделка' },
+    silicone: { color: '#94a3b8', label: 'Силикон' },
+    other: { color: '#f59e0b', label: 'Работа' },
+  };
+  const meta = known[kind] || known.other;
+  const canonical = typeof RP_ENTITY !== 'undefined' ? RP_ENTITY.calendarWork?.[kind] : null;
+  return canonical ? { ...meta, color: canonical } : meta;
 }
 /** The planned end: saved, else the start plus 8 hours. */
 function installPlanEnd(plan) {

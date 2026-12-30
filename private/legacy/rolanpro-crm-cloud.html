@@ -2031,6 +2031,25 @@
   .project-stage-workbox .project-pass-visit { width:auto; margin:.45rem 0 0; }
   .project-touch-tracker details { overflow-wrap:anywhere; margin:.4rem 0; }
   .project-touch-tracker summary { cursor:pointer; padding:.55rem 0; font-weight:700; }
+  .project-pulse { --pulse:#94a3b8; display:grid; grid-template-columns:minmax(0,1fr) minmax(58px,34%); gap:.65rem; align-items:center; padding:.6rem; border:1px solid var(--pulse); border-radius:10px; background:color-mix(in srgb,var(--pulse) 11%,transparent); }
+  .project-pulse[data-project-temperature="hot"] { --pulse:#ff3b4d; }
+  .project-pulse[data-project-temperature="warm"] { --pulse:#f5b82e; }
+  .project-pulse[data-project-temperature="cold"] { --pulse:#38bdf8; }
+  .project-pulse strong { display:block; font-size:1.04rem; }
+  .project-pulse small { display:block; font-size:.74rem; line-height:1.3; }
+  .project-pulse-scale { display:flex; gap:4px; height:9px; }
+  .project-pulse-scale i { flex:1; background:#94a3b8; border-radius:99px; opacity:.35; }
+  .project-pulse-scale i[data-active] { background:var(--pulse); opacity:1; box-shadow:0 0 10px var(--pulse); }
+  .project-pulse-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:4px; }
+  .project-pulse-metric { min-width:0; border:1px solid var(--pulse); border-radius:7px; padding:.45rem; overflow-wrap:anywhere; }
+  .project-pulse-metric span { display:block; font-size:.73rem; }
+  .project-pulse-metric b { display:block; font-size:.86rem; }
+  .project-pulse-meter { border-radius:99px; background:color-mix(in srgb,#94a3b8 35%,transparent); height:6px; margin-top:.35rem; }
+  .project-pulse-meter i { display:block; border-radius:99px; height:100%; background:var(--pulse); box-shadow:0 0 6px var(--pulse); }
+  .project-touch-steps { display:flex; gap:3px; align-items:center; margin:.35rem 0; }
+  .project-touch-steps i { height:8px; border-radius:99px; background:#94a3b8; flex:1; opacity:.35; }
+  .project-touch-steps i[data-done] { opacity:1; background:#22c55e; box-shadow:0 0 5px #22c55e; }
+
   .order-clean-shell .project-feed-docs.project-feed-section { padding:.6rem; }
   @media(max-width:680px) { .project-v2-office .project-command-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .order-clean-shell .project-feed-left > .crm-notes { min-width:0; max-width:100%; margin:0; }
@@ -20114,8 +20133,48 @@ function orderCommunicationFeed(o, c, limit = 8, { strictProject = false } = {})
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
     .slice(0, limit);
 }
+/** Engagement, not a sales forecast: only dated, confirmed contacts count.
+ * Missing history never turns into a cold lead. A customer response may be
+ * negative: the label measures activity, not willingness to buy.
+ */
+function projectContactTemperature(rows, now = Date.now()) {
+  const age = item => (now - Date.parse(item.at || '')) / 86400000;
+  const valid = (rows || []).filter(item => Number.isFinite(age(item)) && age(item) >= 0);
+  const inbound = valid.filter(item => item.direction === 'in' && ['sms','email','messenger','whatsapp','call','telegram'].includes(item.channel));
+  const outbound = valid.filter(item => item.direction === 'out' && ['sent','delivered','opened','logged'].includes(item.status) && ['sms','email','messenger','whatsapp','call','telegram'].includes(item.channel));
+  const latest = inbound.length ? Math.min(...inbound.map(age)) : Infinity;
+  if (latest <= 3) return { label:'Горячий', level:'hot', reason:'Ответ клиента за последние 3 дня' };
+  if (latest <= 14) return { label:'Тёплый', level:'warm', reason:'Ответ клиента за последние 14 дней' };
+  const oldAttempts = new Set(outbound.filter(item => age(item) >= 14 && age(item) <= 60).map(item => String(item.at).slice(0,10)));
+  if (oldAttempts.size >= 3 && !inbound.length && rows.length < 50) return {label:'Холодный',level:'cold',reason:'Нет ответа после 3 дней подтверждённых касаний; прошло не менее 14 дней'};
+  return {label:'Не определён',level:'unknown',reason:inbound.length ? 'Последний ответ старше 14 дней' : 'Недостаточно подтверждённых данных'};
+}
+function projectTemperatureHtml(temperature) {
+  return `<div class="project-pulse" data-project-temperature="${temperature.level}"><div><span>Активность клиента</span><strong>${academyEsc(temperature.label)}</strong><small>${academyEsc(temperature.reason)}</small></div><div class="project-pulse-scale" aria-hidden="true">${['cold','warm','hot'].map(level => `<i data-level="${level}" ${temperature.level === level ? 'data-active="true"' : ''}></i>`).join('')}</div></div>`;
+}
+/** Read-only operational dashboard. Unknown values stay unknown; no synthesized
+ * payments, stock movements or work completion. The existing workspaces own edits. */
+function projectOperationalPulseHtml(o, canSeeMoney) {
+  const metric = (label, value, percent, color) => {
+    const pct = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null;
+    return `<div class="project-pulse-metric" style="--pulse:${color}"><span>${academyEsc(label)}</span><b>${academyEsc(value)}</b>${pct === null ? '' : `<div class="project-pulse-meter" role="progressbar" aria-label="${academyEsc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct}%"></i></div>`}</div>`;
+  };
+  const groups = typeof projectServiceGroups === 'function' ? projectServiceGroups(o) : [];
+  const done = typeof projectServiceProgress === 'function' ? groups.filter(g => projectServiceProgress(o, g.id).status === 'done').length : 0;
+  const tracking = o.materialReadiness;
+  const material = tracking && typeof materialReadinessStageLabel === 'function' ? materialReadinessStageLabel(tracking.stage, tracking.stockReserved) : 'Нет данных';
+  const materialPct = tracking && typeof materialReadinessProgress === 'function' ? materialReadinessProgress(tracking) : null;
+  const tiles = [metric('Монтаж', groups.length ? `${done}/${groups.length} услуг` : 'Нет услуг', groups.length ? done / groups.length * 100 : null, '#22c55e'), metric('Материалы', material, materialPct, '#a855f7')];
+  if (canSeeMoney && typeof orderClientOwes === 'function' && typeof orderRevenue === 'function' && typeof orderPaidTotal === 'function') {
+    const agreed = orderClientOwes(o);
+    const total = Number(orderRevenue(o)) || 0;
+    const paid = Math.max(0, Number(orderPaidTotal(o)) || 0, Number(o.paid) || 0);
+    tiles.push(metric('Оплата', agreed && total > 0 ? fmtMoneyCents(paid) + ' / ' + fmtMoneyCents(total) : 'Нет подтверждённого долга', agreed && total > 0 ? paid / total * 100 : null, '#38bdf8'));
+  }
+  return `<details class="project-pulse-details"><summary>Пульс проекта · готовность</summary><div class="project-pulse-metrics">${tiles.join('')}</div></details>`;
+}
 /** Project contacts are read-only, separate from the 15-step lead chain; never match by name/phone here. */
-function projectTouchTrackerHtml(o, c, u) {
+function projectTouchTrackerHtml(o, c, u, canSeeMoney = false) {
   if (!['owner', 'manager'].includes(u?.role) || !orderUserCanAccess(o, u)) return '';
   const rows = orderCommunicationFeed(o, c, 50, { strictProject: true });
   const last = rows[0];
@@ -20124,6 +20183,8 @@ function projectTouchTrackerHtml(o, c, u) {
   const linked = String(o.canonicalLeadId || '');
   return `<section class="project-feed-section project-touch-tracker" data-project-touch-tracker>
     <div class="project-feed-head"><h3>Трекер касаний</h3><button class="project-feed-btn" type="button" onclick="openCallbackModal('${academyEsc(jsQuote(o.id))}')">Перезвонить</button></div>
+    ${projectTemperatureHtml(projectContactTemperature(rows))}
+    ${projectOperationalPulseHtml(o, canSeeMoney)}
     <div class="project-feed-row"><span>Последнее по проекту</span><b>${last ? academyEsc(fmtDateTime(last.at) + ' · ' + last.title) : 'Нет записанных касаний'}</b></div>
     <div class="project-feed-row"><span>Следующий звонок</span><b>${pause?.until ? academyEsc(callbackWhenText(pause.until)) : 'Не назначен по проекту'}</b></div>
     ${pause?.note ? `<div class="project-feed-empty">${academyEsc(pause.note)}</div>` : ''}
@@ -20147,12 +20208,12 @@ async function loadProjectLeadTouchTracker(details) {
     const s = body.data;
     const state = s.state || {};
     const events = Array.isArray(s.events) ? s.events : [];
-    const completed = Number(state.reached) || 0; const total = Number(state.total) || 15;
+    const total = Math.max(1, Math.min(15, Number(state.total) || 15)); const completed = Math.max(0, Math.min(total, Number(state.reached) || 0));
     const channel = { call:'Звонок', sms:'SMS', email:'Письмо', messenger:'Messenger', task:'Задача' };
     const lastResponse = events.find(e => e.direction === 'in');
     const next = s.callback?.at ? 'Перезвонить ' + fmtDateTime(s.callback.at) : state.next?.send_at ? (channel[state.next.channel] || 'Касание') + ' · ' + fmtDateTime(state.next.send_at) : state.stop_reason_text ? 'Остановлено: ' + state.stop_reason_text : 'Не запланировано';
     const item = e => `<li class="project-history-row"><time>${academyEsc(fmtDateTime(e.at))}</time><div><b>${academyEsc((e.direction === 'in' ? 'Клиент · ' : e.direction === 'out' ? 'Мы · ' : '') + (channel[e.channel] || e.channel || 'Контакт'))}</b><p>${academyEsc(String(e.label || '') + (e.result ? ' · ' + e.result : ''))}</p></div></li>`;
-    node.innerHTML = `<div class="project-feed-row"><span>15 касаний исходного лида</span><b>${completed} / ${total} · ${Number(s.touches) || 0} исходящих</b></div><div class="project-feed-row"><span>Следующее касание лида</span><b>${academyEsc(next)}</b></div>${lastResponse ? `<div class="project-feed-row"><span>Последний ответ клиента</span><b>${academyEsc(fmtDateTime(lastResponse.at) + ' · ' + lastResponse.label)}</b></div>` : ''}${events.length ? `<ol class="project-history-list">${events.map(item).join('')}</ol>` : '<div class="project-feed-empty">Нет записанных событий по лиду.</div>'}`;
+    node.innerHTML = `<div class="project-touch-steps" role="img" aria-label="Пройдено ${completed} из ${total} касаний">${Array.from({length:total}, (_,i) => `<i ${i < completed ? 'data-done="true"' : ''} title="Касание ${i+1}"></i>`).join('')}</div><div class="project-feed-row"><span>15 касаний исходного лида</span><b>${completed} / ${total} · ${Number(s.touches) || 0} исходящих</b></div><div class="project-feed-row"><span>Следующее касание лида</span><b>${academyEsc(next)}</b></div>${lastResponse ? `<div class="project-feed-row"><span>Последний ответ клиента</span><b>${academyEsc(fmtDateTime(lastResponse.at) + ' · ' + lastResponse.label)}</b></div>` : ''}${events.length ? `<ol class="project-history-list">${events.map(item).join('')}</ol>` : '<div class="project-feed-empty">Нет записанных событий по лиду.</div>'}`;
   } catch { if (details.isConnected && details.dataset.touchSeq === seq) node.textContent = 'Сервер не ответил. Откройте ещё раз.'; }
 }
 function renderOrderCommunicationAgentPanel(o, c) {
@@ -24492,7 +24553,7 @@ function calendarEventsForOrder(o, type) {
         if (dayKey(cursor) > dayKey(end)) break;
         days.push(new Date(cursor));
       }
-      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: group.name, service: { name: group.name, kind, end, day: index + 1, days: days.length } }));
+      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: group.name, service: { name: group.name, kind, direction: group.windows?.[0]?.measureScope || group.lines?.[0]?.serviceType || o.serviceType || "", end, day: index + 1, days: days.length } }));
     });
   }
   return calendarEventDatesForOrder(o, type).map((x, idx) => ({
