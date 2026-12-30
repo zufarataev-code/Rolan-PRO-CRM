@@ -1031,7 +1031,9 @@ function crmShellGeo(address) {
   const hit = address ? cache[String(address).trim().toLowerCase()] : null;
   const lat = Number(hit && hit.lat);
   const lon = Number(hit && hit.lon);
-  return hit && !hit.notFound && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : { lat: null, lon: null };
+  // 0,0 and a cache row with no coordinates are failed lookups, not a place on the map.
+  const usable = hit && !hit.notFound && Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  return usable ? { lat, lon } : { lat: null, lon: null };
 }
 
 /** The map's start point and the office, as set in the working CRM settings. */
