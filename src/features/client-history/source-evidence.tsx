@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from "react";
 import type { History } from "./economics";
 import { historicalDirection, historicalEstimate } from "./analytics";
+import { historicalPlanningCost } from "./planning-costs";
 const money=(c:number|null)=>c===null?"—":(c/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
 export function HistoricalSourceEvidence({ data, project = "" }: {data:History; project?:string}) {
   const [query,setQuery]=useState(project);
@@ -21,6 +22,7 @@ export function HistoricalSourceEvidence({ data, project = "" }: {data:History; 
   const read=source.find(s=>s.code===chosen)|| (filtered.length===1?filtered[0]:null);
   const readRow=read && rowByCode.get(read.code);
   const cost=read&&readRow?historicalEstimate(readRow,read,data.ownerRates):null;
+  const planning=read&&readRow?historicalPlanningCost(readRow,read,data.ownerRates):null;
   return <section aria-label="Исходные исторические проекты">
     <h2>Источники TintWiz: замеры и историческая стоимость</h2>
     <p>Данные не меняют рабочие заказы, оплаты, склад или зарплату. Зелёный статус — правило владельца; он не является сверенным банковским поступлением. Не складывайте стоимость закрытых заказов и поступления.</p>
@@ -38,6 +40,15 @@ export function HistoricalSourceEvidence({ data, project = "" }: {data:History; 
       <p>Направление: {historicalDirection(read.direction)} · {read.direction}.</p>
       <p>Статус: {read.status}. Площадь листа: {read.glassArea===null?"—":(read.glassArea/100).toFixed(2)+" sqft"}. Значение по зелёному статусу: {money(read.greenValue)}; {read.greenValueBasis==="invoice"?"счёт":read.greenValueBasis==="approved_quote"?"утверждённое КП без счёта":"не подтверждено"}.</p>
       {read.hold&&<p>Не использовать для финансовой проводки. Требуется сверка фактического объёма и оплаты.</p>}
+      {planning&&<section aria-label="Расчёт по известным исходным данным">
+        <h4>Расчёт по известным исходным данным (не проводка)</h4>
+        <p>Плёнка: <b>{money(planning.film)}</b> · {planning.filmBasis==="cut"?"по расчёту раскроя":planning.filmBasis==="glass"?"по площади стекла (минимум)":planning.filmBasis==="mixed"?"раскрой + нижняя оценка":"нет расчёта/не требуется"}{planning.film!==null&&!planning.filmComplete?" · частично":""}.</p>
+        <p>Монтаж: <b>{money(planning.crew)}</b> · расчёт одного выезда{planning.crew!==null&&!planning.crewComplete?" · частично":""}. Комиссия менеджера: <b>{money(planning.commission)}</b>.</p>
+        <p>{planning.complete?"Расчёт модели заполнен; фактические расходы и зарплата отдельно.":"Данных пока недостаточно для полного расчёта."}</p>
+        <ul>{planning.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>
+        {!!planning.scenarios.length&&<><p>Вид плёнки неизвестен. Если весь измеренный объём относится к одному из направлений, ориентиры:</p><table><thead><tr><th>Вариант</th><th>Плёнка по стеклу</th><th>Монтаж</th></tr></thead><tbody>{planning.scenarios.map(s=><tr key={s.label}><td>{s.label}</td><td>{money(s.film)}</td><td>{money(s.crew)}</td></tr>)}</tbody></table><p>Это варианты для сверки, не выбранные материалы и не расходы.</p></>}
+      </section>}
+
       {cost&&<section><h4>Расчётная себестоимость проекта</h4><p>По проверенному раскрою и ставкам владельца. Не начисление зарплаты, списание склада или банковский платёж.</p><dl>
         <dt>Плёнка</dt><dd>{money(cost.film)}</dd><dt>Монтаж двоих</dt><dd>{money(cost.crew)}</dd>
         <dt>Ринат · расчётная доля</dt><dd>{money(cost.rinat)}</dd><dt>Нурик · расчётная доля</dt><dd>{money(cost.nurik)}</dd>

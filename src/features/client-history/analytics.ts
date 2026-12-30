@@ -1,4 +1,5 @@
 import { estimate, initial, twoShares, type History, type HistoricalSource, type Order, type OwnerRateProfile } from "./economics";
+import { historicalPlanningCost, emptyPlanningBreakdown, addPlanningCost, type PlanningBreakdown } from "./planning-costs";
 
 /** Source scope, not operational category: each order has exactly one group.
  * Unknown, candidates, mixed scopes and non-film work must remain visible. */
@@ -67,14 +68,14 @@ export type CoveredAmount = { cents: number; count: number };
 type Counts = { reviewed:number; geometry:number; matchedGeometry:number; green:number; heldGreen:number; unknown:number;
   invoice:CoveredAmount; heldInvoice:CoveredAmount; quote:CoveredAmount; film:CoveredAmount; crew:CoveredAmount;
   manager:CoveredAmount; rinat:CoveredAmount; nurik:CoveredAmount; contribution:CoveredAmount; margin:CoveredAmount };
-export type HistoricalAnalyticsRow = Counts & {key:string; receipts:CoveredAmount};
+export type HistoricalAnalyticsRow = Counts & {key:string; receipts:CoveredAmount; planning:PlanningBreakdown};
 export type HistoricalAnalytics = {
   asOf:string; scope:NonNullable<History["projectScope"]>; ratesAsOf:string|null;
   total:HistoricalAnalyticsRow; months:HistoricalAnalyticsRow[]; directions:HistoricalAnalyticsRow[];
   directionByMonth:Record<string,HistoricalAnalyticsRow[]>;
 };
 const amount = ():CoveredAmount=>({cents:0,count:0});
-const empty = (key:string):HistoricalAnalyticsRow=>({key,reviewed:0,geometry:0,matchedGeometry:0,green:0,heldGreen:0,unknown:0,
+const empty = (key:string):HistoricalAnalyticsRow=>({key,planning:emptyPlanningBreakdown(),reviewed:0,geometry:0,matchedGeometry:0,green:0,heldGreen:0,unknown:0,
   invoice:amount(),heldInvoice:amount(),quote:amount(),film:amount(),crew:amount(),manager:amount(),rinat:amount(),nurik:amount(),contribution:amount(),margin:amount(),receipts:amount()});
 function add(dst:CoveredAmount,value:number|null) { if(value!==null){dst.cents+=value;dst.count++;} }
 function addOrder(dst:HistoricalAnalyticsRow, source:HistoricalSource, cost:HistoricalEstimate) {
@@ -105,7 +106,8 @@ export function buildHistoricalAnalytics(history:History):HistoricalAnalytics|nu
       const month=row.date.slice(0,7);
       const cost=historicalEstimate(row,source,history.ownerRates);
       let m=byMonth.get(month); if(!m){m=new Map();byMonth.set(month,m);}
-      for(const target of [total,get(months,month),get(directions,key),get(m,key)])addOrder(target,source,cost);
+      const planning=historicalPlanningCost(row,source,history.ownerRates);
+      for(const target of [total,get(months,month),get(directions,key),get(m,key)]){addOrder(target,source,cost);addPlanningCost(target.planning,planning);}
     }
     for(const payment of source.datedReceipts){
       const day=payment.date.slice(0,10);
@@ -117,6 +119,15 @@ export function buildHistoricalAnalytics(history:History):HistoricalAnalytics|nu
       let m=byMonth.get(month);if(!m){m=new Map();byMonth.set(month,m);}
       add(get(m,key).receipts,payment.cents);
     }
+  }
+  // Include rows missing a verified source in the planning coverage only.
+  const matched=new Map(sources.map(s=>[s.code,s.internal]));
+  for(const row of history.rows){
+    if(row.date<scope.from||row.date>scope.to||matched.get(row.id)===row.internal)continue;
+    const month=row.date.slice(0,7),key="Нет источника";
+    let m=byMonth.get(month);if(!m){m=new Map();byMonth.set(month,m);}
+    const p=historicalPlanningCost(row,undefined,history.ownerRates);
+    for(const target of [total,get(months,month),get(directions,key),get(m,key)])addPlanningCost(target.planning,p);
   }
   const sorted=(m:Map<string,HistoricalAnalyticsRow>)=>[...m.values()].sort((a,b)=>b.reviewed-a.reviewed||a.key.localeCompare(b.key));
   return {asOf:history.asOf,scope,ratesAsOf:history.ownerRates?.effectiveDate??null,total,
