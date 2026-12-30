@@ -2,12 +2,20 @@
 
 ## 2026-12-30 — Светлая тема: цветные панели, не белые блоки (Cursor)
 
-- Ветка `cursor/light-theme-contacts-modal-0a43` от `main` (`9b0a6c3f`, #1096), PR #1098. Не сливать без слова владельца.
+- Ветка `cursor/light-theme-contacts-modal-0a43` от `main` (`9b0a6c3f`, #1096), затем влита `main` (`c8c5d877`, #1102). PR #1098. Не сливать без слова владельца.
 - Владелец отверг первый вид: светлая тема не должна быть тёмной, и карточки нельзя обесцвечивать до простого белого. Календарные карточки #1096 не трогались.
 - Окно «Контакты и каналы связи»: бледно-изумрудная панель `#e7f6ef`, изумрудная шапка `#004d4f`, белые поля с рамкой `#8fd0b4`, зелёная главная кнопка. Тёмная тема прежняя.
 - Так же окрашены блок и окно «Доплаты монтажникам», подсказка и кнопки «Подрядчики», вкладки «Команда». На телефоне чипы замера в светлой теме бледно-мятные, выбранный чип изумрудный. Карточка заказа монтажника в светлой теме тоже бледно-изумрудная, строка «Из чего сумма» с тёмными буквами.
 - Проверка `e2e/light-theme-surfaces.browser.ts` падает на тёмной панели, на контрасте ниже 4.5:1 и на ключевой карточке без оттенка и без цветной кромки.
-- Проверено: `npm test` 3446/3446, `tsc --noEmit`, `npm run build`, `e2e/light-theme-surfaces.browser.ts` и `e2e/crm-contrast-crawl.browser.ts` (342 экрана, 0 нечитаемых текстов) на тестовой базе. Снимки: `/opt/cursor/artifacts/after_contacts_tinted_light_1440.png`, `after_contacts_tinted_light_390.png`, `after_adjust_panel_tinted_light_1440.png`, `after_adjust_panel_tinted_light_390.png`, `after_adjust_modal_tinted_light_1440.png`, `after_adjust_modal_tinted_light_390.png`, `after_contractors_tinted_light_1440.png`, `after_contractors_tinted_light_390.png`, `after_team_tinted_light_1440.png`, `after_team_tinted_light_390.png`. Данные вымышленные. Не слито.
+- Проверено до вливания `main`: `npm test` 3446/3446, `tsc --noEmit`, `npm run build`, `e2e/light-theme-surfaces.browser.ts` и `e2e/crm-contrast-crawl.browser.ts` (342 экрана, 0 нечитаемых текстов) на тестовой базе. После вливания #1102: `npm test` 3450/3450 и `tsc --noEmit`. Снимки: `/opt/cursor/artifacts/after_contacts_tinted_light_1440.png`, `after_contacts_tinted_light_390.png`, `after_adjust_panel_tinted_light_1440.png`, `after_adjust_panel_tinted_light_390.png`, `after_adjust_modal_tinted_light_1440.png`, `after_adjust_modal_tinted_light_390.png`, `after_contractors_tinted_light_1440.png`, `after_contractors_tinted_light_390.png`, `after_team_tinted_light_1440.png`, `after_team_tinted_light_390.png`. Данные вымышленные. Не слито.
+
+## 2026-12-30 — Ширина рулона на складе: полный список и своя ширина (Cursor)
+
+- Ветка `cursor/inventory-roll-widths-438f` от `main` (`9b0a6c3f`, #1096). Не сливать без слова владельца.
+- В окне «Принять рулон на склад» список «Ширина» показывал только 60″ и 72″: настройки склада отбрасывали ширину уже 1400 мм. Теперь в списке стандартные ширины оконной, автомобильной, защитной и смарт-плёнки, каждая в метрах и дюймах: 20″, 24″, 30″, 36″, 40″, 48″ (1.22 м), 50″, 54″, 1.50 м, 60″, 63″, 72″, 2.00 м. «Другая ширина…» открывает число и переключатель in / m. Своя ширина пишется в настройки этой CRM и в следующий раз стоит в списке, как бренд, вписанный вручную.
+- Цена за sq ft, площадь, остаток и раскрой читают ширину рулона в миллиметрах. Если старый рулон записан в дюймах или метрах, число на рулоне не переписывается — пересчёт только при чтении. Логика сборки КП не менялась.
+- Окно прихода сохраняет прежний мятный фон и цветные поля рабочей CRM, как на проде. Меняется только поле ширины.
+- Проверено: `npm test` 3445/3445, `tsc --noEmit`, `npm run build`. На тестовой базе в светлой теме список ширин и своя ширина сняты на 1440 и 390. Снимки: `/opt/cursor/artifacts/roll_width_dropdown_light_1440.png`, `/opt/cursor/artifacts/roll_width_custom_light_1440.png`, `/opt/cursor/artifacts/roll_width_dropdown_light_390.png`, `/opt/cursor/artifacts/roll_width_custom_light_390.png`. Не слито.
 
 ## 2026-12-30 — Цветные карточки календаря (Cursor)
 

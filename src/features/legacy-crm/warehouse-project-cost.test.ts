@@ -45,6 +45,7 @@ test('depleted historical roll costs never price unknown stock in a current proj
     warehouseCatalogStockStats: () => ({ pricedSqft: 0, remainingValue: 0 }),
     inventoryByCatalogId: () => [{ originalLengthM: 30, widthMm: 1000, costTotal: 600 }],
     mm2_to_sqft: (value: number) => value / 1_000_000 * 10.7639,
+    rollWidthToMm: (value: unknown) => Math.round(Number(value) || 0),
     getCatalogItem: () => ({ costPerSqft: 2 }),
   });
   vm.runInContext(`${source}; current = warehouseCatalogCostPerSqft('film'); historical = warehouseCatalogCostPerSqft('film', true);`, context);

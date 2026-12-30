@@ -15,8 +15,9 @@ test("a cut planned on 72\" but only 60\" wide may take a free 60\" roll; a trul
   const ctx: any = vm.createContext({
     inventoryByCatalogId: (id: string) => rolls[id],
     mm2_to_sqft: (mm2: number) => mm2 / 92903.04,
+    MM_PER_INCH: 25.4,
   });
-  vm.runInContext([fn("filmCutCanonicalRollWidthMm"), fn("filmCutRollFits"), fn("filmPlanUsageByCatalog"), fn("filmPlanInventoryStatus")].join("\n"), ctx);
+  vm.runInContext([fn("rollWidthToMm"), fn("filmCutCanonicalRollWidthMm"), fn("filmCutRollFits"), fn("filmPlanUsageByCatalog"), fn("filmPlanInventoryStatus")].join("\n"), ctx);
   const plan = { combinations: [
     { catalogId: "gs70", rollWidth: 1829, cutLengthMm: 25000, usedWidthMm: 1778, items: [{}] },
     { catalogId: "gs70", rollWidth: 1829, cutLengthMm: 5548, usedWidthMm: 1117, items: [{}] },
