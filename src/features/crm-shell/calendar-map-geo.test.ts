@@ -41,18 +41,21 @@ test("orders on the same spot become one cluster", () => {
   assert.equal(groups.find((group) => group.items.length === 2)?.items.length, 2);
 });
 
-test("the neon map keeps its own style, touch zoom, and a fresh lookup after a failed cache", () => {
+test("the orders map stays on the classic roadmap, with touch zoom and a fresh lookup after a failed cache", () => {
   const source = readFileSync("src/features/crm-shell/calendar-map.tsx", "utf8");
   assert.match(source, /gestureHandling: "greedy"/);
+  assert.match(source, /mapTypeId: "roadmap"/);
   assert.match(source, /rp-crm-geocache:v2/);
   assert.match(source, /pointsForOpeningView/);
   assert.match(source, /На весь экран/);
   assert.match(source, /Приблизить/);
-  assert.match(source, /crm-cal-map crm-cal-neon-map/);
+  assert.doesNotMatch(source, /NEON_MAP_STYLES/);
+  assert.doesNotMatch(source, /styles \}/);
+  assert.doesNotMatch(source, /mapId/);
   const css = readFileSync("app/crm/crm.css", "utf8");
   assert.match(css, /\.crm-cal-map\.is-full \.crm-cal-map-canvas/);
   assert.match(css, /\.crm-cal-map-stage \{[^}]*display: flex/);
-  assert.doesNotMatch(source, /neon && mapId/);
+  assert.doesNotMatch(css, /crm-cal-neon-map \.crm-cal-map-canvas \{ background: #041c1a/);
   const models = readFileSync("private/legacy/crm-shell-models.js", "utf8");
   assert.match(models, /lat === 0 && lon === 0/);
 });
