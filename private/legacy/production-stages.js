@@ -4400,7 +4400,6 @@ function openWindowManualFilmForm(oid, rid, wid, inMeasurement = false) {
   if (!o || !win || !orderUserCanManage(currentUser()) || !orderUserCanSeeMoney(o, currentUser())) return;
   const category = primaryServiceInfo(win.measureScope || o.serviceType)?.catalogCategory || 'solar';
   const offering = serviceOffering(win.offeringId);
-  const widths = db.settings.filmRolls?.widths || [1524, 1829];
   const vendors = (db.vendors || []).filter(vendor => vendor.active !== false);
   const same = measureAllWindows(o).filter(({ win: item }) => item.offeringId && item.offeringId === win.offeringId);
   const back = `windowManualFilmReturn('${oid}',${inMeasurement ? 'true' : 'false'})`;
@@ -4415,7 +4414,7 @@ function openWindowManualFilmForm(oid, rid, wid, inMeasurement = false) {
         : `<input id="wmf-type" placeholder="Например: прозрачная 8 mil">`}</div>
       <div class="md:col-span-2"><label>Бренд и модель *</label><input id="wmf-name" placeholder="Как у поставщика, например 3M Prestige 70"></div>
       <div><label>Поставщик</label><select id="wmf-vendor"><option value="">Не выбран</option>${vendors.map(vendor => `<option value="${academyEsc(vendor.id)}">${academyEsc(vendor.name)}</option>`).join('')}</select></div>
-      <div><label>Ширина рулона</label><select id="wmf-width">${widths.map(width => `<option value="${Number(width)}">${(Number(width) / 25.4).toFixed(0)}" · ${Number(width)} мм</option>`).join('')}</select></div>
+      <div><label>Ширина рулона</label><select id="wmf-width">${typeof filmRollReceiptWidthSelectHtml === 'function' ? filmRollReceiptWidthSelectHtml(1524) : '<option value="1524">1.52 м · 60"</option>'}</select></div>
       <div class="md:col-span-2"><label>Комментарий для закупки</label><input id="wmf-note" placeholder="Цвет, плотность, сроки"></div>
       ${same.length > 1 ? `<label class="md:col-span-2 flex items-center gap-2"><input id="wmf-all" type="checkbox" checked style="width:18px;height:18px"> На все окна услуги «${academyEsc(offering?.name || '')}» без плёнки (${same.length})</label>` : ''}
     </div>
@@ -8432,18 +8431,18 @@ function historyTakeFilmFromRolls(o, catId, sqftNeeded, at, reason) {
   const catalogCost = Number(catalog?.costPerSqft) || 0;
   const log = [];
   let remaining = Math.max(0, Number(sqftNeeded) || 0);
-  const rolls = inventoryByCatalogId(catId).filter(roll => Number(roll.remainingLengthM) > 0 && Number(roll.widthMm) > 0)
+  const rolls = inventoryByCatalogId(catId).filter(roll => Number(roll.remainingLengthM) > 0 && rollWidthToMm(roll.widthMm) > 0)
     .sort((a, b) => String(a.dateReceived || '').localeCompare(String(b.dateReceived || '')) || String(a.id).localeCompare(String(b.id)));
   for (const roll of rolls) {
     if (remaining <= 0.01) break;
-    const sqftPerM = mm2_to_sqft(Number(roll.widthMm) * 1000);
+    const sqftPerM = mm2_to_sqft(rollWidthToMm(roll.widthMm) * 1000);
     if (!(sqftPerM > 0)) continue;
     const takeM = Math.min(Number(roll.remainingLengthM), remaining / sqftPerM);
     if (!(takeM > 0)) continue;
     const originalM = Number(roll.originalLengthM) || 0;
     const lotCost = Number(roll.costTotal) || 0;
     const materialCost = originalM > 0 && lotCost > 0 ? takeM * lotCost / originalM : takeM * sqftPerM * catalogCost;
-    const entry = { catId, rollId: roll.id, widthMm: Number(roll.widthMm), lengthM: Number(takeM.toFixed(3)), materialCost };
+    const entry = { catId, rollId: roll.id, widthMm: rollWidthToMm(roll.widthMm), lengthM: Number(takeM.toFixed(3)), materialCost };
     roll.remainingLengthM = Number((Number(roll.remainingLengthM) - takeM).toFixed(6));
     roll._consumed = roll._consumed || [];
     roll._consumed.push({ orderId: o.id, ...entry, at });

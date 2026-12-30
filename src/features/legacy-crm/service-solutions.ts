@@ -25,6 +25,13 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
   const inventory = rows(payload.inventory);
   const catalog = rows(object(payload.settings).catalog);
   const mm2ToSqft = (value: number) => value / 92903.04;
+  const rollWidthMm = (value: unknown) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    if (n < 4) return Math.round(n * 1000);
+    if (n >= 8 && n <= 120) return Math.round(n * 25.4);
+    return Math.round(n);
+  };
   const costPerSqft = (catalogId: string): number => {
     const rolls = inventory.filter(roll => roll.catalogId === catalogId);
     let remainingSqft = 0;
@@ -32,7 +39,7 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
     for (const roll of rolls) {
       const originalM = Math.max(0, Number(roll.originalLengthM) || 0);
       const remainingM = Math.max(0, Number(roll.remainingLengthM) || 0);
-      const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+      const widthMm = rollWidthMm(roll.widthMm);
       const lotCost = Math.max(0, Number(roll.costTotal) || 0);
       if (originalM > 0 && remainingM > 0 && widthMm > 0 && lotCost > 0) {
         remainingSqft += mm2ToSqft(widthMm * remainingM * 1000);
@@ -44,7 +51,7 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
     let historicalValue = 0;
     for (const roll of rolls) {
       const originalM = Math.max(0, Number(roll.originalLengthM) || 0);
-      const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+      const widthMm = rollWidthMm(roll.widthMm);
       const lotCost = Math.max(0, Number(roll.costTotal) || 0);
       if (originalM > 0 && widthMm > 0 && lotCost > 0) {
         historicalSqft += mm2ToSqft(widthMm * originalM * 1000);
