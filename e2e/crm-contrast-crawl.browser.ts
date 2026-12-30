@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {openProjectPanel} from './project-page';
 
 /*
  * Owner, 2026-12-23: light letters on a light surface, and dark letters on a dark one, must not
@@ -535,6 +536,15 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       await step('/crm/calendar day', () => page.getByRole('button', {name: 'День', exact: true}).click());
       await step('/crm/calendar week', () => page.getByRole('button', {name: 'Неделя', exact: true}).click());
       await step('/crm/calendar month', () => page.getByRole('button', {name: 'Месяц', exact: true}).click());
+    }
+    if (path.startsWith('/crm/projects/')) {
+      for (const panel of ['scope', 'docs', 'money', 'install', 'history'] as const) {
+        await step(`${path} ${panel}`, async () => {
+          await open(path);
+          const frame = await crmFrame(page);
+          await openProjectPanel(frame, panel);
+        });
+      }
     }
   }
 

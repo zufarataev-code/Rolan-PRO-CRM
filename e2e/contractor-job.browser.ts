@@ -7,6 +7,7 @@ import {jobToken} from '../src/features/contractor-jobs/token';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {openProjectPanel} from './project-page';
 
 // Owner, 2026-12-27: the CRM must send a job notice to a hired contractor itself. The project shows who has not
 // got one yet; the window is filled in, the exact SMS and the contractor's page are shown, and only a press sends.
@@ -145,6 +146,7 @@ async function main() {
       await clearJobs();
 
       const frame = await project(ORDER);
+      await openProjectPanel(frame, 'docs');
       const none = frame.locator('[data-contractor-job="none"]');
       await none.waitFor({state: 'visible', timeout: 15_000});
       await none.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
@@ -214,6 +216,7 @@ async function main() {
       await prisma.twilioMessage.update({where: {message_sid: job.message_sid!}, data: {status: 'delivered'}});
 
       const after = await project(ORDER);
+      await openProjectPanel(after, 'docs');
       const line = after.locator(`[data-contractor-job="${job.job_id}"]`);
       await line.waitFor({state: 'visible', timeout: 15_000});
       assert.match(await line.innerText(), /Доставлено[\s\S]*Приезд подтверждён/);
@@ -224,6 +227,7 @@ async function main() {
       await prisma.contractorJob.updateMany({where: {legacy_order_id: ORDER}, data: {confirmed_at: null, opened_at: null}});
       await prisma.twilioMessage.update({where: {message_sid: job.message_sid!}, data: {status: 'undelivered', error_code: '30003'}});
       const lost = await project(ORDER);
+      await openProjectPanel(lost, 'docs');
       const failed = lost.locator(`[data-contractor-job="${job.job_id}"]`);
       await failed.getByText('Не доставлено').waitFor({state: 'visible', timeout: 15_000});
       await failed.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));

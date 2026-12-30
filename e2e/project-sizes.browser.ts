@@ -6,6 +6,7 @@ import {PrismaClient} from '@prisma/client';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {openProjectPanel} from './project-page';
 
 // Owner, 2026-12-26: inside a project the manager sees every size in one clear list and downloads it; the same sheet
 // is attached for the client when needed. Signed in as a manager, on a computer and a phone, in both themes: the list
@@ -108,6 +109,7 @@ async function main() {
       await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${ORDER}`, {waitUntil: 'domcontentloaded'});
       // `db` starts as null. Reading `.orders` then throws, and waitForFunction stops instead of waiting.
       await page.waitForFunction('typeof db !== "undefined" && db && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
+      await openProjectPanel(page, 'scope');
       const bar = page.locator('.project-sizes-bar').first();
       await bar.waitFor({state: 'visible', timeout: 20_000});
       await bar.scrollIntoViewIfNeeded();
