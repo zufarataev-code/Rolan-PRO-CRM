@@ -38,7 +38,8 @@ test("on a phone the calendar is compact: the map can be hidden, the cards come 
   // The map's own switch is on the screen itself, not only in the top bar that a phone does not show.
   assert.match(page, /"Скрыть карту" : "Показать карту"/);
   assert.match(page, /matchMedia\("\(min-width: 1024px\)"\)/);
-  assert.match(page, /order-last lg:order-none/);
+  assert.doesNotMatch(page, /order-last lg:order-none/);
+  assert.ok(page.indexOf("crm-cal-board") < page.indexOf("<CalendarMap"), "the week grid stands above the map");
   // The kind tiles wrap into a grid on a phone, so none are cut off at 390px.
   assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds:not\(\.crm-cal-work-chips\) \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   // Owner, 2026-12-26 «один в один»: the installer has the owner's kind tiles, not chips of his own.
