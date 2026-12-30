@@ -6,10 +6,10 @@ const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const cabinet = readFileSync("private/legacy/project-cabinet.js", "utf8");
 
-test("the left column is the client card: address, the phone number, SMS, WhatsApp, email and edit", () => {
+test("the header contains client contacts: address, the phone number, SMS, WhatsApp, email and edit", () => {
   assert.match(html, /function projectCommandContactsHtml\(o, c\)/);
   // UI stage 1 (a2): the hidden copy of the next-step button is gone from the header.
-  assert.match(html, /\$\{projectCommandContactsHtml\(o, c\)\}<\/div>\$\{projectPassVisitHtml\(o\)\}<\/div>/);
+  assert.match(html, /\$\{projectCommandContactsHtml\(o, c\)\}<\/div>\$\{showVisit \? projectPassVisitHtml\(o\) : \'\'\}<\/div>/);
   assert.doesNotMatch(html.slice(html.indexOf('function renderProjectCommandHeader('), html.indexOf('function projectLineScopeRows(')), /project-command-hero-actions|renderOrderActionCard\(primary\)/);
   assert.match(html, /href="tel:/);
   assert.match(html, /<b>\$\{academyEsc\(formatClientPhoneDisplay\(phone\)\)\}<\/b>/, 'the number itself is written on the card');

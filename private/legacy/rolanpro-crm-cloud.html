@@ -20169,7 +20169,8 @@ function projectOperationalPulseHtml(o, canSeeMoney) {
     const agreed = orderClientOwes(o);
     const total = Number(orderRevenue(o)) || 0;
     const paid = Math.max(0, Number(orderPaidTotal(o)) || 0, Number(o.paid) || 0);
-    tiles.push(metric('Оплата', agreed && total > 0 ? fmtMoneyCents(paid) + ' / ' + fmtMoneyCents(total) : 'Нет подтверждённого долга', agreed && total > 0 ? paid / total * 100 : null, '#38bdf8'));
+    const historical = typeof orderPaidBeforeCrm === 'function' && orderPaidBeforeCrm(o);
+    tiles.push(metric('Оплата', historical ? 'Оплачено до CRM' : agreed && total > 0 ? fmtMoneyCents(paid) + ' / ' + fmtMoneyCents(total) : 'Нет подтверждённого долга', !historical && agreed && total > 0 ? paid / total * 100 : null, '#38bdf8'));
   }
   return `<details class="project-pulse-details"><summary>Пульс проекта · готовность</summary><div class="project-pulse-metrics">${tiles.join('')}</div></details>`;
 }

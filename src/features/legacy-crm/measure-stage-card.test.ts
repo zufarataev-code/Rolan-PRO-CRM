@@ -78,7 +78,7 @@ test("«Определить на замере» leaves the office only the meas
 
 test("the stage line and the manager's waiting cards open this card, the installer keeps the work order", () => {
   const bar = legacy.slice(legacy.indexOf("function renderOrderCleanProgress(o) {"));
-  assert.match(bar, /color: neon\('measure', '#0891b2'\), onclick: canMeasure \? `openProjectMeasureStage\('\$\{o\.id\}'\)` : `openWorkOrder\('\$\{o\.id\}'\)`/);
+  assert.match(bar, /color: neon\('measure', '#f5b82e'\), onclick: canMeasure \? `openProjectMeasureStage\('\$\{o\.id\}'\)` : `openWorkOrder\('\$\{o\.id\}'\)`/);
   const primary = legacy.slice(legacy.indexOf("function orderPrimaryNextAction(o) {"), legacy.indexOf("function measurerOrderPrimaryAction(o) {"));
   // Assign the measurer, he is at the address, waiting for him to accept, accepted, measuring.
   assert.equal(primary.match(/openProjectMeasureStage/g)?.length, 5);
