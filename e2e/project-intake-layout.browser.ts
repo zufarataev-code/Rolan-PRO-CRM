@@ -168,6 +168,10 @@ async function main() {
       // Project card: made from a Google lead with no services yet, and with two services.
       for (const [id, name] of [[EMPTY_ID, 'card-from-lead'], [TWO_ID, 'card-two-services']]) {
         await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'networkidle'});
+        // Only the hash changes above, so nothing is loaded and «networkidle» answers at once while the card is being
+        // drawn. A reload at that moment cut off the icon font, the closing page asked for the .woff fallback instead,
+        // and that request was never answered: the reload then waited for it until the timeout. The font is loaded first.
+        await page.evaluate(async () => { await document.fonts.load('16px bootstrap-icons'); });
         try {
           await page.reload({waitUntil: 'networkidle'});
         } catch (error) {
