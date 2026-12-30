@@ -13378,9 +13378,11 @@ async function measureVisitNotifyClientEnRoute(o) {
   const c = getClient(o.clientId);
   if (!c) return;
   const link = typeof clientVisitLink === 'function' ? await clientVisitLink(o.id) : '';
-  const subject = `Замерщик RolanPRO выехал — ${o.number}`;
-  const body = `Здравствуйте, ${c.name || ''}!\n\nЗамерщик RolanPRO выехал к вам по заказу ${o.number}.${link ? `\nКто к вам едет (фото, имя, телефон): ${link}` : ''}\n\nRolanPRO`;
-  const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
+  const greeting = typeof clientGreeting === 'function' ? clientGreeting(c) : 'Hi,';
+  const phone = typeof CLIENT_CALLBACK_PHONE === 'string' ? CLIENT_CALLBACK_PHONE : '(424) 325-0512';
+  const subject = `Your Rolan Pro specialist is on the way: ${o.number}`;
+  const body = `${greeting}\n\nYour Rolan Pro measurement specialist is on the way for project ${o.number}.${link ? `\nWho is coming (photo, name, phone): ${link}` : ''}\n\nQuestions? Call ${phone}.\n\nRolan Pro`;
+  const smsBody = `Hi, your Rolan Pro measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''} Call ${phone}.`;
   sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }
 /** Stamp the first physical checkout; handing in a running visit also closes its timer. */
@@ -16509,7 +16511,7 @@ function materialReadinessCheckSlip(o) {
   if (slipped && !tracker.late) {
     tracker.late = true;
     tracker.suggestedDate = earliest;
-    tracker.clientDraft = `Здравствуйте! Материал для вашего проекта ${o.number || ''} ожидается позже. Предлагаем перенести монтаж на ${earliest}. Это черновик, клиенту не отправлено.`;
+    tracker.clientDraft = `Hi, the film for your project ${o.number || ''} is arriving later than planned. We suggest moving the installation to ${earliest}. This is a draft and has not been sent.`;
     const title = `ETA сдвинулся — ${o.number || 'проект'}`;
     const body = `Монтаж ${install} раньше готовности ${earliest}. Черновик клиенту сохранён и не отправлен.`;
     materialReadinessNotify(o, title, body);

@@ -381,14 +381,16 @@ export function formatFacebookMessengerBookingSms(startsAt: string | Date) {
     throw new Error("Booking start time is invalid.");
   }
 
-  const when = new Intl.DateTimeFormat("en-US", {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
     weekday: "short",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  }).format(date);
+    hour12: true,
+  }).formatToParts(date).map((part) => [part.type, part.value]));
+  const when = `${parts.weekday}, ${parts.month} ${parts.day}, ${parts.hour}:${parts.minute} ${parts.dayPeriod}`;
 
-  return `ROLANPRO: Your free consultation is confirmed for ${when}. Reply to this SMS if you need to reschedule.`;
+  return `Hi, your Rolan Pro consultation is confirmed for ${when}. Reply to this SMS if you need to reschedule. Call (424) 325-0512.`;
 }

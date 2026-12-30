@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — Client messages are English, on the Los Angeles clock
+
+- Owner report, 2026-12-30: clients received Russian SMS and email, a dash in place of a name, and a broken time such as «19:00-10:00». Every automatic client SMS, WhatsApp draft and email is English. Staff screens stay Russian.
+- Visit times use the visit start and end in America/Los_Angeles, 12-hour clock, for example «Wed, Dec 30, 12:00-1:00 PM». A missing end shows the start only. An empty name or «-» is greeted «Hi,».
+- The same visit is not notified twice. A consultation and a measurement booked for the same minute send one notice.
+
 ## 2026-12-30 — Calendar cards are filled with the visit colour
 
 - Owner, 2026-12-30: «карточки в календаре должны быть цветными». On the computer week, the day and the month, each visit card is filled with its kind colour, the same colours as the counter chips: consultation blue, measurement amber, installation green, complaint red, task purple. Letters use the ink that reads at 5:1 or better. The phone week already used this fill. The light theme no longer paints those cards white.

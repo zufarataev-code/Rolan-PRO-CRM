@@ -92,7 +92,8 @@ test("an ETA past the booked install flags the project, notifies manager and own
   ctx.db.notifications = [];
   assert.equal(ctx.materialReadinessCheckSlip(order), true);
   assert.equal(order.materialReadiness.late, true);
-  assert.match(order.materialReadiness.clientDraft, /не отправлено/);
+  assert.match(order.materialReadiness.clientDraft, /has not been sent/);
+  assert.doesNotMatch(order.materialReadiness.clientDraft, /[А-Яа-яЁё]/);
   assert.equal(ctx.db.notifications.some((note: { title: string; userId: string }) => note.title.startsWith("ETA сдвинулся") && note.userId === "mgr"), true);
   assert.equal(ctx.db.notifications.some((note: { userId: string }) => note.userId === "own"), true);
   assert.equal(typeof ctx.sendSms, "undefined");

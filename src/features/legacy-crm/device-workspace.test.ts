@@ -25,7 +25,7 @@ test("a full device cache allows the owner and manager to open and save the shar
     const device = new Map<string, string>();
     let storageFull = true;
     const noop = () => {};
-    const payload = { users: [card], orders: [] as unknown[], proposals: [] as unknown[], _clientStageNotificationsV1: true, _officialSupplierCatalogV1: true };
+    const payload = { users: [card], orders: [] as unknown[], proposals: [] as unknown[], _clientStageNotificationsV1: true, _clientMessagesEnglishV1: true, _officialSupplierCatalogV1: true };
     const context = {
       ROLANPRO_CLOUD: true,
       CLOUD_DEVICE_VIEW_STORE: "rolanpro_crm_view",
