@@ -1,4 +1,4 @@
-import { STAGE_NEON } from "../crm-shell/stage-neon";
+import { STAGE_NEON, STAGE_BASE, CALENDAR_KIND_COLORS, CALENDAR_WORK_COLORS } from "../crm-shell/status-colors";
 
 /**
  * Entity colour code — ONE colour, ONE meaning across the whole CRM.
@@ -121,7 +121,7 @@ export const FRAME = {
   border: "#D9DEE6",
 } as const;
 
-export const ENTITY_TOKENS = { directions: DIRECTIONS, aliases: DIRECTION_ALIASES, addons: ADDONS, stock: STOCK, frame: FRAME, stageNeon: STAGE_NEON };
+export const ENTITY_TOKENS = { directions: DIRECTIONS, aliases: DIRECTION_ALIASES, addons: ADDONS, stock: STOCK, frame: FRAME, stageNeon: STAGE_NEON, stageBase: STAGE_BASE, calendarKind: CALENDAR_KIND_COLORS, calendarWork: CALENDAR_WORK_COLORS };
 
 function cssVars(): string {
   const lines: string[] = [];

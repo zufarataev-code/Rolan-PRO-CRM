@@ -6,6 +6,7 @@
  */
 
 import type { CrmLeadLink } from "./types";
+import { STAGE_BASE, STAGE_NEON } from "./status-colors";
 import { leadScaleStep, type LeadRow } from "./leads";
 import { periodDate, periodDayKey } from "./period";
 import { sourceView } from "@/features/leads/source-tag";
@@ -45,18 +46,18 @@ export function leadOutcome(row: LeadAnalyticsRow, given?: CrmLeadLink) {
  * `neon` is the bright tone of the bar he approved for the board the same day; `color` is for captions.
  */
 export const LEAD_FUNNEL_STEPS = [
-  { key: "leads", title: "Лиды", color: "#2563eb", neon: "#1f4bff" },
-  { key: "reached", title: "Контакт / проект", color: "#0891b2", neon: "#00b8f0" },
-  { key: "project", title: "Проект", color: "#db2777", neon: "#ff2d95" },
-  { key: "measure", title: "Замер", color: "#7c3aed", neon: "#9628ff" },
-  { key: "proposal", title: "КП", color: "#d97706", neon: "#ff8400" },
-  { key: "ordered", title: "Заказы по этапу", color: "#059669", neon: "#00cd5f" },
-  { key: "paid", title: "Оплатили", color: "#dc2626", neon: "#ff2d3d" },
+  { key: "leads", title: "Лиды", color: STAGE_BASE.lead, neon: STAGE_NEON.lead },
+  { key: "reached", title: "Контакт / проект", color: STAGE_BASE.consult, neon: STAGE_NEON.consult },
+  { key: "project", title: "Проект", color: STAGE_BASE.production, neon: STAGE_NEON.production },
+  { key: "measure", title: "Замер", color: STAGE_BASE.measure, neon: STAGE_NEON.measure },
+  { key: "proposal", title: "КП", color: STAGE_BASE.proposal, neon: STAGE_NEON.proposal },
+  { key: "ordered", title: "Заказы по этапу", color: STAGE_BASE.install, neon: STAGE_NEON.install },
+  { key: "paid", title: "Оплатили", color: STAGE_BASE.payment, neon: STAGE_NEON.payment },
 ] as const;
 
 /** The chart by day or week: the leads in the colour of «Лиды», the confirmed sales in the green of the orders. */
-export const LEAD_CHART_COLORS = { leads: "#2563eb", verifiedWon: "#059669" } as const;
-export const LEAD_CHART_NEON = { leads: "#1f4bff", verifiedWon: "#00cd5f" } as const;
+export const LEAD_CHART_COLORS = { leads: STAGE_BASE.lead, verifiedWon: STAGE_BASE.install } as const;
+export const LEAD_CHART_NEON = { leads: STAGE_NEON.lead, verifiedWon: STAGE_NEON.install } as const;
 
 export type LeadFunnelStep = { key: (typeof LEAD_FUNNEL_STEPS)[number]["key"]; title: string; neon: string; count: number; pctOfLeads: number };
 

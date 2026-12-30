@@ -5002,3 +5002,9 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Decision: Mailflare on Cloudflare Workers ($5/mo Workers Paid for sending), not on the CRM droplet (2 GB RAM, DigitalOcean blocks SMTP). Codex PRs 867/866 (read-only pilots) are not needed for this path.
 - Verification: `npm test` 3205/3205, `tsc --noEmit` clean, `npm run build` OK.
 - Not done / needs owner's yes: Cloudflare sign-in, Workers Paid, Mailflare install, server variables, Takeout import, MX switch, Workspace cancel. Merge only on «сливай».
+
+## 2026-12-30 15:30 PT — №1094: эталон календаря и трекер касаний (Codex)
+
+Владелец согласовал направление V2 карточки проекта и указал рабочий светлый/изумрудный календарь как эталон: яркие цвета фиксированы для всей CRM. Общие токены в src/features/crm-shell/status-colors.ts: консультация #3b82f6, замер #f5b82e, монтаж #22c55e, рекламация #ef4444, задача #7c3aed; оттенки работ сохранены. Воронка/аналитика/доска используют эти же значения, legacy получает их через RP_ENTITY. Активный этап имеет цветную светящуюся кромку. Трекер внутри проекта показывает только доступные по роли и непосредственно относящиеся к проекту контакты, отдельно загружает существующую цепочку точного связанного лида по GET, без создания новых касаний или отправки.
+
+Ветка codex/project-card-clean-light-20261230, черновик PR #1094. Синхронизировано origin/main cab4a3b. 19 тестов цвета/календаря/трекера/этапов + 38 тестов аналитики/задач/финансов/карточки прошли; node --check production-stages.js и git diff --check пройдены. Это первая часть доработки; визуальная V2 шапка с экономикой и полный блок документов/этапов требуют следующей UI-проверки, рабочая CRM не изменена. Выпуск только после отдельного согласия владельца.

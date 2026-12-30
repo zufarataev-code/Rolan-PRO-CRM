@@ -1363,3 +1363,8 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - Calendar taps open the actual project for the user's role, where the site contact and visit buttons «Прибыл» / «Закончил» are immediately available. The measurement form has a direct return to that project without changing workflow status.
 - Physical checkout timestamps the end of the visit; it does not substitute for submitting dimensions. Existing on-site measurement validation and the separation between client-provided dimensions and surveyor work remain unchanged.
 - Owner, 2026-12-28 (same day): the arrival button is «Я на объекте», stands before the measurement and never requires «Выехал». The stage «Замер» opens a card with the entered sizes, or «Добавить размеры» when there are none; the measurement window opens only from an explicit button, for every role.
+
+
+## 2026-12-30 — Единая яркая семантическая палитра и карточка проекта
+
+Владелец подтвердил светлый/тёмный макет V2 и показал рабочий календарь как эталон дизайна: синий — консультация, янтарный — замер, зелёный — монтаж, красный — рекламация, фиолетовый — задача; электрика голубая, стройка сиреневая. Эти оттенки фиксируются единым источником, а не раскрашиваются отдельно по разделам. Фото океана, текущий логотип и темы сохраняются. В карточке проекта: контакт, ключевые метрики (экономика только владельцу), полноценная навигация по этапам, состав, документы, хронология/заметки и трекер касаний. Просмотр этапа сам не изменяет статус. Отдельное согласие владельца требуется перед выпуском.

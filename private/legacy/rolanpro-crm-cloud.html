@@ -2054,6 +2054,10 @@
     background:color-mix(in srgb,var(--stage) 52%,#06231d) !important;
     border-color:var(--stage);
   }
+  html .order-clean-shell .order-clean-stage-btn.current {
+    outline:2px solid var(--stage); outline-offset:0;
+    box-shadow:0 0 9px 1px color-mix(in srgb,var(--stage) 55%,transparent) !important;
+  }
   html .order-clean-shell .order-clean-stage-btn:not(.skipped) .order-clean-stage-btn-line {
     background:color-mix(in srgb,var(--stage) 30%,transparent) !important;
     min-height:5px;
@@ -20061,13 +20065,13 @@ async function sendOrderTelegramToTeam(orderId) {
   alert(`Telegram команде: отправлено ${sent}${failed ? ', ошибок ' + failed : ''}`);
   render();
 }
-function orderCommunicationFeed(o, c, limit = 8) {
+function orderCommunicationFeed(o, c, limit = 8, { strictProject = false } = {}) {
   const orderId = o?.id;
   const clientId = c?.id;
   const allMessages = [...communicationMessages(), ...twilioRemoteMessages]
     .filter((item, index, items) => items.findIndex(other => other.id === item.id) === index);
   const rawMessages = allMessages
-    .filter(x => x.orderId === orderId || (!x.orderId && x.clientId === clientId));
+    .filter(x => x.orderId === orderId || (!strictProject && !x.orderId && x.clientId === clientId));
   const smsMessageKeys = new Set(rawMessages
     .filter(x => x.channel === 'sms')
     .map(x => `${(x.body || '').slice(0, 80)}|${String(x.at || '').slice(0, 16)}`));
@@ -20085,10 +20089,10 @@ function orderCommunicationFeed(o, c, limit = 8) {
       meta: x.meta || {},
     }));
   const calls = (db.calls || [])
-    .filter(x => x.orderId === orderId || (!x.orderId && x.clientId === clientId))
+    .filter(x => x.orderId === orderId || (!strictProject && !x.orderId && x.clientId === clientId))
     .map(x => ({ at: x.at, icon: '📞', title: 'Звонок', body: CALL_OUTCOMES[x.outcome]?.label || x.outcome || '', by: x.by }));
   const smses = (db.smsLog || [])
-    .filter(x => x.orderId === orderId || (!x.orderId && x.clientId === clientId))
+    .filter(x => x.orderId === orderId || (!strictProject && !x.orderId && x.clientId === clientId))
     .filter(x => !smsMessageKeys.has(`${(x.body || '').slice(0, 80)}|${String(x.at || '').slice(0, 16)}`))
     .map(x => ({ at: x.at, icon: '📱', title: x.kind === 'auto' ? 'SMS авто' : 'SMS', body: x.body || '', by: x.by }));
   const timeline = (o?.timeline || [])
@@ -20098,6 +20102,47 @@ function orderCommunicationFeed(o, c, limit = 8) {
     .filter(x => x.at)
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
     .slice(0, limit);
+}
+/** Project contacts are read-only, separate from the 15-step lead chain; never match by name/phone here. */
+function projectTouchTrackerHtml(o, c, u) {
+  if (!['owner', 'manager'].includes(u?.role) || !orderUserCanAccess(o, u)) return '';
+  const rows = orderCommunicationFeed(o, c, 50, { strictProject: true });
+  const last = rows[0];
+  const pause = o.callbackPause && !o.callbackPause.doneAt ? o.callbackPause : null;
+  const row = item => `<li class="project-history-row"><time>${academyEsc(fmtDateTime(item.at))}</time><div><b>${academyEsc(item.title || 'Контакт')}</b>${item.body ? `<p>${academyEsc(item.body)}</p>` : ''}</div></li>`;
+  const linked = String(o.canonicalLeadId || '');
+  return `<section class="project-feed-section project-touch-tracker" data-project-touch-tracker>
+    <div class="project-feed-head"><h3>Трекер касаний</h3><button class="project-feed-btn" type="button" onclick="openCallbackModal('${academyEsc(jsQuote(o.id))}')">Перезвонить</button></div>
+    <div class="project-feed-row"><span>Последнее по проекту</span><b>${last ? academyEsc(fmtDateTime(last.at) + ' · ' + last.title) : 'Нет записанных касаний'}</b></div>
+    <div class="project-feed-row"><span>Следующий звонок</span><b>${pause?.until ? academyEsc(callbackWhenText(pause.until)) : 'Не назначен по проекту'}</b></div>
+    ${pause?.note ? `<div class="project-feed-empty">${academyEsc(pause.note)}</div>` : ''}
+    ${linked ? `<details data-project-lead-touches="${academyEsc(linked)}" ontoggle="loadProjectLeadTouchTracker(this)"><summary class="project-history-more">История и цепочка исходного лида</summary><div data-project-touch-result role="status">Откройте для загрузки.</div></details>` : '<div class="project-feed-empty">Нет прямой связи с лидом. Цепочка не создаётся.</div>'}
+    <details><summary class="project-history-more">История проекта · ${rows.length}${rows.length === 50 ? '+' : ''}</summary>${rows.length ? `<ol class="project-history-list">${rows.map(row).join('')}</ol>` : '<div class="project-feed-empty">Нет записанных контактов именно по проекту.</div>'}</details>
+    </section>`;
+}
+async function loadProjectLeadTouchTracker(details) {
+  if (!details?.open) return;
+  const node = details.querySelector('[data-project-touch-result]');
+  const id = details.getAttribute('data-project-lead-touches');
+  if (!node || !id) return;
+  const seq = String(Number(details.dataset.touchSeq || 0) + 1);
+  details.dataset.touchSeq = seq;
+  node.textContent = 'Загрузка касаний…';
+  try {
+    const response = await fetch('/api/v1/leads/' + encodeURIComponent(id) + '/touches', { credentials: 'same-origin', cache: 'no-store' });
+    const body = await response.json().catch(() => null);
+    if (!details.isConnected || details.dataset.touchSeq !== seq) return;
+    if (!response.ok || !body?.data) { node.textContent = 'Касания не загрузились или недоступны по роли.'; return; }
+    const s = body.data;
+    const state = s.state || {};
+    const events = Array.isArray(s.events) ? s.events : [];
+    const completed = Number(state.reached) || 0; const total = Number(state.total) || 15;
+    const channel = { call:'Звонок', sms:'SMS', email:'Письмо', messenger:'Messenger', task:'Задача' };
+    const lastResponse = events.find(e => e.direction === 'in');
+    const next = s.callback?.at ? 'Перезвонить ' + fmtDateTime(s.callback.at) : state.next?.send_at ? (channel[state.next.channel] || 'Касание') + ' · ' + fmtDateTime(state.next.send_at) : state.stop_reason_text ? 'Остановлено: ' + state.stop_reason_text : 'Не запланировано';
+    const item = e => `<li class="project-history-row"><time>${academyEsc(fmtDateTime(e.at))}</time><div><b>${academyEsc((e.direction === 'in' ? 'Клиент · ' : e.direction === 'out' ? 'Мы · ' : '') + (channel[e.channel] || e.channel || 'Контакт'))}</b><p>${academyEsc(String(e.label || '') + (e.result ? ' · ' + e.result : ''))}</p></div></li>`;
+    node.innerHTML = `<div class="project-feed-row"><span>15 касаний исходного лида</span><b>${completed} / ${total} · ${Number(s.touches) || 0} исходящих</b></div><div class="project-feed-row"><span>Следующее касание лида</span><b>${academyEsc(next)}</b></div>${lastResponse ? `<div class="project-feed-row"><span>Последний ответ клиента</span><b>${academyEsc(fmtDateTime(lastResponse.at) + ' · ' + lastResponse.label)}</b></div>` : ''}${events.length ? `<ol class="project-history-list">${events.map(item).join('')}</ol>` : '<div class="project-feed-empty">Нет записанных событий по лиду.</div>'}`;
+  } catch { if (details.isConnected && details.dataset.touchSeq === seq) node.textContent = 'Сервер не ответил. Откройте ещё раз.'; }
 }
 function renderOrderCommunicationAgentPanel(o, c) {
   const cfg = communicationSettings().agent || {};
@@ -24362,7 +24407,9 @@ function calendarEventPalette(type) {
     payment: { bg: '#ecfdf5', border: '#bbf7d0', color: '#059669' },
     pending: { bg: '#f8fafc', border: '#cbd5e1', color: '#64748b' },
   };
-  return base[type] || base.pending;
+  const palette = base[type] || base.pending;
+  const canonical = typeof RP_ENTITY !== 'undefined' ? RP_ENTITY.calendarKind?.[type] : null;
+  return canonical ? { ...palette, color: canonical } : palette;
 }
 function calendarServicePalette(o = {}) {
   const svc = primaryServiceInfo(o.serviceType);
@@ -27586,13 +27633,19 @@ function renderManagerDashboard() {
 // ---------- MANAGER: ORDERS ----------
 const ORDER_KANBAN_FUNNEL = [
   { id: 'lead', title: 'Новые', icon: '◌', statuses: ['new'], dropStatus: 'new', color: '#2563eb', soft: 'rgba(37,99,235,0.12)' },
-  { id: 'consult', title: 'Консультация', icon: '☎', statuses: ['consultation_scheduled'], dropStatus: 'consultation_scheduled', color: '#0891b2', soft: 'rgba(8,145,178,0.12)' },
-  { id: 'measure', title: 'Замер', icon: '⌖', statuses: ['measurement_scheduled','measurement_done'], dropStatus: 'measurement_scheduled', color: '#7c3aed', soft: 'rgba(124,58,237,0.11)' },
+  { id: 'consult', title: 'Консультация', icon: '☎', statuses: ['consultation_scheduled'], dropStatus: 'consultation_scheduled', color: '#3b82f6', soft: 'rgba(59,130,246,0.12)' },
+  { id: 'measure', title: 'Замер', icon: '⌖', statuses: ['measurement_scheduled','measurement_done'], dropStatus: 'measurement_scheduled', color: '#f5b82e', soft: 'rgba(245,184,46,0.12)' },
   { id: 'proposal', title: 'КП / согласование', icon: '◆', statuses: ['proposal_sent','proposal_accepted'], dropStatus: 'proposal_sent', color: '#d97706', soft: 'rgba(217,119,6,0.13)' },
-  { id: 'install', title: 'Монтаж', icon: '▣', statuses: ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done'], dropStatus: 'installation_scheduled', color: '#059669', soft: 'rgba(5,150,105,0.12)' },
-  { id: 'payment', title: 'Акт / оплата', icon: '$', statuses: ['act_signed','payment_received'], dropStatus: 'act_signed', color: '#dc2626', soft: 'rgba(220,38,38,0.10)' },
-  { id: 'done', title: 'Закрыто', icon: '✓', statuses: ['completed','review_received'], dropStatus: 'completed', color: '#334155', soft: 'rgba(51,65,85,0.10)' },
+  { id: 'install', title: 'Монтаж', icon: '▣', statuses: ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done'], dropStatus: 'installation_scheduled', color: '#22c55e', soft: 'rgba(34,197,94,0.12)' },
+  { id: 'payment', title: 'Акт / оплата', icon: '$', statuses: ['act_signed','payment_received'], dropStatus: 'act_signed', color: '#059669', soft: 'rgba(5,150,105,0.12)' },
+  { id: 'done', title: 'Закрыто', icon: '✓', statuses: ['completed','review_received'], dropStatus: 'completed', color: '#485ce1', soft: 'rgba(72,92,225,0.10)' },
 ];
+// The injected canonical palette also drives the legacy board and analytics models.
+if (typeof RP_ENTITY !== 'undefined' && RP_ENTITY.stageBase) for (const stage of ORDER_KANBAN_FUNNEL) {
+  const color = RP_ENTITY.stageBase[stage.id];
+  if (color) stage.color = color;
+}
+
 
 function orderKanbanRevenue(o) {
   const revenue = orderRevenue(o);
@@ -34004,11 +34057,11 @@ function renderOrderCleanProgress(o) {
   const neon = (key, fallback) => (typeof RP_ENTITY !== "undefined" && RP_ENTITY.stageNeon?.[key]) || fallback;
   const stages = [
     { color: neon('lead', '#64748b'), onclick: canManage ? ws('client') : '' },
-    { color: neon('consult', '#f59e0b'), onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
-    { color: neon('measure', '#0891b2'), onclick: canMeasure ? `openProjectMeasureStage('${o.id}')` : `openWorkOrder('${o.id}')` },
+    { color: neon('consult', '#3b82f6'), onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
+    { color: neon('measure', '#f5b82e'), onclick: canMeasure ? `openProjectMeasureStage('${o.id}')` : `openWorkOrder('${o.id}')` },
     { color: neon('proposal', '#d97706'), onclick: canManage ? `openProposalWizard('${o.id}')` : '' },
     { color: neon('production', '#7c3aed'), onclick: canManage ? `openProjectProductionWorkspace('${o.id}')` : '' },
-    { color: neon('install', '#10b981'), onclick: canManage ? `if(!projectCardOpenWorkspace('schedule')) scheduleInstallationPrompt('${o.id}')` : `openWorkOrder('${o.id}')` },
+    { color: neon('install', '#22c55e'), onclick: canManage ? `if(!projectCardOpenWorkspace('schedule')) scheduleInstallationPrompt('${o.id}')` : `openWorkOrder('${o.id}')` },
     { color: neon('act', '#2563eb'), onclick: role === 'installer' || canManage ? `openActSignature('${o.id}')` : '' },
     { color: neon('payment', '#059669'), onclick: canManage ? ws('payment') : '' },
     { color: neon('done', '#141A26'), onclick: ws('history') },
