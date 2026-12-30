@@ -59,6 +59,13 @@ async function shot(page: any, name: string, options: Record<string, unknown> = 
   }
 }
 
+// Before a reload that follows a hash-only goto. Nothing is loaded by such a goto, so «networkidle» answers at once while
+// the screen is being drawn. A reload at that moment cut off the icon font, the closing page asked for the .woff fallback
+// instead, and that request was never answered: the reload then waited for it until the timeout.
+async function loadIconFont(page: any) {
+  await page.evaluate(async () => { await document.fonts.load('16px bootstrap-icons'); });
+}
+
 async function main() {
   const prisma = new PrismaClient();
   const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -168,10 +175,7 @@ async function main() {
       // Project card: made from a Google lead with no services yet, and with two services.
       for (const [id, name] of [[EMPTY_ID, 'card-from-lead'], [TWO_ID, 'card-two-services']]) {
         await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'networkidle'});
-        // Only the hash changes above, so nothing is loaded and «networkidle» answers at once while the card is being
-        // drawn. A reload at that moment cut off the icon font, the closing page asked for the .woff fallback instead,
-        // and that request was never answered: the reload then waited for it until the timeout. The font is loaded first.
-        await page.evaluate(async () => { await document.fonts.load('16px bootstrap-icons'); });
+        await loadIconFont(page);
         try {
           await page.reload({waitUntil: 'networkidle'});
         } catch (error) {
@@ -220,11 +224,13 @@ async function main() {
       if (phone) {
         for (const [hash, name] of [['#/section/leads', 'leads'], ['#/section/calendar', 'calendar']]) {
           await page.goto(`${base}/legacy-crm?workspace=project&check=1${hash}`, {waitUntil: 'networkidle'});
+          await loadIconFont(page);
           await page.reload({waitUntil: 'networkidle'});
           await page.waitForTimeout(300);
           await check(name);
         }
         await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${TWO_ID}`, {waitUntil: 'networkidle'});
+        await loadIconFont(page);
         await page.reload({waitUntil: 'networkidle'});
         await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
         await page.evaluate((id: string) => (window as any).openManagerMeasureModal(id), TWO_ID);
