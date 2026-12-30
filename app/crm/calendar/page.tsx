@@ -20,6 +20,12 @@ import { cn } from "@/lib/utils";
 /** The kind's colour as the tile's variable: the glow, frame, dot and bar of the event all take it. */
 const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
 
+/** Fill and letters for a calendar card: the kind colour, and the ink that reads on it. */
+function cardPaint(color: string) {
+  const { bg, ink } = solidCardColors(color);
+  return { ...kindStyle(color), "--crm-cal-bg": bg, "--crm-cal-ink": ink } as CSSProperties;
+}
+
 const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.split(/,\s*/).filter(Boolean) : []);
 
 /** Use the authenticated React role, not a DOM attribute which may not exist during hydration. */
@@ -57,9 +63,9 @@ function EventCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?
       </div>
     </>
   );
-  // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
+  // Owner, 2026-12-30: calendar cards are filled with the visit colour, the same colours as the counter chips.
   const className = "bg-card crm-cal-event";
-  const style = kindStyle(calendarEventColor(event));
+  const style = cardPaint(calendarEventColor(event));
   const href = useEventHref(event);
   if (event.kind === "task" && onOpenTask) {
     return <div role="button" tabIndex={0} className={className} style={style} onClick={() => onOpenTask(event.id)} onKeyDown={(key) => { if (key.key === "Enter" || key.key === " ") { key.preventDefault(); onOpenTask(event.id); } }}>{body}</div>;
@@ -81,7 +87,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   const name = event.service || (event.kind === "install" && event.note) || event.title;
   const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
   return (
-    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
+    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={cardPaint(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
       {people.length ? (
@@ -439,7 +445,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(event))}>
+                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={cardPaint(calendarEventColor(event))}>
                         {event.time} {event.service || event.client}
                       </span>
                     ))}
