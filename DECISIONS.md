@@ -6,6 +6,10 @@
 - Completed and current stages are a solid fill of the stage colour with readable letters. Later stages stay muted. The header shows the project's directions as pills.
 - The card no longer shows «До монтажа осталось» and its checklist. КП, measurement, documents, deposit, installer extra pay, expenses, margin, notes and client contact stay on the page, each in its section.
 
+## 2026-12-30 — Calendar cards are filled with the visit colour
+
+- Owner, 2026-12-30: «карточки в календаре должны быть цветными». On the computer week, the day and the month, each visit card is filled with its kind colour, the same colours as the counter chips: consultation blue, measurement amber, installation green, complaint red, task purple. Letters use the ink that reads at 5:1 or better. The phone week already used this fill. The light theme no longer paints those cards white.
+
 ## 2026-12-30 — The calendar shows project visits and tasks saved from «Создать задачу»
 
 - Owner, 2026-12-30. The office calendar shows measurements, consultations, installations and the other scheduled project and lead visits, plus a task a person saved with «Создать задачу». That save stamps the task `source: "calendar"`. Any other task, including a missed call, a lead follow-up and a task from «Задачи», stays in «Задачи» and does not appear on the calendar. A new automatic task type stays off the calendar until it carries that stamp.

@@ -44,7 +44,12 @@ test("the neon card's colours win over the page's card rules, and names keep who
   const page = readFileSync(new URL("../../../app/crm/calendar/page.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../../../app/crm/crm.css", import.meta.url), "utf8");
   assert.match(page, /solidCardColors\(calendarEventColor\(event\)\)/);
+  assert.match(page, /solidCardColors\(color\)/);
   assert.match(page, /"--crm-wk-bg": bg, "--crm-wk-card-ink": ink/);
+  assert.match(page, /"--crm-cal-bg": bg, "--crm-cal-ink": ink/);
+  assert.match(css, /Owner, 2026-12-30: «карточки в календаре должны быть цветными»/);
+  assert.match(css, /html body \.rp-crm \.crm-cal-event:not\(\.crm-wk-card\):not\(\.crm-cal-group\)/);
+  assert.match(css, /html body \.rp-crm \.crm-cal-row \.crm-cal-row-crew i \{[^}]*background: #ffffff !important;[^}]*color: #002e32 !important;/);
   assert.match(page, /className="crm-wk-word"/);
   assert.match(css, /@layer base \{\n  html body \.rp-crm \.crm-wk \.crm-wk-card \{\n    --crm-wk-halo: 0\.7;\n    background: linear-gradient\(170deg, [^;]*var\(--crm-wk-bg\) 62%\) !important;/);
   // Neon: a halo of the card's own colour, a little stronger on the pale light theme.

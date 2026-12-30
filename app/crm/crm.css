@@ -2188,6 +2188,54 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
   }
 }
 /*
+ * Owner, 2026-12-30: «карточки в календаре должны быть цветными». The computer week, the day and the month
+ * use the same filled card as the phone week. Light-theme rules paint every card white, and the dark theme
+ * paints every visit dark emerald; both sit in later layers, so this fill lives in @layer base.
+ * Letters use --crm-cal-ink (5:1 or better). People and address stay on a white chip with dark letters.
+ */
+@layer base {
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group),
+  html body .rp-crm .crm-cal-row,
+  html body .rp-crm .crm-cal-mini {
+    background: linear-gradient(170deg, color-mix(in srgb, var(--crm-cal-bg) 62%, #fff) 0%, color-mix(in srgb, var(--crm-cal-bg) 86%, #fff) 30%, var(--crm-cal-bg) 62%) !important;
+    background-color: var(--crm-cal-bg) !important;
+    background-image: linear-gradient(170deg, color-mix(in srgb, var(--crm-cal-bg) 62%, #fff) 0%, color-mix(in srgb, var(--crm-cal-bg) 86%, #fff) 30%, var(--crm-cal-bg) 62%) !important;
+    border: 1px solid color-mix(in srgb, var(--crm-cal-bg) 45%, #fff) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--crm-cal-bg) 70%, #fff),
+      0 0 7px color-mix(in srgb, var(--crm-cal-bg) 70%, transparent) !important;
+    color: var(--crm-cal-ink) !important;
+    -webkit-text-fill-color: var(--crm-cal-ink) !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) :is(div, span, b, a, i, strong),
+  html body .rp-crm .crm-cal-row :is(span, i),
+  html body .rp-crm .crm-cal-mini {
+    color: var(--crm-cal-ink) !important;
+    -webkit-text-fill-color: var(--crm-cal-ink) !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card) .crm-cal-chip,
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card) .crm-cal-chip * {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+  /* Initials sit on their own circle. The dark theme paints that circle dark; card ink is dark on yellow and green. */
+  html body .rp-crm .crm-cal-row .crm-cal-row-crew i {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group)::after {
+    background: #fff !important;
+    box-shadow: 0 0 3px #fff, 0 0 6px var(--crm-cal-bg) !important;
+  }
+}
+/*
  * On a phone's week the kind tiles stand in one small row, so the seven-day grid shows at once under them
  * (the day and the month keep their tiles as they are).
  */
