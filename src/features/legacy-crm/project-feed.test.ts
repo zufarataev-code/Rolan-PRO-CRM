@@ -10,12 +10,14 @@ const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 test('the project card is one compact feed without duplicate stages', () => {
   const feed = stages.slice(stages.indexOf('function projectFeedHtml('), stages.indexOf('\n}\n', stages.indexOf('function projectFeedHtml(')));
   // Owner, 2026-11-06: the stage buttons open every step, so the feed keeps only the next step, the composition and the document chips.
-  const order = ['class="project-feed-top"', '>Состав проекта</h3>', '<div class="project-feed-docs">', 'projectFeedCheckHtml(o, lines, proposal)'];
+  const order = ['data-panel="overview"', 'data-panel="scope"', 'data-panel="docs"', 'data-panel="history"'];
   let last = -1;
   for (const name of order) { const at = feed.indexOf(name); assert.ok(at > last, `${name} after the previous section`); last = at; }
-  assert.match(feed, /<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг<\/div>/);
-  // Owner, 2026-11-06: «Следующий шаг» и «До монтажа» — одна компактная строка, не полоса на весь экран.
-  assert.match(feed, /<div class="project-feed-top">\$\{primary \? `<div class="project-feed-next">[\s\S]*?projectCardGateChecklist\(o, \{ canManage, owner: u\?\.role === 'owner' \}\) : ''\}<\/div>/);
+  assert.match(feed, /project-feed-next-kicker">Что делать сейчас<\/div>/);
+  // Owner, 2026-12-30: the install checklist leaves the card; the next step stays one button.
+  assert.doesNotMatch(feed, /projectCardGateChecklist/);
+  assert.match(feed, /data-panel="docs"/);
+  assert.match(feed, /data-panel="money"/);
   assert.match(feed, /projectFeedBtn\('Invoice', `openProjectInvoice\('\$\{o\.id\}'\)`\)/);
   // Owner, 2026-12-20: «текст на белом фоне — это не допустимо, что за дизайн, он отличается». The document
   // buttons are the project's one button, not a white style of their own.
@@ -36,7 +38,7 @@ test('the project card is one compact feed without duplicate stages', () => {
 
 test('money stays hidden from field roles in the feed', () => {
   const feed = stages.slice(stages.indexOf('function projectFeedHtml('), stages.indexOf('\n}\n', stages.indexOf('function projectFeedHtml(')));
-  assert.match(feed, /\$\{money \? projectCardGateChecklist\(o,/);
-  assert.match(feed, /\$\{money && \(lines\.length \|\| projectPendingSizedServices\(o\)\.length\) \? projectFeedCheckHtml\(o, lines, proposal\) : ''\}/);
+  assert.doesNotMatch(feed, /projectCardGateChecklist/);
+  assert.match(feed, /projectFeedCheckHtml\(o, lines, proposal\)/);
   assert.doesNotMatch(feed, /projectFeedSection\('КП и оплата'|projectFeedSection\('Материалы'/);
 });

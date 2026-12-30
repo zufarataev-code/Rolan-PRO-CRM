@@ -43,7 +43,7 @@ function load(project: Row, role = 'manager') {
     customerMeasureScopes: () => ['solar_film', 'smart_film', 'protective_film', 'decorative_film', 'privacy_film'].map(key => ({ key, short: key, icon: '', accent: '#000' })),
   });
   vm.runInContext(slice('function projectHasServices(o) {', 'function orderPrimaryNextAction(o) {'), context);
-  vm.runInContext(slice('function renderOrderCleanProgress(o) {', 'function clientSocialHandle('), context);
+  vm.runInContext(slice('function projectStageLum(hex) {', 'function clientSocialHandle('), context);
   vm.runInContext(slice('function orderKanbanNextStatus(status) {', 'function orderKanbanAdvance('), context);
   vm.runInContext(slice('function measureStudioHasChosenServices(order) {', 'function openEngineeringMeasureStudio('), context);
   return { c: context, o: project };
@@ -158,7 +158,7 @@ test('a measurer keeps the measurement actions; a booked visit is not skipped', 
 
 test('stage buttons carry saturated colours: current is filled, done is dense, next is tinted', () => {
   assert.match(html, /\.order-clean-stage-btn\.current \{ background: var\(--stage\); border-color: var\(--stage\);/);
-  assert.match(html, /\.order-clean-stage-btn\.done \{ background: color-mix\(in srgb, var\(--stage\) 22%, #fff\);/);
+  assert.match(html, /\.order-clean-stage-btn\.done, \.order-clean-stage-btn\.current \{ background: var\(--stage\);/);
   assert.match(html, /\.order-clean-stage-btn \{[^}]*background: color-mix\(in srgb, var\(--stage\) 10%, #fff\);/);
 });
 

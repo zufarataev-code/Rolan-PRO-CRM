@@ -5201,6 +5201,33 @@ function printProjectSizes(orderId) {
   if (o) rpOpenPrintableDocument(`Лист клиенту ${o.number || ''}`.trim(), projectSizesClientHtml(o));
 }
 
+function projectDirectionPillsHtml(o) {
+  const ids = [...new Set([...(Array.isArray(o?.serviceTypes) ? o.serviceTypes : []), o?.serviceType, ...(typeof projectLines === 'function' ? projectLines(o).map(line => line.serviceType) : [])].filter(Boolean))];
+  const labels = ids.map(id => (typeof ORDER_PRIMARY_SERVICES !== 'undefined' && ORDER_PRIMARY_SERVICES.find(item => item.id === id)?.title) || (typeof orderServiceTypeLabel === 'function' ? orderServiceTypeLabel(id) : id)).filter(Boolean);
+  if (!labels.length) return '<div class="project-dir-pills" data-project-directions><span class="project-dir-pill">Направление не выбрано</span></div>';
+  return `<div class="project-dir-pills" data-project-directions>${labels.map(label => `<span class="project-dir-pill">${academyEsc(label)}</span>`).join('')}</div>`;
+}
+function projectPageOffice(u) {
+  return u?.role === 'owner' || u?.role === 'manager';
+}
+function projectPageTab(u) {
+  const mobile = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+  const saved = state.projectPageTab;
+  if (!saved) return mobile ? 'card' : 'overview';
+  if (mobile && saved === 'overview') return 'card';
+  if (!mobile && saved === 'card') return 'overview';
+  return saved;
+}
+function projectPageSetTab(tab) {
+  state.projectPageTab = tab;
+  render();
+}
+function projectPageStep(delta) {
+  const steps = ['card', 'scope', 'docs', 'money', 'install', 'history'];
+  const at = Math.max(0, steps.indexOf(projectPageTab()));
+  const next = steps[Math.min(steps.length - 1, Math.max(0, at + delta))];
+  projectPageSetTab(next);
+}
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
   const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
@@ -5262,9 +5289,13 @@ function projectFeedHtml(o, c, u, ctx) {
   const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 
   const showServices = lines.length || projectPendingSizedServices(o).length || canManage;
-  return `<div class="project-feed">
+  const nextHtml = primary ? `<div class="project-feed-next project-page-next"><div class="project-feed-next-kicker">Что делать сейчас</div>${renderOrderActionCard(primary)}</div>` : '';
+  const servicesHtml = `${showServices ? '' : projectSizesBarHtml(o, windows)}${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}`;
+  const checkHtml = money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : '';
+  if (!projectPageOffice(u)) {
+    return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
-    ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${primary ? `<div class="project-feed-top">${nextHtml}</div>` : ''}
     ${projectPastProjectsHtml(o, money)}
     ${projectRunningDepositHtml(o, { canManage, money })}
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
@@ -5272,11 +5303,58 @@ function projectFeedHtml(o, c, u, ctx) {
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
-    ${showServices ? '' : projectSizesBarHtml(o, windows)}
-    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
-    <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
+    ${servicesHtml}
     <div class="project-feed-docs">${docs}</div>
-    ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}
+    ${checkHtml}
+  </div>`;
+  }
+  const tab = projectPageTab(u);
+  const tabs = [['overview', 'Обзор'], ['scope', 'Состав'], ['docs', 'Документы'], ['money', 'Деньги'], ['install', 'Монтаж'], ['history', 'История']];
+  const contactSide = `<aside class="project-page-side cardish"><h3>Клиент и связь</h3><p><b>${academyEsc(c?.name || 'Клиент')}</b></p><p>${academyEsc(c?.phone || 'телефон не указан')}</p><p>${academyEsc(typeof orderAddress === 'function' ? orderAddress(o, c) || 'адрес не указан' : '')}</p>${typeof projectCommandContactsHtml === 'function' ? projectCommandContactsHtml(o, c) : ''}${typeof projectPassVisitHtml === 'function' ? projectPassVisitHtml(o) : ''}</aside>`;
+  return `<div class="project-feed project-page" data-project-page data-tab="${academyEsc(tab)}">
+    <div class="project-page-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${tab === id || (tab === 'card' && id === 'overview') ? 'true' : 'false'}" onclick="projectPageSetTab('${id}')">${label}</button>`).join('')}</div>
+    <section class="project-page-panel" data-panel="overview">
+      ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
+      <div class="project-page-overview">
+        <div class="project-page-overview-main">
+          ${nextHtml}
+          ${projectPastProjectsHtml(o, money)}
+          ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
+        </div>
+        ${contactSide}
+      </div>
+    </section>
+    <section class="project-page-panel" data-panel="scope">
+      ${servicesHtml}
+      ${measureBody ? `<div class="project-feed-section"><div class="project-feed-head"><h3>Замер</h3>${measureChip}</div>${measureBody}<button type="button" class="btn-ghost" onclick="${measureAction}">Открыть замер</button></div>` : ''}
+      ${checkHtml}
+    </section>
+    <section class="project-page-panel" data-panel="docs">
+      <div class="project-feed-docs">${docs}</div>
+      ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
+      ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
+    </section>
+    <section class="project-page-panel" data-panel="money">
+      ${money ? `<div class="project-feed-section"><div class="project-feed-head"><h3>Деньги</h3></div>${payBody}</div>` : '<div class="project-feed-empty">Суммы скрыты для этой роли.</div>'}
+      ${projectRunningDepositHtml(o, { canManage, money })}
+      ${checkHtml}
+      ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
+    </section>
+    <section class="project-page-panel" data-panel="install">
+      <div class="project-feed-section"><div class="project-feed-head"><h3>Монтаж</h3></div>${installBody}</div>
+      ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
+      ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
+      ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
+    </section>
+    <section class="project-page-panel" data-panel="history">
+      <div class="project-feed-section"><div class="project-feed-head"><h3>История</h3></div>${history}</div>
+      ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
+      <button type="button" class="btn-ghost" onclick="projectCardOpenWorkspace('history')">Вся история</button>
+    </section>
+    <div class="project-page-steps">
+      <button type="button" onclick="projectPageStep(-1)">Назад</button>
+      <button type="button" onclick="projectPageStep(1)">Дальше</button>
+    </div>
   </div>`;
 }
 /**

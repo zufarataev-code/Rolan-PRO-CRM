@@ -53,7 +53,7 @@ test('rooms are tiles that open the one measurement window and say базовы�
 
 test('the receipt shows the line total and what it is made of, only for money roles; no second next button', () => {
   const feed = fn(stages, 'projectFeedHtml');
-  assert.match(feed, /\$\{money && \(lines\.length \|\| projectPendingSizedServices\(o\)\.length\) \? projectFeedCheckHtml\(o, lines, proposal\) : ''\}/);
+  assert.match(feed, /const checkHtml = money && \(lines\.length \|\| projectPendingSizedServices\(o\)\.length\) \? projectFeedCheckHtml\(o, lines, proposal\) : '';/);
   const check = fn(stages, 'projectFeedCheckHtml');
   // UI stage 1 (a2/a3): «Чек проекта» is a summary; the one CTA is «Следующий шаг».
   assert.doesNotMatch(check, /projectFeedBtn\(/);

@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — The project page is tabs, and the phone walks those tabs one screen at a time
+
+- Owner, 2026-12-30, after five mockups: option 2. The office project page keeps one navigation: Обзор, Состав, Документы, Деньги, Монтаж, История. The phone opens the project card, then the same sections one at a time, with «Назад» and «Дальше».
+- Completed and current stages are a solid fill of the stage colour with readable letters. Later stages stay muted. The header shows the project's directions as pills.
+- The card no longer shows «До монтажа осталось» and its checklist. КП, measurement, documents, deposit, installer extra pay, expenses, margin, notes and client contact stay on the page, each in its section.
+
 ## 2026-12-30 — The calendar shows project visits and tasks saved from «Создать задачу»
 
 - Owner, 2026-12-30. The office calendar shows measurements, consultations, installations and the other scheduled project and lead visits, plus a task a person saved with «Создать задачу». That save stamps the task `source: "calendar"`. Any other task, including a missed call, a lead follow-up and a task from «Задачи», stays in «Задачи» and does not appear on the calendar. A new automatic task type stays off the calendar until it carries that stamp.
