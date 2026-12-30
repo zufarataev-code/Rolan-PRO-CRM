@@ -106,7 +106,7 @@ export async function saveOfficeTask(input: {
   roles: readonly string[];
   actorUserId: string;
   preview?: boolean;
-  body: TaskFormInput & { id?: unknown };
+  body: TaskFormInput & { id?: unknown; from?: unknown };
 }) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID } });
@@ -127,6 +127,8 @@ export async function saveOfficeTask(input: {
         planned.task.dueAt = text(existing.dueAt, 40) || planned.task.dueAt;
       }
     }
+    // The calendar shows a task only when this save came from «Создать задачу».
+    if (text(input.body.from, 20) === "calendar") planned.task.source = "calendar";
     if (planned.task.orderId) {
       const allowed = visibleOrders(view, actor, legacyUserIds).some((order) => text(order.id, 80) === planned.task.orderId);
       if (!allowed) return { ok: false as const, status: 403, message: "Этот проект вам не открыт." };

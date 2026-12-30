@@ -55,14 +55,19 @@ async function main() {
       extraServices: [], extraExpenses: [], payments: [], timeline: [], paid: 0, measurements: { rooms: [] },
     }];
     payload.tasks = [
-      { id: "cal-own", title: "Задача менеджера QA", dueAt: `${today}T11:30`, teamIds: [managerCard.id], responsibleId: managerCard.id, clientId: "cal-c1", notes: "", status: "open" },
-      { id: "cal-shared", title: "Общая задача QA", dueAt: `${today}T14:00`, teamIds: [], responsibleId: "", clientId: null, notes: "", status: "open" },
-      { id: "cal-other", title: "Чужая задача QA", dueAt: `${today}T15:00`, teamIds: [otherManager.id], responsibleId: otherManager.id, clientId: null, notes: "", status: "open" },
-      { id: "cal-nodate", title: "Без даты QA", dueAt: "", teamIds: [], responsibleId: ownerCard.id, status: "open" },
-      { id: "cal-done", title: "Сделанная задача QA", dueAt: `${today}T09:00`, teamIds: [managerCard.id], responsibleId: managerCard.id, status: "done", doneAt: new Date().toISOString() },
-      { id: "cal-own", title: "Задача менеджера QA", dueAt: `${today}T11:30`, teamIds: [managerCard.id], responsibleId: managerCard.id, clientId: "cal-c1", notes: "", status: "open" },
+      { id: "cal-own", title: "Задача менеджера QA", dueAt: `${today}T11:30`, teamIds: [managerCard.id], responsibleId: managerCard.id, clientId: "cal-c1", notes: "", status: "open", source: "calendar" },
+      { id: "cal-shared", title: "Общая задача QA", dueAt: `${today}T14:00`, teamIds: [], responsibleId: "", clientId: null, notes: "", status: "open", source: "calendar" },
+      { id: "cal-other", title: "Чужая задача QA", dueAt: `${today}T15:00`, teamIds: [otherManager.id], responsibleId: otherManager.id, clientId: null, notes: "", status: "open", source: "calendar" },
+      { id: "cal-nodate", title: "Без даты QA", dueAt: "", teamIds: [], responsibleId: ownerCard.id, status: "open", source: "calendar" },
+      { id: "cal-done", title: "Сделанная задача QA", dueAt: `${today}T09:00`, teamIds: [managerCard.id], responsibleId: managerCard.id, status: "done", doneAt: new Date().toISOString(), source: "calendar" },
+      { id: "cal-own", title: "Задача менеджера QA", dueAt: `${today}T11:30`, teamIds: [managerCard.id], responsibleId: managerCard.id, clientId: "cal-c1", notes: "", status: "open", source: "calendar" },
+      { id: "cal-missed", title: "Пропущенный звонок: QA", dueAt: `${today}T15:40:00.000Z`, teamIds: [], responsibleId: ownerCard.id, status: "open", zadarmaCallId: "qa-missed" },
+      { id: "cal-auto", title: "Связаться с новым лидом QA", dueAt: `${today}T16:00`, teamIds: [], responsibleId: ownerCard.id, status: "open", source: "lead_auto_task" },
     ];
     await prisma.legacyWorkspace.update({ where: { workspace_id: "primary" }, data: { payload, revision: { increment: 1 } } });
+    const stored = await prisma.legacyWorkspace.findUniqueOrThrow({ where: { workspace_id: "primary" } });
+    const storedTasks = ((stored.payload as { tasks?: Array<{ id: string }> }).tasks || []).map((task) => task.id);
+    assert.ok(storedTasks.includes("cal-missed") && storedTasks.includes("cal-auto"), "auto tasks stay in the workspace for «Задачи»");
 
     const consultantUser = await prisma.user.findFirstOrThrow({ where: { email: "consultant@rolanpro.local" } });
     const consultation = await prisma.consultation.create({
@@ -101,6 +106,8 @@ async function main() {
       assert.equal((body.match(/Задача менеджера QA/g) || []).length, 1, `${role} ${width}: the same task is not shown twice`);
       assert.doesNotMatch(body, /Без даты QA/, `${role} ${width}: a task without a date stays off the calendar`);
       assert.doesNotMatch(body, /Сделанная задача QA/, `${role} ${width}: a finished task stays off the calendar`);
+      assert.doesNotMatch(body, /Пропущенный звонок/, `${role} ${width}: a missed-call task stays off the calendar`);
+      assert.doesNotMatch(body, /Связаться с новым лидом QA/, `${role} ${width}: an automatic lead task stays off the calendar`);
       if (role === "owner") assert.match(body, /Чужая задача QA/, `owner ${width}: the owner sees every dated task`);
       else assert.doesNotMatch(body, /Чужая задача QA/, `manager ${width}: another manager's own task stays off`);
       assert.match(body, /Замер/, `${role} ${width}: the project visit stays on the calendar`);

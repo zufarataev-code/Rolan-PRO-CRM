@@ -129,13 +129,16 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
   const withTasks = {
     ...payload,
     tasks: [
-      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open" },
-      { id: "t-shared", title: "Общая задача", dueAt: "2026-04-22T14:00", teamIds: [], responsibleId: "", status: "open" },
-      { id: "t-other", title: "Чужая задача", dueAt: "2026-04-22T15:00", teamIds: ["u_m2"], responsibleId: "u_m2", status: "open" },
-      { id: "t-nodate", title: "Без даты", dueAt: "", teamIds: [], responsibleId: "u_o1", status: "open" },
-      { id: "t-done", title: "Сделано", dueAt: "2026-04-22T09:00", status: "done", doneAt: "2026-04-22T18:00:00.000Z" },
-      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open" },
-      { id: "t-utc", title: "Полночь UTC", dueAt: "2026-04-23T00:00:00.000Z", teamIds: [], responsibleId: "u_o1", status: "open" },
+      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open", source: "calendar" },
+      { id: "t-shared", title: "Общая задача", dueAt: "2026-04-22T14:00", teamIds: [], responsibleId: "", status: "open", source: "calendar" },
+      { id: "t-other", title: "Чужая задача", dueAt: "2026-04-22T15:00", teamIds: ["u_m2"], responsibleId: "u_m2", status: "open", source: "calendar" },
+      { id: "t-nodate", title: "Без даты", dueAt: "", teamIds: [], responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-done", title: "Сделано", dueAt: "2026-04-22T09:00", status: "done", doneAt: "2026-04-22T18:00:00.000Z", source: "calendar" },
+      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open", source: "calendar" },
+      { id: "t-utc", title: "Полночь UTC", dueAt: "2026-04-23T00:00:00.000Z", teamIds: [], responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-missed", title: "Пропущенный звонок: 555", dueAt: "2026-04-22T15:40:00.000Z", teamIds: [], responsibleId: "u_o1", status: "open", zadarmaCallId: "call-1" },
+      { id: "t-lead", title: "Связаться с новым лидом", dueAt: "2026-04-22T16:00", teamIds: [], responsibleId: "u_o1", status: "open", source: "lead_auto_task" },
+      { id: "t-plain", title: "Задача со страницы Задачи", dueAt: "2026-04-22T12:00", teamIds: [], responsibleId: "u_o1", status: "open" },
     ],
   };
   const ownerCal = runCrmEngine<CrmCalendar>(withTasks, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
@@ -144,6 +147,9 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
   const midnight = ownerCal.events.find((event) => event.id === "task:t-utc");
   assert.deepEqual([midnight?.day, midnight?.time, midnight?.at], ["2026-04-22", "17:00", "2026-04-23T00:00:00.000Z"], "UTC midnight keeps its Los Angeles hour");
   assert.equal(ownerCal.events.filter((event) => event.id === "task:t-own").length, 1, "the same task is not copied twice");
+  assert.equal(ownerCal.events.some((event) => event.id === "task:t-missed" || event.id === "task:t-lead" || event.id === "task:t-plain"), false, "auto tasks and a task that was not saved from the calendar stay off");
+  const kept = runCrmEngine<CrmTasks>(withTasks, owner, { model: "tasks" }, script);
+  assert.ok(kept.open.some((task) => task.id === "t-missed"), "the missed-call task stays in Задачи");
   assert.ok(ownerCal.events.some((event) => event.kind === "install" && event.projectId === "o1"), "project visits stay on the calendar");
   const managerCal = runCrmEngine<CrmCalendar>(withTasks, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
   assert.deepEqual(managerCal.events.filter((event) => event.kind === "task").map((event) => event.title), ["Задача менеджера", "Общая задача"]);
@@ -152,9 +158,9 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
     ...payload,
     orders: [...((payload.orders as Array<Record<string, unknown>>) || []), { id: "o-film-task", number: "R-FILM", clientId: "c1", managerId: "u_m1", serviceType: "solar_film", status: "new", createdAt: "2026-04-20T12:00:00.000Z" }],
     tasks: [
-      { id: "t-color", title: "Цвет проекта", dueAt: "2026-04-22T10:00", orderId: "o-film-task", responsibleId: "u_o1", status: "open" },
-      { id: "t-picked", title: "Свой цвет", dueAt: "2026-04-22T12:00", orderId: "o-film-task", color: "#ef4444", responsibleId: "u_o1", status: "open" },
-      { id: "t-plain", title: "Вне проекта", dueAt: "2026-04-22T13:00", responsibleId: "u_o1", status: "open" },
+      { id: "t-color", title: "Цвет проекта", dueAt: "2026-04-22T10:00", orderId: "o-film-task", responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-picked", title: "Свой цвет", dueAt: "2026-04-22T12:00", orderId: "o-film-task", color: "#ef4444", responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-plain", title: "Вне проекта", dueAt: "2026-04-22T13:00", responsibleId: "u_o1", status: "open", source: "calendar" },
     ],
   }, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
   assert.equal(colored.events.find((event) => event.id === "task:t-color")?.color, "#22c55e");

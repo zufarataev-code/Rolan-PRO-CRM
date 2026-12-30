@@ -147,7 +147,7 @@ function WeekCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?:
     {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
     {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
   </>);
-  const className = "bg-card crm-cal-event crm-wk-card";
+  const className = event.kind === "task" ? "bg-card crm-cal-event crm-wk-card crm-wk-task" : "bg-card crm-cal-event crm-wk-card";
   const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
   const href = useEventHref(event);
   if (event.kind === "task" && onOpenTask) {
@@ -604,6 +604,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         day={taskForm?.day || selectedDay}
         time={taskForm?.time}
         taskId={taskForm?.taskId}
+        calendar
         onClose={() => setTaskForm(null)}
         onSaved={() => void reload()}
       />
