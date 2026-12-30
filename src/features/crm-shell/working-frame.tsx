@@ -37,6 +37,20 @@ export async function saveWorkingFrame(frame: HTMLIFrameElement | null) {
 /** The one working CRM that lives in the frame for the whole visit (see WorkingSections). */
 let sharedFrame: HTMLIFrameElement | null = null;
 
+/**
+ * How many times the working CRM has re-read its address after being put on screen. Re-reading closes any
+ * window open in it, so a step that opens a window there waits for a re-read newer than the moment it began.
+ * The count is also written on the frame (data-rp-shown), where the working CRM's own code can see it.
+ */
+let shownTimes = 0;
+export function workingShownTimes() {
+  return shownTimes;
+}
+function markShown(frame: HTMLIFrameElement | null) {
+  shownTimes += 1;
+  if (frame) frame.dataset.rpShown = String(shownTimes);
+}
+
 /** Reads a value from the working CRM open behind the new screens; null while it has not started. */
 /** The open working CRM reads the workspace again, so a project just saved is on its card. */
 export async function refreshWorkingCrm() {
@@ -141,7 +155,11 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
       if (win.location.hash === hash) {
         win.parseHash();
         win.render?.();
+        markShown(frame.current);
       } else {
+        // The working CRM re-reads its address on its own «hashchange»; this listener comes after its own.
+        const node = frame.current;
+        win.addEventListener("hashchange", () => markShown(node), { once: true });
         // Replaced, not added: the person's «Назад» walks the screens of /crm, not the frame's inner steps.
         win.location.replace(`${win.location.pathname}${win.location.search}${hash}`);
       }
