@@ -26,6 +26,8 @@ jobs:
           printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
       - name: Snapshot
+        if: always()
+        continue-on-error: true
         run: |
           ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
           echo "== uptime"; uptime
@@ -48,6 +50,8 @@ jobs:
           echo "== kernel out-of-memory kills"; sudo -n dmesg -T 2>/dev/null | grep -iE "out of memory|killed process|oom-kill" | tail -n 20 || echo "dmesg not readable"
           REMOTE
       - name: Call transcriber and automatic reviews (no call content)
+        if: always()
+        continue-on-error: true
         run: |
           ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
           # Read-only: counts, sizes and log lines only; no recording, transcript, phone or key is printed.
@@ -67,6 +71,8 @@ jobs:
           echo "== CRM: automatic review lines"; grep -E "automatic call review" /home/runcloud/logs/rolanpro-crm-supervisor.log 2>/dev/null | tail -n 20 || echo none
           REMOTE
       - name: CallRail ingress status (no caller data)
+        if: always()
+        continue-on-error: true
         run: |
           ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
           timeout 60 sudo -n /usr/bin/python3 -I - <<'PYTHON'
@@ -102,14 +108,41 @@ jobs:
           PYTHON
           REMOTE
       - name: Calendar staff roles (no contact data)
+        if: always()
+        continue-on-error: true
         run: |
           ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
-          # Read-only. Prints user id, role fields, cabinet, staff-card link, permission flags.
-          # No email, phone, password, token or display name.
+          # Read-only. Prints user id, role fields, cabinet, staff-card link,
+          # calendar scope and this week's event counts. No email, phone,
+          # password, token or display name.
           set -euo pipefail
           APP=/home/runcloud/webapps/rolanpro-crm
+          # Same Node the production watcher and deploy use: non-interactive SSH
+          # does not load nvm, so `node` is otherwise missing from PATH.
+          NODE_BIN=""
+          if [ -x /home/runcloud/rolanpro-runtime/bin/node ]; then
+            NODE_BIN=/home/runcloud/rolanpro-runtime/bin/node
+          else
+            export NVM_DIR="/home/runcloud/.nvm"
+            if [ -s "$NVM_DIR/nvm.sh" ]; then
+              # shellcheck disable=SC1091
+              . "$NVM_DIR/nvm.sh"
+            fi
+            if [ -d "$NVM_DIR/versions/node" ]; then
+              NODE_BIN="$(ls -1d "$NVM_DIR"/versions/node/*/bin/node 2>/dev/null | tail -n 1 || true)"
+            fi
+            if [ -z "${NODE_BIN}" ] || [ ! -x "$NODE_BIN" ]; then
+              NODE_BIN="$(command -v node || true)"
+            fi
+          fi
+          if [ -z "${NODE_BIN}" ] || [ ! -x "$NODE_BIN" ]; then
+            echo "node binary not found"
+            exit 127
+          fi
+          echo "node_bin=$NODE_BIN"
+          export PATH="$(dirname "$NODE_BIN"):/home/runcloud/rolanpro-runtime/bin:$PATH"
           cd "$APP"
-          node <<'NODE'
+          "$NODE_BIN" <<'NODE'
           const fs = require("fs");
           const { PrismaClient } = require("@prisma/client");
           const env = fs.readFileSync(".env.production.local", "utf8");
@@ -120,20 +153,105 @@ jobs:
           const match = (name) => {
             const text = String(name || "");
             if (/данил|danil/i.test(text)) return "danil";
-            if (/миш|misha/i.test(text)) return "misha";
+            if (/миш|misha|mikhail|михаил/i.test(text)) return "misha";
             return "";
           };
+          const normalizeRole = (code) => {
+            const raw = String(code || "").trim();
+            const key = raw.toUpperCase();
+            if (key === "OWNER" || raw === "owner" || raw === "Владелец" || key === "ВЛАДЕЛЕЦ") return "OWNER";
+            if (key === "MANAGER" || key === "SALES" || key === "OFFICE" || raw === "Менеджер" || key === "МЕНЕДЖЕР") return "MANAGER";
+            if (key === "CONSULTANT" || key === "MEASURER" || raw === "Замерщик" || key === "ЗАМЕРЩИК") return "CONSULTANT";
+            if (key === "INSTALLER" || raw === "Монтажник" || key === "МОНТАЖНИК") return "INSTALLER";
+            return raw;
+          };
+          const calendarScope = (roles) => {
+            const normalized = [...new Set(roles.map(normalizeRole).filter(Boolean))];
+            if (normalized.includes("OWNER")) return "owner";
+            if (normalized.includes("MANAGER")) return "manager";
+            const fieldOnly = normalized.length > 0 && normalized.every((role) => role === "INSTALLER" || role === "CONSULTANT");
+            if (fieldOnly && normalized.includes("INSTALLER") && !normalized.includes("CONSULTANT")) return "installer";
+            if (fieldOnly && normalized.includes("CONSULTANT")) return "measurer";
+            return "manager";
+          };
+          const laDay = (value) => {
+            const text = String(value || "").trim();
+            if (!text) return "";
+            if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+            const date = new Date(text);
+            if (Number.isNaN(date.getTime())) return text.slice(0, 10);
+            const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+            const get = (type) => parts.find((part) => part.type === type)?.value || "";
+            return `${get("year")}-${get("month")}-${get("day")}`;
+          };
+          const weekBounds = () => {
+            const today = laDay(new Date().toISOString());
+            const [year, month, day] = today.split("-").map(Number);
+            const utc = new Date(Date.UTC(year, month - 1, day));
+            const weekday = utc.getUTCDay();
+            const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
+            const monday = new Date(utc);
+            monday.setUTCDate(utc.getUTCDate() + mondayOffset);
+            const sunday = new Date(monday);
+            sunday.setUTCDate(monday.getUTCDate() + 6);
+            const key = (d) => d.toISOString().slice(0, 10);
+            return { from: key(monday), to: key(sunday), today };
+          };
+          const inWeek = (value, from, to) => {
+            const day = laDay(value);
+            return Boolean(day && day >= from && day <= to);
+          };
           (async () => {
+            const week = weekBounds();
             const users = await prisma.user.findMany({
               select: {
                 user_id: true,
                 full_name: true,
                 is_active: true,
-                must_change_password: true,
                 legacy_user_ids: true,
                 user_accesses: { select: { is_active: true, is_primary: true, role: { select: { code: true, is_active: true } } } },
               },
             });
+            const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+            const payload = workspace && workspace.payload && typeof workspace.payload === "object" ? workspace.payload : {};
+            const orders = Array.isArray(payload.orders) ? payload.orders : [];
+            const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+            const cards = Array.isArray(payload.users) ? payload.users : [];
+            const consultations = await prisma.consultation.findMany({
+              select: { consultation_id: true, scheduled_start_at: true, assigned_consultant_id: true, assigned_manager_id: true, created_by: true },
+            });
+            const weekConsultations = consultations.filter((row) => inWeek(row.scheduled_start_at, week.from, week.to));
+            const visitCount = (scope, legacyIds, userId) => {
+              let count = 0;
+              for (const order of orders) {
+                if (!order || typeof order !== "object") continue;
+                const mineMeasure = legacyIds.includes(String(order.measurerId || ""));
+                const mineInstall = Array.isArray(order.installerIds) && order.installerIds.some((id) => legacyIds.includes(String(id)));
+                if (inWeek(order.consultationAt, week.from, week.to) && (scope === "owner" || scope === "manager" || (scope === "measurer" && mineMeasure))) count += 1;
+                if (inWeek(order.measurementAt, week.from, week.to) && (scope === "owner" || scope === "manager" || (scope === "measurer" && mineMeasure))) count += 1;
+                if (inWeek(order.installationAt, week.from, week.to) && (scope === "owner" || scope === "manager" || (scope === "installer" && mineInstall))) count += 1;
+              }
+              for (const row of weekConsultations) {
+                if (scope === "owner" || scope === "manager") count += 1;
+                else if (scope === "measurer" && row.assigned_consultant_id === userId) count += 1;
+              }
+              if (scope === "owner" || scope === "manager") {
+                for (const task of tasks) {
+                  if (!task || task.status === "done" || !task.dueAt) continue;
+                  if (!inWeek(task.dueAt, week.from, week.to)) continue;
+                  if (scope === "owner") { count += 1; continue; }
+                  const team = Array.isArray(task.teamIds) ? task.teamIds.map(String) : [];
+                  const assigned = Boolean(task.responsibleId) || team.length > 0;
+                  const mine = legacyIds.includes(String(task.responsibleId || "")) || team.some((id) => legacyIds.includes(id));
+                  if (mine || !assigned) count += 1;
+                }
+              }
+              return count;
+            };
+            const owner = users.find((user) => user.user_accesses.some((access) => access.is_active && access.role.is_active && normalizeRole(access.role.code) === "OWNER"));
+            const ownerScope = "owner";
+            const ownerWeekCount = visitCount(ownerScope, owner ? owner.legacy_user_ids.map(String) : [], owner ? owner.user_id : "");
+            console.log(JSON.stringify({ weekFrom: week.from, weekTo: week.to, ownerUserId: owner ? owner.user_id : "", ownerWeekCount, consultationRowsThisWeek: weekConsultations.length }));
             for (const user of users) {
               const nameMatch = match(user.full_name);
               if (!nameMatch) continue;
@@ -143,19 +261,26 @@ jobs:
                 roleActive: access.role.is_active,
                 primary: access.is_primary,
               }));
-              const active = roles.filter((role) => role.accessActive && role.roleActive).map((role) => String(role.code).toUpperCase());
-              const office = active.includes("OWNER") || active.includes("MANAGER");
-              const field = active.length > 0 && active.every((code) => code === "INSTALLER" || code === "CONSULTANT" || code === "MEASURER");
+              const activeRoleCodes = roles.filter((role) => role.accessActive && role.roleActive).map((role) => role.code);
+              const normalizedActiveRoles = [...new Set(activeRoleCodes.map(normalizeRole))];
+              const scope = calendarScope(activeRoleCodes);
+              const legacyIds = user.legacy_user_ids.map(String);
+              const legacyRoles = cards.filter((card) => card && legacyIds.includes(String(card.id || ""))).map((card) => card.role || "");
+              const field = scope === "installer" || scope === "measurer";
               console.log(JSON.stringify({
                 userId: user.user_id,
                 nameMatch,
                 roleCodes: roles.map((role) => role.code),
-                activeRoleCodes: roles.filter((role) => role.accessActive && role.roleActive).map((role) => role.code),
+                activeRoleCodes,
+                normalizedActiveRoles,
                 roleFlags: roles,
+                legacyRoles,
                 userActive: user.is_active,
-                mustChangePassword: user.must_change_password,
-                staffCardLink: user.legacy_user_ids.length > 0 ? "yes" : "no",
-                activeCabinet: office || !field ? "office" : "field",
+                staffCardLink: legacyIds.length > 0 ? "yes" : "no",
+                activeCabinet: field ? "field" : "office",
+                calendarScope: scope,
+                weekCount: visitCount(scope, legacyIds, user.user_id),
+                ownerWeekCount,
               }));
             }
             await prisma.$disconnect();
@@ -167,6 +292,8 @@ jobs:
           NODE
           REMOTE
       - name: Google Maps key (set or not, no key printed)
+        if: always()
+        continue-on-error: true
         run: |
           ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
           # Read-only. Prints only whether each Maps key env var is set, and the
@@ -221,6 +348,8 @@ jobs:
           PY
           REMOTE
       - name: From the internet
+        if: always()
+        continue-on-error: true
         run: |
           # Diagnostic only; the deployment's external gate remains mandatory.
           set +e

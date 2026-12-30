@@ -938,14 +938,36 @@ function crmShellCalendar(user, from, to) {
     const client = links.client;
     const people = [task.responsibleId, ...team].map(id => { const person = id ? getUser(id) : null; return person ? String(person.name || '').trim() : ''; }).filter(Boolean);
     const uniquePeople = [...new Set(people)];
+    const savedColors = (db.settings && db.settings.calendarColors) || {};
+    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+    const linkedOrder = task.orderId ? (Array.isArray(db.orders) ? db.orders : []).find(order => order && order.id === task.orderId) : null;
+    const workKind = (() => {
+      if (!linkedOrder) return '';
+      const kinds = [];
+      const add = kind => { if ((kind === 'film' || kind === 'silicone' || kind === 'electric' || kind === 'finish' || kind === 'other') && !kinds.includes(kind)) kinds.push(kind); };
+      const mapText = value => {
+        const raw = String(value || '').toLowerCase();
+        if (/силикон|silicon|герметик|sealant/.test(raw)) add('silicone');
+        if (/блок|питан|электр|провод|power|wiring|electric|transform|трансформ/.test(raw)) add('electric');
+        if (/стройк|отделк|finish|construction/.test(raw)) add('finish');
+        if (/smart|solar|protective|tint|плёнк|пленк|film|тонир|защитн|privacy|decorative/.test(raw)) add('film');
+      };
+      mapText(linkedOrder.serviceType);
+      (linkedOrder.serviceTypes || []).forEach(mapText);
+      (linkedOrder.extraServices || []).forEach(line => mapText(`${line.offeringName || ''} ${line.label || ''} ${line.name || ''} ${line.type || ''}`));
+      if ((linkedOrder.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
+      return kinds[0] || '';
+    })();
+    const storedColor = /^#[0-9a-fA-F]{6}$/.test(String(task.color || '')) ? String(task.color) : '';
+    const projectColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : (linkedOrder ? (savedColors.install || '#22c55e') : '');
     events.push({
       id: `task:${task.id}`,
       kind: 'task',
-      workKind: '',
-      workKinds: [],
+      workKind,
+      workKinds: workKind ? [workKind] : [],
       service: '',
       title: String(task.title || '').trim() || 'Задача',
-      color: '#7c3aed',
+      color: storedColor || projectColor || '#7c3aed',
       at,
       day: dayKey,
       time,
@@ -1276,6 +1298,7 @@ function crmShellTasks(user) {
       phone: links.phone,
       call: links.call,
       notes: text(t.notes),
+      color: /^#[0-9a-fA-F]{6}$/.test(text(t.color)) ? text(t.color) : '',
       agent: t.source === 'rolan_agent',
       done: t.status === 'done',
       doneAt: text(t.doneAt),
@@ -1357,9 +1380,60 @@ function crmShellInstallerCabinet(user, request) {
     lessons: ACADEMY_LESSONS.filter(item => item.role === 'installer').map(item => ({ title: item.title, outcome: item.outcome, checklist: item.checklist })),
   };
 }
+/**
+ * Owner, 2026-12-29 (voice): «Да, делай ее и выпуск» — the assistant publishes a КП itself and gives the client
+ * link. What «Собрать КП» works out in the browser before it calls the server, worked out by the same functions:
+ * the checks, the total and the snapshot the server publishes. This copy is not saved; an estimate that is not
+ * confirmed yet is confirmed in it, and `estimate.patch` holds exactly the project fields that changed, for the
+ * caller to save when the total was agreed. Publishing itself stays in publishLegacyProposal.
+ */
+function crmShellProposalPublish(user, projectId) {
+  const order = getOrder(projectId);
+  if (!order) return { error: 'not_found' };
+  if (!orderUserCanViewProposal(order, user)) return { error: 'forbidden' };
+  const prop = getPremiumProposalByOrder(order.id);
+  if (!prop) return { error: 'no_proposal' };
+  const issues = [];
+  if (premiumEnsureOrderIds(order)) issues.push('у комнат или окон нет номеров: откройте КП проекта в CRM один раз');
+  const onSite = typeof projectFilmOnSiteProposalIssue === 'function' ? projectFilmOnSiteProposalIssue(order) : '';
+  if (onSite) issues.push(onSite);
+  const footage = typeof projectFootageWithoutMeasureText === 'function' ? projectFootageWithoutMeasureText(order) : '';
+  if (footage) issues.push(footage);
+  const approved = projectEstimateIsApproved(order);
+  const estimate = { approved, issues: approved ? [] : projectEstimateReadiness(order), patch: null, margin_pct: null };
+  premiumHydrateProposal(prop, order);
+  const needsNewVersion = premiumProposalNeedsNewVersion(order, prop);
+  if (!approved && !estimate.issues.length) {
+    if (orderUserCanSeeInternalEconomics(order, user)) estimate.margin_pct = Math.round(orderMarginPct(order) * 1000) / 10;
+    const before = Object.fromEntries(Object.entries(order).map(([key, value]) => [key, JSON.stringify(value)]));
+    projectReapproveEstimate(order, 'Расчёт подтверждён');
+    estimate.patch = Object.fromEntries(Object.entries(order).filter(([key, value]) => value !== undefined && JSON.stringify(value) !== before[key]));
+  }
+  let snapshot = null;
+  let total = 0;
+  let paymentDue = 0;
+  try {
+    const calc = premiumProposalCalc(prop);
+    total = Math.round(premiumNum(calc.total) * 100) / 100;
+    paymentDue = Math.round(premiumNum(calc.paymentDue) * 100) / 100;
+    snapshot = premiumCanonicalSnapshot(prop);
+  } catch (error) {
+    issues.push(String(error?.message || error));
+  }
+  return {
+    proposal: {
+      id: prop.id, version: prop.version || 1, status: prop.status, proposalCode: prop.proposalCode || null,
+      canonicalProposalId: prop.canonicalProposalId || null, publishedAt: prop.publishedAt || null,
+      lastPublishedAt: prop.lastPublishedAt || null, updatedAt: prop.updatedAt || null, expiresAt: prop.expiresAt || null,
+      shared: premiumProposalShared(prop), locked: premiumProposalLocked(prop), needsNewVersion,
+    },
+    selections: prop.selections,
+    issues, estimate, total, paymentDue, snapshot,
+  };
+}
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
-  // Reading only: nothing computed here is ever written back.
+  // Working out only: this copy is never saved. A caller that writes (publishing a КП) saves what it was given itself.
   save = function () {};
   db = payload;
   migrateSchema();
@@ -1395,6 +1469,7 @@ function crmShellRun(input) {
       margin,
     });
   }
+  if (request.model === 'proposalPublish') return JSON.stringify(crmShellProposalPublish(user, String(request.projectId || '')));
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
   if (request.model === 'calendar') return JSON.stringify(crmShellCalendar(user, request.from, request.to));
   if (request.model === 'districts') return JSON.stringify(crmShellDistricts(user, request.period));
