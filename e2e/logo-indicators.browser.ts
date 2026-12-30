@@ -44,6 +44,8 @@ async function main() {
         assert.equal(login.status(), 200);
         await context.addCookies((await context.cookies()).map((cookie: {name: string; value: string}) => ({...cookie, secure: false})));
         const page = await context.newPage();
+        // New Year snow is the holiday mark through 7 January in Los Angeles.
+        await page.clock.setFixedTime(new Date('2026-12-30T20:00:00Z'));
         await page.goto(BASE + '/crm', {waitUntil: 'domcontentloaded', timeout: 60_000});
         await page.locator('.crm-m-tile-bar').first().waitFor({state: 'visible', timeout: 60_000});
         await page.waitForTimeout(800);
@@ -83,6 +85,7 @@ async function main() {
     assert.equal(login.status(), 200);
     await context.addCookies((await context.cookies()).map((cookie: {name: string; value: string}) => ({...cookie, secure: false})));
     const page = await context.newPage();
+    await page.clock.setFixedTime(new Date('2026-12-30T20:00:00Z'));
     await page.goto(BASE + '/crm', {waitUntil: 'domcontentloaded', timeout: 60_000});
     await page.locator('.crm-m-tile-bar').first().waitFor({state: 'visible', timeout: 60_000});
     const still = await page.evaluate(() => {

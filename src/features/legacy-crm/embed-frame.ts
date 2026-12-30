@@ -362,6 +362,18 @@ html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .pdf-document {
   -webkit-text-fill-color: #16212f !important;
   color-scheme: light;
 }
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body .modal-content .tech-sheet,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body .modal-content .cut-sheet {
+  background: #ffffff !important;
+  color: #16212f !important;
+  -webkit-text-fill-color: #16212f !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .pdf-document *,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body .modal-content .tech-sheet :is(h1, h2, h3, p, b, div, span),
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body .modal-content .cut-sheet :is(h1, h2, h3, p, b, div, span) {
+  color: #16212f !important;
+  -webkit-text-fill-color: #16212f !important;
+}
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] input,
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] select,
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] textarea {
