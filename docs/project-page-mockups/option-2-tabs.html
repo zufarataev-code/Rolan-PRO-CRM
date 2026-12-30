@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Макет 2 · Вкладки</title>
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+  <div id="page">
+    <div class="mock-banner">Макет 2 из 5 · вкладки <small>не прод · вымышленный клиент</small></div>
+    <div data-rp="tools"></div>
+    <section class="card" style="margin-bottom:.75rem">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div data-rp="client"></div>
+        <div style="min-width:16rem;flex:1" data-rp="money"></div>
+      </div>
+      <div style="margin-top:.8rem" data-rp="stages"></div>
+    </section>
+    <div class="tabs" style="margin-bottom:.75rem">
+      <button class="is-on" type="button">Обзор</button>
+      <button type="button">Состав</button>
+      <button type="button">Документы</button>
+      <button type="button">Деньги</button>
+      <button type="button">Монтаж</button>
+      <button type="button">История</button>
+    </div>
+    <div class="stack">
+      <section class="card next">
+        <div class="kicker">Что делать сейчас</div>
+        <h2>Собрать КП</h2>
+        <p>Этап КП. Расчёт готов, клиенту ещё не отправляли.</p>
+        <button class="btn btn-lg" type="button">Сформировать КП</button>
+      </section>
+      <section class="card">
+        <h2 style="margin-bottom:.55rem">До монтажа · 2 шага</h2>
+        <div data-rp="gate"></div>
+      </section>
+      <section class="card">
+        <h2 style="margin-bottom:.55rem">Заметки</h2>
+        <div data-rp="notes"></div>
+      </section>
+      <section class="card">
+        <div data-rp="repeat"></div>
+      </section>
+      <p class="muted">Остальные вкладки держат состав, документы, аванс, расходы, монтаж, акт, доплаты и ленту. На этом кадре открыт «Обзор».</p>
+    </div>
+  </div>
+  <script src="shared-blocks.js"></script>
+  <script>document.querySelectorAll("[data-rp]").forEach((el) => { el.innerHTML = RP[el.dataset.rp]; });</script>
+  <script src="chrome.js"></script>
+</body>
+</html>

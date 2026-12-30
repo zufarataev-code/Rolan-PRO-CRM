@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Макет 3 · Две колонки</title>
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+  <div id="page">
+    <div class="mock-banner">Макет 3 из 5 · две колонки, сводка справа <small>не прод · вымышленный клиент</small></div>
+    <div data-rp="tools"></div>
+    <div class="split">
+      <div class="stack">
+        <section class="card next">
+          <div class="kicker">Что делать сейчас · этап 3 из 8</div>
+          <h2>Собрать КП</h2>
+          <p>Замер сдан, размеры точные. Соберите КП и отправьте клиенту.</p>
+          <button class="btn btn-lg" type="button">Сформировать КП</button>
+        </section>
+        <section class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:.55rem"><h2>Ход проекта</h2><span class="pill now">КП</span></div>
+          <div data-rp="stages"></div>
+        </section>
+        <section class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:.55rem"><h2>Состав проекта</h2><b>$4,860.00</b></div>
+          <div data-rp="services"></div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">Заметки</h2>
+          <div data-rp="notes"></div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">История</h2>
+          <div class="stack">
+            <div class="note"><small>29 дек, 15:10</small><div>Замер сдан · 6 окон · LiDAR</div></div>
+            <div class="note"><small>28 дек, 10:02</small><div>Проект создан из повторного клиента</div></div>
+          </div>
+        </section>
+      </div>
+      <aside class="stack sticky">
+        <section class="card">
+          <div data-rp="client"></div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">Деньги</h2>
+          <div data-rp="money"></div>
+          <div style="margin-top:.7rem" data-rp="deposit"></div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">Документы</h2>
+          <div data-rp="docs"></div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.4rem">Монтаж</h2>
+          <p class="muted" style="margin:0 0 .5rem">Дата не назначена · бригада не выбрана</p>
+          <button class="btn-ghost btn-block" type="button">Заказ-наряд</button>
+          <div style="margin-top:.7rem" data-rp="gate"></div>
+        </section>
+        <section class="card" data-rp="repeat"></section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">Расходы и маржа</h2>
+          <div data-rp="expenses"></div>
+        </section>
+        <section class="card" data-rp="extra"></section>
+      </aside>
+    </div>
+  </div>
+  <script src="shared-blocks.js"></script>
+  <script>document.querySelectorAll("[data-rp]").forEach((el) => { el.innerHTML = RP[el.dataset.rp]; });</script>
+  <script src="chrome.js"></script>
+</body>
+</html>

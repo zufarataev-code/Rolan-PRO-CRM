@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Макет 4 · Лента</title>
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+  <div id="page">
+    <div class="mock-banner">Макет 4 из 5 · лента проекта <small>не прод · вымышленный клиент</small></div>
+    <div data-rp="tools"></div>
+    <section class="card" style="margin-bottom:.75rem">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="kicker">R-261228-418 · этап 3 из 8</div>
+          <h1>Марина Ковалёва</h1>
+          <p class="muted" style="margin:.2rem 0 0">+1 (323) 555-0148 · 1842 Oak Avenue</p>
+        </div>
+        <div class="row">
+          <span class="pill now">КП</span>
+          <span class="pill">Повторный клиент</span>
+        </div>
+      </div>
+      <div style="margin-top:.75rem" data-rp="money"></div>
+      <div class="contacts" style="margin-top:.7rem">
+        <a href="#">SMS</a><a href="#">WhatsApp</a><a href="#">Почта</a><a href="#">Карточка</a>
+      </div>
+    </section>
+
+    <div class="split">
+      <div class="feed">
+        <div class="event">
+          <div><div class="dot"></div><div class="rail"></div></div>
+          <section class="card" style="margin-bottom:.7rem">
+            <div class="kicker">28 дек · готово</div>
+            <h2>Проект создан</h2>
+            <p class="muted" style="margin:.3rem 0 0">Из повторного клиента. Прошлый объект R-261102-214.</p>
+          </section>
+        </div>
+        <div class="event">
+          <div><div class="dot"></div><div class="rail"></div></div>
+          <section class="card" style="margin-bottom:.7rem">
+            <div class="kicker">29 дек · готово</div>
+            <h2>Замер сдан</h2>
+            <p class="muted" style="margin:.3rem 0 .5rem">6 окон · 146.4 sq ft · точные размеры · LiDAR</p>
+            <button class="btn-ghost" type="button">Открыть размеры</button>
+          </section>
+        </div>
+        <div class="event now">
+          <div><div class="dot"></div><div class="rail"></div></div>
+          <section class="card next" style="margin-bottom:.7rem">
+            <div class="kicker">Что делать сейчас</div>
+            <h2>Собрать КП</h2>
+            <p>Расчёт готов. Дальше по ленте: отправка клиенту, аванс, дата монтажа.</p>
+            <button class="btn btn-lg" type="button">Сформировать КП</button>
+            <div style="margin-top:.8rem" data-rp="services"></div>
+          </section>
+        </div>
+        <div class="event future">
+          <div><div class="dot"></div><div class="rail"></div></div>
+          <section class="card" style="margin-bottom:.7rem">
+            <div class="kicker">Дальше</div>
+            <h2>Отправить КП и получить аванс</h2>
+            <div style="margin-top:.6rem" data-rp="deposit"></div>
+          </section>
+        </div>
+        <div class="event future">
+          <div><div class="dot"></div><div class="rail"></div></div>
+          <section class="card" style="margin-bottom:.7rem">
+            <div class="kicker">Дальше</div>
+            <h2>Назначить монтаж</h2>
+            <p class="muted">Дата не назначена. Заказ-наряд, ТЗ-лист и задание подрядчику откроются здесь же.</p>
+            <div data-rp="docs"></div>
+          </section>
+        </div>
+        <div class="event future">
+          <div><div class="dot"></div></div>
+          <section class="card">
+            <div class="kicker">Дальше</div>
+            <h2>Акт, оплата, закрытие</h2>
+            <p class="muted" style="margin:.3rem 0 0">Акт появится после монтажа. Доплаты монтажникам — у владельца на этом шаге.</p>
+          </section>
+        </div>
+      </div>
+      <aside class="stack sticky">
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">Ход проекта</h2>
+          <div class="stages stages-side" aria-label="Этапы проекта">
+            <div class="stage done" style="--stage:#1f4bff"><i class="bar"></i><b>Новый</b><small>готово</small></div>
+            <div class="stage skip" style="--stage:#00b8f0"><i class="bar"></i><b>Консультация</b><small>не нужен</small></div>
+            <div class="stage done" style="--stage:#9628ff"><i class="bar"></i><b>Замер</b><small>6 окон · 146 sq ft</small></div>
+            <div class="stage now" style="--stage:#ff8400"><i class="bar"></i><b>КП</b><small>сейчас · собрать</small></div>
+            <div class="stage" style="--stage:#00cd5f"><i class="bar"></i><b>Монтаж</b><small>дата не назначена</small></div>
+            <div class="stage" style="--stage:#485ce1"><i class="bar"></i><b>Акт</b><small>после монтажа</small></div>
+            <div class="stage" style="--stage:#ff2f45"><i class="bar"></i><b>Оплата</b><small>$0 из $4,860</small></div>
+            <div class="stage" style="--stage:#485ce1"><i class="bar"></i><b>Закрыто</b><small></small></div>
+          </div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">До монтажа</h2>
+          <div data-rp="gate"></div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">Заметки</h2>
+          <div data-rp="notes"></div>
+        </section>
+        <section class="card">
+          <h2 style="margin-bottom:.55rem">Расходы и маржа</h2>
+          <div data-rp="expenses"></div>
+        </section>
+        <section class="card" data-rp="extra"></section>
+      </aside>
+    </div>
+  </div>
+  <script src="shared-blocks.js"></script>
+  <script>document.querySelectorAll("[data-rp]").forEach((el) => { el.innerHTML = RP[el.dataset.rp]; });</script>
+  <script src="chrome.js"></script>
+</body>
+</html>
