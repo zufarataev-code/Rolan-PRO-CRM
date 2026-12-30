@@ -544,13 +544,16 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     const linked = Array.isArray(offering.filmIds) ? offering.filmIds : [];
     return linked.length ? linked.includes(filmId) : true;
   };
-  // In a project: a linked film of any category, or any film of the direction
-  // when the service has no links.
+  // In a project the manager may put any film of the service direction on a
+  // line, even when the owner linked only some films to the service. A linked
+  // film of another category stays allowed. Linking itself stays the owner's.
+  // Owner, 2026-12-30: the manager could not quote black and white smart film
+  // because a linked list refused every other film of the same direction.
   const filmAllowedForProject = (offering: Row, filmId: unknown) => {
     const film = films.find(value => value.id === filmId);
     if (!film) return false;
     const linked = Array.isArray(offering.filmIds) ? offering.filmIds : [];
-    return linked.length ? linked.includes(filmId) : filmBelongsToServiceDirection(film, offering.direction);
+    return linked.includes(filmId) || filmBelongsToServiceDirection(film, offering.direction);
   };
   for (const offering of offerings) {
     if (typeof offering.id !== 'string' || !/^[\w-]{1,120}$/.test(offering.id) || ids.has(offering.id)) return 'Некорректный или повторный ID услуги.';
