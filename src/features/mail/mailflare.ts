@@ -2,7 +2,6 @@ import type { GmailConnection, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { gmailAliasMailboxes, gmailRowVisible } from "@/features/mail/gmail-aliases-core";
-import { legacyIdForUser } from "@/features/team/directory";
 import {
   buildMailflareSendBody,
   mailflareRowToStored,
@@ -174,7 +173,8 @@ export function mailboxReadFilter(config: MailflareConfig, viewer: MailViewer, o
 /** The mail viewer behind a CRM session: the owner sees every mailbox, anyone else the shared one plus their own. */
 export function mailViewerOf(session: { user: { user_id: string; legacy_user_ids?: string[] }; roles: string[] }): MailViewer {
   const userId = session.user.user_id;
-  const ids = [userId, ...(session.user.legacy_user_ids ?? []), legacyIdForUser(userId)];
+  // Only ids linked to this person: a generated card id can belong to someone else's older card.
+  const ids = [userId, ...(session.user.legacy_user_ids ?? [])];
   return { userId, isOwner: session.roles.includes("OWNER"), ids: [...new Set(ids)] };
 }
 
