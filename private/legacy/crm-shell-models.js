@@ -1435,6 +1435,45 @@ function crmShellProposalPublish(user, projectId) {
     issues, estimate, total, paymentDue, snapshot,
   };
 }
+function crmShellRememberAnswers() {
+  const memo = new Map();
+  const wrapOrder = (name, fn) => {
+    if (typeof fn !== 'function') return fn;
+    return function (order) {
+      if (arguments.length !== 1 || !order || typeof order !== 'object' || !order.id) return fn.apply(this, arguments);
+      const key = name + ':' + order.id;
+      if (memo.has(key)) return memo.get(key);
+      const value = fn.apply(this, arguments);
+      memo.set(key, value);
+      return value;
+    };
+  };
+  const wrapId = (name, fn) => {
+    if (typeof fn !== 'function') return fn;
+    return function (id) {
+      if (arguments.length !== 1 || id == null || id === '') return fn.apply(this, arguments);
+      const key = name + ':' + id;
+      if (memo.has(key)) return memo.get(key);
+      const value = fn.apply(this, arguments);
+      memo.set(key, value);
+      return value;
+    };
+  };
+  if (typeof orderRevenue === 'function') orderRevenue = wrapOrder('orderRevenue', orderRevenue);
+  if (typeof orderKanbanRevenue === 'function') orderKanbanRevenue = wrapOrder('orderKanbanRevenue', orderKanbanRevenue);
+  if (typeof projectLines === 'function') projectLines = wrapOrder('projectLines', projectLines);
+  if (typeof orderPaidTotal === 'function') orderPaidTotal = wrapOrder('orderPaidTotal', orderPaidTotal);
+  if (typeof orderPSS === 'function') orderPSS = wrapOrder('orderPSS', orderPSS);
+  if (typeof projectNetMargin === 'function') projectNetMargin = wrapOrder('projectNetMargin', projectNetMargin);
+  if (typeof orderClientOwes === 'function') orderClientOwes = wrapOrder('orderClientOwes', orderClientOwes);
+  if (typeof orderFilmCost === 'function') orderFilmCost = wrapOrder('orderFilmCost', orderFilmCost);
+  if (typeof orderFilmCutMaterialCost === 'function') orderFilmCutMaterialCost = wrapOrder('orderFilmCutMaterialCost', orderFilmCutMaterialCost);
+  if (typeof orderInstallerPayout === 'function') orderInstallerPayout = wrapOrder('orderInstallerPayout', orderInstallerPayout);
+  if (typeof orderAdAllocation === 'function') orderAdAllocation = wrapOrder('orderAdAllocation', orderAdAllocation);
+  if (typeof getClient === 'function') getClient = wrapId('getClient', getClient);
+  if (typeof getOrder === 'function') getOrder = wrapId('getOrder', getOrder);
+}
+
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
   // Working out only: this copy is never saved. A caller that writes (publishing a КП) saves what it was given itself.
@@ -1442,6 +1481,9 @@ function crmShellRun(input) {
   db = payload;
   migrateSchema();
   normalizeClientAccountData();
+  // One answer asks the same project for its price, lines and pay many times.
+  // The figures stay the CRM's own; each order is worked out once for this answer.
+  crmShellRememberAnswers();
   let user = crmShellViewer(viewer);
   // The office calendar still opens when the login has no staff card. Visits do
   // not depend on that link; a missing card must not hide the shared schedule.
@@ -1460,7 +1502,9 @@ function crmShellRun(input) {
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
   if (request.model === 'money') return JSON.stringify(crmShellMoney(user, request));
   if (request.model === 'analytics') return JSON.stringify(crmShellAnalytics(user, request));
-  if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));
+  if (request.model === 'projects') {
+    return JSON.stringify(crmShellProjects(user));
+  }
   if (request.model === 'project') return JSON.stringify(crmShellProject(user, String(request.projectId || '')));
   if (request.model === 'margin') {
     const order = getOrder(String(request.projectId || ''));

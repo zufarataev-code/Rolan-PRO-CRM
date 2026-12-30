@@ -5,7 +5,7 @@ import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { getEnv } from "@/lib/env";
 import { runCrmEngine } from "@/features/crm-shell/engine";
-import { GET as readLegacyState } from "../../legacy-crm/state/route";
+import { readViewerWorkspace } from "../../legacy-crm/state/route";
 import { GET as readConsultations } from "../../consultations/route";
 import { prisma } from "@/lib/db";
 import { withOverviewMoney } from "@/features/crm-shell/money-server";
@@ -37,11 +37,9 @@ export async function GET(request: NextRequest) {
   const raw = request.nextUrl.searchParams.get("period") ?? "week";
   const period = (PERIODS.has(raw as OwnerPeriod) ? raw : "week") as OwnerPeriod;
   const shift = Number(request.nextUrl.searchParams.get("shift") ?? "0");
-  const state = await readLegacyState(request);
-  if (!state.ok) return state;
-  const body = (await state.json()) as { data?: { payload?: Record<string, unknown> } };
-  const payload = body.data?.payload;
-  if (!payload) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
+  const viewed = await readViewerWorkspace(auth.session);
+  if (!viewed) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
+  const payload = viewed.payload;
 
   const viewer = {
     legacyUserIds: auth.session.user.legacy_user_ids ?? [],

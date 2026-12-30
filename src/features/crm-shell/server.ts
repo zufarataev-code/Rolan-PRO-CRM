@@ -12,7 +12,7 @@ import { getEnv } from "@/lib/env";
 import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
 // What this employee may see is decided in one place — the working CRM's state
 // endpoint. The new interface reads through it and never around it.
-import { GET as readLegacyState } from "../../../app/api/v1/legacy-crm/state/route";
+import { readViewerWorkspace } from "../../../app/api/v1/legacy-crm/state/route";
 import { listConsultationsForCalendar } from "@/features/consultations/service";
 import { prisma } from "@/lib/db";
 import { withAnalyticsMoney, withBankMoney, withOverviewMoney } from "@/features/crm-shell/money-server";
@@ -49,16 +49,10 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
     payload = loaded.payload;
     legacyUserIds = loaded.legacyUserIds;
   } else {
-    const state = await readLegacyState(request);
-    if (!state.ok) return state;
-    const body = (await state.json()) as { data?: { payload?: Record<string, unknown> } };
-    payload = body.data?.payload;
-    if (!payload) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
-    const members = await loadDirectoryMembers(payload.users ?? [], { persist: false });
-    legacyUserIds =
-      members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ??
-      auth.session.user.legacy_user_ids ??
-      [];
+    const viewed = await readViewerWorkspace(auth.session);
+    if (!viewed) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
+    payload = viewed.payload;
+    legacyUserIds = viewed.legacyUserIds;
   }
 
   // The calendar also shows consultations booked from leads; the working CRM

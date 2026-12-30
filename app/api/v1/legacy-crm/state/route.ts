@@ -48,6 +48,41 @@ import { businessRules, contactFieldRules, requiredFieldRules, rulesAudit } from
 
 const WORKSPACE_ID = "primary";
 
+type ViewerSession = {
+  user: { user_id: string; legacy_user_ids: string[] };
+  roles: readonly string[];
+  preview: unknown;
+};
+
+/**
+ * What this employee may see. The browser state answer and the /crm screens
+ * both use this, so a screen does not serialize the whole workspace and parse it again.
+ */
+export async function readViewerWorkspace(session: ViewerSession) {
+  const workspace = await readWorkspaceShared();
+  if (!workspace) return null;
+  const members = await loadDirectoryMembers((workspace.payload as { users?: unknown }).users ?? [], {
+    persist: !session.preview,
+  });
+  const viewerMembers = session.preview ? members.map(member => member.userId === session.user.user_id
+    ? { ...member, roles: [...session.roles] } : member) : members;
+  const payload = applyEmployeeDirectory(workspace.payload as Record<string, unknown>, viewerMembers);
+  const legacyUserIds =
+    members.find((member) => member.userId === session.user.user_id)?.legacyUserIds ??
+    session.user.legacy_user_ids;
+  const responsePayload = isPrivilegedLegacyWorkspaceRole(session.roles)
+    ? (hidesOwnerMoney(session.roles) ? withoutOwnerMoney(payload, legacyUserIds) : payload)
+    : createFieldWorkspace(payload, session.roles, legacyUserIds);
+  return {
+    payload: serviceSolutionsForViewer(responsePayload, session.roles.includes(ROLE_CODES.OWNER),
+      session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : [], legacyUserIds) as Record<string, unknown>,
+    legacyUserIds,
+    revision: workspace.revision,
+    updated_at: workspace.updated_at,
+    rawPayload: workspace.payload,
+  };
+}
+
 function workspaceClients(payload: unknown) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
   const clients = (payload as Record<string, unknown>).clients;
@@ -82,37 +117,18 @@ export async function GET(request: NextRequest) {
   }
 
   // Shared between requests and read only (workspace-read.ts): nothing below may change it.
-  const workspace = await readWorkspaceShared();
+  const viewed = await readViewerWorkspace(auth.session);
 
-  if (!workspace) {
+  if (!viewed) {
     return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
   }
 
-  // Employee cards always come from PostgreSQL (one employee directory).
-  // During "view as employee" this read must not write anything.
-  const members = await loadDirectoryMembers((workspace.payload as { users?: unknown }).users ?? [], {
-    persist: !auth.session.preview,
-  });
-  // A manager may also have a field role but normally has one manager card.
-  // In a role preview, derive this employee's cards from the isolated session
-  // roles, in memory only; the directory and production assignments stay intact.
-  const viewerMembers = auth.session.preview ? members.map(member => member.userId === auth.session.user.user_id
-    ? { ...member, roles: auth.session.roles } : member) : members;
-  const payload = applyEmployeeDirectory(workspace.payload as Record<string, unknown>, viewerMembers);
-  const legacyUserIds =
-    members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ??
-    auth.session.user.legacy_user_ids;
-  const responsePayload = isPrivilegedLegacyWorkspaceRole(auth.session.roles)
-    // Owner, 2026-12-11: a manager does not see company finances or anyone else's pay.
-    ? (hidesOwnerMoney(auth.session.roles) ? withoutOwnerMoney(payload, legacyUserIds) : payload)
-    : createFieldWorkspace(payload, auth.session.roles, legacyUserIds);
-
   const data = {
-    payload: serviceSolutionsForViewer(responsePayload, auth.session.roles.includes(ROLE_CODES.OWNER),
-      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : [], legacyUserIds),
-    revision: workspace.revision,
-    updated_at: workspace.updated_at,
+    payload: viewed.payload,
+    revision: viewed.revision,
+    updated_at: viewed.updated_at,
   };
+  const workspace = { payload: viewed.rawPayload, revision: viewed.revision };
   // Owner, 2026-12-18 («Делай все»): a project opened by its link is shown first from the
   // viewer's own workspace cut to that project (project-scope.ts); never cached, never saved.
   const scopedProjectId = request.nextUrl.searchParams.get("order");

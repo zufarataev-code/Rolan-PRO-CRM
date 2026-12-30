@@ -59,7 +59,9 @@ function createSandbox() {
     close() {}
     addEventListener() {}
   }
+  const filmPlans = crmFilmPlans();
   const sandbox: Record<string, unknown> = {
+    __crmFilmPlans: filmPlans,
     console: { log() {}, info() {}, debug() {}, warn() {}, error() {} },
     setTimeout: () => 0,
     clearTimeout() {},
@@ -266,7 +268,7 @@ export function runCrmEngine<T>(
   process.env.TZ = timeZone;
   try {
     script.runInContext(context);
-    const output = vm.runInContext("crmShellRun(__crmShellInput)", context, { timeout: 5000 }) as string;
+    const output = vm.runInContext("crmShellRun(__crmShellInput)", context, { timeout: 12000 }) as string;
     const result = JSON.parse(output) as T;
     cache.delete(key);
     cache.set(key, { at: now, output });
@@ -289,7 +291,12 @@ export function runCrmEngine<T>(
  * employee or another question is a new key and is calculated again. Kept per script, so a rebuilt script in
  * development starts empty; only the text of the answer is kept, never a live object.
  */
-export const ENGINE_CACHE_MS = 15_000;
+export const ENGINE_CACHE_MS = 60_000;
+const filmPlanGlobal = globalThis as typeof globalThis & { __rolanproFilmPlans?: Map<string, unknown> };
+function crmFilmPlans() {
+  filmPlanGlobal.__rolanproFilmPlans ??= new Map();
+  return filmPlanGlobal.__rolanproFilmPlans;
+}
 export const ENGINE_CACHE_SIZE = 50;
 const engineCaches = new WeakMap<vm.Script, Map<string, { at: number; output: string }>>();
 function engineCache(script: vm.Script) {

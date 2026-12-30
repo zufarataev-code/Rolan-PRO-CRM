@@ -432,7 +432,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
 type WorkingWindow = Window & { canonicalLeadRow?: (id: string) => unknown; convertLead?: (id: string) => Promise<void> };
 
 export default function CrmLeadsPage() {
-  const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 10000 });
+  const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 30000 });
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
   const callMode = useCrmData<LeadCallMode>("/api/v1/leads/call-mode", { pollMs: 300000 });
   const doNotCall = useCrmData<DoNotCallMarks>("/api/v1/do-not-call?entity=lead", { pollMs: 60000 });
