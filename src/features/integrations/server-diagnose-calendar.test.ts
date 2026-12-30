@@ -11,4 +11,6 @@ test("server diagnose finds the production Node binary and keeps later checks ru
   assert.match(workflow, /calendarScope/);
   assert.match(workflow, /ownerWeekCount/);
   assert.doesNotMatch(workflow, /full_name.*console\.log/);
+  assert.doesNotMatch(workflow, /must_change_password/);
+  assert.doesNotMatch(workflow, /mustChangePassword/);
 });
