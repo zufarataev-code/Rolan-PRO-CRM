@@ -5,7 +5,7 @@
 - Ветка `cursor/calendar-colored-cards-cbde` от `main` (`7b474e2f`, #1092). Не сливать без слова владельца.
 - На компьютере карточки недели снова цветные: заливка цветом вида, буквы с контрастом не ниже 5:1. Светлая тема больше не красит эти карточки в белый. Функции #1085, #1086, #1092 и светлая карта #1093 сохранены.
 - Задачи календаря отбираются в запросе PostgreSQL (`source: "calendar"`), автозадачи в ответ календаря не попадают. Записи в базе не менялись.
-- Проверено: `npm test` 3441/3441, `tsc --noEmit`, `npm run build`, `e2e/calendar-tasks.browser.ts` и `e2e/calendar-create-task.browser.ts` на тестовой базе. Снимки светлой темы: `/opt/cursor/artifacts/calendar_week_light_1440.png` и `/opt/cursor/artifacts/calendar_week_light_390.png`. Имена на снимках вымышленные. Не слито.
+- Проверено: `npm test` 3441/3441, `tsc --noEmit`, `npm run build`, `e2e/calendar-tasks.browser.ts` и `e2e/calendar-create-task.browser.ts` на тестовой базе. Проверка контраста календаря: 0 нечитаемых текстов, светлая и тёмная тема, 1280 и 390. Инициалы на строке услуги стоят на белом круге с тёмными буквами. Снимки светлой темы: `/opt/cursor/artifacts/calendar_week_light_1440.png` и `/opt/cursor/artifacts/calendar_week_light_390.png`. Имена на снимках вымышленные. Не слито.
 
 ## 2026-12-30 — Календарь без автозадач, задачи короткими плашками (Cursor)
 

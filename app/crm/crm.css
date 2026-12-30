@@ -2222,6 +2222,14 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
     -webkit-text-fill-color: #002e32 !important;
     border-color: #d2e3da !important;
   }
+  /* Initials sit on their own circle. The dark theme paints that circle dark; card ink is dark on yellow and green. */
+  html body .rp-crm .crm-cal-row .crm-cal-row-crew i {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
   html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group)::after {
     background: #fff !important;
     box-shadow: 0 0 3px #fff, 0 0 6px var(--crm-cal-bg) !important;
