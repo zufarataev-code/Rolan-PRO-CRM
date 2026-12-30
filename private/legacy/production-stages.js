@@ -5327,7 +5327,6 @@ function projectFeedHtml(o, c, u, ctx) {
     ${projectPastProjectsHtml(o, money)}
     ${ctx.canSeeInternalEconomics && (lines.length || projectPendingSizedServices(o).length) ? projectOwnerFinanceHtml(o, u, { historical: projectIsHistory(o) }) : ''}
     ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
-    ${projectRunningDepositHtml(o, { canManage, money })}
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
@@ -5338,6 +5337,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${showServices ? '' : projectSizesBarHtml(o, windows)}
     ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
+    ${projectRunningDepositHtml(o, { canManage, money })}
     <div class="project-feed-docs">${docs}</div>
     ${projectFeedHistoryHtml(o, u)}
     ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
