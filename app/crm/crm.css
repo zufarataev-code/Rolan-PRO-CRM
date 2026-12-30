@@ -2052,7 +2052,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-cal-map-fallback p { color: #f4fffb; -webkit-text-fill-color: #f4fffb; }
 .rp-crm .crm-cal-district { border-color: rgb(143 208 180 / .4); background: rgb(4 28 32 / .88); color: #f4fffb; }
 .rp-crm .crm-cal-neon-map .gm-err-container { display: none !important; }
-.rp-crm .crm-cal-map-stage { position: relative; }
+.rp-crm .crm-cal-map-stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .rp-crm .crm-cal-map-canvas { touch-action: none; }
 .rp-crm .crm-cal-neon-map .crm-cal-map-canvas { background: #041c1a; box-shadow: inset 0 0 28px rgb(143 208 180 / .28); }
 .rp-crm .crm-cal-map-tools {
@@ -2075,7 +2075,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
   font: 800 1rem/1 system-ui, sans-serif;
   box-shadow: 0 0 10px rgb(143 208 180 / .45);
 }
-.rp-crm .crm-cal-neon-map.is-full {
+.rp-crm .crm-cal-map.is-full {
   position: fixed;
   inset: 0;
   z-index: 80;
@@ -2083,13 +2083,17 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
   border-radius: 0;
   display: flex;
   flex-direction: column;
-  background: #041c1a;
+  background: var(--card, #ffffff);
 }
-.rp-crm .crm-cal-neon-map.is-full .crm-cal-map-stage,
-.rp-crm .crm-cal-neon-map.is-full .crm-cal-map-canvas {
-  flex: 1;
-  height: auto !important;
+.rp-crm .crm-cal-neon-map.is-full { background: #041c1a; }
+.rp-crm .crm-cal-map.is-full .crm-cal-map-stage {
+  flex: 1 1 auto;
   min-height: 0;
+}
+.rp-crm .crm-cal-map.is-full .crm-cal-map-canvas {
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 240px;
 }
 .rp-crm .crm-owner-districts li.crm-cal-district {
   box-shadow: 0 0 10px rgb(143 208 180 / .35);

@@ -48,6 +48,10 @@ test("the neon map keeps its own style, touch zoom, and a fresh lookup after a f
   assert.match(source, /pointsForOpeningView/);
   assert.match(source, /На весь экран/);
   assert.match(source, /Приблизить/);
+  assert.match(source, /crm-cal-map crm-cal-neon-map/);
+  const css = readFileSync("app/crm/crm.css", "utf8");
+  assert.match(css, /\.crm-cal-map\.is-full \.crm-cal-map-canvas/);
+  assert.match(css, /\.crm-cal-map-stage \{[^}]*display: flex/);
   assert.doesNotMatch(source, /neon && mapId/);
   const models = readFileSync("private/legacy/crm-shell-models.js", "utf8");
   assert.match(models, /lat === 0 && lon === 0/);

@@ -12,8 +12,8 @@ import { googleMapsErrorCode, googleMapsErrorReason } from "@/features/crm-shell
 import { cachedPoint, clusterPins, LA_FALLBACK, pointsForOpeningView, usablePoint, type MapPoint } from "@/features/crm-shell/calendar-map-geo";
 
 const cnMap = (neon: boolean) => neon
-  ? "crm-cal-neon-map bg-card mb-4 overflow-hidden rounded-xl border"
-  : "bg-card mb-4 overflow-hidden rounded-xl border";
+  ? "crm-cal-map crm-cal-neon-map bg-card mb-4 overflow-hidden rounded-xl border"
+  : "crm-cal-map bg-card mb-4 overflow-hidden rounded-xl border";
 
 /*
  * The calendar map of the new interface — the same Google Map the working
