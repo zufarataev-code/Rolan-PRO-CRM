@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { buildOperationsRequestFingerprint } from "@/lib/operations-agent/idempotency";
 import type { OperationsAgentResult } from "@/lib/operations-agent";
 import { MCP_TOOLS, mcpToolListing } from "@/lib/mcp/tools";
@@ -19,7 +21,7 @@ const INSTRUCTIONS =
   "update_crm_project changes an existing project (client details, address, consultation, measurement and installation dates, people, notes) with the same rules and history as the CRM card, " +
   "replace_crm_project_windows replaces a project's measured windows from a list of glass sizes in inches, each with its room (dry_run shows them first), " +
   "edit_crm_project_window adds, changes or removes one window, set_crm_project_film puts a catalog film on the project, a room or windows, " +
-  "create_crm_proposal and update_crm_proposal prepare the КП draft (rooms and windows in it, film, payment, hidden sizes; prices from the catalog, the client link after publishing in the CRM), " +
+  "create_crm_proposal and update_crm_proposal prepare the КП draft (rooms and windows in it, film, payment, hidden sizes; prices from the catalog), publish_crm_proposal publishes that КП the way the CRM's own button does and gives the client link (dry_run shows the total first; it sends nothing), " +
   "and add_stock_receipt receives a supplier's invoice into the warehouse (the same invoice only once). " +
   "The connector cannot delete projects, pay, message clients, or change prices or payroll.";
 
@@ -72,7 +74,7 @@ async function callTool(params: Record<string, unknown>, ctx: McpContext) {
     idempotencyKey =
       given.length >= 8
         ? `${ctx.integration}:${given}`.slice(0, 191)
-        : `${ctx.integration}:${day}:${buildOperationsRequestFingerprint(tool.action, args)}`;
+        : `${ctx.integration}:${day}:${tool.repeatable ? randomUUID() : buildOperationsRequestFingerprint(tool.action, args)}`;
   }
 
   const result = await ctx.run({ action: tool.action, args, idempotencyKey });

@@ -16,7 +16,7 @@ import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 const LEGACY_DIR = path.join(process.cwd(), "private", "legacy");
 // The modules the working CRM is composed from, plus the read models of the new interface.
-const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "contractor-job.js", "crm-shell-models.js", "owner-dynamics-model.js"];
+const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "installer-day.js", "contractor-job.js", "staff-notes.js", "crm-shell-models.js", "owner-dynamics-model.js"];
 export const DEFAULT_TIME_ZONE = "America/Los_Angeles";
 
 let compiled: vm.Script | null = null;
@@ -170,7 +170,8 @@ export type EngineRequest =
   | { model: "project"; projectId: string }
   | { model: "margin"; projectId: string }
   /** The server's own match of Zelle payments to projects; the answer is a list of changes (payments/zelle-match.ts). */
-  | { model: "bankMatch"; transactions: unknown[]; proposals: unknown[]; since?: string };
+  | { model: "bankMatch"; transactions: unknown[]; proposals: unknown[]; since?: string }
+  | { model: "proposalPublish"; projectId: string };
 
 /**
  * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are
@@ -178,7 +179,8 @@ export type EngineRequest =
  * it is, never what it shows, yet every screen used to carry all of them through the engine: the whole text
  * was copied, hashed for the short cache and parsed again inside the CRM script. Only the beginning of each
  * one ("data:image/jpeg;base64,") is passed on, so "is there a photo" and "is it a picture" read the same.
- * The one project page that shows its own photos gets that project's pictures in full.
+ * The one project page that shows its own photos gets that project's pictures in full, and so does a КП being
+ * published, whose project fields may be saved back.
  */
 export const ENGINE_INLINE_FILE_LIMIT = 2048;
 
@@ -217,7 +219,7 @@ function slimValue(value: unknown): unknown {
 /** The workspace as the engine needs it: the same records, without the inside of stored pictures and files. Never changes `payload`. */
 export function slimEnginePayload(payload: unknown, request: EngineRequest): unknown {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
-  const keepId = request.model === "project" ? request.projectId : null;
+  const keepId = request.model === "project" || request.model === "proposalPublish" ? request.projectId : null;
   const source = payload as Record<string, unknown>;
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(source)) {

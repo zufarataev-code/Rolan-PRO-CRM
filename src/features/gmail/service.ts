@@ -4,6 +4,7 @@ import { decryptGmailToken, encryptGmailToken } from "@/features/gmail/crypto";
 import { cleanGmailLabelName, isGmailMessageId, isGmailUserLabelId, providerLabelChange, userGmailLabels, type GmailMessageMutation } from "@/features/gmail/labels";
 import { applyLocalLabelChange, MAILFLARE_ID_PREFIX, PRIVATE_SUBJECT, type MailViewer } from "@/features/mail/mailflare-core";
 import { activeMailflare, sendViaMailflare, syncMailflare } from "@/features/mail/mailflare";
+import { gmailAliasMailboxes } from "@/features/mail/gmail-aliases-core";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 
@@ -385,6 +386,21 @@ export function buildRawGmailMessage(input: { from: string; to: string; subject:
   return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${input.body}`, "utf8").toString("base64url");
 }
 
+/**
+ * The From of a Gmail letter: info@, or a manager's alias of it that the writer was checked against
+ * (CRM_GMAIL_ALIASES). An address that is not one of them is refused, never swapped silently.
+ * Gmail sends from an alias only when it is a «Send mail as» address of info@; otherwise Google
+ * itself puts info@ in From, so a missing setup never loses the letter.
+ */
+function gmailSendingAddress(accountAddress: string, checked?: string | null) {
+  const wanted = (checked || "").trim().toLowerCase();
+  const account = accountAddress.trim().toLowerCase();
+  if (!wanted || wanted === account) return accountAddress;
+  const alias = gmailAliasMailboxes(process.env)?.find(box => !box.shared && box.address === wanted);
+  if (!alias) throw new Error("This mailbox is not available to you.");
+  return alias.address;
+}
+
 export async function sendPrimaryGmail(input: {
   to: string;
   subject: string;
@@ -393,7 +409,7 @@ export async function sendPrimaryGmail(input: {
   inReplyTo?: string | null;
   legacyOrderId?: string | null;
   legacyClientId?: string | null;
-  /** Mailflare only: who writes and which of their mailboxes the letter goes from. Gmail has one account. */
+  /** Who writes and which of their mailboxes the letter goes from (Mailflare boxes, or Gmail aliases of info@). */
   viewer?: MailViewer | null;
   from?: string | null;
   fromChecked?: string | null;
@@ -404,11 +420,12 @@ export async function sendPrimaryGmail(input: {
   const mailflare = activeMailflare();
   if (mailflare) return sendViaMailflare(mailflare, connection, input);
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
+  const from = gmailSendingAddress(connection.email_address, input.fromChecked);
   const result = await gmailRequest<GmailMessageResource>(connection, "/messages/send", {
     method: "POST",
     body: JSON.stringify({
       raw: buildRawGmailMessage({
-        from: connection.email_address,
+        from,
         to: input.to,
         subject: input.subject,
         body: input.body,
@@ -593,4 +610,58 @@ export async function fetchPlaudEmails(isKnown: (gmailId: string) => Promise<boo
     pageToken = list.nextPageToken;
   }
   return { alias, messages };
+}
+
+export type ParcelLetter = { id: string; from: string; subject: string; body: string; sentAt: Date; headers: Record<string, string> };
+
+/**
+ * Film on its way (Owner, 2026-12-28): the letters of the last days that may be about a parcel, from UPS itself and from
+ * suppliers. Reading only. The letters the CRM already keeps are looked at too, whatever mailbox brought them.
+ */
+export async function fetchParcelLetters(days: number, isKnown: (messageId: string) => Promise<boolean>) {
+  const found = new Map<string, ParcelLetter>();
+  const connection = await primaryGmailConnection();
+  if (connection?.is_active) {
+    const queries = [
+      `from:(pkginfo@ups.com OR mcinfo@ups.com) newer_than:${days}d`,
+      `newer_than:${days}d -in:sent -from:ups.com -category:promotions (tracking OR shipped OR shipment OR UPS OR трек OR трекер)`,
+    ];
+    for (const query of queries) {
+      let pageToken = "";
+      for (let page = 0; page < 3; page += 1) {
+        const list = await gmailRequest<{ messages?: Array<{ id?: string }>; nextPageToken?: string }>(
+          connection, `/messages?maxResults=100&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+        for (const item of list.messages || []) {
+          if (!item.id || found.has(item.id) || await isKnown(item.id)) continue;
+          const message = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(item.id)}?format=full`);
+          const headers = message.payload?.headers || [];
+          found.set(item.id, {
+            id: item.id,
+            from: senderParts(headerValue(headers, "From")).email || "",
+            subject: headerValue(headers, "Subject"),
+            body: gmailPartText(message.payload),
+            sentAt: new Date(Number(message.internalDate || Date.now())),
+            headers: Object.fromEntries(headers.filter(h => h.name).map(h => [h.name!, h.value || ""])),
+          });
+        }
+        pageToken = list.nextPageToken || "";
+        if (!pageToken) break;
+      }
+    }
+  }
+  const stored = await prisma.gmailMessage.findMany({
+    where: {
+      direction: "inbound", sent_at: { gte: new Date(Date.now() - days * 86_400_000) },
+      OR: [{ sender_email: { endsWith: "@ups.com" } }, { body_text: { contains: "1Z" } }, { subject: { contains: "1Z" } }],
+    },
+    orderBy: { sent_at: "desc" }, take: 300,
+  });
+  for (const message of stored) {
+    if (found.has(message.gmail_message_id) || await isKnown(message.gmail_message_id)) continue;
+    found.set(message.gmail_message_id, {
+      id: message.gmail_message_id, from: message.sender_email || "", subject: message.subject, body: message.body_text, sentAt: message.sent_at,
+      headers: message.raw_headers && typeof message.raw_headers === "object" && !Array.isArray(message.raw_headers) ? message.raw_headers as Record<string, string> : {},
+    });
+  }
+  return [...found.values()];
 }

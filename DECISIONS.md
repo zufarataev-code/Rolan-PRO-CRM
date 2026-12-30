@@ -1,5 +1,35 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — The shared calendar is open to every office login; field logins see only their own visits
+
+- Owner, 2026-12-29. A login that is only an installer, only a measurer, or only those field roles sees its own installs or measurements. Every other staff login, including a manager who also has a field flag and a role the CRM does not recognise, sees every measurement, install and consultation. A missing staff card does not hide the office calendar.
+
+## 2026-12-29 — Staff notes stay on the existing comment and activity records
+
+- A project note is the existing order comment: a timeline event with `key: "notes"`. A lead note is a row of the existing activity log, `lead.staff_note`. The lead's intake text in `Lead.notes` is unchanged. When a lead becomes a project, its notes are copied onto that project and marked «из лида». Notes are archived, not deleted. The owner and managers write; field roles read notes on their assigned projects. No client message is sent.
+
+## 2026-12-29 — Measurement property type chooses the room names
+
+- Owner, 2026-12-29. A measurement starts with «Резиденция» or «Коммерческое». The choice is stored on the measurement and can be changed later. A new measurement for a B2B client or a company defaults to commercial; otherwise residential. An existing measurement without a stored type stays residential and is not rewritten.
+- This replaces, for the operating measurement, the older rule that site type is never inferred from B2B/B2C. New Order still asks for the site type itself.
+- Room-name lists are owner settings, not a hard-coded catalog beyond the starting defaults. Commercial offices and meeting rooms number themselves. Facade windows may add a side and a floor.
+
+## 2026-12-29 — A manager login sees the shared calendar even when the role or the staff card is written differently
+
+- The office calendar is one schedule for the owner and every manager. A login whose role is stored as `manager`, `sales`, `office` or `Менеджер` is a manager. A login whose staff card is linked only while the calendar is opening still gets that card. Field roles stay on their own visits.
+
+## 2026-12-29 — Dated tasks stand on the shared calendar
+
+- The office calendar shows open tasks that have a date, next to consultations, measurements, installs and claims. A task without a date stays in «Задачи». The owner sees every such task. A manager sees his own tasks and the shared tasks that have no assignee. The same task is shown once. Field calendars stay as they were.
+
+## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
+
+- Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».
+- The shared CRM data holds only the state and the day of the film (`order.filmDelivery`). The supplier, order number, sum, tracking number, customs and places stay in the owner's tables and are removed on the server for everyone else.
+- The shared mailbox stays shared: a manager sees suppliers' letters in «Почта» («инфо это общая почта, они должны видеть»), only UPS's own letters are the owner's. The rule stands in one file, `src/features/gmail/manager-mail.ts`.
+- The day comes from UPS's own letters and its official tracking service. The CRM never reads the public tracking page: UPS forbids programs there.
+- When UPS moves the day and the film misses the installation, the project's manager gets a task. The automatic apology to the client is a separate switch of the owner, off by default, at most one letter per planned installation day.
+
 ## 2026-12-28 — One «Сообщения» section for every channel (Owner)
 
 - Owner, 2026-12-28 (voice): Messenger conversations must be visible in the CRM, in one place with WhatsApp and SMS, and files must be sendable from the conversation.

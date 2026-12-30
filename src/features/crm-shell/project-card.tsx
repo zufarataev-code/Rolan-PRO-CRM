@@ -8,6 +8,8 @@ import { Pill, UrgencyPill } from "@/features/crm-shell/ui";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 
+export const DELIVERY_TONE = { good: "ok", plain: "info", warn: "warn", bad: "danger" } as const;
+
 /** One project in the funnel: who, how much, what is next. */
 export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageColor?: string }) {
   const stage = stageColor || card.accent?.color || "#8FD0B4";
@@ -40,6 +42,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
         <UrgencyPill label={card.urgency} />
         {card.debt > 0 && card.paid > 0 ? <Pill tone="warn">долг {money(card.debt)}</Pill> : null}
         {card.withoutMeasure ? <Pill tone="info">Без замера</Pill> : null}
+        {card.notesCount ? <span title={card.notesPreview || undefined} data-notes-count={card.notesCount}><Pill>Заметки · {card.notesCount}</Pill></span> : null}
         {card.missing?.length ? <span data-intake-gaps><Pill tone="warn">Не заполнено: {card.missing.join(", ")}</Pill></span> : null}
       </div>
       {card.installationAt ? <div className="text-muted-foreground mt-2 text-xs">Монтаж: {dateTime(card.installationAt)}</div> : null}
@@ -52,7 +55,12 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
           </span>
         </div>
       ) : null}
-      {card.material ? (
+      {card.delivery ? (
+        <div className="mt-2 [&_.crm-pill]:max-w-full [&_.crm-pill]:rounded-xl [&_.crm-pill]:whitespace-normal" data-film-delivery={card.delivery.tone}>
+          <Pill tone={DELIVERY_TONE[card.delivery.tone]}>{card.delivery.title}{card.delivery.day ? ` · ${card.delivery.day}` : ""}</Pill>
+        </div>
+      ) : null}
+      {card.material && !card.delivery ? (
         <div className="mt-2" data-material-progress>
           <div className="text-muted-foreground flex items-center justify-between gap-2 text-[11px]">
             <span className="truncate">{card.material.stage}</span>
