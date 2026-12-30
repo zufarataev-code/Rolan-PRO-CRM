@@ -208,6 +208,8 @@ async function main() {
               services: directions.map(node => style(node.querySelector('.project-service-row')!).backgroundColor),
             };
           });
+          const ownerFinance: string[] = await page.evaluate(() => Array.from(document.querySelectorAll('[data-owner-finance] [data-owner-finance-item]')).map(node => (node as HTMLElement).dataset.ownerFinanceItem || ''));
+          if (JSON.stringify(ownerFinance) !== JSON.stringify(['revenue','received','due','film','labor','manager','other','total'])) failures.push(`card-finance@${label}: complete owner summary missing: ${JSON.stringify(ownerFinance)}`);
           const expected = ['lead','consult','measure','proposal','production','install','act','payment','done'].map(key => stageNeon(key, 'missing').toLowerCase());
           const rgb = (hex: string) => `rgb(${parseInt(hex.slice(1,3),16)}, ${parseInt(hex.slice(3,5),16)}, ${parseInt(hex.slice(5,7),16)})`;
           report.push(`card-neon@${label}: ${JSON.stringify(colours)}`);

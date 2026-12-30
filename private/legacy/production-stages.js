@@ -5212,6 +5212,54 @@ function projectFeedHistoryHtml(o, user) {
   return `<section class="project-feed-section project-feed-history" data-project-history><div class="project-feed-head"><h3>История проекта</h3><span class="project-feed-chip">${events.length}</span></div>${recent ? `<ol class="project-history-list">${recent}</ol>` : '<div class="project-feed-empty">История пока пустая</div>'}${events.length > 5 ? `<details class="project-history-more"><summary>Все события (${events.length})</summary><ol class="project-history-list">${events.slice(5).map(row).join('')}</ol></details>` : ''}</section>`;
 }
 
+/** Internal overview, never an invoice or a client proposal. No writes or additional accruals. */
+function projectOwnerFinanceHtml(o, u, { historical = false } = {}) {
+  if (u?.role !== 'owner' || !orderUserCanSeeInternalEconomics(o, u)) return '';
+  const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
+  const receipts = Math.max(0, Number(orderPaidTotal(o)) || 0);
+  const legacyPaid = Math.max(0, Number(o.paid) || 0);
+  const hasHistoricalPayment = orderPaidBeforeCrm(o);
+  const paid = receipts || legacyPaid;
+  const received = receipts ? fmtMoneyCents(receipts) : legacyPaid ? fmtMoneyCents(legacyPaid) + ' · отметка' : hasHistoricalPayment ? 'До CRM' : fmtMoneyCents(0);
+  const due = orderClientOwes(o) || hasHistoricalPayment ? fmtMoneyCents(orderDebt(o)) : 'КП не принято';
+  const e = historical ? historyEconomics(o) : orderPSS(o);
+  const crew = historical ? e.crew : orderInstallerPayoutBreakdown(o).byInstaller;
+  const manager = historical ? e.managerName : getUser(o.managerId)?.name || '';
+  const film = e.film;
+  const labor = historical ? e.staff + e.labor : e.installers;
+  const managerPay = historical ? e.managerPay : e.manager;
+  const total = historical ? e.cost + e.managerPay + e.road : e.total;
+  const other = total - film - labor - managerPay;
+  const result = revenue - total;
+  const plan = calcFilmPlan(o);
+  const cut = Number(plan?.consumedSqft) || 0;
+  const missing = projectMissingCosts(o).slice();
+  const priceGaps = historical ? e.filmGaps : orderFilmPriceGaps(o).map(row => row.label);
+  if (priceGaps.length) missing.push('закупочная цена: ' + priceGaps.join(', '));
+  const closed = projectIsSoldForMargin(o) && (CLOSED_PROJECT_STATUSES.includes(o.status) || o.quickProjectImportedCompleted === true);
+  const tone = missing.length ? 'warn' : result < 0 ? 'loss' : 'gain';
+  const metric = (key, label, value) => `<div class="rp-owner-metric" data-owner-finance-item="${key}"><span>${academyEsc(label)}</span><b>${academyEsc(value)}</b></div>`;
+  const crewNames = (crew || []).filter(row => Number(row.amount) > 0).map(row => `${row.name}: ${fmtMoneyCents(row.amount)}`).join(' · ');
+  const detail = historical ? '' : projectFeedBtn('Расходы / расчёт', `openProjectEstimateWorkspace('${o.id}')`);
+  return `<section class="rp-owner-finance" data-owner-finance aria-label="Внутренние финансы проекта">
+    <div class="rp-owner-finance-title"><h3>Финансы проекта</h3><span>Только владельцу</span>${detail}</div>
+    <div class="rp-owner-finance-grid">
+      ${metric('revenue', 'Цена клиенту', fmtMoneyCents(revenue))}
+      ${metric('received', 'Получено', received)}
+      ${metric('due', 'Долг клиента', due)}
+      ${metric('film', cut > 0 ? `Плёнка · раскрой ${cut.toFixed(1)} sqft` : 'Плёнка · себестоимость', fmtMoneyCents(film))}
+      ${metric('labor', 'Монтаж / работы', fmtMoneyCents(labor))}
+      ${metric('manager', manager ? `Менеджер · ${manager}` : 'Менеджер · расчёт', fmtMoneyCents(managerPay))}
+      ${metric('other', historical ? 'Прочие прямые расходы' : 'Прочие расходы / распределение', fmtMoneyCents(other))}
+      ${metric('total', 'Всего затраты', fmtMoneyCents(total))}
+    </div>
+    <div class="rp-owner-finance-result" data-finance-tone="${tone}"><span>${missing.length ? 'Остаток по внесённым затратам' : 'Расчётная прибыль до налога'}</span><b>${fmtMoneyCents(result)}${revenue > 0 && !missing.length ? ` · ${(result / revenue * 100).toFixed(1)}%` : ''}</b></div>
+    ${crewNames ? `<div class="rp-owner-finance-note">Начисления: ${academyEsc(crewNames)}</div>` : ''}
+    ${missing.length ? `<div class="rp-owner-finance-note" data-finance-missing>Неполные затраты: ${academyEsc([...new Set(missing)].join(', '))}. Это не подтверждённая прибыль.</div>` : ''}
+    <div class="rp-owner-finance-note">${closed ? 'Данные проекта; начисления не означают выплату.' : 'Предварительный расчёт; до завершения расходы могут измениться.'}${hasHistoricalPayment && !paid ? ' Оплачен до CRM, отдельные поступления не записаны.' : ''}</div>
+  </section>`;
+}
+
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
   const { canManage, canSeeMoney, measureAction } = ctx;
@@ -5284,7 +5332,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
     ${showServices ? '' : projectSizesBarHtml(o, windows)}
-    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
+    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${ctx.canSeeInternalEconomics && (lines.length || projectPendingSizedServices(o).length) ? projectOwnerFinanceHtml(o, u, { historical: projectIsHistory(o) }) : ''}${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
     ${projectFeedHistoryHtml(o, u)}
@@ -10109,6 +10157,7 @@ function renderHistoryEntryCard(o) {
         <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${orderPaidBeforeCrm(o) && revenue - paidShown > 0.005 ? 'оплачен до CRM' : fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
       </div>
     </div>
+    ${owner && !draft ? projectOwnerFinanceHtml(o, currentUser(), { historical: true }) : ''}
     ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
       <h4>Клиент</h4>
       ${historyClientFieldsHtml(o, client)}
