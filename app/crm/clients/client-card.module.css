@@ -19,13 +19,17 @@
 
 :global(html[data-rp-crm-theme="emerald"]) .card {
   --cc-deep: #07504b;
-  --cc-divider: #43766f;
-  --cc-surface: #112f2a;
-  --cc-tile: #1b4239;
+  --cc-divider: #8fd0b4;
+  --cc-surface: #08282c;
+  --cc-tile: #10403a;
   --cc-ink: #f0fbf5;
   --cc-muted: #b8d8cd;
   --cc-focus: #aaeace;
   --cc-address: #a0ecd0;
+  border-color: #8fd0b4;
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9));
+  box-shadow: 0 0 16px rgb(143 208 180 / .32), inset 0 1px 0 rgb(229 255 242 / .12);
 }
 
 .banner {

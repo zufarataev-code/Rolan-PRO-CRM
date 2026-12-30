@@ -31,9 +31,9 @@ test("in every theme a box that stays light keeps dark ink", () => {
     assert.ok(rule![1].includes(`.${name},`) || rule![1].includes(`.${name})`), `${name}: named in the owner's screenshot of the project card`);
   }
   assert.match(rule![1], /\.bg-blue-50, \.bg-blue-100/, "light utility fills too");
-  // Owner, 2026-12-20: «белый текст на белом» in «Отчёты» — the shell's sections keep .card light.
-  assert.match(rule![1], /\[data-rp-crm-theme="emerald"\]\[data-rp-embed="1"\] body[\s\S]*?:is\(\.card, \.bg-white, \.erp-intake-card\)/,
-    "cards that the embed look keeps light get dark ink in the dark theme");
+  // Dark theme cards are dark glass with light letters. Light boxes that stay light still get dark ink.
+  assert.doesNotMatch(rule![1], /\[data-rp-crm-theme="emerald"\]\[data-rp-embed="1"\] body[\s\S]*?:is\(\.card, \.bg-white, \.erp-intake-card\)/,
+    "emerald embed cards are dark, so they do not take the light-box ink");
   assert.match(rule![2], /--text: #153339;/);
   assert.match(rule![2], /--lg-text: #153339;/);
   assert.match(rule![2], /(?<![-a-z])color: #153339;/);

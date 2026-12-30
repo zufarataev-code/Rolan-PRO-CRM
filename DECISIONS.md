@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — Dark theme keeps the holiday logo animation and coloured indicator bars
+
+- Owner, 2026-12-30: the dark theme of every CRM section follows the owner home and leads screens — dark emerald glass, mint border, coloured bars under figures. The light theme stays light cards with dark letters. Falling snow on the logo stays on, including phone and tablet; only reduced motion stops it. Indicator bars stay coloured in both themes.
+
 ## 2026-12-30 — Warehouse receipt offers every standard roll width, plus a saved custom width
 
 - The «Принять рулон на склад» width list is the standard window, automotive, PPF and smart-film roll widths, each shown in metres and inches. 48″ and 1.22 m are one width. «Другая ширина…» accepts inches or metres. A custom width is stored in that CRM’s `settings.filmRolls.customWidths` and offered again, the same way a brand typed by hand is kept. Existing rolls keep the width number they were saved with; inches or metres are converted only when the width is read.

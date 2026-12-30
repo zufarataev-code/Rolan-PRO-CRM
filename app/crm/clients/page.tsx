@@ -268,7 +268,7 @@ export default function CrmClientsPage() {
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
+            <p className="crm-empty-state text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
               {query || segment !== "all" || periodState.filtered ? "Никого не нашлось" : "Клиентов пока нет"}
             </p>
           )}

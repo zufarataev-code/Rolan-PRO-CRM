@@ -715,7 +715,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   .rp-crm header.rp-crm-topbar .rp-topbar-tools .rp-create { pointer-events: auto; }
   .rp-crm header.rp-crm-topbar .rp-view-desk { display: none !important; }
   .rp-crm header.rp-crm-topbar .rp-logo-link { overflow: visible; height: auto; }
-  .rp-crm header.rp-crm-topbar .rp-living-logo__decoration { display: none !important; }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__decoration { display: block !important; }
   .rp-crm header.rp-crm-topbar .rp-theme-desk { display: none !important; }
   .rp-crm header.rp-crm-topbar [data-crm-unread] a {
     width: 44px;
@@ -860,14 +860,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   }
   .rp-crm header.rp-crm-topbar .rp-living-logo__decoration { display: block !important; }
   .rp-crm header.rp-crm-topbar .rp-living-logo__snow {
-    inset: 0 !important;
+    inset: -4px 0 -2px !important;
     overflow: hidden !important;
   }
   .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
-    animation: none !important;
-    transform: translateY(6px) !important;
-  }
-  .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
+    animation: rp-living-logo-snow 4.8s linear infinite !important;
     width: 3px !important;
     height: 3px !important;
   }
@@ -1392,9 +1389,18 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
   .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo img {
     content: url("/brand/rolan-pro-logo-dark.svg") !important;
   }
-  /* The logo itself is never changed: no holiday snow falls over its letters on the cell. */
+  /* Holiday snow stays on the phone and tablet logo. Only reduced motion stops the fall. */
   .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__snow {
-    display: none !important;
+    display: block !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__flake {
+    animation: rp-living-logo-snow 4.8s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__flake {
+      animation: none !important;
+      transform: translateY(7px);
+    }
   }
 }
 

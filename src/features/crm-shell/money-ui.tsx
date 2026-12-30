@@ -54,6 +54,32 @@ export function Bars({ rows, format = money, tone = "good" }: { rows: readonly {
   );
 }
 
+const TILE_BAR: Record<string, string> = {
+  "На счетах": "#3b82f6",
+  "Клиенты должны": "#f5b82e",
+  "Пришло за неделю": "#22c55e",
+  "Пришло": "#22c55e",
+  "Зарплата к выплате": "#ef4444",
+  "Зарплата": "#ef4444",
+  "Выручка": "#22c55e",
+  "В работе": "#3b82f6",
+  "Проекты в работе": "#3b82f6",
+  "Прибыль до налога": "#7c3aed",
+  "Чистая прибыль": "#7c3aed",
+  "Материалы": "#f5b82e",
+  "Ожидаемый остаток": "#22c55e",
+};
+const TILE_BAR_FALLBACK = ["#3b82f6", "#f5b82e", "#22c55e", "#ef4444", "#7c3aed"] as const;
+
+function tileBarColor(title: string, tone?: "bad") {
+  if (tone === "bad") return "#ef4444";
+  if (TILE_BAR[title]) return TILE_BAR[title];
+  if (title.startsWith("Резерв налога")) return "#f5b82e";
+  let hash = 0;
+  for (const char of title) hash = (hash + char.charCodeAt(0)) % TILE_BAR_FALLBACK.length;
+  return TILE_BAR_FALLBACK[hash];
+}
+
 /** A figure of the home page: what it is, how much, and where to look at it closer. */
 export function MoneyTile({ title, value, note, href, chip, tone }: { title: string; value: string; note?: string; href?: string; chip?: ReactNode; tone?: "bad" }) {
   const body = (
@@ -61,6 +87,7 @@ export function MoneyTile({ title, value, note, href, chip, tone }: { title: str
       <span className="crm-m-tile-title">{title}{chip ? <> {chip}</> : null}</span>
       <span className={cn("crm-m-tile-value", tone === "bad" && "is-bad")}>{value}</span>
       {note ? <small>{note}</small> : null}
+      <span className="crm-m-tile-bar" style={{ ["--crm-tile-bar" as string]: tileBarColor(title, tone) }} aria-hidden="true" />
     </>
   );
   return href ? <Link className="crm-m-tile" href={href}>{body}</Link> : <div className="crm-m-tile">{body}</div>;
