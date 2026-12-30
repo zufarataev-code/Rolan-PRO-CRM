@@ -926,14 +926,36 @@ function crmShellCalendar(user, from, to) {
     const client = links.client;
     const people = [task.responsibleId, ...team].map(id => { const person = id ? getUser(id) : null; return person ? String(person.name || '').trim() : ''; }).filter(Boolean);
     const uniquePeople = [...new Set(people)];
+    const savedColors = (db.settings && db.settings.calendarColors) || {};
+    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+    const linkedOrder = task.orderId ? (Array.isArray(db.orders) ? db.orders : []).find(order => order && order.id === task.orderId) : null;
+    const workKind = (() => {
+      if (!linkedOrder) return '';
+      const kinds = [];
+      const add = kind => { if ((kind === 'film' || kind === 'silicone' || kind === 'electric' || kind === 'finish' || kind === 'other') && !kinds.includes(kind)) kinds.push(kind); };
+      const mapText = value => {
+        const raw = String(value || '').toLowerCase();
+        if (/силикон|silicon|герметик|sealant/.test(raw)) add('silicone');
+        if (/блок|питан|электр|провод|power|wiring|electric|transform|трансформ/.test(raw)) add('electric');
+        if (/стройк|отделк|finish|construction/.test(raw)) add('finish');
+        if (/smart|solar|protective|tint|плёнк|пленк|film|тонир|защитн|privacy|decorative/.test(raw)) add('film');
+      };
+      mapText(linkedOrder.serviceType);
+      (linkedOrder.serviceTypes || []).forEach(mapText);
+      (linkedOrder.extraServices || []).forEach(line => mapText(`${line.offeringName || ''} ${line.label || ''} ${line.name || ''} ${line.type || ''}`));
+      if ((linkedOrder.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
+      return kinds[0] || '';
+    })();
+    const storedColor = /^#[0-9a-fA-F]{6}$/.test(String(task.color || '')) ? String(task.color) : '';
+    const projectColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : (linkedOrder ? (savedColors.install || '#22c55e') : '');
     events.push({
       id: `task:${task.id}`,
       kind: 'task',
-      workKind: '',
-      workKinds: [],
+      workKind,
+      workKinds: workKind ? [workKind] : [],
       service: '',
       title: String(task.title || '').trim() || 'Задача',
-      color: '#7c3aed',
+      color: storedColor || projectColor || '#7c3aed',
       at,
       day: dayKey,
       time,
@@ -1264,6 +1286,7 @@ function crmShellTasks(user) {
       phone: links.phone,
       call: links.call,
       notes: text(t.notes),
+      color: /^#[0-9a-fA-F]{6}$/.test(text(t.color)) ? text(t.color) : '',
       agent: t.source === 'rolan_agent',
       done: t.status === 'done',
       doneAt: text(t.doneAt),

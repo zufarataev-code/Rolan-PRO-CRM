@@ -2218,3 +2218,50 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-page .is-owner-home .crm-m-tile
   border-color: #1eac55 !important;
   color: #f4fff9 !important;
 }
+
+/* Calendar «Создать задачу» stays in the page flow, above the phone dock and below the top bar. */
+.rp-crm .crm-cal-create {
+  position: relative;
+  z-index: 2;
+}
+.rp-crm .crm-cal-create-btn {
+  min-height: 44px;
+}
+.crm-task-dialog-panel {
+  background: #ffffff;
+  color: #002e32;
+}
+.crm-task-dialog-panel input,
+.crm-task-dialog-panel select,
+.crm-task-field {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #3f4f4b;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel input,
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel select,
+html[data-rp-crm-theme="emerald"] .crm-task-field {
+  background: #1c4236;
+  color: #f7fffb;
+  border-color: #d5efe4;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm .rp-main-brand .crm-projects-skin button.crm-cal-create-btn {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  background-image: none !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border: 1px solid #004d4f !important;
+  box-shadow: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-create-btn {
+  background: #0b6b4e !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #0b6b4e !important;
+}

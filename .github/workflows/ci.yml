@@ -605,6 +605,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Create a calendar task with and without a project
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/calendar-create-task.browser.ts
+
+      - name: Calendar create-task screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calendar-create-task-screenshots
+          path: test-results/calendar-create-task/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: The measurer's visit from the calendar to the sizes, phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
