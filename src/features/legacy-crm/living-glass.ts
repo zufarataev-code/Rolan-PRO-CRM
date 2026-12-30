@@ -359,7 +359,49 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]):not(#_#_) body .manag
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
   caret-color: #002e32 !important;
-  border-color: #3f4f4b !important;
+  border-color: #8fd0b4 !important;
+}
+/* Light theme: measurement chips stay coloured and pale, with dark letters. Selected chips are emerald with light letters. */
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on :is(.mm-property-type, .mm-v2-tabs) {
+  background: #e7f6ef !important;
+  border-color: #8fd0b4 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on :is(.mm-property-pill, .mm-v2-pill, .mm-v2-chip, .mm-v2-tabs button, .mm-v2-extra span, .mm-v2-row-actions button, .mm-v2-same, .mm-v2-photo) {
+  background: #d2e3da !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #8fd0b4 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on :is(.mm-property-pill.on, .mm-v2-pill.on, .mm-v2-chip.on, .mm-v2-tabs button.on, .mm-v2-add, .mm-v2-sticky-add, .mm-v2-saved-actions .more, .mm-v2-film.is-ok, .mm-v2-badge.ok, .mm-v2-ready.ok, .mm-v2-waste.ok) {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on :is(.mm-v2-card, .mm-v2-row, .mm-v2-saved) {
+  background: #e7f6ef !important;
+  color: #002e32 !important;
+  border-color: #8fd0b4 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad button:not(.frac):not(.back):not(.go) {
+  background: #d2e3da !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border-color: #8fd0b4 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer :is(b, span):not(.mm-v2-kp):not(.mm-v2-kp *) {
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp * {
+  color: #0b3d30 !important;
+  -webkit-text-fill-color: #0b3d30 !important;
+  background: #f7fffb !important;
 }
 
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */

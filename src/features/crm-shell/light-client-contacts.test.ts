@@ -30,6 +30,14 @@ test("ink keeps the contacts editor and extra-payment boxes dark only in the dar
   assert.match(ink, /emerald header strip/);
 });
 
+test("light theme measurement chips and the installer pay breakdown keep dark letters", () => {
+  assert.match(glass, /Light theme: measurement chips stay coloured and pale/);
+  assert.match(glass, /\$\{LIGHT_THEME\} \.manager-measure-modal\.mm-v2-on :is\(\.mm-property-pill, \.mm-v2-pill/);
+  const cabinet = readFileSync("src/features/legacy-crm/installer-cabinet.ts", "utf8");
+  assert.match(cabinet, /Light theme: the installer order is a pale emerald sheet/);
+  assert.match(cabinet, /html:not\(\[data-rp-crm-theme="emerald"\]\) body \.installer-pay-breakdown \*/);
+});
+
 test("contractor notes and team tabs are pale emerald in the light theme", () => {
   assert.match(crm, /\.rp-crm \.crm-contractors-lead \{[\s\S]*?background: #e7f6ef;/);
   assert.match(crm, /\.rp-crm \.crm-team-tabs button \{[\s\S]*?background: #e7f6ef;/);

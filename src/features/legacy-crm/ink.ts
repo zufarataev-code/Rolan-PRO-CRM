@@ -129,7 +129,10 @@ ${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT}
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32 !important;
   background-color: #ffffff !important;
-  border-color: #3f4f4b !important;
+  border-color: #8fd0b4 !important;
+}
+${LIGHT} :where(.manager-measure-modal.mm-v2-on) :where(.mm-property-pill.on, .mm-v2-pill.on, .mm-v2-chip.on, .mm-v2-tabs button.on, .mm-v2-add, .mm-v2-sticky-add, .mm-v2-film.is-ok, .mm-v2-badge.ok, .mm-v2-ready.ok, .mm-v2-waste.ok, .manager-measure-footer) {
+  ${LIGHT_INK} ${ALIASES}
 }
 ${EMERALD} :where(.manager-measure-modal.mm-v2-on) :where(${FIELD})${NOT_DOCUMENT} {
   ${LIGHT_INK} ${ALIASES}
