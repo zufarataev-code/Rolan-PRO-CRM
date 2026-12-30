@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Макет 5 · Карточки</title>
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+  <div id="page">
+    <div class="mock-banner">Макет 5 из 5 · компактные карточки <small>не прод · вымышленный клиент</small></div>
+    <div data-rp="tools"></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:.75rem">
+      <div>
+        <div class="kicker">R-261228-418 · Данила</div>
+        <h1>Марина Ковалёва</h1>
+      </div>
+      <span class="pill now">Этап 3 из 8 · КП</span>
+    </div>
+    <div class="dash">
+      <section class="card next span-8">
+        <div class="kicker">Что делать сейчас</div>
+        <h2>Собрать КП</h2>
+        <p>Замер сдан, расчёт готов. Главная кнопка одна.</p>
+        <button class="btn btn-lg" type="button">Сформировать КП</button>
+      </section>
+      <section class="card span-4">
+        <h2 style="margin-bottom:.55rem">Деньги</h2>
+        <div data-rp="money"></div>
+      </section>
+      <section class="card span-12">
+        <div class="row" style="justify-content:space-between;margin-bottom:.5rem"><h2>Ход проекта</h2><span class="muted">38%</span></div>
+        <div data-rp="stages"></div>
+      </section>
+      <section class="card span-4">
+        <h2 style="margin-bottom:.55rem">Клиент</h2>
+        <div data-rp="client"></div>
+      </section>
+      <section class="card span-4">
+        <h2 style="margin-bottom:.55rem">Монтаж</h2>
+        <p class="muted">Дата не назначена</p>
+        <div data-rp="gate"></div>
+        <button class="btn-ghost btn-block" type="button" style="margin-top:.6rem">Заказ-наряд</button>
+      </section>
+      <section class="card span-4">
+        <h2 style="margin-bottom:.55rem">Документы</h2>
+        <div data-rp="docs"></div>
+      </section>
+      <section class="card span-8">
+        <div class="row" style="justify-content:space-between;margin-bottom:.55rem"><h2>Состав проекта</h2><b>$4,860.00</b></div>
+        <div data-rp="services"></div>
+      </section>
+      <section class="card span-4">
+        <h2 style="margin-bottom:.55rem">Аванс</h2>
+        <div data-rp="deposit"></div>
+      </section>
+      <section class="card span-6">
+        <h2 style="margin-bottom:.55rem">Заметки</h2>
+        <div data-rp="notes"></div>
+      </section>
+      <section class="card span-6">
+        <h2 style="margin-bottom:.55rem">Владелец</h2>
+        <div data-rp="expenses"></div>
+        <div style="margin-top:.8rem" data-rp="extra"></div>
+        <div style="margin-top:.8rem" data-rp="repeat"></div>
+      </section>
+    </div>
+  </div>
+  <script src="shared-blocks.js"></script>
+  <script>document.querySelectorAll("[data-rp]").forEach((el) => { el.innerHTML = RP[el.dataset.rp]; });</script>
+  <script src="chrome.js"></script>
+</body>
+</html>

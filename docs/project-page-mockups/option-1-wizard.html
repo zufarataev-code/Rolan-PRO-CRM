@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Макет 1 · Мастер этапа</title>
+  <link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+  <div id="page">
+    <div class="mock-banner">Макет 1 из 5 · мастер этапа <small>не прод · вымышленный клиент</small></div>
+    <div data-rp="tools"></div>
+    <div class="stack">
+      <section class="card">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <div class="kicker">Сейчас этап 3 из 8 · КП</div>
+            <h1>Марина Ковалёва</h1>
+            <p class="muted" style="margin:.2rem 0 0">R-261228-418 · 1842 Oak Avenue, Los Angeles</p>
+            <div style="margin-top:.4rem"><span class="pill now">КП</span></div>
+          </div>
+        </div>
+        <div style="margin-top:.8rem" data-rp="money"></div>
+      </section>
+
+      <section class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:.55rem">
+          <h2>Ход проекта</h2>
+          <span class="muted">выполнен на 38%</span>
+        </div>
+        <div data-rp="stages"></div>
+      </section>
+
+      <section class="card next">
+        <div class="kicker">Что делать сейчас</div>
+        <h2>Собрать КП</h2>
+        <p>Размеры внесены, расчёт готов. Одна кнопка открывает то же окно КП, без новой логики.</p>
+        <div class="row">
+          <button class="btn btn-lg" type="button">Сформировать КП</button>
+          <button class="btn-ghost" type="button">Проверить состав</button>
+        </div>
+        <div style="margin-top:1rem">
+          <div class="kicker" style="margin-bottom:.4rem">До монтажа осталось 2 шага</div>
+          <div data-rp="gate"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-bottom:.6rem">Клиент и связь</h2>
+        <div data-rp="client"></div>
+        <div class="row" style="margin-top:.7rem">
+          <span class="pill warn">Монтаж · дата не назначена</span>
+          <button class="btn-ghost" type="button">Заказ-наряд</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-bottom:.6rem">Дальше по проекту</h2>
+        <div class="stack">
+          <details open class="note"><summary><b>Состав проекта</b> · 2 услуги · $4,860</summary><div style="margin-top:.6rem" data-rp="services"></div></details>
+          <details class="note"><summary><b>Документы</b></summary><div style="margin-top:.6rem" data-rp="docs"></div></details>
+          <details class="note"><summary><b>Аванс</b></summary><div style="margin-top:.6rem" data-rp="deposit"></div></details>
+          <details class="note"><summary><b>Заметки</b> · 2</summary><div style="margin-top:.6rem" data-rp="notes"></div></details>
+          <details class="note"><summary><b>Повторный клиент</b></summary><div style="margin-top:.6rem" data-rp="repeat"></div></details>
+          <details class="note"><summary><b>Расходы и маржа</b> · владелец</summary><div style="margin-top:.6rem" data-rp="expenses"></div></details>
+          <details class="note"><summary><b>Доплаты монтажникам</b> · владелец</summary><div style="margin-top:.6rem" data-rp="extra"></div></details>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script src="shared-blocks.js"></script>
+  <script>document.querySelectorAll("[data-rp]").forEach((el) => { el.innerHTML = RP[el.dataset.rp]; });</script>
+  <script src="chrome.js"></script>
+</body>
+</html>
