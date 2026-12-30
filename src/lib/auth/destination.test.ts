@@ -18,7 +18,13 @@ test("при нескольких ролях выигрывает более ш�
   assert.equal(destinationForRoles(["MANAGER", "CONSULTANT"]), "/crm");
 });
 
-test("без известных ролей пользователь остаётся на входе", () => {
+test("без ролей пользователь остаётся на входе", () => {
   assert.equal(destinationForRoles([]), "/login");
-  assert.equal(destinationForRoles(["UNKNOWN"]), "/login");
+});
+
+test("нераспознанная офисная роль входит в /crm, а не обратно на вход", () => {
+  assert.equal(destinationForRoles(["UNKNOWN"]), "/crm");
+  assert.equal(destinationForRoles(["SALES_LEAD"]), "/crm");
+  assert.equal(destinationForRoles(["sales"]), "/crm");
+  assert.equal(destinationForRoles(["Менеджер"]), "/crm");
 });
