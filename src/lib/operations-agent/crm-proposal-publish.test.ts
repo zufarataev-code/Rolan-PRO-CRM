@@ -182,7 +182,7 @@ test("no КП, another manager's project and a doubtful client card stop the pub
   assert.equal(foreign.state.published.length, 0);
 
   const doubtful = world(draft(true), {
-    publish: async () => { throw new ClientIdentityConflictError(["c-1", "c-2"]); },
+    publish: async () => { throw new ClientIdentityConflictError("c-1", "c-2"); },
     candidates: async () => [{ client_id: "c-1", name: "Test One", phone: null, email: null }, { client_id: "c-2", name: "Test Two", phone: null, email: null }],
   } as unknown as Partial<PublishDeps>);
   const asked = await doubtful.call({});
