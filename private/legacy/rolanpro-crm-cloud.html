@@ -693,29 +693,15 @@
     box-shadow: var(--shadow-lg);
     animation: slideUp 0.25s cubic-bezier(.4,0,.2,1);
   }
-  .roll-receipt-modal { background: #ffffff; color: #002e32; }
-  .roll-receipt-modal h3, .roll-receipt-modal label { color: #002e32; font-weight: 700; }
-  .roll-receipt-hint { font-size: 12px; color: #004d4f; }
-  .roll-receipt-modal :is(input, select) {
-    min-height: 46px; border: 1px solid #3f4f4b; border-radius: 8px;
-    background: #ffffff; color: #002e32; font-weight: 700;
-  }
   .roll-receipt-custom { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
   .roll-receipt-custom.hidden { display: none; }
   .roll-receipt-custom input { flex: 1; min-width: 0; }
-  .roll-receipt-units { display: flex; border: 1px solid #3f4f4b; border-radius: 8px; overflow: hidden; }
+  .roll-receipt-units { display: flex; border: 1px solid var(--lg-line, rgba(38, 98, 104, .27)); border-radius: 10px; overflow: hidden; }
   .roll-receipt-units button {
-    min-width: 44px; min-height: 46px; border: 0; background: #ffffff; color: #002e32; font-weight: 700; cursor: pointer;
+    min-width: 44px; min-height: 44px; border: 0; background: var(--lg-input, #e2f6f3); color: var(--lg-text, #153339); font-weight: 700; cursor: pointer;
   }
-  .roll-receipt-units button.is-on { background: #004d4f; color: #f7f8f9; }
-  html[data-rp-crm-theme="emerald"] .roll-receipt-modal { background: #0f3d30; color: #effbf5; }
-  html[data-rp-crm-theme="emerald"] .roll-receipt-modal h3,
-  html[data-rp-crm-theme="emerald"] .roll-receipt-modal label { color: #effbf5; }
-  html[data-rp-crm-theme="emerald"] .roll-receipt-hint { color: #bad8ce; }
-  html[data-rp-crm-theme="emerald"] .roll-receipt-modal :is(input, select) {
-    background: #1c4236; color: #effbf5; border-color: #d5efe4;
-  }
-  html[data-rp-crm-theme="emerald"] .roll-receipt-units { border-color: #d5efe4; }
+  .roll-receipt-units button.is-on { background: #14675d; color: #fff; }
+  html[data-rp-crm-theme="emerald"] .roll-receipt-units { border-color: rgb(179 235 215 / .38); }
   html[data-rp-crm-theme="emerald"] .roll-receipt-units button { background: #1c4236; color: #effbf5; }
   html[data-rp-crm-theme="emerald"] .roll-receipt-units button.is-on { background: #0b6b4e; color: #f7fffb; }
   /* === Files of a message to the client (chatFilesDraw) === */
@@ -56368,9 +56354,9 @@ function openAddRollModal(presetCatId, purchaseRequestId='') {
   const customValue = customPreset ? (state.rollReceiptWidthUnit === 'm' ? (presetWidth / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') : (presetWidth / MM_PER_INCH).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')) : '';
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal roll-receipt-modal p-6" style="max-width: 40rem;">
+    <div class="modal-content workspace-modal p-6" style="max-width: 40rem;">
       <h3 class="font-semibold text-lg mb-1">📦 Принять рулон на склад</h3>
-      <p class="roll-receipt-hint mb-3">Плёнки нет в подсказках — впишите бренд и модель вручную: она добавится в список.</p>
+      <p class="text-xs text-gray-500 mb-3">Плёнки нет в подсказках — впишите бренд и модель вручную: она добавится в список.</p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div><label for="ar-category">Категория *</label><select id="ar-category" onchange="refreshRollReceiptForm()">${rollReceiptCategories().map(key => `<option value="${academyEsc(key)}" ${category === key ? 'selected' : ''}>${academyEsc(catLabel(key))}</option>`).join('')}</select></div>
         <div id="ar-type-block" class="${category === 'solar' ? '' : 'hidden'}"><label for="ar-type">Тип солнцезащитной</label><select id="ar-type"><option value="">Не указан</option>${SOLAR_FILM_SUBTYPES.map(type => `<option value="${academyEsc(type)}" ${preset?.filmCategory === type ? 'selected' : ''}>${academyEsc(type)}</option>`).join('')}</select></div>
