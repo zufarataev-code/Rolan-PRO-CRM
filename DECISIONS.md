@@ -1,5 +1,9 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-29 — The calendar creates a task in the same «Задачи» store
+
+- Owner and manager create a dated task from the office calendar. The form starts with a project or «Вне проекта», then the title, day, optional time, responsible person and colour. The record is the existing `db.tasks` task, with the existing `orderId` link. A linked task takes the project's service colour until another calendar colour is chosen. A task outside a project keeps the task colour. The same form edits the task from the calendar. There is no second task store.
+
 ## 2026-12-29 — The shared calendar is open to every office login; field logins see only their own visits
 
 - Owner, 2026-12-29. A login that is only an installer, only a measurer, or only those field roles sees its own installs or measurements. Every other staff login, including a manager who also has a field flag and a role the CRM does not recognise, sees every measurement, install and consultation. A missing staff card does not hide the office calendar.
