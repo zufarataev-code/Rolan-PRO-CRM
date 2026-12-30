@@ -99,7 +99,7 @@ const LIGHT_INK = `
  * windows, the light boxes above, the cards the embed look keeps light, and a printed document on its white sheet.
  * Their headings and tables keep their own dark ink; everything else in the window is light on dark.
  */
-const ON_DARK_WINDOW = `:not(.order-workspace-modal-body *, .pdf-document *, ${LIGHT_BOX_SELECTOR}, :is(${LIGHT_BOX_SELECTOR}) *, [data-rp-embed="1"] :is(.card, .bg-white, .erp-intake-card) *)`;
+const ON_DARK_WINDOW = `:not(.order-workspace-modal-body *, .pdf-document *, ${LIGHT_BOX_SELECTOR}, :is(${LIGHT_BOX_SELECTOR}) *)`;
 
 export const LIVING_GLASS_CSS = `
 @font-face {
@@ -183,7 +183,6 @@ ${EMERALD} ${WORKSPACE} {
    Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
    look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
 ${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
-${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT},
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .order-workspace-modal-body:not(.hist-page)${NON_DOCUMENT} {${LIGHT_INK}}
 /* Measurement v2 is a dark emerald sheet in both themes. The measure body is a light box, so its dark ink must not land on the dark sheet. */
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-body,

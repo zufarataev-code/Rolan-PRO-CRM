@@ -1,0 +1,144 @@
+/*
+ * Dark theme of /crm, owner reference 2026-12-30: ocean interior, dark emerald
+ * glass cards, mint border #8FD0B4, coloured indicator bars. Light theme
+ * selectors are absent on purpose.
+ */
+
+html[data-rp-crm-theme="emerald"] .rp-crm {
+  --lg-accent: #8fd0b4;
+  --crm-glass: rgb(8 40 44 / .94);
+  --crm-glass-line: rgb(143 208 180 / .62);
+  --crm-glass-glow: 0 0 16px rgb(143 208 180 / .32);
+  font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm :is(h1, h2, h3, .rp-display) {
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm :is(
+  [data-slot="card"],
+  .bg-card,
+  .rp-crm-surface,
+  .crm-overview-panel,
+  .crm-overview-stage,
+  .crm-week-day,
+  .crm-priority-card,
+  .crm-m-card,
+  .crm-m-tile,
+  .crm-owner-funnel li
+) {
+  background-color: var(--crm-glass) !important;
+  background-image: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9)) !important;
+  color: #f4fff9 !important;
+  border-color: var(--crm-glass-line) !important;
+  box-shadow: var(--crm-glass-glow), inset 0 1px 0 rgb(229 255 242 / .12) !important;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand :is(
+  h1, h2, h3, b, strong,
+  .crm-m-tile-title, .crm-m-tile-value, .crm-m-note, .crm-m-row, .crm-m-client,
+  .crm-overview-stage-name, .crm-overview-stage-count, .text-muted-foreground
+) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand :is(.text-muted-foreground, .crm-m-note, .crm-m-card small, small) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm :is(input, select, textarea) {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  border-color: #d5efe4 !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm :is(input, textarea)::placeholder {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+  opacity: 1;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-search-field,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-search-field input {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-search-field input::placeholder {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm table :is(th, td) {
+  color: #e8f5ef !important;
+  -webkit-text-fill-color: #e8f5ef !important;
+  border-color: rgb(143 208 180 / .28) !important;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm table thead th {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm :is([data-slot="dialog-content"], [data-slot="sheet-content"], .modal-content) {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+
+/* Calendar visit cards keep their kind colour; the glass wash must not flatten them. */
+html[data-rp-crm-theme="emerald"] .rp-crm :is(.crm-cal-event, .crm-cal-row, .crm-cal-mini, .crm-wk-card) {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--crm-cal-bg, #8fd0b4) 70%, #fff),
+    0 0 7px color-mix(in srgb, var(--crm-cal-bg, #8fd0b4) 70%, transparent) !important;
+}
+
+/* Board cards keep the stage tint. */
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card {
+  background-color: #08201f !important;
+  background-image: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--stage, #8fd0b4) 34%, #08201f),
+    color-mix(in srgb, var(--stage, #8fd0b4) 18%, #08201f)
+  ) !important;
+  border-color: color-mix(in srgb, var(--stage, #8fd0b4) 62%, #08201f) !important;
+}
+
+/* Indicator bars stay coloured in the dark theme. */
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-source-stage::after,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tile-bar,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-bar,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-solid,
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-bar > span {
+  filter: none;
+  opacity: 1;
+}
+
+.rp-crm .crm-m-tile {
+  padding-bottom: 0.85rem;
+}
+.rp-crm .crm-m-tile-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 0.4rem;
+  border-radius: 99px;
+  background: var(--crm-tile-bar, #22c55e);
+  box-shadow: 0 0 8px var(--crm-tile-bar, #22c55e), 0 0 14px color-mix(in srgb, var(--crm-tile-bar, #22c55e) 70%, transparent);
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-bar > span {
+  background: var(--m-fill) !important;
+  box-shadow: 0 0 8px var(--m-fill);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-bar.is-bad > span {
+  background: var(--m-fill-bad) !important;
+  box-shadow: 0 0 8px var(--m-fill-bad);
+}
+
+@media (max-width: 767px) {
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

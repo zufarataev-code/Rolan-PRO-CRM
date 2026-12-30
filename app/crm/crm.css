@@ -2380,3 +2380,5 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-create-btn {
   -webkit-text-fill-color: #f7fffb !important;
   border: 1px solid #0b6b4e !important;
 }
+
+@import "./dark-theme-ref.css";

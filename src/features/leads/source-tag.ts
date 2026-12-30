@@ -59,7 +59,7 @@ const TAGS: Record<LeadSourceCode, { label: string; color: string }> = {
   yelp: { label: "Yelp", color: "#BE123C" },
   referral: { label: "Рекомендация", color: "#DB2777" },
   organic: { label: "Органика", color: "#65A30D" },
-  unknown: { label: "Не определён", color: "#64748B" },
+  unknown: { label: "Не определён", color: "#0EA5E9" },
 };
 
 function text(value: string | null | undefined) {

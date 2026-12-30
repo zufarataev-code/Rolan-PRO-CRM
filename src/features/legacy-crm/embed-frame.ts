@@ -330,6 +330,73 @@ html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
+/* Dark theme of a section inside /crm: the same emerald glass as the owner home. Light theme stays light. */
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] { color-scheme: dark; }
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body {
+  color: #effbf5 !important;
+  -webkit-text-fill-color: #effbf5;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h1,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h2,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h3 {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .bg-white,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .erp-intake-card,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .settings-hub,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .settings-hub-item,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .modal-content {
+  background-color: rgb(8 40 44 / .94) !important;
+  background-image: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9)) !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  border: 1px solid rgb(143 208 180 / .62) !important;
+  box-shadow: 0 0 16px rgb(143 208 180 / .32) !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .modal-content .pdf-document,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .pdf-document {
+  background: #ffffff !important;
+  color: #16212f !important;
+  -webkit-text-fill-color: #16212f !important;
+  color-scheme: light;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] input,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] select,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] textarea {
+  color: #f7fffb !important;
+  background-color: #0f3d30 !important;
+  border-color: #d5efe4 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] table {
+  color: #e8f5ef !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .text-gray-500,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .text-slate-500,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .text-slate-800,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .text-slate-900 {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .progress-bar,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .paybar > span {
+  background-color: #8FD0B4 !important;
+  box-shadow: 0 0 8px #8FD0B4;
+}
+@media (max-width: 767px) {
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .bg-white,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .modal-content,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .settings-hub,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .settings-hub-item,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h1,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h2,
+  html[data-rp-embed="1"][data-rp-crm-theme="emerald"] h3 {
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9 !important;
+  }
+}
 `;
 
 export const EMBED_FRAME_SCRIPT = `
