@@ -2155,6 +2155,14 @@ ${EMERALD}:not(#_#_#_) .app-shell.role-measurer :is([data-measurer-pay-terms], [
   color: #f7fffb !important;
   -webkit-text-fill-color: currentColor !important;
 }
+/* Field actions are independent button surfaces; the surrounding dark task card does
+   not change their legacy white background. Leave the primary action's colour intact. */
+${EMERALD}:not(#_#_#_) .app-shell:is(.role-measurer, .role-installer) .field-task-actions > :is(button, a):not(.field-primary-action) {
+  background: #17483c !important;
+  border-color: #52947c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: currentColor !important;
+}
 ${EMERALD}:not(#_#_#_) .app-shell:is(.role-measurer, .role-installer) .field-metric-strip > div {
   background: transparent !important; border-color: #52947c !important;
 }

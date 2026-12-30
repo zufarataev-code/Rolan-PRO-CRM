@@ -278,6 +278,30 @@ ${EMERALD}:not(#_#_#_) [data-rp-stage-picker]:disabled { opacity: .8; }
 ${EMERALD}:not(#_#_#_) .rp-invoice-modal .rp-invoice-issue {
   background: #0b6b4e !important; border-color: #8fd0b4 !important; color: #f7fffb !important;
 }
+/* Keep nested controls paired with their actual surfaces; these legacy labels otherwise
+   retain their old pale-sheet colours after the panel is repainted. */
+${EMERALD}:not(#_#_#_) :where(.project-feed-gate-head,.project-feed-gate-head > span:not(.project-feed-gate-cnt),.project-feed-gate-head b,.service-directory-row-title,.service-directory-row-price)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) :where(.project-past-summary,.rp-dirwin-body .rp-dirwin-empty,.rp-dirwin-body .rp-dirwin-move > summary,.install-travel-pay,.service-directory-row-meta)${NOT_DOCUMENT} {
+  color: var(--ink-muted) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .service-directory-head .service-directory-kicker${NOT_DOCUMENT} {
+  color: color-mix(in srgb, var(--svc-color,#8fd0b4) 25%, #fff) !important; -webkit-text-fill-color: currentColor !important;
+}
+/* The project service status is still a pale neutral pill: preserve the pill's dark text. */
+${EMERALD}:not(#_#_#_) .project-service-row .project-service-status${NOT_DOCUMENT} {
+  background: #eef2f7 !important; ${DARK_INK} ${ALIASES}
+  -webkit-text-fill-color: currentColor !important;
+}
+/* These buttons have their own white backgrounds, not the emerald parent's background. */
+${EMERALD}:not(#_#_#_) :is(.rp-invoice-modal .workspace-back,.install-row.open[data-install-whole])${NOT_DOCUMENT} {
+  ${UNIFIED_PANEL_PAINT}
+  -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .install-row.open[data-install-whole] :is(.install-row-top b,.install-row-meta,.install-row-go)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
 /* Invoice form is an internal editor, not the printable invoice. Keep it readable on every phone. */
 @media(max-width: 767px) {
   ${ANY} .rp-invoice-modal > .rp-invoice-grid { grid-template-columns: minmax(0,1fr) !important; }

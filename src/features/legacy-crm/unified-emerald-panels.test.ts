@@ -26,3 +26,15 @@ test('phone invoice is one-column internal editor, printable document remains un
   assert.doesNotMatch(document,/rp-invoice-grid|rp-invoice-pay|rp-invoice-issue/);
   assert.match(document,/color:#0f172a/);
 });
+
+test('contrast audit: nested labels follow dark panels and pale pills keep dark ink',()=>{
+  const audited=INK_CSS.slice(INK_CSS.indexOf('/* Keep nested controls paired'));
+  for(const label of ['.project-feed-gate-head b','.service-directory-row-title','.service-directory-row-price'])
+    assert.match(audited,new RegExp(label.replace(/[.]/g,'\\.')+'[^\\n]*\\n\\s*color: var\\(--ink\\) !important'));
+  for(const label of ['.project-past-summary','.rp-dirwin-body .rp-dirwin-empty','.rp-dirwin-body .rp-dirwin-move > summary','.install-travel-pay','.service-directory-row-meta'])
+    assert.match(audited,new RegExp(label.replace(/[.]/g,'\\.')+'[^\\n]*\\n\\s*color: var\\(--ink-muted\\) !important'));
+  assert.match(audited,/\.service-directory-kicker[^\n]*\n\s*color: color-mix\(in srgb, var\(--svc-color,#8fd0b4\) 25%, #fff\)/);
+  assert.match(audited,/\.project-service-row \.project-service-status[^\n]*\n\s*background: #eef2f7 !important; --ink: #10312b/);
+  assert.match(audited,/\.rp-invoice-modal \.workspace-back,\.install-row.open\[data-install-whole\][^\n]*\n\s*background: linear-gradient\(150deg, #17483c, #0f362e\) !important;\s*border-color: #52947c !important; --ink: #f7fffb/);
+  assert.match(LIVING_GLASS_CSS,/data-rp-crm-theme="emerald"[^\n]*\.field-task-actions > :is\(button, a\):not\(\.field-primary-action\) \{\s*background: #17483c !important;\s*border-color: #52947c !important;\s*color: #f7fffb !important/);
+});
