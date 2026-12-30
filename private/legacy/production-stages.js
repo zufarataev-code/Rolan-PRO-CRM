@@ -4299,7 +4299,7 @@ function openProjectInvoice(oid) {
         <div><div class="text-xs font-bold" style="color:${d.deep}">СЧЁТ · INVOICE</div><h3 class="font-black text-xl">${academyEsc(inv.number)} · ${fmtMoney(inv.amount)}</h3>
         <p class="text-sm text-gray-600">${academyEsc(inv.billTo.name)} · проект ${academyEsc(inv.project)} · оплатить до ${academyEsc(invoiceUsDate(inv.due))}</p></div>
       </div>
-      <div class="grid grid-cols-2 gap-3 mt-3">
+      <div class="grid grid-cols-2 gap-3 mt-3 rp-invoice-grid">
         <label>Номер счёта<input id="inv-number" value="${academyEsc(inv.number)}" oninput="invoiceFormChanged('${o.id}', false)"></label>
         <label>Дата<input id="inv-issued" type="date" value="${inv.issued}" onchange="invoiceFormChanged('${o.id}')"></label>
         <label>Срок оплаты<select id="inv-terms" onchange="invoiceFormChanged('${o.id}')">${invoiceTerms().map(t => `<option value="${t.id}" ${t.id === inv.terms ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
@@ -4317,12 +4317,12 @@ function openProjectInvoice(oid) {
         <div class="flex justify-between"><span>Оплачено</span><b>${fmtMoney(inv.paid)}</b></div>
         <div class="flex justify-between"><span>Остаток</span><b>${fmtMoney(inv.balance)}</b></div>
       </div>
-      <div class="rounded-lg mt-3 p-3 text-sm" style="background:${d.tint}">
+      <div class="rounded-lg mt-3 p-3 text-sm rp-invoice-pay" style="background:${d.tint}">
         <b>Как клиент заплатит:</b> ${methods.map(m => academyEsc(m.title)).join(' · ') || '—'}
         ${noBank ? `<div class="text-amber-800 mt-1">Банковские реквизиты не заполнены — впишите их сами в «Настройки → Как клиент платит → Банковский перевод». В чат и сообщения их не отправляйте.</div>` : ''}
       </div>
       <div class="flex gap-2 flex-wrap mt-4">
-        <button class="btn-primary flex-1" style="background:${d.color}!important;border-color:${d.color}!important" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
+        <button class="btn-primary flex-1 rp-invoice-issue" style="background:${d.color};border-color:${d.color}" onclick="issueProjectInvoice('${o.id}')">🧾 Открыть счёт (PDF)</button>
         <button class="btn-ghost" onclick="copyProjectInvoiceText('${o.id}')">Текст для письма</button>
         ${inv.balance > 0.01 ? `<button class="btn-ghost" onclick="closeModal(); openPaymentModal('${o.id}',{kind:'final'})">Отметить оплату</button>` : ''}
       </div>

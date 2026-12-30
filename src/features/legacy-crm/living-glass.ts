@@ -2137,6 +2137,28 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
   height: 46px !important;
   text-align: center;
 }
+
+/* Owner's unified emerald standard: field overview and payroll have the same paired panel/ink
+   as office modules. Do not repaint glass drawing, technical sheets or status tag backgrounds. */
+${EMERALD}:not(#_#_#_) .app-shell:is(.role-measurer, .role-installer) .app-content :is(.field-task-card, .field-task-compose, .field-metric-strip, .crm-notes, .ops-card, .ops-hero),
+${EMERALD}:not(#_#_#_) .app-shell.role-measurer :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) {
+  --ink: #f7fffb; --ink-muted: #d7f3e8; --ink-ok: #9ff0c6;
+  --lg-text: #f7fffb; --lg-muted: #d7f3e8; --lg-success-text: #9ff0c6;
+  --text: #f7fffb; --text-muted: #d7f3e8;
+  background: linear-gradient(150deg,#17483c,#0f362e) !important;
+  border-color: #52947c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .app-shell:is(.role-measurer, .role-installer) .app-content :is(.field-task-card h3,.field-task-card .field-task-meta,.field-task-card .field-task-meta a,.field-task-card .field-task-kicker,.field-metric-strip strong,.field-metric-strip small,.field-task-compose > summary,.crm-notes-title,.crm-note-meta,.crm-note p,.crm-notes-more),
+${EMERALD}:not(#_#_#_) .app-shell.role-measurer :is([data-measurer-pay-terms], [data-measurer-pay] .card, [data-measurer-pay-list] .card) :is(div,span,b,strong):not(.tag,.tag *) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .app-shell:is(.role-measurer, .role-installer) .field-metric-strip > div {
+  background: transparent !important; border-color: #52947c !important;
+}
+
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;
