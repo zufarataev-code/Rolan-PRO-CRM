@@ -153,7 +153,8 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(0, 15, 13, 0.72);
+  background: var(--rp-overlay-dim, rgba(0, 15, 13, 0.72));
+  backdrop-filter: var(--rp-overlay-blur, none);
 }
 
 .dialog {

@@ -51,7 +51,7 @@ async function send(path: string, method: string, body?: unknown) {
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return createPortal(
-    <div className="crm-contractor-dialog fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/50 p-4" onClick={onClose}>
+    <div className="crm-contractor-dialog fixed inset-0 z-50 grid place-items-center overflow-y-auto [background:var(--rp-overlay-dim,rgb(0_0_0/0.5))] [backdrop-filter:var(--rp-overlay-blur,none)] p-4" onClick={onClose}>
       <div className="bg-card text-foreground grid w-full max-w-lg gap-3 rounded-xl border p-4 shadow-xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{title}</h2>

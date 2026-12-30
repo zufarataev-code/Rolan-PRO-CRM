@@ -85,14 +85,27 @@ html[data-rp-crm-theme="emerald"] .rp-crm header.rp-crm-topbar .rp-user-text sma
   -webkit-text-fill-color: #d7f3e8 !important;
 }
 
-/* The account menu keeps dark letters, so its surface stays light and opaque. */
+/* The account menu: one rule, its colours from the theme. Light theme: a light opaque surface with dark letters.
+   Owner, 2026-12-26: no white boxes in the dark theme, so there it is emerald with light letters. */
+.rp-crm .rp-user-menu {
+  --rp-user-menu-bg: #f4fbf7;
+  --rp-user-menu-ink: #08372c;
+  --rp-user-menu-hover: #d7f3e8;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu {
+  --rp-user-menu-bg: #0f3d30;
+  --rp-user-menu-ink: #f7fffb;
+  --rp-user-menu-hover: #145a4c;
+  border-color: #8fd0b4;
+}
 .rp-crm .rp-user-menu,
 .rp-crm .rp-user-menu button {
-  background: #f4fbf7 !important;
-  color: #08372c !important;
-  -webkit-text-fill-color: #08372c !important;
+  background: var(--rp-user-menu-bg) !important;
+  color: var(--rp-user-menu-ink) !important;
+  -webkit-text-fill-color: var(--rp-user-menu-ink) !important;
 }
-.rp-crm .rp-user-menu button:hover { background: #d7f3e8 !important; }
+.rp-crm .rp-user-menu button { background: transparent !important; }
+.rp-crm .rp-user-menu button:hover { background: var(--rp-user-menu-hover) !important; }
 
 /* Light letters on the green create button. The old dark ink failed on the mid green. */
 .rp-crm .rp-create,
@@ -168,18 +181,30 @@ html[data-rp-crm-theme="emerald"] .rp-crm-working-skeleton {
   -webkit-text-fill-color: #d7f3e8 !important;
 }
 
+/* The chosen section: its colours come from the theme. Light theme: a pale green button with dark letters.
+   Dark theme: the emerald plate with light letters. */
+.rp-crm :is(.rp-nav-active, .rp-crm-nav-link[aria-current="page"]) {
+  --rp-nav-on-bg: #d2e3da;
+  --rp-nav-on-ink: #002e32;
+  --rp-nav-on-line: #004d4f;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm :is(.rp-nav-active, .rp-crm-nav-link[aria-current="page"]) {
+  --rp-nav-on-bg: #0f3d30;
+  --rp-nav-on-ink: #f7fffb;
+  --rp-nav-on-line: #8fd0b4;
+}
 .rp-crm .rp-nav-active,
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
-  background: #0f3d30 !important;
+  background: var(--rp-nav-on-bg) !important;
   background-image: none !important;
-  color: #f7fffb !important;
-  -webkit-text-fill-color: #f7fffb !important;
-  border-color: #8fd0b4 !important;
+  color: var(--rp-nav-on-ink) !important;
+  -webkit-text-fill-color: var(--rp-nav-on-ink) !important;
+  border-color: var(--rp-nav-on-line) !important;
 }
 .rp-crm .rp-nav-active *,
 .rp-crm .rp-crm-nav-link[aria-current="page"] * {
-  color: #f7fffb !important;
-  -webkit-text-fill-color: #f7fffb !important;
+  color: var(--rp-nav-on-ink) !important;
+  -webkit-text-fill-color: var(--rp-nav-on-ink) !important;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .text-warning {
@@ -219,11 +244,12 @@ html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9 {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-.rp-crm .rp-nav-active,
-.rp-crm .rp-crm-nav-link[aria-current="page"],
-.rp-crm a.rp-nav-active,
-.rp-crm .rp-nav-active span.truncate,
-.rp-crm .rp-crm-nav-link[aria-current="page"] span.truncate {
+/* The dark plate of the chosen section is for the dark theme only. In the light theme the chosen section keeps the light look of light-theme.css. */
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-nav-active,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"],
+html[data-rp-crm-theme="emerald"] .rp-crm a.rp-nav-active,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-nav-active span.truncate,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"] span.truncate {
   background: #0f3d30 !important;
   background-color: #0f3d30 !important;
   background-image: none !important;

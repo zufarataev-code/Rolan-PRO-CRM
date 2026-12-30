@@ -9,6 +9,14 @@
  * photograph as before 25 Dec, with no dark veil over it.
  */
 
+/* The dimming behind a window is a pale green haze in the light theme (owner, 2026-12-26: no dark boxes in the light
+   theme). Every window's dimming reads these two; the dark theme leaves them unset, so each keeps its own dark dimming.
+   Set on html because windows open in a portal outside .rp-crm. */
+html:not([data-rp-crm-theme="emerald"]) {
+  --rp-overlay-dim: rgb(226 241 235 / .62);
+  --rp-overlay-blur: blur(6px);
+}
+
 html:not([data-rp-crm-theme="emerald"]) .rp-crm {
   --lg-ground: #f7f8f9;
   --lg-text: #002e32;
@@ -150,12 +158,6 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm :is([data-slot="card"], .bg-card
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand :is(h1, h2, h3, b, strong, .crm-overview-stage-name, .crm-overview-stage-count) {
   color: #002e32 !important;
   -webkit-text-fill-color: #002e32;
-}
-
-/* The bank and other coastal headers stay a dark photo strip, so their title stays light. */
-html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-coastal-page-header-copy :is(h1, p) {
-  color: #f0faf8 !important;
-  -webkit-text-fill-color: #f0faf8 !important;
 }
 
 /* The bank loading line sits on the photo, under the dark header. */
