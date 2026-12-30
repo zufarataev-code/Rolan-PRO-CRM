@@ -215,7 +215,7 @@ async function main() {
     await formPage.locator('input[type="email"]').fill("manager@rolanpro.local");
     await formPage.locator('input[autocomplete="current-password"]').fill(password);
     const [loginResponse] = await Promise.all([
-      formPage.waitForResponse((response) => response.url().includes("/api/v1/auth/login") && response.request().method() === "POST", { timeout: 20_000 }),
+      formPage.waitForResponse((response: { url: () => string; request: () => { method: () => string } }) => response.url().includes("/api/v1/auth/login") && response.request().method() === "POST", { timeout: 20_000 }),
       formPage.getByRole("button", { name: "Войти" }).click(),
     ]);
     assert.equal(loginResponse.status(), 200, "manager form login");
