@@ -6,7 +6,7 @@ import { requireRequestSession } from "@/lib/auth/server";
 import { createFieldWorkspace } from "@/features/legacy-crm/field-workspace";
 import { withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
 import { serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
-import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
+import { readCalendarWorkspace } from "@/features/legacy-crm/workspace-read";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { getEnv } from "@/lib/env";
 import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
@@ -106,7 +106,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
 
 /** Workspace for the shared calendar. Field-only logins get their own orders; everyone else gets the office schedule. */
 async function calendarWorkspace(userId: string, roles: readonly string[], preview: boolean) {
-  const workspace = await readWorkspaceShared();
+  const workspace = await readCalendarWorkspace();
   if (!workspace) return null;
   const members = await loadDirectoryMembers((workspace.payload as { users?: unknown }).users ?? [], { persist: !preview });
   const payload = applyEmployeeDirectory(workspace.payload as Record<string, unknown>, members);
