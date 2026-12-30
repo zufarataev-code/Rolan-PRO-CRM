@@ -93,6 +93,16 @@ html[data-rp-crm-theme="emerald"] .rp-crm header.rp-crm-topbar .rp-user-text sma
   -webkit-text-fill-color: #08372c !important;
 }
 .rp-crm .rp-user-menu button:hover { background: #d7f3e8 !important; }
+/* The account menu is a work surface too, not a printable document. */
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu,
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu button {
+  background: #123c34 !important;
+  border-color: #52947c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-user-menu button:hover { background: #205b48 !important; }
+
 
 /* Light letters on the green create button. The old dark ink failed on the mid green. */
 .rp-crm .rp-create,

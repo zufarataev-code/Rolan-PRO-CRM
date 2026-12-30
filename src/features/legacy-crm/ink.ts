@@ -302,6 +302,18 @@ ${EMERALD}:not(#_#_#_) :is(.rp-invoice-modal .workspace-back,.install-row.open[d
 ${EMERALD}:not(#_#_#_) .install-row.open[data-install-whole] :is(.install-row-top b,.install-row-meta,.install-row-go)${NOT_DOCUMENT} {
   color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
 }
+/* The service catalog and individual installation cards keep their direction
+   accent border on a dark work surface. Photos and semantic status pills stay intact. */
+${EMERALD}:not(#_#_#_) :where(.rp-cashier-card,.install-row)${NOT_DOCUMENT} {
+  ${UNIFIED_PANEL_PAINT}
+  border-inline-start-color: var(--work-color,var(--svc-color,var(--dir-color,#52947c))) !important;
+}
+${EMERALD}:not(#_#_#_) :where(.rp-cashier-card .rp-cashier-title,.rp-cashier-card .rp-cashier-meta,.rp-cashier-card .rp-cashier-kind,.install-row .install-row-top b,.install-row .install-row-meta,.install-row .install-row-when,.install-row .install-row-who,.install-row .install-row-go)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) :where(.rp-cashier-card.selected,.rp-cashier-card[aria-pressed="true"])${NOT_DOCUMENT} {
+  outline:2px solid #94e8bc; outline-offset:-2px;
+}
 /* Estimate workspace: the cost rows are on an emerald section; the sticky
    footer had its own opaque white background. Pair both with their actual ink. */
 ${EMERALD}:not(#_#_#_) .project-estimate-section .order-clean-list-row :is(span,b)${NOT_DOCUMENT} {
