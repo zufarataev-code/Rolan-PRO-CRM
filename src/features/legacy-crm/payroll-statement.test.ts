@@ -14,5 +14,5 @@ test("the weekly statement lists each service, silicone, removal, hours and mile
   assert.match(stages, /Мили:/);
   assert.match(stages, /ожидает закрытия/);
   assert.match(stages, /Печать ведомости/);
-  assert.match(stages, /÷ \$\{line\.crew\}/);
+  assert.match(stages, /÷ \$\{crew\}/);
 });
