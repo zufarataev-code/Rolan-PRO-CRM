@@ -302,6 +302,17 @@ ${EMERALD}:not(#_#_#_) :is(.rp-invoice-modal .workspace-back,.install-row.open[d
 ${EMERALD}:not(#_#_#_) .install-row.open[data-install-whole] :is(.install-row-top b,.install-row-meta,.install-row-go)${NOT_DOCUMENT} {
   color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
 }
+/* Estimate workspace: the cost rows are on an emerald section; the sticky
+   footer had its own opaque white background. Pair both with their actual ink. */
+${EMERALD}:not(#_#_#_) .project-estimate-section .order-clean-list-row :is(span,b)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .order-workspace-modal-body .project-estimate-footer${NOT_DOCUMENT} {
+  ${UNIFIED_PANEL_PAINT}
+}
+${EMERALD}:not(#_#_#_) .order-workspace-modal-body .project-estimate-footer :is(.project-estimate-total label,.text-gray-500)${NOT_DOCUMENT} {
+  color: var(--ink-muted) !important; -webkit-text-fill-color: currentColor !important;
+}
 /* Invoice form is an internal editor, not the printable invoice. Keep it readable on every phone. */
 @media(max-width: 767px) {
   ${ANY} .rp-invoice-modal > .rp-invoice-grid { grid-template-columns: minmax(0,1fr) !important; }
