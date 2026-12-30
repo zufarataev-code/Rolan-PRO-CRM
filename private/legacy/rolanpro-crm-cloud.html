@@ -10438,7 +10438,9 @@ async function runFollowUpScheduler() {
       const c = getClient(o.clientId);
       if (!c) continue;
       const vars = (rule.action === 'sms') ? smsVars(o) : emailVars(o);
-      const body = fillTemplate(rule.template, vars);
+      const followUp = clientFollowUpText(rule);
+      const body = fillTemplate(followUp.text, vars);
+      if (!body) continue;
       try {
         if (rule.action === 'sms' && c.phone && !['native','googlevoice'].includes(db.settings.sms?.method)) {
           if (db.settings.sms.method === 'twilio') await sendSmsViaTwilio(c.phone, body, {orderId:o.id, clientId:c.id});
@@ -10447,7 +10449,7 @@ async function runFollowUpScheduler() {
           const cfg = db.settings.email.emailjs;
           if (cfg.publicKey && cfg.serviceId && cfg.templateId) {
             window.emailjs.init({ publicKey: cfg.publicKey });
-            const subject = rule.label;
+            const subject = followUp.subject;
             await window.emailjs.send(cfg.serviceId, cfg.templateId, {
               to_email: c.email, to_name: c.name, subject, message: body, ...vars,
             });
@@ -11720,14 +11722,14 @@ function migrateSchema() {
       enabled: true,
       rules: [
         // Each rule: id, label, trigger (status_change | days_after_field), field, daysAfter, action (sms|email|inapp), template
-        { id: 'fu_review_24h', label: 'Запрос отзыва через 24 ч после монтажа', enabled: true, triggerField: 'installationDoneAt', daysAfter: 1, action: 'sms', template: 'RolanPRO: Спасибо за заказ {orderNo}! Будем благодарны за отзыв: {portalUrl}', once: true },
-        { id: 'fu_check_6m', label: 'Check-in через 6 месяцев после монтажа', enabled: true, triggerField: 'installationDoneAt', daysAfter: 180, action: 'email', template: 'Здравствуйте, {client}!\n\nПрошло полгода с монтажа плёнки в вашем заказе {orderNo}. Всё ли работает как ожидалось? Если есть вопросы — мы рядом.\n\n— {company}', once: true },
-        { id: 'fu_anniv_1y', label: 'Годовщина: благодарность через 1 год', enabled: true, triggerField: 'installationDoneAt', daysAfter: 365, action: 'email', template: 'Здравствуйте, {client}!\n\n🎉 Год назад мы установили вам плёнку (заказ {orderNo}). Спасибо что выбрали нас!\n\nЕсли решите расширить или обновить — скидка 10% по коду THANKYOU.\n\n— {company}', once: true },
-        { id: 'fu_reactivate_3y', label: 'Реактивация через 3 года', enabled: false, triggerField: 'installationDoneAt', daysAfter: 1095, action: 'email', template: 'Здравствуйте, {client}!\n\nПрошло 3 года с нашей последней работы. Технологии плёнок шагнули вперёд — современные опции дают на 20-30% лучшую защиту от UV и теплоизоляцию.\n\nСвяжитесь с нами для бесплатной консультации. {portalUrl}\n\n— {company}', once: true },
+        { id: 'fu_review_24h', label: 'Запрос отзыва через 24 ч после монтажа', enabled: true, triggerField: 'installationDoneAt', daysAfter: 1, action: 'sms', template: 'Hi, {client}, thank you for project {orderNo}. We would be grateful for a short review: {portalUrl}', once: true },
+        { id: 'fu_check_6m', label: 'Check-in через 6 месяцев после монтажа', enabled: true, triggerField: 'installationDoneAt', daysAfter: 180, action: 'email', template: 'Hi, {client},\n\nIt has been six months since we installed the film for project {orderNo}. Is everything working as expected? If you have any questions, we are here.\n\nRolan Pro\n(424) 325-0512', once: true },
+        { id: 'fu_anniv_1y', label: 'Годовщина: благодарность через 1 год', enabled: true, triggerField: 'installationDoneAt', daysAfter: 365, action: 'email', template: 'Hi, {client},\n\nA year ago we installed your film for project {orderNo}. Thank you for choosing Rolan Pro.\n\nIf you decide to add or update film, you have 10% off with the code THANKYOU.\n\nRolan Pro\n(424) 325-0512', once: true },
+        { id: 'fu_reactivate_3y', label: 'Реактивация через 3 года', enabled: false, triggerField: 'installationDoneAt', daysAfter: 1095, action: 'email', template: 'Hi, {client},\n\nIt has been three years since our last project. If you would like a free consultation, reply to this email or call (424) 325-0512.\n\n{portalUrl}\n\nRolan Pro', once: true },
         // Разогрев новых лидов (пока заказ висит в статусе "new" без движения)
-        { id: 'fu_nurture_d1', label: '🔥 Разогрев лида: день 1', enabled: true, triggerField: 'createdAt', daysAfter: 1, action: 'sms', onlyStatus: 'new', template: 'RolanPRO: Здравствуйте, {client}! Вы интересовались оконными плёнками. Запишем вас на бесплатный замер? Ответьте или позвоните нам.', once: true },
-        { id: 'fu_nurture_d3', label: '🔥 Разогрев лида: день 3', enabled: true, triggerField: 'createdAt', daysAfter: 3, action: 'sms', onlyStatus: 'new', template: 'RolanPRO: {client}, слоты на бесплатный замер на этой неделе ещё есть. Плёнка снижает жару до 80% и окупается экономией на кондиционере. Записать вас?', once: true },
-        { id: 'fu_nurture_d7', label: '🔥 Разогрев лида: день 7 (последний)', enabled: true, triggerField: 'createdAt', daysAfter: 7, action: 'sms', onlyStatus: 'new', template: 'RolanPRO: {client}, последнее напоминание 🙂 Бесплатный замер без обязательств + расчёт за 24 часа. Если актуально — просто ответьте ДА.', once: true },
+        { id: 'fu_nurture_d1', label: '🔥 Разогрев лида: день 1', enabled: true, triggerField: 'createdAt', daysAfter: 1, action: 'sms', onlyStatus: 'new', template: 'Hi, {client}, this is Rolan Pro. You asked about window film. Would you like to book a free measurement? Reply or call (424) 325-0512. Reply STOP to opt out.', once: true },
+        { id: 'fu_nurture_d3', label: '🔥 Разогрев лида: день 3', enabled: true, triggerField: 'createdAt', daysAfter: 3, action: 'sms', onlyStatus: 'new', template: 'Hi, {client}, we still have openings this week for a free measurement. Reply if you would like us to book one. Call (424) 325-0512. Reply STOP to opt out.', once: true },
+        { id: 'fu_nurture_d7', label: '🔥 Разогрев лида: день 7 (последний)', enabled: true, triggerField: 'createdAt', daysAfter: 7, action: 'sms', onlyStatus: 'new', template: 'Hi, {client}, last reminder from Rolan Pro: a free measurement is available with no obligation. Reply YES if you are still interested. Call (424) 325-0512. Reply STOP to opt out.', once: true },
       ],
       _lastCheckedAt: null,
     };
@@ -11735,9 +11737,9 @@ function migrateSchema() {
   // патч: добавить правила разогрева существующим установкам
   if (s.followUps && !s.followUps.rules.some(r => r.id === 'fu_nurture_d1')) {
     s.followUps.rules.push(
-      { id: 'fu_nurture_d1', label: '🔥 Разогрев лида: день 1', enabled: true, triggerField: 'createdAt', daysAfter: 1, action: 'sms', onlyStatus: 'new', template: 'RolanPRO: Здравствуйте, {client}! Вы интересовались оконными плёнками. Запишем вас на бесплатный замер? Ответьте или позвоните нам.', once: true },
-      { id: 'fu_nurture_d3', label: '🔥 Разогрев лида: день 3', enabled: true, triggerField: 'createdAt', daysAfter: 3, action: 'sms', onlyStatus: 'new', template: 'RolanPRO: {client}, слоты на бесплатный замер на этой неделе ещё есть. Плёнка снижает жару до 80% и окупается экономией на кондиционере. Записать вас?', once: true },
-      { id: 'fu_nurture_d7', label: '🔥 Разогрев лида: день 7 (последний)', enabled: true, triggerField: 'createdAt', daysAfter: 7, action: 'sms', onlyStatus: 'new', template: 'RolanPRO: {client}, последнее напоминание 🙂 Бесплатный замер без обязательств + расчёт за 24 часа. Если актуально — просто ответьте ДА.', once: true },
+      { id: 'fu_nurture_d1', label: '🔥 Разогрев лида: день 1', enabled: true, triggerField: 'createdAt', daysAfter: 1, action: 'sms', onlyStatus: 'new', template: 'Hi, {client}, this is Rolan Pro. You asked about window film. Would you like to book a free measurement? Reply or call (424) 325-0512. Reply STOP to opt out.', once: true },
+      { id: 'fu_nurture_d3', label: '🔥 Разогрев лида: день 3', enabled: true, triggerField: 'createdAt', daysAfter: 3, action: 'sms', onlyStatus: 'new', template: 'Hi, {client}, we still have openings this week for a free measurement. Reply if you would like us to book one. Call (424) 325-0512. Reply STOP to opt out.', once: true },
+      { id: 'fu_nurture_d7', label: '🔥 Разогрев лида: день 7 (последний)', enabled: true, triggerField: 'createdAt', daysAfter: 7, action: 'sms', onlyStatus: 'new', template: 'Hi, {client}, last reminder from Rolan Pro: a free measurement is available with no obligation. Reply YES if you are still interested. Call (424) 325-0512. Reply STOP to opt out.', once: true },
     );
   }
 
@@ -11768,20 +11770,20 @@ function migrateSchema() {
       textbelt: { apiKey: '' },
       autoSend: true,
       templates: {
-        consultation_scheduled: 'ROLANPRO: Your consultation for {orderNo} is scheduled. Reply STOP to opt out.',
-        measurement_scheduled: 'ROLANPRO: Your measurement visit for {orderNo} is scheduled for {date}.',
-        measurement_done: 'ROLANPRO: Measurements for {orderNo} are complete. We are preparing your proposal.',
-        proposal_sent: 'ROLANPRO: Proposal {orderNo} is ready. View it here: {portalUrl}',
-        proposal_accepted: 'ROLANPRO: Thank you. Proposal {orderNo} is approved. We will contact you about scheduling.',
-        installation_scheduled: 'ROLANPRO: Installation {orderNo} is scheduled for {date}.',
-        installation_accepted: 'ROLANPRO: Your installation team has accepted project {orderNo}.',
-        installation_en_route: 'ROLANPRO: Your installation team is on the way for project {orderNo}.',
-        installation_in_progress: 'ROLANPRO: Work has started on project {orderNo}.',
-        installation_done: 'ROLANPRO: Installation {orderNo} is complete. Thank you for choosing us.',
-        act_signed: 'ROLANPRO: Work acceptance for {orderNo} has been recorded.',
-        payment_received: 'ROLANPRO: Payment for {orderNo} was received. Thank you.',
-        completed: 'ROLANPRO: Project {orderNo} is complete. Thank you for choosing ROLANPRO.',
-        review_request: 'ROLANPRO: Thank you for project {orderNo}. Share your feedback: {googleReview}',
+        consultation_scheduled: 'Hi, {client}, your Rolan Pro consultation for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+        measurement_scheduled: 'Hi, {client}, your Rolan Pro measurement visit for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+        measurement_done: 'Hi, {client}, measurements for {orderNo} are complete. We are preparing your proposal. Questions? Call (424) 325-0512.',
+        proposal_sent: 'Hi, {client}, your Rolan Pro proposal for {orderNo} is ready: {portalUrl}. Questions? Call (424) 325-0512.',
+        proposal_accepted: 'Hi, {client}, thank you for approving proposal {orderNo}. We will contact you about scheduling. Call (424) 325-0512.',
+        installation_scheduled: 'Hi, {client}, your Rolan Pro installation for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+        installation_accepted: 'Hi, {client}, your Rolan Pro installation team has accepted project {orderNo}. Call (424) 325-0512.',
+        installation_en_route: 'Hi, {client}, your Rolan Pro installation team is on the way for project {orderNo}. Call (424) 325-0512.',
+        installation_in_progress: 'Hi, {client}, work has started on project {orderNo}. Call (424) 325-0512.',
+        installation_done: 'Hi, {client}, installation {orderNo} is complete. Thank you for choosing Rolan Pro.',
+        act_signed: 'Hi, {client}, work acceptance for {orderNo} has been recorded. Thank you. Rolan Pro',
+        payment_received: 'Hi, {client}, we received your payment for {orderNo}. Thank you. Rolan Pro',
+        completed: 'Hi, {client}, project {orderNo} is complete. Thank you for choosing Rolan Pro.',
+        review_request: 'Hi, {client}, thank you for project {orderNo}. We would be grateful for a short review: {googleReview}',
       },
     };
   }
@@ -11793,20 +11795,20 @@ function migrateSchema() {
       emailjs: { publicKey: '3xQvrOEoRXWPFbEuu', serviceId: 'service_a41s4rn', templateId: 'template_k1ebot9' },
       autoSend: true,
       templates: {
-        consultation_scheduled: { subject: '✅ Консультация назначена — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nКонсультация по заказу {orderNo} назначена. Наш специалист свяжется с вами в указанное время.\n\nОтслеживание заказа: {portalUrl}\n\n— {company}' },
-        measurement_scheduled:  { subject: '📐 Замер назначен — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nЗамер по заказу {orderNo} запланирован. Наш замерщик прибудет в указанное время.\n\nОтслеживание: {portalUrl}\n\n— {company}' },
-        measurement_done:       { subject: '✓ Замер выполнен — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nЗамер по заказу {orderNo} выполнен. В ближайшее время мы подготовим коммерческое предложение.\n\nОтслеживание: {portalUrl}\n\n— {company}' },
-        proposal_sent:          { subject: '📄 КП по заказу {orderNo} — на сумму {sum}', body: 'Здравствуйте, {client}!\n\nВысылаем коммерческое предложение по заказу {orderNo} на сумму {sum}.\n\n👉 Чтобы зарезервировать дату монтажа, подтвердите КП в один клик:\n{portalUrl}\n\nПосле подтверждения откроется окно с реквизитами для аванса.\n\n— {company}' },
-        proposal_accepted:      { subject: '🎉 КП подтверждено — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nСпасибо за подтверждение коммерческого предложения по заказу {orderNo}.\n\nДля резервирования даты монтажа внесите аванс согласно реквизитам в портале:\n{portalUrl}\n\n— {company}' },
-        installation_scheduled: { subject: '🔧 Монтаж назначен — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nМонтаж по заказу {orderNo} назначен. Бригада прибудет к вам в указанное время. Будьте, пожалуйста, на месте.\n\nПодробности и обратная связь: {portalUrl}\n\n— {company}' },
-        installation_accepted:  { subject: 'Монтаж подтверждён — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nМонтажная бригада приняла заказ {orderNo} и готовится к работе.\n\n— {company}' },
-        installation_en_route:  { subject: 'Бригада в пути — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nМонтажная бригада выехала к вам по заказу {orderNo}.\n\n— {company}' },
-        installation_in_progress: { subject: '⚙️ Монтаж начат — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nНаша бригада приступила к работе по заказу {orderNo}.\n\n— {company}' },
-        installation_done:      { subject: '✅ Монтаж выполнен — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nМонтаж по заказу {orderNo} полностью завершён. Спасибо за доверие!\n\nВ течение 24 часов мы пришлём запрос на отзыв о нашей работе.\n\n{portalUrl}\n\n— {company}' },
-        act_signed:             { subject: '📝 Акт подписан — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nАкт выполненных работ по заказу {orderNo} подписан. Спасибо за сотрудничество.\n\n— {company}' },
-        payment_received:       { subject: '💰 Оплата получена — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nМы получили вашу оплату по заказу {orderNo} на сумму {sum}. Спасибо!\n\nДокументы: {portalUrl}\n\n— {company}' },
-        completed:              { subject: '🎯 Заказ {orderNo} завершён', body: 'Здравствуйте, {client}!\n\nЗаказ {orderNo} полностью завершён. Будем рады работать с вами снова — у нас есть приятный реферальный бонус для друзей и знакомых.\n\nПодробности: {portalUrl}\n\n— {company}' },
-        review_request:         { subject: '⭐ Ваш отзыв о работе — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nБудем благодарны, если вы поделитесь впечатлениями о нашей работе. Это занимает 1 минуту:\n\n{portalUrl}\n\n— {company}' },
+        consultation_scheduled: { subject: 'Your Rolan Pro consultation is scheduled', body: 'Hi, {client},\n\nYour consultation for project {orderNo} is scheduled for {date}.\nAddress: {address}.\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        measurement_scheduled:  { subject: 'Your Rolan Pro measurement visit is scheduled', body: 'Hi, {client},\n\nYour measurement visit for project {orderNo} is scheduled for {date}.\nAddress: {address}.\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        measurement_done:       { subject: 'Your measurements are complete', body: 'Hi, {client},\n\nThe measurements for project {orderNo} are complete. We are preparing your proposal.\n\nProject page: {portalUrl}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        proposal_sent:          { subject: 'Your Rolan Pro proposal is ready', body: 'Hi, {client},\n\nYour proposal for project {orderNo} is ready. The total is {sum}.\n\nOpen it here:\n{portalUrl}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        proposal_accepted:      { subject: 'Your proposal is approved', body: 'Hi, {client},\n\nThank you for approving the proposal for project {orderNo}.\n\nProject page: {portalUrl}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        installation_scheduled: { subject: 'Your Rolan Pro installation is scheduled', body: 'Hi, {client},\n\nYour installation for project {orderNo} is scheduled for {date}. Please be on site.\n\nDetails: {portalUrl}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        installation_accepted:  { subject: 'Your installation is confirmed', body: 'Hi, {client},\n\nThe installation team has accepted project {orderNo} and is getting ready.\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        installation_en_route:  { subject: 'Our team is on the way', body: 'Hi, {client},\n\nThe installation team is on the way to you for project {orderNo}.\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        installation_in_progress: { subject: 'Installation has started', body: 'Hi, {client},\n\nOur team has started work on project {orderNo}.\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        installation_done:      { subject: 'Installation is complete', body: 'Hi, {client},\n\nThe installation for project {orderNo} is complete. Thank you for choosing Rolan Pro.\n\n{portalUrl}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        act_signed:             { subject: 'Work acceptance is signed', body: 'Hi, {client},\n\nThe work acceptance for project {orderNo} is signed. Thank you.\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        payment_received:       { subject: 'Payment received', body: 'Hi, {client},\n\nWe received your payment for project {orderNo}, {sum}. Thank you.\n\nDocuments: {portalUrl}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        completed:              { subject: 'Your project is complete', body: 'Hi, {client},\n\nProject {orderNo} is complete. We will be glad to work with you again.\n\nDetails: {portalUrl}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro' },
+        review_request:         { subject: 'How did we do?', body: 'Hi, {client},\n\nWe would be grateful for a short review of our work. It takes about a minute:\n\n{portalUrl}\n\nRolan Pro' },
       },
     };
   }
@@ -11858,17 +11860,17 @@ function migrateSchema() {
     // Patch templates: add any missing status templates
     s.email.templates = s.email.templates || {};
     const defaultEmailTpls = {
-      consultation_scheduled: { subject: '✅ Консультация назначена — заказ {orderNo}', body: 'Здравствуйте, {client}!\n\nКонсультация по заказу {orderNo} назначена. Наш специалист свяжется с вами.\n\nОтслеживание: {portalUrl}\n\n— {company}' },
-      measurement_scheduled:  { subject: '📐 Замер назначен — {orderNo}', body: 'Здравствуйте, {client}!\n\nЗамер по заказу {orderNo} запланирован.\n\n{portalUrl}\n\n— {company}' },
-      measurement_done:       { subject: '✓ Замер выполнен — {orderNo}', body: 'Здравствуйте, {client}!\n\nЗамер по заказу {orderNo} выполнен. Готовим КП.\n\n— {company}' },
-      proposal_accepted:      { subject: '🎉 КП подтверждено — {orderNo}', body: 'Спасибо, {client}!\n\nРеквизиты для аванса: {portalUrl}\n\n— {company}' },
-      installation_accepted:  { subject: 'Монтаж подтверждён — {orderNo}', body: 'Здравствуйте, {client}!\n\nМонтажная бригада приняла заказ {orderNo} и готовится к работе.\n\n— {company}' },
-      installation_en_route:  { subject: 'Бригада в пути — {orderNo}', body: 'Здравствуйте, {client}!\n\nМонтажная бригада выехала к вам по заказу {orderNo}.\n\n— {company}' },
-      installation_in_progress: { subject: '⚙️ Монтаж начат — {orderNo}', body: 'Здравствуйте, {client}!\n\nБригада приступила к работе по заказу {orderNo}.\n\n— {company}' },
-      act_signed:             { subject: '📝 Акт подписан — {orderNo}', body: 'Здравствуйте, {client}!\n\nАкт по заказу {orderNo} подписан. Спасибо!\n\n— {company}' },
-      payment_received:       { subject: '💰 Оплата получена — {orderNo}', body: 'Здравствуйте, {client}!\n\nМы получили оплату по заказу {orderNo} на сумму {sum}. Спасибо!\n\n— {company}' },
-      completed:              { subject: '🎯 Заказ {orderNo} завершён', body: 'Здравствуйте, {client}!\n\nЗаказ {orderNo} завершён. Реферальная программа: {portalUrl}\n\n— {company}' },
-      review_request:         { subject: '⭐ Отзыв — {orderNo}', body: 'Здравствуйте, {client}!\n\nБудем благодарны за отзыв: {portalUrl}\n\n— {company}' },
+      consultation_scheduled: { subject: 'Your Rolan Pro consultation is scheduled', body: 'Hi, {client},\n\nYour consultation for project {orderNo} is scheduled for {date}.\n\nProject page: {portalUrl}\n\nRolan Pro' },
+      measurement_scheduled:  { subject: 'Your Rolan Pro measurement visit is scheduled', body: 'Hi, {client},\n\nYour measurement visit for project {orderNo} is scheduled for {date}.\n\nProject page: {portalUrl}\n\nRolan Pro' },
+      measurement_done:       { subject: 'Your measurements are complete', body: 'Hi, {client},\n\nThe measurements for project {orderNo} are complete. We are preparing your proposal.\n\nRolan Pro' },
+      proposal_accepted:      { subject: 'Your proposal is approved', body: 'Hi, {client},\n\nThank you for approving the proposal for project {orderNo}.\n\nProject page: {portalUrl}\n\nRolan Pro' },
+      installation_accepted:  { subject: 'Your installation is confirmed', body: 'Hi, {client},\n\nThe installation team has accepted project {orderNo} and is getting ready.\n\nRolan Pro' },
+      installation_en_route:  { subject: 'Our team is on the way', body: 'Hi, {client},\n\nThe installation team is on the way to you for project {orderNo}.\n\nRolan Pro' },
+      installation_in_progress: { subject: 'Installation has started', body: 'Hi, {client},\n\nOur team has started work on project {orderNo}.\n\nRolan Pro' },
+      act_signed:             { subject: 'Work acceptance is signed', body: 'Hi, {client},\n\nThe work acceptance for project {orderNo} is signed. Thank you.\n\nRolan Pro' },
+      payment_received:       { subject: 'Payment received', body: 'Hi, {client},\n\nWe received your payment for project {orderNo}, {sum}. Thank you.\n\nRolan Pro' },
+      completed:              { subject: 'Your project is complete', body: 'Hi, {client},\n\nProject {orderNo} is complete. Thank you for choosing Rolan Pro.\n\n{portalUrl}\n\nRolan Pro' },
+      review_request:         { subject: 'How did we do?', body: 'Hi, {client},\n\nWe would be grateful for a short review: {portalUrl}\n\nRolan Pro' },
     };
     Object.entries(defaultEmailTpls).forEach(([k, v]) => {
       if (!s.email.templates[k]) s.email.templates[k] = v;
@@ -11878,15 +11880,15 @@ function migrateSchema() {
   if (s.sms) {
     s.sms.templates = s.sms.templates || {};
     const defaultSmsTpls = {
-      consultation_scheduled: 'RolanPRO: Консультация по {orderNo} назначена. {portalUrl}',
-      measurement_scheduled: 'RolanPRO: Замер по {orderNo} запланирован. {portalUrl}',
-      measurement_done: 'RolanPRO: Замер по {orderNo} выполнен. КП готовим.',
-      installation_accepted: 'RolanPRO: Специалист по установке принял ваш заказ {orderNo} и готовится к выезду. 👷',
-      installation_en_route: 'RolanPRO: Бригада выехала к вам по заказу {orderNo}! 🚗 Скоро будем.',
-      installation_in_progress: 'RolanPRO: Бригада начала работу по {orderNo}. ⚙️',
-      act_signed: 'RolanPRO: Акт по {orderNo} подписан. Спасибо!',
-      completed: 'RolanPRO: Заказ {orderNo} завершён. Реферальная программа: {portalUrl}',
-      review_request: 'RolanPRO: Будем благодарны за отзыв о {orderNo}: {portalUrl}',
+      consultation_scheduled: 'Hi, {client}, your Rolan Pro consultation for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+      measurement_scheduled: 'Hi, {client}, your Rolan Pro measurement visit for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+      measurement_done: 'Hi, {client}, measurements for {orderNo} are complete. We are preparing your proposal. Questions? Call (424) 325-0512.',
+      installation_accepted: 'Hi, {client}, your Rolan Pro installation team has accepted project {orderNo}. Call (424) 325-0512.',
+      installation_en_route: 'Hi, {client}, your Rolan Pro installation team is on the way for project {orderNo}. Call (424) 325-0512.',
+      installation_in_progress: 'Hi, {client}, work has started on project {orderNo}. Call (424) 325-0512.',
+      act_signed: 'Hi, {client}, work acceptance for {orderNo} has been recorded. Thank you. Rolan Pro',
+      completed: 'Hi, {client}, project {orderNo} is complete. Thank you for choosing Rolan Pro.',
+      review_request: 'Hi, {client}, thank you for project {orderNo}. We would be grateful for a short review: {googleReview}',
     };
     Object.entries(defaultSmsTpls).forEach(([k, v]) => {
       if (!s.sms.templates[k]) s.sms.templates[k] = v;
@@ -11901,20 +11903,20 @@ function migrateSchema() {
   // and replace carrier-sensitive legacy SMS copy with short operational messages.
   if (!db._clientStageNotificationsV1) {
     const safeSmsTemplates = {
-      consultation_scheduled: 'ROLANPRO: Your consultation for {orderNo} is scheduled. Reply STOP to opt out.',
-      measurement_scheduled: 'ROLANPRO: Your measurement visit for {orderNo} is scheduled for {date}.',
-      measurement_done: 'ROLANPRO: Measurements for {orderNo} are complete. We are preparing your proposal.',
-      proposal_sent: 'ROLANPRO: Proposal {orderNo} is ready. View it here: {portalUrl}',
-      proposal_accepted: 'ROLANPRO: Thank you. Proposal {orderNo} is approved. We will contact you about scheduling.',
-      installation_scheduled: 'ROLANPRO: Installation {orderNo} is scheduled for {date}.',
-      installation_accepted: 'ROLANPRO: Your installation team has accepted project {orderNo}.',
-      installation_en_route: 'ROLANPRO: Your installation team is on the way for project {orderNo}.',
-      installation_in_progress: 'ROLANPRO: Work has started on project {orderNo}.',
-      installation_done: 'ROLANPRO: Installation {orderNo} is complete. Thank you for choosing us.',
-      act_signed: 'ROLANPRO: Work acceptance for {orderNo} has been recorded.',
-      payment_received: 'ROLANPRO: Payment for {orderNo} was received. Thank you.',
-      completed: 'ROLANPRO: Project {orderNo} is complete. Thank you for choosing ROLANPRO.',
-      review_request: 'ROLANPRO: Thank you for project {orderNo}. Share your feedback: {googleReview}',
+      consultation_scheduled: 'Hi, {client}, your Rolan Pro consultation for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+      measurement_scheduled: 'Hi, {client}, your Rolan Pro measurement visit for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+      measurement_done: 'Hi, {client}, measurements for {orderNo} are complete. We are preparing your proposal. Questions? Call (424) 325-0512.',
+      proposal_sent: 'Hi, {client}, your Rolan Pro proposal for {orderNo} is ready: {portalUrl}. Questions? Call (424) 325-0512.',
+      proposal_accepted: 'Hi, {client}, thank you for approving proposal {orderNo}. We will contact you about scheduling. Call (424) 325-0512.',
+      installation_scheduled: 'Hi, {client}, your Rolan Pro installation for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+      installation_accepted: 'Hi, {client}, your Rolan Pro installation team has accepted project {orderNo}. Call (424) 325-0512.',
+      installation_en_route: 'Hi, {client}, your Rolan Pro installation team is on the way for project {orderNo}. Call (424) 325-0512.',
+      installation_in_progress: 'Hi, {client}, work has started on project {orderNo}. Call (424) 325-0512.',
+      installation_done: 'Hi, {client}, installation {orderNo} is complete. Thank you for choosing Rolan Pro.',
+      act_signed: 'Hi, {client}, work acceptance for {orderNo} has been recorded. Thank you. Rolan Pro',
+      payment_received: 'Hi, {client}, we received your payment for {orderNo}. Thank you. Rolan Pro',
+      completed: 'Hi, {client}, project {orderNo} is complete. Thank you for choosing Rolan Pro.',
+      review_request: 'Hi, {client}, thank you for project {orderNo}. We would be grateful for a short review: {googleReview}',
     };
     s.sms.templates = { ...(s.sms.templates || {}), ...safeSmsTemplates };
     s.sms.autoSend = true;
@@ -11923,6 +11925,30 @@ function migrateSchema() {
     s.communication.channels.sms = true;
     s.communication.channels.email = true;
     db._clientStageNotificationsV1 = true;
+  }
+
+  // Production workspaces already stored Russian email templates and SMS dates
+  // filled from the manager's device clock. Rewrite those client texts once.
+  if (!db._clientMessagesEnglishV1) {
+    s.sms = s.sms || {};
+    s.sms.templates = { ...(s.sms.templates || {}) };
+    ['consultation_scheduled','measurement_scheduled','measurement_done','proposal_sent','proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_request'].forEach(key => {
+      const next = typeof clientEnglishSmsTemplate === 'function' ? clientEnglishSmsTemplate(key) : null;
+      if (next) s.sms.templates[key] = next;
+    });
+    s.email = s.email || {};
+    s.email.templates = { ...(s.email.templates || {}) };
+    ['consultation_scheduled','measurement_scheduled','measurement_done','proposal_sent','proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_request'].forEach(key => {
+      const next = typeof clientEnglishEmailTemplate === 'function' ? clientEnglishEmailTemplate(key) : null;
+      if (next) s.email.templates[key] = next;
+    });
+    if (s.followUps?.rules) {
+      s.followUps.rules = s.followUps.rules.map(rule => {
+        const next = typeof clientFollowUpText === 'function' ? clientFollowUpText(rule) : null;
+        return next?.text ? { ...rule, template: next.text } : rule;
+      });
+    }
+    db._clientMessagesEnglishV1 = true;
   }
 
   // ---- INSTALLER RATES (legacy) ----
@@ -17909,7 +17935,7 @@ function smsClientFromCard(clientId) {
     return;
   }
   const sep = navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('Mac') ? '&' : '?';
-  window.open(`sms:${c.phone}${sep}body=${encodeURIComponent('Здравствуйте, ' + c.name + '! Это RolanPRO. ')}`, '_blank');
+  window.open(`sms:${c.phone}${sep}body=${encodeURIComponent(`${clientGreeting(c)} this is Rolan Pro. `)}`, '_blank');
 }
 function logSms(clientId, orderId, phone, body, kind /* 'manual'|'auto' */) {
   db.smsLog.push({
@@ -19622,7 +19648,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
 async function sendAutomaticClientNotice(orderId, templateKey = 'appointment') {
   const o = getOrder(orderId);
   if (!o) return;
-  const subject = `RolanPRO · ${o.number} · ${T(o.status)}`;
+  const subject = `Rolan Pro · ${o.number} · ${clientStatusEnglish(o.status)}`;
   const body = orderCommunicationBody(orderId, templateKey);
   await dispatchClientCommunication(o, subject, body, `${templateKey}_manual_notice`, { manual: true });
   alert('Готово: CRM прошла по каналам, а всё что требует ручного клика попало в очередь коммуникаций.');
@@ -19699,19 +19725,20 @@ function orderCommunicationTeamIds(o) {
 function orderCommunicationVars(o) {
   const c = getClient(o?.clientId) || {};
   const active = orderClientActiveEvent(o);
-  const eventText = active?.at ? `${active.title}: ${fmtDateTime(active.at)}` : `статус: ${T(o?.status || '')}`;
+  const when = active?.at ? clientEventWhenText(o, active.type) || clientWhenText(active.at, '') : '';
+  const eventText = when ? `${clientEventTitle(active.type)}: ${when}` : `status: ${clientStatusEnglish(o?.status || '')}`;
   return {
-    client: c.name || 'клиент',
+    client: clientFirstName(c),
     orderNo: o?.number || '',
-    status: T(o?.status || ''),
+    status: clientStatusEnglish(o?.status || ''),
     event: eventText,
-    eventDate: active?.at ? fmtDateTime(active.at) : '',
-    address: orderAddress(o, c) || 'адрес уточняется',
+    eventDate: when,
+    address: orderAddress(o, c) || 'to be confirmed',
     portalUrl: clientPortalUrl(o?.id) || '',
     sum: fmtMoney(orderRevenue(o || {})),
     // Before the client's yes there is no debt: a message then names the price, never «$0».
     debt: fmtMoney(orderClientOwes(o) ? orderDebt(o) : orderAmountDue(o)),
-    company: db.settings.companyName || 'RolanPRO',
+    company: 'Rolan Pro',
     reviewUrl: db.settings.googleReviewUrl || clientPortalUrl(o?.id) || '',
   };
 }
@@ -19721,13 +19748,13 @@ function orderCommunicationTemplates(o, canManage = orderUserCanManage()) {
       key: 'appointment',
       icon: '📅',
       label: 'Визит / замер',
-      body: 'Здравствуйте, {client}! По заказу {orderNo} назначено: {event}. Адрес: {address}. {portalLine}\n\n{company}',
+      body: 'Hi, {client},\n\nScheduled for project {orderNo}: {event}. Address: {address}. {portalLine}\n\nQuestions? Call (424) 325-0512.\n\n{company}',
     },
     {
       key: 'status',
       icon: '🔔',
       label: 'Статус заказа',
-      body: 'Здравствуйте, {client}! Заказ {orderNo}: текущий статус - {status}. {portalLine}\n\n{company}',
+      body: 'Hi, {client},\n\nProject {orderNo}: current status is {status}. {portalLine}\n\nQuestions? Call (424) 325-0512.\n\n{company}',
     },
   ];
   if (canManage) {
@@ -19736,19 +19763,19 @@ function orderCommunicationTemplates(o, canManage = orderUserCanManage()) {
         key: 'proposal',
         icon: '📐',
         label: 'КП клиенту',
-        body: 'Здравствуйте, {client}! Подготовили предложение по заказу {orderNo}. Посмотреть статус, КП и детали можно здесь: {portalUrl}\n\n{company}',
+        body: 'Hi, {client},\n\nYour proposal for project {orderNo} is ready. You can review it here: {portalUrl}\n\nQuestions? Call (424) 325-0512.\n\n{company}',
       },
       {
         key: 'payment',
         icon: '💳',
         label: 'Оплата / долг',
-        body: 'Здравствуйте, {client}! По заказу {orderNo} остаток к оплате: {debt}. {portalLine}\n\n{company}',
+        body: 'Hi, {client},\n\nThe balance for project {orderNo} is {debt}. {portalLine}\n\nQuestions? Call (424) 325-0512.\n\n{company}',
       },
       {
         key: 'review',
         icon: '⭐',
         label: 'Отзыв',
-        body: 'Здравствуйте, {client}! Спасибо за заказ {orderNo}. Будем благодарны за отзыв: {reviewUrl}\n\n{company}',
+        body: 'Hi, {client},\n\nThank you for project {orderNo}. We would be grateful for a short review: {reviewUrl}\n\n{company}',
       }
     );
   }
@@ -19760,7 +19787,7 @@ function orderCommunicationBody(orderId, templateKey) {
   const tpl = templates.find(x => x.key === templateKey) || templates[0];
   if (!o || !tpl) return '';
   const vars = orderCommunicationVars(o);
-  vars.portalLine = vars.portalUrl ? `Кабинет заказа: ${vars.portalUrl}` : 'Если нужно перенести или отменить визит, ответьте нам сообщением.';
+  vars.portalLine = vars.portalUrl ? `Project page: ${vars.portalUrl}` : 'To reschedule or cancel a visit, just reply to this message.';
   return fillTemplate(tpl.body, vars).replace(/\n{3,}/g, '\n\n').trim();
 }
 function setOrderCommunicationTemplate(orderId) {
@@ -23871,22 +23898,23 @@ async function autoNotifyClient(o, statusKey) {
   const c = getClient(o.clientId);
   if (!c) { console.log('[AutoNotify]', o.number, statusKey, '→ skip: no client'); return; }
   if (communicationSettings().autoOnStatus === false) return;
-  const smsTpl = (db.settings.sms?.templates || {})[statusKey];
-  const emailTpl = (db.settings.email?.templates || {})[statusKey];
+  const smsTpl = clientSmsTemplate(statusKey);
+  const emailTpl = clientEmailTemplate(statusKey);
+  const vars = { ...emailVars(o), ...smsVars(o, statusKey) };
   const subject = emailTpl?.subject
-    ? fillTemplate(emailTpl.subject, emailVars(o))
-    : `RolanPRO · ${o.number} · ${T(statusKey)}`;
+    ? fillTemplate(emailTpl.subject, vars)
+    : `Rolan Pro · ${o.number} · ${clientStatusEnglish(statusKey)}`;
   const smsText = smsTpl
-    ? fillTemplate(smsTpl, smsVars(o, statusKey))
+    ? fillTemplate(smsTpl, vars)
     : orderCommunicationBody(o.id, 'status');
   // Owner, 2026-11-28: «приходит уведомление, что выехала бригада — по ссылке клиент
   // видит, кто к нему едет: фото, имя, телефон». The en-route notice carries the visit link.
   const link = statusKey === 'installation_en_route' ? await clientVisitLink(o.id) : '';
   const smsBody = link && !smsText.includes(link) ? `${smsText} Who is coming: ${link}` : smsText;
   const emailText = emailTpl?.body
-    ? fillTemplate(emailTpl.body, emailVars(o))
+    ? fillTemplate(emailTpl.body, vars)
     : smsText;
-  const emailBody = link && !emailText.includes(link) ? `${emailText}\n\nКто к вам едет (фото, имя, телефон): ${link}` : emailText;
+  const emailBody = link && !emailText.includes(link) ? `${emailText}\n\nWho is coming (photo, name, phone): ${link}` : emailText;
   await dispatchClientCommunication(o, subject, emailBody, `${statusKey}_client_notice`, {
     statusKey,
     kind: 'status',
@@ -24279,7 +24307,7 @@ function pendingClientRequests(o) {
 }
 function clientNoticePortalText(o) {
   const url = clientPortalUrl(o.id);
-  return url ? `\nКабинет заказа: ${url}` : '\nЕсли нужно перенести или отменить визит, ответьте менеджеру RolanPRO.';
+  return url ? `\nProject page: ${url}` : '\nTo reschedule or cancel a visit, just reply to this message.';
 }
 async function sendClientOperationalMessage(o, subject, body, timelineKey, opts = {}) {
   const c = getClient(o.clientId);
@@ -24315,13 +24343,18 @@ async function notifyClientEventScheduled(orderId, type) {
   if (!o || !c || !info.field || !o[info.field]) return;
   const link = await clientVisitLink(orderId);
   // Owner, 2026-12-18: a measurement booked as a window reaches the client as the same window.
-  const when = type === 'measure' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o[info.field]) : fmtDateTime(o[info.field]);
-  const subject = `${info.title} RolanPRO назначен(а) — ${o.number}`;
-  const body = `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
+  const when = clientEventWhenText(o, type);
+  if (!when) return;
+  if (clientNoticeAlreadySent(o, type, o[info.field])) return;
+  const title = clientEventTitle(type);
+  const address = orderAddress(o, c) || 'to be confirmed';
+  const subject = `Your Rolan Pro ${title} is scheduled: ${o.number}`;
+  const body = `${clientGreeting(c)}\n\nYour ${title} for project ${o.number} is scheduled for ${when}.\nAddress: ${address}.\n\n${link ? `See who is coming or ask for another time: ${link}` : `You can ask to reschedule or cancel.${clientNoticePortalText(o)}`}\n\nQuestions? Call ${CLIENT_CALLBACK_PHONE}.\n\nRolan Pro`;
   const statusKey = type === 'consultation' ? 'consultation_scheduled' : type === 'measure' ? 'measurement_scheduled' : 'installation_scheduled';
-  const smsTemplate = getSmsTemplate(statusKey);
-  const smsText = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `ROLANPRO: ${info.title} for ${o.number} is scheduled for ${when}.`;
-  const smsBody = link && !smsText.includes(link) ? `${smsText} Details / reschedule: ${link}` : smsText;
+  const smsTemplate = clientSmsTemplate(statusKey);
+  const smsText = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `Hi, your Rolan Pro ${title} for ${o.number} is scheduled for ${when}. Questions? Call ${CLIENT_CALLBACK_PHONE}.`;
+  const smsBody = link && !smsText.includes(link) ? `${smsText} Details: ${link}` : smsText;
+  rememberClientNotice(o, type, o[info.field]);
   sendClientOperationalMessage(o, subject, body, `${type}_client_notice`, { smsBody, emailBody: body });
 }
 function notifyClientRequestResolved(orderId, requestId, accepted) {
@@ -24329,12 +24362,12 @@ function notifyClientRequestResolved(orderId, requestId, accepted) {
   const req = (o?.clientRequests || []).find(r => r.id === requestId);
   const c = getClient(o?.clientId);
   if (!o || !req || !c) return;
-  const info = orderEventInfo(req.eventType);
-  const subject = accepted ? `Запрос по заказу ${o.number} принят` : `Запрос по заказу ${o.number} получен`;
-  const body = accepted
-    ? `Здравствуйте, ${c.name || ''}!\n\nМы приняли ваш запрос по событию "${info.title}" для заказа ${o.number}.${req.type === 'reschedule' && req.requestedAt ? `\nНовое время: ${fmtDateTime(req.requestedAt)}.` : '\nМенеджер свяжется с вами для уточнения.'}${clientNoticePortalText(o)}\n\nRolanPRO`
-    : `Здравствуйте, ${c.name || ''}!\n\nМы увидели ваш запрос по заказу ${o.number}. Сейчас оставляем текущий график без изменений, менеджер свяжется с вами.${clientNoticePortalText(o)}\n\nRolanPRO`;
-  sendClientOperationalMessage(o, subject, body, accepted ? 'client_request_accepted_notice' : 'client_request_declined_notice');
+  const moved = req.type === 'reschedule' ? clientWhenText(req.requestedAt, '') : '';
+  const portal = clientNoticePortalText(o);
+  const text = accepted
+    ? `We accepted your request about the ${clientEventTitle(req.eventType)} for project ${o.number}.${moved ? `\nNew time: ${moved}.` : '\nYour manager will contact you with the details.'}`
+    : `We received your request for project ${o.number}. The schedule stays the same for now, and your manager will contact you.`;
+  sendClientOperationalMessage(o, `Your request for ${o.number} is ${accepted ? 'accepted' : 'received'}`, `${clientGreeting(c)}\n\n${text}${portal}\n\nQuestions? Call ${CLIENT_CALLBACK_PHONE}.\n\nRolan Pro`, accepted ? 'client_request_accepted_notice' : 'client_request_declined_notice');
 }
 // Owner, 2026-10-10: the next step of a project follows its services. A
 // project without services first gets them; a project whose services need no
@@ -24599,7 +24632,7 @@ function renderOrderCommandCenter(o, c) {
     ${portalUrl ? renderOrderActionCard({ icon: '🔗', title: 'Ссылка клиенту', sub: 'Кабинет заказа: статус, КП, перенос или отмена визита', onclick: `copyPortalLink('${o.id}')` }) : renderOrderActionCard({ icon: '⚠️', title: 'Публичная ссылка не настроена', sub: 'Для SMS/email клиенту укажите Public URL CRM в настройках.', onclick: `state.view='settings'; render();`, variant: 'warning' })}
     ${renderOrderActionCard({ icon: '📧', title: 'Email клиенту', sub: c.email ? c.email : 'У клиента нет email', onclick: `openEmailComposer('${o.id}')`, disabled: !c.email })}
     ${renderOrderActionCard({ icon: '📱', title: 'SMS клиенту', sub: c.phone ? c.phone : 'У клиента нет телефона', onclick: `openSmsComposer('${o.id}')`, disabled: !c.phone })}
-    ${renderOrderActionCard({ icon: '💬', title: 'WhatsApp', sub: 'Быстрая переписка по заказу', href: whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}: ${portalUrl || ''}`), disabled: !c.phone })}
+    ${renderOrderActionCard({ icon: '💬', title: 'WhatsApp', sub: 'Быстрая переписка по заказу', href: whatsappLink(c.phone, `${clientGreeting(c)} project ${o.number}: ${portalUrl || ''}`), disabled: !c.phone })}
     ${renderCallbackPauseControl(o, true)}
     ${renderProjectClientNotificationControl(o, true)}
     ${renderProjectWeekendControl(o, true)}
@@ -24647,8 +24680,8 @@ function requestClientScheduleChange(orderId, eventType, type) {
   const info = orderEventInfo(eventType);
   const reason = (document.getElementById('portal-schedule-reason')?.value || '').trim();
   const requestedRaw = document.getElementById('portal-schedule-new-at')?.value || '';
-  if (!reason) { alert('Напишите причину. Так менеджер быстрее примет решение.'); return; }
-  if (type === 'reschedule' && !requestedRaw) { alert('Выберите новое удобное время'); return; }
+  if (!reason) { alert('Please write a short reason so your manager can review the request.'); return; }
+  if (type === 'reschedule' && !requestedRaw) { alert('Please choose a new time.'); return; }
   const req = {
     id: uid(),
     type,
@@ -24677,7 +24710,7 @@ function requestClientScheduleChange(orderId, eventType, type) {
     `#/order/${o.id}`
   ));
   save();
-  alert('Запрос отправлен менеджеру RolanPRO.');
+  alert('Your request was sent to your Rolan Pro manager.');
   render();
 }
 function resolveClientScheduleRequest(orderId, requestId, accepted) {
@@ -24724,38 +24757,39 @@ function renderClientPortalScheduleControl(o, c) {
   if (!active) {
     return `
     <div class="card">
-      <h3 class="font-semibold mb-2">График RolanPRO</h3>
-      <p class="text-sm text-gray-600">Менеджер согласует следующий визит и отправит вам уведомление.</p>
+      <h3 class="font-semibold mb-2">Rolan Pro schedule</h3>
+      <p class="text-sm text-gray-600">Your manager will confirm the next visit and send you a notice.</p>
     </div>`;
   }
+  const when = clientEventWhenText(o, active.type) || clientWhenText(active.at, '');
   return `
   <div class="portal-schedule-card">
     <div class="flex items-start justify-between gap-3 flex-wrap">
       <div>
-        <span class="event-chip ${active.chip}">${active.icon} ${active.title}</span>
-        <h3 class="text-xl font-black mt-2">Ваш визит назначен</h3>
-        <div class="text-sm text-gray-600 mt-1">${fmtDateTime(active.at)} · ${academyEsc(orderAddress(o, c) || 'адрес уточняется')}</div>
+        <span class="event-chip ${active.chip}">${active.icon} ${clientEventTitle(active.type)}</span>
+        <h3 class="text-xl font-black mt-2">Your visit is scheduled</h3>
+        <div class="text-sm text-gray-600 mt-1">${when} · ${academyEsc(orderAddress(o, c) || 'address to be confirmed')}</div>
       </div>
-      ${pending.length ? `<span class="tag bg-amber-100 text-amber-800">Запрос уже отправлен</span>` : ''}
+      ${pending.length ? `<span class="tag bg-amber-100 text-amber-800">Request already sent</span>` : ''}
     </div>
     ${pending.length ? `
       <div class="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-100 text-sm text-amber-900">
-        Мы получили ваш запрос. Менеджер подтвердит изменение или свяжется с вами.
+        We received your request. Your manager will confirm the change or contact you.
       </div>
     ` : `
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
         <div>
-          <label>Новое удобное время</label>
+          <label>New preferred time</label>
           <input id="portal-schedule-new-at" type="datetime-local" value="${datetimeLocalValue(active.at)}">
         </div>
         <div>
-          <label>Причина переноса / отмены</label>
-          <input id="portal-schedule-reason" placeholder="Например: не получится быть на объекте">
+          <label>Reason for reschedule or cancel</label>
+          <input id="portal-schedule-reason" placeholder="For example: we will not be home">
         </div>
       </div>
       <div class="flex gap-2 flex-wrap mt-3">
-        <button class="btn-primary" onclick="requestClientScheduleChange('${o.id}','${active.type}','reschedule')">Попросить перенос</button>
-        <button class="btn-ghost text-red-600" onclick="requestClientScheduleChange('${o.id}','${active.type}','cancel')">Попросить отмену</button>
+        <button class="btn-primary" onclick="requestClientScheduleChange('${o.id}','${active.type}','reschedule')">Ask to reschedule</button>
+        <button class="btn-ghost text-red-600" onclick="requestClientScheduleChange('${o.id}','${active.type}','cancel')">Ask to cancel</button>
       </div>
     `}
   </div>`;
@@ -31039,8 +31073,8 @@ function renderReferrals() {
         ${db.clients.map(c => {
           const invites = db.clients.filter(x => x.referredBy === c.id);
           const msg = state.lang === 'ru'
-            ? `Здравствуйте! Рекомендуем RolanPRO — тонировка и защитные плёнки. Используйте мой код ${c.referralCode} для скидки. ${location.origin}`
-            : `Hi! I recommend RolanPRO — window films & tints. Use my code ${c.referralCode} for a discount. ${location.origin}`;
+            ? `Hi, I recommend Rolan Pro for window film. Use my code ${c.referralCode} for a discount. ${location.origin}`
+            : `Hi, I recommend Rolan Pro for window film. Use my code ${c.referralCode} for a discount. ${location.origin}`;
           return `
           <tr class="border-t">
             <td class="px-3 py-2 font-medium">${c.name}</td>
@@ -31909,7 +31943,7 @@ function renderSettings() {
         `).join('')}
       </div>
       <div class="flex gap-2 mt-3">
-        <button class="btn-primary text-sm" onclick="db.settings.followUps.rules.push({id:'fu_'+uid(),label:'Новое правило',enabled:false,triggerField:'installationDoneAt',daysAfter:30,action:'email',template:'Здравствуйте, {client}!',once:true});save();render();">+ Добавить правило</button>
+        <button class="btn-primary text-sm" onclick="db.settings.followUps.rules.push({id:'fu_'+uid(),label:'Новое правило',enabled:false,triggerField:'installationDoneAt',daysAfter:30,action:'email',template:'Hi, {client},',once:true});save();render();">+ Добавить правило</button>
         <button class="btn-ghost text-sm" onclick="manualRunFollowUps()">🔄 Запустить проверку сейчас</button>
       </div>
       <p class="text-xs text-gray-500 mt-2">Переменные: {client}, {orderNo}, {sum}, {portalUrl}, {company}</p>
@@ -32378,7 +32412,7 @@ function renderMeasurerList(tasks) {
           <button type="button" class="field-primary-action" onclick="${action.onclick}">${academyEsc(action.title)}</button>
           <button type="button" onclick="openOrder('${o.id}')">Проект</button>
           <button type="button" aria-label="Позвонить" onclick="startCall('${academyEsc(c?.phone || '')}','${academyEsc(c?.id || '')}','${o.id}')">📞</button>
-          <a href="${whatsappLink(c?.phone || '', 'Здравствуйте, я замерщик Rolan PRO, еду к вам на замер.')}" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
+          <a href="${whatsappLink(c?.phone || '', 'Hi, this is your Rolan Pro measurement specialist. I am on the way to your measurement.')}" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
         </div>
       </article>`;
     }).join('')}
@@ -33897,7 +33931,7 @@ function renderClientChannelDock(o, c, canManage) {
   const telegram = clientSocialUrl(c.telegramUsername, 'telegram');
   const instagram = clientSocialUrl(c.instagramUsername, 'instagram');
   const facebook = clientSocialUrl(c.facebookProfile, 'facebook');
-  const portalText = `Здравствуйте, ${c.name || ''}! Заказ ${o.number}: ${clientPortalUrl(o.id) || ''}`;
+  const portalText = `${clientGreeting(c)} project ${o.number}: ${clientPortalUrl(o.id) || ''}`;
   return `<div class="client-channel-dock" aria-label="Каналы связи клиента">
     ${phone ? `<a class="client-channel-link phone" href="tel:${academyEsc(phone)}" onclick="startCall('${jsQuote(phone)}','${c.id}','${o.id}');return false"><i class="bi bi-telephone-fill" aria-hidden="true"></i>Позвонить</a>` : ''}
     ${whatsapp ? `<a class="client-channel-link whatsapp" href="${whatsappLink(whatsapp, portalText)}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i>WhatsApp</a>` : ''}
@@ -40235,8 +40269,8 @@ function renderOrderDetails(id) {
         ${o.addressLabel ? `<div class="text-xs text-gray-500 mt-1">Объект: ${academyEsc(o.addressLabel)}</div>` : ''}
 	        <div class="flex gap-1 mt-3 flex-wrap">
 	          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}','${o.id}')">📞</button>
-	          ${canManage ? `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}, статус: ${T(o.status)}. ${clientPortalUrl(o.id)}`)}" target="_blank">💬 WA</a>` : `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Я замерщик RolanPRO по заказу ${o.number}.`)}" target="_blank">💬 WA</a>`}
-	          ${canManage && c.email ? `<a class="btn-ghost text-sm" href="${emailLink(c.email, `Заказ ${o.number}`, `Статус: ${T(o.status)}. Отслеживание: ${clientPortalUrl(o.id)}`)}">✉</a>` : ''}
+	          ${canManage ? `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `${clientGreeting(c)} project ${o.number}, status: ${clientStatusEnglish(o.status)}. ${clientPortalUrl(o.id)}`)}" target="_blank">💬 WA</a>` : `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `${clientGreeting(c)} this is your Rolan Pro measurement specialist for project ${o.number}.`)}" target="_blank">💬 WA</a>`}
+	          ${canManage && c.email ? `<a class="btn-ghost text-sm" href="${emailLink(c.email, `Project ${o.number}`, `Status: ${clientStatusEnglish(o.status)}. Project page: ${clientPortalUrl(o.id)}`)}">✉</a>` : ''}
 	        </div>
       </div>
 
@@ -43942,9 +43976,7 @@ function askForReview(oid) {
   const o = getOrder(oid);
   const c = getClient(o.clientId);
   const url = clientPortalUrl(oid);
-  const msg = state.lang==='ru'
-    ? `Здравствуйте, ${c.name}! Спасибо за заказ ${o.number}. Мы будем благодарны за ваш отзыв: ${url}`
-    : `Hi ${c.name}! Thanks for order ${o.number}. Please leave a review: ${url}`;
+  const msg = `${clientGreeting(c)}\n\nThank you for project ${o.number}. We would be grateful for a short review: ${url}\n\nRolan Pro`;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-6">
@@ -52969,22 +53001,177 @@ async function aiAsk(text) {
 }
 function aiClearHistory() { _aiHistory = []; render(); }
 
+// ---------- CLIENT MESSAGES (English, Los Angeles clock) ----------
+const CLIENT_CALLBACK_PHONE = '(424) 325-0512';
+const CLIENT_MESSAGE_TZ = 'America/Los_Angeles';
+function clientHasCyrillic(text) {
+  return /[\u0400-\u04FF]/.test(String(text || ''));
+}
+function clientFirstName(c) {
+  const raw = String(c?.name || '').trim();
+  if (!raw || raw === '-' || raw === '—' || !/\p{L}/u.test(raw)) return '';
+  if (/^(без имени|клиент|новый клиент|client|no name|unknown|n\/a)$/i.test(raw)) return '';
+  const first = raw.split(/\s+/)[0];
+  if (!first || first === '-' || first === '—' || !/\p{L}/u.test(first)) return '';
+  return first;
+}
+function clientGreeting(c) {
+  const name = clientFirstName(c);
+  return name ? `Hi, ${name},` : 'Hi,';
+}
+function clientLaParts(date) {
+  return Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: CLIENT_MESSAGE_TZ, weekday: 'short', month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', hour12: true,
+  }).formatToParts(date).map(part => [part.type, part.value]));
+}
+function clientClock(date, withPeriod) {
+  const parts = clientLaParts(date);
+  const clock = `${parts.hour}:${parts.minute}`;
+  return withPeriod ? `${clock} ${parts.dayPeriod}` : clock;
+}
+/** «Tue, Dec 30, 12:00-1:00 PM». Missing or earlier end → start only. Always Los Angeles. */
+function clientWhenText(startIso, endIso) {
+  const start = new Date(startIso || '');
+  if (Number.isNaN(start.getTime())) return '';
+  const startParts = clientLaParts(start);
+  const day = `${startParts.weekday}, ${startParts.month} ${startParts.day}`;
+  const end = new Date(endIso || '');
+  if (!endIso || Number.isNaN(end.getTime()) || end.getTime() <= start.getTime()) {
+    return `${day}, ${clientClock(start, true)}`;
+  }
+  const endParts = clientLaParts(end);
+  const sameDay = startParts.weekday === endParts.weekday && startParts.month === endParts.month && startParts.day === endParts.day;
+  const samePeriod = startParts.dayPeriod === endParts.dayPeriod;
+  if (!sameDay) return `${day}, ${clientClock(start, true)}-${endParts.weekday}, ${endParts.month} ${endParts.day}, ${clientClock(end, true)}`;
+  return `${day}, ${clientClock(start, !samePeriod)}-${clientClock(end, true)}`;
+}
+function clientEventEndIso(o, type) {
+  if (type === 'measure') return o?.measurementWindowEndAt || '';
+  if (type === 'install') return o?.installationEndAt || o?.installationWindowEndAt || '';
+  if (type === 'consultation') return o?.consultationEndAt || o?.consultationWindowEndAt || '';
+  return '';
+}
+function clientEventWhenText(o, type) {
+  const field = { consultation: 'consultationAt', measure: 'measurementAt', install: 'installationAt', complaint: 'complaintAt' }[type];
+  return field ? clientWhenText(o?.[field], clientEventEndIso(o, type)) : '';
+}
+function clientEventTitle(type) {
+  return { consultation: 'consultation', measure: 'measurement visit', install: 'installation', complaint: 'service visit' }[type] || 'visit';
+}
+function clientStatusEnglish(status) {
+  return ({
+    consultation_scheduled: 'consultation scheduled',
+    measurement_scheduled: 'measurement scheduled',
+    measurement_done: 'measurement complete',
+    proposal_sent: 'proposal sent',
+    proposal_accepted: 'proposal approved',
+    installation_scheduled: 'installation scheduled',
+    installation_accepted: 'installation confirmed',
+    installation_en_route: 'team on the way',
+    installation_in_progress: 'installation in progress',
+    installation_done: 'installation complete',
+    act_signed: 'work acceptance signed',
+    payment_received: 'payment received',
+    completed: 'project complete',
+    review_request: 'review request',
+  })[status] || String(status || '').replace(/_/g, ' ');
+}
+function clientEnglishSmsTemplate(statusKey) {
+  return ({
+    consultation_scheduled: 'Hi, {client}, your Rolan Pro consultation for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+    measurement_scheduled: 'Hi, {client}, your Rolan Pro measurement visit for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+    measurement_done: 'Hi, {client}, measurements for {orderNo} are complete. We are preparing your proposal. Questions? Call (424) 325-0512.',
+    proposal_sent: 'Hi, {client}, your Rolan Pro proposal for {orderNo} is ready: {portalUrl}. Questions? Call (424) 325-0512.',
+    proposal_accepted: 'Hi, {client}, thank you for approving proposal {orderNo}. We will contact you about scheduling. Call (424) 325-0512.',
+    installation_scheduled: 'Hi, {client}, your Rolan Pro installation for {orderNo} is scheduled for {date}. Questions? Call (424) 325-0512. Reply STOP to opt out.',
+    installation_accepted: 'Hi, {client}, your Rolan Pro installation team has accepted project {orderNo}. Call (424) 325-0512.',
+    installation_en_route: 'Hi, {client}, your Rolan Pro installation team is on the way for project {orderNo}. Call (424) 325-0512.',
+    installation_in_progress: 'Hi, {client}, work has started on project {orderNo}. Call (424) 325-0512.',
+    installation_done: 'Hi, {client}, installation {orderNo} is complete. Thank you for choosing Rolan Pro.',
+    act_signed: 'Hi, {client}, work acceptance for {orderNo} has been recorded. Thank you. Rolan Pro',
+    payment_received: 'Hi, {client}, we received your payment for {orderNo}. Thank you. Rolan Pro',
+    completed: 'Hi, {client}, project {orderNo} is complete. Thank you for choosing Rolan Pro.',
+    review_request: 'Hi, {client}, thank you for project {orderNo}. We would be grateful for a short review: {googleReview}',
+  })[statusKey] || null;
+}
+function clientEnglishEmailTemplate(statusKey) {
+  const letter = (subject, text) => ({ subject, body: `Hi, {client},\n\n${text}\n\nQuestions? Call (424) 325-0512.\n\nRolan Pro` });
+  return ({
+    consultation_scheduled: letter('Your Rolan Pro consultation is scheduled', 'Your consultation for project {orderNo} is scheduled for {date}.\nAddress: {address}.'),
+    measurement_scheduled: letter('Your Rolan Pro measurement visit is scheduled', 'Your measurement visit for project {orderNo} is scheduled for {date}.\nAddress: {address}.'),
+    measurement_done: letter('Your measurements are complete', 'The measurements for project {orderNo} are complete. We are preparing your proposal.\n\nProject page: {portalUrl}'),
+    proposal_sent: letter('Your Rolan Pro proposal is ready', 'Your proposal for project {orderNo} is ready. The total is {sum}.\n\nOpen it here:\n{portalUrl}'),
+    proposal_accepted: letter('Your proposal is approved', 'Thank you for approving the proposal for project {orderNo}.\n\nProject page: {portalUrl}'),
+    installation_scheduled: letter('Your Rolan Pro installation is scheduled', 'Your installation for project {orderNo} is scheduled for {date}. Please be on site.\n\nDetails: {portalUrl}'),
+    installation_accepted: letter('Your installation is confirmed', 'The installation team has accepted project {orderNo} and is getting ready.'),
+    installation_en_route: letter('Our team is on the way', 'The installation team is on the way to you for project {orderNo}.'),
+    installation_in_progress: letter('Installation has started', 'Our team has started work on project {orderNo}.'),
+    installation_done: letter('Installation is complete', 'The installation for project {orderNo} is complete. Thank you for choosing Rolan Pro.\n\n{portalUrl}'),
+    act_signed: letter('Work acceptance is signed', 'The work acceptance for project {orderNo} is signed. Thank you.'),
+    payment_received: letter('Payment received', 'We received your payment for project {orderNo}, {sum}. Thank you.\n\nDocuments: {portalUrl}'),
+    completed: letter('Your project is complete', 'Project {orderNo} is complete. We will be glad to work with you again.\n\nDetails: {portalUrl}'),
+    review_request: letter('How did we do?', 'We would be grateful for a short review of our work. It takes about a minute:\n\n{portalUrl}'),
+  })[statusKey] || null;
+}
+function clientSmsTemplate(statusKey) {
+  return clientEnglishSmsTemplate(statusKey) || clientSafeTemplate((db.settings.sms?.templates || {})[statusKey], null);
+}
+function clientEmailTemplate(statusKey) {
+  const builtIn = clientEnglishEmailTemplate(statusKey);
+  if (builtIn) return builtIn;
+  const saved = (typeof getEmailTemplate === 'function' ? getEmailTemplate(statusKey) : null) || (db.settings.email?.templates || {})[statusKey];
+  if (saved && !clientHasCyrillic(`${saved.subject || ''} ${saved.body || ''}`)) return saved;
+  return null;
+}
+function clientFollowUpText(rule) {
+  if (rule?.template && !clientHasCyrillic(rule.template) && !clientHasCyrillic(rule.label)) {
+    return { subject: rule.label || 'Rolan Pro', text: rule.template };
+  }
+  return ({
+    fu_review_24h: { subject: 'How did we do?', text: 'Hi, {client}, thank you for project {orderNo}. We would be grateful for a short review: {portalUrl}' },
+    fu_check_6m: { subject: 'How is your window film?', text: 'Hi, {client},\n\nIt has been six months since we installed the film for project {orderNo}. Is everything working as expected? If you have any questions, we are here.\n\nRolan Pro\n(424) 325-0512' },
+    fu_anniv_1y: { subject: 'One year with your window film', text: 'Hi, {client},\n\nA year ago we installed your film for project {orderNo}. Thank you for choosing Rolan Pro.\n\nIf you decide to add or update film, you have 10% off with the code THANKYOU.\n\nRolan Pro\n(424) 325-0512' },
+    fu_reactivate_3y: { subject: 'New window film options', text: 'Hi, {client},\n\nIt has been three years since our last project. If you would like a free consultation, reply to this email or call (424) 325-0512.\n\n{portalUrl}\n\nRolan Pro' },
+    fu_nurture_d1: { subject: 'Free measurement', text: 'Hi, {client}, this is Rolan Pro. You asked about window film. Would you like to book a free measurement? Reply or call (424) 325-0512. Reply STOP to opt out.' },
+    fu_nurture_d3: { subject: 'Measurement openings', text: 'Hi, {client}, we still have openings this week for a free measurement. Reply if you would like us to book one. Call (424) 325-0512. Reply STOP to opt out.' },
+    fu_nurture_d7: { subject: 'Last reminder', text: 'Hi, {client}, last reminder from Rolan Pro: a free measurement is available with no obligation. Reply YES if you are still interested. Call (424) 325-0512. Reply STOP to opt out.' },
+  })[rule?.id] || { subject: 'Rolan Pro', text: clientHasCyrillic(rule?.template) ? '' : (rule?.template || '') };
+}
+function clientNoticeAlreadySent(o, type, startIso, nowMs) {
+  const start = Date.parse(startIso || '');
+  const startKey = Number.isFinite(start) ? new Date(start).toISOString() : '';
+  const now = nowMs || Date.now();
+  return (o?.clientNoticeLog || []).some(row => {
+    if (row.type === type && row.start === startKey) return true;
+    const sentAt = Date.parse(row.at || '');
+    const other = Date.parse(row.start || '');
+    if (!Number.isFinite(sentAt) || !Number.isFinite(start) || !Number.isFinite(other)) return false;
+    return (now - sentAt) <= 60000 && Math.abs(other - start) <= 60000;
+  });
+}
+function rememberClientNotice(o, type, startIso) {
+  const start = Date.parse(startIso || '');
+  o.clientNoticeLog = o.clientNoticeLog || [];
+  o.clientNoticeLog.push({ type, start: Number.isFinite(start) ? new Date(start).toISOString() : '', at: new Date().toISOString() });
+}
+function clientSafeTemplate(text, fallback) {
+  return text && !clientHasCyrillic(text) ? text : fallback;
+}
+
 // ---------- SMS ----------
 function smsVars(o, statusKey = o.status) {
   const c = getClient(o.clientId) || {};
-  const scheduledAt = statusKey === 'consultation_scheduled'
-    ? o.consultationAt
-    : statusKey === 'measurement_scheduled'
-      ? o.measurementAt
-      : o.installationAt;
+  const eventType = statusKey === 'consultation_scheduled' ? 'consultation' : statusKey === 'measurement_scheduled' ? 'measure' : 'install';
   return {
-    client: c.name || '',
+    client: clientFirstName(c),
     orderNo: o.number,
-    status: T(o.status),
+    status: clientStatusEnglish(o.status),
     sum: fmtMoney(orderRevenue(o)),
-    date: !scheduledAt ? '' : statusKey === 'measurement_scheduled' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(scheduledAt) : fmtDateTime(scheduledAt),
+    date: clientEventWhenText(o, eventType),
+    address: orderAddress(o, c) || 'to be confirmed',
     portalUrl: clientPortalUrl(o.id),
-    company: db.settings.companyName || 'RolanPRO',
+    company: 'Rolan Pro',
     googleReview: db.settings.googleReviewUrl || clientPortalUrl(o.id),
   };
 }
@@ -53783,17 +53970,25 @@ async function sendComposedSms(orderId) {
 // ---------- EMAIL ----------
 function emailVars(o) {
   const c = getClient(o.clientId) || {};
+  const statusKey = o.status;
+  const eventType = statusKey === 'consultation_scheduled' ? 'consultation' : statusKey === 'measurement_scheduled' ? 'measure' : 'install';
   return {
-    client: c.name || '',
+    client: clientFirstName(c),
     orderNo: o.number,
-    status: T(o.status),
+    status: clientStatusEnglish(o.status),
     sum: fmtMoney(orderRevenue(o)),
+    date: clientEventWhenText(o, eventType),
+    address: orderAddress(o, c) || 'to be confirmed',
     portalUrl: clientPortalUrl(o.id),
-    company: db.settings.companyName || 'RolanPRO',
+    company: 'Rolan Pro',
   };
 }
 function fillTemplate(tpl, vars) {
-  return tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] != null ? vars[k] : '');
+  let text = String(tpl || '');
+  if (!vars.client) {
+    text = text.replace(/Hi,\s*\{client\},/gi, 'Hi,').replace(/Hello,\s*\{client\}!/gi, 'Hi,').replace(/Здравствуйте,\s*\{client\}!/gi, 'Hi,');
+  }
+  return text.replace(/\{(\w+)\}/g, (_, k) => vars[k] != null ? vars[k] : '');
 }
 function getEmailTemplate(statusKey) {
   return (db.settings.email?.templates || {})[statusKey] || null;
@@ -53917,7 +54112,7 @@ async function sendOrderEmail(orderId, statusKey) {
   const o = getOrder(orderId);
   const c = getClient(o.clientId);
   if (!c?.email) { alert(state.lang === 'ru' ? 'У клиента нет email' : 'Client has no email'); return; }
-  const tpl = getEmailTemplate(statusKey || o.status);
+  const tpl = clientEmailTemplate(statusKey || o.status);
   if (!tpl) { alert(state.lang === 'ru' ? 'Шаблон не найден' : 'Template not found'); return; }
   const vars = emailVars(o);
   const subject = fillTemplate(tpl.subject, vars);
@@ -57066,7 +57261,7 @@ async function cloudBoot() {
     if (Array.isArray(db._allowedLegacyUserIds)) {
       cloudAllowedLegacyIds = cloudAllowedLegacyIds.filter(id => db._allowedLegacyUserIds.includes(id));
     }
-    const persistClientNotificationMigration = !db._clientStageNotificationsV1;
+    const persistClientNotificationMigration = !db._clientStageNotificationsV1 || !db._clientMessagesEnglishV1;
     const persistOfficialSupplierMigration = !db._officialSupplierCatalogV1;
     migrateSchema();
     normalizeClientAccountData();

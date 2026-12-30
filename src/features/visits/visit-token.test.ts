@@ -30,8 +30,8 @@ test("the client sees the surveyor for a measurement and the crew for an install
 test("the notice carries the link; the page and its API need no staff sign-in", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(html, /const link = await clientVisitLink\(orderId\);/);
-  assert.match(html, /Кто к вам приедет и перенос времени: \$\{link\}/);
-  assert.match(html, /Details \/ reschedule: \$\{link\}/);
+  assert.match(html, /See who is coming or ask for another time: \$\{link\}/);
+  assert.match(html, /Details: \$\{link\}/);
   const rbac = readFileSync("src/lib/auth/rbac.ts", "utf8");
   assert.doesNotMatch(rbac, /prefix: "\/visit"/);
   assert.match(readFileSync("app/visit/[token]/page.tsx", "utf8"), /apiPath=\{`\/api\/public\/visits\//);
