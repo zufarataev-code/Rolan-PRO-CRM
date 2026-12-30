@@ -1,4 +1,5 @@
 import { LIGHT_BOXES } from "./living-glass";
+import { stageNeon } from "../crm-shell/stage-neon";
 
 /**
  * Ink of the working CRM inside /crm.
@@ -39,6 +40,25 @@ export const DARK_BOXES = [
   ".project-film-bar", ".order-clean-topbar", ".project-feed-deposit",
 ] as const;
 
+/** Dark work surfaces audited against the home screen. Keep technical drawings, printable
+ * documents and semantic warning pills out of this list. A background and its ink change together.
+ * Light theme still uses the established light-box treatment. */
+export const UNIFIED_EMERALD_PANELS = [
+  ".crm-notes", ".project-feed-services", ".project-feed-section", ".project-feed-gate",
+  ".project-feed-next", ".project-feed-check", ".project-service-list", ".project-service-footer",
+  ".project-service-fact", ".project-service-ledger", ".project-past-projects", ".project-direction-card",
+  ".order-workspace-modal-body:not(.hist-page)", ".rp-dirwin-body", ".rp-dirwin-foot", ".rp-dirwin-steps",
+  ".rp-dirwin-row", ".rp-dirwin-pick", ".install-chip", ".install-progress", ".install-quick",
+  ".install-travel", ".service-directory-body", ".service-directory-head", ".service-directory-row",
+  ".service-pricing-metric", ".service-pricing-costs", ".service-editor-panel",
+  ".ops-hero", ".ops-card", ".ops-lane", ".ops-stage-card", ".rates-hero",
+  ".work-item-card", ".phone-user-menu", ".rp-invoice-modal", ".rp-invoice-pay",
+  ".project-cashier-add-toggle", ".rp-dir-pos-card",
+] as const;
+const UNIFIED_PANEL_PAINT = `background: linear-gradient(150deg, #17483c, #0f362e) !important;
+  border-color: #52947c !important; ${LIGHT_INK} ${ALIASES}`;
+const STAGE_PICKER_RULES = ["lead", "consult", "measure", "proposal", "install", "payment", "done"].map((key) =>
+  `${EMERALD} [data-rp-stage-picker="${key}"] { --stage-picker-color: ${stageNeon(key, "#52947c")}; }`).join("\n");
 /** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
 const MORE_LIGHT_BOXES = [
   // The sheet of «Расчёт проекта» and of the other workspace windows is pale in both themes.
@@ -227,6 +247,90 @@ ${LIGHT}:not(#_#_) .modal-content.rp-kpwin .rp-kp-card .rp-kpwin-dir-head :where
   -webkit-text-fill-color: var(--dir-deep, #002e32) !important;
 }
 
+/* 2026-12-30 owner standard: the same emerald ground and ink in every internal work window.
+   Rules follow the previous box palette, so only these known work surfaces change. */
+${EMERALD}:not(#_#_#_) :where(${UNIFIED_EMERALD_PANELS.join(", ")})${NOT_DOCUMENT} {
+  ${UNIFIED_PANEL_PAINT}
+}
+${EMERALD}:not(#_#_#_) :where(.crm-notes, .project-feed-check, .project-service-fact, .rp-dirwin-pick, .rp-dirwin-row, .service-pricing-metric, .phone-user-menu, .rp-invoice-modal) :where(h3,b,strong,button:not(.btn-primary,.btn-ghost),.crm-notes-title,.crm-note p,.project-feed-check-total,.rp-dirwin-sum)${NOT_DOCUMENT} { color: var(--ink) !important; -webkit-text-fill-color: currentColor !important; }
+${EMERALD}:not(#_#_#_) :where(.crm-notes,.project-feed-check,.project-service-fact,.rp-dirwin-pick,.service-pricing-metric) :where(small,span,.crm-note-meta,.project-feed-check-kicker,.crm-notes-more)${NOT_DOCUMENT} { color: var(--ink-muted) !important; -webkit-text-fill-color: currentColor !important; }
+${EMERALD}:not(#_#_#_) :where(.project-direction-tile,.project-service-row,.rp-kp-card .rp-kpwin-dir-head)${NOT_DOCUMENT} {
+  ${LIGHT_INK} ${ALIASES}
+  background: color-mix(in srgb, var(--direction-color, var(--dir-color, #16a36a)) 22%, #10342d) !important;
+  border-color: var(--direction-color, var(--dir-color, #52947c)) !important;
+}
+${EMERALD}:not(#_#_#_) :where(.project-direction-tile,.project-service-row,.rp-kp-card .rp-kpwin-dir-head) :where(b,strong,span,small)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) :where(.work-type-chip) {
+  ${LIGHT_INK} ${ALIASES}
+  background: color-mix(in srgb,var(--work-color,#16a36a) 20%,#10342d) !important;
+  border-color: var(--work-color,#52947c) !important;
+}
+${STAGE_PICKER_RULES}
+${EMERALD}:not(#_#_#_) [data-rp-stage-picker] {
+  ${LIGHT_INK} ${ALIASES}
+  background: color-mix(in srgb,var(--stage-picker-color,#52947c) 23%,#10342d) !important;
+  border-color: var(--stage-picker-color,#52947c) !important;
+  border-inline-start: 4px solid var(--stage-picker-color,#52947c) !important;
+}
+${EMERALD}:not(#_#_#_) [data-rp-stage-picker]:disabled { opacity: .8; }
+${EMERALD}:not(#_#_#_) .rp-invoice-modal .rp-invoice-issue {
+  background: #0b6b4e !important; border-color: #8fd0b4 !important; color: #f7fffb !important;
+}
+/* Keep nested controls paired with their actual surfaces; these legacy labels otherwise
+   retain their old pale-sheet colours after the panel is repainted. */
+${EMERALD}:not(#_#_#_) :where(.project-feed-gate-head,.project-feed-gate-head > span:not(.project-feed-gate-cnt),.project-feed-gate-head b,.service-directory-row-title,.service-directory-row-price)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) :where(.project-past-summary,.rp-dirwin-body .rp-dirwin-empty,.rp-dirwin-body .rp-dirwin-move > summary,.install-travel-pay,.service-directory-row-meta)${NOT_DOCUMENT} {
+  color: var(--ink-muted) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .service-directory-head .service-directory-kicker${NOT_DOCUMENT} {
+  color: color-mix(in srgb, var(--svc-color,#8fd0b4) 25%, #fff) !important; -webkit-text-fill-color: currentColor !important;
+}
+/* The project service status is still a pale neutral pill: preserve the pill's dark text. */
+${EMERALD}:not(#_#_#_) .project-service-row .project-service-status${NOT_DOCUMENT} {
+  background: #eef2f7 !important; ${DARK_INK} ${ALIASES}
+  -webkit-text-fill-color: currentColor !important;
+}
+/* These buttons have their own white backgrounds, not the emerald parent's background. */
+${EMERALD}:not(#_#_#_) :is(.rp-invoice-modal .workspace-back,.install-row.open[data-install-whole])${NOT_DOCUMENT} {
+  ${UNIFIED_PANEL_PAINT}
+  -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .install-row.open[data-install-whole] :is(.install-row-top b,.install-row-meta,.install-row-go)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+/* The service catalog and individual installation cards keep their direction
+   accent border on a dark work surface. Photos and semantic status pills stay intact. */
+${EMERALD}:not(#_#_#_) :where(.rp-cashier-card,.install-row)${NOT_DOCUMENT} {
+  ${UNIFIED_PANEL_PAINT}
+  border-inline-start-color: var(--work-color,var(--svc-color,var(--dir-color,#52947c))) !important;
+}
+${EMERALD}:not(#_#_#_) :where(.rp-cashier-card .rp-cashier-title,.rp-cashier-card .rp-cashier-meta,.rp-cashier-card .rp-cashier-kind,.install-row .install-row-top b,.install-row .install-row-meta,.install-row .install-row-when,.install-row .install-row-who,.install-row .install-row-go)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) :where(.rp-cashier-card.selected,.rp-cashier-card[aria-pressed="true"])${NOT_DOCUMENT} {
+  outline:2px solid #94e8bc; outline-offset:-2px;
+}
+/* Estimate workspace: the cost rows are on an emerald section; the sticky
+   footer had its own opaque white background. Pair both with their actual ink. */
+${EMERALD}:not(#_#_#_) .project-estimate-section .order-clean-list-row :is(span,b)${NOT_DOCUMENT} {
+  color: var(--ink) !important; -webkit-text-fill-color: currentColor !important;
+}
+${EMERALD}:not(#_#_#_) .order-workspace-modal-body .project-estimate-footer${NOT_DOCUMENT} {
+  ${UNIFIED_PANEL_PAINT}
+}
+${EMERALD}:not(#_#_#_) .order-workspace-modal-body .project-estimate-footer :is(.project-estimate-total label,.text-gray-500)${NOT_DOCUMENT} {
+  color: var(--ink-muted) !important; -webkit-text-fill-color: currentColor !important;
+}
+/* Invoice form is an internal editor, not the printable invoice. Keep it readable on every phone. */
+@media(max-width: 767px) {
+  ${ANY} .rp-invoice-modal > .rp-invoice-grid { grid-template-columns: minmax(0,1fr) !important; }
+  ${ANY} .rp-invoice-modal > .rp-invoice-grid > label { grid-column: 1 / -1 !important; display:flex !important; flex-direction:column; min-width:0 !important; width:100% !important; word-break:normal !important; overflow-wrap:normal !important; }
+  ${ANY} .rp-invoice-modal > .rp-invoice-grid > label :is(input,select) { width:100% !important; min-width:0 !important; }
+}
 /* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
 html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {
   width: fit-content;

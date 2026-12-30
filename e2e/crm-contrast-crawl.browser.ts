@@ -579,6 +579,23 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       const frame = await crmFrame(page);
       await frame.evaluate(`state.modal = null; render(); ${call}; undefined`);
       await frame.locator('.modal-content').first().waitFor({state: 'visible', timeout: 8_000});
+    }, async () => {
+      const frame = await crmFrame(page);
+      if (phone && name === 'invoice') {
+        const geometry = await frame.evaluate(`(() => {
+          const grid=document.querySelector('.rp-invoice-grid');
+          const field=grid?.querySelector('input');
+          return {columns:grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0,
+            field:field?.getBoundingClientRect().width||0, grid:grid?.getBoundingClientRect().width||0};
+        })()`);
+        assert.equal(geometry.columns, 1, 'invoice form must be a single column on phones');
+        assert.ok(geometry.field >= Math.min(180, geometry.grid * .75), 'invoice input must be usable');
+      }
+      if (theme === 'emerald' && name === 'stage picker') {
+        const colours: string[] = await frame.evaluate(`Array.from(document.querySelectorAll('[data-rp-stage-picker]')).map(node=>getComputedStyle(node).borderInlineStartColor)`);
+        assert.equal(colours.length, 7);
+        assert.equal(new Set(colours).size, 7, 'all stages must keep individual neon indicators');
+      }
     });
     if (first && (await (await crmFrame(page)).locator('.modal-content').count())) await selfTest(page, await crmFrame(page), '.modal-content', `${combo} window`, failures);
     first = false;

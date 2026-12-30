@@ -27898,7 +27898,7 @@ function openKanbanStagePicker(orderId) {
           ${ORDER_KANBAN_FUNNEL.map(column => `
             <button class="${currentColumn?.id === column.id ? 'btn-ghost opacity-50' : 'btn-ghost'} text-left border p-3"
               ${currentColumn?.id === column.id ? 'disabled' : ''}
-              onclick="moveKanbanOrderFromPicker('${o.id}','${column.dropStatus}')">
+              data-rp-stage-picker="${column.id}" onclick="moveKanbanOrderFromPicker('${o.id}','${column.dropStatus}')">
               <div class="font-black">${column.icon} ${premiumEsc(column.title)}</div>
               <div class="text-xs text-gray-500 mt-1">${currentColumn?.id === column.id ? 'Текущий этап' : 'Переместить сюда'}</div>
             </button>
@@ -43659,7 +43659,7 @@ function openWorkPlanner(oid) {
       <div class="work-type-picker">
         ${workTypes().map(w => `
           <button class="work-type-chip ${suggested.includes(w.id) ? 'suggested' : ''}"
-            style="border-color:${w.color}; color:${w.color}"
+            style="--work-color:${w.color}; border-color:${w.color}; color:${w.color}"
             onclick="addWorkItem('${oid}','${w.id}')">${academyEsc(w.name)}</button>`).join('')}
       </div>
       <div class="text-xs text-gray-400 mt-1">Подсвечены работы, обычные для этого направления.</div>
