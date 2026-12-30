@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 import { primaryGmailConnection } from "@/features/gmail/service";
 import { gmailAliasMailboxes, gmailRowMailbox } from "@/features/mail/gmail-aliases-core";
-import { sendingMailbox, visibleMailboxes, type MailflareMailbox } from "@/features/mail/mailflare-core";
+import { ownsMailbox, sendingMailbox, visibleMailboxes, type MailflareMailbox } from "@/features/mail/mailflare-core";
 import { activeMailflare, mailboxOfRow, mailViewerOf } from "@/features/mail/mailflare";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
       take: 2000,
     });
     for (const row of rows) {
-      const address = mailflare ? mailboxOfRow(mailflare, row) : gmailRowMailbox(aliasBoxes!, row);
+      const address = mailflare ? mailboxOfRow(mailflare, row) : gmailRowMailbox(aliasBoxes!, row, viewer);
       if (address) unread.set(address, (unread.get(address) ?? 0) + 1);
     }
   }
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
       address: box.address,
       label: box.label,
       shared: box.shared,
-      own: box.userId === viewer.userId,
+      own: !box.shared && ownsMailbox(box, viewer),
       unread: unread.get(box.address) ?? 0,
     })),
     default_from: sendingMailbox({ mailboxes: all }, viewer)?.address ?? null,

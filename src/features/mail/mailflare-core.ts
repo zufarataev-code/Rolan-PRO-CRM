@@ -32,7 +32,17 @@ export type MailflareMailbox = {
   shared: boolean;
 };
 
-export type MailViewer = { userId: string; isOwner: boolean };
+/**
+ * Who reads mail. `ids` are every id that names this person in the CRM: the user id and the team card
+ * ids (u_m1, u_srv_…) that «Команда» shows, so a mailbox set up with either id is that person's own.
+ */
+export type MailViewer = { userId: string; isOwner: boolean; ids?: readonly string[] };
+
+/** Whether a personal mailbox belongs to this viewer. */
+export function ownsMailbox(box: Pick<MailflareMailbox, "userId">, viewer: MailViewer) {
+  if (!box.userId) return false;
+  return box.userId === viewer.userId || Boolean(viewer.ids?.includes(box.userId));
+}
 
 /** Subject of the CRM's password-recovery mail (the same text as PASSWORD_RESET_SUBJECT in the Gmail service). */
 export const PRIVATE_SUBJECT = "ROLANPRO CRM — восстановление пароля";
@@ -124,7 +134,7 @@ export function parsePersonalMailboxes(value: string | undefined): MailflareMail
 /** Owner: every mailbox. Anyone else with mail access: the shared one plus their own. */
 export function visibleMailboxes(config: Pick<MailflareConfig, "mailboxes">, viewer: MailViewer) {
   if (viewer.isOwner) return config.mailboxes;
-  return config.mailboxes.filter(box => box.shared || box.userId === viewer.userId);
+  return config.mailboxes.filter(box => box.shared || ownsMailbox(box, viewer));
 }
 
 /**
@@ -136,7 +146,7 @@ export function sendingMailbox(config: Pick<MailflareConfig, "mailboxes">, viewe
   const wanted = (requested || "").trim().toLowerCase();
   if (wanted) return allowed.find(box => box.address === wanted) ?? null;
   if (viewer && !viewer.isOwner) {
-    const own = allowed.find(box => box.userId === viewer.userId);
+    const own = allowed.find(box => ownsMailbox(box, viewer));
     if (own) return own;
   }
   return allowed.find(box => box.shared) ?? null;
