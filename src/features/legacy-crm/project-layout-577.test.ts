@@ -81,7 +81,8 @@ test('the subtitle on the blue next-step button is light and passes WCAG AA', ()
 test('from 1600px the project card is two columns with «Состав проекта» on the right', () => {
   assert.match(html, /@media \(min-width:1600px\) \{\n {4}html body \.order-clean-shell:has\(> \.project-feed\) \{ grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.15fr\);/);
   assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed \{ display:contents; \}/);
-  assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-services \{ grid-column:2; grid-row:1 \/ 7; \}/);
+  assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-services \{ grid-column:2; grid-row:1 \/ 5; \}/);
+  assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-history \{ grid-column:2; grid-row:5 \/ 7; \}/, 'history occupies its own rows below services');
   assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) \.order-clean-stage-btn-hint \{ display:none; \}/, 'compact stage strip');
 });
 
