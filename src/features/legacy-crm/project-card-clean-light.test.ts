@@ -67,5 +67,6 @@ test("card uses the existing neon stage and direction colours while preserving c
   assert.match(html,/\.order-clean-stage-btn-fill \{\s+background:var\(--stage\) !important/);
   assert.match(html,/\.project-service-row\.selected \{\s+background:color-mix\(in srgb,var\(--direction-color\) 18%,#fff\)/);
   assert.match(html,/\.project-direction-card:not\(\.excluded\) \.project-direction-tile \{\s+background:color-mix\(in srgb,var\(--direction-color\) 22%,#fff\)/);
+  assert.match(html,/\.project-direction-tile-text span \{\s+color:#334155 !important/);
   assert.match(html,/\.order-clean-shell \.installer-adjust :is\(b,span,div,label\) \{ color:#10312b/);
 });

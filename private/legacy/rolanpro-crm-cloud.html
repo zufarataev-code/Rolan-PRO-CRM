@@ -2027,6 +2027,12 @@
     background:color-mix(in srgb,var(--direction-color) 22%,#fff) !important;
     border-bottom:1px solid color-mix(in srgb,var(--direction-color) 30%,#fff);
   }
+  /* Keep the small service summary readable on the stronger coloured tint.
+     The light direction box stays light in both themes until the dark-theme
+     standard is delivered; use its dark ink, not the older muted slate. */
+  html .order-clean-shell .project-direction-card:not(.excluded) .project-direction-tile-text span {
+    color:#334155 !important; -webkit-text-fill-color:#334155 !important;
+  }
   html .order-clean-shell .project-direction-card:not(.excluded) :is(.project-service-row,.project-service-pending) {
     background:color-mix(in srgb,var(--direction-color) 10%,#fff) !important;
   }
