@@ -2264,10 +2264,11 @@
   @media (max-width: 900px) {
     .project-page .project-feed-deposit { grid-template-columns:1fr; }
   }
-  .project-page-next .order-action-card.primary { background:#004d4f; border-color:#004d4f; color:#f7f8f9; }
+  .project-page-next .order-action-card.primary { background:#e7f6ef; border-color:#8fd0b4; color:#002e32; }
   .project-page-next .order-action-card.primary .order-action-title,
-  .project-page-next .order-action-card.primary .order-action-sub { color:#f7f8f9; }
+  .project-page-next .order-action-card.primary .order-action-sub { color:#002e32 !important; -webkit-text-fill-color:#002e32 !important; }
   .project-page-steps { display:none; }
+  .project-page-edit { display:none !important; }
   @media (max-width: 900px) {
     .project-page-tabs { display:none; }
     .project-page-steps { display:flex; position:sticky; bottom:0; z-index:2; background:#fff; color:#002e32; padding:8px 0; }
@@ -2282,6 +2283,61 @@
     .project-page { padding-bottom:88px; }
     .project-page[data-tab="card"] .crm-notes { display:none; }
     .project-page .project-page-panel { padding-bottom:12px; }
+    /* Each phone step stays inside the iframe. Long sections scroll inside the step, and Назад / Дальше stay on screen. */
+    html:has(.project-page), html:has(.project-page) body, html:has(.project-page) .app-main, html:has(.project-page) .app-content {
+      height: 100% !important;
+      max-height: 100% !important;
+      overflow: hidden !important;
+    }
+    .order-clean-shell.project-page {
+      height: 100%;
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-bottom: 0;
+    }
+    .order-clean-shell.project-page > .project-feed.project-page {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      padding-bottom: 72px;
+    }
+    .project-page[data-tab="card"] .order-clean-topbar,
+    .project-page[data-tab="card"] .project-entry-bar { flex: none; }
+    .project-page[data-tab="card"] .project-command-title { font-size: 1.15rem !important; }
+    .project-page[data-tab="card"] .project-command-contact { min-height: 44px !important; }
+    .project-page[data-tab="card"] .project-pass-visit { display: none; }
+    html[data-rp-embed="1"]:has(.order-clean-shell.project-page[data-tab="card"]) .project-entry-bar { display: none !important; }
+    .project-page-edit { display: none !important; }
+    html[data-rp-embed="1"]:has(.order-clean-shell.project-page[data-tab="card"]) .order-clean-topbar { grid-template-columns: auto minmax(0, 1fr) auto auto !important; }
+    html:has(.order-clean-shell.project-page[data-tab="card"]) .order-clean-heading { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html:has(.order-clean-shell.project-page[data-tab="card"]) .project-page-edit { display: inline-flex !important; min-height: 36px; flex: none; }
+    .project-page[data-tab="card"] .order-clean-progress-summary { display: none; }
+    .project-page .project-feed-services,
+    .project-page .project-feed-services .card,
+    .project-page .project-feed-services > *,
+    .project-page .project-service-row,
+    .project-page .bg-white {
+      background: #e7f6ef !important;
+      background-color: #e7f6ef !important;
+      color: #002e32 !important;
+    }
+    .project-page[data-tab="card"] .order-clean-stage-btn { min-height: 40px; padding: .1rem .3rem; }
+    .project-page[data-tab="card"] .project-command-hero { padding: .4rem .5rem; }
+    .project-page[data-tab="card"] .project-page-next .order-action-card { min-height: 0; padding: 4px 8px; }
+    .project-page[data-tab="card"] .project-page-next .order-action-sub { display: none; }
+    .project-page[data-tab="card"] .order-clean-progress-summary { margin: .15rem 0; }
+    .project-page .project-page-steps button,
+    .project-page .project-page-tabs button:not([aria-selected="true"]) {
+      background: #e7f6ef !important;
+      color: #002e32 !important;
+      border-color: #8fd0b4 !important;
+    }
+    .project-page .order-clean-stage-btn.next {
+      background: #e7f6ef !important;
+      border-color: #8fd0b4 !important;
+    }
   }
   @media (max-width: 900px) { .order-clean-progress--buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); } .order-clean-stage-btn-label { white-space: normal; } }
   /* Owner, 2026-12-30: light theme keeps tinted emerald cards and dark letters. The photo does not show between blocks. */
@@ -2326,6 +2382,17 @@
   html:not([data-rp-crm-theme="emerald"]) .project-page .btn-primary :is(span, b) {
     color: #f7f8f9 !important;
     -webkit-text-fill-color: #f7f8f9 !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .project-page .project-page-next .order-action-card,
+  html:not([data-rp-crm-theme="emerald"]) .project-page .project-page-next .order-action-card :is(.order-action-title, .order-action-sub, span) {
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .project-page :is(.project-feed-services, .project-service-ledger, .project-direction-card, .rp-service-mode, .project-expenses, .project-service-footer, .project-room-tile, .project-service-list, .project-service-fact, .project-service-edit, .project-expense-row, .project-cashier-add-row, .project-cashier-map, .btn-ghost, .project-feed-btn) {
+    background: #e7f6ef !important;
+    background-color: #e7f6ef !important;
+    background-image: none !important;
+    color: #002e32 !important;
   }
   .order-clean-progress-label {
     margin-top: .32rem;
@@ -39754,6 +39821,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     <div class="order-clean-topbar">
       <button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
       <div class="order-clean-heading">${academyEsc(c?.name || o.number || 'Проект')}</div>
+      ${typeof projectPageOffice === 'function' && projectPageOffice(u) ? `<button type="button" class="btn-primary text-sm project-page-edit" onclick="projectEditStart('${o.id}')">✏️ Редактировать</button>` : ''}
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
