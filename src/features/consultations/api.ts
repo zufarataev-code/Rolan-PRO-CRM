@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { ROLE_CODES, type RoleCode } from "@/lib/auth/constants";
+import { ROLE_CODES, calendarViewerKind, type RoleCode } from "@/lib/auth/constants";
 
 export const CONSULTATION_ACCESS_ROLES: readonly RoleCode[] = [
   ROLE_CODES.OWNER,
@@ -29,4 +29,16 @@ export function getConsultantScope(
   }
 
   return requestedConsultantId ?? undefined;
+}
+
+/**
+ * The shared calendar is one schedule. Office logins see every lead
+ * consultation; a measurer sees the ones assigned to him; an installer sees none.
+ * The consultations list page keeps its own manager scope.
+ */
+export function consultationCalendarWhere(roles: readonly string[], userId: string) {
+  const kind = calendarViewerKind(roles);
+  if (kind === "owner" || kind === "manager") return {};
+  if (kind === "measurer") return { assigned_consultant_id: userId };
+  return null;
 }
