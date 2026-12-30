@@ -18,6 +18,7 @@ import { prisma } from "@/lib/db";
 import { withAnalyticsMoney, withBankMoney, withOverviewMoney } from "@/features/crm-shell/money-server";
 import { fillLeadPhones, leadIdsWithoutPhone } from "@/features/crm-shell/task-links";
 import type { CrmTaskRow } from "@/features/crm-shell/types";
+import { readProjectCostCache, scheduleProjectCostRefresh } from "@/features/crm-shell/project-cost-cache";
 
 /** The new interface opens for the office first; field roles keep their working screens. */
 export const CRM_SHELL_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] as const;
@@ -41,6 +42,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   const viewerKind = calendarViewerKind(auth.session.roles);
   let payload: Record<string, unknown> | undefined;
   let legacyUserIds: string[] = auth.session.user.legacy_user_ids ?? [];
+  let workspaceRevision: number | undefined;
   if (model.model === "calendar") {
     // Do not go through the workspace role gate: a staff login whose role is not
     // one of the four canonical codes must still receive the office calendar.
@@ -53,6 +55,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
     if (!viewed) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
     payload = viewed.payload;
     legacyUserIds = viewed.legacyUserIds;
+    workspaceRevision = viewed.revision;
   }
 
   // The calendar also shows consultations booked from leads; the working CRM
@@ -66,6 +69,9 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   }
 
   let result: Record<string, unknown>;
+  const costModels = new Set(["projects", "overview", "money", "analytics"]);
+  const costs = costModels.has(model.model) && payload ? await readProjectCostCache(payload, workspaceRevision) : null;
+  if (costs?.missing) scheduleProjectCostRefresh(payload);
   try {
     result = runCrmEngine<Record<string, unknown>>(
       payload,
@@ -78,7 +84,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
       },
       model,
       undefined,
-      { consultations },
+      { consultations, costCache: costs?.cache },
     );
   } catch (error) {
     console.error("[crm-shell] calculation failed", error);

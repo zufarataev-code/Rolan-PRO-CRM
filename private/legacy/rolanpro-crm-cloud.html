@@ -12952,37 +12952,15 @@ function filmCutOptimizePieces(pieces, rollWidths) {
 // several times more on a phone, on every keystroke. During one screen render the
 // project does not change, so the plan is computed once per project per render.
 let __filmPlanRenderCache = null;
-function filmPlanStoreKey(o) {
-  if (!globalThis.__crmFilmPlans || !o || typeof o !== 'object') return '';
-  if (!globalThis.__filmPlanSettingsKey) {
-    globalThis.__filmPlanSettingsKey = JSON.stringify([
-      db.settings?.filmRolls || null,
-      (db.settings?.catalog || []).map(item => [item.id, item.rollWidthsIn || item.rollWidths || null]),
-      (db.inventory || []).map(roll => [roll.catalogId, roll.widthMm]),
-    ]);
-  }
-  return JSON.stringify([o.id, o.measurements || null, o.excludedProjectDirections || null, globalThis.__filmPlanSettingsKey]);
-}
 function calcFilmPlan(o) {
   if (__filmPlanRenderCache && o && typeof o === 'object') {
     const hit = __filmPlanRenderCache.get(o);
     if (hit) return hit;
-    const key = filmPlanStoreKey(o);
-    const stored = key ? globalThis.__crmFilmPlans.get(key) : null;
-    const plan = stored || calcFilmPlanCompute(o);
-    if (key && !stored) {
-      globalThis.__crmFilmPlans.set(key, plan);
-      if (globalThis.__crmFilmPlans.size > 4000) globalThis.__crmFilmPlans.delete(globalThis.__crmFilmPlans.keys().next().value);
-    }
+    const plan = calcFilmPlanCompute(o);
     __filmPlanRenderCache.set(o, plan);
     return plan;
   }
-  const key = filmPlanStoreKey(o);
-  const stored = key ? globalThis.__crmFilmPlans.get(key) : null;
-  if (stored) return stored;
-  const plan = calcFilmPlanCompute(o);
-  if (key) globalThis.__crmFilmPlans.set(key, plan);
-  return plan;
+  return calcFilmPlanCompute(o);
 }
 function calcFilmPlanCompute(o) {
   const pieces = filmCutCreatePiecesForOrder(o);

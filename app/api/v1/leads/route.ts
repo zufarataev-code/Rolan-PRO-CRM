@@ -6,7 +6,8 @@ import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { logSalesActivity } from "@/features/sales/activity";
 import { MANAGER_ROLES, getManagerScope, getPipelineStatusId } from "@/features/sales/api";
 import { getRecordManagerScope, isCrossManagerAssignment } from "@/features/sales/access";
-import { listLeads } from "@/features/sales/service";
+import { listLeadSummaries, listLeads } from "@/features/sales/service";
+import { filterLeads, leadRows, type ApiLead, type LeadStage } from "@/features/crm-shell/leads";
 import { onLeadCreated } from "@/features/core/events";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { stampLeadSource } from "@/features/leads/stamp-source";
@@ -86,6 +87,44 @@ export async function GET(request: NextRequest) {
   // lead is marked, so the browser never turns it into a project by itself.
   const ownScope = getManagerScope(request, auth.session);
   const managerId = await crmTestingModeOn() ? undefined : ownScope;
+  const limitRaw = Number(request.nextUrl.searchParams.get("limit") ?? "");
+  const paged = Number.isInteger(limitRaw) && limitRaw > 0;
+  const canImport = auth.session.roles.includes(ROLE_CODES.OWNER) && !auth.session.preview && !("viaApiKey" in auth.session && auth.session.viaApiKey);
+  if (paged) {
+    const limit = Math.min(100, limitRaw);
+    const offset = Math.max(0, Number(request.nextUrl.searchParams.get("offset") ?? "0") || 0);
+    const filter = request.nextUrl.searchParams.get("filter") || "active";
+    const source = request.nextUrl.searchParams.get("source") || "";
+    const query = request.nextUrl.searchParams.get("q") || "";
+    const from = request.nextUrl.searchParams.get("from");
+    const to = request.nextUrl.searchParams.get("to");
+    const summaries = await listLeadSummaries(managerId);
+    const rows = leadRows(summaries as ApiLead[], LEAD_STAGES as unknown as LeadStage[]);
+    const fromMs = from ? Date.parse(from) : NaN;
+    const toMs = to ? Date.parse(to) : NaN;
+    const inPeriod = rows.filter((row) => {
+      const at = Date.parse(row.receivedAt);
+      if (Number.isFinite(fromMs) && !(at >= fromMs)) return false;
+      if (Number.isFinite(toMs) && !(at < toMs)) return false;
+      return true;
+    });
+    const matched = filterLeads(inPeriod, filter, query, source);
+    const pageIds = matched.slice(offset, offset + limit).map((row) => row.id);
+    const leads = pageIds.length ? await listLeads(managerId, { ids: pageIds }) : [];
+    const byId = new Map(leads.map((lead) => [lead.lead_id, lead]));
+    const items = pageIds.map((id) => byId.get(id)).filter((lead) => lead != null);
+    const data = ownScope && !managerId
+      ? items.map(lead => ({ ...lead, other_manager_lead: Boolean(lead.assigned_manager && lead.assigned_manager.user_id !== ownScope) }))
+      : items;
+    return apiSuccess({
+      items: data,
+      summary: summaries.map(({ notes, ...lead }) => lead),
+      matched: matched.length,
+      next_offset: offset + limit < matched.length ? offset + limit : null,
+      stages: LEAD_STAGES,
+      can_import_history: canImport,
+    });
+  }
   const leads = await listLeads(managerId);
   const data = ownScope && !managerId
     ? leads.map(lead => ({ ...lead, other_manager_lead: Boolean(lead.assigned_manager && lead.assigned_manager.user_id !== ownScope) }))
@@ -94,7 +133,7 @@ export async function GET(request: NextRequest) {
   return apiSuccess({
     items: data,
     stages: LEAD_STAGES,
-    can_import_history: auth.session.roles.includes(ROLE_CODES.OWNER) && !auth.session.preview && !("viaApiKey" in auth.session && auth.session.viaApiKey),
+    can_import_history: canImport,
   });
 }
 

@@ -46,16 +46,12 @@ export async function register() {
       } catch (error) {
         console.error("[crm-shell] engine warm-up failed", error);
       }
-      // The projects board works out a film plan for every project. Doing that once
-      // after start means the first person who opens «Проекты» is not the one who waits.
+      // Film cost and margin are stored ahead of the first «Проекты» open.
       void import("./src/features/legacy-crm/workspace-read").then(async ({ readWorkspaceShared }) => {
-        const { runCrmEngine } = await import("./src/features/crm-shell/engine");
+        const { scheduleProjectCostRefresh } = await import("./src/features/crm-shell/project-cost-cache");
         const workspace = await readWorkspaceShared();
-        const payload = workspace?.payload as { users?: { id?: string; role?: string }[] } | undefined;
-        const owner = payload?.users?.find((user) => user.role === "owner");
-        if (!payload || !owner?.id) return;
-        runCrmEngine(payload, { legacyUserIds: [owner.id], role: "owner", timeZone: "America/Los_Angeles" }, { model: "projects" });
-      }).catch((error) => console.error("[crm-shell] projects warm-up failed", error));
+        if (workspace?.payload) scheduleProjectCostRefresh(workspace.payload);
+      }).catch((error) => console.error("[crm-shell] project cost warm-up failed", error));
     }, 30_000).unref?.();
   }
 }

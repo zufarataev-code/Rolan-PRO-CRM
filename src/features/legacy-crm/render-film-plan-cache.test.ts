@@ -21,7 +21,7 @@ function body(name: string) {
 test("inside a render the plan is computed once per project; outside it is always fresh", () => {
   const ctx: any = { calls: 0 };
   vm.createContext(ctx);
-  vm.runInContext(`let __filmPlanRenderCache = null; ${body("filmPlanStoreKey")} ${body("calcFilmPlan")}
+  vm.runInContext(`let __filmPlanRenderCache = null; ${body("calcFilmPlan")}
     function calcFilmPlanCompute(o) { calls += 1; return { id: o.id, n: calls }; }`, ctx);
   const a = { id: "a" }, b = { id: "b" };
   vm.runInContext("__filmPlanRenderCache = new WeakMap()", ctx);

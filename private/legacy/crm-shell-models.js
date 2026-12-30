@@ -621,10 +621,11 @@ function crmShellOverview(user, request) {
   const open = ORDER_KANBAN_FUNNEL.filter(stage => stage.id !== 'done').flatMap(stage => stage.statuses);
   const active = crmShellOrders(user).filter(order => open.includes(order.status));
   const time = value => { const at = value ? new Date(value).getTime() : NaN; return Number.isFinite(at) ? at : Infinity; };
-  const attention = active.map(order => ({ order, card: crmShellCard(order) }))
-    .sort((a, b) => Number(!!b.card.urgency) - Number(!!a.card.urgency) || time(a.card.installationAt) - time(b.card.installationAt))
+  const attention = active.map(order => ({ order, urgency: crmShellUrgency(order), installationAt: order.installationAt || '' }))
+    .sort((a, b) => Number(!!b.urgency) - Number(!!a.urgency) || time(a.installationAt) - time(b.installationAt))
     .slice(0, 8)
     .map(row => {
+      const card = crmShellCard(row.order);
       const manager = getUser(row.order.managerId) || {};
       let marginPct = null;
       if (user.role === 'owner') {
@@ -633,7 +634,7 @@ function crmShellOverview(user, request) {
           if (econ && Number(econ.revenue) > 0 && Number.isFinite(Number(econ.marginPct))) marginPct = Math.round(Number(econ.marginPct) * 100);
         } catch (error) { marginPct = null; }
       }
-      return Object.assign({}, row.card, { manager: manager.name || '', managerId: row.order.managerId || '', marginPct });
+      return Object.assign({}, card, { manager: manager.name || '', managerId: row.order.managerId || '', marginPct });
     });
   const now = Date.now();
   const installs = active.filter(order => order.installationAt && time(order.installationAt) >= now - 12 * 36e5 && time(order.installationAt) <= now + 7 * 864e5)
@@ -702,10 +703,8 @@ function crmShellProjects(user) {
         if (user.role !== 'owner') return card;
         // Pre-tax contribution margin, the same direct costs the project economics already count.
         let marginPct = null;
-        try {
-          const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
-          if (margin && Number(margin.price) > 0) marginPct = Math.round(((Number(margin.price) - Number(margin.directCosts)) / Number(margin.price)) * 1000) / 10;
-        } catch (error) { marginPct = null; }
+        const cached = globalThis.__crmCostCache && globalThis.__crmCostCache[order.id];
+        if (cached && Number.isFinite(cached.marginPct)) marginPct = cached.marginPct;
         return Object.assign({}, card, { marginPct });
       }) };
   });
@@ -1127,10 +1126,17 @@ function crmShellDistricts(user, period) {
 function crmShellClients(user) {
   const clients = visibleClientsForUser(user);
   const orders = visibleOrdersForUser(user);
+  const ordersByClient = new Map();
+  for (const order of orders) {
+    const key = order.clientId;
+    const list = ordersByClient.get(key);
+    if (list) list.push(order);
+    else ordersByClient.set(key, [order]);
+  }
   const time = value => { const at = value ? new Date(value).getTime() : NaN; return Number.isFinite(at) ? at : 0; };
   const text = value => String(value || '').trim();
   const rows = clients.map(c => {
-    const own = orders.filter(o => o.clientId === c.id);
+    const own = ordersByClient.get(c.id) || [];
     let money = [];
     try { money = financialOrders(own); } catch (error) { money = own; }
     const b2b = clientAccountType(c) === 'b2b';
@@ -1498,13 +1504,13 @@ function crmShellRun(input) {
   __filmPlanRenderCache = new WeakMap();
   // Consultations booked from leads live in the database, not in the workspace.
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
+  globalThis.__crmCostCache = request.costCache && typeof request.costCache === 'object' ? request.costCache : null;
+  globalThis.__crmFreshCosts = request.model === 'proposalPublish' || request.model === 'margin' || request.model === 'projectMargins';
   if (request.model === 'ownerDynamics') return JSON.stringify(ownerDynamicsModel(user, request));
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
   if (request.model === 'money') return JSON.stringify(crmShellMoney(user, request));
   if (request.model === 'analytics') return JSON.stringify(crmShellAnalytics(user, request));
-  if (request.model === 'projects') {
-    return JSON.stringify(crmShellProjects(user));
-  }
+  if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));
   if (request.model === 'project') return JSON.stringify(crmShellProject(user, String(request.projectId || '')));
   if (request.model === 'margin') {
     const order = getOrder(String(request.projectId || ''));
@@ -1527,5 +1533,33 @@ function crmShellRun(input) {
   if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
   if (request.model === 'installerCabinet') return JSON.stringify(crmShellInstallerCabinet(user, request));
   if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));
+  if (request.model === 'projectMargins') {
+    const ids = Array.isArray(request.projectIds) ? request.projectIds.map(String) : [];
+    const rows = [];
+    for (const id of ids) {
+      const order = getOrder(id);
+      if (!order) continue;
+      let margin = null;
+      try { margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null; } catch (error) { margin = null; }
+      let filmCost = 0;
+      try { filmCost = typeof orderFilmCost === 'function' ? Number(orderFilmCost(order)) || 0 : 0; } catch (error) { filmCost = 0; }
+      let cutting = null;
+      try {
+        const plan = typeof calcFilmPlan === 'function' ? calcFilmPlan(order) : null;
+        cutting = plan ? { usefulSqft: plan.usefulSqft || 0, consumedSqft: plan.consumedSqft || 0, wastePct: plan.wastePct || 0 } : null;
+      } catch (error) { cutting = null; }
+      const price = margin && Number(margin.price) > 0 ? Number(margin.price) : 0;
+      const direct = margin ? Number(margin.directCosts) || 0 : 0;
+      rows.push({
+        id,
+        filmCost,
+        price,
+        directCosts: direct,
+        marginPct: price > 0 ? Math.round(((price - direct) / price) * 1000) / 10 : null,
+        cutting,
+      });
+    }
+    return JSON.stringify({ rows });
+  }
   return JSON.stringify({ error: 'unknown_model' });
 }

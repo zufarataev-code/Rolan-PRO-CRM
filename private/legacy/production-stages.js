@@ -2819,6 +2819,9 @@ function orderExtraServicesCost(o) {
   return projectOfferingLines(o).reduce((sum, line) => sum + (Number(line.qty) || 0) * serviceOfferingMaterialCost(line), 0);
 }
 function orderFilmCost(o) {
+  // The projects list and the money screens read a stored film cost. КП and a fresh margin still calculate it.
+  const cached = !globalThis.__crmFreshCosts && globalThis.__crmCostCache && o && globalThis.__crmCostCache[o.id];
+  if (cached && Number.isFinite(cached.filmCost)) return cached.filmCost;
   o=projectIncludedDirectionOrder(o);
   if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) {
     // The server's snapshot leaves smart film out (_historicalSmartFilmExcluded) once the owner's

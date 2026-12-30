@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { deliveryEventLabel } from "@/features/sales/lead-delivery";
 import { dateTime } from "@/features/crm-shell/format";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { projectPeriodRange } from "@/features/crm-shell/project-period";
 import { filterLeads, LEAD_CONTACT_TAGS, LEAD_SCALE, leadFilters, leadRows, leadScaleStep, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
 import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
@@ -33,7 +34,7 @@ import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
-type LeadsData = { items: ApiLead[]; stages: LeadStage[]; can_import_history?: boolean };
+type LeadsData = { items: ApiLead[]; summary?: ApiLead[]; matched?: number; next_offset?: number | null; stages: LeadStage[]; can_import_history?: boolean };
 type Link_ = CrmLeadLinks["links"][string] | undefined;
 
 /** Saves a change to one lead through the same endpoint and rules as the working CRM; returns the error text. */
@@ -432,13 +433,18 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
 type WorkingWindow = Window & { canonicalLeadRow?: (id: string) => unknown; convertLead?: (id: string) => Promise<void> };
 
 export default function CrmLeadsPage() {
-  const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 30000 });
-  const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
-  const callMode = useCrmData<LeadCallMode>("/api/v1/leads/call-mode", { pollMs: 300000 });
-  const doNotCall = useCrmData<DoNotCallMarks>("/api/v1/do-not-call?entity=lead", { pollMs: 60000 });
   const [filter, setFilter] = useState("active");
   const [source, setSource] = useState("");
   const [query] = useCrmSearchQuery();
+  const [periodChoice, setPeriodChoice] = useState({ unit: "all", offset: 0 });
+  const periodRange = projectPeriodRange(periodChoice.unit as "day" | "week" | "month" | "year" | "all", periodChoice.offset);
+  const leadsPath = `/api/v1/leads?limit=100&offset=0&filter=${encodeURIComponent(filter)}&source=${encodeURIComponent(source)}&q=${encodeURIComponent(query)}${periodRange ? `&from=${encodeURIComponent(periodRange[0].toISOString())}&to=${encodeURIComponent(periodRange[1].toISOString())}` : ""}`;
+  const leads = useCrmData<LeadsData>(leadsPath, { pollMs: 30000 });
+  const [moreItems, setMoreItems] = useState<ApiLead[]>([]);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
+  const callMode = useCrmData<LeadCallMode>("/api/v1/leads/call-mode", { pollMs: 300000 });
+  const doNotCall = useCrmData<DoNotCallMarks>("/api/v1/do-not-call?entity=lead", { pollMs: 60000 });
   const router = useRouter();
   // #lead=<id>: the working CRM sends a lead here to fill its card before the measurement.
   const [fillId, setFillId] = useState("");
@@ -458,7 +464,12 @@ export default function CrmLeadsPage() {
   }, []);
 
   const stages = leads.data?.stages ?? [];
-  const allRows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
+  const allRows = useMemo(() => leadRows(leads.data?.summary ?? leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
+  const loadedItems = useMemo(() => [...(leads.data?.items ?? []), ...moreItems], [leads.data, moreItems]);
+  useEffect(() => {
+    setMoreItems([]);
+    setNextOffset(leads.data?.next_offset ?? null);
+  }, [leads.data]);
   // A closed lead stands under «Закрытые»; the chips switch once, so the person can still pick another.
   const shownLeadClosed = allRows.find((row) => row.id === showId)?.stageClosed;
   useEffect(() => {
@@ -466,14 +477,25 @@ export default function CrmLeadsPage() {
   }, [showId, shownLeadClosed]);
   // Everything below the period filter (stage chips, source tiles, the list) counts only the chosen days.
   const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
+  useEffect(() => {
+    setPeriodChoice({ unit: periodState.choice.unit, offset: periodState.choice.offset });
+  }, [periodState.choice]);
   const { rows } = periodState;
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
   // The lead a task linked to stays on the list even when the saved period, source or search would hide it.
   const shown = useMemo(() => {
-    const list = filterLeads(rows, filter, query, source);
+    const list = leadRows(loadedItems, stages);
     const linked = showId && !list.some((row) => row.id === showId) ? allRows.find((row) => row.id === showId) : undefined;
     return linked ? [linked, ...list] : list;
-  }, [rows, allRows, filter, query, source, showId]);
+  }, [loadedItems, stages, allRows, showId]);
+  const loadMore = async () => {
+    if (nextOffset == null) return;
+    const response = await fetch(`${leadsPath.replace("offset=0", `offset=${nextOffset}`)}`, { cache: "no-store", credentials: "same-origin" });
+    const body = (await response.json().catch(() => null)) as { data?: LeadsData } | null;
+    if (!response.ok || !body?.data) return;
+    setMoreItems((current) => [...current, ...body.data!.items]);
+    setNextOffset(body.data.next_offset ?? null);
+  };
   const report = useMemo(() => sourceReport(rows.map((row) => ({ code: row.sourceTag, converted: row.converted }))), [rows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
   const periodTitle = periodState.title;
@@ -618,6 +640,11 @@ export default function CrmLeadsPage() {
           ) : (
             <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">{allRows.length ? (rows.length ? "По этому фильтру лидов нет." : `За период «${periodTitle}» лидов нет.`) : "Лидов пока нет. Нажмите «Новый лид», чтобы записать заявку."}</p>
           )}
+          {nextOffset != null ? (
+            <div className="mt-3 flex justify-center">
+              <Button type="button" variant="outline" onClick={() => void loadMore()}>Показать ещё</Button>
+            </div>
+          ) : null}
           {/* A rare owner's tool: under the list, not between the filters and the leads. */}
           {leads.data.can_import_history ? <div className="mt-4"><LeadHistoryImport onSaved={reload} /></div> : null}
         </>

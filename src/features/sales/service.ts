@@ -573,10 +573,75 @@ export async function listConsultantOptions() {
   return consultants;
 }
 
-export async function listLeads(managerId?: string) {
-  const uploadFields = { processing_status: true, updated_at: true, request_id: true, last_error: true } as const;
+/** Fields the leads screen needs for filters, counters and search. Full cards are loaded only for the open page. */
+export async function listLeadSummaries(managerId?: string) {
   const leads = await prisma.lead.findMany({
     where: managerId ? buildLeadScopeWhere(managerId) : undefined,
+    select: {
+      lead_id: true,
+      name: true,
+      first_name: true,
+      last_name: true,
+      company_name: true,
+      contact_title: true,
+      customer_type: true,
+      phone: true,
+      email: true,
+      source: true,
+      source_tag: true,
+      source_tag_detail: true,
+      source_tag_method: true,
+      notes: true,
+      contact_tag: true,
+      claimed_at: true,
+      created_at: true,
+      pipeline_status: { select: { status_code: true, name_ru: true, is_closed: true } },
+      conversion_events: { where: { event_type: "converted_lead" }, select: { event_type: true, created_at: true, conversion_value: true, adjustments: { select: { adjustment_type: true } } } },
+    },
+    orderBy: { created_at: "desc" },
+  });
+  const reconciled = leads.length ? await prisma.activityLog.findMany({
+    where: { entity_type: "lead", entity_id: { in: leads.map((lead) => lead.lead_id) }, action_key: LEAD_RECONCILIATION_ACTION },
+    orderBy: [{ created_at: "desc" }, { activity_id: "desc" }],
+    select: { entity_id: true, metadata: true },
+  }) : [];
+  const reconciliations = new Map<string, LeadHistorySnapshot>();
+  for (const entry of reconciled) {
+    if (!entry.entity_id || reconciliations.has(entry.entity_id)) continue;
+    const snapshot = normalizeSnapshot(entry.metadata);
+    if (snapshot) reconciliations.set(entry.entity_id, snapshot);
+  }
+  return leads.map((lead) => ({
+    lead_id: lead.lead_id,
+    name: lead.name,
+    first_name: lead.first_name,
+    last_name: lead.last_name,
+    company_name: lead.company_name,
+    contact_title: lead.contact_title,
+    customer_type: lead.customer_type,
+    phone: lead.phone,
+    email: lead.email,
+    source: lead.source,
+    source_tag: lead.source_tag,
+    source_tag_detail: lead.source_tag_detail,
+    source_tag_method: lead.source_tag_method,
+    notes: lead.notes,
+    contact_tag: lead.contact_tag,
+    claimed_at: lead.claimed_at?.toISOString() ?? null,
+    created_at: lead.created_at.toISOString(),
+    pipeline_status: lead.pipeline_status,
+    converted: lead.conversion_events.length > 0,
+    outcome_stage: leadOutcomeStage(lead.conversion_events),
+    historical_reconciliation: reconciliations.get(lead.lead_id) ?? null,
+  }));
+}
+
+export async function listLeads(managerId?: string, page?: { take?: number; skip?: number; ids?: string[] }) {
+  const uploadFields = { processing_status: true, updated_at: true, request_id: true, last_error: true } as const;
+  const scope = managerId ? buildLeadScopeWhere(managerId) : undefined;
+  const leads = await prisma.lead.findMany({
+    where: page?.ids ? { AND: [scope ?? {}, { lead_id: { in: page.ids } }] } : scope,
+    ...(page?.take ? { take: page.take, skip: page.skip ?? 0 } : {}),
     include: {
       website_service_sms_consent: { select: { phone: true, accepted_at: true, source_path: true, version: true } },
       pipeline_status: true,

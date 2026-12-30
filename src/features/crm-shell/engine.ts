@@ -59,9 +59,7 @@ function createSandbox() {
     close() {}
     addEventListener() {}
   }
-  const filmPlans = crmFilmPlans();
   const sandbox: Record<string, unknown> = {
-    __crmFilmPlans: filmPlans,
     console: { log() {}, info() {}, debug() {}, warn() {}, error() {} },
     setTimeout: () => 0,
     clearTimeout() {},
@@ -171,7 +169,8 @@ export type EngineRequest =
   | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string; historyAll?: boolean }
   | { model: "project"; projectId: string }
   | { model: "margin"; projectId: string }
-  | { model: "proposalPublish"; projectId: string };
+  | { model: "proposalPublish"; projectId: string }
+  | { model: "projectMargins"; projectIds: string[]; costCache?: Record<string, unknown> };
 
 /**
  * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are
@@ -250,9 +249,10 @@ export function runCrmEngine<T>(
   request: EngineRequest,
   script: vm.Script = engineScript(),
   /** Records the working CRM loads beside the workspace (consultations booked from leads). */
-  extras: { consultations?: unknown[] } = {},
+  extras: { consultations?: unknown[]; costCache?: Record<string, unknown> } = {},
 ): T {
-  const input = JSON.stringify({ payload: slimEnginePayload(payload, request), viewer: { legacyUserIds: viewer.legacyUserIds, role: viewer.role }, request, consultations: extras.consultations });
+  const engineRequest = extras.costCache ? { ...request, costCache: extras.costCache } : request;
+  const input = JSON.stringify({ payload: slimEnginePayload(payload, request), viewer: { legacyUserIds: viewer.legacyUserIds, role: viewer.role }, request: engineRequest, consultations: extras.consultations });
   const timeZone = resolveTimeZone(viewer.timeZone);
   const cache = engineCache(script);
   const key = createHash("sha256").update(timeZone).update("\0").update(input).digest("hex");
@@ -292,11 +292,6 @@ export function runCrmEngine<T>(
  * development starts empty; only the text of the answer is kept, never a live object.
  */
 export const ENGINE_CACHE_MS = 60_000;
-const filmPlanGlobal = globalThis as typeof globalThis & { __rolanproFilmPlans?: Map<string, unknown> };
-function crmFilmPlans() {
-  filmPlanGlobal.__rolanproFilmPlans ??= new Map();
-  return filmPlanGlobal.__rolanproFilmPlans;
-}
 export const ENGINE_CACHE_SIZE = 50;
 const engineCaches = new WeakMap<vm.Script, Map<string, { at: number; output: string }>>();
 function engineCache(script: vm.Script) {

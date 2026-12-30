@@ -51,11 +51,14 @@ export async function GET(request: NextRequest) {
   let board: CrmProjectsBoard;
   let calendar: CrmCalendar;
   try {
+    const { readProjectCostCache, scheduleProjectCostRefresh } = await import("@/features/crm-shell/project-cost-cache");
+    const costs = await readProjectCostCache(payload, viewed.revision);
+    if (costs.missing) scheduleProjectCostRefresh(payload);
     overview = await withOverviewMoney(
-      runCrmEngine<Record<string, unknown>>(payload, viewer, { model: "overview", period, shift: Number.isFinite(shift) ? shift : 0 }),
+      runCrmEngine<Record<string, unknown>>(payload, viewer, { model: "overview", period, shift: Number.isFinite(shift) ? shift : 0 }, undefined, { costCache: costs.cache }),
       { owner: true, userId: auth.session.user.user_id },
     ) as unknown as CrmOverview;
-    board = runCrmEngine<CrmProjectsBoard>(payload, viewer, { model: "projects" });
+    board = runCrmEngine<CrmProjectsBoard>(payload, viewer, { model: "projects" }, undefined, { costCache: costs.cache });
     const consultationsResponse = await readConsultations(request).catch(() => null);
     const consultations = consultationsResponse?.ok ? ((await consultationsResponse.json()) as { data?: { items?: unknown[] } }).data?.items : undefined;
     const mapFrom = new Date();

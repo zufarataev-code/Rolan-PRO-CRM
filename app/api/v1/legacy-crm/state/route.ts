@@ -454,6 +454,10 @@ export async function PUT(request: NextRequest) {
 
   // Phone pushes for new assignments, measurements and accepted proposals.
   pushAfterLegacySave(currentWorkspace.payload, nextPayload, auth.session.user.user_id);
+  // Film cost and margin are stored beside the workspace. The save itself does not wait for that calculation.
+  void import("@/features/crm-shell/project-cost-cache").then(({ scheduleProjectCostRefresh }) => {
+    scheduleProjectCostRefresh(nextPayload);
+  });
 
   const workspace = await prisma.legacyWorkspace.findUniqueOrThrow({
     where: { workspace_id: WORKSPACE_ID },

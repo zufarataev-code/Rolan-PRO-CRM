@@ -2301,3 +2301,18 @@ model MeasurementRoomPreset {
   @@index([property_type, sort_order])
   @@map("measurement_room_presets")
 }
+
+/// Stored film cost and margin for one legacy project. The list reads this row
+/// and does not recalculate the cutting plan. A changed hash means the row is stale.
+model ProjectCostCache {
+  project_id   String   @id @db.VarChar(80)
+  input_hash   String   @db.VarChar(64)
+  film_cost    Decimal  @db.Decimal(12, 2)
+  price        Decimal  @db.Decimal(12, 2)
+  direct_costs Decimal  @db.Decimal(12, 2)
+  margin_pct   Decimal? @db.Decimal(6, 1)
+  cutting      Json?
+  updated_at   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("project_cost_cache")
+}
