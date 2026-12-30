@@ -1946,11 +1946,14 @@
   /* #577: from 1600px the card is two columns — header, sums, stage strip, next step and
      documents on the left; «Состав проекта» on the right — so 1–3 services fit 1920×1080. */
   @media (min-width:1600px) {
-    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:repeat(6,auto); grid-auto-rows:auto; column-gap:14px; row-gap:12px; align-items:start; }
+    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:repeat(6,auto); grid-auto-rows:auto; column-gap:14px; row-gap:8px; align-items:start; }
     html body .order-clean-shell:has(> .project-feed) > .project-feed { display:contents; }
     html body .order-clean-shell:has(> .project-feed) > :is(.project-command-hero, .project-feed > *) { grid-column:1; min-width:0; }
     html body .order-clean-shell:has(> .project-feed) > .project-command-hero { grid-row:1; }
-    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-services { grid-column:2; grid-row:1 / 7; }
+    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-services { grid-column:2; grid-row:1 / 5; }
+    /* The history shares the services column on wide screens, instead of adding a seventh
+       full-width row below the notes and document controls. Long histories still grow naturally. */
+    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-history { grid-column:2; grid-row:5 / 7; }
     html body .order-clean-shell:has(> .project-feed) .project-command-hero { padding:.45rem .6rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-facts { margin-top:.6rem; gap:.4rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-fact { padding:.42rem .55rem; }
