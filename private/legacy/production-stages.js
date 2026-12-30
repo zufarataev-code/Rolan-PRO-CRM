@@ -5332,7 +5332,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
     ${showServices ? '' : projectSizesBarHtml(o, windows)}
-    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${ctx.canSeeInternalEconomics && (lines.length || projectPendingSizedServices(o).length) ? projectOwnerFinanceHtml(o, u, { historical: projectIsHistory(o) }) : ''}${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
+    ${showServices ? `<div class="project-feed-services" data-project-feed="services">${ctx.canSeeInternalEconomics && (lines.length || projectPendingSizedServices(o).length) ? projectOwnerFinanceHtml(o, u, { historical: projectIsHistory(o) }) : ''}<div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
     ${projectFeedHistoryHtml(o, u)}
