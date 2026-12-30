@@ -1911,15 +1911,8 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       <div class="project-service-row ${selected ? 'selected' : ''}" data-service-row="${academyEsc(line.key)}">
         <div class="project-service-summary">
           <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status">${academyEsc(statusLabel)}</span></div>
-          <div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
-          ${selected ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
-          <div class="project-service-facts">
-            <span class="project-service-fact mode"><small>Расчёт</small><b>${academyEsc(calculation.label)}</b></span>
-            <span class="project-service-fact"><small>Объём · ставка</small><b>${academyEsc(projectLineQtyText(line))}${projectLineRateText(o, line)}</b></span>
-            ${money ? `<span class="project-service-fact"><small>Цена клиенту</small><b>${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</b></span>` : ''}
-            <span class="project-service-fact"><small>Исполнитель</small><b>${academyEsc(crew.people)}</b></span>
-            <span class="project-service-fact"><small>Дата</small><b>${academyEsc(crew.date)}</b></span>
-          </div>` : ''}
+          <div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))}${projectLineRateText(o, line)} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
+          ${selected ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b> · ${academyEsc(calculation.label)} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}</div>` : ''}
         </div>
         ${!selected && money ? (inlinePrice
           ? `<label class="project-service-price project-service-price-edit" data-inline-price="${academyEsc(line.key)}"><span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${priceInput('project-service-price-input')}${sumInput ? '' : `<b>${fmtMoney(line.price)}</b>`}</label>`
@@ -5140,6 +5133,25 @@ function projectSizesData(o) {
   };
 }
 /** The two buttons in the heading of «Состав проекта», so the card stays one screen high. A project with no windows has nothing to list. */
+function projectWindowSizeText(win) {
+  const w = Number(win.actualWidth || win.width) || 0;
+  const h = Number(win.actualHeight || win.height) || 0;
+  const inches = typeof mm_to_inches === 'function';
+  const show = mm => inches ? String(Number(mm_to_inches(mm).toFixed(1))) : String(Math.round(mm));
+  return `${show(w)}×${show(h)}${inches ? '"' : ' мм'}`;
+}
+function projectWindowsTableHtml(o, money) {
+  const rows = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
+  if (!rows.length) return '';
+  const body = rows.map(({ room, win }, index) => {
+    const sqft = typeof windowActualAreaSqft === 'function' ? windowActualAreaSqft(win) : (Number(win.sqft) || 0);
+    const film = win.catalogId && typeof getCatalogItem === 'function' ? getCatalogItem(win.catalogId) : null;
+    const filmName = film && typeof catalogLabel === 'function' ? catalogLabel(film) : (win.offeringName || '—');
+    return `<tr><td>${index + 1}</td><td>${academyEsc(room.name || 'Комната')}</td><td>${academyEsc(projectWindowSizeText(win))}</td><td>${Number(sqft).toFixed(2)}</td><td>${academyEsc(filmName)}</td></tr>`;
+  }).join('');
+  const totalSqft = typeof orderActualAreaSqft === 'function' ? orderActualAreaSqft(o) : 0;
+  return `<div class="project-windows-table-wrap"><table class="project-windows-table"><thead><tr><th>№</th><th>Комната</th><th>Ширина×высота</th><th>sq ft</th><th>Плёнка</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="3">Всего ${rows.length} ${projectWindowsWord(rows.length)}</td><td>${Number(totalSqft).toFixed(2)}</td><td>${money ? '' : ''}</td></tr></tfoot></table></div>`;
+}
 function projectSizesBarHtml(o, windows) {
   if (!windows.length) return '';
   return `<div class="project-feed-chips project-sizes-bar">
@@ -5440,7 +5452,7 @@ function projectFeedHtml(o, c, u, ctx) {
   }
   const tab = projectPageTab(u);
   const tabs = [['overview', 'Обзор'], ['scope', 'Состав'], ['docs', 'Документы'], ['money', 'Деньги'], ['install', 'Монтаж'], ['history', 'История']];
-  const contactSide = `<aside class="project-page-side cardish"><h3>Клиент и связь</h3><p><b>${academyEsc(c?.name || 'Клиент')}</b></p><p>${academyEsc(c?.phone || 'телефон не указан')}</p><p>${academyEsc(typeof orderAddress === 'function' ? orderAddress(o, c) || 'адрес не указан' : '')}</p>${typeof projectCommandContactsHtml === 'function' ? projectCommandContactsHtml(o, c) : ''}${typeof projectPassVisitHtml === 'function' ? projectPassVisitHtml(o) : ''}</aside>`;
+  const scopeSummary = `<div class="project-page-scope-summary" data-project-scope-summary><b>Состав</b><span>${windows.length} ${projectWindowsWord(windows.length)} · ${projectAreaSqftTotal([orderActualAreaSqft(o)])} sq ft${money ? ` · ${fmtMoneyCents(totalView.amount)}` : ''}</span></div>`;
   return `<div class="project-feed project-page" data-project-page data-tab="${academyEsc(tab)}">
     <div class="project-page-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${tab === id || (tab === 'card' && id === 'overview') ? 'true' : 'false'}" onclick="projectPageSetTab('${id}')">${label}</button>`).join('')}</div>
     <section class="project-page-panel" data-panel="overview">
@@ -5448,13 +5460,15 @@ function projectFeedHtml(o, c, u, ctx) {
       <div class="project-page-overview">
         <div class="project-page-overview-main">
           ${nextHtml}
-          ${projectPastProjectsHtml(o, money)}
+          ${typeof projectPassVisitHtml === 'function' ? projectPassVisitHtml(o) : ''}
+          ${scopeSummary}
           ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
         </div>
-        ${contactSide}
       </div>
     </section>
     <section class="project-page-panel" data-panel="scope">
+      ${projectSizesBarHtml(o, windows)}
+      ${typeof projectWindowsTableHtml === 'function' ? projectWindowsTableHtml(o, money) : ''}
       ${servicesHtml}
       ${measureBody ? `<div class="project-feed-section"><div class="project-feed-head"><h3>Замер</h3>${measureChip}</div>${measureBody}<button type="button" class="btn-ghost" onclick="${measureAction}">Открыть замер</button></div>` : ''}
       ${checkHtml}

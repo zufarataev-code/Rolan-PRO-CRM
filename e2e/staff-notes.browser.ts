@@ -68,7 +68,7 @@ async function main() {
       const projectNotes = page.frameLocator("iframe").locator("[data-project-notes]").or(page.locator("[data-project-notes]"));
       await projectNotes.first().waitFor({ state: "attached", timeout: 60000 });
       for (let attempt = 0; attempt < 40; attempt += 1) {
-        const projectFrame = page.frames().find((frame) => frame.url().includes("legacy-crm"));
+        const projectFrame = page.frames().find((frame: { url: () => string }) => frame.url().includes("legacy-crm"));
         if (projectFrame && await projectFrame.locator("[data-project-page]").count()) {
           await openProjectPanel(projectFrame, phone ? "history" : "overview");
           break;

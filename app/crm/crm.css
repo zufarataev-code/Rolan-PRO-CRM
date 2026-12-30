@@ -133,6 +133,16 @@
   padding-inline: var(--crm-gutter);
 }
 
+html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-project-page="1"],
+html:not([data-rp-crm-theme="emerald"]) .rp-crm[data-rp-project-page="1"] .rp-main-brand {
+  background: #e7f4ee !important;
+  background-image: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-project-page="1"],
+html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-project-page="1"] .rp-main-brand {
+  background: #0d2821 !important;
+  background-image: none !important;
+}
 .rp-main-brand {
   margin-inline-start: var(--crm-sidebar-width);
   flex: 1 1 auto;

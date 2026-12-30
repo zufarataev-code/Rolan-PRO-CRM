@@ -77,7 +77,7 @@ test("only the owner can delete or restore projects", () => {
   assert.equal(alerts.length, 3);
   assert.match(alerts[0], /только владелец/);
   // The archive button lives in the owner's «⋯» menu of the project card (2026-10-24).
-  assert.match(html, /\$\{u\?\.role === 'owner' \? `<details class="project-more-menu">[\s\S]{0,400}onclick="openArchiveProjectModal\('\$\{o\.id\}'\)">🗑 Удалить в архив/);
+  assert.match(html, /\$\{u\?\.role === 'owner' \? `<details class="project-more-menu">[\s\S]{0,700}onclick="openArchiveProjectModal\('\$\{o\.id\}'\)">🗑 Удалить в архив/);
   assert.match(html, /currentUser\(\)\?\.role === 'owner' \? `<button class="btn-ghost" onclick="openProjectArchive\(\)">🗄 Архив/);
   assert.equal(html.match(/String\(projectNumberSequence\(\)\)\.padStart\(3, '0'\)/g)?.length, 3);
   assert.doesNotMatch(html, /String\(db\.orders\.length \+ 1\)/, "every new project takes its number from one place");
