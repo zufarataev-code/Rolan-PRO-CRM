@@ -17,6 +17,7 @@ test("the manager's warehouse is the film on the shelf, without money", () => {
     ] },
     getCatalogItem: (id: string) => ({ f1: { name: "SP-35" } } as Record<string, unknown>)[id],
     mm2_to_sqft: (mm2: number) => (mm2 / 1_000_000) * 10.7639,
+    rollWidthToMm: (value: unknown) => Math.round(Number(value) || 0),
     academyEsc: (v: string) => v,
   };
   vm.createContext(ctx);
