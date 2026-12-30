@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
-import { buildLeadAccessWhere, getRecordManagerScope } from "@/features/sales/access";
+import { buildLeadAccessWhere, getRecordManagerScope, isLeadUuid } from "@/features/sales/access";
 import { MANAGER_ROLES } from "@/features/sales/api";
 import { finishLeadCallback, readLeadCallback, scheduleLeadCallback } from "@/features/sales/lead-callback";
 import { parseCallbackInput } from "@/features/sales/lead-callback-core";
@@ -17,6 +17,7 @@ async function visibleLead(request: NextRequest, context: RouteContext) {
   const auth = await requireRequestSession(request, MANAGER_ROLES);
   if (!auth.ok) return { error: apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Lead call-back denied.") } as const;
   const { leadId } = await context.params;
+  if (!isLeadUuid(leadId)) return { error: apiError(404, "not_found", "Лид не найден.") } as const;
   const scope = (await crmTestingModeOn()) ? undefined : getRecordManagerScope(auth.session);
   const lead = await prisma.lead.findFirst({ where: buildLeadAccessWhere(leadId, scope), select: { lead_id: true } });
   if (!lead) return { error: apiError(404, "not_found", "Лид не найден.") } as const;
