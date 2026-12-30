@@ -1781,6 +1781,7 @@
   .rp-lineopt-same { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:#3f4f4b; }
   .rp-lineopt-add { min-height:36px; border:1px dashed #004d4f; border-radius:4px; background:#fff; color:#002e32; font-size:13px; padding:4px 8px; }
   .project-feed { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
+  .project-feed-left, .project-feed-right { display:contents; }
   /* Owner, 2026-11-06: «Следующий шаг» — не полоса на весь экран, а компактная строка; «До монтажа» рядом. */
   .measure-paths { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:6px 0 12px; }
   .measure-path { display:flex; flex-direction:column; gap:3px; padding:10px 12px; border:1px solid #D9DEE6; border-radius:6px; background:#fff; text-align:left; font:inherit; color:#10213b; cursor:pointer; }
@@ -1841,7 +1842,7 @@
   /* Owner-only model uses the same calm panels and neon semantic accents as the CRM. */
   .rp-owner-finance { --ink:#10312b; --ink-muted:#38544a; --text:var(--ink); --text-muted:var(--ink-muted); --lg-text:var(--ink); --lg-muted:var(--ink-muted); margin:0 .65rem; padding:.55rem .65rem; min-width:0; border:1px solid #c8ddd1; border-radius:8px; background:#f2f8f5; color:#10312b; display:flex; flex-direction:column; gap:5px; }
   .hist-card > .rp-owner-finance { margin:0; }
-  .project-feed > .rp-owner-finance { margin:0; }
+  .project-feed-left > .rp-owner-finance { margin:0; }
   .rp-owner-finance-title { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
   .rp-owner-finance-title h3 { font-size:.84rem; font-weight:800; margin:0; }
   .rp-owner-finance-title > span { font-size:.68rem; font-weight:650; }
@@ -1972,22 +1973,18 @@
   /* #577: from 1600px the card is two columns — header, sums, stage strip, next step and
      documents on the left; «Состав проекта» on the right — so 1–3 services fit 1920×1080. */
   @media (min-width:1600px) {
-    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:repeat(6,auto); grid-auto-rows:auto; column-gap:14px; row-gap:8px; align-items:start; }
+    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:auto 1fr; grid-auto-rows:auto; column-gap:14px; row-gap:8px; align-items:start; }
     html body .order-clean-shell:has(> .project-feed) > .project-feed { display:contents; }
-    html body .order-clean-shell:has(> .project-feed) > :is(.project-command-hero, .project-feed > *) { grid-column:1; min-width:0; }
-    html body .order-clean-shell:has(> .project-feed) > .project-command-hero { grid-row:1; }
-    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-services { grid-column:2; grid-row:1 / 5; }
-    /* The history shares the services column on wide screens, instead of adding a seventh
-       full-width row below the notes and document controls. Long histories still grow naturally. */
-    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-history { grid-column:2; grid-row:5 / 7; }
-    /* The owner financial summary occupies the left column, not a stacked
-       duplicate above the service list; long content remains in normal flow. */
-    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) { grid-template-rows:repeat(7,auto); }
-    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) > .project-feed > .project-feed-services { grid-row:1 / 6; }
-    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) > .project-feed > .project-feed-history { grid-row:6 / 8; }
-    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) .rp-owner-finance { padding:.4rem .55rem; gap:3px; }
-    html body .order-clean-shell:has(> .project-feed > .rp-owner-finance) .rp-owner-finance-title .project-feed-btn { flex:0 0 auto; width:auto; }
-
+    html body .order-clean-shell:has(> .project-feed) > .project-command-hero { grid-column:1; grid-row:1; min-width:0; }
+    /* Independent left/right stacks keep history immediately beneath services and avoid
+       expanding empty grid tracks as either services or owner financial metrics grow. */
+    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-left { grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:8px; min-width:0; }
+    html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-right { grid-column:2; grid-row:1 / 3; display:flex; flex-direction:column; gap:8px; min-width:0; }
+    html body .order-clean-shell:has(> .project-feed) .rp-owner-finance { padding:.4rem .55rem; gap:3px; }
+    html body .order-clean-shell:has(> .project-feed) .rp-owner-finance-title .project-feed-btn { flex:0 0 auto; width:auto; }
+    html body .order-clean-shell:has(> .project-feed) .project-feed-services .project-service-list { padding:.25rem .5rem .4rem; gap:.35rem; }
+    html body .order-clean-shell:has(> .project-feed) .project-feed-services .project-cashier-map { padding:.25rem .55rem .35rem; }
+    html body .order-clean-shell:has(> .project-feed) .project-feed-docs .project-feed-btn { min-height:34px; padding:6px 8px; }
     html body .order-clean-shell:has(> .project-feed) .project-command-hero { padding:.45rem .6rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-facts { margin-top:.6rem; gap:.4rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-fact { padding:.42rem .55rem; }
@@ -2001,8 +1998,8 @@
   }
   /* Owner 2026-12-30: one calm light project card, with colours only for stage navigation and service directions.
      Use the same solid neon progress strips as the board, and entity-tinted service groups. Notes and history are in normal flow. */
-  .order-clean-shell .project-feed > .crm-notes { min-width:0; max-width:100%; margin:0; }
-  .order-clean-shell .project-feed > .project-feed-history { min-width:0; }
+  .order-clean-shell .project-feed-left > .crm-notes { min-width:0; max-width:100%; margin:0; }
+  .order-clean-shell .project-feed-right > .project-feed-history { min-width:0; }
   .project-feed-history .project-history-list { margin:0; padding:0; list-style:none; display:grid; gap:0; }
   .project-history-row { display:grid; grid-template-columns:minmax(95px,auto) minmax(0,1fr); gap:.6rem; padding:.55rem 0; border-bottom:1px solid #d7e5df; font-size:.82rem; }
   .project-history-row:last-child { border-bottom:0; }
