@@ -2137,6 +2137,41 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
   height: 46px !important;
   text-align: center;
 }
+
+/* Receive-roll window: light theme stays light with dark ink; dark theme stays emerald. */
+${LIGHT_THEME} ${WORKSPACE} .modal-content.roll-receipt-modal {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.roll-receipt-modal :is(h3, label, p, .roll-receipt-hint) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.roll-receipt-modal .roll-receipt-hint {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.roll-receipt-modal :is(input, select) {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border: 1px solid #3f4f4b !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.roll-receipt-modal .roll-receipt-units button {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.roll-receipt-modal .roll-receipt-units button.is-on {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.roll-receipt-modal {
+  background: #0f3d30 !important;
+  color: #effbf5 !important;
+}
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;
