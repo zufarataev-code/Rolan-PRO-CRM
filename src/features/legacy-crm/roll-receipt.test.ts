@@ -57,15 +57,25 @@ function load(fields: Record<string, string>, { cloud = false, fetch }: { cloud?
     cloudStatus: () => undefined,
     alert: (message: string) => { throw new Error(message); },
     uid: (() => { let n = 0; return () => `u${++n}`; })(),
+    MM_PER_INCH: 25.4,
   });
+  const widths = /const FILM_ROLL_RECEIPT_WIDTHS_MM = \[[^\]]+\];/.exec(html)?.[0] || "";
+  const helpers = `${widths}\n${["rollWidthToMm", "filmRollWidthSame", "rememberCustomRollWidth"].map((name) => {
+    const start = html.indexOf(`function ${name}(`);
+    const end = html.indexOf("\n}\n", start);
+    assert.ok(start > 0 && end > start, name);
+    return html.slice(start, end + 3);
+  }).join("\n")}`;
   const addInventoryRoll = slice("function addInventoryRoll(data) {", "function inventoryByCatalogId(");
-  vm.runInContext(`${addInventoryRoll}\n${slice("// ---------- ПРИЁМ РУЛОНА НА СКЛАД", "function openFilmIssueModal(id){")}; Object.assign(this, { nextRollCode, rollCostPerSqft, confirmAddRoll, rollReceiptSuggestions });`, context);
+  vm.runInContext(`${helpers}\n${addInventoryRoll}\n${slice("// ---------- ПРИЁМ РУЛОНА НА СКЛАД", "function openFilmIssueModal(id){")}; Object.assign(this, { nextRollCode, rollCostPerSqft, confirmAddRoll, rollReceiptSuggestions, rememberCustomRollWidth, readRollReceiptWidthMm });`, context);
   return {
     context: context as unknown as {
       nextRollCode: (d: string) => string;
       rollCostPerSqft: (c: number, l: number, w: number) => number;
       confirmAddRoll: () => Promise<void>;
       rollReceiptSuggestions: (category: string) => { brands: string[]; models: string[] };
+      rememberCustomRollWidth: (widthMm: number) => void;
+      readRollReceiptWidthMm: () => number;
     },
     db,
     movements,
@@ -86,6 +96,8 @@ test("the purchase price per sq ft is the roll price over the roll area, for eve
   // 1.524 m × 30 m = 45.72 m² = 492.13 sq ft; $500 / 492.13 = $1.016 / sq ft
   assert.equal(context.rollCostPerSqft(500, 30, 1524).toFixed(3), "1.016");
   assert.equal(context.rollCostPerSqft(0, 30, 1524), 0);
+  // A width stored as 60 inches is the same 60″ roll, not a 60 mm strip.
+  assert.equal(context.rollCostPerSqft(500, 30, 60).toFixed(3), "1.016");
   assert.match(html, /costPerSqft: rollCostPerSqft\(data\.costTotal, data\.originalLengthM, widthMm\),/);
 });
 
@@ -150,6 +162,17 @@ test("a roll ordered for a film written in by hand goes into that film, so the p
 test("brand, model, length and purchase price are required", async () => {
   await assert.rejects(load({ ...RECEIPT, "ar-brand": "", "ar-model": "X" }).context.confirmAddRoll(), /бренд и модель/);
   await assert.rejects(load({ ...RECEIPT, "ar-brand": "B", "ar-model": "X", "ar-cost": "0" }).context.confirmAddRoll(), /цену закупки/);
+  await assert.rejects(load({ ...RECEIPT, "ar-brand": "B", "ar-model": "X", "ar-width": "" }).context.confirmAddRoll(), /ширину рулона/);
+});
+
+test("a custom width in inches is saved on the roll and remembered for the next receipt", async () => {
+  const fields = { ...RECEIPT, "ar-brand": "Rolan PRO", "ar-model": "Titan Prime™", "ar-width": "__custom", "ar-width-custom-value": "45" };
+  const { context, db } = load(fields);
+  await context.confirmAddRoll();
+  const roll = lastRoll(db);
+  assert.equal(roll.widthMm, 1143);
+  assert.equal(Number(roll.costPerSqft).toFixed(3), (500 / (((1143 * 30 * 1000) / 1_000_000) * 10.7639104)).toFixed(3));
+  assert.deepEqual([...((db.settings.filmRolls as { customWidths?: number[] }).customWidths || [])], [1143]);
 });
 
 test("every way of receiving a roll reserves its code; the roll table shows code and price per sq ft", () => {
