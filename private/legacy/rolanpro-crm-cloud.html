@@ -30417,7 +30417,7 @@ function addTask() {
   const title = (document.getElementById('nt-title').value || '').trim();
   if (!title) { alert('Введите название задачи'); return; }
   const date = document.getElementById('nt-date').value;
-  const time = document.getElementById('nt-time').value || '09:00';
+  const time = document.getElementById('nt-time').value;
   const teamEl = document.getElementById('nt-team');
   const teamIds = teamEl.multiple ? Array.from(teamEl.selectedOptions).map(o => o.value) : (teamEl.value ? [teamEl.value] : []);
   const responsibleId = document.getElementById('nt-responsible').value || null;

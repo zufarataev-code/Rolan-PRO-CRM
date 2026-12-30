@@ -225,6 +225,7 @@ export default function CrmTasksPage() {
       <TaskFormDialog
         open={creating}
         day={todayKey}
+        dateOptional
         onClose={() => setCreating(false)}
         onSaved={() => void reload()}
       />

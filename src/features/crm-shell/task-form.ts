@@ -155,6 +155,15 @@ export type PlannedTask = {
   doneAt: null;
 };
 
+/** Editing keeps every person already on the task. A new responsible person is added, and nobody is dropped. */
+function keptTeamIds(existing: Row | null | undefined, responsibleId: string) {
+  if (!existing) return [responsibleId];
+  const prior = Array.isArray(existing.teamIds) ? existing.teamIds.map((id) => text(id, 80)).filter(Boolean) : [];
+  const ids = [...new Set(prior)];
+  if (responsibleId && !ids.includes(responsibleId)) ids.push(responsibleId);
+  return ids.length ? ids : [responsibleId];
+}
+
 export function planOfficeTask(
   payload: { tasks?: unknown; orders?: unknown; users?: unknown; settings?: unknown },
   input: TaskFormInput,
@@ -187,6 +196,7 @@ export function planOfficeTask(
   const color = isTaskColor(input.color) ? input.color : fallback;
   const existing = options.existing;
   const now = options.now ?? new Date();
+  const responsibleId = text(person.id, 80);
 
   return {
     ok: true,
@@ -194,8 +204,8 @@ export function planOfficeTask(
       id: existing ? text(existing.id, 80) : options.id || `t_${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
       title,
       dueAt,
-      teamIds: [text(person.id, 80)],
-      responsibleId: text(person.id, 80),
+      teamIds: keptTeamIds(existing, responsibleId),
+      responsibleId,
       clientId: order ? text(order.clientId, 80) || null : existing ? text(existing.clientId, 80) || null : null,
       orderId: order ? text(order.id, 80) : null,
       notes: text(input.notes, 600) || (existing ? text(existing.notes, 600) : ""),

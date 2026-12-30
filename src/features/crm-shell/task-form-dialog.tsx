@@ -37,6 +37,7 @@ export function TaskFormDialog({
   day,
   time,
   taskId,
+  dateOptional = false,
   onClose,
   onSaved,
 }: {
@@ -44,6 +45,8 @@ export function TaskFormDialog({
   day: string;
   time?: string;
   taskId?: string;
+  /** The Tasks page could already save a task with no day. The calendar still asks for the day. */
+  dateOptional?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -244,7 +247,7 @@ export function TaskFormDialog({
               <div className="grid grid-cols-2 gap-2">
                 <label className={LABEL}>
                   Дата
-                  <input type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} className={FIELD} required />
+                  <input type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} className={FIELD} required={!dateOptional} />
                 </label>
                 <label className={LABEL}>
                   Время
