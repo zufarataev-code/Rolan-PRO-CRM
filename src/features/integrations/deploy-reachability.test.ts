@@ -7,7 +7,8 @@ import test from "node:test";
 
 test("external diagnostics retain failing curl evidence and continue isolated TLS checks", () => {
   const workflow = readFileSync(".github/workflows/server-diagnose.yml", "utf8");
-  const script = workflow.split("      - name: From the internet\n        run: |\n")[1].replace(/^          /gm, "");
+  const after = workflow.split("      - name: From the internet\n")[1] ?? "";
+  const script = (after.split("        run: |\n")[1] ?? "").replace(/^          /gm, "");
   const directory = mkdtempSync(join(tmpdir(), "crm-reachability-"));
   const capture = join(directory, "requests");
   writeFileSync(join(directory, "getent"), "#!/bin/sh\nprintf '143.110.136.211 STREAM fixture\\n'\n", { mode: 0o700 });
