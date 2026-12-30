@@ -118,5 +118,5 @@ test('the working CRM waits for no outside server before it can start',()=>{
   const head=html.slice(0,html.indexOf('<div id="app">'));
   assert.doesNotMatch(head,/<script[^>]*src="https?:/);
   for(const link of head.match(/<link[^>]*rel="stylesheet"[^>]*>/g)||[])if(/href="https?:/.test(link))assert.match(link,/media="print" onload=/,link);
-  for(const [,file] of head.matchAll(/(?:src|href)="(\/vendor\/[^"]+)"/g))assert.ok(readFileSync('public'+file).length>1000,file);
+  for(const [,file] of head.matchAll(/(?:src|href)="(\/vendor\/[^"]+)"/g))assert.ok(readFileSync('public'+file.split('?')[0]).length>1000,file);
 });

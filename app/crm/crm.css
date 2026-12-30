@@ -2052,6 +2052,58 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-cal-map-fallback p { color: #f4fffb; -webkit-text-fill-color: #f4fffb; }
 .rp-crm .crm-cal-district { border-color: rgb(143 208 180 / .4); background: rgb(4 28 32 / .88); color: #f4fffb; }
 .rp-crm .crm-cal-neon-map .gm-err-container { display: none !important; }
+.rp-crm .crm-cal-map-stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.rp-crm .crm-cal-map-canvas { touch-action: none; }
+.rp-crm .crm-cal-neon-map .crm-cal-map-canvas { background: #041c1a; box-shadow: inset 0 0 28px rgb(143 208 180 / .28); }
+.rp-crm .crm-cal-map-tools {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.rp-crm .crm-cal-map-tools button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid #8fd0b4;
+  border-radius: 0.6rem;
+  background: #06241f;
+  color: #f4fffb;
+  font: 800 1rem/1 system-ui, sans-serif;
+  box-shadow: 0 0 10px rgb(143 208 180 / .45);
+}
+.rp-crm .crm-cal-map.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--card, #ffffff);
+}
+.rp-crm .crm-cal-neon-map.is-full { background: #041c1a; }
+.rp-crm .crm-cal-map.is-full .crm-cal-map-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.rp-crm .crm-cal-map.is-full .crm-cal-map-canvas {
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 240px;
+}
+.rp-crm .crm-owner-districts li.crm-cal-district {
+  box-shadow: 0 0 10px rgb(143 208 180 / .35);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-tools button {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #0f6b56;
+  box-shadow: 0 0 8px rgb(15 107 86 / .25);
+}
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district,
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-fallback {
   background: #ffffff;
@@ -2218,4 +2270,51 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-page .is-owner-home .crm-m-tile
   background-image: linear-gradient(145deg, #115838, #0b312a 85%) !important;
   border-color: #1eac55 !important;
   color: #f4fff9 !important;
+}
+
+/* Calendar «Создать задачу» stays in the page flow, above the phone dock and below the top bar. */
+.rp-crm .crm-cal-create {
+  position: relative;
+  z-index: 2;
+}
+.rp-crm .crm-cal-create-btn {
+  min-height: 44px;
+}
+.crm-task-dialog-panel {
+  background: #ffffff;
+  color: #002e32;
+}
+.crm-task-dialog-panel input,
+.crm-task-dialog-panel select,
+.crm-task-field {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #3f4f4b;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel input,
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel select,
+html[data-rp-crm-theme="emerald"] .crm-task-field {
+  background: #1c4236;
+  color: #f7fffb;
+  border-color: #d5efe4;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm .rp-main-brand .crm-projects-skin button.crm-cal-create-btn {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  background-image: none !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border: 1px solid #004d4f !important;
+  box-shadow: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-create-btn {
+  background: #0b6b4e !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #0b6b4e !important;
 }

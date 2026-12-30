@@ -46,6 +46,7 @@ test("each kind of event has its own colour, the same in the working CRM", () =>
 
 test("a service card uses its work colour, and the legend names electric, finish and film", () => {
   assert.equal(calendarEventColor({ kind: "install", workKind: "electric", color: "#38bdf8" }), "#38bdf8");
+  assert.equal(calendarEventColor({ kind: "task", color: "#22c55e" }), "#22c55e");
   assert.equal(calendarEventColor({ kind: "measure", color: "#000000" }), CALENDAR_KIND_COLORS.measure);
   assert.deepEqual(CALENDAR_WORK_LEGEND.map((item) => item.id), ["electric", "finish", "film"]);
   const stages = readFileSync("private/legacy/production-stages.js", "utf8");
