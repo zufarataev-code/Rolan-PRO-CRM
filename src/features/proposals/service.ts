@@ -2162,7 +2162,7 @@ async function publicProposalOptions(proposal: { proposal_id: string; variant_gr
       sent_at: true,
       client_viewed_at: true,
       selected_total_amount: true,
-      proposal_items: { select: { line_price: true, client_selected: true, dynamic_fields: true } },
+      proposal_items: { select: { line_price: true, client_selected: true, dynamic_fields: true, title_en: true, item_kind: true } },
     },
   });
   if (members.length < 2) return [];
@@ -2172,7 +2172,7 @@ async function publicProposalOptions(proposal: { proposal_id: string; variant_gr
       token: member.access_token,
       current: member.proposal_id === proposal.proposal_id,
       label: clientEnglishLabel(member.variant_label, index),
-      film: offer?.film ?? null,
+      film: offer?.film ?? member.proposal_items.find((item) => item.item_kind === "film" && item.client_selected)?.title_en ?? null,
       area_sqft: offer?.area_sqft ?? null,
       base_per_sqft: offer?.base_per_sqft ?? null,
       promo_per_sqft: offer?.active ? offer.promo_per_sqft : null,

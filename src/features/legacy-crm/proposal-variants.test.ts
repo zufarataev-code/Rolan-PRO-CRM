@@ -72,7 +72,8 @@ test("the КП window has «+ Ещё КП по проекту»: rooms to keep, 
   assert.match(stages, /\$\{proposalWizardVariantsHtml\(o, prop\)\}/, "shown on the send step");
   const create = html.slice(html.indexOf("async function createPremiumProposalVariant("), html.indexOf("\nfunction premiumApplyChosenVariant("));
   assert.match(create, /premiumPublishCanonicalProposal/, "an option gets its own client link");
-  assert.match(create, /discount: 0/, "the whole-house discount does not carry over to a smaller option");
+  assert.match(create, /discount: Number\(opts\.discount\) > 0/, "a new option starts with its own discount, not the main КП's");
+  assert.doesNotMatch(create, /discount: main\.discount/);
   const snapshot = fnOf(html, "premiumCanonicalSnapshot");
   assert.match(snapshot, /variant_of_token/);
   assert.match(snapshot, /variant_label/);
