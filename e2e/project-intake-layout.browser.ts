@@ -197,7 +197,7 @@ async function main() {
           if (empty.addServicesBar) failures.push(`card-from-lead@${label}: the big «Добавить услуги проекта» bar is still shown`);
         }
         if (id === TWO_ID) {
-          const colours = await page.evaluate(() => {
+          const colours: { stages: string[]; stageFills: string[]; tiles: string[]; services: string[] } = await page.evaluate(() => {
             const style = (node: Element) => getComputedStyle(node);
             const stages = Array.from(document.querySelectorAll('.order-clean-shell .order-clean-stage-btn'));
             const directions = Array.from(document.querySelectorAll('.order-clean-shell .project-direction-card:not(.excluded)'));
