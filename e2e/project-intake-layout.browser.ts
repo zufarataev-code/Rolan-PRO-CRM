@@ -214,7 +214,7 @@ async function main() {
         if (viewport.width >= 1600) {
           await openProjectPanel(page, 'overview');
           const overviewBottom = await page.evaluate(() => Math.round(document.querySelector('.order-clean-shell')?.getBoundingClientRect().bottom || 0) + Math.round(window.scrollY));
-          if (overviewBottom > viewport.height) failures.push(`${name}@${label}: the overview is taller than one screen: ${overviewBottom}`);
+          if (overviewBottom > viewport.height) failures.push(`${name}@${label}: the card is taller than one screen: ${overviewBottom}`);
         }
         await check(name);
         if (viewport.width !== 375) await shot(page, `${name}-${label}`);
