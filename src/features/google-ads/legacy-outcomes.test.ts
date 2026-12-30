@@ -125,6 +125,24 @@ function fixture(t: TestContext) {
   return { order, payload, original, adjustments, outboxes };
 }
 
+test("a reviewed paid import survives reconciliation and corrects its original deal once per refund or cancellation", async t => {
+  const { order, payload, original, adjustments } = fixture(t);
+  Object.assign(order, { quickProjectImportedCompleted: true, timeline: [], depositReceived: true, paid: 1000 });
+  Object.assign(original, { transaction_id: "crm-deal-import-sale", payload_snapshot: { paid_import: { order_id: order.id } } });
+  const syncTwice = async () => {
+    for (let i = 0; i < 2; i++) assert.deepEqual(await reconcileLegacyGoogleAdsOutcomes(), { recorded: 0, failed: 0 });
+  };
+  await syncTwice();
+  assert.equal(adjustments.length, 0);
+  payload.finance.transactions.push({ orderId: order.id, type: "expense", category: "refund", amount: 125 });
+  await syncTwice();
+  assert.equal(adjustments[0].adjusted_value.toFixed(2), "875.00");
+  order.status = "cancelled";
+  await syncTwice();
+  assert.deepEqual(adjustments.map(a => a.adjustment_type), ["RESTATEMENT", "RETRACTION"]);
+  assert.ok(adjustments.every(a => a.original_transaction_id === original.transaction_id));
+});
+
 test("removing the last refund appends one restoration without rewriting prior corrections or the sale", async t => {
   const { payload, original, adjustments, outboxes } = fixture(t);
   assert.deepEqual(await reconcileLegacyGoogleAdsOutcomes(), { recorded: 0, failed: 0 });

@@ -39031,6 +39031,12 @@ function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '',
   if (!o || currentUser()?.role !== 'owner') return;
   const range = projectQuickDateRange(o);
   const revenue = orderRevenue(o);
+  // Closing an already paid job must keep the receipt day, even when the work dates are blank.
+  // This is a calendar date for accounting, never evidence of the time of customer acceptance.
+  const payments = orderPayments(o);
+  const existingPayment = payments.length === 1 && Number(payments[0].amount) === revenue && revenue > 0
+    ? projectQuickDateValue(payments[0].date) : '';
+  paidDate = existingPayment || paidDate;
   paidDate = projectQuickDateValue(paidDate || range.endDate);
   requestedPaid = Math.min(revenue, Math.max(0, Number(requestedPaid) || 0));
 
@@ -39043,7 +39049,6 @@ function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '',
   const endAt = endDay ? `${endDay}T12:00:00.000Z` : null;
   const paidAt = paidDate ? `${paidDate}T12:00:00.000Z` : null;
   const existingLegacyPaid = Math.max(0, Number(o.paid) || 0);
-  const payments = orderPayments(o);
   if (!payments.length && existingLegacyPaid > 0) {
     payments.push({ id: 'pay_' + uid(), amount: Math.min(existingLegacyPaid, revenue), date: paidDate, method, note: 'Оплата из старой CRM', accountId: accountId || null, confirmed: !!confirmed, confirmedBy: confirmed ? (state.currentUserId || null) : null, confirmedAt: confirmed ? recordedAt : null, recordedBy: state.currentUserId || null, recordedAt });
   }
