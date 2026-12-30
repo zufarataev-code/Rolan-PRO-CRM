@@ -25,6 +25,13 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
   const inventory = rows(payload.inventory);
   const catalog = rows(object(payload.settings).catalog);
   const mm2ToSqft = (value: number) => value / 92903.04;
+  const rollWidthMm = (value: unknown) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    if (n < 4) return Math.round(n * 1000);
+    if (n >= 8 && n <= 120) return Math.round(n * 25.4);
+    return Math.round(n);
+  };
   const costPerSqft = (catalogId: string): number => {
     const rolls = inventory.filter(roll => roll.catalogId === catalogId);
     let remainingSqft = 0;
@@ -32,7 +39,7 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
     for (const roll of rolls) {
       const originalM = Math.max(0, Number(roll.originalLengthM) || 0);
       const remainingM = Math.max(0, Number(roll.remainingLengthM) || 0);
-      const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+      const widthMm = rollWidthMm(roll.widthMm);
       const lotCost = Math.max(0, Number(roll.costTotal) || 0);
       if (originalM > 0 && remainingM > 0 && widthMm > 0 && lotCost > 0) {
         remainingSqft += mm2ToSqft(widthMm * remainingM * 1000);
@@ -44,7 +51,7 @@ function historicalMaterialCostSnapshot(order: Row, payload: Row): number {
     let historicalValue = 0;
     for (const roll of rolls) {
       const originalM = Math.max(0, Number(roll.originalLengthM) || 0);
-      const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+      const widthMm = rollWidthMm(roll.widthMm);
       const lotCost = Math.max(0, Number(roll.costTotal) || 0);
       if (originalM > 0 && widthMm > 0 && lotCost > 0) {
         historicalSqft += mm2ToSqft(widthMm * originalM * 1000);
@@ -537,13 +544,16 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     const linked = Array.isArray(offering.filmIds) ? offering.filmIds : [];
     return linked.length ? linked.includes(filmId) : true;
   };
-  // In a project: a linked film of any category, or any film of the direction
-  // when the service has no links.
+  // In a project the manager may put any film of the service direction on a
+  // line, even when the owner linked only some films to the service. A linked
+  // film of another category stays allowed. Linking itself stays the owner's.
+  // Owner, 2026-12-30: the manager could not quote black and white smart film
+  // because a linked list refused every other film of the same direction.
   const filmAllowedForProject = (offering: Row, filmId: unknown) => {
     const film = films.find(value => value.id === filmId);
     if (!film) return false;
     const linked = Array.isArray(offering.filmIds) ? offering.filmIds : [];
-    return linked.length ? linked.includes(filmId) : filmBelongsToServiceDirection(film, offering.direction);
+    return linked.includes(filmId) || filmBelongsToServiceDirection(film, offering.direction);
   };
   for (const offering of offerings) {
     if (typeof offering.id !== 'string' || !/^[\w-]{1,120}$/.test(offering.id) || ids.has(offering.id)) return 'Некорректный или повторный ID услуги.';

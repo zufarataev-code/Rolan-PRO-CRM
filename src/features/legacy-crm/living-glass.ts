@@ -2149,6 +2149,37 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
   height: 46px !important;
   text-align: center;
 }
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border: 1px solid #3f4f4b !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button.on {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border-color: #004d4f !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button {
+  background: #0c3329 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #d5efe4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button.on {
+  background: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-discount, .rp-kpwin-discount label, .rp-kpwin-discount span, .rp-kpwin-discount b, .rp-kpwin-discount strong) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-discount, .rp-kpwin-discount label, .rp-kpwin-discount span, .rp-kpwin-discount b, .rp-kpwin-discount strong) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;

@@ -76,3 +76,25 @@ test("aliases: a manager writes from their own alias by default and may not use 
   assert.equal(sendingMailbox({ mailboxes: boxes }, owner)?.address, "info@rolan-pro.com");
   assert.equal(sendingMailbox({ mailboxes: boxes }, null)?.address, "info@rolan-pro.com");
 });
+
+test("aliases: a letter to both managers is in each one's own box", () => {
+  const boxes = gmailAliasMailboxes(env)!;
+  const both = row("client@x.com", ["daniel@rolan-pro.com"], ["michael@rolan-pro.com"]);
+  assert.equal(gmailRowMailbox(boxes, both, daniel), "daniel@rolan-pro.com");
+  assert.equal(gmailRowMailbox(boxes, both, misha), "michael@rolan-pro.com");
+  // The owner keeps the plain rule: the first alias the letter names.
+  assert.equal(gmailRowMailbox(boxes, both, owner), "daniel@rolan-pro.com");
+  // A letter only to the other manager is never put in this manager's box.
+  assert.equal(gmailRowMailbox(boxes, row("client@x.com", ["daniel@rolan-pro.com"]), misha), "daniel@rolan-pro.com");
+});
+
+test("aliases: a box set up with the team card id (u_m1) is that manager's own", () => {
+  const cardEnv = { CRM_GMAIL_ALIASES: JSON.stringify([{ address: "danil@rolan-pro.com", user_id: "u_m1", label: "Данил" }]) };
+  const boxes = gmailAliasMailboxes(cardEnv)!;
+  const danil = { userId: "9b1c-uuid", isOwner: false, ids: ["9b1c-uuid", "u_m1"] };
+  const other = { userId: "77aa-uuid", isOwner: false, ids: ["77aa-uuid", "u_srv_77aa"] };
+  assert.equal(sendingMailbox({ mailboxes: boxes }, danil)?.address, "danil@rolan-pro.com");
+  assert.equal(sendingMailbox({ mailboxes: boxes }, other)?.address, "info@rolan-pro.com");
+  assert.equal(gmailRowVisible(boxes, danil, row("client@x.com", ["danil@rolan-pro.com"])), true);
+  assert.equal(gmailRowVisible(boxes, other, row("client@x.com", ["danil@rolan-pro.com"])), false);
+});
