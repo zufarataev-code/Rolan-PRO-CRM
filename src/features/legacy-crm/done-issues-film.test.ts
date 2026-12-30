@@ -29,6 +29,13 @@ function world(rolls: any[], rows: any[]) {
     getCatalogItem: (id: string) => catalog[id] || null,
     inventoryByCatalogId: (id: string) => rolls.filter((roll) => roll.catalogId === id),
     mm2_to_sqft: (mm2: number) => (mm2 / 1_000_000) * 10.7639,
+    rollWidthToMm: (value: unknown) => {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      if (n < 4) return Math.round(n * 1000);
+      if (n >= 8 && n <= 120) return Math.round(n * 25.4);
+      return Math.round(n);
+    },
     catalogLabel: (item: any) => item?.id || "",
     recordInventoryMovement: (data: any) => movements.push({ at: "now", ...data }),
     historyRows: () => rows,

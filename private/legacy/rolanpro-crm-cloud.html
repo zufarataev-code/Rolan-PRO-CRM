@@ -693,6 +693,17 @@
     box-shadow: var(--shadow-lg);
     animation: slideUp 0.25s cubic-bezier(.4,0,.2,1);
   }
+  .roll-receipt-custom { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
+  .roll-receipt-custom.hidden { display: none; }
+  .roll-receipt-custom input { flex: 1; min-width: 0; }
+  .roll-receipt-units { display: flex; border: 1px solid var(--lg-line, rgba(38, 98, 104, .27)); border-radius: 10px; overflow: hidden; }
+  .roll-receipt-units button {
+    min-width: 44px; min-height: 44px; border: 0; background: var(--lg-input, #e2f6f3); color: var(--lg-text, #153339); font-weight: 700; cursor: pointer;
+  }
+  .roll-receipt-units button.is-on { background: #14675d; color: #fff; }
+  html[data-rp-crm-theme="emerald"] .roll-receipt-units { border-color: rgb(179 235 215 / .38); }
+  html[data-rp-crm-theme="emerald"] .roll-receipt-units button { background: #1c4236; color: #effbf5; }
+  html[data-rp-crm-theme="emerald"] .roll-receipt-units button.is-on { background: #0b6b4e; color: #f7fffb; }
   /* === Files of a message to the client (chatFilesDraw) === */
   .chat-files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; max-height: 148px; overflow-y: auto; }
   .chat-files.hidden { display: none; }
@@ -1967,6 +1978,19 @@
   .rp-kpwin-sizes span { display:flex; flex-direction:column; gap:.15rem; }
   .rp-kpwin-sizes small { color:#64748b; font-size:.72rem; }
   .rp-kpwin-price input { width:6.5rem; min-height:40px; text-align:right; font-weight:800; }
+  .rp-kpwin-film { min-width:10rem; max-width:16rem; }
+  .rp-kpwin-discount, .rp-kpwin-lock, .rp-kpwin-focus { margin:.7rem 0; padding:.7rem .85rem; border:1px solid #d2e3da; border-radius:8px; background:#fff; color:#002e32; }
+  .rp-kpwin-discount { display:flex; flex-wrap:wrap; gap:.6rem .8rem; align-items:end; }
+  .rp-kpwin-discount label { display:flex; flex-direction:column; gap:.2rem; font-weight:700; }
+  .rp-kpwin-discount-sum { display:flex; flex-wrap:wrap; gap:.35rem .8rem; align-items:baseline; font-weight:700; }
+  .rp-kpwin-lock { border-color:#8f2027; color:#8f2027; font-weight:700; }
+  .rp-kpwin-focus { display:flex; flex-wrap:wrap; gap:.4rem; }
+  .rp-kpwin-focus button { min-height:44px; padding:.4rem .8rem; border:1px solid #3f4f4b; border-radius:8px; background:#fff; color:#002e32; font-weight:700; }
+  .rp-kpwin-focus button.on { background:#004d4f; color:#f7f8f9; border-color:#004d4f; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-discount, html[data-rp-crm-theme="emerald"] .rp-kpwin-focus { background:#0f3d30; color:#f7fffb; border-color:#8fd0b4; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-focus button { background:#1c4236; color:#f7fffb; border-color:#8fd0b4; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-focus button.on { background:#0b6b4e; color:#f7fffb; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-lock { color:#ffb3b8; border-color:#ffb3b8; background:#0f3d30; }
   .project-feed-next .order-action-card > span:last-child { display:block; min-width:0; }
   .project-feed-next .order-action-card .order-action-title { display:block; white-space:normal; overflow-wrap:anywhere; }
   .project-feed-next .order-action-card .order-action-sub { display:block; min-width:0; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
@@ -10593,6 +10617,66 @@ function mm2_to_sqft(mm2) { return (mm2 / 1_000_000) * SQFT_PER_M2; }
 function inches_to_mm(inch) { return inch * MM_PER_INCH; }
 function mm_to_inches(mm) { return mm / MM_PER_INCH; }
 
+/**
+ * Roll width as millimetres. Existing rolls keep the number they were saved with:
+ * millimetres stay millimetres; a width stored as inches (8–120) or metres (under 4)
+ * is converted when it is read. Nothing on the roll is rewritten.
+ */
+function rollWidthToMm(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  if (n < 4) return Math.round(n * 1000);
+  if (n >= 8 && n <= 120) return Math.round(n * MM_PER_INCH);
+  return Math.round(n);
+}
+
+/** Standard window, automotive, PPF and smart-film roll widths, narrow to wide. 48″ and 1.22 м are one width. */
+const FILM_ROLL_RECEIPT_WIDTHS_MM = [508, 610, 762, 914, 1016, 1219, 1270, 1372, 1500, 1524, 1600, 1829, 2000];
+
+function filmRollWidthSame(a, b) {
+  return Math.abs(rollWidthToMm(a) - rollWidthToMm(b)) <= 2;
+}
+
+function filmRollWidthLabel(widthMm) {
+  const mm = rollWidthToMm(widthMm);
+  if (!(mm > 0)) return '—';
+  const inches = mm / MM_PER_INCH;
+  const inchText = Math.abs(inches - Math.round(inches)) < 0.05 ? `${Math.round(inches)}"` : `${inches.toFixed(1)}"`;
+  return `${(mm / 1000).toFixed(2)} м · ${inchText}`;
+}
+
+function filmRollReceiptWidthOptionsMm() {
+  const custom = Array.isArray(db?.settings?.filmRolls?.customWidths) ? db.settings.filmRolls.customWidths : [];
+  const stock = (db?.inventory || []).map(roll => rollWidthToMm(roll.widthMm));
+  const merged = [];
+  [...FILM_ROLL_RECEIPT_WIDTHS_MM, ...custom, ...stock].forEach(value => {
+    const mm = rollWidthToMm(value);
+    if (!(mm >= 200 && mm <= 3500)) return;
+    if (merged.some(existing => filmRollWidthSame(existing, mm))) return;
+    merged.push(mm);
+  });
+  return merged.sort((a, b) => a - b);
+}
+
+function filmRollReceiptWidthSelectHtml(selectedMm) {
+  const selected = rollWidthToMm(selectedMm);
+  const options = filmRollReceiptWidthOptionsMm();
+  const match = options.find(width => selected > 0 && filmRollWidthSame(width, selected));
+  const fallback = match || (selected > 0 ? 0 : 1524);
+  return options.map(width => `<option value="${width}" ${fallback && filmRollWidthSame(width, fallback) ? 'selected' : ''}>${filmRollWidthLabel(width)}</option>`).join('');
+}
+
+function rememberCustomRollWidth(widthMm) {
+  const mm = rollWidthToMm(widthMm);
+  if (!(mm >= 200 && mm <= 3500)) return;
+  if (FILM_ROLL_RECEIPT_WIDTHS_MM.some(width => filmRollWidthSame(width, mm))) return;
+  if (!db.settings) db.settings = {};
+  if (!db.settings.filmRolls) db.settings.filmRolls = { widths: [1524, 1829], defaultWidth: 1524, customWidths: [] };
+  const list = Array.isArray(db.settings.filmRolls.customWidths) ? db.settings.filmRolls.customWidths.map(rollWidthToMm).filter(Boolean) : [];
+  if (!list.some(width => filmRollWidthSame(width, mm))) list.push(mm);
+  db.settings.filmRolls.customWidths = [...new Set(list)].sort((a, b) => a - b);
+}
+
 // Real-world architectural film catalog (US market 2024 prices, $/sqft)
 // Comprehensive: Madico + Johnson + LLumar + Solar Gard + 3M + SunTek + smart/decorative
 // Sources: manufacturer MSRPs, US dealer wholesale, retail averages 2024
@@ -11555,6 +11639,7 @@ function migrateSchema() {
     return n;
   }).filter(w => w >= 1400))).sort((a,b) => a-b);
   s.filmRolls.defaultWidth = s.filmRolls.widths.includes(1524) ? 1524 : s.filmRolls.widths[0];
+  s.filmRolls.customWidths = [...new Set((Array.isArray(s.filmRolls.customWidths) ? s.filmRolls.customWidths : []).map(rollWidthToMm).filter(w => w >= 200 && w <= 3500))].sort((a, b) => a - b);
   // ---- INVENTORY: physical rolls in stock ----
   if (!db.inventory) {
     db.inventory = []; // each: { id, catalogId, lotNumber, widthMm, originalLengthM, remainingLengthM, costTotal, vendorId, dateReceived, location, _consumed: [{orderId, lengthM, at}] }
@@ -12635,7 +12720,7 @@ function openWindowTemplateModal(orderId) {
 
 // ---------- INVENTORY MANAGEMENT ----------
 function addInventoryRoll(data) {
-  const widthMm = data.widthMm || db.settings.filmRolls.defaultWidth;
+  const widthMm = rollWidthToMm(data.widthMm) || db.settings.filmRolls.defaultWidth;
   const roll = {
     id: 'inv_' + uid(),
     catalogId: data.catalogId,
@@ -12677,7 +12762,7 @@ function inventorySummary() {
 function warehouseCatalogStockStats(catalogId) {
   return inventoryByCatalogId(catalogId).reduce((stats, roll) => {
     const remainingM = Math.max(0, Number(roll.remainingLengthM) || 0);
-    const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+    const widthMm = rollWidthToMm(roll.widthMm);
     if (!remainingM || !widthMm) return stats;
     const areaSqft = mm2_to_sqft(widthMm * remainingM * 1000);
     const originalM = Math.max(0, Number(roll.originalLengthM) || 0);
@@ -12704,7 +12789,7 @@ function warehouseCatalogCostPerSqft(catalogId, allowHistoricalEvidence = false)
   // Its purchase cost remains valid evidence even though today's balance is 0.
   const history = inventoryByCatalogId(catalogId).reduce((totals, roll) => {
     const originalM = Math.max(0, Number(roll.originalLengthM) || 0);
-    const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+    const widthMm = rollWidthToMm(roll.widthMm);
     const lotCost = Math.max(0, Number(roll.costTotal) || 0);
     if (originalM > 0 && widthMm > 0 && lotCost > 0) {
       totals.sqft += mm2_to_sqft(widthMm * originalM * 1000);
@@ -12756,7 +12841,7 @@ function autoDeductInventoryForOrder(o) {
         const originalM = Number(item.roll.originalLengthM) || 0;
         const lotCost = Number(item.roll.costTotal) || 0;
         const catalogCost = Number(getCatalogItem(catId)?.costPerSqft) || 0;
-        const materialCost = originalM > 0 && lotCost > 0 ? take * lotCost / originalM : mm2_to_sqft(Number(item.roll.widthMm) * take * 1000) * catalogCost;
+        const materialCost = originalM > 0 && lotCost > 0 ? take * lotCost / originalM : mm2_to_sqft(rollWidthToMm(item.roll.widthMm) * take * 1000) * catalogCost;
         plan.push({ roll: item.roll, entry: { catId, rollId: item.roll.id, widthMm: requiredWidth, lengthM: take, materialCost } });
         item.available -= take;
         remaining -= take;
@@ -12796,13 +12881,13 @@ function filmCutAllowanceMm() {
   return Math.round(inches_to_mm(allowanceIn));
 }
 function filmCutCanonicalRollWidthMm(widthMm) {
-  const n = Math.round(Number(widthMm) || 0);
+  const n = rollWidthToMm(widthMm);
   if (Math.abs(n - 1524) <= 20 || Math.abs(n - 1520) <= 20) return 1524;
   if (Math.abs(n - 1829) <= 20 || Math.abs(n - 1820) <= 20) return 1829;
   return n;
 }
 function filmCutRollFits(actualWidthMm, requiredWidthMm) {
-  const actual = Math.round(Number(actualWidthMm) || 0);
+  const actual = rollWidthToMm(actualWidthMm);
   const canonical = filmCutCanonicalRollWidthMm(actual);
   return canonical >= requiredWidthMm || actual + 12 >= requiredWidthMm;
 }
@@ -34333,11 +34418,11 @@ function serviceOfferingAllowsFilm(offering, film) {
   if (!offering || !film) return false;
   return serviceDirectionAllowsFilm(offering.direction, film) || serviceOfferingFilmIds(offering).includes(film.id);
 }
-/** In a project a film is selectable when the service links it (any category), when the service has no links and the film is of its direction, or when it is the saved selection. */
+/** In a project a film is selectable when it is of the service direction, when the service links it (any category), or when it is the saved selection. Linked films stay the default; they no longer hide the other films of the same direction. */
 function projectOfferingAllowsFilm(offering, film, selectedCatalogId = '') {
   if (!offering || !film) return false;
   const linked = serviceOfferingFilmIds(offering);
-  return (linked.length ? linked.includes(film.id) : serviceDirectionAllowsFilm(offering.direction, film))
+  return serviceDirectionAllowsFilm(offering.direction, film) || linked.includes(film.id)
     || (!!selectedCatalogId && film.id === selectedCatalogId);
 }
 /** Units a service of a direction may use: «Общее по объекту» has no windows, so nothing per sq ft or per linear ft. */
@@ -36253,8 +36338,8 @@ function projectWindowSolutionHtml(o, room, win, inMeasurement = false) {
   const steps = !!inMeasurement && managerSizesDesktop();
   // The sizes window on a computer: the films of the service itself, and the one that is chosen already.
   const ofService = steps && windowOffering ? serviceCashierFilms(windowOffering) : [];
-  const filmChoices = ofService.length ? [...films.filter(film => film.id === win.catalogId && !ofService.some(item => item.id === film.id)), ...ofService]
-    : [...films, ...linkable.filter(film => !films.some(item => item.id === film.id))];
+  // The sale may use any film the project allows, not only the films linked to the service.
+  const filmChoices = [...films, ...ofService.filter(film => !films.some(item => item.id === film.id)), ...linkable.filter(film => !films.some(item => item.id === film.id))];
   const filmDraft = projectFilmDraft(o.id, `win:${win.id}`, win.catalogId ? getCatalogItem(win.catalogId) : null);
   const filmPicker = win.offeringId && !serviceOfferingNoFilm(serviceOffering(win.offeringId))
     ? `<div class="window-film">Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key: `win:${win.id}`, film: win.catalogId ? getCatalogItem(win.catalogId) : null, note: projectFilmWindowNote(o, win), steps, direct: true, picker: () => `${filmBrandPickerHtml(filmChoices, win.catalogId || '', filmDraft, {
@@ -36595,10 +36680,12 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
     const offering = serviceOffering(win.offeringId);
     if (!film || film.archived || !offering || !projectOfferingAllowsFilm(offering, film, win.catalogId)) return;
     if (!serviceOfferingAllowedFilmIds(offering).includes(film.id) && film.id !== win.catalogId) {
-      // Only the owner edits «Услуги и цены»; the film joins the service for every project.
-      if (currentUser()?.role !== 'owner') return;
-      if (!confirm(`Привязать «${catalogLabel(film)}» к услуге «${offering.name}»? Плёнка станет доступна для этой услуги во всех проектах.`)) { if (inMeasurement) refreshManagerMeasureModal(oid); else refreshProjectEstimateWorkspace(oid); return; }
-      offering.filmIds = [...new Set([...serviceOfferingFilmIds(offering), film.id])];
+      // The manager puts the film on this project only. Linking it to the service
+      // for every project stays the owner's, and a refused link does not block the sale.
+      if (currentUser()?.role === 'owner') {
+        if (!confirm(`Привязать «${catalogLabel(film)}» к услуге «${offering.name}»? Плёнка станет доступна для этой услуги во всех проектах.`)) { if (inMeasurement) refreshManagerMeasureModal(oid); else refreshProjectEstimateWorkspace(oid); return; }
+        offering.filmIds = [...new Set([...serviceOfferingFilmIds(offering), film.id])];
+      }
     }
     win.catalogId = film.id; win.filmType = catalogLabel(film); win.filmFrom = 'manual';
     if (typeof projectFilmPickerFold === 'function') projectFilmPickerFold(oid, `win:${wid}`);
@@ -38558,7 +38645,7 @@ function openQuickProjectFilmForm(oid, lineId) {
       <div><label>Название</label><input id="qf-name" placeholder="Prime"></div>
       <div><label>Модель</label><input id="qf-model" placeholder="NE2"></div>
       <div><label>Продажа / sqft, $</label><input id="qf-retail" type="number" min="0" step="0.5" value="0"></div>
-      <div><label>Ширина рулона</label><select id="qf-width">${(db.settings.filmRolls?.widths || [1524,1829]).map(width => `<option value="${width}">${(Number(width)/25.4).toFixed(0)}&quot; · ${(Number(width)/1000).toFixed(2)} м</option>`).join('')}</select></div>
+      <div><label>Ширина рулона</label><select id="qf-width">${filmRollReceiptWidthSelectHtml(1524)}</select></div>
       <div><label>Длина рулона, м</label><input id="qf-length" type="number" min="0.01" step="0.1" value="30"></div>
       <div><label>Стоимость рулона, $</label><input id="qf-cost" type="number" min="0.01" step="1" placeholder="500"></div>
       <div><label>Lot / партия</label><input id="qf-lot" value="QUICK-${new Date().toISOString().slice(0,10)}"></div>
@@ -38735,7 +38822,6 @@ function openManualProjectFilmForm(oid, lineId) {
   const line = projectQuickLines(o).find(item => item.id === lineId);
   if (!o || !line || !['owner', 'manager'].includes(currentUser()?.role) || !orderUserCanSeeMoney(o, currentUser())) return;
   const category = primaryServiceInfo(line.serviceType)?.catalogCategory || 'solar';
-  const widths = db.settings.filmRolls?.widths || [1524, 1829];
   const vendors = (db.vendors || []).filter(vendor => vendor.active !== false);
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) openQuickProjectEntry('${oid}')"><div class="modal-content workspace-modal p-6" style="max-width:40rem">
     <h3 class="font-semibold text-lg">Плёнки нет в списке</h3>
@@ -38747,7 +38833,7 @@ function openManualProjectFilmForm(oid, lineId) {
         : `<input id="mf-type" placeholder="Например: прозрачная 8 mil">`}</div>
       <div class="md:col-span-2"><label>Название плёнки *</label><input id="mf-name" value="${academyEsc(projectQuickManualFilmName(line))}" placeholder="Бренд и модель, как у поставщика"></div>
       <div><label>Поставщик</label><select id="mf-vendor"><option value="">Не выбран</option>${vendors.map(vendor => `<option value="${academyEsc(vendor.id)}">${academyEsc(vendor.name)}</option>`).join('')}</select></div>
-      <div><label>Ширина рулона</label><select id="mf-width">${widths.map(width => `<option value="${Number(width)}">${(Number(width) / 25.4).toFixed(0)}" · ${Number(width)} мм</option>`).join('')}</select></div>
+      <div><label>Ширина рулона</label><select id="mf-width">${filmRollReceiptWidthSelectHtml(1524)}</select></div>
       <div class="md:col-span-2"><label>Комментарий для закупки</label><input id="mf-note" placeholder="Цвет, плотность, сроки — что важно поставщику"></div>
     </div>
     <div class="text-xs text-gray-500 mt-3">Метраж по проекту: ${Number(line.qty || 0)} sqft. В заявку пойдёт длина рулона с запасом 10%.</div>
@@ -43399,7 +43485,7 @@ function openManagerFilmReceiptForm(oid, rid) {
       <div><label>Название</label><input id="mrf-name" placeholder="Prime"></div>
       <div><label>Модель</label><input id="mrf-model" placeholder="NE2"></div>
       <div><label>Продажа / sqft, $</label><input id="mrf-retail" type="number" min="0" step="0.5" value="0"></div>
-      <div><label>Ширина рулона</label><select id="mrf-width">${(db.settings.filmRolls?.widths || [1524,1829]).map(width => `<option value="${width}">${(Number(width)/25.4).toFixed(0)}&quot; · ${(Number(width)/1000).toFixed(2)} м</option>`).join('')}</select></div>
+      <div><label>Ширина рулона</label><select id="mrf-width">${filmRollReceiptWidthSelectHtml(1524)}</select></div>
       <div><label>Длина рулона, м</label><input id="mrf-length" type="number" min="0.01" step="0.1" value="30"></div>
       <div><label>Стоимость рулона, $</label><input id="mrf-cost" type="number" min="0.01" step="1" placeholder="500"></div>
       <div><label>Lot / партия</label><input id="mrf-lot" value="MEASURE-${new Date().toISOString().slice(0,10)}"></div>
@@ -48574,6 +48660,22 @@ function premiumVariantFilmRate(prop) {
   const rate = Number(prop.filmPricePerSqft);
   return Number.isFinite(rate) && rate > 0 ? Math.round(rate * 100) / 100 : null;
 }
+/** The price per sq ft this КП sells at, main or option. Null means the project line price. */
+function premiumProposalOwnRate(prop) {
+  const rate = Number(prop?.filmPricePerSqft);
+  if (Number.isFinite(rate) && rate > 0) return Math.round(rate * 100) / 100;
+  return typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null;
+}
+/** A second КП keeps its own line sums; the project's lines stay as they are. */
+function premiumProposalApplyLinePrices(prop, order, result) {
+  if (!premiumIsVariant(prop) || !prop?.linePrices || typeof projectLines !== 'function') return;
+  const lines = projectLines(order).filter(line => line.kind !== 'windows' && !premiumVariantLineOff(prop, line.key));
+  const priced = lines.reduce((sum, line) => {
+    const own = Number(prop.linePrices[line.key]);
+    return sum + (Number.isFinite(own) && own >= 0 ? own : (Number(line.price) || 0));
+  }, 0);
+  result.legacyServices = Math.max(0, priced);
+}
 /** A project service the option leaves out. Windows are switched by rooms, not here. */
 function premiumVariantLineOff(prop, key) {
   return premiumIsVariant(prop) && !!key && prop?.selections?.lines?.[key] === false;
@@ -48769,9 +48871,12 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
     expiresAt: main.expiresAt || new Date(Date.now() + PREMIUM_PROPOSAL_VALID_DAYS * 86400000).toISOString(),
     taxPct: main.taxPct || 0,
     // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
-    discount: 0,
+    discount: Number(opts.discount) > 0 ? Math.round(Number(opts.discount) * 100) / 100 : 0,
+    discountPercent: Number(opts.discountPercent) > 0 ? Math.min(50, Math.round(Number(opts.discountPercent) * 100) / 100) : null,
+    discountLabel: String(opts.discountLabel || '').trim().slice(0, 60) || null,
     filmId: film ? film.id : null,
-    filmPricePerSqft: film && Number(opts.filmPricePerSqft) > 0 ? Math.round(Number(opts.filmPricePerSqft) * 100) / 100 : null,
+    filmPricePerSqft: Number(opts.filmPricePerSqft) > 0 ? Math.round(Number(opts.filmPricePerSqft) * 100) / 100 : null,
+    linePrices: opts.linePrices && typeof opts.linePrices === 'object' ? { ...opts.linePrices } : null,
     warrantyYears: Number.isInteger(Number(opts.warrantyYears)) && Number(opts.warrantyYears) >= 1 && Number(opts.warrantyYears) <= 25 ? Number(opts.warrantyYears) : null,
     warrantyNote: String(opts.warrantyNote || '').trim().slice(0, 200) || null,
     offer: premiumOfferClean(opts.offer),
@@ -48942,9 +49047,10 @@ function premiumWindowPrice(prop, order, window) {
   // UI stage 1 review r2 (b1): a saved $0 rate is a price, not a gap — the project bills $0, so the
   // KP does too. The catalog rate fills in only a missing value (same rule as windowRetailPrice).
   if (perSqft == null || perSqft === '' || !Number.isFinite(Number(perSqft))) perSqft = selectedCat?.retailPerSqft || 10;
-  // Owner, 2026-12-21: a second КП of the project may carry its own film at its own price per sq ft.
-  const ownRate = typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null;
-  if (ownRate != null && selectedId && selectedId === prop.filmId) perSqft = ownRate;
+  // A КП may carry its own price per sq ft: a second option always could, and since
+  // 2026-12-30 the manager sets the same rate on the main КП without changing the catalog.
+  const ownRate = typeof premiumProposalOwnRate === 'function' ? premiumProposalOwnRate(prop) : (typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null);
+  if (ownRate != null && (!prop.filmId || (selectedId && selectedId === prop.filmId) || !premiumIsVariant(prop))) perSqft = ownRate;
   // A service window keeps its service price when the option sets no price of its own for the film.
   else if (ownRate == null && typeof premiumIsVariant === 'function' && premiumIsVariant(prop) && prop.filmId && selectedId === prop.filmId && window.offeringId && window.pricePerSqft != null && window.pricePerSqft !== '') perSqft = premiumNum(window.pricePerSqft);
   const area = windowActualAreaSqft(window);
@@ -49021,8 +49127,11 @@ function premiumProposalCalc(prop) {
     .map(s => ({ ...s, amount: premiumServiceAmount(s, result) }));
   result.selectedServices = flatAndArea.concat(percent);
   result.premiumServices += percent.reduce((sum, s) => sum + s.amount, 0);
+  if (typeof premiumProposalApplyLinePrices === 'function') premiumProposalApplyLinePrices(prop, order, result);
   result.subtotal = result.productSubtotal + result.legacyServices + result.premiumServices;
-  result.discount = premiumClamp(premiumNum(prop.discount), 0, result.subtotal);
+  const discountPercent = Math.round(Number(prop?.discountPercent) * 100) / 100;
+  const fromPercent = Number.isFinite(discountPercent) && discountPercent > 0 ? Math.round(result.subtotal * Math.min(discountPercent, 50)) / 100 : 0;
+  result.discount = premiumClamp(fromPercent || premiumNum(prop.discount), 0, result.subtotal);
   result.tax = Math.max(0, result.subtotal - result.discount) * premiumNum(prop.taxPct) / 100;
   result.total = Math.max(0, result.subtotal - result.discount) + result.tax;
   // One deposit rule for the KP and the CRM: 10% of the project, never more than $1 000
@@ -50247,12 +50356,16 @@ function premiumCanonicalSnapshot(prop) {
   });
   const rawTotal = items.reduce((sum, item) => sum + premiumNum(item.line_price), 0);
   if (!items.length || rawTotal <= 0) throw new Error('Add measured windows or services before publishing the proposal.');
-  const factor = calc.total > 0 ? calc.total / rawTotal : 1;
+  // The client sees the regular lines and the discount as its own line. The dollars
+  // come off the selected total through the offer, not by shrinking every line.
+  const showDiscount = calc.discount > 0;
+  const lineTarget = showDiscount ? Math.max(0, calc.subtotal + calc.tax) : calc.total;
+  const factor = lineTarget > 0 ? lineTarget / rawTotal : 1;
   const billableItems = items.filter(item => premiumNum(item.line_price) > 0);
   let allocated = 0;
   billableItems.forEach((item, index) => {
     const adjusted = index === billableItems.length - 1
-      ? Math.max(0, Math.round((calc.total - allocated) * 100) / 100)
+      ? Math.max(0, Math.round((lineTarget - allocated) * 100) / 100)
       : Math.max(0, Math.round(item.line_price * factor * 100) / 100);
     item.line_price = adjusted;
     allocated += adjusted;
@@ -50265,7 +50378,17 @@ function premiumCanonicalSnapshot(prop) {
   // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
   if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
-  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
+  let offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
+  if (showDiscount) {
+    const percent = Math.round(Number(prop.discountPercent) * 100) / 100;
+    offer = {
+      ...(offer || {}),
+      film: offer?.film || (typeof premiumOfferFilmName === 'function' ? premiumOfferFilmName(prop, order) : null),
+      discount_percent: Number.isFinite(percent) && percent > 0 ? percent : (offer?.discount_percent || null),
+      discount_amount: Number.isFinite(percent) && percent > 0 ? null : Math.round(calc.discount * 100) / 100,
+      discount_label: prop.discountLabel || offer?.discount_label || 'Discount',
+    };
+  }
   return {
     token: prop.token,
     // Owner, 2026-12-24: the КП's promo (regular price on the lines, the promo with its end, the video).
@@ -50281,6 +50404,7 @@ function premiumCanonicalSnapshot(prop) {
     // Owner, 2026-12-18: «Скрыть размеры в КП» — the project's choice carries to every new version.
     ...(typeof order.kpHideSizes === 'boolean' ? { hide_sizes: order.kpHideSizes } : {}),
     // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
+    ...(prop.variantLabel ? { variant_label: premiumVariantLabel(prop) } : {}),
     ...(premiumIsVariant(prop) ? {
       variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
       variant_label: premiumVariantLabel(prop),
@@ -55163,7 +55287,7 @@ function renderManagerFilmStock() {
     const row = rows[roll.catalogId] || (rows[roll.catalogId] = { rolls: 0, lengthM: 0, sqft: 0, widths: new Set() });
     row.rolls += 1;
     row.lengthM += remainingM;
-    const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+    const widthMm = rollWidthToMm(roll.widthMm);
     if (widthMm) { row.sqft += mm2_to_sqft(widthMm * remainingM * 1000); row.widths.add(Math.round(widthMm)); }
   });
   const list = Object.entries(rows).map(([id, row]) => ({ id, item: getCatalogItem(id), ...row }))
@@ -55521,7 +55645,7 @@ function renderFilmModelStock(catalogId) {
     const rollVendor = db.vendors.find(v => v.id === roll.vendorId);
     const low = Number(roll.remainingLengthM || 0) < Number(db.settings.inventoryAlerts?.reorderBelowM || 5);
     const perSqft = Number(roll.costPerSqft) || rollCostPerSqft(roll.costTotal, roll.originalLengthM, roll.widthMm);
-    return `<tr class="border-t ${low ? 'bg-amber-50' : ''}"><td class="p-2 font-mono">${academyEsc(roll.rollCode || '—')}</td><td class="p-2 font-mono">${academyEsc(roll.lotNumber || '—')}</td><td class="p-2">${(Number(roll.widthMm || 0)/1000).toFixed(2)} м</td><td class="p-2">${Number(roll.originalLengthM || 0).toFixed(1)} м</td><td class="p-2 font-bold ${low ? 'text-red-700' : 'text-emerald-700'}">${Number(roll.remainingLengthM || 0).toFixed(2)} м</td><td class="p-2">${academyEsc(roll.location || 'Warehouse')}</td><td class="p-2">${academyEsc(rollVendor?.name || '—')}</td><td class="p-2">${perSqft > 0 ? fmtSqftPrice(perSqft) : '<span class="text-red-700">нет цены</span>'}</td><td class="p-2 whitespace-nowrap"><button class="btn-ghost text-xs" onclick="openFilmIssueModal('${roll.id}')">Списать</button><button class="btn-ghost text-xs" onclick="openWarehouseQr('film','${roll.id}')">QR</button></td></tr>`;
+    return `<tr class="border-t ${low ? 'bg-amber-50' : ''}"><td class="p-2 font-mono">${academyEsc(roll.rollCode || '—')}</td><td class="p-2 font-mono">${academyEsc(roll.lotNumber || '—')}</td><td class="p-2">${filmRollWidthLabel(roll.widthMm)}</td><td class="p-2">${Number(roll.originalLengthM || 0).toFixed(1)} м</td><td class="p-2 font-bold ${low ? 'text-red-700' : 'text-emerald-700'}">${Number(roll.remainingLengthM || 0).toFixed(2)} м</td><td class="p-2">${academyEsc(roll.location || 'Warehouse')}</td><td class="p-2">${academyEsc(rollVendor?.name || '—')}</td><td class="p-2">${perSqft > 0 ? fmtSqftPrice(perSqft) : '<span class="text-red-700">нет цены</span>'}</td><td class="p-2 whitespace-nowrap"><button class="btn-ghost text-xs" onclick="openFilmIssueModal('${roll.id}')">Списать</button><button class="btn-ghost text-xs" onclick="openWarehouseQr('film','${roll.id}')">QR</button></td></tr>`;
   }).join('')}</tbody></table></div>` : `<div class="empty-state"><div class="icon">📦</div><div>Этой модели на складе нет. Создайте заявку или примите рулон.</div></div>`}</div>`;
 }
 function renderFilmInventory() {
@@ -55603,7 +55727,7 @@ function renderFilmInventoryLegacy() {
             return `<tr class="border-t ${isLow?'bg-red-50':''}">
               <td class="p-2 font-medium">${cat ? cat.brand + ' ' + cat.model : '—'}</td>
               <td class="p-2 text-xs">${r.lotNumber || '—'}</td>
-              <td class="p-2">${(r.widthMm/1000).toFixed(2)} м</td>
+              <td class="p-2">${filmRollWidthLabel(r.widthMm)}</td>
               <td class="p-2">${r.originalLengthM.toFixed(1)}</td>
               <td class="p-2 font-semibold ${isLow?'text-red-600':'text-emerald-600'}">${r.remainingLengthM.toFixed(2)}</td>
               <td class="p-2"><div class="bg-gray-100 rounded-full h-2 overflow-hidden" style="width:80px"><div class="h-full ${used>80?'bg-red-500':used>50?'bg-amber-500':'bg-emerald-500'}" style="width:${used}%"></div></div><span class="text-xs">${used.toFixed(0)}%</span></td>
@@ -56304,7 +56428,7 @@ async function reserveRollCodeOnce(dateReceived) {
 
 /** Purchase price per sq ft of a roll: roll price / roll area. */
 function rollCostPerSqft(costTotal, lengthM, widthMm) {
-  const area = mm2_to_sqft((Number(widthMm) || 0) * (Number(lengthM) || 0) * 1000);
+  const area = mm2_to_sqft(rollWidthToMm(widthMm) * (Number(lengthM) || 0) * 1000);
   return area > 0 && Number(costTotal) > 0 ? Number(costTotal) / area : 0;
 }
 
@@ -56341,7 +56465,7 @@ function refreshRollReceiptForm() {
   document.getElementById('ar-type-block')?.classList.toggle('hidden', category !== 'solar');
   const length = Number(document.getElementById('ar-len')?.value) || 0;
   const cost = Number(document.getElementById('ar-cost')?.value) || 0;
-  const width = Number(document.getElementById('ar-width')?.value) || 0;
+  const width = readRollReceiptWidthMm();
   const area = mm2_to_sqft(width * length * 1000);
   const perSqft = rollCostPerSqft(cost, length, width);
   const preview = document.getElementById('ar-cost-preview');
@@ -56351,13 +56475,47 @@ function refreshRollReceiptForm() {
   if (code) code.value = `${nextRollCode(document.getElementById('ar-date')?.value)} (предварительно)`;
 }
 
+function readRollReceiptWidthMm() {
+  const selected = String(document.getElementById('ar-width')?.value || '');
+  if (selected === '__custom') {
+    const raw = Number(String(document.getElementById('ar-width-custom-value')?.value || '').replace(',', '.'));
+    if (!(raw > 0)) return 0;
+    return state.rollReceiptWidthUnit === 'm' ? Math.round(raw * 1000) : Math.round(raw * MM_PER_INCH);
+  }
+  return rollWidthToMm(selected);
+}
+
+function onRollReceiptWidthChange() {
+  const custom = document.getElementById('ar-width')?.value === '__custom';
+  document.getElementById('ar-width-custom')?.classList.toggle('hidden', !custom);
+  refreshRollReceiptForm();
+}
+
+function setRollReceiptWidthUnit(unit) {
+  const next = unit === 'm' ? 'm' : 'in';
+  const input = document.getElementById('ar-width-custom-value');
+  const raw = Number(String(input?.value || '').replace(',', '.'));
+  const prev = state.rollReceiptWidthUnit === 'm' ? 'm' : 'in';
+  if (input && raw > 0 && prev !== next) {
+    input.value = next === 'm' ? (raw * MM_PER_INCH / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') : (raw * 1000 / MM_PER_INCH).toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  }
+  state.rollReceiptWidthUnit = next;
+  document.getElementById('ar-width-unit-in')?.classList.toggle('is-on', next === 'in');
+  document.getElementById('ar-width-unit-m')?.classList.toggle('is-on', next === 'm');
+  refreshRollReceiptForm();
+}
+
 function openAddRollModal(presetCatId, purchaseRequestId='') {
   const request = (db.purchaseRequests || []).find(x => x.id === purchaseRequestId);
   const preset = getCatalogItem(presetCatId || request?.itemId || '') || null;
   const category = canonicalCatalogCategory(preset?.category) || 'solar';
   const today = new Date().toISOString().slice(0, 10);
-  const widths = db.settings.filmRolls?.widths || [1524, 1829];
-  const presetWidth = Number(request?.widthMm || request?.requirements?.[0]?.widthMm) || 0;
+  const presetWidth = rollWidthToMm(request?.widthMm || request?.requirements?.[0]?.widthMm) || 0;
+  const widthOptions = filmRollReceiptWidthOptionsMm();
+  const presetMatch = widthOptions.find(width => presetWidth > 0 && filmRollWidthSame(width, presetWidth));
+  const customPreset = presetWidth > 0 && !presetMatch;
+  state.rollReceiptWidthUnit = state.rollReceiptWidthUnit === 'm' ? 'm' : 'in';
+  const customValue = customPreset ? (state.rollReceiptWidthUnit === 'm' ? (presetWidth / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') : (presetWidth / MM_PER_INCH).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')) : '';
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-6" style="max-width: 40rem;">
@@ -56371,7 +56529,17 @@ function openAddRollModal(presetCatId, purchaseRequestId='') {
         <div><label for="ar-short-name">Короткое название</label><input id="ar-short-name" value="${academyEsc(catalogFilmModel(preset) || '')}" placeholder="TP-8"></div>
         <div><label for="ar-vendor">Поставщик</label><select id="ar-vendor"><option value="">Не выбран</option>${(db.vendors || []).filter(v => v.active !== false || v.id === request?.vendorId).map(v => `<option value="${academyEsc(v.id)}" ${(request?.vendorId || preset?.vendorId) === v.id ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
         <div><label for="ar-lot">Lot / партия</label><input id="ar-lot" placeholder="например 240315-A"></div>
-        <div><label for="ar-width">Ширина</label><select id="ar-width" onchange="refreshRollReceiptForm()">${widths.map(w => `<option value="${Number(w)}" ${presetWidth === Number(w) ? 'selected' : ''}>${(Number(w) / 1000).toFixed(2)} м · ${(Number(w) / 25.4).toFixed(0)}"</option>`).join('')}</select></div>
+        <div>
+          <label for="ar-width">Ширина</label>
+          <select id="ar-width" onchange="onRollReceiptWidthChange()">${widthOptions.map(width => `<option value="${width}" ${!customPreset && filmRollWidthSame(width, presetMatch || 1524) ? 'selected' : ''}>${filmRollWidthLabel(width)}</option>`).join('')}<option value="__custom" ${customPreset ? 'selected' : ''}>Другая ширина…</option></select>
+          <div id="ar-width-custom" class="roll-receipt-custom ${customPreset ? '' : 'hidden'}">
+            <input id="ar-width-custom-value" type="number" min="0.1" step="0.01" inputmode="decimal" value="${academyEsc(customValue)}" placeholder="например 45" oninput="refreshRollReceiptForm()">
+            <div class="roll-receipt-units" role="group" aria-label="Единица ширины">
+              <button type="button" id="ar-width-unit-in" class="${state.rollReceiptWidthUnit === 'm' ? '' : 'is-on'}" onclick="setRollReceiptWidthUnit('in')">in</button>
+              <button type="button" id="ar-width-unit-m" class="${state.rollReceiptWidthUnit === 'm' ? 'is-on' : ''}" onclick="setRollReceiptWidthUnit('m')">m</button>
+            </div>
+          </div>
+        </div>
         <div><label for="ar-len">Длина рулона (м) *</label><input id="ar-len" type="number" min="0.1" step="0.1" value="30" oninput="refreshRollReceiptForm()"></div>
         <div><label for="ar-count">Количество рулонов *</label><input id="ar-count" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" oninput="refreshRollReceiptForm()"><div class="text-xs text-gray-500 mt-1">Одинаковые рулоны — каждый получит свой код</div></div>
         <div><label for="ar-cost">Цена закупки рулона ($) *</label><input id="ar-cost" type="number" min="0.01" step="0.01" placeholder="500" oninput="refreshRollReceiptForm()"></div>
@@ -56446,7 +56614,7 @@ async function confirmAddRoll() {
   const model = read('ar-model');
   const shortName = read('ar-short-name');
   const vendorId = read('ar-vendor');
-  const widthMm = parseInt(read('ar-width'), 10) || 0;
+  const widthMm = readRollReceiptWidthMm();
   const lengthM = parseFloat(read('ar-len')) || 0;
   const costTotal = parseFloat(read('ar-cost')) || 0;
   const dateReceived = read('ar-date') || new Date().toISOString().slice(0, 10);
@@ -56455,8 +56623,10 @@ async function confirmAddRoll() {
   const requestId = read('ar-request') || null;
   const presetId = read('ar-preset');
   if (!brand || !model) return fail('Укажите бренд и модель плёнки — выберите из подсказок или впишите вручную.');
+  if (!(widthMm >= 200 && widthMm <= 3500)) return fail('Укажите ширину рулона — выберите из списка или впишите свою.');
   if (!(lengthM > 0)) return fail('Укажите длину рулона.');
   if (!(costTotal > 0)) return fail('Укажите цену закупки рулона — без неё себестоимость проектов будет занижена.');
+  rememberCustomRollWidth(widthMm);
 
   const button = document.getElementById('ar-submit');
   const formToken = document.getElementById('ar-form')?.value || '';
