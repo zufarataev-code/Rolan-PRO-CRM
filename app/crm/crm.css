@@ -2213,8 +2213,8 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
     color: var(--crm-cal-ink) !important;
     -webkit-text-fill-color: var(--crm-cal-ink) !important;
   }
-  html body .rp-crm .crm-cal-event:not(.crm-wk-card) .crm-cal-chip,
-  html body .rp-crm .crm-cal-event:not(.crm-wk-card) .crm-cal-chip * {
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip,
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip * {
     background: #ffffff !important;
     background-color: #ffffff !important;
     background-image: none !important;
