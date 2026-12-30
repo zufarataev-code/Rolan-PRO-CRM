@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {gotoQuiet} from './quiet';
 
 // Owner, 2026-12-26, about «Аналитика лидов»: the funnel bars and the chart by week must be coloured and neon.
 // Opens the leads screen on a computer and a phone in both themes with made-up leads (answers of the two list
@@ -133,7 +134,7 @@ async function main() {
       await context.route(/\/api\/v1\/leads(\?|$)/, swap('items', items));
       await context.route(/\/api\/v1\/crm-ui\/lead-links(\?|$)/, swap('links', links));
       const page = await context.newPage();
-      await page.goto(`${base}/crm/leads`, {waitUntil: 'networkidle'});
+      await gotoQuiet(page, `${base}/crm/leads`);
       const panel = page.locator('details', {hasText: 'Аналитика лидов'}).first();
       // Closed until the person opens it (e2e/lead-compact.browser.ts checks that).
       await panel.locator('summary').first().click({timeout: 20_000});
