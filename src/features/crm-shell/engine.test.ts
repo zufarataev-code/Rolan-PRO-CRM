@@ -404,8 +404,8 @@ test("the same question about the same data is answered from memory, briefly, an
   assert.notEqual(ask({ orders: [1] }, owner, { model: "projects" }).run, first.run, "another question is calculated");
   assert.equal(runCrmEngine<Answer>({ orders: [1] }, owner, { model: "overview" }, new vm.Script("var crmShellRun = function () { return JSON.stringify({ run: -1 }); };")).run, -1, "a rebuilt script starts empty");
   const now = Date.now();
-  t.mock.method(Date, "now", () => now + 16_000);
-  assert.notEqual(ask({ orders: [1] }).run, first.run, "after a few seconds it is calculated again");
+  t.mock.method(Date, "now", () => now + 61_000);
+  assert.notEqual(ask({ orders: [1] }).run, first.run, "after a minute it is calculated again");
 });
 
 // CRM speed (Owner, 2026-12-16: «срм долго грузится»): stored pictures do not travel through every calculation.

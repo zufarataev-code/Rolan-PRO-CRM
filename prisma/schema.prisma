@@ -439,6 +439,7 @@ model Lead {
   @@index([city_id])
   @@index([pipeline_status_id])
   @@index([source_tag, created_at])
+  @@index([created_at])
   @@unique([external_source, external_submission_id])
   @@map("leads")
 }
@@ -1509,6 +1510,7 @@ model ActivityLog {
 
   @@index([actor_user_id])
   @@index([project_id])
+  @@index([entity_type, entity_id, action_key])
   @@map("activity_log")
 }
 

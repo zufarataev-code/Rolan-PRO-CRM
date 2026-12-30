@@ -93,7 +93,7 @@ test("a manager's patch save is applied to the same view they read and still kee
 
 test("the state route hides money on read and keeps it on a manager's save", () => {
   const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
-  assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\) \? withoutOwnerMoney\(payload, legacyUserIds\)/);
+  assert.match(route, /hidesOwnerMoney\(session\.roles\) \? withoutOwnerMoney\(payload, legacyUserIds\)/);
   assert.match(route, /isPrivileged && hidesOwnerMoney\(auth\.session\.roles\)\) \{\s*keepOwnerMoney\(currentWorkspace\.payload/);
   assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\)\s*\? withoutOwnerMoney\(directoryView, viewerLegacyIds\)/, "a patch save uses the manager's own view");
 });
