@@ -6,7 +6,7 @@ import { composeEngineSource, runCrmEngine, type EngineViewer } from "@/features
 import { legacyProjectSummary } from "@/lib/operations-agent/legacy-read";
 import { ClientIdentityConflictError } from "@/features/sales/client-identity";
 
-import { planProposal, planSetFilm, type PlanResult } from "./crm-project-manager";
+import { planEditWindow, planProposal, planSetFilm, type PlanResult } from "./crm-project-manager";
 import { publishCrmProposal, publishViewer, type ProposalPublishModel, type PublishDeps } from "./crm-proposal-publish";
 
 type Row = Record<string, any>;
@@ -148,6 +148,28 @@ test("a published КП edited later keeps its link; the client's copy is never r
   const refused = await call({ republish: true });
   assert.ok(!refused.ok && refused.code === "forbidden");
   assert.equal(state.published.length, 2);
+});
+
+test("a window edited after publishing is seen, and reaches the link only with its new total", async () => {
+  const { state, call } = world(draft(true));
+  assert.ok((await call({})).ok);
+  const before = engine(state.payload, publishViewer(state.payload, null), "o1").total;
+  const win = order(state.payload).measurements.rooms.flatMap((room: Row) => room.windows)[0];
+  const edited = planEditWindow(state.payload, { project: "o1", op: "change", window: win.id, width_in: Number(win.width) / 25.4 + 6 }, input);
+  assert.ok(edited.ok && edited.payload, JSON.stringify(edited));
+  state.payload = JSON.parse(JSON.stringify(edited.payload));
+  const total = engine(state.payload, publishViewer(state.payload, null), "o1").total;
+  assert.notEqual(total, before);
+
+  const shown = await call({});
+  assert.ok(shown.ok && shown.detail.changed_since_publishing === true);
+  const silent = await call({ republish: true });
+  assert.ok(!silent.ok && silent.code === "invalid_payload");
+  assert.equal(state.published.length, 1);
+  assert.ok((await call({ republish: true, expected_total: total })).ok);
+  assert.equal(state.published.length, 2);
+  const again = await call({});
+  assert.ok(again.ok && again.detail.changed_since_publishing === false);
 });
 
 test("no КП, another manager's project and a doubtful client card stop the publishing", async () => {

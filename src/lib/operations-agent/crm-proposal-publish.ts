@@ -77,10 +77,14 @@ export function publishViewer(payload: Row, scope: TaskScope): EngineViewer {
   return { legacyUserIds: owner ? [text(owner.id, 80)] : [], role: "owner" };
 }
 
-/** A КП published before and edited since: the client link still shows the earlier content. */
+/**
+ * A КП published before and edited since: the client link still shows the earlier content.
+ * Editing windows or film clears the confirmed calculation and leaves the КП's own date alone, so both are looked at.
+ */
 export function changedSincePublishing(model: ProposalPublishModel, order: Row) {
   const prop = model.proposal;
   if (!prop?.canonicalProposalId) return false;
+  if (model.estimate?.approved === false) return true;
   const published = Math.max(time(prop.lastPublishedAt), time(prop.publishedAt));
   return Math.max(time(prop.updatedAt), time(order.projectEstimateApprovedAt)) > published;
 }
