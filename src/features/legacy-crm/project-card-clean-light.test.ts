@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+import { installerAdjustmentChangeAllowed } from "./installer-adjustment-gate";
+
+const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+const notes = readFileSync("private/legacy/staff-notes.js", "utf8");
+const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
+function fn(src: string, name: string) {
+  const start = src.indexOf(`function ${name}(`);
+  const end = src.indexOf("\n}\n", start);
+  assert.ok(start >= 0 && end > start, name);
+  return src.slice(start, end + 3);
+}
+
+test("notes have their own normal-flow block below the stage line, not in the compact hero", () => {
+  assert.doesNotMatch(fn(html, "renderProjectCommandHeader"), /staffNotesHtml/);
+  const feed = fn(stages, "projectFeedHtml");
+  assert.match(feed, /staffNotesHtml\(o\)/);
+  assert.match(notes, /\.crm-notes-bar\{[^}]+flex-wrap:wrap/);
+  assert.doesNotMatch(notes, /\.crm-notes-bar\{height:26px\}/);
+  assert.match(notes, /\.project-feed>\.crm-notes/);
+  assert.match(html, /\.order-clean-stage-btn \{ padding:\.3rem \.35rem; gap:\.2rem; min-height:38px; max-height:none;/);
+});
+
+test("the project history shows real full text, separated from editable notes and protected financial events", () => {
+  const timeline = Array.from({length: 7}, (_, i) => ({key: "event", at: String(i), by: "owner", note: `A complete event ${i} <script>`}));
+  const events = [...timeline, {key:"notes",note:"private note"}, {key:"installer_adjustment_added",note:"bonus"}];
+  const esc = (text: unknown) => String(text ?? "").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const ctx: any = vm.createContext({orderTimelineForUser: () => events, academyEsc: esc, T: (key: string) => key,
+    fmtDateTime: (key: string) => key, getUser: () => ({name:"Owner"})});
+  vm.runInContext(fn(stages, "projectFeedHistoryHtml"), ctx);
+  const manager = ctx.projectFeedHistoryHtml({}, {role:"manager"});
+  assert.match(manager, /История проекта/);
+  assert.match(manager, /Все события \(7\)/);
+  assert.match(manager, /A complete event 6 &lt;script&gt;/);
+  assert.match(manager, /A complete event 0/);
+  assert.doesNotMatch(manager, /private note|bonus|<script>/);
+  assert.match(ctx.projectFeedHistoryHtml({}, {role:"owner"}), /bonus/);
+});
+
+test("extra payment is owner-only, and only when installation finished; panel and write handlers share guard", () => {
+  let role = "owner";
+  const ctx: any = vm.createContext({currentUser: () => ({role}), installerAdjustmentRows: () => []});
+  vm.runInContext([fn(stages,"installerAdjustmentAllowed"),fn(stages,"installerAdjustmentPanelHtml")].join("\n"), ctx);
+  assert.equal(ctx.installerAdjustmentPanelHtml({id:"o",status:"installation_in_progress"}), "");
+  assert.equal(ctx.installerAdjustmentPanelHtml({id:"o",status:"measurement_done"}), "");
+  assert.match(ctx.installerAdjustmentPanelHtml({id:"o",status:"installation_done"}), /Доплаты монтажникам/);
+  assert.match(ctx.installerAdjustmentPanelHtml({id:"o",status:"completed"}), /Доплаты монтажникам/);
+  for (role of ["manager","measurer","installer"]) assert.equal(ctx.installerAdjustmentPanelHtml({id:"o",status:"completed"}), "");
+  for (const name of ["openInstallerAdjustment","saveInstallerAdjustment","archiveInstallerAdjustment"]) assert.match(fn(stages,name), /installerAdjustmentAllowed\(o\)/);
+});
+
+test("server refuses pre-installation additions or edits but preserves unchanged historical adjustments", () => {
+  const past = {id:"a1",amount:40};
+  assert.equal(installerAdjustmentChangeAllowed(undefined, {status:"new",installerAdjustments:[past]}), false);
+  assert.equal(installerAdjustmentChangeAllowed({installerAdjustments:[past]}, {status:"installation_in_progress",installerAdjustments:[{id:"a1",amount:50}]}), false);
+  assert.equal(installerAdjustmentChangeAllowed({installerAdjustments:[past]}, {status:"installation_in_progress",installerAdjustments:[{amount:40,id:"a1"}]}), true);
+  assert.equal(installerAdjustmentChangeAllowed(undefined, {status:"installation_done",installerAdjustments:[past]}), true);
+  assert.match(route, /settleProductionProject\(previous, order,[\s\S]*?installerAdjustmentChangeAllowed\(adjustmentBefore, order\)/);
+});
+
+test("light card uses the existing emerald accent; no palette change in calendar or other screens", () => {
+  assert.match(html,/html:not\(\[data-rp-crm-theme="emerald"\]\) \.order-clean-shell \.order-clean-stage-btn\.current \{ background:#087a58/);
+  assert.match(html,/\.order-clean-shell \.project-service-row\.selected \{ background:#f5f9f6/);
+  assert.match(html,/\.order-clean-shell \.installer-adjust :is\(b,span,div,label\) \{ color:#10312b/);
+});

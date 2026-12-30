@@ -1946,7 +1946,7 @@
   /* #577: from 1600px the card is two columns — header, sums, stage strip, next step and
      documents on the left; «Состав проекта» on the right — so 1–3 services fit 1920×1080. */
   @media (min-width:1600px) {
-    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:auto auto auto auto auto 1fr; column-gap:14px; row-gap:12px; align-items:start; }
+    html body .order-clean-shell:has(> .project-feed) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:repeat(6,auto); grid-auto-rows:auto; column-gap:14px; row-gap:12px; align-items:start; }
     html body .order-clean-shell:has(> .project-feed) > .project-feed { display:contents; }
     html body .order-clean-shell:has(> .project-feed) > :is(.project-command-hero, .project-feed > *) { grid-column:1; min-width:0; }
     html body .order-clean-shell:has(> .project-feed) > .project-command-hero { grid-row:1; }
@@ -1955,13 +1955,48 @@
     html body .order-clean-shell:has(> .project-feed) .project-command-facts { margin-top:.6rem; gap:.4rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-fact { padding:.42rem .55rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-hero .order-clean-progress { margin-top:.6rem; padding-top:.55rem; }
-    html body .order-clean-shell:has(> .project-feed) .order-clean-stage-btn { padding:.25rem .35rem; gap:.15rem; max-height:34px; }
+    html body .order-clean-shell:has(> .project-feed) .order-clean-stage-btn { padding:.3rem .35rem; gap:.2rem; min-height:38px; max-height:none; }
     html body .order-clean-shell:has(> .project-feed) .order-clean-stage-btn-hint { display:none; }
     html body .order-clean-shell:has(> .project-feed) .order-clean-stage-btn-line { height:.3rem; }
     html body .order-clean-shell:has(> .project-feed) .project-service-row { padding:.5rem .8rem; gap:.5rem; }
     html body .order-clean-shell:has(> .project-feed) .project-service-facts { margin-top:.35rem; }
     html body .order-clean-shell:has(> .project-feed) .project-service-fact { padding:.28rem .4rem; }
   }
+  /* Owner 2026-12-30: one calm light project card, with status as the only strong accent.
+     Keep category colours as small markers, not competing backgrounds. Notes and history are in normal flow. */
+  .order-clean-shell .project-feed > .crm-notes { min-width:0; max-width:100%; margin:0; }
+  .order-clean-shell .project-feed > .project-feed-history { min-width:0; }
+  .project-feed-history .project-history-list { margin:0; padding:0; list-style:none; display:grid; gap:0; }
+  .project-history-row { display:grid; grid-template-columns:minmax(95px,auto) minmax(0,1fr); gap:.6rem; padding:.55rem 0; border-bottom:1px solid #d7e5df; font-size:.82rem; }
+  .project-history-row:last-child { border-bottom:0; }
+  .project-history-row time { color:#526862; font-size:.75rem; }
+  .project-history-row p { margin:.2rem 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .project-history-more { margin-top:.35rem; }
+  .project-history-more > summary { cursor:pointer; min-height:40px; padding:.6rem 0; font-weight:700; }
+  @media (max-width:520px) { .project-history-row { grid-template-columns:1fr; gap:.15rem; } }
+  html[data-rp-crm-theme="emerald"] .project-history-row { border-color:#3b6256; }
+  html[data-rp-crm-theme="emerald"] .project-history-row time { color:#b9ded1; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-command-hero,
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell :is(.project-feed-services,.project-feed-section,.project-feed-next,.project-feed-gate,.project-feed-deposit,.installer-adjust) {
+    background:#fff !important; background-image:none !important; border:1px solid #d2e3da !important; border-radius:10px;
+    color:#10312b !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-command-fact { background:#f5f9f6 !important; border-color:#d2e3da; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn {
+    --stage:#087a58 !important; background:#f5f8f6; border-color:#d2e3da; box-shadow:none; max-height:none;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.next { --stage:#aebfb8 !important; background:#fff; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.done { background:#e8f4ed; border-color:#b7d6c7; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.current { background:#087a58; border-color:#087a58; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .order-clean-stage-btn.current .order-clean-stage-btn-label { color:#fff !important; -webkit-text-fill-color:#fff !important; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-feed-next-kicker { color:#526862; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-feed-next .order-action-card.primary { background:#087a58 !important; border-color:#087a58 !important; color:#fff !important; box-shadow:none; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-feed-next .order-action-card.primary :is(.order-action-title,.order-action-sub) { color:#fff !important; -webkit-text-fill-color:#fff !important; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-direction-tile { background:#fff !important; border-bottom:1px solid #d2e3da; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .project-service-row.selected { background:#f5f9f6 !important; box-shadow:inset 3px 0 #087a58; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .installer-adjust :is(b,span,div,label) { color:#10312b !important; -webkit-text-fill-color:#10312b !important; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .installer-adjust .btn-primary { background:#087a58 !important; color:#fff !important; -webkit-text-fill-color:#fff !important; }
+  html:not([data-rp-crm-theme="emerald"]) .order-clean-shell .installer-adjust .btn-ghost { color:#087a58 !important; -webkit-text-fill-color:#087a58 !important; }
   .project-feed-head h3 { margin:0; font-size:15px; font-weight:800; color:#10213b; display:flex; align-items:center; gap:8px; }
   .project-feed-chip { font-size:11px; font-weight:800; border-radius:6px; padding:2px 8px; background:#EEF1F5; color:#5A6577; white-space:nowrap; }
   .project-feed-chip.good { background:#E7F6EC; color:#15803D; } .project-feed-chip.warn { background:#FEF3C7; color:#92400E; } .project-feed-chip.info { background:#E8EEFC; color:#1D4ED8; }
@@ -37963,7 +37998,6 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
-    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
   </section>`;
 }
 
@@ -39638,7 +39672,6 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent, notices })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
-      ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
       <!-- next step lives at the top of the feed (2026-10-24) -->
       <div class="order-workspace-grid project-workspace-templates" aria-hidden="true">
         ${pendingRequests.length ? renderOrderWorkspaceTile({ orderId: o.id, key: 'request', icon: '⚠️', title: 'Запрос клиента', summary: 'Перенос или отмена события', badge: `${pendingRequests.length}`, body: renderOrderClientRequests(o), color: '#dc2626', soft: '#fef2f2' }) : ''}

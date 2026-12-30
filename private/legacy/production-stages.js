@@ -5201,9 +5201,20 @@ function printProjectSizes(orderId) {
   if (o) rpOpenPrintableDocument(`Лист клиенту ${o.number || ''}`.trim(), projectSizesClientHtml(o));
 }
 
+/** Project history is deliberately separate from editable notes; uses the same role-filtered timeline as the order. */
+function projectFeedHistoryHtml(o, user) {
+  const time = ev => Number.isFinite(Date.parse(ev.at)) ? Date.parse(ev.at) : -Infinity;
+  const events = orderTimelineForUser(o, user).filter(ev => ev && ev.key !== 'notes'
+    && (user?.role === 'owner' || !String(ev.key || '').startsWith('installer_adjustment_')))
+    .slice().reverse().sort((a, b) => time(b) - time(a));
+  const row = ev => `<li class="project-history-row"><time>${academyEsc(fmtDateTime(ev.at))}</time><div><b>${academyEsc(T(ev.key))}</b>${ev.by && getUser(ev.by)?.name ? ` · ${academyEsc(getUser(ev.by).name)}` : ''}${ev.note ? `<p>${academyEsc(String(ev.note))}</p>` : ''}</div></li>`;
+  const recent = events.slice(0, 5).map(row).join('');
+  return `<section class="project-feed-section project-feed-history" data-project-history><div class="project-feed-head"><h3>История проекта</h3><span class="project-feed-chip">${events.length}</span></div>${recent ? `<ol class="project-history-list">${recent}</ol>` : '<div class="project-feed-empty">История пока пустая</div>'}${events.length > 5 ? `<details class="project-history-more"><summary>Все события (${events.length})</summary><ol class="project-history-list">${events.slice(5).map(row).join('')}</ol></details>` : ''}</section>`;
+}
+
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
-  const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
+  const { canManage, canSeeMoney, measureAction } = ctx;
   // #577 (Owner, 2026-11-21): an empty project needs no big «Следующий шаг: Добавить
   // услуги проекта» bar — «Состав проекта» already says «В проекте пока нет услуг»
   // and carries the one «+ Направление / услуга» button.
@@ -5259,13 +5270,13 @@ function projectFeedHtml(o, c, u, ctx) {
       ${canManage && typeof openContractorJob === 'function' ? projectFeedBtn('Задание подрядчику', `openContractorJob('${o.id}')`) : ''}
       ${o.actSignature ? projectFeedBtn('Акт ✓', `openSignedActDocument('${o.id}')`) : '<span class="project-feed-doc muted">Акт — после монтажа</span>'}
     </div>`;
-  const history = recentTimeline.slice(0, 3).map(ev => `<div class="project-feed-row quiet"><span>${fmtDateTime(ev.at)} · ${academyEsc(T(ev.key))}${ev.note ? ' — ' + academyEsc(String(ev.note).slice(0, 60)) : ''}</span></div>`).join('') || '<div class="project-feed-empty">История пока пустая</div>';
 
   const showServices = lines.length || projectPendingSizedServices(o).length || canManage;
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
     ${projectPastProjectsHtml(o, money)}
+    ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
     ${projectRunningDepositHtml(o, { canManage, money })}
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
@@ -5276,6 +5287,8 @@ function projectFeedHtml(o, c, u, ctx) {
     ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
+    ${projectFeedHistoryHtml(o, u)}
+    ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
     ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}
   </div>`;
 }
@@ -16833,8 +16846,11 @@ function refreshInstallerAdjustmentPreview() {
   const save = document.querySelector('[data-installer-adjust-dialog] .btn-primary');
   if (save) save.disabled = !(amount > 0 && reason && count);
 }
+function installerAdjustmentAllowed(o, user = currentUser()) {
+  return Boolean(o && user?.role === 'owner' && ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status));
+}
 function installerAdjustmentPanelHtml(o) {
-  if (currentUser()?.role !== 'owner') return '';
+  if (!installerAdjustmentAllowed(o)) return '';
   const rows = installerAdjustmentRows(o);
   const list = rows.length ? rows.map(item => {
     const paid = item.alreadyPaid ? 'выдано наличными' : 'в недельную ведомость';
@@ -16846,9 +16862,8 @@ function installerAdjustmentPanelHtml(o) {
   </section>`;
 }
 function openInstallerAdjustment(orderId, adjustmentId = '') {
-  if (currentUser()?.role !== 'owner') return alert('Доплату назначает только владелец.');
   const o = getOrder(orderId);
-  if (!o) return;
+  if (!installerAdjustmentAllowed(o)) return alert('Доплата доступна владельцу после завершения монтажа.');
   if (typeof historyLoadContractors === 'function') historyLoadContractors();
   const existing = installerAdjustmentRows(o).find(item => item.id === adjustmentId);
   const dateValue = existing?.date || payrollDayKey(new Date());
@@ -16873,9 +16888,8 @@ function refreshInstallerAdjustmentDate() {
   if (node) node.textContent = formatAdjustmentDateRu(document.getElementById('adjust-date')?.value || '');
 }
 function saveInstallerAdjustment(orderId, adjustmentId = '') {
-  if (currentUser()?.role !== 'owner') return;
   const o = getOrder(orderId);
-  if (!o) return;
+  if (!installerAdjustmentAllowed(o)) return;
   const amount = Math.round((Number(document.getElementById('adjust-amount')?.value) || 0) * 100) / 100;
   const date = String(document.getElementById('adjust-date')?.value || '').slice(0, 10);
   const reason = String(document.getElementById('adjust-reason')?.value || '').trim().slice(0, 200);
@@ -16922,8 +16936,8 @@ function syncInstallerAdjustmentCash(order, item) {
   });
 }
 function archiveInstallerAdjustment(orderId, adjustmentId) {
-  if (currentUser()?.role !== 'owner') return;
   const o = getOrder(orderId);
+  if (!installerAdjustmentAllowed(o)) return;
   const item = (o?.installerAdjustments || []).find(row => row.id === adjustmentId);
   if (!item) return;
   item.archived = true;

@@ -30,6 +30,7 @@ import { protectSmartFilmPurchase } from "@/features/legacy-crm/smart-film-purch
 import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { protectManagerPay, protectStaffRecords } from "@/features/legacy-crm/manager-pay-protection";
+import { installerAdjustmentChangeAllowed } from "@/features/legacy-crm/installer-adjustment-gate";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
 import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
 import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
@@ -396,6 +397,12 @@ export async function PUT(request: NextRequest) {
       }
     }
     settleProductionProject(previous, order, nextPayload as Record<string, any>, auth.session.user.user_id, { canAlreadySettle: !isPrivileged });
+    // Check after server settlement. Existing historical adjustments are preserved, even on a reopened project.
+    const adjustmentBefore = previous.id ? previous : legacyProjectsIncludingArchive(currentWorkspace.payload as Record<string, unknown>).find(other => other.id === order.id);
+    if (isOwner && !installerAdjustmentChangeAllowed(adjustmentBefore, order)) {
+      return apiError(400, "installation_not_completed", "Доплата монтажнику доступна после завершения монтажа.",
+        { refused_project_id: String(order.id ?? ''), refused_project_number: String(order.number ?? '') });
+    }
   }
 
   const expenseError = validateProjectDirectExpenses(
