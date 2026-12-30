@@ -398,6 +398,45 @@ jobs:
           REMOTE
           } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
 
+      - name: Sync managers' mail addresses
+        env:
+          # Owner, 2026-12-30: Danil and Misha keep their own addresses as aliases of info@ (their Google
+          # boxes are closed). «Почта» shows each manager the shared info@ plus his own address, and he
+          # writes from it. Public addresses and CRM team ids, reviewed in Git; no secret here.
+          CRM_GMAIL_ALIASES: '[{"address":"danil@rolan-pro.com","user_id":"u_m1","label":"Данил"},{"address":"michael@rolan-pro.com","user_id":"u_srv_a4ec8fef2e2b42ac8c","label":"Майкл"}]'
+        run: |
+          set -euo pipefail
+          # A list of {address @rolan-pro.com, user_id, label}, no address or person twice.
+          jq -e 'type == "array" and length > 0
+            and all(.[]; (.address | type == "string" and test("^[a-z0-9._-]+@rolan-pro\\.com$"))
+              and (.user_id | type == "string" and length > 0 and length <= 100)
+              and (.label | type == "string" and length > 0))
+            and (map(.address) | unique | length) == length
+            and (map(.user_id) | unique | length) == length' <<<"$CRM_GMAIL_ALIASES" >/dev/null
+          aliases="$(jq -c . <<<"$CRM_GMAIL_ALIASES")"
+          case "$aliases" in *"'"*) echo 'Mail addresses must not contain a quote.' >&2; exit 1 ;; esac
+          {
+            printf 'set -euo pipefail\n'
+            printf 'aliases=%q\n' "$aliases"
+            cat <<'REMOTE'
+          env_file=/home/runcloud/.rolanpro-crm.env.production.local
+          test -f "$env_file"
+          temporary_file="$(mktemp /home/runcloud/.rolanpro-crm.env.production.local.XXXXXX)"
+          trap 'rm -f "$temporary_file"' EXIT
+          awk '!/^CRM_GMAIL_ALIASES=/' "$env_file" > "$temporary_file"
+          # Single quotes read the same in bash and in Next.js' own .env reader (the JSON has none).
+          printf "CRM_GMAIL_ALIASES='%s'\n" "$aliases" >> "$temporary_file"
+          chmod 600 "$temporary_file"
+          if cmp -s "$env_file" "$temporary_file"; then echo 'Managers mail addresses already set.'; exit 0; fi
+          cp -p "$env_file" "$env_file.gmail-aliases-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          chmod 600 "$env_file".gmail-aliases-backup-*
+          ls -1t "$env_file".gmail-aliases-backup-* | tail -n +4 | xargs -r rm -f
+          mv "$temporary_file" "$env_file"
+          trap - EXIT
+          echo 'Managers mail addresses written; the release restarts the CRM with them.'
+          REMOTE
+          } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
+
       - name: Ensure phone push keys exist on the server
         run: |
           set -euo pipefail

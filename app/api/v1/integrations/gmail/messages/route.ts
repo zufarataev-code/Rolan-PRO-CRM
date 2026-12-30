@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
       legacy_client_id: message.legacy_client_id,
       legacy_order_id: message.legacy_order_id,
       attachments: message.attachment_meta,
-      mailbox: mailflare ? mailboxOfRow(mailflare, message) : aliasBoxes ? gmailRowMailbox(aliasBoxes, message) : null,
+      mailbox: mailflare ? mailboxOfRow(mailflare, message) : aliasBoxes ? gmailRowMailbox(aliasBoxes, message, viewer) : null,
     })),
   });
 }
