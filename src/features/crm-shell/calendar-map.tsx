@@ -219,30 +219,20 @@ function infoContent(event: CrmCalendarEvent, index: number, role: CalendarViewe
   return root;
 }
 
-/** Dark emerald map. A Google Map ID replaces these styles, so the neon map does not pass one. */
-export const NEON_MAP_STYLES = [
-  { elementType: "geometry", stylers: [{ color: "#041c1a" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#d7f6ea" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#021210" }] },
-  { featureType: "landscape", elementType: "geometry", stylers: [{ color: "#06241f" }] },
-  { featureType: "landscape.natural", elementType: "geometry.stroke", stylers: [{ color: "#8fd0b4" }, { weight: 1.2 }] },
-  { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: "#3d8f78" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#0a3a34" }] },
-  { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#8fd0b4" }, { weight: 1.4 }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#0d4a40" }] },
-  { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#b7f0d4" }, { weight: 1.8 }] },
-  { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#e7fff6" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#021614" }] },
-  { featureType: "water", elementType: "geometry.stroke", stylers: [{ color: "#8fd0b4" }] },
-  { featureType: "poi", stylers: [{ visibility: "off" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-];
+/** Kind colours stay readable on the classic light roadmap: a dark ring, and figures that contrast with the fill. */
+function pinInk(color: string) {
+  const hex = safeColor(color).replace("#", "");
+  const full = hex.length === 3 ? hex.split("").map((part) => part + part).join("") : hex.slice(0, 6);
+  const channel = (start: number) => Number.parseInt(full.slice(start, start + 2), 16) || 0;
+  const light = (0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)) / 255;
+  return light > 0.55 ? "#041614" : "#ffffff";
+}
 
-function neonPinUrl(text: string, color: string, size: number) {
-  const box = size + 16;
+function mapPinUrl(text: string, color: string, size: number) {
+  const box = size + 8;
   const mid = box / 2;
-  const glow = safeColor(color);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${box}" height="${box}"><defs><filter id="g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="${mid}" cy="${mid}" r="${size / 2 + 3}" fill="${glow}" opacity=".45" filter="url(#g)"/><circle cx="${mid}" cy="${mid}" r="${size / 2}" fill="${glow}" stroke="#eafff6" stroke-width="2"/><text x="50%" y="54%" text-anchor="middle" fill="#041614" font-size="12" font-weight="800" font-family="system-ui">${text}</text></svg>`;
+  const fill = safeColor(color);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${box}" height="${box}"><circle cx="${mid}" cy="${mid}" r="${size / 2}" fill="${fill}" stroke="#1f2a24" stroke-width="2.5"/><text x="50%" y="54%" text-anchor="middle" fill="${pinInk(fill)}" font-size="12" font-weight="800" font-family="system-ui">${text}</text></svg>`;
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
@@ -325,18 +315,17 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
         markersRef.current = [];
       }
       if (!mapRef.current) {
-        // A Map ID makes Google ignore the style JSON, which is why the live map looked plain dark.
-        const styles = Array.isArray(config?.styles) && config.styles.length ? config.styles : NEON_MAP_STYLES;
+        // Classic roadmap. A saved Map ID or style JSON can force a dark map, so the orders map does not pass either.
         const map = provider === "google"
           ? new maps.Map(el, {
             center,
             zoom: config?.zoom ?? 10,
+            mapTypeId: "roadmap",
             mapTypeControl: false,
             streetViewControl: false,
             fullscreenControl: false,
             zoomControl: false,
             gestureHandling: "greedy",
-            ...(neon ? { styles } : {}),
           })
           : maps.map(el, { scrollWheelZoom: true, dragging: true, touchZoom: true, zoomControl: false }).setView([center.lat, center.lng], config?.zoom ?? 10);
         if (neon) hideGoogleErrorBox(el);
@@ -383,16 +372,13 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
       };
       const draw = (point: Point, text: string, color: string, title: string, size: number, content?: () => HTMLElement) => {
         if (provider === "google") {
-          const box = neon ? size + 16 : size;
+          const box = size + 8;
           const marker = new maps.Marker({
             map,
             position: point,
             title,
-            label: neon ? undefined : { text, color: "#fff", fontWeight: "800", fontSize: "11px" },
             zIndex: text === "★" ? 1000 : undefined,
-            icon: neon
-              ? { url: neonPinUrl(text, color, size), scaledSize: new maps.Size(box, box), anchor: new maps.Point(box / 2, box / 2) }
-              : { path: maps.SymbolPath.CIRCLE, scale: size / 2, fillColor: color, fillOpacity: 0.95, strokeColor: "#fff", strokeWeight: 2 },
+            icon: { url: mapPinUrl(text, color, size), scaledSize: new maps.Size(box, box), anchor: new maps.Point(box / 2, box / 2) },
           });
           if (content) marker.addListener("click", () => {
             info.setContent(content());
@@ -411,7 +397,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
       if (officeAddress) {
         officePoint = await locate(officeAddress, null);
         if (cancelled) return;
-        if (officePoint) draw(officePoint, "★", "#8fd0b4", `Офис: ${officeAddress}`, 22);
+        if (officePoint) draw(officePoint, "★", "#f4c430", `Офис: ${officeAddress}`, 22);
       }
       setStatus(placed.length ? "Ищу адреса на карте…" : "");
       const placedPins: { point: Point; text: string; color: string; title: string; size: number; content: () => HTMLElement }[] = [];
@@ -439,7 +425,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
           continue;
         }
         const label = String(group.items.length);
-        draw(group.point, label, "#8fd0b4", `${group.items.length} заказов`, neon ? 32 : 28, () => {
+        draw(group.point, label, "#f4c430", `${group.items.length} заказов`, neon ? 32 : 28, () => {
           const root = document.createElement("div");
           root.style.cssText = "font:13px/1.4 system-ui,sans-serif;max-width:240px;color:#1f2a24";
           for (const item of group.items) root.appendChild(item.content());
@@ -477,7 +463,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
     return () => {
       cancelled = true;
     };
-  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, config?.styles, officeAddress, neon, role, full]);
+  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, officeAddress, neon, role, full]);
 
   useEffect(() => {
     const current = mapRef.current;

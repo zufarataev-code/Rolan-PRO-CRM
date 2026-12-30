@@ -153,6 +153,8 @@ export type PlannedTask = {
   createdAt: string;
   createdBy: string;
   doneAt: null;
+  /** Only a save from the calendar form. The calendar shows a task only with this stamp. */
+  source?: "calendar";
 };
 
 /** Editing keeps every person already on the task. A new responsible person is added, and nobody is dropped. */

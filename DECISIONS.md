@@ -1,5 +1,13 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — The calendar shows project visits and tasks saved from «Создать задачу»
+
+- Owner, 2026-12-30. The office calendar shows measurements, consultations, installations and the other scheduled project and lead visits, plus a task a person saved with «Создать задачу». That save stamps the task `source: "calendar"`. Any other task, including a missed call, a lead follow-up and a task from «Задачи», stays in «Задачи» and does not appear on the calendar. A new automatic task type stays off the calendar until it carries that stamp.
+
+## 2026-12-30 — The orders map uses the classic Google roadmap
+
+- Owner, 2026-12-30: «Сделай классический вид». The orders map on the owner home, the calendar, and the installer and measurer map uses the standard light Google roadmap. A saved Map ID or dark style is not applied. Pins stay coloured by visit kind, with a dark ring so they stay visible on the light tiles. Fit to Greater Los Angeles, re-geocoding, gestures, zoom, full screen, clusters and the district list stay as they are.
+
 ## 2026-12-29 — The calendar creates a task in the same «Задачи» store
 
 - Owner and manager create a dated task from the office calendar. The form starts with a project or «Вне проекта», then the title, day, optional time, responsible person and colour. The record is the existing `db.tasks` task, with the existing `orderId` link. A linked task takes the project's service colour until another calendar colour is chosen. A task outside a project keeps the task colour. The same form edits the task from the calendar. There is no second task store.

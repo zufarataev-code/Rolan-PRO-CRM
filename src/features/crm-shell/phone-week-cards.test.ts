@@ -19,7 +19,9 @@ test("long Russian kind words get soft hyphens at syllables, short words and Lat
 test("the phone week is seven day columns of the same glowing cards as the computer week (owner, Dec 20 and 26)", () => {
   assert.match(page, /<PhoneWeek\b/);
   assert.match(page, /className="crm-wk lg:hidden"/);
-  assert.match(page, /const className = "bg-card crm-cal-event crm-wk-card";/);
+  assert.match(page, /crm-cal-event crm-wk-card/);
+  assert.match(page, /crm-wk-task/);
+  assert.match(css, /\.crm-wk-task \{[^}]*max-height: 3\.4rem;/);
   assert.match(page, /crm-cal-event-kind crm-wk-kind/);
   assert.match(page, /crm-cal-day bg-muted\/60 crm-wk-col/);
   assert.match(page, /crm-cal-board hidden lg:grid lg:grid-cols-7/);
