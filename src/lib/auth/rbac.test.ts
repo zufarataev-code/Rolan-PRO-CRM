@@ -24,6 +24,11 @@ test("server AI gateway is limited to owner and manager", () => {
   assert.deepEqual(getRolesForPath("/api/v1/ai/installer"), [ROLE_CODES.INSTALLER]);
 });
 
+test("the shared calendar is not limited to the four canonical roles", () => {
+  assert.equal(getRolesForPath("/crm/calendar"), null);
+  assert.equal(getRolesForPath("/api/v1/crm-ui/calendar"), null);
+});
+
 test("every employee opens the same legacy-crm route", () => {
   assert.deepEqual(getRolesForPath("/legacy-crm/survey"), [
     ROLE_CODES.OWNER,

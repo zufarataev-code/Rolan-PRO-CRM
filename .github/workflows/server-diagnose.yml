@@ -101,6 +101,125 @@ jobs:
           print(json.dumps({'readable_access_logs': readable, 'log_sample_truncated': len(paths) > 30, 'callrail_hits': hits[-30:], 'sample_statuses': dict(collections.Counter(h['status'] for h in hits))}))
           PYTHON
           REMOTE
+      - name: Calendar staff roles (no contact data)
+        run: |
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
+          # Read-only. Prints user id, role fields, cabinet, staff-card link, permission flags.
+          # No email, phone, password, token or display name.
+          set -euo pipefail
+          APP=/home/runcloud/webapps/rolanpro-crm
+          cd "$APP"
+          node <<'NODE'
+          const fs = require("fs");
+          const { PrismaClient } = require("@prisma/client");
+          const env = fs.readFileSync(".env.production.local", "utf8");
+          const line = env.split(/\n/).find((row) => row.startsWith("DATABASE_URL="));
+          if (!line) { console.log("DATABASE_URL missing"); process.exit(1); }
+          process.env.DATABASE_URL = line.slice("DATABASE_URL=".length).trim().replace(/^["']|["']$/g, "");
+          const prisma = new PrismaClient();
+          const match = (name) => {
+            const text = String(name || "");
+            if (/данил|danil/i.test(text)) return "danil";
+            if (/миш|misha/i.test(text)) return "misha";
+            return "";
+          };
+          (async () => {
+            const users = await prisma.user.findMany({
+              select: {
+                user_id: true,
+                full_name: true,
+                is_active: true,
+                must_change_password: true,
+                legacy_user_ids: true,
+                user_accesses: { select: { is_active: true, is_primary: true, role: { select: { code: true, is_active: true } } } },
+              },
+            });
+            for (const user of users) {
+              const nameMatch = match(user.full_name);
+              if (!nameMatch) continue;
+              const roles = user.user_accesses.map((access) => ({
+                code: access.role.code,
+                accessActive: access.is_active,
+                roleActive: access.role.is_active,
+                primary: access.is_primary,
+              }));
+              const active = roles.filter((role) => role.accessActive && role.roleActive).map((role) => String(role.code).toUpperCase());
+              const office = active.includes("OWNER") || active.includes("MANAGER");
+              const field = active.length > 0 && active.every((code) => code === "INSTALLER" || code === "CONSULTANT" || code === "MEASURER");
+              console.log(JSON.stringify({
+                userId: user.user_id,
+                nameMatch,
+                roleCodes: roles.map((role) => role.code),
+                activeRoleCodes: roles.filter((role) => role.accessActive && role.roleActive).map((role) => role.code),
+                roleFlags: roles,
+                userActive: user.is_active,
+                mustChangePassword: user.must_change_password,
+                staffCardLink: user.legacy_user_ids.length > 0 ? "yes" : "no",
+                activeCabinet: office || !field ? "office" : "field",
+              }));
+            }
+            await prisma.$disconnect();
+          })().catch(async (error) => {
+            console.error(String(error && error.message ? error.message : error));
+            await prisma.$disconnect();
+            process.exit(1);
+          });
+          NODE
+          REMOTE
+      - name: Google Maps key (set or not, no key printed)
+        run: |
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
+          # Read-only. Prints only whether each Maps key env var is set, and the
+          # HTTP status plus Google's error_message from one Geocoding call.
+          set -euo pipefail
+          python3 -I <<'PY'
+          import json, os, urllib.parse, urllib.request
+          from pathlib import Path
+          paths = [
+              Path("/home/runcloud/.rolanpro-crm.env.production.local"),
+              Path("/home/runcloud/webapps/rolanpro-crm/.env.production.local"),
+          ]
+          values = {}
+          for path in paths:
+              if not path.is_file():
+                  continue
+              for line in path.read_text(errors="replace").splitlines():
+                  if "=" not in line or line.lstrip().startswith("#"):
+                      continue
+                  name, value = line.split("=", 1)
+                  name = name.strip()
+                  if name in ("GOOGLE_MAPS_BROWSER_API_KEY", "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY") and name not in values:
+                      values[name] = value.strip().strip('"').strip("'")
+          browser = values.get("GOOGLE_MAPS_BROWSER_API_KEY", "")
+          public = values.get("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY", "")
+          key = browser or public
+          print(json.dumps({
+              "GOOGLE_MAPS_BROWSER_API_KEY_set": 1 if browser else 0,
+              "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY_set": 1 if public else 0,
+              "runtime_key_set": 1 if key else 0,
+          }))
+          if not key:
+              raise SystemExit(0)
+          url = "https://maps.googleapis.com/maps/api/geocode/json?" + urllib.parse.urlencode({"address": "Los Angeles", "key": key})
+          try:
+              with urllib.request.urlopen(url, timeout=15) as response:
+                  status = response.status
+                  body = json.loads(response.read().decode("utf8", errors="replace"))
+          except Exception as error:
+              status = getattr(error, "code", 0) or 0
+              body = {}
+              print(json.dumps({"geocode_http": status, "geocode_status": "", "error_message": "request failed"}))
+              raise SystemExit(0)
+          message = str(body.get("error_message") or "")
+          if key and key in message:
+              message = message.replace(key, "[key]")
+          print(json.dumps({
+              "geocode_http": status,
+              "geocode_status": str(body.get("status") or ""),
+              "error_message": message,
+          }))
+          PY
+          REMOTE
       - name: From the internet
         run: |
           # Diagnostic only; the deployment's external gate remains mandatory.
