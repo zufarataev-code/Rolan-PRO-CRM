@@ -142,3 +142,90 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-bar.is-bad > span {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/*
+ * Tailwind utilities are !important inside @layer utilities, so a card's
+ * shadow-xs and 4px radius beat the unlayered glass rule. These overrides
+ * stay in that layer. Light theme selectors are absent on purpose.
+ */
+@layer utilities {
+  html[data-rp-crm-theme="emerald"] .rp-crm :is(
+    .bg-card,
+    [data-slot="card"],
+    .crm-m-card,
+    .crm-m-tile,
+    .crm-stat-tile,
+    .crm-section-panel,
+    .crm-overview-stage,
+    .crm-source-stage,
+    .rp-kanban-col,
+    .rp-crm-surface
+  ):not(button):not([role="tab"]):not(.rounded-full):not(.crm-cal-event):not(.crm-wk-card):not(.rp-kanban-card) {
+    background-color: rgb(8 40 44 / .94) !important;
+    background-image: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9)) !important;
+    color: #f4fff9 !important;
+    border: 1px solid #8fd0b4 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 0 16px rgb(143 208 180 / .32), inset 0 1px 0 rgb(229 255 242 / .12) !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-section-panel {
+    padding: 0.85rem 0.9rem 1rem;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand :is(h1, h2) {
+    background: transparent !important;
+    background-color: transparent !important;
+    border-radius: 0 !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand p.border-dashed,
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-empty-state {
+    background-color: rgb(8 40 44 / .94) !important;
+    background-image: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9)) !important;
+    color: #d7f3e8 !important;
+    -webkit-text-fill-color: #d7f3e8 !important;
+    border: 1px solid #8fd0b4 !important;
+    border-style: solid !important;
+    border-radius: 12px !important;
+    box-shadow: 0 0 16px rgb(143 208 180 / .32) !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-stat-tile {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0.7rem !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-districts {
+    padding: 0.85rem 0.9rem 1rem;
+    border: 1px solid #8fd0b4 !important;
+    border-radius: 12px !important;
+    background: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9)) !important;
+    box-shadow: 0 0 16px rgb(143 208 180 / .32) !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm :is(.crm-cal-map, .crm-cal-map-fallback, .crm-cal-district) {
+    border: 1px solid #8fd0b4 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 0 16px rgb(143 208 180 / .32) !important;
+  }
+
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-money .crm-m-card:has(> .crm-m-sum)::after,
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-money .crm-m-card:has(.crm-m-sum)::after {
+    content: "";
+    display: block;
+    height: 4px;
+    margin-top: 0.55rem;
+    border-radius: 99px;
+    background: #3b82f6;
+    box-shadow: 0 0 8px #3b82f6;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-money .crm-m-grid > .crm-m-card:nth-child(2):has(.crm-m-sum)::after { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-money .crm-m-grid > .crm-m-card:nth-child(3):has(.crm-m-sum)::after { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-money .crm-m-card:has(.crm-m-sum):not(.crm-m-grid .crm-m-card)::after { background: #f5b82e; box-shadow: 0 0 8px #f5b82e; }
+}
+
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-stat-tile .crm-m-tile-bar {
+  display: none;
+}

@@ -31,18 +31,26 @@ const PURCHASE_TONE: Record<CrmPurchaseRow["status"], "muted" | "warn" | "info" 
   cancelled: "muted",
 };
 
+const KPI_BAR: Record<string, string> = {
+  "Стоимость остатков": "#22c55e",
+  "Заканчивается": "#f5b82e",
+  "Нет в наличии": "#ef4444",
+  "Закупок в работе": "#3b82f6",
+};
+
 function Kpi({ title, value, tone }: { title: string; value: string; tone?: "ok" | "warn" | "danger" | "info" }) {
   const color = { ok: "text-success", warn: "text-warning", danger: "text-destructive", info: "text-info" };
   return (
-    <div className="bg-card min-w-0 rounded-lg border p-3 shadow-xs">
+    <div className="bg-card crm-stat-tile min-w-0 rounded-lg border p-3 shadow-xs">
       <div className="text-muted-foreground truncate text-xs">{title}</div>
       <div className={cn("mt-1 truncate text-lg font-bold tabular-nums", tone && color[tone])}>{value}</div>
+      <span className="crm-m-tile-bar" style={{ ["--crm-tile-bar" as string]: KPI_BAR[title] || "#3b82f6" }} aria-hidden="true" />
     </div>
   );
 }
 
 function Empty({ children }: { children: string }) {
-  return <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{children}</p>;
+  return <p className="crm-empty-state text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{children}</p>;
 }
 
 function PurchaseCard({ row }: { row: CrmPurchaseRow }) {
@@ -173,7 +181,7 @@ export default function CrmInventoryPage() {
 
           {tab === "overview" ? (
             <div className="grid gap-4 lg:grid-cols-2">
-              <section className="min-w-0">
+              <section className="crm-section-panel min-w-0">
                 <h2 className="mb-2 px-1 text-sm font-bold">Что нужно закупить</h2>
                 {data.needs.length ? (
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -205,7 +213,7 @@ export default function CrmInventoryPage() {
                   <Empty>Всего хватает</Empty>
                 )}
               </section>
-              <section className="min-w-0">
+              <section className="crm-section-panel min-w-0">
                 <h2 className="mb-2 px-1 text-sm font-bold">Закупки в работе</h2>
                 {data.active.length ? (
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -224,7 +232,7 @@ export default function CrmInventoryPage() {
             filmGroups.length ? (
               <div className="grid gap-4">
                 {filmGroups.map((group) => (
-                  <section key={group.label} className="min-w-0">
+                  <section key={group.label} className="crm-section-panel min-w-0">
                     <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold">
                       {group.label}
                       <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-xs tabular-nums">{group.items.length}</span>

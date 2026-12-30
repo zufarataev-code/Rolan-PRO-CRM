@@ -26,4 +26,9 @@ test("home tiles and source filters keep a coloured indicator bar", () => {
   assert.match(css, /\.crm-m-tile-bar/);
   assert.match(css, /\.crm-source-stage::after/);
   assert.match(css, /background: var\(--crm-source\)/);
+  const inventory = readFileSync("app/crm/inventory/page.tsx", "utf8");
+  assert.match(inventory, /crm-stat-tile/);
+  assert.match(inventory, /crm-m-tile-bar/);
+  assert.match(css, /border: 1px solid #8fd0b4/);
+  assert.match(css, /\.crm-section-panel/);
 });

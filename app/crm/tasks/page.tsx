@@ -188,7 +188,7 @@ export default function CrmTasksPage() {
           {openCount ? (
             <div className="grid gap-4 lg:grid-cols-2">
               {BUCKETS.filter((bucket) => groups[bucket.id].length).map((bucket) => (
-                <section key={bucket.id} className="min-w-0">
+                <section key={bucket.id} className="crm-section-panel min-w-0">
                   <h2 className={cn("mb-2 flex items-center gap-2 px-1 text-sm font-bold", bucket.id === "overdue" && "text-destructive")}>
                     {bucket.title}
                     <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-xs tabular-nums">{groups[bucket.id].length}</span>
@@ -202,7 +202,7 @@ export default function CrmTasksPage() {
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{periodState.filtered ? `За период «${periodState.title}» открытых задач нет` : mineOnly ? "У вас открытых задач нет" : "Открытых задач нет"}</p>
+            <p className="crm-empty-state text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{periodState.filtered ? `За период «${periodState.title}» открытых задач нет` : mineOnly ? "У вас открытых задач нет" : "Открытых задач нет"}</p>
           )}
 
           {data.doneTotal && (!periodState.filtered || doneRows.length) ? (

@@ -347,13 +347,107 @@ html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card,
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .erp-intake-card,
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .settings-hub,
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .settings-hub-item,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-card,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-hero,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .orders-kpi-card,
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .modal-content {
   background-color: rgb(8 40 44 / .94) !important;
   background-image: linear-gradient(165deg, rgb(16 64 58 / .92), rgb(4 28 32 / .9)) !important;
   color: #f4fff9 !important;
   -webkit-text-fill-color: #f4fff9 !important;
-  border: 1px solid rgb(143 208 180 / .62) !important;
+  border: 1px solid #8fd0b4 !important;
+  border-radius: 12px !important;
   box-shadow: 0 0 16px rgb(143 208 180 / .32) !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card:has(.kpi-value),
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .orders-kpi-card {
+  position: relative;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card:has(.kpi-value)::after,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .orders-kpi-card::after {
+  content: "";
+  display: block;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: #3b82f6;
+  box-shadow: 0 0 8px #3b82f6;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card:has(.kpi-value):nth-child(2)::after,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .orders-kpi-card:nth-child(2)::after { background: #f5b82e; box-shadow: 0 0 8px #f5b82e; }
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card:has(.kpi-value):nth-child(3)::after,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .orders-kpi-card:nth-child(3)::after { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card:has(.kpi-value):nth-child(4)::after,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .orders-kpi-card:nth-child(4)::after { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .card:has(.kpi-value):nth-child(5)::after,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .orders-kpi-card:nth-child(5)::after { background: #7c3aed; box-shadow: 0 0 8px #7c3aed; }
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] :is(.project-feed-services, .project-service-ledger-head, .project-expenses-head) {
+  background: #08282c !important;
+  background-color: #08282c !important;
+  background-image: none !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body .project-expenses h4,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body .project-service-ledger-title,
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] body .project-service-ledger-sub {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-service-ledger-head {
+  min-height: 52px;
+  overflow: visible;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] :is(
+  .project-service-ledger, .project-expenses, .project-feed-gate, .project-feed-next,
+  .project-recommendations, .project-feed-section, .order-clean-card, .project-command-card
+) {
+  background: #08282c !important;
+  background-color: #08282c !important;
+  background-image: linear-gradient(165deg, #10403a, #041c20) !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  border: 1px solid #8fd0b4 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 0 16px rgb(143 208 180 / .32) !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] :is(
+  .project-service-ledger, .project-expenses, .project-feed-gate, .project-feed-next,
+  .project-recommendations, .project-feed-section, .order-clean-card
+) :is(h1, h2, h3, p, b, strong, div, span, small, summary, li) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] :is(.project-service-ledger, .project-expenses) :is(input, select, textarea) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  background: #0f3d30 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] :is(
+  .project-cashier-map, .project-cashier-flow, .project-service-list, .project-service-footer, .project-expenses-head, .project-expense-row
+) {
+  background: rgb(8 40 44 / .55) !important;
+  background-color: rgb(8 40 44 / .55) !important;
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+  border-color: rgb(143 208 180 / .35) !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] :is(.project-service-list, .project-service-footer, .project-expenses) :is(h4, p, div, span, b, strong) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"]:not(#_#_#)[data-rp-crm-theme="emerald"] body #app .project-expenses,
+html[data-rp-embed="1"]:not(#_#_#)[data-rp-crm-theme="emerald"] body #app .project-expenses :is(h4, p, div, span, b, strong),
+html[data-rp-embed="1"]:not(#_#_#)[data-rp-crm-theme="emerald"] body #app .project-service-ledger :is(h4, p, div, span, b, strong) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9 !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-pass-notices > * {
+  background: rgb(8 40 44 / .94) !important;
+  color: #ffe7b8 !important;
+  -webkit-text-fill-color: #ffe7b8 !important;
+  border: 1px solid #f5b82e !important;
+  border-radius: 12px !important;
 }
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .modal-content .pdf-document,
 html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .pdf-document {
