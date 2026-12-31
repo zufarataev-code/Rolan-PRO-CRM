@@ -51,3 +51,31 @@ test('stitched actual CRM calculation has one crew budget for historic project o
   assert.equal(own.own,531.39,'own earnings match owner project');
   assert.equal(Math.round(own.weekly*100)/100,531.39);
 });
+
+test('existing owner-entered crew amount and two $50 cash adjustments survive recalculation exactly once',()=>{
+  const data=sample();
+  const order=data.orders[0];
+  order.windowsInstallerPayManual={'direction:solar_film':1062.10};
+  order.installerAdjustments=['sample-i1','sample-i2'].map((userId,i)=>({id:'sample-adj-'+i,userId,amount:50,date:'2026-12-21',reason:'Extra work',alreadyPaid:true}));
+  const readCash=new vm.Script(source+`
+  crmShellRun=function(input){ const {payload,viewer}=JSON.parse(input); db=payload; migrateSchema(); state.currentUserId=viewer.legacyUserIds[0];state.lang='ru';
+    const o=db.orders.find(x=>x.id==='sample-o');
+    // Synthetic data only: record the two previously paid cash adjustments and repeat the sync to verify idempotency.
+    for (const item of o.installerAdjustments) {syncInstallerAdjustmentCash(o,item);syncInstallerAdjustmentCash(o,item);}
+    const start=new Date('2026-12-21T08:00:00Z'),end=new Date('2026-12-28T07:59:59Z');
+    const result=o.installerIds.map(id=>{
+      const accruals=calcUserPayoutForPeriod(id,start,end).breakdown.filter(x=>x.orderId===o.id);
+      return {base:orderInstallerPayoutForUser(o,id),adjustments:accruals.filter(x=>x.kind==='adjustment').map(x=>({amount:x.amount,paid:x.paid})),total:accruals.reduce((n,x)=>n+Number(x.amount||0),0),paid:payrollPaidForPeriod(id,start,end)};
+    });
+    return JSON.stringify({source: o.windowsInstallerPayManual['direction:solar_film'],adjustmentCount:o.installerAdjustments.length,batches:db.payrollPayments.filter(x=>x.source==='installer_adjustment').length,crew:orderInstallerPayoutBreakdown(o).total,history:historyEconomics(o).staff,result});
+  };`);
+  const r:any=runCrmEngine(data,owner,{model:'overview'},readCash);
+  assert.equal(r.source,1062.10,'manual owner override stays as entered');
+  assert.equal(r.adjustmentCount,2);assert.equal(r.batches,2);
+  assert.equal(Math.round(r.crew*100)/100,1162.10);
+  assert.equal(Math.round(r.history*100)/100,1162.10);
+  for(const line of r.result){
+    assert.equal(line.base,531.05);assert.deepEqual(line.adjustments,[{amount:50,paid:true}]);
+    assert.equal(Math.round(line.total*100)/100,581.05);assert.equal(line.paid,50,'cash is charged to the project but not still due');
+  }
+});
