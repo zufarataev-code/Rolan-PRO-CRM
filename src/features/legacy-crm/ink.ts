@@ -278,6 +278,15 @@ ${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-history-led
 ${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-history-total {
   ${LIGHT_INK} ${ALIASES}
 }
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-total-edit > label,
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-aux .project-feed-gate-cnt {
+  color:#d7f3e8 !important;
+  -webkit-text-fill-color:currentColor !important;
+}
+${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-cashier-add-toggle {
+  color:#acd9ff !important;
+  -webkit-text-fill-color:currentColor !important;
+}
 /* The imported direction warning is an explicitly pale card in both themes. */
 ${ANY}:not(#_#_) .order-clean-shell .project-ref-ledger .rp-wiz-direction {
   ${DARK_INK} ${ALIASES}
