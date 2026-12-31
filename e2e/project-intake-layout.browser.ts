@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {stageNeon} from '../src/features/crm-shell/stage-neon';
 import {gotoQuiet, reloadQuiet} from './quiet';
 
 // #577 (Owner, 2026-11-21): the «Новый проект» window and the project card fit one
@@ -195,19 +196,42 @@ async function main() {
           if (empty.tiles) failures.push(`card-from-lead@${label}: big direction tiles are back`);
           if (empty.addServicesBar) failures.push(`card-from-lead@${label}: the big «Добавить услуги проекта» bar is still shown`);
         }
+        if (id === TWO_ID) {
+          const colours: { stages: string[]; stageFills: string[]; tiles: string[]; services: string[] } = await page.evaluate(() => {
+            const style = (node: Element) => getComputedStyle(node);
+            const stages = Array.from(document.querySelectorAll('.order-clean-shell .order-clean-stage-btn'));
+            const directions = Array.from(document.querySelectorAll('.order-clean-shell .project-direction-card:not(.excluded)'));
+            return {
+              stages: stages.map(node => style(node).getPropertyValue('--stage').trim().toLowerCase()),
+              stageFills: stages.map(node => style(node.querySelector('.order-clean-stage-btn-fill')!).backgroundColor),
+              tiles: directions.map(node => style(node.querySelector('.project-direction-tile')!).backgroundColor),
+              services: directions.map(node => style(node.querySelector('.project-service-row')!).backgroundColor),
+            };
+          });
+          const ownerFinance: string[] = await page.evaluate(() => Array.from(document.querySelectorAll('[data-owner-finance] [data-owner-finance-item]')).map(node => (node as HTMLElement).dataset.ownerFinanceItem || ''));
+          if (JSON.stringify(ownerFinance) !== JSON.stringify(['revenue','received','due','film','labor','manager','other','total'])) failures.push(`card-finance@${label}: complete owner summary missing: ${JSON.stringify(ownerFinance)}`);
+          const expected = ['lead','consult','measure','proposal','production','install','act','payment','done'].map(key => stageNeon(key, 'missing').toLowerCase());
+          const rgb = (hex: string) => `rgb(${parseInt(hex.slice(1,3),16)}, ${parseInt(hex.slice(3,5),16)}, ${parseInt(hex.slice(5,7),16)})`;
+          report.push(`card-neon@${label}: ${JSON.stringify(colours)}`);
+          if (JSON.stringify(colours.stages) !== JSON.stringify(expected)) failures.push(`card-neon@${label}: stage colours drift from the board`);
+          if (colours.stageFills.some((fill, index) => fill !== rgb(expected[index]))) failures.push(`card-neon@${label}: progress strips are not solid stage colours: ${JSON.stringify(colours.stageFills)}`);
+          for (const group of [colours.tiles, colours.services]) {
+            if (group.length !== 2 || new Set(group).size !== 2 || group.some(colour => ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'].includes(colour))) failures.push(`card-neon@${label}: two direction backgrounds must be distinct and tinted: ${JSON.stringify(group)}`);
+          }
+        }
         const layout = await page.evaluate(() => {
           const shell = document.querySelector('.order-clean-shell') as HTMLElement | null;
           const services = document.querySelector('.project-feed-services') as HTMLElement | null;
           const hero = document.querySelector('.project-command-hero') as HTMLElement | null;
           return {
             columns: shell ? getComputedStyle(shell).gridTemplateColumns.split(' ').length : 0,
-            sideBySide: Boolean(services && hero && services.getBoundingClientRect().left > hero.getBoundingClientRect().right - 1),
+            fullWidthHeader: Boolean(services && hero && services.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 1 && Math.abs(services.getBoundingClientRect().left - hero.getBoundingClientRect().left) < 4 && hero.getBoundingClientRect().width > services.getBoundingClientRect().width),
             shellBottom: Math.round(shell?.getBoundingClientRect().bottom || 0) + Math.round(window.scrollY),
             pageHeight: document.documentElement.scrollHeight,
           };
         });
         report.push(`${name}@${label}: ${JSON.stringify(layout)}`);
-        if (viewport.width >= 1600 && !layout.sideBySide) failures.push(`${name}@${label}: services are not beside the header: ${JSON.stringify(layout)}`);
+        if (viewport.width >= 1600 && !layout.fullWidthHeader) failures.push(`${name}@${label}: V2 services are not under the full-width header: ${JSON.stringify(layout)}`);
         // #577 follow-up: with service rows collapsed, the two-service card fits one 1920 screen.
         if (viewport.width >= 1600 && layout.shellBottom > viewport.height) failures.push(`${name}@${label}: the card is taller than one screen: ${JSON.stringify(layout)}`);
         await check(name);

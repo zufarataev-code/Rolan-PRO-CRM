@@ -24,7 +24,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const failures: string[] = [];
   try {
-    for (const width of [390, 1280]) {
+    for (const width of [390, 1280, 1920]) {
       const phone = width < 500;
       const context = await browser.newContext({
         viewport: { width, height: phone ? 844 : 800 },
@@ -68,9 +68,20 @@ async function main() {
       await projectNotes.first().waitFor({ timeout: 60000 });
       await projectNotes.first().getByText("Код ворот 4455").waitFor({ timeout: 20000 });
       await projectNotes.first().getByText("из лида").waitFor({ timeout: 10000 });
+      // A new unscheduled project must never show the extra-pay panel. The notes and progress are
+      // visible separate blocks in the same iframe, even at the two-column desktop breakpoint.
+      const projectFrame = page.frameLocator("iframe");
+      const history = projectFrame.locator("[data-project-history]").or(page.locator("[data-project-history]"));
+      await history.first().waitFor({ timeout: 15000 });
+      assert.equal(await projectFrame.locator("[data-installer-adjustments]").or(page.locator("[data-installer-adjustments]")).count(), 0);
+      const progress = projectFrame.locator(".order-clean-progress--buttons").or(page.locator(".order-clean-progress--buttons"));
+      const stageBox = await progress.first().boundingBox();
+      const notesBox = await projectNotes.first().boundingBox();
+      assert.ok(stageBox && notesBox && notesBox.y >= stageBox.y + stageBox.height - 1, `${width}: notes must not overlap stage buttons`);
+
       if (!phone) {
-        await page.screenshot({ path: `${OUT}/project-desktop.png`, fullPage: false });
-        await copyFile(`${OUT}/project-desktop.png`, `${ART}/project_card_desktop_notes.png`);
+        await page.screenshot({ path: `${OUT}/project-desktop-${width}.png`, fullPage: false });
+        await copyFile(`${OUT}/project-desktop-${width}.png`, `${ART}/project_card_desktop_notes_${width}.png`);
       }
       await page.goto(BASE + "/crm/projects?view=kanban", { waitUntil: "networkidle" });
       const kanbanChip = page.locator("[data-notes-count]").locator("visible=true").first();

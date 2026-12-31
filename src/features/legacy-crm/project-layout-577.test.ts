@@ -78,10 +78,13 @@ test('the subtitle on the blue next-step button is light and passes WCAG AA', ()
   assert.ok(ratio('64748b', '2563eb') < 4.5, 'the old slate subtitle failed');
 });
 
-test('from 1600px the project card is two columns with «Состав проекта» on the right', () => {
-  assert.match(html, /@media \(min-width:1600px\) \{\n {4}html body \.order-clean-shell:has\(> \.project-feed\) \{ grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.15fr\);/);
+test('from 1600px V2 has a full-width header, services left, working blocks on the right', () => {
+  assert.match(html, /@media \(min-width:1600px\) \{\n {4}html body \.order-clean-shell:has\(> \.project-feed\) \{ grid-template-columns:minmax\(0,1\.65fr\) minmax\(0,1fr\);/);
   assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed \{ display:contents; \}/);
-  assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-services \{ grid-column:2; grid-row:1 \/ 7; \}/);
+  assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-right \{ grid-column:1; grid-row:2; display:flex; flex-direction:column;/);
+  assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-left \{ grid-column:2; grid-row:2; display:flex; flex-direction:column;/, 'working stack is visually on the right');
+  assert.match(html,/\.order-clean-shell:has\(> \.project-feed\) > \.project-command-hero \{ grid-column:1 \/ -1; grid-row:1;/);
+  assert.match(stages, /class="project-feed-right"[\s\S]*?class="project-feed-services"[\s\S]*?projectFeedHistoryHtml\(o, u\)/, 'history remains below services in the right stack');
   assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) \.order-clean-stage-btn-hint \{ display:none; \}/, 'compact stage strip');
 });
 

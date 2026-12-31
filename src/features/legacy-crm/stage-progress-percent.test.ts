@@ -44,7 +44,8 @@ test('passed stages are 100%, the current one shows its own percent, later ones 
   const c = load(null, 2);
   const out = c.renderOrderCleanProgress({ id: 'o', status: 'measurement_scheduled', consultationAt: '2026-12-01T10:00:00Z', measurementAt: '2026-12-01T10:00:00Z', windows: [1, 2, 3] });
   assert.deepEqual(pcts(out), ['100', '100', '70', '0', '0', '0', '0', '0', '0']);
-  assert.match(out, /--stage:#0891b2;--stage-pct:70%/, 'the measurement line fills 70% in its own colour');
+  assert.match(out, /--stage:#ac8dfe;--stage-pct:70%/, 'the measurement line fills 70% in its V2 reference colour');
+  assert.deepEqual([...out.matchAll(/--stage:(#[0-9a-f]+);--stage-pct:/g)].map(m => m[1]), ['#8d9ba0','#32bde6','#ac8dfe','#ffc351','#bd8df1','#35d6a2','#d9c55c','#e88bae','#5adb9d']);
   assert.match(out, /3 окон · 10 sq ft · 70%/, 'the current stage names its percent');
   assert.match(out, /Проект выполнен на <b>30%<\/b>/, '(100+100+70)/9 = 30');
   assert.match(out, /этап 3 из 9/);

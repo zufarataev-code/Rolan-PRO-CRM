@@ -102,8 +102,8 @@ test("past projects stay behind one closed line; on a tap they show date, servic
   assert.match(limited, /\$5200/);
 });
 
-test("the block sits under «Следующий шаг» and its rows wrap on a 390px phone", () => {
-  assert.match(fnFrom(stages, "projectFeedHtml"), /projectCardGateChecklist\([^\n]*\n\s*\$\{projectPastProjectsHtml\(o, money\)\}/);
+test("the block follows the next step and documents on the project card; rows wrap on a 390px phone", () => {
+  assert.match(fnFrom(stages, "projectFeedHtml"), /projectCardGateChecklist\([\s\S]*?Документы проекта[\s\S]*?\$\{projectPastProjectsHtml\(o, money\)\}/);
   assert.match(html, /\.project-past-top \{ display:flex; flex-wrap:wrap;/);
   assert.match(html, /\.project-past-what \{[^}]*overflow-wrap:anywhere;/);
 });
