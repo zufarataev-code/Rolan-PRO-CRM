@@ -137,7 +137,7 @@ test('with two or more services every row starts collapsed; one service opens st
   assert.match(render, /!selected && tracking && \(edit \|\| plan\) && !projectStages\(o,line\.key\)\.length \? `<label class="project-service-progress-inline">Ход работ/, 'progress stays one tap away on a collapsed row');
   assert.match(render, /!selected && tracking \? projectStagesCompactHtml\(o,line\.key\) : ''/, 'staged services keep their stage buttons when collapsed');
   const e2e = readFileSync('e2e/project-intake-layout.browser.ts', 'utf8');
-  assert.match(e2e, /the card is taller than one screen/);
+  assert.match(e2e, /the key project blocks do not fit one screen/);
 });
 
 test('a collapsed staged service shows each stage with its start/done button for the assigned worker', () => {
