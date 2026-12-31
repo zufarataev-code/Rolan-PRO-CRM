@@ -6,6 +6,7 @@ import vm from "node:vm";
 process.env.TZ = "America/Los_Angeles";
 
 import { PROJECT_PERIOD_UNITS, inProjectPeriodRange, parsePeriodChoice, projectPeriodLabel, projectPeriodRange } from "../crm-shell/project-period";
+import { calendarDays, calendarPeriodLabel, shiftAnchor, todayKey } from "../crm-shell/calendar";
 import { PERIOD_BAR_CSS } from "./period-bar-css";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -92,10 +93,12 @@ test("the working CRM draws the same bar as the new screens", () => {
   assert.deepEqual([...bar.matchAll(/aria-pressed="(?:true|false)"[^>]*>([^<]+)</g)].map((match) => match[1]), ["День", "Неделя", "Месяц", "Год", "Всё"]);
   assert.match(bar, /data-period-count>58</);
   assert.equal((bar.match(/disabled/g) ?? []).length, 2, "«Всё» has nowhere to step");
+  assert.match(bar, /crmPeriodSet\('proposals','day',0\)"[^>]*>Сегодня/);
+  assert.doesNotMatch(bar, /data-off/);
   legacy.crmPeriodSet("proposals", "month", -1);
   const month = legacy.crmPeriodBar("proposals");
   assert.match(month, /crmPeriodSet\('proposals','month',-2\)/);
-  assert.match(month, /crmPeriodSet\('proposals','month',0\)">Сегодня|crmPeriodSet\('proposals','month',0\)"[^>]*>Сегодня/);
+  assert.match(month, /crmPeriodSet\('proposals','day',0\)"[^>]*>Сегодня/);
   assert.doesNotMatch(month, /disabled|data-off/);
 });
 
@@ -103,4 +106,28 @@ test("one style text serves both", () => {
   assert.match(read("app/crm/layout.tsx"), /PERIOD_BAR_CSS/);
   assert.match(read("app/legacy-crm/route.ts"), /<style id="rp-period-bar-css">\$\{PERIOD_BAR_CSS\}<\/style>/);
   assert.doesNotMatch(PERIOD_BAR_CSS, /<|`/);
+});
+
+test("the owner's Dec 30 evening picks Dec 30 in LA, with matching label and queried days", () => {
+  const now = new Date("2026-12-31T03:00:05Z");
+  const day = todayKey(now);
+  assert.equal(day, "2026-12-30");
+  assert.deepEqual(calendarDays(day, "day"), ["2026-12-30"]);
+  assert.equal(calendarPeriodLabel(day, "day", now), projectPeriodLabel("day", 0, now));
+  assert.equal(calendarPeriodLabel(day, "week", now), "28 дек – 3 янв 2027");
+  assert.equal(calendarPeriodLabel(day, "month", now), "Декабрь 2026");
+  assert.equal(projectPeriodLabel("year", 0, now), "2026");
+  assert.deepEqual(calendarDays(shiftAnchor(day, "week", 1), "week"), [
+    "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"
+  ]);
+  assert.deepEqual(projectPeriodRange("day", 0, now)?.map(v=>v.toISOString()), ["2026-12-30T08:00:00.000Z", "2026-12-31T08:00:00.000Z"]);
+  assert.equal(todayKey(new Date("2027-01-01T07:59:59Z")), "2026-12-31");
+  assert.equal(todayKey(new Date("2027-01-01T08:00:00Z")), "2027-01-01");
+});
+
+test("day selection uses civil dates through the Los Angeles spring clock change", () => {
+  const now = new Date("2027-03-14T18:00:00Z");
+  assert.deepEqual(projectPeriodRange("day", 0, now)?.map(v=>v.toISOString()), ["2027-03-14T08:00:00.000Z", "2027-03-15T07:00:00.000Z"]);
+  assert.deepEqual(calendarDays(todayKey(now), "day"), ["2027-03-14"]);
+  assert.equal(shiftAnchor(todayKey(now), "day", 1), "2027-03-15");
 });

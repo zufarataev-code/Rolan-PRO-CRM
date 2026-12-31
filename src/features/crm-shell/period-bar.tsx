@@ -14,15 +14,20 @@ export function PeriodBar({
   value,
   onChange,
   label = "Период",
+  caption,
   count,
   range,
   units,
   children,
+  onStep,
+  onToday,
 }: {
   value: PeriodChoice;
   onChange: (next: PeriodChoice) => void;
   /** Which date counts on this screen. */
   label?: string;
+  /** Short on-screen caption when the full date basis is long; title and group retain the full explanation. */
+  caption?: string;
   /** How many rows the shown range holds. */
   count?: number | null;
   /** The words of the range when the server gives them. */
@@ -30,17 +35,22 @@ export function PeriodBar({
   /** Only these units, where a section has no use for the others. */
   units?: readonly ProjectPeriodUnit[];
   children?: ReactNode;
+  /** Calendar uses its own anchor rather than offsets from today. */
+  onStep?: (direction: -1 | 1) => void;
+  /** Optional screen adapter for an exact current-day view. */
+  onToday?: () => void;
 }) {
   const { unit, offset } = value;
   const still = unit === "all";
-  const step = (direction: -1 | 1) => onChange({ unit, offset: offset + direction });
+  const step = (direction: -1 | 1) => onStep ? onStep(direction) : onChange({ unit, offset: offset + direction });
+  const today = () => onToday ? onToday() : onChange({ unit: !units || units.includes("day") ? "day" : unit, offset: 0 });
   // The server clock is UTC. In Los Angeles the evening is already the next UTC day,
   // so a week drawn on the server would not match the week on the viewer's device.
   const viewerDay = useViewerToday();
   const words = range ?? (unit === "all" || viewerDay ? projectPeriodLabel(unit, offset) : "\u00a0");
   return (
     <div className="rp-period" data-rp-period role="group" aria-label={label}>
-      <span className="rp-period-label">{label}</span>
+      <span className="rp-period-label" title={label}>{caption ?? label}</span>
       <div className="rp-period-step">
         <button type="button" className="rp-period-arrow" aria-label="Назад" disabled={still} onClick={() => step(-1)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -53,7 +63,7 @@ export function PeriodBar({
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
         </button>
       </div>
-      <button type="button" className="rp-period-today" data-off={still || !offset ? "" : undefined} onClick={() => onChange({ unit, offset: 0 })}>
+      <button type="button" className="rp-period-today" onClick={today}>
         Сегодня
       </button>
       <div className="rp-period-units" role="group" aria-label="Единица периода">

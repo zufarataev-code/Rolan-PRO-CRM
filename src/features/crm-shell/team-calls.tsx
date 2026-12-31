@@ -186,50 +186,52 @@ export function TeamCalls() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-4">
+    <div>
       <PageHeader title="Звонки команды" sub="Кто с кем говорил, записи и разбор разговоров" loading={loading} onReload={reload} />
       <PeriodBar value={choice} onChange={setChoice} label="Звонок" count={data?.total ?? null} />
-      <div className="mb-3 flex flex-wrap gap-2">
-        <select className="bg-card h-9 min-w-0 flex-1 rounded-lg border px-2 text-sm" aria-label="Сотрудник" value={extension} onChange={(event) => setExtension(event.target.value)}>
-          <option value="">Все сотрудники</option>
-          {data?.people.map((person) => <option key={person.extension} value={person.extension}>{`${person.who} (вн. ${person.extension})`}</option>)}
-        </select>
-        {data?.zadarma ? (
-          <Button type="button" variant="outline" className="h-9" disabled={pulling} onClick={pull}>
-            {pulling ? <Spinner /> : <DownloadCloudIcon />} Обновить из Zadarma
-          </Button>
+      <div className="mx-auto w-full max-w-5xl px-4">
+        <div className="mb-3 flex flex-wrap gap-2">
+          <select className="bg-card h-9 min-w-0 flex-1 rounded-lg border px-2 text-sm" aria-label="Сотрудник" value={extension} onChange={(event) => setExtension(event.target.value)}>
+            <option value="">Все сотрудники</option>
+            {data?.people.map((person) => <option key={person.extension} value={person.extension}>{`${person.who} (вн. ${person.extension})`}</option>)}
+          </select>
+          {data?.zadarma ? (
+            <Button type="button" variant="outline" className="h-9" disabled={pulling} onClick={pull}>
+              {pulling ? <Spinner /> : <DownloadCloudIcon />} Обновить из Zadarma
+            </Button>
+          ) : null}
+        </div>
+        {data?.zadarma && syncLine(data.sync, pullNote) ? <p className="text-muted-foreground mb-3 text-xs" data-zadarma-sync>{syncLine(data.sync, pullNote)}</p> : null}
+        <LoadError message={error} />
+        {data && !data.zadarma ? (
+          <p className="text-warning mb-3 text-sm font-medium">Zadarma ещё не подключена к CRM: звонки появятся здесь, когда ключи будут на сервере.</p>
+        ) : null}
+        {loading && !data ? <LoadingBlock /> : null}
+        {data?.totals.length ? (
+          <div className="mb-3 grid gap-2 sm:grid-cols-3">
+            {data.totals.map((person) => (
+              <Card key={person.extension} className="py-3">
+                <CardContent className="px-3 text-sm">
+                  <b>{person.who}</b>
+                  <div className="text-muted-foreground text-xs">
+                    {`Звонков ${person.calls} · разговоров ${person.talks} · ${durationLabel(person.seconds)} разговора`}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : null}
+        {data ? (
+          <Card className="py-2">
+            <CardContent className="px-4">
+              {data.total > data.items.length ? (
+                <p className="text-muted-foreground border-b py-2 text-xs">{`Показаны последние ${data.items.length} из ${data.total} звонков за период. Итоги сверху — по всем.`}</p>
+              ) : null}
+              {data.items.length ? data.items.map((row) => <TeamCall key={row.pbxCallId} row={row} />) : <p className="text-muted-foreground py-6 text-center text-sm">За этот период звонков нет.</p>}
+            </CardContent>
+          </Card>
         ) : null}
       </div>
-      {data?.zadarma && syncLine(data.sync, pullNote) ? <p className="text-muted-foreground mb-3 text-xs" data-zadarma-sync>{syncLine(data.sync, pullNote)}</p> : null}
-      <LoadError message={error} />
-      {data && !data.zadarma ? (
-        <p className="text-warning mb-3 text-sm font-medium">Zadarma ещё не подключена к CRM: звонки появятся здесь, когда ключи будут на сервере.</p>
-      ) : null}
-      {loading && !data ? <LoadingBlock /> : null}
-      {data?.totals.length ? (
-        <div className="mb-3 grid gap-2 sm:grid-cols-3">
-          {data.totals.map((person) => (
-            <Card key={person.extension} className="py-3">
-              <CardContent className="px-3 text-sm">
-                <b>{person.who}</b>
-                <div className="text-muted-foreground text-xs">
-                  {`Звонков ${person.calls} · разговоров ${person.talks} · ${durationLabel(person.seconds)} разговора`}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : null}
-      {data ? (
-        <Card className="py-2">
-          <CardContent className="px-4">
-            {data.total > data.items.length ? (
-              <p className="text-muted-foreground border-b py-2 text-xs">{`Показаны последние ${data.items.length} из ${data.total} звонков за период. Итоги сверху — по всем.`}</p>
-            ) : null}
-            {data.items.length ? data.items.map((row) => <TeamCall key={row.pbxCallId} row={row} />) : <p className="text-muted-foreground py-6 text-center text-sm">За этот период звонков нет.</p>}
-          </CardContent>
-        </Card>
-      ) : null}
     </div>
   );
 }
