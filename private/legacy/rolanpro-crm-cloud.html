@@ -13068,7 +13068,7 @@ function migrateSchema() {
 // ---------- OPERATING EXPENSES (OpEx) ----------
 const OPEX_FREQ_TO_MONTHLY = { daily: 30, weekly: 4.33, monthly: 1, quarterly: 1/3, yearly: 1/12 };
 function opexMonthly(item) {
-  if (!item.active) return 0;
+  if (!item.active || item.retiredBy) return 0;
   return (item.amount || 0) * (OPEX_FREQ_TO_MONTHLY[item.frequency] || 1);
 }
 function totalMonthlyBurn() {
@@ -13079,7 +13079,7 @@ function companyFixedMonthlyBurn() {
   // каждого проекта как доля бюджета месяца (marketingPct от выручки), поэтому
   // план «Реклама» в постоянных расходах считался бы второй раз.
   return (db.opex || [])
-    .filter(item => item.active !== false && item.scope !== 'personal' && item.costBehavior !== 'variable' && !['tax', 'marketing'].includes(item.category))
+    .filter(item => item.active !== false && !item.retiredBy && item.scope !== 'personal' && item.costBehavior !== 'variable' && !['tax', 'marketing'].includes(item.category))
     .reduce((sum, item) => sum + opexMonthly(item), 0);
 }
 /** «Сколько тратить на рекламу»: budget of this month and the one the current revenue gives for next month. */
@@ -13106,7 +13106,7 @@ function saveCompanyCostModel() {
       plan = { id, addedAt: new Date().toISOString() };
       db.opex.push(plan);
     }
-    Object.assign(plan, { name, amount, frequency: 'monthly', category: 'payroll', scope: 'business', costBehavior: 'fixed', active: true });
+    Object.assign(plan, { name, amount, frequency: 'monthly', category: 'payroll', scope: 'business', costBehavior: 'fixed', active: !plan.retiredBy });
   };
   upsertFixedSalary('opx_owner_salary', 'Оклад владельца — Зуфар', readAmount('company-owner-salary'));
   upsertFixedSalary('opx_measurer_salary', 'Оклад замерщика', readAmount('company-measurer-salary'));
@@ -26268,10 +26268,26 @@ function closeMobileSidebar() {
  * Field roles never draw the old calendar here: they open /crm/calendar, the same screen as the office.
  * The view is reset first, so coming back here never lands on the old calendar again.
  */
+// A standalone field project card keeps only a return destination inside the shared calendar.
+function fieldCalendarReturnHref() {
+  try {
+    const value = new URLSearchParams(String(location.search || '')).get('returnTo') || '';
+    return value.length <= 1800 && /^\/crm\/calendar(?:\?[A-Za-z0-9_=&-]+)?$/.test(value) ? value : '';
+  } catch (error) { return ''; }
+}
+async function returnFromFieldCalendarProject() {
+  // The old back button stayed in the legacy page while a save finished. Keep that protection when leaving it.
+  try {
+    if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges() && typeof cloudPersistConfirmed === 'function') {
+      if (!await cloudPersistConfirmed()) { alert('Изменения ещё не сохранены. Повторите выход после сохранения.'); return; }
+    }
+  } catch (error) { alert('Изменения ещё не сохранены. Повторите выход после сохранения.'); return; }
+  openFieldCalendar();
+}
 function openFieldCalendar() {
   state.view = 'dashboard';
   state.openOrderId = null;
-  location.assign('/crm/calendar');
+  location.assign(fieldCalendarReturnHref() || '/crm/calendar');
   return '<div class="card">Открываем календарь…</div>';
 }
 
@@ -32994,6 +33010,7 @@ function renderSettings() {
         <p class="text-xs text-gray-500 mb-2">Предпросмотр подготовленного CSV со сверенными кодами. Без новых оплат, активных заказов и изменений существующих карточек.</p>
         <button class="btn-primary" onclick="openWizHistoryCsv()">Проверить CSV истории TintWiz</button>
         <button class="btn-ghost" onclick="viewWizHistory()">Открыть историю TintWiz</button>
+        <button class="btn-ghost" onclick="openTintWizAppointmentHistory()">Восстановить визиты TintWiz (JSON)</button>
         <a class="btn-ghost" href="/api/v1/legacy-crm/tintwiz-history-import?format=json">Экспорт истории (отдельный JSON)</a>
       </div>` : ''}
       <div class="mt-4 pt-4 border-t">
@@ -40690,7 +40707,9 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
   return `
     ${canManage ? '<div class="project-v2-topline">' : ''}
     <div class="order-clean-topbar ${canManage ? 'project-v2-breadcrumb' : ''}">
-      <button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
+      ${(isInstaller || u?.role === 'measurer') && fieldCalendarReturnHref()
+        ? '<button class="btn-ghost order-clean-back" onclick="returnFromFieldCalendarProject()">← Календарь</button>'
+        : `<button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>` }
       <div class="order-clean-heading">${academyEsc(c?.name || o.number || 'Проект')}</div>
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
@@ -40721,7 +40740,9 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   const primary = installerOrderPrimaryAction(o);
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
+      ${fieldCalendarReturnHref()
+        ? '<button class="btn-ghost order-clean-back" onclick="returnFromFieldCalendarProject()">← Календарь</button>'
+        : `<button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>`}
       <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${(() => { const s = typeof installerPayStatus === 'function' ? installerPayStatus(o, u?.id) : { amount: orderInstallerPayoutPerPerson(o, u?.id) }; return s.pending ? academyEsc(s.label) : fmtMoney(s.amount); })()}</b></span>
       ${typeof installerPayBreakdownHtml === 'function' ? installerPayBreakdownHtml(o, u?.id) : ''}
     </div>
@@ -47747,6 +47768,43 @@ function openWizHistoryCsv() {
       void viewWizHistory();
     } catch (error) {
       alert('Перенос не подтверждён: ' + error.message + ' Снова проверьте файл перед повтором.');
+    }
+  };
+  picker.click();
+}
+
+/** Owner-only explicit preview: calendar history, not the actual completion/payment dates. */
+function openTintWizAppointmentHistory() {
+  if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
+  const picker = document.createElement('input');
+  picker.type = 'file'; picker.accept = '.json,application/json';
+  picker.onchange = async () => {
+    const file = picker.files?.[0];
+    if (!file || file.size > 1000000) return alert('Нужен JSON до 1 МБ.');
+    try {
+      const source = JSON.parse(await file.text());
+      if (!Array.isArray(source.projects)) return alert('Нужен JSON со списком projects.');
+      const submit = async (action, extra = {}) => {
+        const response = await fetch('/api/v1/legacy-crm/tintwiz-appointment-history', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, projects: source.projects, ...extra }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.data) throw new Error(result?.errors?.[0]?.message || 'Сервер не подтвердил обработку.');
+        return result.data;
+      };
+      const plan = await submit('preview');
+      const pending = plan.changes.filter(item => !item.unchanged);
+      if (!pending.length) return alert('Эти визиты уже проверены. Ничего не внесено.');
+      const lines = pending.map(item => item.number + ' · ' + fmtMoney(item.existingPaid) + ' уже записано\n' + item.events.map(e => {
+        const types = {consultation:'Консультация',measure:'Замер',install:'Монтаж'};
+        return types[e.kind] + ': ' + new Date(e.scheduledAt).toLocaleString('ru-RU', { timeZone:'America/Los_Angeles', dateStyle:'short', timeStyle:'short' }) + (e.scheduledEnd ? ' – ' + calendarTimeLabel(e.scheduledEnd) : '') + ' PT';
+      }).join('\n')).join('\n\n');
+      if (!confirm('Существующие карточки — только история визитов\n\n' + lines + '\n\nДобавить только источниковые визиты? Оплата, факт монтажа, ставки, склад и уведомления не изменяются.')) return;
+      const done = await submit('apply', { revision: plan.revision, token: plan.token, confirmation: 'SCHEDULE_HISTORY_ONLY' });
+      alert('Сервер подтвердил историю визитов в карточках: ' + done.changed + '. Обновите CRM, чтобы увидеть события.');
+    } catch (error) {
+      alert('История не подтверждена: ' + error.message + ' Повторите предпросмотр перед повторной попыткой.');
     }
   };
   picker.click();
@@ -55294,6 +55352,8 @@ const DISPATCH_END_HOUR = 21;
 const DISPATCH_HOUR_HEIGHT = 64;
 
 function calendarEventDurationMinutes(ev) {
+  // A source appointment with only a start time uses a short visual marker, not an invented duration.
+  if (ev.historicalSource) return ev.sourceEnd ? Math.max(1, (ev.sourceEnd - ev.dt) / 60000) : 30;
   const field = ({ consultation:'consultationDurationMinutes', measure:'measurementDurationMinutes', install:'installationDurationMinutes', complaint:'complaintDurationMinutes' })[ev.kind];
   const configured = Number(field && ev.o?.[field]);
   if (configured > 0) return Math.min(configured, 8 * 60);

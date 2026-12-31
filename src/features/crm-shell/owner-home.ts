@@ -5,9 +5,10 @@
 
 import { breakEvenMeter, fixedCostsForPeriod, monthlyFixedTotal, periodOwnerProfit, type FixedCost } from "@/features/legacy-crm/fixed-profit";
 import { leadSourceRows } from "@/features/crm-shell/lead-sources";
-import type { CrmLeadSourceRow } from "@/features/crm-shell/types";
+import { formatProjectPeriodStart } from "@/features/crm-shell/project-period";
+import type { CrmLeadSourceRow, CrmOverview } from "@/features/crm-shell/types";
 
-export type OwnerPeriod = "week" | "month" | "quarter" | "year";
+export type OwnerPeriod = "day" | "week" | "month" | "quarter" | "year";
 
 export type OwnerOrder = {
   id: string;
@@ -51,6 +52,7 @@ function mondayOf(day: string) {
 export function ownerPeriodRange(period: OwnerPeriod, shift: number, now = new Date()) {
   const today = losAngelesDay(now);
   const offset = Number.isFinite(shift) ? Math.trunc(shift) : 0;
+  if (period === "day") { const start = shiftDay(today, offset); return { start, end: shiftDay(start, 1) }; }
   if (period === "month") {
     const [year, month] = today.split("-").map(Number);
     const start = new Date(Date.UTC(year, month - 1 + offset, 1));
@@ -72,12 +74,14 @@ export function ownerPeriodRange(period: OwnerPeriod, shift: number, now = new D
   return { start, end: shiftDay(start, 7) };
 }
 
-export function ownerPeriodLabel(period: OwnerPeriod, range: { start: string; end: string }) {
-  const last = shiftDay(range.end, -1);
-  if (period === "week") return `${range.start.slice(8)}.${range.start.slice(5, 7)} – ${last.slice(8)}.${last.slice(5, 7)}`;
-  if (period === "month") return new Date(`${range.start}T12:00:00Z`).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
+/** Reuse the common visual period date wording. The owner still counts Los Angeles civil days. */
+export function ownerPeriodLabel(period: OwnerPeriod, range: { start: string; end: string }, now = new Date()) {
   if (period === "quarter") return `${Math.floor((Number(range.start.slice(5, 7)) - 1) / 3) + 1} квартал ${range.start.slice(0, 4)}`;
-  return range.start.slice(0, 4);
+  const civil = (key: string) => {
+    const [year, month, day] = key.split("-").map(Number);
+    return new Date(year, month - 1, day, 12);
+  };
+  return formatProjectPeriodStart(period, civil(range.start), civil(losAngelesDay(now)));
 }
 
 function dayOf(value: string | undefined) {
@@ -96,6 +100,16 @@ function inRange(day: string, range: { start: string; end: string }) {
 
 function paymentDay(payment: { date?: string; paidAt?: string }) {
   return dayOf(payment.paidAt || payment.date);
+}
+
+/** A cash total can include several differently dated account snapshots. The newest
+ * connection sync cannot establish the freshness of all the balances. */
+export function ownerBankSnapshotNote(bank: NonNullable<CrmOverview["bank"]>) {
+  const dates = (bank.balanceDates ?? []).flatMap(account => account.updatedAt ? [losAngelesDay(new Date(account.updatedAt))] : []).sort();
+  const range = dates.length ? dates[0] === dates.at(-1) ? dates[0] : `${dates[0]} — ${dates.at(-1)}` : "даты неизвестны";
+  const missing = (bank.balanceDates ?? []).filter(account => account.needsLogin).map(account => `${account.institution}${account.mask ? ` •${account.mask}` : ""}`);
+  const incomplete = dates.length !== (bank.balanceDates ?? []).length || !dates.length;
+  return `Последние остатки: ${range}. ${missing.length ? `Нужен вход: ${missing.join(", ")}. ` : bank.needsLogin ? "Нужен повторный вход в банк. " : ""}${incomplete ? "Не все даты подтверждены. " : ""}Не доступный остаток.`;
 }
 
 export function ownerFunnel(input: {
@@ -132,21 +146,25 @@ export function ownerProfitBlock(input: {
   monthlyFixed: number | null;
   period: OwnerPeriod;
   taxPercent: number;
+  exactFixed?: number;
 }) {
   if (input.monthlyFixed == null || !(input.monthlyFixed > 0)) return null;
-  const fixed = fixedCostsForPeriod(input.monthlyFixed, input.period);
+  const fixed = input.exactFixed ?? fixedCostsForPeriod(input.monthlyFixed, input.period);
   const profit = periodOwnerProfit(input.contribution, fixed, input.taxPercent);
   const meter = breakEvenMeter(Math.max(0, input.contribution), fixed);
   return { ...profit, monthlyFixed: money(input.monthlyFixed), covered: meter.covered, target: meter.target, pct: meter.pct, reached: meter.reached, taxPercent: input.taxPercent };
 }
 
-export function monthlyFixedFromOpex(opex: unknown): number | null {
-  if (!Array.isArray(opex) || !opex.length) return null;
-  const costs: FixedCost[] = opex
+function companyFixedExpenses(opex: unknown) {
+  if (!Array.isArray(opex)) return [];
+  return opex
     .filter((item) => item && typeof item === "object")
-    .map((item) => item as { name?: string; amount?: number; frequency?: string; active?: boolean; scope?: string; costBehavior?: string; category?: string })
-    .filter((item) => item.active !== false && item.scope !== "personal" && item.costBehavior !== "variable" && item.category !== "tax" && item.category !== "marketing")
-    .map((item) => {
+    .map((item) => item as { name?: string; amount?: number; frequency?: string; active?: boolean; scope?: string; costBehavior?: string; category?: string; retiredBy?: string })
+    .filter((item) => item.active !== false && !item.retiredBy && item.scope !== "personal" && item.costBehavior !== "variable" && item.category !== "tax" && item.category !== "marketing" && Number(item.amount) > 0);
+}
+
+export function monthlyFixedFromOpex(opex: unknown): number | null {
+  const costs: FixedCost[] = companyFixedExpenses(opex).map((item) => {
       const amount = Math.max(0, Number(item.amount) || 0);
       const frequency = String(item.frequency || "monthly");
       const monthly = frequency === "daily" ? amount * 30 : frequency === "weekly" ? amount * 4.33 : frequency === "quarterly" ? amount / 3 : frequency === "yearly" || frequency === "annual" ? amount / 12 : amount;
@@ -154,6 +172,99 @@ export function monthlyFixedFromOpex(opex: unknown): number | null {
     });
   const total = monthlyFixedTotal(costs);
   return total > 0 ? total : null;
+}
+
+/** Calendar day allocation in LA. Cumulative cent rounding keeps month sums exact. */
+export function ownerFixedByDay(opex: unknown, range: { start: string; end: string }) {
+  const expenses = companyFixedExpenses(opex);
+  if (!expenses.length) return null;
+  const result: Record<string, number> = {};
+  for (let day = range.start; day < range.end; day = shiftDay(day, 1)) {
+    const [year, month, date] = day.split("-").map(Number);
+    const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    result[day] = money(expenses.reduce((sum, item) => {
+      const amount = Number(item.amount);
+      const frequency = item.frequency || "monthly";
+      if (frequency === "daily") return sum + amount;
+      if (frequency === "weekly") {
+        const n = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7 + 1;
+        return sum + money(amount * n / 7) - money(amount * (n - 1) / 7);
+      }
+      const monthly = frequency === "quarterly" ? amount / 3 : ["annual", "yearly"].includes(frequency) ? amount / 12 : amount;
+      return sum + money(monthly * date / days) - money(monthly * (date - 1) / days);
+    }, 0));
+  }
+  return result;
+}
+
+type OwnerPulse = NonNullable<CrmOverview["periodPulse"]>;
+export function ownerPeriodCosts(input: {
+  pulse: OwnerPulse;
+  range: { start: string; end: string };
+  opex: unknown;
+  googleByDay: Record<string, number> | null;
+  bankByDay: Record<string, number> | null;
+  taxPercent?: number;
+}) {
+  const fixed = ownerFixedByDay(input.opex, input.range);
+  const bucket = (day: string) => input.pulse.period === "month" ? mondayOf(day) :
+    input.pulse.period === "quarter" || input.pulse.period === "year" ? day.slice(0, 7) : day;
+  const sumBuckets = (days: Record<string, number> | null) => {
+    const result: Record<string, number> = {};
+    for (const [day, amount] of Object.entries(days ?? {})) {
+      if (!inRange(day, input.range)) continue;
+      const key = bucket(day);
+      result[key] = money((result[key] ?? 0) + amount);
+    }
+    return result;
+  };
+  // Delivery date, bank posting date and manually entered cash are distinct evidence.
+  // None proves complete period coverage or transaction-level matching. Never select a
+  // source for the whole period, combine them, or replace the project budget with cash.
+  const google = sumBuckets(input.googleByDay);
+  const bank = sumBuckets(input.bankByDay);
+  const fixedBuckets = sumBuckets(fixed);
+  const rows = input.pulse.rows.map(row => {
+    const allocation = money(row.advertisingAllocated ?? 0);
+    const googleDelivery = google[row.key] ?? null;
+    const bankPosted = bank[row.key] ?? null;
+    const crmRecorded = row.advertisingCash == null || row.advertisingCash === 0 ? null : money(row.advertisingCash);
+    const fixedCosts = fixed ? fixedBuckets[row.key] ?? 0 : null;
+    // Net already contains the project advertising budget. Its estimate remains stable
+    // across period changes until all campaign costs have been reconciled.
+    const contribution = money(row.net);
+    const directCosts = money(row.costs - allocation);
+    const grossBeforeAdvertising = money(row.revenue - directCosts);
+    return { key: row.key, allocation, googleDelivery, bankPosted, crmRecorded, fixedCosts, contribution, directCosts, grossBeforeAdvertising, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
+  });
+  const knownTotal = (values: (number | null)[]) => values.some(value => value != null)
+    ? money(values.reduce<number>((sum, value) => sum + (value ?? 0), 0)) : null;
+  const allocation = money(rows.reduce((sum, row) => sum + row.allocation, 0));
+  const bankPosted = knownTotal(rows.map(row => row.bankPosted));
+  const crmRecorded = knownTotal(rows.map(row => row.crmRecorded));
+  const googleDelivery = knownTotal(rows.map(row => row.googleDelivery));
+  const fixedCosts = fixed == null ? null : money(Object.values(fixed).reduce((sum, amount) => sum + amount, 0));
+  // Back out the project's planned advertising share from PSS exactly once.
+  // There is no evidence of full channel coverage yet. A single recorded source
+  // is a provisional view, never an independently certified all-channel total.
+  const directCosts = money(input.pulse.totals.costs - allocation);
+  const grossBeforeAdvertising = money(input.pulse.totals.revenue - directCosts);
+  const adSource = bankPosted != null ? "bank" : crmRecorded != null ? "crm" : googleDelivery != null ? "google" : null;
+  const recordedAdvertising = bankPosted ?? crmRecorded ?? googleDelivery;
+  const recordedProfit = fixedCosts == null || recordedAdvertising == null ? null :
+    periodOwnerProfit(money(grossBeforeAdvertising - recordedAdvertising), fixedCosts, input.taxPercent ?? 25);
+  const film = knownTotal(input.pulse.rows.map(row => row.projectFilm ?? null));
+  const installers = knownTotal(input.pulse.rows.map(row => row.projectInstallers ?? null));
+  const manager = knownTotal(input.pulse.rows.map(row => row.projectManager ?? null));
+  // Residual keeps the displayed components equal to the direct-cost total.
+  const otherDirect = film == null || installers == null || manager == null ? null : money(directCosts - film - installers - manager);
+  return {
+    allocation, googleDelivery, bankPosted, crmRecorded, incompleteAdvertising: true,
+    fixedCosts, directCosts, grossBeforeAdvertising, film, installers, manager, otherDirect,
+    adSource, recordedAdvertising, recordedProfit,
+    contribution: money(rows.reduce((sum, row) => sum + row.contribution, 0)),
+    rows,
+  };
 }
 
 export function ownerClaims(orders: OwnerOrder[], clients: OwnerClient[], slaHours: number, now = new Date()) {

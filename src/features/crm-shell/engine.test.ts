@@ -14,6 +14,16 @@ const payload = runCrmEngine<Record<string, unknown>>(null, { legacyUserIds: [],
   new vm.Script(`${source}\ncrmShellRun = function () { seedDemo(); migrateSchema(); return JSON.stringify(db); };`));
 const owner = { legacyUserIds: ["u_o1"], role: "owner" as const, timeZone: "America/Los_Angeles" };
 
+test("owner home period-only query reads the same canonical figures, without other models or employee access", () => {
+  for (const period of ["day", "week", "month", "quarter", "year"]) {
+    const shift = -1;
+    const full = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period, shift }, script);
+    const partial = runCrmEngine<CrmOverview["periodPulse"]>(payload, owner, { model: "ownerPeriod", period, shift }, script);
+    assert.deepEqual(partial, full.periodPulse, period);
+  }
+  assert.equal(runCrmEngine(payload, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "ownerPeriod", period: "month" }, script), null);
+});
+
 test("the overview is the CRM's own numbers for the signed-in owner", () => {
   const overview = runCrmEngine<CrmOverview>(payload, owner, { model: "overview" }, script);
   assert.equal(overview.user.id, "u_o1");
@@ -556,4 +566,85 @@ test("the owner opens the monthly dynamics from «Аналитика»; a manage
   assert.ok(crmNavFor("owner").flatMap((group) => group.items).some((item) => item.href === "/crm/analytics"));
   assert.ok(readFileSync("app/crm/analytics/page.tsx", "utf8").includes(`href="${link}"`));
   assert.ok(!crmNavFor("manager").flatMap((group) => group.items).some((item) => item.href.startsWith("/crm/analytics")));
+});
+
+test("direction gross uses the same completed projects and costs; mixed does not duplicate", () => {
+  const p = runCrmEngine<NonNullable<CrmOverview["periodPulse"]>>(payload, owner, {model:"ownerPeriod",period:"year"},script);
+  const close = (a:number,b:number)=>assert.ok(Math.abs(a-b)<0.1,`${a} != ${b}`);
+  const rows=p.directionMargins || [];
+  assert.equal(rows.reduce((sum,r)=>sum+r.count,0),p.totals.works);
+  close(rows.reduce((sum,r)=>sum+r.revenue,0),p.totals.revenue);
+  close(rows.reduce((sum,r)=>sum+r.direct,0),p.totals.costs-p.rows.reduce((sum,r)=>sum+(r.advertisingAllocated||0),0));
+  for (const row of rows) close(row.gross,row.revenue-row.direct);
+  const a = runCrmEngine<{directionMargins: unknown}>(payload,owner,{model:"analytics",period:"year"},script);
+  assert.deepEqual(a.directionMargins,p.directionMargins);
+  const mixed=runCrmEngine<{key:string;title:string}>(payload,owner,{model:"ownerPeriod",period:"year"},new vm.Script(source+`
+    crmShellRun=function(){projectLines=()=>[{price:200,_dir:'solar'},{price:500,_dir:'smart'}];projectLineDirectionInfo=l=>({key:l._dir,title:l._dir});return JSON.stringify(crmShellProfitDirection({}));};`));
+  assert.equal(mixed.key,"mixed");
+});
+
+test("legacy and owner reports exclude old salary plans already retired by employee mirror", () => {
+  const result=runCrmEngine<{monthly:number;retiredActive:boolean}>(payload,owner,{model:"overview"},new vm.Script(source+`
+  crmShellRun=function(){
+    db={users:[{id:'x',role:'owner',name:'Owner',active:true,payConfig:{type:'salary',monthlySalary:3000}},{id:'y',role:'measurer',name:'Measurer',active:true,payConfig:{type:'salary',monthlySalary:4000}}],
+    opex:[{id:'opx_owner_salary',amount:3000,active:true,retiredBy:'team'},{id:'opx_measurer_salary',amount:4000,active:true,retiredBy:'team'},{id:'opx_salary_x',amount:3000,active:true},{id:'opx_salary_y',amount:4000,active:true},{id:'other',amount:5320,active:true}]};
+    state.currentUserId='x'; const monthly=companyFixedMonthlyBurn();
+    syncTeamSalaryPlans(); return JSON.stringify({monthly,retiredActive:db.opex.some(p=>p.retiredBy&&p.active)});
+  };`));
+  assert.equal(result.monthly,12320);
+  assert.equal(result.retiredActive,false);
+});
+
+test("reviewed TintWiz appointments render in the one calendar, not as new payments or payroll", async () => {
+  const { planTintWizAppointmentHistory, applyTintWizAppointmentHistory } = await import("../legacy-crm/tintwiz-appointment-history");
+  const data = structuredClone(payload) as { orders: Record<string, unknown>[] };
+  const o = data.orders[0];
+  Object.assign(o, { _importSource: "wiz", _wizCode: "123456789", status: "completed", paid: 900, paidAt: "2026-10-30T11:29:00Z", installationAt: "2026-10-15T08:00:00Z", installationDoneAt: null, actSignedAt: null, consultationAt: null, measurementAt: null, installerIds: [], serviceSchedules: [], productionStages: [], payments: [] });
+  const input = [{orderId:o.id, sourceCode:o._wizCode, existingPaid:900, replacesInstallationAt:o.installationAt, events:[
+    { eventId:"syntheticappointment00000000001", kind:"install", scheduledAt:"2026-10-15T08:00:00-07:00", scheduledEnd:null, type:"scheduled",sourceAssignee:"Source Technician" },
+    { eventId:"syntheticappointment00000000002", kind:"consultation", scheduledAt:"2026-10-18T08:00:00-07:00", scheduledEnd:null,type:"scheduled",sourceAssignee:"Source Technician" },
+    { eventId:"syntheticappointment00000000003", kind:"install", scheduledAt:"2026-11-04T13:00:00-08:00",scheduledEnd:"2026-11-04T16:00:00-08:00",type:"scheduled",sourceLabel:"Electrical" }
+  ]}];
+  const plan=planTintWizAppointmentHistory(data,input,new Date("2026-12-31T20:00:00Z"));
+  assert.ok(plan.changes);
+  const next=applyTintWizAppointmentHistory(data,plan.changes,"2026-12-31T20:00:00Z","owner");
+  const cal={model:"calendar" as const,from:"2026-10-01",to:"2026-11-15"};
+  const before=runCrmEngine<CrmCalendar>(data,owner,cal,script).events.filter(e=>e.projectId===o.id);
+  assert.equal(before.length,1);
+  const after=runCrmEngine<CrmCalendar>(next,owner,cal,script).events.filter(e=>e.projectId===o.id);
+  assert.deepEqual(after.map(e=>[e.day,e.time,e.kind]), [["2026-10-15","08:00","install"],["2026-10-18","08:00","consultation"],["2026-11-04","13:00","install"]]);
+  assert.ok(after.every(e=>e.note.includes("TintWiz")));
+  assert.ok(after[0].people.includes("Source Technician"));
+  const manager=runCrmEngine<CrmCalendar>(next,{legacyUserIds:["u_m1"],role:"manager",timeZone:"America/Los_Angeles"},cal,script);
+  assert.equal(manager.events.filter(e=>e.projectId===o.id).length,3);
+  const field=runCrmEngine<CrmCalendar>(next,{legacyUserIds:["u_i1"],role:"installer",timeZone:"America/Los_Angeles"},cal,script);
+  assert.ok(!field.events.some(e=>e.id.includes("_tintwiz_")));
+  for (const shift of [-2,-1,0]) {
+    const request = {model:"overview" as const,period:"month" as const,shift};
+    const beforeOverview=runCrmEngine<CrmOverview>(data,owner,request,script).periodPulse;
+    const afterOverview=runCrmEngine<CrmOverview>(next,owner,request,script).periodPulse;
+    assert.deepEqual(afterOverview,beforeOverview);
+  }
+});
+
+test("a November imported appointment with no actual work date never moves an October payment fallback", async () => {
+  const { planTintWizAppointmentHistory, applyTintWizAppointmentHistory } = await import("../legacy-crm/tintwiz-appointment-history");
+  const data = structuredClone(payload) as { orders: Record<string, unknown>[] };
+  const o=data.orders[0];
+  Object.assign(o,{_importSource:"wiz",_wizCode:"234567890",status:"completed",paid:900,paidAt:"2026-10-30T11:29:00Z",installationAt:null,installationDoneAt:null,actSignedAt:null,consultationAt:null,measurementAt:null,installerIds:[],serviceSchedules:[],productionStages:[],payments:[]});
+  const input=[{orderId:o.id,sourceCode:o._wizCode,existingPaid:900,events:[{eventId:"syntheticappointment00000000004",kind:"install",scheduledAt:"2026-11-04T13:00:00-08:00",scheduledEnd:null,type:"scheduled"}]}];
+  const plan=planTintWizAppointmentHistory(data,input,new Date("2026-12-31T20:00:00Z"));
+  assert.ok(plan.changes);
+  const next=applyTintWizAppointmentHistory(data,plan.changes,"2026-12-31T20:00:00Z","owner");
+  const cal={model:"calendar" as const,from:"2026-11-01",to:"2026-11-07"};
+  assert.equal(runCrmEngine<CrmCalendar>(data,owner,cal,script).events.filter(e=>e.projectId===o.id).length,0);
+  const source=runCrmEngine<CrmCalendar>(next,owner,cal,script).events.filter(e=>e.projectId===o.id);
+  assert.deepEqual(source.map(e=>[e.day,e.time]),[["2026-11-04","13:00"]]);
+  assert.match(source[0].note,/факт работ отдельно/);
+  const custom=new vm.Script(sourceScriptForHistoricalComparison());
+  function sourceScriptForHistoricalComparison() {
+    return composeEngineSource()+`\ncrmShellRun = function(input) { const {payload,viewer}=JSON.parse(input); save=function(){};db=payload;migrateSchema();normalizeClientAccountData();const user=crmShellViewer(viewer);state.currentUserId=user.id;return JSON.stringify({work:crmShellWorkDay(db.orders[0]),paid:db.orders[0].paid,paidAt:db.orders[0].paidAt}); }`;
+  }
+  const req={model:"overview" as const};
+  assert.deepEqual(runCrmEngine(next,owner,req,custom),runCrmEngine(data,owner,req,custom));
 });

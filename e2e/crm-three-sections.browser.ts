@@ -145,7 +145,7 @@ async function main() {
       const sum = async (name: string) => dollars(await page.getByRole('region', {name, exact: true}).locator('.crm-m-sum').first().innerText());
 
       await open('/crm', '.crm-m-tile');
-      const home = {bank: await tile('На счетах'), owed: await tile('Клиенты должны'), income: await tile('Пришло за неделю'), payroll: await tile('Зарплата к выплате')};
+      const home = {bank: await tile('На счетах'), owed: await tile('Клиенты должны'), income: await tile('Получено от клиентов'), payroll: await tile('Зарплата к выплате')};
       await shot('home');
 
       await open('/crm/money', '.crm-m-sum');

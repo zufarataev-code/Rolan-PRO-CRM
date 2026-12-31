@@ -601,6 +601,7 @@ function calendarEventAssigneeIds(o, eventType) {
   return [o.managerId].filter(Boolean);
 }
 function calendarEventPeople(ev) {
+  if (ev.historicalSource) return ev.sourceAssignee ? `${ev.sourceAssignee} (TintWiz)` : 'Исполнитель в TintWiz не указан';
   const o = ev.o;
   if (o._canonicalConsultationId) return o._canonicalConsultantName || o._canonicalManagerName || 'Ответственный не назначен';
   if (ev.kind === 'measure') return getUser(o.measurerId)?.name || 'Замерщик не назначен';

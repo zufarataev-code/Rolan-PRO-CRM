@@ -43,3 +43,15 @@ test("a short caption preserves the full date-basis name and tooltip", () => {
   assert.match(html, /aria-label="Создание, замер или монтаж • Лос-Анджелес"/);
   assert.match(html, /title="Создание, замер или монтаж • Лос-Анджелес">Дата проектов · LA</);
 });
+
+test("finance can include the quarter in the common period controls without changing other modules", () => {
+  const html = renderToStaticMarkup(createElement(PeriodBar<"day"|"week"|"month"|"quarter"|"year">, {
+    value: { unit: "quarter", offset: 0 }, onChange: () => {},
+    range: "4 квартал 2026", options: [{id:"day",title:"День"},{id:"week",title:"Неделя"},{id:"month",title:"Месяц"},{id:"quarter",title:"Квартал"},{id:"year",title:"Год"}],
+  }));
+  assert.match(html, /data-rp-period/);
+  assert.match(html, /aria-pressed="true">Квартал/);
+  assert.match(html, /4 квартал 2026/);
+  assert.match(html, /class="rp-period-today">Сегодня/);
+  assert.doesNotMatch(html, />Всё</);
+});

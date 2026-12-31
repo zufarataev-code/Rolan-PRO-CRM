@@ -3184,13 +3184,46 @@ function calendarMergeSameVisit(events) {
   return [...merged.values()];
 }
 
+/** A verified TintWiz appointment belongs to the existing project, not to a new order or a
+ * financial/service schedule. Both native and legacy calendars consume this same projection.
+ * Review names are source evidence, not current employee assignments or worked hours. */
+function calendarImportedAppointmentEvents(o, type) {
+  const role = currentUser()?.role || state.crmShellCalendarRole;
+  if (!o || !['owner','manager'].includes(role) || o._importSource !== 'wiz' || !['completed','review_received'].includes(o.status)) return [];
+  const history = o.tintwizAppointmentHistory;
+  if (!history || String(history.sourceCode) !== String(o._wizCode || '') || !Array.isArray(history.events)) return [];
+  const seen = new Set();
+  return history.events.filter(e => e && e.kind === type && /^[a-z0-9]{20,80}$/i.test(String(e.eventId || '')) && !seen.has(e.eventId) && seen.add(e.eventId)).map(e => {
+    const dt = calendarEventInstant(e.scheduledAt);
+    return {
+      id: `${o.id}_tintwiz_${e.eventId}`, o, kind: type, dt, info: { ...orderEventInfo(type), title: orderEventInfo(type).title + ' · история TintWiz' },
+      historicalSource: true, sourceAssignee: String(e.sourceAssignee || ''),
+      sourceEnd: e.scheduledEnd ? calendarEventInstant(e.scheduledEnd) : null,
+      note: ['TintWiz · назначено, факт работ отдельно', e.sourceLabel, e.scheduledEnd ? 'до ' + calendarTimeLabel(e.scheduledEnd) + ' PT' : 'окончание не указано'].filter(Boolean).join(' · '),
+    };
+  }).filter(ev => ev.dt);
+}
 function calendarEventsForOrder(o, type) {
+  const historical = calendarImportedAppointmentEvents(o, type);
+  const live = calendarPrimaryEventsForOrder(o, type);
+  if (!historical.length) return live;
+  const replaces = o.tintwizAppointmentHistory?.replacesInstallationAt;
+  // The reviewed primary fallback is suppressed only while that exact value is unchanged and
+  // only when no real service plan exists. Other live visits are preserved. Identical instants
+  // are shown once, with the source ID, even after a subsequent manual schedule edit.
+  const remaining = live.filter(ev => {
+    if (type === 'install' && replaces && o.installationAt === replaces && !o.serviceSchedules?.length && ev.id === `${o.id}_install_installationAt`) return false;
+    return !historical.some(source => source.dt.getTime() === ev.dt.getTime());
+  });
+  return [...remaining, ...historical].sort((a,b) => a.dt - b.dt || a.id.localeCompare(b.id));
+}
+function calendarPrimaryEventsForOrder(o, type) {
   const info = orderEventInfo(type);
   if(type==='install' && projectStages(o).length && o.status!=='proposal_accepted') {
     const stageServices=new Set(projectStages(o).map(s=>s.serviceId));
     const staged=projectStages(o).filter(s=>s.startsAt).map(s=>({o:{...o,installerIds:s.installerIds || [],installationAt:s.startsAt,installationDurationMinutes:Math.max(1,(Date.parse(s.endsAt)-Date.parse(s.startsAt))/60000),stageId:s.id,stageTitle:s.title},dt:calendarEventInstant(s.startsAt),kind:type,info,id:o.id+'_stage_'+s.id,note:s.title,stageId:s.id,title:s.title})).filter(s=>s.dt);
     const unstaged={...projectStageUnstagedOrder(o),serviceSchedules:(o.serviceSchedules||[]).filter(p=>!stageServices.has(p.id))};
-    return staged.concat(unstaged.serviceSchedules.length?calendarEventsForOrder(unstaged,type):[]);
+    return staged.concat(unstaged.serviceSchedules.length?calendarPrimaryEventsForOrder(unstaged,type):[]);
   }
   // A plan at «КП принято» is a draft until «Подтвердить монтаж».
   if (type === 'install' && o.status === 'proposal_accepted' && o.serviceSchedules?.length) return [];
@@ -7214,7 +7247,8 @@ function syncTeamSalaryPlans() {
   const set = (plan, values) => Object.entries(values).forEach(([key, value]) => { if (plan[key] !== value) { plan[key] = value; changed = true; } });
   [['opx_owner_salary', 'owner'], ['opx_measurer_salary', 'measurer']].forEach(([id, role]) => {
     const plan = db.opex.find(item => item.id === id);
-    if (!plan || plan.retiredBy) return;
+    if (!plan) return;
+    if (plan.retiredBy) { set(plan, { active: false }); return; }
     const people = (db.users || []).filter(user => user && user.active !== false && user.role === role);
     if (people.length !== 1) return; // nobody or several people: it stays a manual plan
     const user = people[0];
@@ -10566,6 +10600,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Монтаж<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.installationAt)}" onchange="if(historyDateOk(this))historySetMilestone('${o.id}','installationAt',this.value)"></label>
         <label class="hist-check"><input ${dis} type="checkbox" ${o.installationTentative ? 'checked' : ''} onchange="historySetMilestone('${o.id}','installationTentative',this.checked)"> Монтаж предварительно</label>
       </div>
+      ${o._importSource === 'wiz' && Array.isArray(o.tintwizAppointmentHistory?.events) && ['owner','manager'].includes(currentUser()?.role) ? `<div class="hist-note"><b>История назначенных визитов TintWiz</b><div class="text-xs muted">Дата фактического выполнения, оплата и зарплата подтверждаются отдельно.</div>${o.tintwizAppointmentHistory.events.map(e => `<div class="text-sm">${academyEsc(({consultation:'Консультация',measure:'Замер',install:'Монтаж'})[e.kind] || '')} · ${academyEsc(new Date(e.scheduledAt).toLocaleString('ru-RU',{timeZone:'America/Los_Angeles',dateStyle:'short',timeStyle:'short'}))} PT${e.scheduledEnd ? ' – ' + academyEsc(calendarTimeLabel(e.scheduledEnd)) : ''}${e.sourceLabel ? ' · ' + academyEsc(e.sourceLabel) : ''}</div>`).join('')}</div>` : ''}
     </section>
 
     <section class="hist-sec">
