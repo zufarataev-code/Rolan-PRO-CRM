@@ -567,3 +567,18 @@ test("the owner opens the monthly dynamics from «Аналитика»; a manage
   assert.ok(readFileSync("app/crm/analytics/page.tsx", "utf8").includes(`href="${link}"`));
   assert.ok(!crmNavFor("manager").flatMap((group) => group.items).some((item) => item.href.startsWith("/crm/analytics")));
 });
+
+test("direction gross uses the same completed projects and costs; mixed does not duplicate", () => {
+  const p = runCrmEngine<NonNullable<CrmOverview["periodPulse"]>>(payload, owner, {model:"ownerPeriod",period:"year"},script);
+  const close = (a:number,b:number)=>assert.ok(Math.abs(a-b)<0.1,`${a} != ${b}`);
+  const rows=p.directionMargins || [];
+  assert.equal(rows.reduce((sum,r)=>sum+r.count,0),p.totals.works);
+  close(rows.reduce((sum,r)=>sum+r.revenue,0),p.totals.revenue);
+  close(rows.reduce((sum,r)=>sum+r.direct,0),p.totals.costs-p.rows.reduce((sum,r)=>sum+(r.advertisingAllocated||0),0));
+  for (const row of rows) close(row.gross,row.revenue-row.direct);
+  const a = runCrmEngine<{directionMargins: unknown}>(payload,owner,{model:"analytics",period:"year"},script);
+  assert.deepEqual(a.directionMargins,p.directionMargins);
+  const mixed=runCrmEngine<{key:string;title:string}>(payload,owner,{model:"ownerPeriod",period:"year"},new vm.Script(source+`
+    crmShellRun=function(){projectLines=()=>[{price:200,_dir:'solar'},{price:500,_dir:'smart'}];projectLineDirectionInfo=l=>({key:l._dir,title:l._dir});return JSON.stringify(crmShellProfitDirection({}));};`));
+  assert.equal(mixed.key,"mixed");
+});

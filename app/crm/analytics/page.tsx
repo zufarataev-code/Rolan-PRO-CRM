@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DirectionProfit } from "@/features/crm-shell/direction-profit";
 import { HistoricalAnalyticsPanel } from "@/features/client-history/analytics-panel";
 
 import { money, plural, wholeRows } from "@/features/crm-shell/format";
@@ -178,6 +179,9 @@ export default function CrmAnalyticsPage() {
               <Selling data={data} />
             </div>
           </div>
+          <MoneyCard title="Валовая прибыль по направлениям" label="Маржинальность направлений">
+            <DirectionProfit rows={data.directionMargins} />
+          </MoneyCard>
           <ByDay data={data} />
           <MoneyCard title="По месяцам и за всю историю">
             <Link className="crm-m-more" href="/crm/analytics/dynamics">Приход, расходы и работа по месяцам, вместе с архивом TintWiz</Link>

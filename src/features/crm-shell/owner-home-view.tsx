@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { DirectionProfit } from "./direction-profit";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
 import { MoneyCard, MoneyChip, MoneyTile, projectLink } from "@/features/crm-shell/money-ui";
@@ -185,6 +186,9 @@ export function OwnerHome() {
             ) : null}
           </MoneyCard>
 
+          <MoneyCard className="is-wide is-ok-card" label="Маржинальность направлений" title="Валовая прибыль по направлениям">
+            <DirectionProfit rows={pulse?.directionMargins} />
+          </MoneyCard>
           <MoneyCard className="is-wide is-ok-card" label="Текущее состояние" title="Текущее состояние · на сейчас">
             <p className="crm-m-note">Остатки и открытые обязательства не меняются при выборе прошлого периода. Исторический баланс показываем только по подтверждённым банковским данным.</p>
             <div className="crm-m-tiles is-owner" data-owner-current-metrics>

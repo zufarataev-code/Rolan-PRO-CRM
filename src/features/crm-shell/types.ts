@@ -81,6 +81,8 @@ export type CrmWithoutMeasureStats = {
 /** A client's tag of the shared list: «Не дозвонился», «Думает», «Дорого»… */
 export type CrmProjectTag = { id: string; label: string; color: string };
 
+export type CrmDirectionMargin = { key: string; title: string; count: number; revenue: number; film: number; installers: number; manager: number; otherDirect: number; direct: number; gross: number; marginPct: number | null; incomplete: number };
+
 export type CrmOverview = {
   user: CrmShellUser;
   activeCount: number;
@@ -122,6 +124,7 @@ export type CrmOverview = {
     timeZone: string;
     rows: { key: string; label: string; revenue: number; received: number; installs: number; works: number; payroll: number; costs: number; net: number; marginPct: number; advertisingAllocated?: number; advertisingCash?: number; projectFilm?: number; projectInstallers?: number; projectManager?: number; projectOtherDirect?: number }[];
     totals: { revenue: number; received: number; installs: number; works: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
+    directionMargins?: CrmDirectionMargin[];
   } | null;
   fixedPulse?: {
     monthly: number;
@@ -239,6 +242,7 @@ export type CrmAnalytics = {
   totals: NonNullable<CrmOverview["periodPulse"]>["totals"];
   managers: { id: string; name: string; count: number; sum: number }[];
   directions: { key: string; title: string; count: number; sum: number }[];
+  directionMargins?: CrmDirectionMargin[];
   films: { label: string; area: number }[];
   fixedPulse: CrmOverview["fixedPulse"];
   /** Null when leads could not be read. */
