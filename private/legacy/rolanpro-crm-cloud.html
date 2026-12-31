@@ -22940,6 +22940,73 @@ async function bankIncomeDismiss(txId) {
   }
   render();
 }
+let bankPayrollRows = null;
+let bankPayrollBusy = false;
+let bankPayrollPreview = null;
+let bankPayrollError = '';
+async function bankPayrollRequest(method, payload) {
+  const response = await fetch('/api/v1/finance/bank/payroll', {
+    method, credentials:'same-origin', headers: {'Content-Type':'application/json'},
+    ...(payload ? {body:JSON.stringify(payload)} : {})
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.errors?.[0]?.message || 'Не удалось сверить выплату.');
+  return body.data;
+}
+async function refreshBankPayroll() {
+  if (currentUser()?.role !== 'owner' || bankPayrollBusy) return;
+  bankPayrollBusy = true; bankPayrollError = '';
+  try { bankPayrollRows = await bankPayrollRequest('GET'); }
+  catch(e) { bankPayrollError = e.message; }
+  finally { bankPayrollBusy = false; render(); }
+}
+async function previewBankPayroll() {
+  const box = document.getElementById('bank-payroll-form');
+  if (!box || bankPayrollBusy) return;
+  const request = { action:'preview', transactionId:box.querySelector('[name=transaction]').value, employeeId:box.querySelector('[name=employee]').value, from:box.querySelector('[name=from]').value, to:box.querySelector('[name=to]').value, existingBatchId:box.querySelector('[name=batch]').value };
+  if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges()) return alert('Дождитесь сохранения изменений CRM.');
+  bankPayrollBusy = true; bankPayrollPreview = null; bankPayrollError = '';
+  try { bankPayrollPreview = { request, data: await bankPayrollRequest('POST',request) }; }
+  catch(e) { bankPayrollError = e.message; }
+  finally { bankPayrollBusy = false; render(); }
+}
+function bankPayrollTransactionChanged(select) {
+  const tx = (bankPayrollRows?.transactions || []).find(t=>t.id===select.value);
+  const form = document.getElementById('bank-payroll-form');
+  if (form && tx) form.querySelector('[name=employee]').value = tx.employeeId || '';
+}
+async function applyBankPayroll() {
+  if (!bankPayrollPreview || bankPayrollBusy || !document.getElementById('bank-payroll-confirm')?.checked) return;
+  if (!confirm('Подтверждаете, что это именно зарплата указанного сотрудника за этот период, не возмещение расходов? Деньги не переводятся.')) return;
+  const {request,data} = bankPayrollPreview;
+  if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges()) return alert('Дождитесь сохранения изменений CRM и повторите предпросмотр.');
+  bankPayrollBusy = true;
+  try {
+    await bankPayrollRequest('POST',{...request,action:'apply',revision:data.revision,token:data.token,confirmation:'CONFIRM_POSTED_WAGES_AND_EXACT_RECIPIENT'});
+    // Do not save the stale browser snapshot over a server-confirmed batch.
+    location.reload();
+  } catch(e) { bankPayrollError = e.message; bankPayrollPreview = null; bankPayrollBusy = false; render(); }
+}
+function renderBankPayrollCard() {
+  if (currentUser()?.role !== 'owner') return '';
+  const data = bankPayrollRows;
+  const preview = bankPayrollPreview?.data;
+  const esc = academyEsc;
+  const options = (data?.transactions || []).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.date+' · '+t.accountLabel+' · '+t.name+' · '+fmtMoney(t.amount)+(t.employeeId?' · получатель известен':''))+'</option>').join('');
+  const employees = (data?.employees || []).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+'</option>').join('');
+  const batches = (data?.batches || []).map(b=>'<option value="'+esc(b.id)+'">'+esc((data.employees.find(e=>e.id===b.employeeId)?.name||'')+' · '+fmtMoney(b.amount)+' · '+fmtDate(b.paidAt))+'</option>').join('');
+  return `<details class="card" ${data||bankPayrollError?'open':''}><summary class="cursor-pointer font-semibold">Зарплата из банка · сверка получателя</summary>
+  <p class="text-sm text-gray-500 mt-2">Только проведённые переводы в USD. Подтверждение связывает существующую выплату или полностью совпавшее начисление. Не отправляет деньги, не меняет ставку и не списывает труд повторно. Запоминается точное описание операции на этом счёте.</p>
+  <button type="button" class="btn-ghost" onclick="refreshBankPayroll()">${data?'Обновить':'Найти переводы'}</button>
+  ${bankPayrollError?'<p role="alert" class="text-red-600">'+esc(bankPayrollError)+'</p>':''}
+  ${data?.discrepancies?.length?'<div role="alert" class="text-red-600">Изменились банковские подтверждения. Требуется ручная сверка; выплаты автоматически не удалены.<ul>'+data.discrepancies.map(b=>'<li>'+esc((data.employees.find(e=>e.id===b.employeeId)?.name||b.employeeId)+' · '+b.postedDate+' · '+fmtMoney(b.amount))+'</li>').join('')+'</ul></div>':''}
+  ${data&&!options?'<p>Нет подходящих неподтверждённых операций на проверенных счетах.</p>':''}
+  ${options?'<div id="bank-payroll-form" class="grid gap-2 mt-3"><label>Банковская операция<select name="transaction" onchange="bankPayrollTransactionChanged(this)"><option value="">Выберите операцию</option>'+options+'</select></label><label>Кому выплачено<select name="employee"><option value="">Выберите сотрудника</option>'+employees+'</select></label><label>Начисление с <input name="from" type="date"></label><label>по <input name="to" type="date"></label><label>Если уже записано в CRM<select name="batch"><option value="">Новое погашение начисления (только точное)</option>'+batches+'</select></label><button type="button" class="btn-primary" onclick="previewBankPayroll()">Предпросмотр сверки</button></div>':''}
+  ${preview?.alreadyLinked?'<p>Операция уже связана с выплатой.</p>':''}
+  ${preview?.plan?'<div class="mt-3"><b>'+esc(preview.plan.employeeName)+' · '+fmtMoney(preview.bank.amount)+'</b><p>'+esc(preview.bank.name)+' · '+esc(preview.bank.date)+' · '+esc(preview.plan.from)+' – '+esc(preview.plan.to)+'</p><p>'+(preview.plan.mode==='link'?'Связать имеющуюся выплату, сумма не изменится.':'Записать погашение существующего начисления, без нового проектного расхода.')+'</p><label><input id="bank-payroll-confirm" type="checkbox"> Подтверждаю получателя и назначение (зарплата, не возмещение и не перевод между своими счетами).</label><button type="button" class="btn-primary" onclick="applyBankPayroll()">Подтвердить запись</button></div>':''}
+  </details>`;
+}
+
 function renderBankIncomeCard() {
   if (currentUser()?.role !== 'owner') return '';
   if (bankIncomeRows === null) { refreshBankIncome(); return `<div class="card text-sm text-gray-500">🏦 Загружаю приход из банка…</div>`; }
@@ -51506,6 +51573,7 @@ function renderAccounting() {
   if (tab === 'operations') return `<div class="space-y-4">${renderFinanceWorkspaceHeader('↕', 'Операции', 'Все реальные поступления, расходы и переводы.', `<button class="btn-primary" onclick="financeOpenTransactionModal()">+ Операция</button>`)}
     <div class="card">${financePeriodBarHtml(periodRows.length)}</div>
     <details class="card"><summary class="cursor-pointer font-semibold text-slate-800">Фильтры <span class="text-xs font-normal text-gray-500">· показано ${filteredRows.length} из ${periodRows.length}</span></summary><div class="grid grid-cols-1 md:grid-cols-4 gap-2 mt-4"><select onchange="state.financeFilterType=this.value;render()"><option value="all">Все движения</option><option value="income" ${state.financeFilterType==='income'?'selected':''}>Приход</option><option value="expense" ${state.financeFilterType==='expense'?'selected':''}>Расход</option><option value="transfer" ${state.financeFilterType==='transfer'?'selected':''}>Переводы</option></select><select onchange="state.financeFilterCategory=this.value;render()"><option value="all">Все категории</option>${categoryFilterOptions}</select><select onchange="state.financeFilterAccount=this.value;render()"><option value="all">Все счета</option><option value="fin_unallocated" ${state.financeFilterAccount==='fin_unallocated'?'selected':''}>Не распределено</option>${accountFilterOptions}</select><select onchange="state.financeFilterScope=this.value;render()"><option value="all">Бизнес и личное</option><option value="business" ${state.financeFilterScope==='business'?'selected':''}>Только бизнес</option><option value="personal" ${state.financeFilterScope==='personal'?'selected':''}>Только личное</option></select><div class="md:col-span-4 flex gap-2"><input value="${academyEsc(state.financeFilterQuery || '')}" oninput="state.financeFilterQuery=this.value" onkeydown="if(event.key==='Enter')render()" placeholder="Поиск по заказу, тегу или поставщику"><button class="btn-ghost" onclick="financeResetFilters()">Сбросить</button></div></div></details>
+    ${renderBankPayrollCard()}
     <div class="card">${renderFinanceRows(filteredRows)}</div></div>`;
 
   if (tab === 'accounts') return `<div class="space-y-4">${renderFinanceWorkspaceHeader('💳', 'Счета и карты', 'Где сейчас находятся деньги компании.', `<button class="btn-primary" onclick="financeOpenAccountModal()">+ Добавить счёт</button>`)}
@@ -51521,6 +51589,7 @@ function renderAccounting() {
     <div class="card"><div class="flex items-center justify-between gap-4 flex-wrap"><div><div class="text-xs text-blue-700 font-semibold">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2 class="text-2xl font-black text-slate-900 mt-1">Операции</h2><p class="text-sm text-gray-500 mt-1">Записи, которые внесены в CRM руками. Остаток в банке, долги и приход смотри во вкладке «Обзор».</p></div><button class="btn-primary" onclick="financeOpenTransactionModal()">+ Операция</button></div><div class="mt-3">${financePeriodBarHtml(periodRows.length)}</div></div>
     ${attentionCount ? `<button class="card w-full text-left border-amber-200 bg-amber-50" onclick="financeOpenSection('operations')"><div class="flex items-center justify-between gap-3"><div><div class="font-bold text-amber-900">Нужно проверить: ${attentionCount}</div><div class="text-sm text-amber-800 mt-1">${unallocatedRows.length ? `${unallocatedRows.length} операций без счёта на ${fmtMoney(unallocatedTotal)}` : ''}${unallocatedRows.length && payrollOwed > 0 ? ' · ' : ''}${payrollOwed > 0 ? `зарплата к выплате ${fmtMoney(payrollOwed)}` : ''}</div></div><span class="text-amber-800 font-semibold">Проверить →</span></div></button>` : ''}
     ${renderBankIncomeCard()}
+    ${renderBankPayrollCard()}
     <div><h3 class="font-bold text-slate-900 mb-3">Что вы хотите сделать?</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       ${renderFinanceHubCard('operations','↕','Операции',`${periodRows.length}`,`Пришло ${fmtMoney(income)} · ушло ${fmtMoney(expense)}`,'blue')}
       ${renderFinanceHubCard('accounts','💳','Счета, которые ведём руками',`${accounts.length}`,'Банк с настоящим остатком во вкладке «Счета и карты»','emerald')}

@@ -1513,6 +1513,36 @@ function crmShellProposalPublish(user, projectId) {
     issues, estimate, total, paymentDue, snapshot,
   };
 }
+/** Bank settlement preview uses the existing payroll calculation and allocation writer in an
+ * isolated in-memory copy; the owner-only API persists just the resulting allocation rows.
+ * Never turn a week mark / legacy carry / partial payment into a second payout by assumption. */
+function crmShellBankPayrollPlan(viewer, request) {
+  if (viewer.role !== 'owner') return { error: 'forbidden' };
+  const employee = getUser(request.employeeId);
+  if (!employee || employee.role !== 'installer' || employee.active === false) return { error: 'employee' };
+  const start = payrollLaWall(request.from, 0, 0, 0, 0);
+  const end = payrollLaWall(request.to, 23, 59, 59, 999);
+  if (payrollUserStartYmd(employee.id) && request.from < payrollUserStartYmd(employee.id)) return { error: 'before_payroll_start' };
+  const calc = calcUserPayoutForPeriod(employee.id, start, end);
+  const due = payrollPeriodDue(employee.id, start, end, calc.total);
+  if (payrollWeekMarksBetween(employee.id, request.from, null).length || Math.abs(due.carry) > .005 || due.paid > .005 ||
+      Math.round(due.total * 100) !== request.cents || Math.round(calc.total * 100) !== request.cents) return { error: 'requires_manual_reconciliation', due: due.total };
+  const before = new Set((db.payrollPayments || []).map(p => p.id));
+  let failure = '';
+  confirm = () => true;
+  alert = message => { failure = String(message); };
+  render = () => {};
+  markPayoutPaid(employee.id, start.toISOString(), end.toISOString());
+  const added = (db.payrollPayments || []).filter(p => !before.has(p.id));
+  if (added.length !== 1 || Math.round(added[0].amount * 100) !== request.cents) return { error: 'allocation_failed', reason: failure };
+  const batch = added[0];
+  const payouts = (db.orders || []).flatMap(o => (o.payouts || []).filter(p => p.paymentBatchId === batch.id).map(p => ({
+    orderId: o.id, userId: p.userId, stageId: p.stageId, accrualId: p.accrualId, amount: p.amount,
+    accruedAt: p.accruedAt, type: p.type, label: p.label
+  })));
+  return { amount: batch.amount, periodStart: batch.periodStart, periodEnd: batch.periodEnd, allocations: batch.allocations, payouts };
+}
+
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
   // Working out only: this copy is never saved. A caller that writes (publishing a КП) saves what it was given itself.
@@ -1559,6 +1589,7 @@ function crmShellRun(input) {
   if (request.model === 'clients') return JSON.stringify(crmShellClients(user));
   if (request.model === 'tasks') return JSON.stringify(crmShellTasks(user));
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
+  if (request.model === 'bankPayrollPlan') return JSON.stringify(crmShellBankPayrollPlan(user, request));
   if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
   if (request.model === 'installerCabinet') return JSON.stringify(crmShellInstallerCabinet(user, request));
   if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));

@@ -168,6 +168,7 @@ export type EngineRequest =
   | { model: "materials" }
   | { model: "calendar"; from: string; to: string }
   | { model: "districts"; period: string }
+  | { model: "bankPayrollPlan"; employeeId: string; from: string; to: string; cents: number }
   | { model: "myPay"; from: string; to: string }
   | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string; historyAll?: boolean }
   | { model: "project"; projectId: string }
