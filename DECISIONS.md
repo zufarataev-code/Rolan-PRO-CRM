@@ -1355,6 +1355,10 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
 - In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 
+## 2026-12-20 — Only the client signs the act of completion, on their own link (Owner)
+
+- Owner, 2026-12-20: nobody but the client may sign the work-acceptance act; after the work the client gets a link, signs that they accept it, and only then the payment is taken.
+- The server alone writes the act signature, its date and «Акт подписан» (public `/act/<token>`). No CRM save, in any role or in «Режим наладки», can set them; historical and imported projects keep their own close.
 
 ## 2026-12-26 — Owner analytics sources stay separate
 - A monthly dashboard must distinguish CRM ledger transactions, value of completed work, archived TintWiz project-date invoice/recorded payment, and actual posted bank movements. None are added to one another. An incomplete historical cost or payroll reconciliation must not be represented as net profit, and ambiguous duplicate accounts are excluded rather than totaled.
