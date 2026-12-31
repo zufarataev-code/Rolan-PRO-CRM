@@ -22930,6 +22930,73 @@ async function bankIncomeRecord(txId) {
   }
   render();
 }
+/** Paid historical projects are intentionally absent from the new-payment selector.
+ * Reconcile to a specific existing payment instead of adding income a second time. */
+function bankIncomeExistingCandidates(tx) {
+  const amount = Number(tx?.amount) || 0;
+  if (!(amount > 0) || tx?.pending || !tx?.transactionId || bankIncomeLinkedIds().has(tx.transactionId)) return [];
+  const text = String(tx.name || '').toLowerCase();
+  return financialOrders().filter(o => !['cancelled','canceled'].includes(o.status)).flatMap(o => {
+    const client = getClient(o.clientId);
+    const words = String(client?.name || '').toLowerCase().split(/[^a-zа-яё0-9]+/i).filter(w=>w.length>=3);
+    return (Array.isArray(o.payments) ? o.payments : []).filter(p =>
+      p && p.id && !p.bankTransactionId && !p.stripePaymentIntentId && !p.stripeChargeId &&
+      ['zelle','wire','check',''].includes(String(p.method || '')) &&
+      (p.legacyPaid || /оплата из старой crm|фактическая оплата при переносе|оплачено до списка платежей/i.test(String(p.note || ''))) &&
+      Number(p.amount) + 0.0000001 >= amount
+    ).map(p => ({ o,p,match:words.some(w=>text.includes(w)) }));
+  }).sort((a,b)=>Number(b.match)-Number(a.match)||Math.abs(a.p.amount-amount)-Math.abs(b.p.amount-amount));
+}
+function bankIncomeShowExisting(txId) {
+  if (currentUser()?.role !== 'owner') return;
+  const tx = (bankIncomeRows || []).find(row=>row.transactionId===txId);
+  const target = document.getElementById(`bank-income-existing-${txId}`);
+  if (!tx || !target) return;
+  const rows = bankIncomeExistingCandidates(tx);
+  target.hidden = false;
+  target.innerHTML = rows.length ? `<div class="text-sm">Выберите уже записанную оплату. Общая сумма проекта не изменится; будет подтверждена только часть по банковской операции.</div>
+    <select id="bank-income-existing-choice-${txId}" class="w-full"><option value="">— выберите существующую оплату —</option>${rows.map(({o,p,match})=>`<option value="${academyEsc(o.id+'|'+p.id)}">${academyEsc(`${match?'Совпадает имя · ':''}${o.number||''} · ${getClient(o.clientId)?.name||'Клиент'} · ${fmtMoney(p.amount)} · ${p.date||''}`)}</option>`).join('')}</select>
+    <button class="btn-primary" onclick="bankIncomeReconcileExisting('${txId}')">Сверить без новой оплаты</button>` : '<div class="text-sm">Подходящих неприкреплённых исторических оплат не найдено. Не записывайте сумму повторно.</div>';
+}
+async function bankIncomeReconcileExisting(txId) {
+  if (currentUser()?.role !== 'owner') return;
+  const tx = (bankIncomeRows || []).find(row=>row.transactionId===txId);
+  const value = document.getElementById(`bank-income-existing-choice-${txId}`)?.value || '';
+  const [orderId,paymentId] = value.split('|');
+  const candidate = bankIncomeExistingCandidates(tx).find(({o,p})=>o.id===orderId&&p.id===paymentId);
+  if (!candidate) { alert('Выберите существующую оплату; операция должна быть проведена и ещё не связана.'); return; }
+  const {o,p} = candidate;
+  const sum = orderPaidTotal(o);
+  const oldAmount = Number(p.amount), amount = Number(tx.amount);
+  const remainder = oldAmount - amount;
+  if (Math.abs(sum - (Number(o.paid)||0)) > 0.005 || remainder < -0.0000001) { alert('Суммы прежних оплат не согласованы. Сначала проверьте карточку проекта.'); return; }
+  if (!confirm(`Привязать ${fmtMoney(amount)} от ${tx.date} к исторической оплате ${fmtMoney(oldAmount)} проекта ${o.number}? Общая оплаченная сумма останется ${fmtMoney(sum)}.`)) return;
+  // No addOrderPayment, deposit or status transition. Preserve original payment
+  // reference and dates on the remaining unconfirmed amount. Bank date applies only
+  // to the matched portion, never to the whole lump balance.
+  const account = bankIncomeFinanceAccount(tx);
+  const reconciled = {...p,id:remainder > 0.0000001 ? 'pay_'+uid() : p.id,amount,date:tx.date,
+    accountId:account?.id || p.accountId || null,bankTransactionId:txId,confirmed:true,
+    reconciliationSourcePaymentId:p.id,reconciliationOriginalDate:p.date,reconciliationOriginalAmount:oldAmount,
+    reconciliationAt:new Date().toISOString(),reconciliationBy:state.currentUserId||null};
+  const index = o.payments.findIndex(v=>v.id===paymentId);
+  if (index<0) return;
+  if (remainder > 0.0000001) o.payments.splice(index,1,{...p,amount:remainder},reconciled);
+  else o.payments.splice(index,1,reconciled);
+  if (Math.abs(orderPaidTotal(o)-sum)>0.0000001) { o.payments.splice(index,remainder>0.0000001?2:1,p); alert('Сумма изменилась. Сверка отменена.'); return; }
+  // Keep o.paid / deposit / completed state intact. The only changes are allocation
+  // of the existing amount, bank reference and an audit event.
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at:new Date().toISOString(),key:'payment_bank_reconciled_existing',by:state.currentUserId||null,note:`Сверка ${fmtMoney(amount)} от ${tx.date}; общая оплата ${fmtMoney(sum)} без изменений` });
+  save();
+  if (typeof cloudPersistConfirmed === 'function' && !(await cloudPersistConfirmed())) {
+    alert('Сохранение сверки ещё не подтверждено сервером. Обновите карточку и проверьте её прежде, чем повторять. Банк пока не отмечен.');
+    return;
+  }
+  try { await bankIncomeMarkBank(txId,{category_code:'CLIENT_PAYMENT',note:`Сверка существующей оплаты ${o.number||o.id}, без повторного дохода`}); }
+  catch (error) { console.warn('[Деньги] банк не отметил сверку',error); }
+  render();
+}
 /** «Не оплата клиента»: the bank keeps it as other income and it leaves this list. */
 async function bankIncomeDismiss(txId) {
   try {
@@ -22966,8 +23033,10 @@ function renderBankIncomeCard() {
       <div class="flex gap-2 flex-wrap items-center mt-2">
         <select id="bank-income-order-${tx.transactionId}" class="w-auto" style="max-width:100%">${options}</select>
         <button class="btn-primary" onclick="bankIncomeRecord('${tx.transactionId}')">Записать оплату</button>
+        <button class="btn-ghost" onclick="bankIncomeShowExisting('${tx.transactionId}')">Сверить уже записанную оплату</button>
         <button class="btn-ghost" onclick="bankIncomeDismiss('${tx.transactionId}')">Не оплата клиента</button>
       </div>
+      <div id="bank-income-existing-${tx.transactionId}" hidden class="mt-2 space-y-2"></div>
     </div>`;
   }).join('');
   return `<div class="card">${head}${items}${rows.length > 30 ? `<p class="text-xs text-gray-500 mt-3">Показаны 30 последних из ${rows.length}.</p>` : ''}</div>`;
