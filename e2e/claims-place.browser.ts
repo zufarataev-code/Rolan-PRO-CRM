@@ -124,7 +124,7 @@ async function main() {
       // A historical editor can open the same claim workflow without leaving the project.
       const historyClaim = card.locator('[data-hist-add-claim]');
       await historyClaim.waitFor({state: 'visible', timeout: 10_000});
-      const before = await card.evaluate((id: string) => { const w = window as any; const o = w.getOrder(id); return {status: o.status, paid: o.paid, count: w.db.orders.length, claims: (o.complaints || []).length}; }, DONE);
+      const before = await card.evaluate(`(() => { const o = getOrder(${JSON.stringify(DONE)}); return {status: o.status, paid: o.paid, count: db.orders.length, claims: (o.complaints || []).length}; })()`);
       await historyClaim.click();
       await card.locator(`[data-claim-create="${DONE}"]`).waitFor({state: 'visible', timeout: 10_000});
       await card.getByRole('button', {name: 'Отмена', exact: true}).click();
@@ -133,7 +133,7 @@ async function main() {
       await card.locator('#claim-description').fill('Историческая рекламация (тест)');
       await card.locator('[data-claim-create]').getByRole('button', {name: 'Сохранить', exact: true}).click();
       await historyClaim.waitFor({state: 'visible', timeout: 10_000});
-      const after = await card.evaluate((id: string) => { const w = window as any; const o = w.getOrder(id); return {status: o.status, paid: o.paid, count: w.db.orders.length, claims: (o.complaints || []).length}; }, DONE);
+      const after = await card.evaluate(`(() => { const o = getOrder(${JSON.stringify(DONE)}); return {status: o.status, paid: o.paid, count: db.orders.length, claims: (o.complaints || []).length}; })()`);
       assert.deepEqual(after, {...before, claims: before.claims + 1}, `${look}: history claim must not make a new project or change payment/stage`);
       assert.ok(new URL(page.url()).pathname.startsWith(`/crm/projects/${DONE}`), `${look}: the same project remains open`);
       await shot('3b-entry-card-new-claim');
