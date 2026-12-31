@@ -172,7 +172,8 @@ async function main() {
                 await one.getByRole('button', {name: 'Назад', exact: true}).click({timeout: 6_000});
                 await shows(unit, -1);
                 await one.getByRole('button', {name: 'Сегодня', exact: true}).click({timeout: 6_000});
-                await shows(unit, 0);
+                await shows('day', 0);
+                assert.equal(await one.getByRole('button', {name: 'День', exact: true}).getAttribute('aria-pressed'), 'true');
               }
               await one.getByRole('button', {name: 'Всё', exact: true}).click({timeout: 6_000});
               await shows('all', 0);
@@ -184,6 +185,36 @@ async function main() {
           page.off('pageerror', note);
           if (broken.length) failures.push(`${label} ${section.name}: page error ${broken[0]}`);
         }
+        // The calendar shares the control, but retains only the three calendar modes.
+        await expect('calendar common period bar', async () => {
+          await page.goto(base + '/crm/calendar', {waitUntil: 'networkidle', timeout: 45_000});
+          const one = page.locator('[data-rp-period]');
+          await one.waitFor({state: 'visible', timeout: 20_000});
+          assert.equal(await one.count(), 1);
+          assert.equal(await one.getByRole('button', {name: 'Год', exact: true}).count(), 0);
+          assert.equal(await one.getByRole('button', {name: 'Всё', exact: true}).count(), 0);
+          const shows = async (unit: string, offset: number) => {
+            await one.locator('[data-period-label]', {hasText: projectPeriodLabel(unit, offset)}).waitFor({state: 'visible', timeout: 6_000});
+            const count = await one.locator('[data-period-count]').innerText();
+            assert.match(count.trim(), /^\d+$/);
+          };
+          for (const [title, unit] of UNITS.filter(([, unit]) => unit !== 'year')) {
+            await one.getByRole('button', {name: 'Сегодня', exact: true}).click();
+            await shows('day', 0);
+            await one.getByRole('button', {name: title, exact: true}).click();
+            await shows(unit, 0);
+            await one.getByRole('button', {name: 'Назад', exact: true}).click();
+            await shows(unit, -1);
+            await one.getByRole('button', {name: 'Вперёд', exact: true}).click();
+            await shows(unit, 0);
+            await one.getByRole('button', {name: 'Сегодня', exact: true}).click();
+            await shows('day', 0);
+            assert.equal(await one.getByRole('button', {name: 'День', exact: true}).getAttribute('aria-pressed'), 'true');
+          }
+          const box = await one.boundingBox();
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `calendar filter overflows: ${JSON.stringify(box)}`);
+          await shot('calendar-period');
+        });
         await context.close();
       }
     }));
