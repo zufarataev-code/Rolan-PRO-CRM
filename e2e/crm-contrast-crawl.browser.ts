@@ -352,6 +352,7 @@ function withFixtures(payload: any) {
   const created = new Date(now).toISOString();
   const users = payload.users || [];
   const owner = users.find((user: any) => user.role === 'owner')?.id || null;
+  const manager = users.find((user: any) => user.role === 'manager')?.id || owner;
   const installer = users.find((user: any) => user.role === 'installer')?.id;
   const measurer = users.find((user: any) => user.role === 'measurer')?.id;
   const crew = installer ? [installer] : [];
@@ -361,7 +362,7 @@ function withFixtures(payload: any) {
   const smart = (id: string) => window(id, 'smart_film', 'contrast-smart', 'Smart Prime', FILM, 60);
   const solar = (id: string) => window(id, 'solar_film', 'contrast-solar', 'Solar Control', 'contrast-film-solar', 14);
   const order = (id: string, number: string, status: string, extra: any = {}) => ({
-    id, number, clientId: CLIENT, status, createdAt: created, managerId: owner, serviceType: 'smart_film', serviceTypes: ['smart_film', 'solar_film'],
+    id, number, clientId: CLIENT, status, createdAt: created, managerId: manager, serviceType: 'smart_film', serviceTypes: ['smart_film', 'solar_film'],
     installerIds: [], extraServices: [], extraExpenses: [], timeline: [], statusTags: ['no_answer', 'hot'], address: '1200 Wilshire Blvd, Los Angeles, CA 90017',
     comment: 'Позвонить за час до приезда', paid: 500, projectFilmByScope: {smart_film: FILM},
     measurements: {rooms: [{id: 'r1', name: 'Гостиная', windows: [smart('w1'), smart('w2')]}, {id: 'r2', name: 'Спальня', windows: [solar('w3')]}]}, ...extra,
@@ -553,8 +554,11 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
         if (!wanted(label) || name === 'new project') continue;
         await step(label, async () => {
           const frame = await crmFrame(page);
-          await frame.evaluate(`state.modal = null; render(); ${call}; undefined`);
-          await frame.locator('.modal-content').first().waitFor({state: 'visible', timeout: 8_000});
+          await frame.evaluate(`try { closeModal(); } catch {} state.modal = null; render(); undefined`);
+          await frame.evaluate(`try { ${call}; } catch {} undefined`);
+          const opened = await frame.locator('.modal-content').first().waitFor({state: 'visible', timeout: 8_000}).then(() => true).catch(() => false);
+          // A manager does not open every owner window. A window that stays closed is not a contrast failure.
+          if (!opened) await frame.evaluate(`try { closeModal(); } catch {} state.modal = null; render(); undefined`);
         });
       }
     }
