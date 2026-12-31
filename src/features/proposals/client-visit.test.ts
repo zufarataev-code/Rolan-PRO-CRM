@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { publicVisitWindowText } from "@/components/public-visit-card";
 import { applyVisitChange, nextVisit, publicVisitFromPayload, visitContact } from "./client-visit-core";
 
 // Owner, 2026-11-01: the client's link led into the staff CRM; the client could
@@ -158,5 +159,13 @@ test("a measurement booked as a window shows the client the same window (Owner, 
   delete data.orders[0].measurementWindowEndAt;
   assert.equal(publicVisitFromPayload(data, "o1", now)?.until, null);
   const card = readFileSync("src/components/public-visit-card.tsx", "utf8");
-  assert.match(card, /visit\.until \? `\$\{start\}–\$\{new Date\(visit\.until\)/);
+  assert.match(card, /const at = publicVisitWindowText\(visit, language\)/);
+});
+
+
+test("client portal preserves the actual Pacific date when UTC is already next day", () => {
+  const visit = { at: "2027-01-09T00:00:00.000Z", until: "2027-01-09T01:00:00.000Z" };
+  assert.equal(publicVisitWindowText(visit, "en"), "Friday, January 8, 16:00–17:00 PT");
+  assert.match(publicVisitWindowText(visit, "ru"), /8 января.*16:00–17:00 PT/);
+  assert.match(publicVisitWindowText({ at: "2027-01-09T07:30:00Z", until: "2027-01-09T08:30:00Z" }, "en"), /Friday, January 8, 23:30–Saturday, January 9, 00:30 PT/);
 });

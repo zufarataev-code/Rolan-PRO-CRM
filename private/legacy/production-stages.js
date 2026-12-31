@@ -13678,12 +13678,11 @@ function measureWindowTimeText(o) {
   return w.exact ? measureClockText(w.start) : `${measureClockText(w.start)}–${measureClockText(w.end)}`;
 }
 /** Date and arrival window as the team and the client see it: «18.12.2026, 08:00–09:00». */
-function measureWhenText(o) {
+function measureWhenText(o, locale = typeof state !== 'undefined' && state.lang === 'en' ? 'en-US' : 'ru-RU') {
   const w = measureWindow(o);
   if (!w) return '';
   // The manager may be in another time zone. The start date/time and the end
   // must both describe the same Los Angeles booking, never the device clock.
-  const locale = typeof state !== 'undefined' && state.lang === 'en' ? 'en-US' : 'ru-RU';
   const dateText = ms => new Date(ms).toLocaleDateString(locale, {
     timeZone: 'America/Los_Angeles', day: '2-digit', month: '2-digit', year: 'numeric',
   });

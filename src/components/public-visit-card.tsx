@@ -34,6 +34,22 @@ export function visitTimePassed(visit: { at: string; locked?: string | null }, n
   return Number.isFinite(at) && at <= now;
 }
 
+/** Display a project visit in its Los Angeles booking zone, independent of browser time. */
+export function publicVisitWindowText(visit: { at: string; until?: string | null }, language: "ru" | "en") {
+  const locale = language === "ru" ? "ru-RU" : "en-US";
+  const timeZone = "America/Los_Angeles";
+  const dateOptions = { timeZone, weekday: "long", month: "long", day: "numeric" } as const;
+  const clockOptions = { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+  const startDate = new Date(visit.at);
+  const day = (date: Date) => date.toLocaleDateString(locale, dateOptions);
+  const clock = (date: Date) => date.toLocaleTimeString(locale, clockOptions);
+  const start = `${day(startDate)}, ${clock(startDate)}`;
+  const end = visit.until ? new Date(visit.until) : null;
+  return (end && end > startDate
+    ? `${start}–${day(end) !== day(startDate) ? day(end) + ", " : ""}${clock(end)}`
+    : start) + " PT";
+}
+
 // Owner, 2026-11-01: the client sees the next visit on the proposal page and
 // asks to move or cancel it here; the manager confirms in the CRM.
 export function PublicVisitCard({ accessToken, language, apiPath, standalone = false }: { accessToken: string; language: "ru" | "en"; apiPath?: string; standalone?: boolean }) {
@@ -66,9 +82,7 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
   // the visit page itself (standalone) still shows it with the manager's phone.
   if (!standalone && visitTimePassed(visit)) return null;
   const title = TITLES[visit.type][language];
-  const start = new Date(visit.at).toLocaleString(ru ? "ru-RU" : "en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-  // A measurement booked as a window (8–9) shows the same window the manager chose.
-  const at = visit.until ? `${start}–${new Date(visit.until).toLocaleTimeString(ru ? "ru-RU" : "en-US", { hour: "numeric", minute: "2-digit" })}` : start;
+  const at = publicVisitWindowText(visit, language);
 
   async function send() {
     if (!mode) return;
@@ -158,7 +172,7 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
       ) : (
         <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
           {mode === "reschedule" ? (
-            <label style={{ display: "grid", gap: 4 }}>{ru ? "Новое удобное время" : "New time that suits you"}
+            <label style={{ display: "grid", gap: 4 }}>{ru ? "Новое удобное время (местное время устройства)" : "New time (your device’s local time)"}
               <input type="datetime-local" value={when} onChange={event => setWhen(event.target.value)} style={{ minHeight: 44, padding: "0 10px", borderRadius: 10, border: "1px solid var(--visit-line, #cbd5e1)" }} />
             </label>
           ) : null}

@@ -249,9 +249,22 @@ test("appointment notices use a single Pacific clock for both start and end even
   vm.runInContext(fn(legacy, "smsVars") + "\nasync " + fn(legacy, "notifyClientEventScheduled"), ctx);
   await ctx.notifyClientEventScheduled("o1", "measure");
   assert.equal(notices.length, 1);
-  assert.match(notices[0][2], /29\.12\.2026, 09:00–10:00/);
-  assert.match(notices[0][4].smsBody, /29\.12\.2026, 09:00–10:00/);
+  assert.match(notices[0][2], /12\/29\/2026, 09:00–10:00 PT/);
+  assert.match(notices[0][4].smsBody, /12\/29\/2026, 09:00–10:00 PT/);
   assert.doesNotMatch(notices[0][2] + notices[0][4].smsBody, /19:00/);
+  assert.match(notices[0][1], /ROLANPRO measurement scheduled/);
+  assert.match(notices[0][2], /Hi Anna,/);
+  assert.doesNotMatch(notices[0][2], /Здравствуйте|назначен/);
+  // UTC changes the date, but the customer and Pacific reminders must stay on Friday.
+  o.measurementAt = "2027-01-09T00:00:00Z";
+  o.measurementWindowEndAt = "2027-01-09T01:00:00Z";
+  ctx.fmtDateTime = () => "09.01.2027, 02:00";
+  await ctx.notifyClientEventScheduled("o1", "measure");
+  assert.equal(notices.length, 2);
+  assert.match(notices[1][2], /01\/08\/2027, 16:00–17:00 PT/);
+  assert.match(notices[1][4].smsBody, /01\/08\/2027, 16:00–17:00 PT/);
+  assert.doesNotMatch(notices[1][2] + notices[1][4].smsBody, /01\/09\/2027|02:00/);
+
 });
 
 test("Pacific measurement date and time remain correct in summer, for exact times and across midnight", () => {
