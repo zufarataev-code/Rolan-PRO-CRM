@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PhoneIcon, PlayIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -35,14 +35,18 @@ export function LeadCallButton({ leadId, phone, mode, onCalled }: { leadId: stri
   const [note, setNote] = useState("");
   const path = `/api/v1/leads/${encodeURIComponent(leadId)}/call`;
 
+  // The button is a link (tel:), so `disabled` does not stop a second tap: a ref keeps one callback in flight.
+  const calling = useRef(false);
   const viaZadarma = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    // A link stays clickable while it waits: a second tap must not ask Zadarma for a second call.
-    if (busy) return;
+    if (calling.current) return;
+    calling.current = true;
     setBusy(true);
     setNote("");
-    const { data, error } = await api<{ mode: "callback" | "dial"; message: string; phone?: string }>(path, { method: "POST" });
-    setBusy(false);
+    const { data, error } = await api<{ mode: "callback" | "dial"; message: string; phone?: string }>(path, { method: "POST" }).finally(() => {
+      calling.current = false;
+      setBusy(false);
+    });
     if (data?.mode === "dial") window.location.href = `tel:${data.phone || phone}`;
     setNote(data?.message || error);
     onCalled();
