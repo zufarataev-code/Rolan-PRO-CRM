@@ -58,3 +58,16 @@ test("reference tabs are UI-only and keep each project's selected tab",()=>{
   assert.match(feed,/projectCardGateChecklist\(o,/);
   assert.match(feed,/projectPassVisitHtml\(o\)/);
 });
+
+test("reference scope keeps one service ledger and no nested scroll, without changing shared edit actions",()=>{
+  const scope=fn(stages,"renderProjectCardServices");
+  assert.match(scope,/data-compact-scope/);
+  assert.match(scope,/referenceCompact \? '' : `<div class="project-service-ledger-head"/);
+  assert.match(scope,/referenceMaterial \+ officeFacts/);
+  assert.match(scope,/referenceCompact \? referenceDetails : ''/);
+  assert.match(scope,/referenceCompact \? `<details class="project-ref-schedule"><summary>Подсказки по составу проекта/);
+  assert.match(scope,/projectCardSetPrice/);
+  assert.match(scope,/projectCardRemoveLine/);
+  assert.match(scope,/projectTotalEditHtml\(o\)/);
+  assert.match(html,/\[data-compact-scope\] .project-service-list \{\s*max-height:none; overflow:visible/);
+});

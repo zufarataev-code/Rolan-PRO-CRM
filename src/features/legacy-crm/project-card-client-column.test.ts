@@ -23,7 +23,8 @@ test("a collapsed office service shows compact material facts with price, «Из
   assert.match(stages, /const edit = money && \(!CLOSED_PROJECT_STATUSES\.includes\(o\.status\) \|\| currentUser\(\)\?\.role === 'owner'\);/);
   assert.match(stages, /'✏️ Изменить' : 'Подробнее'/);
   assert.match(stages, /class="project-service-remove"[^`]*onclick="projectCardRemoveLine\('\$\{o\.id\}','\$\{jsQuote\(line\.key\)\}'\)">🗑<\/button>/);
-  assert.match(stages, /\$\{manage \? \(referenceCompact \? referenceMaterial \+ officeFacts \+ referenceDetails : officeFacts \+ officeDetails\) :/, "office summary shows materials and facts; other roles only when opened");
+  assert.match(stages, /\$\{manage \? \(referenceCompact \? referenceMaterial \+ officeFacts : officeFacts \+ officeDetails\) :/, "office summary shows materials and facts; other roles only when opened");
+  assert.match(stages, /\$\{manage && referenceCompact \? referenceDetails : ''\}<button type="button" class="project-service-arrow"/, "details and edit stay in one action row");
   assert.match(cabinet, /function projectCardRemoveLine\(oid, key\) \{\s*projectEditorRemove\(oid, key\);/);
   assert.match(html, /\.project-service-row \{ grid-template-columns:minmax\(0,1fr\) auto auto; \}/);
 });

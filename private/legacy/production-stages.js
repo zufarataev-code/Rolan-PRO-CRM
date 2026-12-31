@@ -1933,13 +1933,13 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       ${line.kind === 'included' ? `<span class="project-v2-service-included">${academyEsc(projectLineNote(line))}</span>` : ''}
     </div>`;
     const referenceDetails = `<details class="project-ref-line-more" ${selected ? 'open' : ''}><summary>Детали</summary>${officeDetails}<div class="project-v2-calculation">Расчёт: ${academyEsc(calculation.label)}</div></details>`;
-    const referenceMaterial = (paneQty !== null && materials.length) ? `<small class="project-ref-line-material">${materials.map(academyEsc).join(', ')}</small>` : '';
+    const referenceMaterial = (paneQty !== null || materials.length) ? `<small class="project-ref-line-material">${paneQty !== null ? 'Плёнка: ' : 'Материал: '}${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</small>` : '';
     const refWorkHue = referenceCompact ? projectReferenceWorkHue(line) : '';
     return `<div data-project-line="${academyEsc(line.key)}">
       <div class="project-service-row ${selected ? 'selected' : ''}${manage ? ' project-v2-service-row' : ''}" data-service-row="${academyEsc(line.key)}"${refWorkHue ? ` style="--ref-work-hue:${refWorkHue}"` : ''}>
         <div class="project-service-summary">
           <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status" data-service-status="${academyEsc(status)}">${academyEsc(statusLabel)}</span></div>
-          ${manage ? (referenceCompact ? referenceMaterial + officeFacts + referenceDetails : officeFacts + officeDetails) :
+          ${manage ? (referenceCompact ? referenceMaterial + officeFacts : officeFacts + officeDetails) :
             `<div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
           ${selected ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
           <div class="project-service-facts">
@@ -1953,10 +1953,10 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
         ${!manage && !selected && money ? (inlinePrice
           ? `<label class="project-service-price project-service-price-edit" data-inline-price="${academyEsc(line.key)}"><span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${priceInput('project-service-price-input')}${sumInput ? '' : `<b>${fmtMoney(line.price)}</b>`}</label>`
           : `<span class="project-service-price">${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</span>`) : ''}
-        <span class="project-service-buttons">
-          <button type="button" class="project-service-arrow" onclick="projectCardSelectLine('${o.id}','${jsQuote(line.key)}',${!manage})" aria-expanded="${selected ? 'true' : 'false'}" aria-label="${selected ? 'Свернуть' : 'Открыть'} услугу ${academyEsc(line.name)}">${selected ? '← Все услуги' : `${edit || plan ? '✏️ Изменить' : 'Подробнее'} ›`}</button>
+        <div class="project-service-buttons">
+          ${manage && referenceCompact ? referenceDetails : ''}<button type="button" class="project-service-arrow" onclick="projectCardSelectLine('${o.id}','${jsQuote(line.key)}',${!manage})" aria-expanded="${selected ? 'true' : 'false'}" aria-label="${selected ? 'Свернуть' : 'Открыть'} услугу ${academyEsc(line.name)}">${selected ? '← Все услуги' : `${edit || plan ? '✏️ Изменить' : 'Подробнее'} ›`}</button>
           ${removable && line.kind !== 'included' ? `<button type="button" class="project-service-remove" title="Удалить услугу" aria-label="Удалить услугу ${academyEsc(line.name)}" onclick="projectCardRemoveLine('${o.id}','${jsQuote(line.key)}')">🗑</button>` : ''}
-        </span>
+        </div>
         ${manage && money ? `<div class="project-v2-line-total"><span class="project-v2-total-label">Сумма услуги</span><b>${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</b></div>` : ''}
       </div>
       ${!selected && inlinePrice && money ? projectLinePriceResultHtml(o.id, line.key) : ''}
@@ -2000,15 +2000,16 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       <div class="project-direction-services">${directionLines.map(row).join('') + direction.pending.map(pendingRow).join('')}${!directionLines.length && !direction.pending.length ? `<button type="button" class="project-direction-line pending" onclick="${open}"><span>Услуг пока нет</span><span>добавить →</span></button>` : ''}</div>
     </section>`;
   }).join('');
-  return `<section class="project-service-ledger" data-project-card-services>
-    <div class="project-service-ledger-head"><div><div class="project-service-ledger-title">Состав проекта <span class="tag">${lines.length + pending.length}</span></div><div class="project-service-ledger-sub">Проект может включать несколько направлений. У каждой услуги — свой объём, цена, дата, исполнитель, этапы и расходы.</div></div></div>
+  const recommendations = manage ? projectRecommendationsHtml(o) : '';
+  return `<section class="project-service-ledger" data-project-card-services${referenceCompact ? ' data-compact-scope' : ''}>
+    ${referenceCompact ? '' : `<div class="project-service-ledger-head"><div><div class="project-service-ledger-title">Состав проекта <span class="tag">${lines.length + pending.length}</span></div><div class="project-service-ledger-sub">Проект может включать несколько направлений. У каждой услуги — свой объём, цена, дата, исполнитель, этапы и расходы.</div></div></div>`}
     ${money && typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
     ${typeof projectCashierMapHtml === 'function' ? projectCashierMapHtml(o, directions, { money, edit }) : ''}
     <div class="project-service-list">${directionCards || '<div class="p-4 text-sm text-gray-500">В проекте пока нет услуг.</div>'}</div>
     ${production && typeof projectScopeRemovedServices === 'function' ? projectScopeRemovedServices(o).map(item => `<div class="project-service-row" data-scope-removed="${academyEsc(item.key)}"><b>${academyEsc(item.name)}</b>${money ? ` · утверждено ${typeof fmtMoneyCents === 'function' ? fmtMoneyCents(item.approvedAmount) : fmtMoney(item.approvedAmount)}` : ''}${projectScopePendingHtml(o, item.key)}</div>`).join('') : ''}
     ${sizes ? `<div class="project-v2-size-actions">${sizes}</div>` : ''}
     <div class="project-service-footer"><span>${economics ? `Материал ${fmtMoney(total('materialCost'))} · работа ${fmtMoney(total('installerPay'))}` : `${lines.length} позиций`}</span>${money ? (edit && lines.length ? projectTotalEditHtml(o) : `<strong>Клиенту ${fmtMoneyCents(orderRevenue(o))}</strong>`) : ''}</div>
-    ${manage ? projectRecommendationsHtml(o) : ''}
+    ${recommendations ? (referenceCompact ? `<details class="project-ref-schedule"><summary>Подсказки по составу проекта</summary>${recommendations}</details>` : recommendations) : ''}
     ${manage && money ? `<details class="project-v2-expenses"><summary>Расходы проекта · открыть</summary>${projectDirectExpensesHtml(o)}</details>` : ''}
     ${production ? (referenceCompact ? `<details class="project-ref-schedule"><summary>График работ и исполнители</summary>${renderProjectCardSchedule(o, projectCardUnplanned(o), plan)}</details>` : renderProjectCardSchedule(o, projectCardUnplanned(o), plan)) : ''}
   </section>`;
