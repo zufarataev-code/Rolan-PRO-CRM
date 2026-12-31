@@ -419,6 +419,10 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     const follow = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       const href = crmNavigateTarget(event.data);
+      // Calendar is a native screen. On browser Back the parked working
+      // frame may still emit its old project hash after the top-level URL
+      // has already returned to the calendar. It must not reopen that card.
+      if (/^\/crm\/calendar\/?$/.test(window.location.pathname)) return;
       if (href && href !== window.location.pathname) router.push(href);
     };
     window.addEventListener("message", follow);

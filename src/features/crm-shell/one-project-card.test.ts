@@ -122,3 +122,32 @@ test("a lead becomes a project in the one working CRM, not in a second CRM insid
   assert.match(leads, /router\.push\("\/crm\/section\/leads"\);\s*void runInWorkingCrm/);
   assert.match(leads, /getAttribute\("data-view"\) === "leads" && Boolean\(win\.convertLead/, "conversion waits for the leads section, which closes open windows");
 });
+
+test("calendar Back consumes the legacy click and waits for confirmation with a single native return", async () => {
+  const href = "/crm/calendar?mode=week&day=2026-12-23";
+  let click: ((event: any) => void) | undefined;
+  let acknowledge!: (ok: boolean) => void;
+  let saves = 0, prevented = 0, stopped = 0, alerts = 0;
+  const posted: unknown[] = [];
+  let cover: any;
+  const parent = { location: { pathname: "/crm/projects/o77", search: "?returnTo=" + encodeURIComponent(href) }, postMessage: (data: unknown) => { posted.push(data); parent.location.pathname = "/crm/calendar"; } };
+  const win: any = { location: { hash: "#/order/o77", origin: "https://crm.test" }, parent, top: {}, addEventListener() {}, cloudHasPendingChanges: () => true, cloudPersistConfirmed: () => { saves++; return new Promise<boolean>(resolve => { acknowledge = resolve; }); }, alert: () => alerts++ };
+  win.self = win;
+  const doc = { documentElement: { setAttribute() {}, getAttribute: () => "emerald" },
+    addEventListener(name: string, fn: any) { if (name === "click") click = fn; },
+    createElement: () => ({ setAttribute() {}, style: {}, textContent: "", remove() { cover = null; } }),
+    body: { appendChild(node: any) { cover = node; } } };
+  vm.runInNewContext(EMBED_FRAME_SCRIPT.replace(/<\/?script>/g, ""), {window:win,document:doc,URLSearchParams,decodeURIComponent,encodeURIComponent,String,setTimeout,clearTimeout});
+  const event = { target: { closest: () => true }, preventDefault: () => prevented++, stopImmediatePropagation: () => stopped++ };
+  click?.(event); click?.(event);
+  assert.equal(prevented, 2); assert.equal(stopped, 2); assert.equal(saves, 1);
+  assert.equal(posted.length, 0); assert.match(cover.textContent,/Сохраняю/);
+  acknowledge(false);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(posted.length, 0); assert.equal(alerts,1); assert.equal(cover,null);
+  click?.(event);
+  assert.equal(saves,2); acknowledge(true);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(plain(posted),[{ type:"rp-crm-navigate",href }]);
+  assert.equal(cover,null);
+});
