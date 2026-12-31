@@ -1,3 +1,4 @@
+import { taskAudience, taskVisibleTo, restrictTaskAudience } from "@/features/crm-shell/task-visibility";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -99,8 +100,8 @@ export function filterTasks(payload: Row, args: Row, scope: TaskScope, now = new
   const query = text(args.query, 80).toLowerCase();
   const who = text(args.responsible, 120);
   const person = who ? findPerson(team, who).person : null;
-  let list = rows(payload.tasks);
-  if (scope) list = list.filter((task) => scope.includes(text(task.responsibleId, 80)) || (Array.isArray(task.teamIds) && task.teamIds.some((id) => scope.includes(String(id)))));
+  let list = rows(scope ? restrictTaskAudience(payload, scope).tasks : payload.tasks);
+  if (scope) list = list.filter((task) => taskAudience(task) ? taskVisibleTo(task, false, scope) : scope.includes(text(task.responsibleId, 80)) || (Array.isArray(task.teamIds) && task.teamIds.some((id) => scope.includes(String(id)))));
   if (status === "overdue") list = list.filter((task) => text(task.status, 20) !== "done" && instantOf(text(task.dueAt, 40)) < now.getTime());
   else if (status !== "all") list = list.filter((task) => (status === "done" ? text(task.status, 20) === "done" : text(task.status, 20) !== "done"));
   if (who) list = person ? list.filter((task) => text(task.responsibleId, 80) === person.id) : [];

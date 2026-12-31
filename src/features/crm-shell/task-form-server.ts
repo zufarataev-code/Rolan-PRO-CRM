@@ -1,3 +1,4 @@
+import { taskAudience, taskVisibleTo } from "./task-visibility";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -74,12 +75,16 @@ export async function readTaskForm(input: {
     .map((user) => ({ id: text(user.id, 80), name: text(user.name, 120) || "Сотрудник", role: text(user.role, 40) }));
   const taskId = text(input.taskId, 80).replace(/^task:/, "");
   const task = taskId ? rows(payload.tasks).find((item) => text(item.id, 80) === taskId) : null;
+  if (taskId && (!task || !taskVisibleTo(task, actor.role === "owner", legacyUserIds.length ? legacyUserIds : [actor.id]))) return { ok: false as const, status: 404, message: "Задача не найдена." };
+  const readOnly = Boolean(task && taskAudience(task) && actor.role !== "owner");
+  const linkedProject = task ? visibleOrders(payload, actor, legacyUserIds).find(order => text(order.id, 80) === text(task.orderId, 80)) : null;
   const due = task ? taskFormDue(text(task.dueAt, 40), text(task.title, 160)) : { date: "", time: "" };
   const responsibleId = task ? text(task.responsibleId, 80) : "";
   return {
     ok: true as const,
     data: {
       me: actor,
+      readOnly,
       team,
       palette: taskPalette(colors),
       taskColor: defaultTaskColor(null, colors) || TASK_KIND_COLOR,
@@ -90,11 +95,13 @@ export async function readTaskForm(input: {
             title: text(task.title, 160),
             date: due.date,
             time: due.time,
-            projectId: text(task.orderId, 80),
-            outsideProject: !text(task.orderId, 80),
+            projectId: linkedProject ? text(task.orderId, 80) : "",
+            outsideProject: !linkedProject,
             responsibleId: team.some((person) => person.id === responsibleId) ? responsibleId : actor.id,
-            color: text(task.color, 7) || defaultTaskColor(rows(payload.orders).find((order) => text(order.id, 80) === text(task.orderId, 80)) ?? null, colors),
+            color: text(task.color, 7) || defaultTaskColor(linkedProject, colors),
             notes: text(task.notes, 600),
+            visibility: taskAudience(task),
+            visibleToIds: actor.role === "owner" && Array.isArray(task.visibleToIds) ? task.visibleToIds : [],
           }
         : undefined,
     },
@@ -118,7 +125,7 @@ export async function saveOfficeTask(input: {
     const taskId = text(input.body.id, 80).replace(/^task:/, "");
     const tasks = rows(view.tasks);
     const existing = taskId ? tasks.find((task) => text(task.id, 80) === taskId) ?? null : null;
-    if (taskId && !existing) return { ok: false as const, status: 404, message: "Задача не найдена." };
+    if (taskId && (!existing || !taskVisibleTo(existing, actor.role === "owner", legacyUserIds.length ? legacyUserIds : [actor.id]))) return { ok: false as const, status: 404, message: "Задача не найдена." };
     const planned = planOfficeTask(view, input.body, actor, { existing });
     if (!planned.ok) return { ok: false as const, status: 400, message: planned.message };
     if (existing) {

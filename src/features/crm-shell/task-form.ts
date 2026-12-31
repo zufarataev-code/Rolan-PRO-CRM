@@ -5,6 +5,8 @@
  * that same record so the calendar can paint the card.
  */
 
+import { taskAudience, type TaskVisibility } from "./task-visibility";
+
 export const TASK_KIND_COLOR = "#7c3aed";
 
 export const CALENDAR_TASK_PALETTE = [
@@ -135,6 +137,8 @@ export type TaskFormInput = {
   responsibleId?: unknown;
   color?: unknown;
   notes?: unknown;
+  visibility?: unknown;
+  visibleToIds?: unknown;
 };
 
 export type TaskFormPerson = { id: string; name: string; role: string };
@@ -155,6 +159,8 @@ export type PlannedTask = {
   doneAt: null;
   /** Only a save from the calendar form. The calendar shows a task only with this stamp. */
   source?: "calendar";
+  visibility?: TaskVisibility;
+  visibleToIds?: string[];
 };
 
 /** Editing keeps every person already on the task. A new responsible person is added, and nobody is dropped. */
@@ -199,6 +205,19 @@ export function planOfficeTask(
   const existing = options.existing;
   const now = options.now ?? new Date();
   const responsibleId = text(person.id, 80);
+  const prior = existing ? taskAudience(existing) : undefined;
+  const visibility = input.visibility === "legacy" ? undefined : input.visibility ?? prior;
+  let audience: Pick<PlannedTask, "visibility" | "visibleToIds"> = {};
+  if (visibility !== undefined || prior) {
+    if (actor.role !== "owner") return { ok: false, message: "Видимость задачи меняет владелец." };
+    if (visibility !== "owner" && visibility !== "selected" && visibility !== "team") return { ok: false, message: "Выберите, кому видна задача." };
+    const raw = input.visibleToIds ?? existing?.visibleToIds ?? [];
+    if (!Array.isArray(raw) || raw.some(id => typeof id !== "string" || !team.some(user => user.id === id))) return { ok: false, message: "Выберите сотрудников из команды." };
+    const selected = [...new Set(raw as string[])];
+    if (visibility === "selected" && !selected.length) return { ok: false, message: "Выберите хотя бы одного сотрудника." };
+    if (person.role !== "owner" && (visibility === "owner" || (visibility === "selected" && !selected.includes(responsibleId)))) return { ok: false, message: "Ответственный должен видеть задачу." };
+    audience = { visibility, visibleToIds: visibility === "selected" ? selected : [] };
+  }
 
   return {
     ok: true,
@@ -207,8 +226,9 @@ export function planOfficeTask(
       title,
       dueAt,
       teamIds: keptTeamIds(existing, responsibleId),
+      ...audience,
       responsibleId,
-      clientId: order ? text(order.clientId, 80) || null : existing ? text(existing.clientId, 80) || null : null,
+      clientId: order ? text(order.clientId, 80) || null : existing && !audience.visibility ? text(existing.clientId, 80) || null : null,
       orderId: order ? text(order.id, 80) : null,
       notes: text(input.notes, 600) || (existing ? text(existing.notes, 600) : ""),
       color,

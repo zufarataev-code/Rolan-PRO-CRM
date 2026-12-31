@@ -1,3 +1,4 @@
+import { taskAudience, taskVisibleTo, safeExplicitTaskLinks } from "@/features/crm-shell/task-visibility";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { projectServicesFinished, projectServicesStarted, serviceGroupIds, serviceGroupName, serviceGroupScope } from "@/features/legacy-crm/service-solutions";
 import { mergeFieldProductionStages } from "@/features/legacy-crm/production-stages";
@@ -427,6 +428,7 @@ export function createFieldWorkspace(
     );
   };
 
+  const taskPeople = new Map((Array.isArray(payload.users) ? payload.users : []).filter(isObject).map(user => [String(user.id), String(user.name || "")]));
   const users = (Array.isArray(payload.users) ? payload.users : [])
     .filter(isObject)
     .filter((user) => referencedUserIds.has(String(user.id || "")))
@@ -476,8 +478,12 @@ export function createFieldWorkspace(
       .map((record) => redactFinancialData(clone(record))),
     tasks: (Array.isArray(payload.tasks) ? payload.tasks : [])
       .filter(isObject)
-      .filter(linkedRecord)
-      .map((record) => redactFinancialData(clone(record))),
+      .filter(record => taskAudience(record) ? taskVisibleTo(record, false, [...identityIds]) : linkedRecord(record))
+      .map(record => {
+        const safe = safeExplicitTaskLinks(record, orderIds, clientIds);
+        // A shared task may name its responsible person without exposing their staff card.
+        return redactFinancialData(clone(taskAudience(record) ? { ...safe, responsibleName: taskPeople.get(String(record.responsibleId)) || "" } : safe));
+      }),
     reviews: [],
     // Owner, 2026-12-03: the owner's bonus is shown in the employee's own cabinet as a separate
     // line «бонус сверх сделки». Each specialist gets only their own; a field save never writes it.
@@ -896,6 +902,7 @@ export function mergeFieldWorkspace(
       .map((task) => [String(task.id || ""), task]),
   );
   const taskAssigned = (task: JsonObject) => {
+    if (taskAudience(task)) return taskVisibleTo(task, false, [...identityIds]) && identityIds.has(String(task.responsibleId));
     const teamIds = Array.isArray(task.teamIds) ? task.teamIds.map(String) : [];
     return (
       identityIds.has(String(task.responsibleId || "")) ||
@@ -908,17 +915,18 @@ export function mergeFieldWorkspace(
     if (!taskAssigned(currentTask)) return [currentTask];
     const submitted = submittedTasks.get(String(currentTask.id || ""));
     if (!submitted) {
+      if (taskAudience(currentTask)) return [currentTask];
       return identityIds.has(String(currentTask.createdBy || "")) ? [] : [currentTask];
     }
     const next = clone(currentTask);
     if (submitted.status === "open" || submitted.status === "done") next.status = submitted.status;
     if ("doneAt" in submitted) next.doneAt = submitted.doneAt;
-    if (typeof submitted.notes === "string") next.notes = submitted.notes;
+    if (!taskAudience(currentTask) && typeof submitted.notes === "string") next.notes = submitted.notes;
     return [next];
   });
   const existingTaskIds = new Set(currentTasks.map((task) => String(task.id || "")));
   for (const submitted of submittedTasks.values()) {
-    if (existingTaskIds.has(String(submitted.id || ""))) continue;
+    if (existingTaskIds.has(String(submitted.id || "")) || taskAudience(submitted)) continue;
     const teamIds = Array.isArray(submitted.teamIds) ? submitted.teamIds.map(String) : [];
     const responsibleId = String(submitted.responsibleId || "");
     const clientId = String(submitted.clientId || "");

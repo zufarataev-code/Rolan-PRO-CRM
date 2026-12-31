@@ -504,7 +504,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                 <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
               </h2>
               {dayEvents.length ? (
-                <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} onOpenTask={(taskId) => openTaskForm(selectedDay, undefined, taskId)} />
+                <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} onOpenTask={canCreateTask ? (taskId) => openTaskForm(selectedDay, undefined, taskId) : undefined} />
               ) : (
                 <button
                   type="button"
@@ -519,7 +519,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
           {mode === "week" ? (
             <>
-            <PhoneWeek days={days} byDay={numberedByDay} today={today} onOpenDay={openDay} onEmptySlot={(day) => openTaskForm(day)} onOpenTask={(taskId) => openTaskForm(selectedDay, undefined, taskId)} />
+            <PhoneWeek days={days} byDay={numberedByDay} today={today} onOpenDay={openDay} onEmptySlot={(day) => openTaskForm(day)} onOpenTask={canCreateTask ? (taskId) => openTaskForm(selectedDay, undefined, taskId) : undefined} />
             {/* On a computer the week stays seven columns of cards. */}
             <div className="crm-cal-board hidden lg:grid lg:grid-cols-7 lg:items-start lg:gap-1" aria-label="Неделя по дням">
               {days.map((day) => {
@@ -551,7 +551,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                         <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
                       </button>
                     </h2>
-                    <DayCards events={events} onOpenTask={(taskId) => openTaskForm(day, undefined, taskId)} />
+                    <DayCards events={events} onOpenTask={canCreateTask ? (taskId) => openTaskForm(day, undefined, taskId) : undefined} />
                   </section>
                 );
               })}

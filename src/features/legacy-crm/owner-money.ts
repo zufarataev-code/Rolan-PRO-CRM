@@ -1,3 +1,4 @@
+import { restrictTaskAudience } from "@/features/crm-shell/task-visibility";
 import { ROLE_CODES } from "@/lib/auth/constants";
 
 /**
@@ -79,7 +80,7 @@ export function withoutOwnerMoney<T extends JsonObject>(payload: T, ownLegacyIds
   }
   // Employee cards are left to serviceSolutionsForViewer (hideOtherPeoplesPay, owner 2026-12-22):
   // it removes a colleague's pay numbers and keeps how he is paid, which the CRM's screens need.
-  return result as T;
+  return restrictTaskAudience(result, ownLegacyIds) as T;
 }
 
 /**

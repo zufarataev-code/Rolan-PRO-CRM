@@ -5,6 +5,9 @@ import vm from "node:vm";
 
 import { composeEngineSource, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmMoneyFrame, crmMoneyTab, crmNavFor, crmSectionMoved, crmSectionSrc } from "./nav";
+import { restrictTaskAudience } from "./task-visibility";
+import { createFieldWorkspace } from "@/features/legacy-crm/field-workspace";
+import { ROLE_CODES } from "@/lib/auth/constants";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
 const source = composeEngineSource();
@@ -647,4 +650,25 @@ test("a November imported appointment with no actual work date never moves an Oc
   }
   const req={model:"overview" as const};
   assert.deepEqual(runCrmEngine(next,owner,req,custom),runCrmEngine(data,owner,req,custom));
+});
+
+test("shared-calendar audience respects server projection for office and field roles", () => {
+  const tasks = [
+    {id:"private-task",visibility:"owner",responsibleId:"u_o1"},
+    {id:"selected-task",visibility:"selected",visibleToIds:["u_m1"],responsibleId:"u_o1"},
+    {id:"team-task",visibility:"team",responsibleId:"u_o1"},
+  ].map(task => ({...task,title:task.id,status:"open",source:"calendar",dueAt:"2026-04-22T11:00",teamIds:["u_o1"]}));
+  const input = {...payload,tasks};
+  const q = {model:"calendar" as const,from:"2026-04-20",to:"2026-04-26"};
+  const ids = (model: CrmCalendar) => model.events.filter(e=>e.kind==="task").map(e=>e.id);
+  assert.deepEqual(ids(runCrmEngine<CrmCalendar>(input,owner,q,script)),["task:private-task","task:selected-task","task:team-task"]);
+  const manager = {legacyUserIds:["u_m1"],role:"manager" as const,timeZone:"America/Los_Angeles"};
+  assert.deepEqual(ids(runCrmEngine<CrmCalendar>(restrictTaskAudience(input,["u_m1"]),manager,q,script)),["task:selected-task","task:team-task"]);
+  for (const [role, code] of [["installer",ROLE_CODES.INSTALLER],["measurer",ROLE_CODES.CONSULTANT]] as const) {
+    const card = (payload.users as Record<string,unknown>[]).find(user=>user.role===role);
+    assert.ok(card);
+    const legacyUserIds=[String(card.id)];
+    const scoped=createFieldWorkspace(input,[code],legacyUserIds);
+    assert.deepEqual(ids(runCrmEngine<CrmCalendar>(scoped,{legacyUserIds,role,timeZone:"America/Los_Angeles"},q,script)),["task:team-task"]);
+  }
 });

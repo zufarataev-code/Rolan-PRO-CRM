@@ -30355,7 +30355,8 @@ function taskLinkInfo(t) {
     const number = projectNumber.exec(`${t.title || ''} ${t.notes || ''}`);
     if (number) order = orders.find(o => o && o.number === number[0]) || null;
   }
-  const client = t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
+  if (t.visibility && (!t.orderId || (order && !visibleOrdersForUser().some(o => o.id === order.id)))) order = null;
+  const client = t.visibility && !order ? null : t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
   const prospect = t.prospectId && Array.isArray(db.coldProspects) ? coldProspect(t.prospectId) : null;
   const doNotCall = !!(prospect && (prospect.doNotCall || prospect.status === 'do_not_call'));
   const lead = leadId ? ((state.leadsCache || []).find(l => l && l.id === leadId) || (typeof canonicalLeadRow === 'function' ? canonicalLeadRow(leadId) : null)) : null;
@@ -30372,7 +30373,7 @@ function renderTasksView() {
   const me = currentUser();
   const isManager = me.role === 'owner' || me.role === 'manager';
   const visible = isManager ? db.tasks : db.tasks.filter(t =>
-    (!t.teamIds || t.teamIds.length === 0) || t.teamIds.includes(me.id)
+    t.visibility || (!t.teamIds || t.teamIds.length === 0) || t.teamIds.includes(me.id)
   );
   const open = visible.filter(t => t.status !== 'done');
   const done = visible.filter(t => t.status === 'done').sort((a,b) => (b.doneAt||'').localeCompare(a.doneAt||''));
@@ -30392,6 +30393,8 @@ function renderTasksView() {
 
   function taskRow(t) {
     const team = (t.teamIds || []).map(id => getUser(id)).filter(Boolean);
+    const mayComplete = !t.visibility || me.role === 'owner' || t.responsibleId === me.id;
+    const mayEdit = !t.visibility || me.role === 'owner';
     const responsible = t.responsibleId ? getUser(t.responsibleId) : null;
     // Owner, 2026-12-19: «нет ссылки на клиента… если написано позвонить клиенту, то тут уже логично нужно
     // нажать и перейти». The client, lead and project open from the task, and a task with a number can be rung.
@@ -30402,7 +30405,7 @@ function renderTasksView() {
     const candidates = team.length ? team : activeUsers();
     return `
     <div class="field-task-row flex items-start gap-3 p-3 ${t.status==='done' ? 'bg-gray-50 opacity-60' : overdue ? 'bg-red-50' : ''}">
-      <input type="checkbox" ${t.status==='done'?'checked':''} onchange="toggleTaskDone('${t.id}')" class="mt-1 w-5 h-5">
+      <input type="checkbox" ${t.status==='done'?'checked':''} onchange="toggleTaskDone('${t.id}')" class="mt-1 w-5 h-5" ${mayComplete ? '' : 'disabled'}>
       <div class="flex-1 min-w-0">
         <div class="text-sm font-medium ${t.status==='done'?'line-through text-gray-400':''}">${t.title}</div>
         <div class="flex flex-wrap items-center gap-2 mt-1 text-xs">
@@ -30415,12 +30418,12 @@ function renderTasksView() {
         </div>
         <div class="flex items-center gap-2 mt-1">
           <span class="text-xs text-gray-500">Исполнитель:</span>
-          ${isManager ? `
+          ${isManager && mayEdit && !t.visibility ? `
             <select class="text-xs" style="width:auto;padding:2px 6px;" onchange="setTaskResponsible('${t.id}', this.value)">
               <option value="">— не назначен —</option>
               ${candidates.map(u => `<option value="${u.id}" ${t.responsibleId===u.id?'selected':''}>${u.name}</option>`).join('')}
             </select>
-          ` : `<span class="text-xs font-medium ${responsible?.id===me.id?'text-blue-600':''}">${responsible ? responsible.name : '— не назначен —'}</span>`}
+          ` : `<span class="text-xs font-medium ${responsible?.id===me.id?'text-blue-600':''}">${academyEsc(responsible?.name || t.responsibleName || '— не назначен —')}</span>`}
         </div>
         ${t.notes ? `<div class="text-xs text-gray-500 mt-1">${t.notes}</div>` : ''}
         ${t.purchaseRequestId && typeof filmOrderTaskHtml === 'function' ? filmOrderTaskHtml(t) : ''}
@@ -30428,7 +30431,7 @@ function renderTasksView() {
       <div class="flex items-center gap-1">
         ${link.phone && t.status !== 'done' ? `<button class="${link.call ? 'btn-primary' : 'btn-ghost'} text-xs" title="Позвонить ${academyEsc(link.phone)}" onclick="startManagedCall('${academyEsc(jsQuote(link.phone))}')">📞 Позвонить</button>` : ''}
         ${isManager && responsible && responsible.telegramChatId && t.status !== 'done' ? `<button class="btn-ghost text-xs" title="Напомнить в Telegram" onclick="sendTaskReminder('${t.id}')">🔔</button>` : ''}
-        <button class="btn-ghost text-xs text-red-600" onclick="if(confirm('Удалить задачу?')) deleteTask('${t.id}')">✕</button>
+        ${mayEdit ? `<button class="btn-ghost text-xs text-red-600" onclick="if(confirm('Удалить задачу?')) deleteTask('${t.id}')">✕</button>` : ''}
       </div>
     </div>`;
   }
@@ -30552,6 +30555,7 @@ function filterTaskProjects() {
 }
 function setTaskResponsible(id, userId) {
   const t = db.tasks.find(x => x.id === id); if (!t) return;
+  if (t.visibility) { alert("Ответственного и видимость меняет владелец в форме календаря."); return; }
   t.responsibleId = userId || null;
   // Keep the team in sync: whoever is made responsible should also be part of the team
   if (userId && !(t.teamIds||[]).includes(userId)) {
@@ -30572,6 +30576,8 @@ function deleteTask(id) {
 async function sendTaskReminder(id) {
   const t = db.tasks.find(x => x.id === id); if (!t) return;
   const u = t.responsibleId ? getUser(t.responsibleId) : null;
+  if (t.visibility === "owner" && u?.role !== "owner") return;
+  if (t.visibility === "selected" && u?.role !== "owner" && !(t.visibleToIds || []).includes(u?.id)) return;
   if (!u || !u.telegramChatId) { alert('У исполнителя не привязан Telegram'); return; }
   const when = t.dueAt ? fmtDate(t.dueAt) : 'без срока';
   await sendTelegram(u.telegramChatId, `🔔 Напоминание: ${t.title}\n📅 ${when}${t.notes ? '\n📝 ' + t.notes : ''}`);
@@ -52800,6 +52806,7 @@ function agentOpenMeasurement(orderId) { state.aiSidebarOpen = false; openMeasur
 function agentTaskVisibleTo(user, task) {
   if (!user || !task || task.status === 'done') return false;
   if (user.role === 'owner') return true;
+  if (task.visibility) return true; // Explicit-audience rows are already scoped by the server.
   return task.responsibleId === user.id || (task.teamIds || []).includes(user.id);
 }
 function agentTaskExists(key) {
