@@ -15,7 +15,7 @@ function kitSandbox(supplies: any[], role = "owner") {
   const ctx: any = vm.createContext({
     db: { supplies, settings: {} },
     currentUser: () => ({ role }), uid: () => `n${++counter}`, save: () => {}, render: () => {}, alert: () => {},
-    ensureSupplies: () => supplies,
+    ensureSupplies: () => supplies, orderFilmCost: () => 0, historicalMeasuredFilmBasis: () => "",
     serviceOfferingDirection: (type: string) => ({ smart_film: "smart", safety_film: "protective", solar_film: "solar" } as any)[type] || "",
     serviceOfferingUnitShort: (offering: any) => offering?.unit || "sq ft",
     academyEsc: (v: any) => String(v ?? ""), fmtMoney: (n: number) => `$${n}`, supplyUnitLabel: (u: string) => u,
@@ -72,6 +72,7 @@ function cardSandbox(order: any, supplies: any[], kit: any[]) {
     projectServiceGroups: (o: any) => quick(o).map((l: any) => ({ id: `line:${l.id}`, lines: [l], windows: [] })),
     projectServiceAssignment: () => ({ installerIds: [], installationAt: "" }),
     serviceOffering: () => null, serviceOfferingUnitShort: () => "sq ft", projectLineUsesFilm: () => false,
+    orderFilmCost: () => 0, historicalMeasuredFilmBasis: () => '',
     calcFilmPlan: () => ({}), filmPlanUsageByCatalog: () => ({}), quickFilmAllowanceFactor: () => 1.25,
     projectEstimateExpenseLabel: (t: string) => t, projectEstimateMarkChanged: () => {}, save: () => {},
     render: () => {}, preservePositionForNextRender: () => {}, refreshQuickProjectEntry: () => {},

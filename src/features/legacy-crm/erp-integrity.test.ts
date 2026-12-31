@@ -18,7 +18,7 @@ function load(names: string[], values: Record<string, unknown>) {
 }
 function stock(rolls: Array<Record<string, unknown>>, widths: Record<string, number> = { 1500: 5 }) {
   const movements: unknown[] = [];
-  const c = load(['autoDeductInventoryForOrder', 'filmInventoryMaterialCost', 'orderFilmCost'], {
+  const c = load(['autoDeductInventoryForOrder', 'filmInventoryMaterialCost', 'historicalMeasuredFilmBasis', 'orderMeasuredFilmCost', 'canonicalOrderFilmCost', 'orderFilmCost'], {
     filmPlanUsageByCatalog: () => ({ f: { widths } }),
     inventoryByCatalogId: () => rolls,
     filmCutRollFits: (actual: number, required: number) => actual >= required,

@@ -41,7 +41,7 @@ function world(order: any, settings: any = {}) {
     projectLatestScopeApproval: (o: any, key: string) => o.scopes?.[key] ? { scope: o.scopes[key] } : null,
     orderExtraServicesCost: () => 0, orderManualExpensesTotal: (o: any) => (o.extraExpenses || []).reduce((sum: number, item: any) => sum + item.amount, 0),
   });
-  const legacy = ["canonicalCatalogCategory", "windowFilmCost", "orderFilmCutMaterialCost", "filmInventoryMaterialCost", "orderQuickLineMaterialCost", "orderFilmPriceGaps"];
+  const legacy = ["historicalMeasuredFilmBasis", "orderMeasuredFilmCost", "canonicalOrderFilmCost", "canonicalCatalogCategory", "windowFilmCost", "orderFilmCutMaterialCost", "filmInventoryMaterialCost", "orderQuickLineMaterialCost", "orderFilmPriceGaps"];
   const pay = ["installerAdjustmentRows", "installerAdjustmentTotal", "projectIncludedDirectionOrder", "orderFilmCost", "orderGrossProfitForCommission", "managerPaySettings", "projectFrozenApprovedAmount", "projectSignedFrozenAmount", "projectLineLeftOutBySignedKp", "projectSmartPurchaseMissing", "projectMissingCosts", "managerOrderHold"];
   vm.runInContext([smartBlock, ...legacy.map((name) => fn(html, name)), ...pay.map((name) => fn(stages, name))].join("\n"), ctx);
   return ctx;
@@ -61,7 +61,7 @@ test("the owner's smart purchase lowers the profit once, beside the windows and 
   assert.equal(ctx.managerOrderHold(order), false);
 });
 
-test("both copies of the film cost give the same sum", () => {
+test("both workspace entry points delegate to the one canonical film cost" , () => {
   const order = project([smartWindow, solarWindow], { extraServices: [solarLine], smartFilmPurchase: { amount: 750 } });
   const ctx = world(order);
   const fromStages = ctx.orderFilmCost(order);
@@ -95,7 +95,8 @@ test("the note about a film without a warehouse price never sends smart film to 
   const order = project([smartWindow, { ...solarWindow, catalogId: "unpriced" }],
     { extraServices: [{ id: "l3", quickProjectLine: true, unit: "sqft", qty: 40, catalogId: "smart" }] });
   assert.deepEqual(plain(world(order).orderFilmPriceGaps(order)).map((gap: any) => gap.catalogId), ["unpriced"]);
-  assert.match(fn(stages, "historyEconomics"), /const filmGaps = [\s\S]*?!\(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm\(row\)\)/);
+  assert.match(fn(stages, "historyEconomics"), /const filmGaps = [\s\S]*?orderFilmPriceGaps\(filmOrder\)/);
+  assert.match(fn(html, "orderFilmPriceGaps"), /if \(!catalog \|\| catalogIsSmartFilm\(catalog\)\) return;/);
 });
 
 test("a hired person put on the project with no sum yet is named beside staff pay, so the percent waits", () => {

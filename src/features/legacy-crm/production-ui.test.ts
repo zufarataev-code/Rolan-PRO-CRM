@@ -85,7 +85,8 @@ test('a direction can be temporarily excluded from every project calculation and
   assert.match(html,/projectToggleDirectionIncluded/);
   assert.match(html,/Не входит в расчёт и КП/);
   assert.match(html,/function orderRevenue\(o\) \{\n  const whole=o;\n  o=projectIncludedDirectionOrder\(o\)/);
-  assert.match(html,/function orderFilmCost\(o\) \{\n  o=projectIncludedDirectionOrder\(o\)/);
+  assert.match(html,/function orderFilmCost\(o\) \{\n  return canonicalOrderFilmCost\(o\)/);
+  assert.match(html,/function canonicalOrderFilmCost\(o\) \{\n  if \(typeof projectIncludedDirectionOrder === 'function'\) o = projectIncludedDirectionOrder\(o\)/);
   assert.match(html,/function orderInstallerPayout\(o\) \{\n  return orderInstallerPayoutBreakdown\(projectIncludedDirectionOrder\(o\)\)\.total/);
   assert.match(html,/projectLines\(o\)\.filter\(line => !line\.excluded\)\.map/);
 });

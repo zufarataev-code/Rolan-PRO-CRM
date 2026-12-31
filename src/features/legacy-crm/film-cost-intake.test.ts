@@ -27,7 +27,7 @@ function load(file: "html" | "stages", world: { cutCost: number | null; quickPer
     catalogLabel: (item: Json | null) => (item ? `${item.brand} ${item.model}` : ""),
     academyEsc: (value: string) => String(value),
     orderFilmCutMaterialCost: () => world.cutCost,
-    windowFilmCost: () => 0,
+    windowFilmCost: () => 0, windowActualAreaSqft: (w: Json) => Number(w.sqft) || 0,
     quickLineFilmFactor: () => 1.1,
     warehouseCatalogCostPerSqft: (id: string) => world.quickPerSqft[id] ?? 0,
     inventoryByCatalogId: (id: string) => world.rolls?.[id] ?? [],
@@ -41,7 +41,7 @@ function load(file: "html" | "stages", world: { cutCost: number | null; quickPer
   vm.createContext(context);
   // Smart film is priced by the owner's purchase, so the film cost asks these functions about every film.
   const smart = ["canonicalCatalogCategory", "catalogIsSmartFilm", "orderSmartFilmPurchase", "orderSmartFilmWriteOffCost", "orderSmartFilmCost"].map((name) => fn(html, name));
-  const code = [...smart, fn(html, "filmInventoryMaterialCost"), fn(html, "orderQuickLineMaterialCost"), fn(html, "orderFilmPriceGaps"), fn(html, "orderFilmPriceGapNoteHtml"),
+  const code = [...smart, ...["historicalMeasuredFilmBasis", "orderMeasuredFilmCost", "canonicalOrderFilmCost"].map(name => fn(html, name)), fn(html, "filmInventoryMaterialCost"), fn(html, "orderQuickLineMaterialCost"), fn(html, "orderFilmPriceGaps"), fn(html, "orderFilmPriceGapNoteHtml"),
     file === "html" ? fn(html, "orderFilmCost") : fn(stages, "orderFilmCost")].join("\n");
   vm.runInContext(`${code}\nthis.api = { orderFilmCost, orderFilmPriceGaps, orderFilmPriceGapNoteHtml };`, context);
   return context.api as { orderFilmCost: (o: Json) => number; orderFilmPriceGaps: (o: Json) => Json[]; orderFilmPriceGapNoteHtml: (o: Json) => string };
