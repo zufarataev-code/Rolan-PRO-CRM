@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
+import { MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ColourChips } from "@/features/crm-shell/project-colour-chips";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarPeriodLabel, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { calendarEventHref } from "@/features/crm-shell/calendar-route";
 import { CrmLink } from "@/features/crm-shell/crm-link";
 import { TaskFormDialog } from "@/features/crm-shell/task-form-dialog";
@@ -322,15 +323,12 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     setSelected(day);
     setMode("day");
   };
-  const goToday = () => {
-    setAnchor(todayKey());
-    setSelected(todayKey());
-  };
+  const goToday = () => openDay(todayKey());
 
   return (
     <div className={cn("crm-projects-skin", mode === "week" && "crm-cal-week")}>
       {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
-      <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
+      <PageHeader title="Календарь" sub="Расписание работ" loading={loading} onReload={() => void reload()} />
 
       {canCreateTask ? (
         <div className="crm-cal-create mb-2">
@@ -345,33 +343,19 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       ) : null}
 
-      {/* On a phone the arrows, «Сегодня» and the period fit in one row (Owner, 2026-12-21: «всё большое»). */}
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Назад" onClick={() => move(-1)}>
-            <ChevronLeftIcon />
-          </Button>
-          <Button variant="outline" size="sm" className="sm:h-9 sm:px-4" onClick={goToday}>
-            Сегодня
-          </Button>
-          <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Вперёд" onClick={() => move(1)}>
-            <ChevronRightIcon />
-          </Button>
-        </div>
-        <div className="bg-muted ml-auto flex rounded-lg p-0.5 sm:p-1" role="group" aria-label="Период">
-          {(["day", "week", "month"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => chooseMode(value)}
-              className={cn("min-h-7 rounded-md px-2 text-xs font-semibold sm:min-h-8 sm:px-3 sm:text-sm", mode === value ? "bg-card shadow-xs" : "text-muted-foreground")}
-            >
-              {value === "day" ? "День" : value === "week" ? "Неделя" : "Месяц"}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* One period control across CRM; calendar keeps its own selected day, anchor and role-scoped API. */}
+      <PeriodBar
+        value={{ unit: mode, offset: 0 }}
+        onChange={(next) => {
+          if (next.unit === "day" || next.unit === "week" || next.unit === "month") chooseMode(next.unit);
+        }}
+        onStep={move}
+        onToday={goToday}
+        units={["day", "week", "month"]}
+        label="Дата работ"
+        range={calendarPeriodLabel(anchor, mode)}
+        count={total}
+      />
 
       <div className="flex items-start gap-2">
         <ol className="crm-cal-legend" aria-label="Цвет работы">

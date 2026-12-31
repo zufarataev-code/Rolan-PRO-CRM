@@ -189,9 +189,11 @@ async function main() {
     await seen(page, 'История заказов', 'stats');
     // The CRM's one period filter: every unit opens, the arrow goes back, the hours chart follows.
     const statsBar = page.locator('#iday [data-rp-period="installer-stats"]');
+    let thisDay = '';
     for (const [unit, chart] of [['День', 'Часы за день'], ['Год', 'Часы по месяцам'], ['Всё', 'Часы по годам'], ['Неделя', 'Часы по дням'], ['Месяц', 'Часы по неделям']]) {
       await statsBar.getByRole('button', {name: unit, exact: true}).click();
       await seen(page, chart, `stats ${unit}`);
+      if (unit === 'День') thisDay = await statsBar.locator('[data-period-label]').innerText();
       need(await statsBar.getByRole('button', {name: unit, exact: true}).getAttribute('aria-pressed') === 'true', `«${unit}» is not marked as chosen`);
     }
     const thisMonth = await statsBar.locator('[data-period-label]').innerText();
@@ -199,8 +201,10 @@ async function main() {
     await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-stats"] [data-period-label]')?.textContent !== label, thisMonth, {timeout: 15_000});
     await seen(page, 'Часы по неделям', 'stats month before');
     await statsBar.getByRole('button', {name: 'Сегодня', exact: true}).click();
-    await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-stats"] [data-period-label]')?.textContent === label, thisMonth, {timeout: 15_000});
-    await seen(page, 'История заказов', 'stats month');
+    await page.waitForFunction((label: string) => document.querySelector('#iday [data-rp-period="installer-stats"] [data-period-label]')?.textContent === label, thisDay, {timeout: 15_000});
+    need(await statsBar.getByRole('button', {name: 'День', exact: true}).getAttribute('aria-pressed') === 'true', 'Сегодня must select the current day');
+    await seen(page, 'Часы за день', 'stats today');
+    await seen(page, 'История заказов', 'stats today');
     await shot(page, '09-analitika');
     await page.evaluate("selectAppView('installerMore')");
     await page.locator('.installer-more-row', {hasText: 'Документы и налоги'}).click();
