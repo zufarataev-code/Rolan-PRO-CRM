@@ -9019,7 +9019,7 @@
   .hist-stat small { font-size: 12px; color: #b45309; }
   .hist-stat-services { display: grid; gap: 4px; }
   .hist-stat-svc { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 13px; padding: 6px 4px; border-top: 1px solid #f3f4f6; }
-  .hist-stat-svc span { text-align: right; color: #374151; }
+  .hist-stat-svc span { text-align: right; color: var(--ink-muted, var(--text-muted, #374151)); }
   @media (max-width: 640px) { .hist-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .project-film-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: transparent; }
   .project-film-pick { display: grid; gap: 3px; flex: 1 1 230px; font-size: 12px; font-weight: 700; color: var(--lg-accent, #004d4f); min-width: 0; }
@@ -23099,7 +23099,7 @@ function crmPeriodBar(screen, { label = 'Период', count = null, call = 'cr
   return `<div class="rp-period" data-rp-period="${academyEsc(screen)}" role="group" aria-label="${academyEsc(label)}">
     <span class="rp-period-label">${academyEsc(label)}</span>
     <div class="rp-period-step">${arrow('Назад', 'M15 5l-7 7 7 7', -1)}<span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel(unit, offset, now)}</b>${typeof count === 'number' ? `<i data-period-count>${count}</i>` : ''}</span>${arrow('Вперёд', 'M9 5l7 7-7 7', 1)}</div>
-    <button type="button" class="rp-period-today" ${still || !offset ? 'data-off' : ''} ${press(unit, 0)}>Сегодня</button>
+    <button type="button" class="rp-period-today" ${press(!units || units.includes('day') ? 'day' : unit, 0)}>Сегодня</button>
     <div class="rp-period-units" role="group" aria-label="Единица периода">${CRM_PERIOD_UNITS.filter(([id]) => !units || units.includes(id)).map(([id, title]) => `<button type="button" aria-pressed="${unit === id}" ${press(id, 0)}>${title}</button>`).join('')}</div>
   </div>`;
 }
