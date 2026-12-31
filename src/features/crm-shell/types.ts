@@ -41,6 +41,8 @@ export type CrmProjectCard = {
   withoutMeasure?: boolean;
   /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
   missing?: string[];
+  /** Owner-only coverage warning; does not change the production stage. */
+  smartReadiness?: string;
   /** Material tracker on the kanban card: stage, ETA and neon progress. */
   material?: { stage: string; eta: string; progress: number; late: boolean } | null;
   /** Film on its way (Owner, 2026-12-28): the state and the day, never the supplier or the number. */
@@ -65,7 +67,15 @@ export type CrmMaterialWaitRow = {
   installAt: string;
 };
 
-export type CrmMaterialsWait = { user: CrmShellUser; enabled: boolean; rows: CrmMaterialWaitRow[] };
+export type CrmSmartReadinessRow = {
+  id: string; number: string; client: string; installAt: string;
+  scope: boolean; paid: number | null; requestedDeposit: number | null; balance: number | null;
+  deposit: boolean; production: boolean; purchaseDocument: boolean; received: number; issued: number; missing: string[];
+};
+export type CrmMaterialsWait = {
+  user: CrmShellUser; enabled: boolean; rows: CrmMaterialWaitRow[];
+  smartReadiness?: { rows: CrmSmartReadinessRow[]; reservationVerified: false };
+};
 
 /** Orders closed without a measurement beside the measured ones; a percent is null when there is nothing to count. */
 export type CrmWithoutMeasureStats = {

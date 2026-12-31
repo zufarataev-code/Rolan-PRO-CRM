@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-31 — Smart Film readiness is evidence, not a second stock ledger (draft)
+
+- Existing `stockReserved` is derived from availability; it is not an exclusive allocation. The current owner coverage model is read-only and explicitly cannot confirm complete material reservation. A supplier invoice, delivery status, or preparation check is not proof of a complete kit. Do not auto-advance the funnel, create a payment, deduct stock or assume six projects.
+- A future owner-approved implementation must extend the same inventory ledger with idempotent, atomic allocation of exact unique rolls or prepared cut sets to order + approved production fingerprint, quantity and unit; account for all outstanding allocations against actual stock, and release/issue the allocation using existing inventory actions. Approval/payment retain their existing canonical records. No parallel inventory/project model.
+
 ## 2026-12-30 — A manager prices and films each КП, and one project may carry several КП
 
 - Owner, 2026-12-30. After a smart-film measurement the client asked for a price for black smart film and for white smart film. The manager makes a second КП in the same project: the rooms and sizes are copied, and that КП has its own film, its own price and its own total. The client opens either link and sees the options side by side. Approving or signing one closes the others.
