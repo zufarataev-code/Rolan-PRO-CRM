@@ -1849,8 +1849,8 @@ function projectCashierMapHtml(o, directions, { money = false, edit = false } = 
 }
 
 function projectCardLineCalculation(o, line) {
-  const entered = line.kind === 'quick' ? historyLineMeasures(line.sources?.[0]) : [];
-  if (historyMeasuresComplete(entered)) return { mode: 'quick', label: `По размерам · ${historyMeasureCount(entered)} ${historyWindowsWord(historyMeasureCount(entered))}` };
+  const entered = line.kind === 'quick' && typeof historyLineMeasures === 'function' ? historyLineMeasures(line.sources?.[0]) : [];
+  if (entered.length && historyMeasuresComplete(entered)) return { mode: 'quick', label: `По размерам · ${historyMeasureCount(entered)} ${historyWindowsWord(historyMeasureCount(entered))}` };
   const offering = serviceOffering(line.offeringId);
   if (offering && serviceOfferingNeedsSizes(offering)) {
     const mode = typeof projectServiceMeasurementMode === 'function'
@@ -5633,7 +5633,15 @@ function renderHistoricalProjectOverview(o, c, u) {
   const historicStage = renderOrderCleanProgress(o,{model:true,reference:true,historical:true});
   const stageHue = historicStage.hue;
   const historyDone = ['completed','review_received','payment_received','installation_done','act_signed'].includes(o.status) || o.quickProjectImportedCompleted === true;
-  const area = Number(orderActualAreaSqft(o)) || Number(projectQuickSqft(o)) || 0;
+  // Historical quick lines may hold the actual windows themselves. Use the same active lines and
+  // measurement functions as the historical editor; do not treat a service quantity as a survey.
+  const inline = projectActiveQuickLines(o).filter(line => projectLineUsesFilm(line) && historyMeasuresComplete(historyLineMeasures(line)));
+  const inlineCount = inline.reduce((sum,line) => sum + historyMeasureCount(historyLineMeasures(line)),0);
+  const inlineArea = inline.reduce((sum,line) => sum + historyMeasuresSqft(historyLineMeasures(line)),0);
+  const measuredArea = (Number(orderActualAreaSqft(o)) || 0) + inlineArea;
+  const area = measuredArea || Number(projectQuickSqft(o)) || 0;
+  const canEditHistory = historyCardEditable(o) && !(typeof projectEditLocked === 'function' && projectEditLocked(o,u));
+  const inlineSizes = inlineCount && canEditHistory ? projectFeedBtn(`📐 Размеры услуг · ${inlineCount} ${historyWindowsWord(inlineCount)}`, `projectEditStart('${o.id}')`) : '';
   const metric = (label,value,hue) => `<div class="project-ref-money" style="--ref-metric:${hue}"><span><i></i>${academyEsc(label)}</span><b>${academyEsc(value)}</b><div class="project-ref-meter"><i style="width:100%"></i></div></div>`;
   const colors = {smart_film:'#a855f7',solar_film:'#ff8a00',protective_film:'#268bff',decorative_film:'#22c55e',privacy_film:'#94a3b8'};
   const rows = lines.filter(line=>!line.excluded).map(line=>{
@@ -5643,7 +5651,7 @@ function renderHistoricalProjectOverview(o, c, u) {
     return `<div class="project-service-row project-v2-service-row project-history-ledger-row" style="--hist-direction:${projectReferenceWorkHue(line) || colors[direction.key] || '#94a3b8'}">
       <div class="project-service-summary"><div class="project-service-heading"><strong>${academyEsc(line.name || 'Услуга')}</strong></div>
         ${materials.length ? `<small class="project-ref-line-material">${materials.map(academyEsc).join(', ')}</small>` : ''}
-        <div class="project-v2-service-facts"><span>${academyEsc(projectLineQtyText(line))}</span><span>${projectLineRateText(o,line)}</span></div>
+        <div class="project-v2-service-facts"><span>${academyEsc(projectLineQtyText(line))}</span><span>${line.kind === 'quick' && line.unit === 'sqft' && Number(line.qty)>0 ? `${fmtMoneyCents(Number(line.price)/Number(line.qty))} / sq ft` : projectLineRateText(o,line)}</span></div>
         <details class="project-ref-line-more"><summary>Детали</summary><div>${academyEsc(crew.people)} · ${academyEsc(crew.date)}</div><div>${academyEsc(projectLineNote(line))}</div></details>
       </div><div class="project-v2-line-total"><span class="project-v2-total-label">Сумма услуги</span><b>${line.kind==='included'?'В пакете':fmtMoneyCents(line.price)}</b></div></div>`;
   }).join('');
@@ -5652,7 +5660,7 @@ function renderHistoricalProjectOverview(o, c, u) {
   const historicalDocs = [
     ['КП',proposal ? String(proposal.status || 'Сохранено') : 'КП не найдено','#ff9a1e','',null],
     ['Invoice',invoices.length ? `${invoices.length} сохранено` : 'Счёт не найден','#377cf4','',null],
-    ['Размеры',windows.length ? `${windows.length} · открыть` : 'Размеры не внесены','#f7bb37',windows.length ? `openProjectSizes('${o.id}')` : '',null],
+    ['Размеры',windows.length || inlineCount ? `${windows.length + inlineCount} · открыть` : 'Размеры не внесены','#f7bb37',windows.length ? `openProjectSizes('${o.id}')` : inlineCount && canEditHistory ? `projectEditStart('${o.id}')` : '',null],
     ['Заказ-наряд',lines.length ? 'Открыть документ' : 'Нет состава','#22c55e',lines.length ? `openWorkOrder('${o.id}')` : '',null],
     ['ТЗ-лист',lines.length ? 'Рабочий документ' : 'Нет состава','#22c55e',lines.length ? `printTechnicalSheet('${o.id}')` : '',null],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'Акт не найден','#94a3b8',o.actSignature ? `openSignedActDocument('${o.id}')` : '',null],
@@ -5671,7 +5679,7 @@ function renderHistoricalProjectOverview(o, c, u) {
         <section class="project-ref-card project-ref-client">
           <div class="project-ref-band" style="--ref-band:#8fdbc4"><b>Клиент</b><small>${academyEsc(o.number)}</small></div>
           <div data-project-pass class="project-command-hero-main"><div class="project-pass-client"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${academyEsc(c?.name || 'Без клиента')} <span class="project-v2-status" data-project-stage-tone style="--project-stage-tone:${stageHue}">${academyEsc(status)}</span></h1>${clientAddressLinkHtml(orderAddress(o,c))}<div class="project-ref-client-info"><span>${academyEsc(c?.phone || 'Телефон не указан')}</span><span>${academyEsc(c?.email || 'Почта не указана')}</span></div></div></div>${projectReferenceTeamHtml(o)}
-          <div class="project-ref-mini"><span>Метраж <b>${area>0?area.toFixed(2)+' sq ft':'Нет замеров'}</b></span><span>Монтаж <b>${academyEsc(historyDateValue(o.installationAt) || range.endDate || historyDateValue(o.installationDoneAt) || 'Не указана')}</b></span><span>Замер <b>${academyEsc(historyDateValue(o.historicalMeasurementDate || o.measurementAt) || 'Не указан')}</b></span></div>
+          <div class="project-ref-mini"><span>Метраж <b>${area>0?area.toFixed(2)+' sq ft'+(!measuredArea?' · по услугам':''):'Нет замеров'}</b></span><span>Монтаж <b>${academyEsc(historyDateValue(o.installationAt) || range.endDate || historyDateValue(o.installationDoneAt) || 'Не указана')}</b></span><span>Замер <b>${academyEsc(historyDateValue(o.historicalMeasurementDate || o.measurementAt) || 'Не указан')}</b></span></div>
         </section>
         <section class="project-ref-card project-ref-pulse" style="--project-stage-tone:${stageHue}">
           <div class="project-ref-band" style="--ref-band:${stageHue}"><b>Пульс проекта</b><small>История</small></div>
@@ -5683,7 +5691,7 @@ function renderHistoricalProjectOverview(o, c, u) {
       </div>
     </section>
     <div class="project-feed project-ref-feed">
-      <div class="project-ref-ledger-col"><section class="project-feed-services project-ref-ledger"><div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}</div>${projectWizDirectionNoticeHtml(o)}<div class="project-history-ledger">${rows || '<p>Услуги не внесены</p>'}</div><div class="project-history-total"><b>Итог проекта</b><strong>${fmtMoneyCents(revenue)}</strong></div></section>
+      <div class="project-ref-ledger-col"><section class="project-feed-services project-ref-ledger"><div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${inlineSizes}</div>${projectWizDirectionNoticeHtml(o)}<div class="project-history-ledger">${rows || '<p>Услуги не внесены</p>'}</div><div class="project-history-total"><b>Итог проекта</b><strong>${fmtMoneyCents(revenue)}</strong></div></section>
         ${owner && typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
       </div>
       <div class="project-ref-office-col"><section class="project-ref-card project-ref-tabs"><div class="project-ref-band" style="--ref-band:#377cf4"><b>Документы и история</b></div><div class="project-ref-tabbar" role="tablist" aria-label="Данные проекта">${tabs.map(([key,label,count])=>`<button type="button" role="tab" aria-selected="${tab===key}" class="${tab===key?'active':''}" onclick="projectReferenceTab('${o.id}','${key}')">${label}<span>${count}</span></button>`).join('')}</div><div role="tabpanel">${contents}${tab==='history' ? projectReferenceLinkedTasksHtml(o,u) : ''}</div>${projectReferenceNotesActions(o,u)}</section></div>

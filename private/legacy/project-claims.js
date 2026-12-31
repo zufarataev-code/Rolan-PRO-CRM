@@ -252,7 +252,7 @@ function claimOpenCreate(orderId, fromHistory = false) {
   if (!claimCanManage()) return alert('Рекламацию открывает владелец или менеджер.');
   const order = getOrder(orderId);
   if (!order || (fromHistory && (typeof historyCardEditable !== 'function' || !historyCardEditable(order)))) return;
-  const returnToHistory = !!(fromHistory && typeof projectOpenWorkspaceId === 'function' && projectOpenWorkspaceId('quick-project') === orderId);
+  const returnToHistory = !!(fromHistory && state.modal && typeof projectOpenWorkspaceId === 'function' && projectOpenWorkspaceId('quick-project') === orderId);
   claimEnsureCss();
   const { lines, windows } = claimServiceChoices(order);
   const crew = [...new Set([...(order.installerIds || []), ...lines.flatMap(line => line.installerIds || [])])];

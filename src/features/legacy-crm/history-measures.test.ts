@@ -26,7 +26,7 @@ function sandbox(orders: any[], role = "owner") {
     orderRevenue: (o: any) => (o.extraServices || []).reduce((s: number, l: any) => s + (Number(l.price) || 0), 0),
     academyEsc: (v: any) => String(v ?? ""), jsQuote: (v: any) => String(v),
     projectHistoricalEntryLines: (o: any) => (o.extraServices || []).filter((l: any) => l.quickProjectLine),
-    projectLines: () => [], orderMeasureScope: () => "solar_film",
+    projectLines: () => [], orderMeasureScope: () => "solar_film", projectOwnerFinanceHtml: () => "",
     primaryServiceInfo: (t: string) => ({ solar_film: { title: "Солнцезащитная плёнка" }, privacy_film: { title: "Декоративная плёнка" } } as any)[t] || null,
     projectQuickLineFilms: () => [], getCatalogItem: () => null, catalogLabel: (f: any) => f?.model,
     serviceOfferingsFor: () => [], serviceOfferingDirection: () => "", serviceOffering: () => null, serviceOfferingUnitShort: () => "sq ft",

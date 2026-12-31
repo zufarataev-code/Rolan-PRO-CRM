@@ -167,6 +167,7 @@ test("claim created from historical editor returns to the same existing card wit
   context.historyCardEditable = () => true;
   context.projectOpenWorkspaceId = () => "o1";
   context.state.historyLegacyForm = true;
+  context.state.modal = '<div>Историческая карточка в окне</div>';
   const opens: unknown[][] = [];
   context.openQuickProjectEntry = (...args: unknown[]) => opens.push(args);
   context.claimOpenCreate("o1", true);

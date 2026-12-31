@@ -40,3 +40,13 @@ test("completed overview uses the existing conditional claim link, without a new
   assert.match(f,/claimNotice \? /);
   assert.doesNotMatch(f,/claimCreate|openClaimCreate/);
 });
+
+
+test("historical overview reads inline measured service geometry rather than showing false missing dimensions",()=>{
+  const f=fn(stages,"renderHistoricalProjectOverview");
+  assert.match(f,/projectActiveQuickLines\(o\).*historyMeasuresComplete\(historyLineMeasures\(line\)\)/);
+  assert.match(f,/historyMeasureCount\(historyLineMeasures\(line\)\)/);
+  assert.match(f,/historyMeasuresSqft\(historyLineMeasures\(line\)\)/);
+  assert.match(f,/inlineCount && canEditHistory \? `projectEditStart/);
+  assert.match(f,/fmtMoneyCents\(Number\(line.price\)\/Number\(line.qty\)\)/);
+});

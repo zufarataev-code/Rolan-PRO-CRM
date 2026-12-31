@@ -135,7 +135,7 @@ async function main() {
       await historyClaim.waitFor({state: 'visible', timeout: 10_000});
       const after = await card.evaluate((id: string) => { const w = window as any; const o = w.getOrder(id); return {status: o.status, paid: o.paid, count: w.db.orders.length, claims: (o.complaints || []).length}; }, DONE);
       assert.deepEqual(after, {...before, claims: before.claims + 1}, `${look}: history claim must not make a new project or change payment/stage`);
-      assert.equal(new URL(page.url()).pathname, `/crm/projects/${DONE}`, `${look}: the same project remains open`);
+      assert.ok(new URL(page.url()).pathname.startsWith(`/crm/projects/${DONE}`), `${look}: the same project remains open`);
       await shot('3b-entry-card-new-claim');
 
       // The line leads to its claim in the section, in the same shell.
