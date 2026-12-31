@@ -87,6 +87,23 @@ html[data-rp-crm-theme="emerald"] .rp-field .text-muted-foreground {
   color: #d7f3e8 !important;
 }
 
+/* Measurement list links sit over the photo. In emerald, a translucent hover
+   plate can leave the address and project number below 4.5:1. Keep those
+   links on the palette's opaque surfaces, including touch/hover/focus states.
+   This does not affect the calendar, project card, other field screens, or light theme. */
+@layer utilities {
+  html[data-rp-crm-theme="emerald"] .rp-field a[data-slot="item"].bg-card[href^="/field/measure/"] {
+    background-color: #174134 !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-field a[data-slot="item"].bg-card[href^="/field/measure/"]:is(:hover, :focus-visible, :active) {
+    background-color: var(--lg-hover) !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-field a[data-slot="item"].bg-card[href^="/field/measure/"] .text-muted-foreground {
+    color: #d7f3e8 !important;
+    -webkit-text-fill-color: #d7f3e8 !important;
+  }
+}
+
 @layer base {
   .rp-field,
   .rp-field * {

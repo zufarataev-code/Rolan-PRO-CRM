@@ -510,6 +510,11 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'manager' && path === '/crm') await page.locator('.crm-week-card, .rp-crm').first().waitFor({state: 'attached', timeout: 45_000});
     });
+    if (role === 'measurer') await step('/field/measure card hover', async () => {
+      await open('/field/measure');
+      const card = page.locator('a[data-slot="item"][href^="/field/measure/"]').first();
+      if (await card.count()) await card.hover();
+    });
     await context.close();
     return;
   }
@@ -520,6 +525,11 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       // Home draws its panels one after another: the check waits for the visits it has planted.
       if (path === '/crm') await page.locator('.is-installs .crm-m-row').first().waitFor({state: 'attached', timeout: 45_000});
       if (path === '/crm/money' || path === '/crm/analytics') await page.locator('.crm-m-sum').first().waitFor({state: 'visible', timeout: 45_000});
+    });
+    if (path === '/field/measure') await step('/field/measure card hover', async () => {
+      const card = page.locator('a[data-slot="item"][href^="/field/measure/"]').first();
+      await card.waitFor({state: 'visible', timeout: 20_000});
+      await card.hover();
     });
     if (path === '/crm' && wanted(path)) {
       await selfTest(page, page.mainFrame(), '.rp-crm', `${combo} shell`, failures);
