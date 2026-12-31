@@ -2207,7 +2207,7 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
     color: var(--crm-cal-ink) !important;
     -webkit-text-fill-color: var(--crm-cal-ink) !important;
   }
-  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) :is(div, span, b, a, i, strong):not(.crm-semantic-chip),
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) :is(div, span, b, a, i, strong):not(.crm-semantic-chip):not(.crm-cal-chip):not(.crm-cal-chip *),
   html body .rp-crm .crm-cal-row :is(span, i):not(.crm-semantic-chip),
   html body .rp-crm .crm-cal-mini {
     color: var(--crm-cal-ink) !important;
