@@ -5,7 +5,7 @@ import { requireBankOwner } from "@/features/bank/route-auth";
 import { historySameOrigin } from "@/lib/http/history-origin";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { accountKey, uniqueAccountIds } from "@/features/bank/unique-accounts";
-import { aliasKey, canRememberAlias, applyBankPayout, bankEvidenceFingerprint, existingBankLink, isEligible, payrollMatch, previewToken, type BankPayTransaction, type PayrollAlias } from "@/features/bank/payroll-settlement";
+import { aliasKey, canRememberAlias, applyBankPayout, bankEvidenceFingerprint, existingBankLink, historicalPayrollEmployee, recordedPayrollMatches, isEligible, payrollMatch, previewToken, type BankPayTransaction, type PayrollAlias } from "@/features/bank/payroll-settlement";
 
 type Row = Record<string, any>;
 const ALIASES = "bank-payroll-aliases";
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   ]);
   const payload=(workspace?.payload??{}) as Row;
   const aliases=list((aliasStore?.payload as Row|null)?.aliases) as PayrollAlias[];
-  const employees=list(payload.users).filter(u=>u.role==="installer"&&u.active!==false).map(u=>({id:u.id,name:u.name}));
+  const employees=list(payload.users).filter(historicalPayrollEmployee).map(u=>({id:u.id,name:u.name}));
   const batches=list(payload.payrollPayments);
   const transactions=txs.flatMap(r=>{
     const account=bankAccounts.find(a=>a.accountId===r.account_id);
@@ -50,7 +50,8 @@ export async function GET(request: NextRequest) {
     const r=current.find(x=>x.transaction_id===b.bankTransactionId),a=bankAccounts.find(x=>x.accountId===r?.account_id);
     return !r||!a||r.pending||r.removed_at||r.category_code!=="INSTALLER_PAY"||bankEvidenceFingerprint(projectTx(r,a))!==b.bankEvidenceFingerprint;
   }).map(b=>({batchId:b.id,employeeId:b.userId,postedDate:b.bankPostedDate,amount:b.amount}));
-  return apiSuccess({transactions,employees,batches:batches.filter(b=>employees.some(e=>e.id===b.userId)&&!b.bankTransactionId).map(b=>({id:b.id,employeeId:b.userId,amount:b.amount,paidAt:b.paidAt,from:b.periodStart,to:b.periodEnd})),discrepancies,limit:250});
+  const financeLinks=list(payload.finance?.transactions).filter(r=>r.type==="expense"&&r.category==="payroll"&&typeof r.bankTransactionId==="string"&&transactions.some(t=>t.id===r.bankTransactionId)).map(r=>({id:r.id,transactionId:r.bankTransactionId,amount:r.amount,date:r.date}));
+  return apiSuccess({transactions,employees,financeLinks,batches:batches.filter(b=>employees.some(e=>e.id===b.userId)&&!b.bankTransactionId).map(b=>({id:b.id,employeeId:b.userId,amount:b.amount,paidAt:b.paidAt,from:b.periodStart,to:b.periodEnd})),discrepancies,limit:250});
 }
 export async function POST(request:NextRequest){
   const auth=await requireBankOwner(request);
@@ -70,13 +71,14 @@ export async function POST(request:NextRequest){
       const t=projectTx(record,a),payload=workspace.payload as Row;
       const linked=existingBankLink(payload,t.id);
       if(linked){
-        if(linked.userId!==body.employeeId||linked.bankEvidenceFingerprint!==bankEvidenceFingerprint(t)||t.pending||t.removed||t.category!=="INSTALLER_PAY") return apiError(409,"linked_conflict","Операция уже связана, но получатель или банковские данные отличаются. Нужна сверка.");
+        if(!recordedPayrollMatches(linked,t,body)) return apiError(409,"linked_conflict","Операция уже связана, но получатель или банковские данные отличаются. Нужна сверка.");
         return apiSuccess({alreadyLinked:true,revision:workspace.revision});
       }
       const aliases=list((aliasStore?.payload as Row|null)?.aliases) as PayrollAlias[];
-      const plan=payrollMatch(payload,t,aliases,{employeeId:String(body.employeeId??""),from:String(body.from??""),to:String(body.to??""),existingBatchId:body.existingBatchId?String(body.existingBatchId):undefined},auth.session.user.legacy_user_ids??[]);
+      const plan=payrollMatch(payload,t,aliases,{employeeId:String(body.employeeId??""),from:String(body.from??""),to:String(body.to??""),existingBatchId:body.existingBatchId?String(body.existingBatchId):undefined,sentDate:body.sentDate?String(body.sentDate):undefined,externalRef:body.externalRef?String(body.externalRef):undefined,existingFinanceId:body.existingFinanceId?String(body.existingFinanceId):undefined,purpose:body.purpose==="advance"?"advance":"settlement"},auth.session.user.legacy_user_ids??[]);
       const token=previewToken(workspace.revision,t,plan);
       if(body.action==="preview") return apiSuccess({revision:workspace.revision,token,plan,bank:t});
+      if(plan.mode==="hold") return apiError(409,"needs_review",plan.reason);
       if(body.revision!==workspace.revision||body.token!==token||body.confirmation!=="CONFIRM_POSTED_WAGES_AND_EXACT_RECIPIENT") return apiError(409,"revision_conflict","Повторите предпросмотр и подтвердите назначение и получателя.");
       const now=new Date().toISOString(),actor=auth.session.user.user_id;
       const next=applyBankPayout(payload,t,plan,actor,now);
