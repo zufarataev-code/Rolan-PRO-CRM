@@ -2,6 +2,8 @@
 
 Goal: evolve the existing CRM into an AI-native ERP for a US architectural window film company without breaking current working functionality.
 
+The owner-defined [single-core contract](CRM_CORE_CONTRACT.md) governs shared UI, identity, roles, business rules, and release acceptance. Role-based views are configurations/adapters of the shared core, not copies of the core.
+
 ## 1. Core Principles
 
 1. Preserve existing working CRM flows.
