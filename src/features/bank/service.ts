@@ -327,6 +327,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     type: account.type,
     current: account.current_balance === null ? null : Number(account.current_balance),
     needsLogin: connection.status === "login_required",
+    balanceUpdatedAt: account.balance_updated_at?.toISOString() ?? null,
   })));
   const synced = connections.map((connection) => connection.last_synced_at?.getTime() ?? 0).filter((at) => at > 0);
   const range = dayRange(from, to);

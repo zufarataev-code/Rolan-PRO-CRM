@@ -81,7 +81,7 @@ async function safeBank(from?: string, to?: string) {
 /** Same owner-facing summary for a full home load and a period-only refresh. */
 export async function readOverviewBank(period?: { start: string; end: string }) {
   const bank = await safeBank(period?.start, period?.end);
-  return bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin), advertisingByDay: bank.advertisingByDay } : null;
+  return bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin), balanceDates: bank.accounts.map(account => ({ institution: account.institution, mask: account.mask, updatedAt: account.balanceUpdatedAt, needsLogin: account.needsLogin })), advertisingByDay: bank.advertisingByDay } : null;
 }
 
 const FRESH_DAYS = 14;

@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
       googleByDay[day] = (googleByDay[day] ?? 0) + Number(row.cost_amount);
     }
     const periodCosts = pulse ? ownerPeriodCosts({
-      pulse, range, opex: payload.opex, googleByDay,
+      pulse, range, opex: payload.opex, googleByDay, taxPercent: rules.taxPercent,
       bankByDay: bank?.connected && !bank.test ? bank.advertisingByDay ?? null : null,
     }) : null;
     return {

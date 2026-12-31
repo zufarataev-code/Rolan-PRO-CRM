@@ -102,6 +102,16 @@ function paymentDay(payment: { date?: string; paidAt?: string }) {
   return dayOf(payment.paidAt || payment.date);
 }
 
+/** A cash total can include several differently dated account snapshots. The newest
+ * connection sync cannot establish the freshness of all the balances. */
+export function ownerBankSnapshotNote(bank: NonNullable<CrmOverview["bank"]>) {
+  const dates = (bank.balanceDates ?? []).flatMap(account => account.updatedAt ? [losAngelesDay(new Date(account.updatedAt))] : []).sort();
+  const range = dates.length ? dates[0] === dates.at(-1) ? dates[0] : `${dates[0]} — ${dates.at(-1)}` : "даты неизвестны";
+  const missing = (bank.balanceDates ?? []).filter(account => account.needsLogin).map(account => `${account.institution}${account.mask ? ` •${account.mask}` : ""}`);
+  const incomplete = dates.length !== (bank.balanceDates ?? []).length || !dates.length;
+  return `Последние остатки: ${range}. ${missing.length ? `Нужен вход: ${missing.join(", ")}. ` : bank.needsLogin ? "Нужен повторный вход в банк. " : ""}${incomplete ? "Не все даты подтверждены. " : ""}Не доступный остаток.`;
+}
+
 export function ownerFunnel(input: {
   leads: { createdAt: Date | string }[];
   orders: OwnerOrder[];
@@ -194,6 +204,7 @@ export function ownerPeriodCosts(input: {
   opex: unknown;
   googleByDay: Record<string, number> | null;
   bankByDay: Record<string, number> | null;
+  taxPercent?: number;
 }) {
   const fixed = ownerFixedByDay(input.opex, input.range);
   const bucket = (day: string) => input.pulse.period === "month" ? mondayOf(day) :
@@ -222,17 +233,35 @@ export function ownerPeriodCosts(input: {
     // Net already contains the project advertising budget. Its estimate remains stable
     // across period changes until all campaign costs have been reconciled.
     const contribution = money(row.net);
-    return { key: row.key, allocation, googleDelivery, bankPosted, crmRecorded, fixedCosts, contribution, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
+    const directCosts = money(row.costs - allocation);
+    const grossBeforeAdvertising = money(row.revenue - directCosts);
+    return { key: row.key, allocation, googleDelivery, bankPosted, crmRecorded, fixedCosts, contribution, directCosts, grossBeforeAdvertising, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
   });
   const knownTotal = (values: (number | null)[]) => values.some(value => value != null)
     ? money(values.reduce<number>((sum, value) => sum + (value ?? 0), 0)) : null;
+  const allocation = money(rows.reduce((sum, row) => sum + row.allocation, 0));
+  const bankPosted = knownTotal(rows.map(row => row.bankPosted));
+  const crmRecorded = knownTotal(rows.map(row => row.crmRecorded));
+  const googleDelivery = knownTotal(rows.map(row => row.googleDelivery));
+  const fixedCosts = fixed == null ? null : money(Object.values(fixed).reduce((sum, amount) => sum + amount, 0));
+  // Back out the project's planned advertising share from PSS exactly once.
+  // There is no evidence of full channel coverage yet. A single recorded source
+  // is a provisional view, never an independently certified all-channel total.
+  const directCosts = money(input.pulse.totals.costs - allocation);
+  const grossBeforeAdvertising = money(input.pulse.totals.revenue - directCosts);
+  const adSource = bankPosted != null ? "bank" : crmRecorded != null ? "crm" : googleDelivery != null ? "google" : null;
+  const recordedAdvertising = bankPosted ?? crmRecorded ?? googleDelivery;
+  const recordedProfit = fixedCosts == null || recordedAdvertising == null ? null :
+    periodOwnerProfit(money(grossBeforeAdvertising - recordedAdvertising), fixedCosts, input.taxPercent ?? 25);
+  const film = knownTotal(input.pulse.rows.map(row => row.projectFilm ?? null));
+  const installers = knownTotal(input.pulse.rows.map(row => row.projectInstallers ?? null));
+  const manager = knownTotal(input.pulse.rows.map(row => row.projectManager ?? null));
+  // Residual keeps the displayed components equal to the direct-cost total.
+  const otherDirect = film == null || installers == null || manager == null ? null : money(directCosts - film - installers - manager);
   return {
-    allocation: money(rows.reduce((sum, row) => sum + row.allocation, 0)),
-    googleDelivery: knownTotal(rows.map(row => row.googleDelivery)),
-    bankPosted: knownTotal(rows.map(row => row.bankPosted)),
-    crmRecorded: knownTotal(rows.map(row => row.crmRecorded)),
-    incompleteAdvertising: true,
-    fixedCosts: fixed == null ? null : money(Object.values(fixed).reduce((sum, amount) => sum + amount, 0)),
+    allocation, googleDelivery, bankPosted, crmRecorded, incompleteAdvertising: true,
+    fixedCosts, directCosts, grossBeforeAdvertising, film, installers, manager, otherDirect,
+    adSource, recordedAdvertising, recordedProfit,
     contribution: money(rows.reduce((sum, row) => sum + row.contribution, 0)),
     rows,
   };

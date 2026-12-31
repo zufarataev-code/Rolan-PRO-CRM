@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { monthlyFixedFromOpex, ownerCashflow, ownerFunnel, ownerPeriodRange, ownerPeriodLabel, ownerPeriodCosts, ownerFixedByDay, ownerProfitBlock, ownerSources, pendingMaterials } from "./owner-home";
+import { ownerBankSnapshotNote, monthlyFixedFromOpex, ownerCashflow, ownerFunnel, ownerPeriodRange, ownerPeriodLabel, ownerPeriodCosts, ownerFixedByDay, ownerProfitBlock, ownerSources, pendingMaterials } from "./owner-home";
 
 test("owner week is Monday to Sunday in Los Angeles", () => {
   const range = ownerPeriodRange("week", 0, new Date("2026-12-28T20:00:00Z"));
@@ -139,4 +139,34 @@ test("owner report period uses the common date format and LA civil date", () => 
   assert.equal(label("month"), "Декабрь 2026");
   assert.equal(label("quarter"), "4 квартал 2026");
   assert.equal(label("year"), "2026");
+});
+
+test("owner example: receipts independent of completed gross, direct costs, ads, fixed, tax", () => {
+  const range = { start: "2026-12-28", end: "2027-01-04" };
+  const row = { key: "2026-12-28", label: "Mon", revenue: 50000, received: 40000, installs: 5, works: 5, payroll: 10000, costs: 21500, net: 28500, marginPct: 57, advertisingAllocated: 1500, advertisingCash: 2000, projectFilm: 6000, projectInstallers: 8000, projectManager: 2500, projectOtherDirect: 3500 };
+  const pulse = { period: "week" as const, shift: 0, start: range.start, end: "2027-01-03", weekStarts: "monday" as const, timeZone: "America/Los_Angeles", rows: [row], totals: { ...row, payrollToPay: 10000 } };
+  const result = ownerPeriodCosts({pulse, range, opex: [{amount: 3000, frequency: "weekly"}], bankByDay: {"2026-12-28": 2000}, googleByDay: {"2026-12-28": 1000}, taxPercent: 25});
+  assert.equal(result.directCosts, 20000);
+  assert.equal(result.grossBeforeAdvertising, 30000);
+  assert.equal(result.film, 6000); assert.equal(result.installers, 8000); assert.equal(result.manager, 2500); assert.equal(result.otherDirect, 3500);
+  assert.equal(result.adSource, "bank"); assert.equal(result.recordedAdvertising, 2000);
+  assert.equal(result.fixedCosts, 3000);
+  assert.equal(result.recordedProfit?.beforeTax, 25000);
+  assert.equal(result.recordedProfit?.tax, 6250);
+  assert.equal(result.recordedProfit?.net, 18750);
+  assert.equal(result.incompleteAdvertising, true);
+  const loss = ownerPeriodCosts({pulse, range, opex:[{amount: 40000,frequency:"weekly"}],bankByDay:{"2026-12-28": 2000},googleByDay:null,taxPercent:25});
+  assert.equal(loss.recordedProfit?.net,-12000); assert.equal(loss.recordedProfit?.tax,0);
+  assert.equal(ownerPeriodCosts({pulse,range,opex:[{amount:3000,frequency:"weekly"}],bankByDay:null,googleByDay:null,taxPercent:25}).adSource,"crm");
+  assert.equal(ownerPeriodCosts({pulse:{...pulse,rows:[{...row,advertisingCash:0}]},range,opex:[{amount:3000,frequency:"weekly"}],bankByDay:null,googleByDay:null,taxPercent:25}).recordedProfit,null);
+});
+
+test("old BMO balance is not made fresh by PayPal connection sync", () => {
+  const note = ownerBankSnapshotNote({connected:true,test:false,cash:557.24,syncedAt:"2026-12-31T18:25:21Z",needsLogin:true,balanceDates:[
+    {institution:"BMO",mask:"8527",updatedAt:"2026-12-26T11:02:12Z",needsLogin:true},
+    {institution:"PayPal",mask:null,updatedAt:"2026-12-31T18:25:21Z",needsLogin:false},
+  ]});
+  assert.match(note,/2026-12-26 — 2026-12-31/);
+  assert.match(note,/Нужен вход: BMO •8527/);
+  assert.match(note,/Не доступный остаток/);
 });

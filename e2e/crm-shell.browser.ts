@@ -206,7 +206,7 @@ async function main() {
             const actualMetrics = await metrics.locator('.crm-m-tile-value').allTextContents();
             assert.deepEqual(actualMetrics, [
               money(model.periodPulse.totals.revenue), money(model.periodPulse.totals.received),
-              money(model.periodPulse.totals.payrollToPay), String(model.periodPulse.totals.installs),
+              money(model.periodPulse.totals.payrollToPay), String(model.periodPulse.totals.works),
             ], "visible figures must come from the exact selected period");
             assert.equal(await page.locator('[data-owner-current-metrics] .crm-m-tile-value').count(), 4);
 

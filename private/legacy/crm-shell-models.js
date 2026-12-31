@@ -494,7 +494,7 @@ function crmShellPeriodPulse(user, period, shift) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
   };
   const ensure = key => {
-    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0, advertisingAllocated: 0, advertisingCash: 0 });
+    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0, advertisingAllocated: 0, advertisingCash: 0, projectFilm: 0, projectInstallers: 0, projectManager: 0, projectOtherDirect: 0 });
     return buckets.get(key);
   };
   if (kind === 'day') {
@@ -529,6 +529,10 @@ function crmShellPeriodPulse(user, period, shift) {
       const pss = orderPSS(order);
       const costs = Number(pss.total) || 0;
       bucket.advertisingAllocated += Number(pss.marketing) || 0;
+      bucket.projectFilm += Number(pss.film) || 0;
+      bucket.projectInstallers += Number(pss.installers) || 0;
+      bucket.projectManager += Number(pss.manager) || 0;
+      bucket.projectOtherDirect += costs - (Number(pss.marketing) || 0) - (Number(pss.film) || 0) - (Number(pss.installers) || 0) - (Number(pss.manager) || 0);
       bucket.installs += order.installationDoneAt ? 1 : 0;
       // Every job the sum beside it holds, one closed by the signed act included.
       bucket.works += 1;
@@ -576,6 +580,10 @@ function crmShellPeriodPulse(user, period, shift) {
     costs: Math.round(row.costs * 100) / 100,
     advertisingAllocated: crmShellCents(row.advertisingAllocated),
     advertisingCash: crmShellCents(row.advertisingCash),
+    projectFilm: crmShellCents(row.projectFilm),
+    projectInstallers: crmShellCents(row.projectInstallers),
+    projectManager: crmShellCents(row.projectManager),
+    projectOtherDirect: crmShellCents(row.projectOtherDirect),
     net: Math.round(row.net * 100) / 100,
     marginPct: row.revenue > 0 ? Math.round((row.net / row.revenue) * 1000) / 10 : 0,
     label: kind === 'all' ? row.key : kind === 'day' || kind === 'week'
