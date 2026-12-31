@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/auth/password";
 import { assertServerUsesTestDatabase } from "./guard";
+import { openProjectPanel } from "./project-page";
 
 // Notes on a lead card stay visible after the lead becomes a project.
 // Phone 390 and desktop 1280, light theme, made-up client only.
@@ -65,9 +66,19 @@ async function main() {
       await page.getByRole("button", { name: "Создать проект" }).first().click();
       await page.waitForURL(/\/crm\/(section\/leads|projects\/)/, { timeout: 60000 }).catch(() => undefined);
       const projectNotes = page.frameLocator("iframe").locator("[data-project-notes]").or(page.locator("[data-project-notes]"));
-      await projectNotes.first().waitFor({ timeout: 60000 });
-      await projectNotes.first().getByText("Код ворот 4455").waitFor({ timeout: 20000 });
-      await projectNotes.first().getByText("из лида").waitFor({ timeout: 10000 });
+      await projectNotes.first().waitFor({ state: "attached", timeout: 60000 });
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        const projectFrame = page.frames().find((frame: { url: () => string }) => frame.url().includes("legacy-crm"));
+        if (projectFrame && await projectFrame.locator("[data-project-page]").count()) {
+          await openProjectPanel(projectFrame, phone ? "history" : "overview");
+          break;
+        }
+        await page.waitForTimeout(250);
+      }
+      const visibleNotes = projectNotes.locator("visible=true").first();
+      await visibleNotes.waitFor({ state: "visible", timeout: 20000 });
+      await visibleNotes.getByText("Код ворот 4455").waitFor({ timeout: 20000 });
+      await visibleNotes.getByText("из лида").waitFor({ timeout: 10000 });
       if (!phone) {
         await page.screenshot({ path: `${OUT}/project-desktop.png`, fullPage: false });
         await copyFile(`${OUT}/project-desktop.png`, `${ART}/project_card_desktop_notes.png`);

@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {openProjectPanel} from './project-page';
 async function main() {
   const prisma=new PrismaClient();
   const base=process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -99,6 +100,7 @@ async function main() {
       await page.goto(base+'/legacy-crm?workspace=project&check=1#/order/'+order.id,{waitUntil:'networkidle'});
       // The API above changed the workspace outside this page; load that revision.
       await page.reload({waitUntil:'networkidle'});
+      await openProjectPanel(page, 'scope');
       const serviceArrow=page.locator('[data-project-line="offering:solution-a"] .project-service-arrow');
       try {
         await serviceArrow.waitFor({state:'visible',timeout:15_000});
@@ -134,6 +136,7 @@ async function main() {
       assert.ok(stageDims.scroll<=stageDims.client+1,JSON.stringify(stageDims));
       await page.screenshot({path:`test-results/service-solutions/stages-${width}.png`,fullPage:true});
       await page.reload({waitUntil:'networkidle'});
+      await openProjectPanel(page, 'scope');
       const reloadedServiceArrow=page.locator('[data-project-line="offering:solution-a"] .project-service-arrow');
       try {
         await reloadedServiceArrow.waitFor({state:'visible',timeout:15_000});

@@ -8,6 +8,7 @@ import {encryptGmailToken} from '../src/features/gmail/crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
+import {openProjectPanel} from './project-page';
 
 // Owner, 2026-12-28: the CRM takes the tracking numbers from the mail, ties a parcel to its project, follows the day and
 // shows it to the manager, who must not see where the film comes from. The real round runs here over made-up letters
@@ -231,6 +232,7 @@ async function main() {
           if (!frame) await page.waitForTimeout(250);
         }
         if (!frame) { await shot('stuck'); throw new Error(`${look}: the project ${id} shows no film`); }
+        await openProjectPanel(frame, 'install');
         const block = frame.locator('[data-project-feed="film-delivery"]').first();
         await block.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
         await page.waitForTimeout(400);

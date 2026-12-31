@@ -18,9 +18,9 @@ test('the checklist lists the four steps before installation and hides once sche
   assert.match(list, /if \(!left\) return '';/, 'when everything is ready the normal install button shows, not the checklist');
   // Only the first unfinished step is the active one; the rest wait.
   assert.match(list, /if \(!activeMarked\) \{ cls = 'todo'; activeMarked = true; \} else cls = 'wait';/);
-  // The checklist renders only for money roles, placed before the services block.
+  // Owner, 2026-12-30: the card no longer shows «До монтажа осталось». The gate rules themselves stay.
   const feed = fn(stages, 'projectFeedHtml');
-  assert.match(feed, /\$\{money \? projectCardGateChecklist\(o, \{ canManage, owner: u\?\.role === 'owner' \}\) : ''\}/);
+  assert.doesNotMatch(feed, /projectCardGateChecklist/);
 });
 
 test('only the owner gets «Начать монтаж всё равно», and it records a risk and bypasses the gates', () => {

@@ -32,6 +32,7 @@ function projectCabinetEntryBar(o, u) {
   // Owner, 2026-12-17 (voice): «нашёл клиента, повторного. Хочу создать проект. И у меня кнопка
   // редактировать проект. Зачем мне это?» — a new project for this client is one tap from its old one.
   const fresh = o.clientId ? `<button type="button" class="btn-ghost text-sm" data-new-project-for-client onclick="projectNewForClient('${jsQuote(o.clientId)}')">＋ Новый проект<span class="project-entry-long"> для этого клиента</span></button>` : '';
+  if (typeof projectPageOffice === 'function' && projectPageOffice(u)) return `<div class="project-entry-bar"><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
   if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar">${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
   return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;

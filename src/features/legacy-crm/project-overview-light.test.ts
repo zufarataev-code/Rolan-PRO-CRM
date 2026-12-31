@@ -16,7 +16,7 @@ test("the project overview has white cards and dark ink in the light theme", () 
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc .rpc-card {`), /background: #ffffff !important;[\s\S]*color: #153339 !important;/);
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc {`), /--sunk: #eef8f6;[\s\S]*color: #153339 !important;/);
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc :is(input`), /background: #ffffff !important;[\s\S]*-webkit-text-fill-color: #153339 !important;/, "the total field is white with dark digits");
-  assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc .order-clean-stage-btn:not(.current) {`), /color-mix\(in srgb, var\(--stage, #64748b\) 10%, #fff\)/, "the stage line keeps the normal card's light tints");
+  assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc .order-clean-stage-btn.done,`), /background: var\(--stage, #64748b\) !important;/, "completed and current stages are a solid fill");
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc .rpc-photo {`), /background: #eef4f2 !important;/, "the photo frame is light");
 
   assert.match(rule(LIVING_GLASS_CSS, `${LIGHT} .rpc > .rpc-note {`), /background: rgb\(255 255 255 \/ \.92\) !important;[\s\S]*color: #153339 !important;/, "the closing line on the photograph has a light plate");

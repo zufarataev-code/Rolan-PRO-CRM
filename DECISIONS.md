@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — The project page is tabs, and the phone walks those tabs one screen at a time
+
+- Owner, 2026-12-30, after five mockups: option 2. The office project page keeps one navigation: Обзор, Состав, Документы, Деньги, Монтаж, История. The phone opens the project card, then the same sections one at a time, with «Назад» and «Дальше».
+- Completed and current stages are a solid fill of the stage colour with readable letters. Later stages stay muted. The header shows the project's directions as pills.
+- The card no longer shows «До монтажа осталось» and its checklist. КП, measurement, documents, deposit, installer extra pay, expenses, margin, notes and client contact stay on the page, each in its section.
+
 ## 2026-12-30 — A manager prices and films each КП, and one project may carry several КП
 
 - Owner, 2026-12-30. After a smart-film measurement the client asked for a price for black smart film and for white smart film. The manager makes a second КП in the same project: the rooms and sizes are copied, and that КП has its own film, its own price and its own total. The client opens either link and sees the options side by side. Approving or signing one closes the others.

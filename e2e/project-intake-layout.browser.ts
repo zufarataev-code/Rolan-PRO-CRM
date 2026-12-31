@@ -7,6 +7,7 @@ import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
 import {gotoQuiet, reloadQuiet} from './quiet';
+import {openProjectPanel} from './project-page';
 
 // #577 (Owner, 2026-11-21): the «Новый проект» window and the project card fit one
 // screen on a big monitor, and nothing scrolls sideways on a phone. This test opens
@@ -180,6 +181,7 @@ async function main() {
           throw new Error(`Project card ${id} did not render. errors=${JSON.stringify(errors)} body=${JSON.stringify((await page.locator('body').innerText()).slice(0, 1200))}`, {cause: error});
         }
         await page.waitForTimeout(200);
+        await openProjectPanel(page, 'scope');
         if (id === EMPTY_ID) {
           const empty = await page.evaluate(() => ({
             lead: document.querySelector('.project-cashier-lead')?.textContent?.replace(/\s+/g, ' ').trim() || '',
@@ -207,9 +209,13 @@ async function main() {
           };
         });
         report.push(`${name}@${label}: ${JSON.stringify(layout)}`);
-        if (viewport.width >= 1600 && !layout.sideBySide) failures.push(`${name}@${label}: services are not beside the header: ${JSON.stringify(layout)}`);
-        // #577 follow-up: with service rows collapsed, the two-service card fits one 1920 screen.
-        if (viewport.width >= 1600 && layout.shellBottom > viewport.height) failures.push(`${name}@${label}: the card is taller than one screen: ${JSON.stringify(layout)}`);
+        // Owner, 2026-12-30: services live on the «Состав» tab, not beside the header.
+        if (viewport.width >= 1600 && !(await page.locator('[data-panel="scope"]').isVisible())) failures.push(`${name}@${label}: the scope tab did not open: ${JSON.stringify(layout)}`);
+        if (viewport.width >= 1600) {
+          await openProjectPanel(page, 'overview');
+          const overviewBottom = await page.evaluate(() => Math.round(document.querySelector('.order-clean-shell')?.getBoundingClientRect().bottom || 0) + Math.round(window.scrollY));
+          if (overviewBottom > viewport.height) failures.push(`${name}@${label}: the card is taller than one screen: ${overviewBottom}`);
+        }
         await check(name);
         if (viewport.width !== 375) await shot(page, `${name}-${label}`);
       }

@@ -35,7 +35,7 @@ function load(proposal: Row | null = null, step = 2, revenue = 0, paid = 0) {
     fmtDateTime: String, fmtMoneyCents: (v: number) => `$${v}`, fmtInstallSpan: () => '',
     projectWindowsWord: () => 'окон', projectAreaSqftTotal: () => 10, orderActualAreaSqft: () => 10,
   });
-  vm.runInContext(slice('function renderOrderCleanProgress(o) {', 'function clientSocialHandle('), context);
+  vm.runInContext(slice('function projectStageLum(hex) {', 'function clientSocialHandle('), context);
   return context;
 }
 const pcts = (out: string) => [...out.matchAll(/data-stage-percent="(\d*)"/g)].map(m => m[1]);
@@ -44,7 +44,7 @@ test('passed stages are 100%, the current one shows its own percent, later ones 
   const c = load(null, 2);
   const out = c.renderOrderCleanProgress({ id: 'o', status: 'measurement_scheduled', consultationAt: '2026-12-01T10:00:00Z', measurementAt: '2026-12-01T10:00:00Z', windows: [1, 2, 3] });
   assert.deepEqual(pcts(out), ['100', '100', '70', '0', '0', '0', '0', '0', '0']);
-  assert.match(out, /--stage:#0891b2;--stage-pct:70%/, 'the measurement line fills 70% in its own colour');
+  assert.match(out, /--stage:#077d99;--stage-ink:#ffffff;--stage-pct:70%/, 'the measurement line fills 70% in its own colour');
   assert.match(out, /3 окон · 10 sq ft · 70%/, 'the current stage names its percent');
   assert.match(out, /Проект выполнен на <b>30%<\/b>/, '(100+100+70)/9 = 30');
   assert.match(out, /этап 3 из 9/);
@@ -81,5 +81,5 @@ test('payment is the paid share of the sum; a skipped stage is left out of the p
 
 test('the fill is drawn in the live CRM style: stage colour, white on the filled current button', () => {
   assert.match(html, /\.order-clean-stage-btn-fill \{ display:block; height:100%; width: var\(--stage-pct, 0%\); background: var\(--stage\)/);
-  assert.match(html, /\.order-clean-stage-btn\.current \.order-clean-stage-btn-fill \{ background:#fff; \}/);
+  assert.match(html, /\.order-clean-stage-btn\.done \.order-clean-stage-btn-fill, \.order-clean-stage-btn\.current \.order-clean-stage-btn-fill \{ background: var\(--stage-ink, #fff\); \}/);
 });

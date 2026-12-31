@@ -144,7 +144,8 @@ async function main() {
       };
       const modules = (frame: any) => frame.locator('.manager-measure-modal');
       const stageOf = async (frame: any) => {
-        const stage = frame.locator('.order-clean-stage-btn').filter({hasText: 'Замер'}).first();
+        const compact = frame.locator('[data-project-stage-compact]');
+        const stage = (await compact.isVisible().catch(() => false)) ? compact : frame.locator('.order-clean-stage-btn').filter({hasText: 'Замер'}).first();
         await stage.waitFor({state: 'visible', timeout: 15_000});
         await stage.scrollIntoViewIfNeeded();
         await stage.click();

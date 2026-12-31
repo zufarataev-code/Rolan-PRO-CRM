@@ -39,7 +39,7 @@ test('an empty project shows no big «Добавить услуги проект
   const feed = fn(stages, 'projectFeedHtml');
   assert.match(feed, /const primary = ctx\.primary\?\.key === 'add_services' \? null : ctx\.primary;/);
   // UI stage 1 (a2, 2026-12-06): one CTA; title and hint wrap and are never cut, desktop and phone.
-  assert.match(feed, /<div class="project-feed-next-kicker">Следующий шаг<\/div>\$\{renderOrderActionCard\(primary\)\}<\/div>/);
+  assert.match(feed, /project-feed-next-kicker">Что делать сейчас<\/div>\$\{renderOrderActionCard\(primary\)\}/);
   assert.equal((feed.match(/renderOrderActionCard\(/g) || []).length, 1, 'one next-step button in the feed');
   assert.doesNotMatch(feed, /projectInstallShortcutHtml/, 'no second button beside the next step');
   assert.doesNotMatch(html, /\.project-feed-next \.order-action-card \{ max-height:44px/);

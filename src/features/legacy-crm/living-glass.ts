@@ -1386,16 +1386,28 @@ ${LIGHT_THEME} .rpc > .rpc-note {
   -webkit-text-fill-color: #153339 !important;
 }
 /* The stage line: the normal project card's light tints (rolanpro-crm-cloud.html .order-clean-stage-btn). */
-${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current) {
-  background: color-mix(in srgb, var(--stage, #64748b) 10%, #fff) !important;
-  border-color: color-mix(in srgb, var(--stage, #64748b) 38%, #fff) !important;
+${LIGHT_THEME} .rpc .order-clean-stage-btn.done,
+${LIGHT_THEME} .rpc .order-clean-stage-btn.current {
+  background: var(--stage, #64748b) !important;
+  border-color: var(--stage, #64748b) !important;
 }
-${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current),
-${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current) :is(span, .order-clean-stage-btn-label) {
-  color: #141A26 !important;
-  -webkit-text-fill-color: #141A26 !important;
+${LIGHT_THEME} .rpc .order-clean-stage-btn.done,
+${LIGHT_THEME} .rpc .order-clean-stage-btn.done :is(span, .order-clean-stage-btn-label),
+${LIGHT_THEME} .rpc .order-clean-stage-btn.current,
+${LIGHT_THEME} .rpc .order-clean-stage-btn.current :is(span, .order-clean-stage-btn-label) {
+  color: var(--stage-ink, #ffffff) !important;
+  -webkit-text-fill-color: var(--stage-ink, #ffffff) !important;
 }
-${LIGHT_THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint,
+${LIGHT_THEME} .rpc .order-clean-stage-btn.next {
+  background: #f7f8f9 !important;
+  border-color: #d2e3da !important;
+}
+${LIGHT_THEME} .rpc .order-clean-stage-btn.next,
+${LIGHT_THEME} .rpc .order-clean-stage-btn.next :is(span, .order-clean-stage-btn-label) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} .rpc .order-clean-stage-btn.next .order-clean-stage-btn-hint,
 ${LIGHT_THEME} .rpc .order-clean-stage-btn.skipped :is(.order-clean-stage-btn-label, .order-clean-stage-btn-hint) {
   color: #405f65 !important;
   -webkit-text-fill-color: #405f65 !important;

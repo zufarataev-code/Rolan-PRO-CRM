@@ -78,11 +78,10 @@ async function main() {
         await page.goto('about:blank');
         await page.goto(`${BASE}/legacy-crm?workspace=project&check=1#/order/${id}`, {waitUntil: 'domcontentloaded'});
         await page.waitForFunction('typeof db !== "undefined" && db && (db.orders || []).length > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")', undefined, {timeout: 30_000});
-        const current = page.locator('.order-clean-stage-btn.current').first();
+        const current = phone ? page.locator('[data-project-stage-compact]').first() : page.locator('.order-clean-stage-btn.current').first();
         await current.waitFor({state: 'visible', timeout: 20_000});
         await page.waitForTimeout(800);
-        if (phone) await current.evaluate((node: HTMLElement) => node.scrollIntoView({block: 'center'}));
-        const label = (await current.locator('.order-clean-stage-btn-label').innerText()).trim();
+        const label = phone ? (await current.innerText()).split('·')[0].trim() : (await current.locator('.order-clean-stage-btn-label').innerText()).trim();
         const step = await page.evaluate(`(() => { const action = orderPrimaryNextAction(db.orders.find(item => item.id === '${id}')); return action ? action.title : ''; })()`) as string;
         report[`${id} ${name}`] = {label, step};
         if (label !== stage) failures.push(`${name} ${id}: the stage is «${label}», not «${stage}»`);
