@@ -111,8 +111,10 @@ async function main() {
       // 1. The card of a paid imported project asks to check its direction.
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${IDS[0]}`, {waitUntil: 'networkidle'});
       await page.reload({waitUntil: 'networkidle'});
-      // Owner, 2026-11-30: an imported project opens its one entry card (no funnel).
-      await page.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
+      // Historical projects now open their factual overview, not the entry editor or live funnel.
+      await page.locator('[data-history-overview]').waitFor({state: 'visible', timeout: 15_000});
+      assert.equal(await page.locator('[data-history-card]').count(), 0);
+      assert.equal(await page.locator('.project-ref-funnel').count(), 0);
       const notice = page.locator('[data-wiz-direction-notice]');
       await notice.waitFor({state: 'visible', timeout: 5_000});
       await notice.scrollIntoViewIfNeeded();

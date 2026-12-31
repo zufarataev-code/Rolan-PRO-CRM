@@ -363,12 +363,14 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     const label = labels[line.status] || labels.planned;
     const when = line.installationAt ? fmtDate(line.installationAt) : 'дата не назначена';
     const next = line.status === 'planned' ? ['in_progress', 'Начать'] : line.status === 'in_progress' ? ['done', 'Готово'] : null;
-    return `<div class="rpc-row">
-      <span class="rpc-ico">${line.direction.icon || '▫️'}</span>
+    const direction = line.direction?.color && /^#[0-9a-f]{6}$/i.test(line.direction.color) ? line.direction.color : '#94a3b8';
+    const work = projectCabinetWorkColor(line);
+    return `<div class="rpc-row" style="border-inline-start:4px solid ${direction}">
+      <span class="rpc-ico" style="border:1px solid ${direction}">${line.direction.icon || '▫️'}</span>
       <span style="min-width:0"><b>${academyEsc(line.name)}</b><small>${academyEsc(line.direction.title || '')} · ${line.qty ? `${line.qty} ${academyEsc(line.unit)}` : 'без объёма'}</small>${projectCabinetMeasureHint(line) ? `<small class="rpc-measure">${academyEsc(projectCabinetMeasureHint(line))}</small>` : ''}</span>
       <span class="rpc-crew" style="min-width:0"><small>${academyEsc(line.crew.join(', ') || 'исполнитель не назначен')} · ${academyEsc(when)}</small></span>
       <span>${model.canSeeMoney ? `<span class="rpc-num">${fmtMoney(line.price)}</span>` : ''}</span>
-      <span style="display:flex;gap:6px;align-items:center;justify-content:flex-end"><span class="rpc-pill ${label[0]}">${label[1]}</span>${line.canMark && next ? `<button type="button" class="rpc-btn small ghost" onclick="projectSetServiceProgress('${oid}','${jsQuote(line.key)}','${next[0]}')">${next[1]}</button>` : ''}</span>
+      <span style="display:flex;gap:6px;align-items:center;justify-content:flex-end"><span class="rpc-pill ${label[0]}" style="border:1px solid ${work}">${label[1]}</span>${line.canMark && next ? `<button type="button" class="rpc-btn small ghost" onclick="projectSetServiceProgress('${oid}','${jsQuote(line.key)}','${next[0]}')">${next[1]}</button>` : ''}</span>
     </div>`;
   }).join('');
   return `${projectCabinetCss()}<div class="rpc">
@@ -376,10 +378,12 @@ function projectCabinetHtml(o, c, u, opts = {}) {
       <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
       ${miles ? `<span class="rpc-chip">${miles} миль от офиса</span>` : ''}
+      <button type="button" class="rpc-btn small ghost" onclick="projectCabinetToggle(false)">Рабочая карточка</button>
       <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать<span class="project-entry-long"> проект</span></button>
     </header>
     <section class="rpc-card project-command-hero">${projectPassHtml(o, c)}
       ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
+      ${model.canSeeMoney ? `<div class="project-command-facts"><div class="project-command-fact"><span>Сумма</span><strong>${fmtMoney(model.revenue)}</strong></div><div class="project-command-fact"><span>Метраж</span><strong>${model.sqft > 0 ? model.sqft.toFixed(2) + ' sq ft' : 'Нет замеров'}</strong></div>${u?.role === 'owner' && typeof projectOwnerFinanceHtml === 'function' ? projectOwnerFinanceHtml(o, u, { historical: typeof projectIsHistory === 'function' && projectIsHistory(o), compact: true }) : ''}</div>` : ''}
     </section>
     ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
     ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o, c) : ''}
@@ -405,6 +409,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
       ${works || '<p class="rpc-note">Услуги ещё не добавлены. Добавить их можно в обычной карточке.</p>'}
       ${model.canSeeMoney && works && typeof projectTotalEditHtml === 'function' && !CLOSED_PROJECT_STATUSES.includes(o.status) ? `<div style="display:flex;justify-content:flex-end;border-top:1px solid var(--line);margin-top:6px;padding-top:10px" data-cabinet-total>${projectTotalEditHtml(o)}</div>` : ''}
     </section>
+    ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u, model.canSeeMoney) : ''}
     ${projectCabinetTourHtml(o, model, canManage)}
     <p class="rpc-note" style="text-align:center">Суммы, статусы и следующий шаг считают те же функции, что и в обычной карточке.</p>
   </div>`;

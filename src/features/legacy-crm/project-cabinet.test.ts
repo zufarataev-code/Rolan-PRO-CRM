@@ -160,3 +160,19 @@ test('the page keeps the working next step and marks a window on a photo', () =>
   assert.equal(o.photos[0].marks.length, 1);
   assert.equal(o.photos[0].marks[0].x, 50);
 });
+
+test('the optional owner overview has a direct return, the same tracker and guarded owner finance', () => {
+  const o = order();
+  const { context } = load(o);
+  context.projectTouchTrackerHtml = (_o: Row, _c: Row, u: Row, money: boolean) => ['owner','manager'].includes(u.role) ? `tracker; money=${money}` : '';
+  context.projectOwnerFinanceHtml = () => 'owner-finance-fixture';
+  const ownerPage = context.projectCabinetHtml(o, {}, { role:'owner' }, { canSeeMoney:true, canManage:true });
+  assert.match(ownerPage, /projectCabinetToggle\(false\).*Рабочая карточка/);
+  assert.match(ownerPage, /tracker; money=true/);
+  assert.match(ownerPage, /owner-finance-fixture/);
+  const managerPage = context.projectCabinetHtml(o, {}, { role:'manager' }, { canSeeMoney:true, canManage:true });
+  assert.doesNotMatch(managerPage, /owner-finance-fixture/);
+  const hiddenPage = context.projectCabinetHtml(o, {}, { role:'owner' }, { canSeeMoney:false, canManage:true });
+  assert.doesNotMatch(hiddenPage, /owner-finance-fixture/);
+  assert.match(hiddenPage, /tracker; money=false/);
+});

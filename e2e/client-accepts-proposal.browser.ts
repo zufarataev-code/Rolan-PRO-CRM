@@ -102,10 +102,16 @@ async function main() {
         if (moved.status !== 'proposal_sent') failures.push(`funnel ${label}: the stage moved to ${moved.status}`);
         if (!/принимает только сам клиент/.test(dialogs.at(-1) || '')) failures.push(`funnel ${label}: no message that only the client accepts (${dialogs.at(-1)})`);
 
-        // A project entered after the fact opens its own entry card, without stages and with nothing sent to the client.
+        // Historical projects default to the factual overview, never the live funnel. Explicit edit
+        // preserves the approved entry card, its old manual acceptance and its muted notifications.
         await open(BACKFILL);
+        const overview = page.locator('[data-history-overview]').first();
+        await overview.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`backfill ${label}: no historical overview`));
+        if (await page.locator('.order-clean-stage-btn').count()) failures.push(`backfill ${label}: historical view reopens the funnel`);
+        if (await page.locator('[data-history-card]').count()) failures.push(`backfill ${label}: editor opened without an explicit action`);
+        await page.getByRole('button', {name:/Редактировать историю/}).click();
         const entry = page.locator('[data-history-card]').first();
-        await entry.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`backfill ${label}: no entry card`));
+        await entry.waitFor({state: 'visible', timeout: 30_000}).catch(() => failures.push(`backfill ${label}: explicit edit does not open old entry card`));
         const allowed = await page.evaluate((id: string) => (window as any).projectManualProposalAcceptAllowed((window as any).getOrder(id)), BACKFILL);
         if (allowed !== true) failures.push(`backfill ${label}: the manual step is not allowed`);
         await page.waitForTimeout(400);

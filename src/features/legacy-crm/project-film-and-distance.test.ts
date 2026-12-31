@@ -113,6 +113,8 @@ function serviceFilmSandbox(patch: any = {}) {
     measureAllWindows: (o: any) => o.measurements.rooms.flatMap((room: any) => room.windows.map((win: any) => ({ room, win }))),
     orderMeasureScope: () => "solar_film",
     projectHistoricalEntryLines: (o: any) => o.extraServices,
+    projectActiveQuickLines: (o: any) => o.extraServices.filter((line: any) => line.quickProjectLine && !line.superseded),
+    projectLineUsesFilm: (line: any) => line.unit === "sqft" && !line.noFilm,
     projectSelectedSizedOfferings: (o: any) => services.filter((item) => o.offeringIds.includes(item.id)),
     projectOfferingCatalogId: (o: any, id: string) => films[o.offeringCatalogIds?.[id]]?.id || "",
     serviceOffering: (id: string) => services.find((item) => item.id === id) || null,
@@ -238,4 +240,20 @@ test("a failed map lookup no longer passes as found, and the distance is counted
   assert.match(fn(html, "renderProjectEstimateWorkspace"), /projectEnsureDistance\(o\)/);
   assert.match(fn(cabinet, "projectCabinetHtml"), /projectEnsureDistance\(o\)/);
   assert.match(fn(html, "projectEstimateUpdateSetting"), /o\.distanceSource = 'manual'/);
+});
+
+
+test("historical line shows its real selected film even when project default is empty", () => {
+  const ctx = serviceFilmSandbox({ offeringIds: [], offeringCatalogIds: {}, extraServices: [
+    { id: "historic", quickProjectLine: true, serviceType: "solar_film", offeringId: "magnetron", label: "Magnetron", unit: "sqft", catalogId: "sp35", filmFrom: "manual" },
+    { id: "no-film", quickProjectLine: true, serviceType: "solar_film", label: "Removal", unit: "sqft", noFilm: true },
+    { id: "old", quickProjectLine: true, serviceType: "solar_film", label: "Old", unit: "sqft", catalogId: "sp15", superseded: true },
+  ] });
+  const before = JSON.stringify(ctx.order);
+  const bar = ctx.projectFilmBarHtml(ctx.order, "solar_film", true);
+  assert.match(bar, /выбрана в услуге/);
+  assert.match(bar, /Magnetron: SP 35/);
+  assert.doesNotMatch(bar, /не выбрана|SP 15|Removal/);
+  assert.equal(ctx.projectFilmId(ctx.order, "solar_film"), "", "no project default is invented");
+  assert.equal(JSON.stringify(ctx.order), before, "render never changes service or default film");
 });
