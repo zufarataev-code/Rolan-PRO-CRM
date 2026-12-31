@@ -98,7 +98,28 @@ async function main(){
       }
       assert.ok(back,role+" project card back button did not open");
       if(role==="installer"||role==="measurer")assert.match(await back.innerText(),/Календарь/);
-      await back.click();
+      // A saved edit may still be waiting for the server ack. Use an isolated
+      // acknowledged-save fixture on the actual working frame; never touch a live record.
+      if (role === "owner" && width === 390) {
+        const frame = page.frames().find((f:any) => /legacy-crm/.test(f.url()));
+        assert.ok(frame);
+        await frame!.evaluate(() => {
+          const win = window as any;
+          win.__returnSaveCalls = 0;
+          win.cloudHasPendingChanges = () => true;
+          win.cloudPersistConfirmed = () => {
+            win.__returnSaveCalls++;
+            return new Promise<boolean>(resolve => { win.__ackReturnSave = resolve; });
+          };
+        });
+        await back.click();
+        await frame!.locator('[data-rp-calendar-return]').waitFor({state:"visible"});
+        assert.match(await frame!.locator('[data-rp-calendar-return]').innerText(), /Сохраняю/);
+        assert.equal(await frame!.evaluate(() => document.querySelector('.app-shell')?.getAttribute('data-view')), 'orderDetails', "legacy onclick must not render old screen before save");
+        assert.match(new URL(page.url()).pathname, /^\/crm\/projects\//);
+        assert.equal(await frame!.evaluate(() => (window as any).__returnSaveCalls), 1);
+        await frame!.evaluate(() => { (window as any).__ackReturnSave(true); (window as any).cloudHasPendingChanges=()=>false; });
+      } else await back.click();
       await page.waitForURL(expected,{timeout:30_000});
       await page.locator(`a[href*="${id}"]:visible`).first().waitFor({timeout:30_000});
       assert.equal(await filter.getAttribute("aria-pressed"),"true");
