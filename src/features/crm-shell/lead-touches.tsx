@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useNearViewport } from "@/features/crm-shell/use-near-viewport";
 import { dateTime } from "@/features/crm-shell/format";
 import { cn } from "@/lib/utils";
 
@@ -59,26 +60,9 @@ export function chainLine(summary: LeadTouchSummary) {
  */
 export function LeadTouchTracker({ leadId, refreshKey }: { leadId: string; refreshKey: number }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(false);
+  const seen = useNearViewport(ref);
   const [summary, setSummary] = useState<LeadTouchSummary | null>(null);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || seen) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setSeen(true);
-      return;
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setSeen(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: "200px" });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [seen]);
 
   const load = useCallback(async () => {
     try {

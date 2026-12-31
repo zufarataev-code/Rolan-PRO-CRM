@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const owner = auth.session.roles.includes(ROLE_CODES.OWNER);
   const showArchived = owner && request.nextUrl.searchParams.get("archived") === "1";
   const notes = visibleStaffNotes(await listLeadNotes(leadId), showArchived);
-  return apiSuccess({ notes, canWrite: true, canSeeArchived: owner });
+  return apiSuccess({ notes, canWrite: true, canSeeArchived: owner, viewerId: auth.session.user.user_id });
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
