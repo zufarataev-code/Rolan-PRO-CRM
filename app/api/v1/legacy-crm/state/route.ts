@@ -27,6 +27,7 @@ import {
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
 import { protectFilmOrigin } from "@/features/legacy-crm/film-origin";
+import { protectTintWizAppointmentHistory } from "@/features/legacy-crm/tintwiz-appointment-history";
 import { protectSmartFilmPurchase } from "@/features/legacy-crm/smart-film-purchase";
 import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
@@ -339,6 +340,7 @@ export async function PUT(request: NextRequest) {
   protectSmartFilmPurchase(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
   // Owner, 2026-12-28: nor does a save from anyone else change where the film comes from (film-origin.ts).
   protectFilmOrigin(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
+  protectTintWizAppointmentHistory(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
   const testingMode = (currentSettings.testingMode as { on?: unknown } | undefined)?.on === true;
   const rule = (error: string | null) => (testingMode ? null : error);
 

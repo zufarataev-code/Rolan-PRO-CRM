@@ -884,6 +884,7 @@ function crmShellLeadLinks(user) {
 
 /** Calendar: the working calendar's own events (calItemsInRange) for a range of local days. */
 function crmShellCalendar(user, from, to) {
+  state.crmShellCalendarRole = user.role;
   const day = value => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '')); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; };
   const start = day(from) || new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
   let end = day(to) || start;

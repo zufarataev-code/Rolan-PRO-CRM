@@ -594,3 +594,57 @@ test("legacy and owner reports exclude old salary plans already retired by emplo
   assert.equal(result.monthly,12320);
   assert.equal(result.retiredActive,false);
 });
+
+test("reviewed TintWiz appointments render in the one calendar, not as new payments or payroll", async () => {
+  const { planTintWizAppointmentHistory, applyTintWizAppointmentHistory } = await import("../legacy-crm/tintwiz-appointment-history");
+  const data = structuredClone(payload) as { orders: Record<string, unknown>[] };
+  const o = data.orders[0];
+  Object.assign(o, { _importSource: "wiz", _wizCode: "123456789", status: "completed", paid: 900, paidAt: "2026-10-30T11:29:00Z", installationAt: "2026-10-15T08:00:00Z", installationDoneAt: null, actSignedAt: null, consultationAt: null, measurementAt: null, installerIds: [], serviceSchedules: [], productionStages: [], payments: [] });
+  const input = [{orderId:o.id, sourceCode:o._wizCode, existingPaid:900, replacesInstallationAt:o.installationAt, events:[
+    { eventId:"syntheticappointment00000000001", kind:"install", scheduledAt:"2026-10-15T08:00:00-07:00", scheduledEnd:null, type:"scheduled",sourceAssignee:"Source Technician" },
+    { eventId:"syntheticappointment00000000002", kind:"consultation", scheduledAt:"2026-10-18T08:00:00-07:00", scheduledEnd:null,type:"scheduled",sourceAssignee:"Source Technician" },
+    { eventId:"syntheticappointment00000000003", kind:"install", scheduledAt:"2026-11-04T13:00:00-08:00",scheduledEnd:"2026-11-04T16:00:00-08:00",type:"scheduled",sourceLabel:"Electrical" }
+  ]}];
+  const plan=planTintWizAppointmentHistory(data,input,new Date("2026-12-31T20:00:00Z"));
+  assert.ok(plan.changes);
+  const next=applyTintWizAppointmentHistory(data,plan.changes,"2026-12-31T20:00:00Z","owner");
+  const cal={model:"calendar" as const,from:"2026-10-01",to:"2026-11-15"};
+  const before=runCrmEngine<CrmCalendar>(data,owner,cal,script).events.filter(e=>e.projectId===o.id);
+  assert.equal(before.length,1);
+  const after=runCrmEngine<CrmCalendar>(next,owner,cal,script).events.filter(e=>e.projectId===o.id);
+  assert.deepEqual(after.map(e=>[e.day,e.time,e.kind]), [["2026-10-15","08:00","install"],["2026-10-18","08:00","consultation"],["2026-11-04","13:00","install"]]);
+  assert.ok(after.every(e=>e.note.includes("TintWiz")));
+  assert.ok(after[0].people.includes("Source Technician"));
+  const manager=runCrmEngine<CrmCalendar>(next,{legacyUserIds:["u_m1"],role:"manager",timeZone:"America/Los_Angeles"},cal,script);
+  assert.equal(manager.events.filter(e=>e.projectId===o.id).length,3);
+  const field=runCrmEngine<CrmCalendar>(next,{legacyUserIds:["u_i1"],role:"installer",timeZone:"America/Los_Angeles"},cal,script);
+  assert.ok(!field.events.some(e=>e.id.includes("_tintwiz_")));
+  for (const shift of [-2,-1,0]) {
+    const request = {model:"overview" as const,period:"month" as const,shift};
+    const beforeOverview=runCrmEngine<CrmOverview>(data,owner,request,script).periodPulse;
+    const afterOverview=runCrmEngine<CrmOverview>(next,owner,request,script).periodPulse;
+    assert.deepEqual(afterOverview,beforeOverview);
+  }
+});
+
+test("a November imported appointment with no actual work date never moves an October payment fallback", async () => {
+  const { planTintWizAppointmentHistory, applyTintWizAppointmentHistory } = await import("../legacy-crm/tintwiz-appointment-history");
+  const data = structuredClone(payload) as { orders: Record<string, unknown>[] };
+  const o=data.orders[0];
+  Object.assign(o,{_importSource:"wiz",_wizCode:"234567890",status:"completed",paid:900,paidAt:"2026-10-30T11:29:00Z",installationAt:null,installationDoneAt:null,actSignedAt:null,consultationAt:null,measurementAt:null,installerIds:[],serviceSchedules:[],productionStages:[],payments:[]});
+  const input=[{orderId:o.id,sourceCode:o._wizCode,existingPaid:900,events:[{eventId:"syntheticappointment00000000004",kind:"install",scheduledAt:"2026-11-04T13:00:00-08:00",scheduledEnd:null,type:"scheduled"}]}];
+  const plan=planTintWizAppointmentHistory(data,input,new Date("2026-12-31T20:00:00Z"));
+  assert.ok(plan.changes);
+  const next=applyTintWizAppointmentHistory(data,plan.changes,"2026-12-31T20:00:00Z","owner");
+  const cal={model:"calendar" as const,from:"2026-11-01",to:"2026-11-07"};
+  assert.equal(runCrmEngine<CrmCalendar>(data,owner,cal,script).events.filter(e=>e.projectId===o.id).length,0);
+  const source=runCrmEngine<CrmCalendar>(next,owner,cal,script).events.filter(e=>e.projectId===o.id);
+  assert.deepEqual(source.map(e=>[e.day,e.time]),[["2026-11-04","13:00"]]);
+  assert.match(source[0].note,/факт работ отдельно/);
+  const custom=new vm.Script(sourceScriptForHistoricalComparison());
+  function sourceScriptForHistoricalComparison() {
+    return composeEngineSource()+`\ncrmShellRun = function(input) { const {payload,viewer}=JSON.parse(input); save=function(){};db=payload;migrateSchema();normalizeClientAccountData();const user=crmShellViewer(viewer);state.currentUserId=user.id;return JSON.stringify({work:crmShellWorkDay(db.orders[0]),paid:db.orders[0].paid,paidAt:db.orders[0].paidAt}); }`;
+  }
+  const req={model:"overview" as const};
+  assert.deepEqual(runCrmEngine(next,owner,req,custom),runCrmEngine(data,owner,req,custom));
+});
