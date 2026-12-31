@@ -85,6 +85,31 @@ function crmShellAddress(o, client) {
   return String(address || client.address || '');
 }
 
+// Presentation-only direction/work metadata. Never use it for scheduling, totals, or filters.
+function crmShellMarkerDirections(o, scopedDirection = '') {
+  if (!o) return [];
+  const aliases = typeof CRM_SHELL_MARKER_DIRECTION_ALIASES !== 'undefined' ? CRM_SHELL_MARKER_DIRECTION_ALIASES : {};
+  const directionKey = key => { const raw = String(key || '').toLowerCase(); return Object.hasOwn(aliases,raw) ? aliases[raw] : null; };
+  const raw = scopedDirection ? [scopedDirection] : [o.serviceType];
+  if (!scopedDirection) {
+    for (const id of [o.offeringId, ...(Array.isArray(o.offeringIds) ? o.offeringIds : [])].filter(Boolean)) {
+      const offering = typeof serviceOffering === 'function' ? serviceOffering(id) : null;
+      if (offering) raw.push(offering.direction, offering.serviceType);
+    }
+    for (const room of (Array.isArray(o.measurements?.rooms) ? o.measurements.rooms : [])) {
+      for (const win of (Array.isArray(room?.windows) ? room.windows : [])) raw.push(win?.measureScope);
+    }
+    for (const line of (Array.isArray(o.extraServices) ? o.extraServices : [])) {
+      if (line?.autoWindowRemoval) continue;
+      raw.push(line?.serviceType);
+    }
+  }
+  return [...new Set(raw.map(directionKey).filter(Boolean))];
+}
+function crmShellMarkerWorkKinds(o) {
+  if (typeof projectServiceGroups !== 'function' || typeof installWorkKind !== 'function') return [];
+  try { return [...new Set(projectServiceGroups(o).map(installWorkKind))]; } catch (_) { return []; }
+}
 function crmShellCard(o) {
   const client = getClient(o.clientId) || {};
   const revenue = Number(orderKanbanRevenue(o)) || 0;
@@ -706,7 +731,7 @@ function crmShellProjects(user) {
           const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
           if (margin && Number(margin.price) > 0) marginPct = Math.round(((Number(margin.price) - Number(margin.directCosts)) / Number(margin.price)) * 1000) / 10;
         } catch (error) { marginPct = null; }
-        return Object.assign({}, card, { marginPct });
+        return Object.assign({}, card, { marginPct, markerDirections: crmShellMarkerDirections(order), markerWorkKinds: crmShellMarkerWorkKinds(order) });
       }) };
   });
   // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
@@ -885,6 +910,9 @@ function crmShellCalendar(user, from, to) {
         try { stage = (ORDER_KANBAN_FUNNEL.find(column => column.statuses.includes(source.status)) || {}).id || ''; } catch (error) { stage = ''; }
         return {
           stage,
+          markerDirections: crmShellMarkerDirections(source, ev.service?.markerDirection),
+          markerWorkKinds: ev.kind === "install" ? (ev.service?.kind ? [ev.service.kind] : orderKinds) : [],
+          markerWorkColor: ev.kind === "install" && ev.service?.kind ? (savedColors[ev.service.kind] || workDefaults[ev.service.kind] || "") : "",
           tagIds: (Array.isArray(source.statusTags) ? source.statusTags : []).map(String),
           withoutMeasure: crmShellWithoutMeasure(source),
         };
@@ -981,6 +1009,7 @@ function crmShellCalendar(user, from, to) {
       note: String(task.notes || '').trim(),
       number: links.project?.label || '',
       projectId: links.project?.open ? String(links.project.id) : '',
+      markerDirections: links.project?.open && typeof getOrder === 'function' ? crmShellMarkerDirections(getOrder(links.project.id)) : [],
       stage: '',
       tagIds: [],
       withoutMeasure: false,

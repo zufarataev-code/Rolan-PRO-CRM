@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import type { MailflareMailbox, MailViewer } from "@/features/mail/mailflare-core";
-import { visibleMailboxes } from "@/features/mail/mailflare-core";
+import { ownsMailbox, visibleMailboxes } from "@/features/mail/mailflare-core";
 
 /**
  * Managers' own addresses while the work mail is still the one Gmail account info@ (Dec 2026).
@@ -89,9 +89,15 @@ export function rowTouchesAddress(row: AliasMailRow, address: string) {
 /**
  * The box a letter is shown in: a letter sent from an alias belongs to it; a letter to an alias
  * belongs to the first alias it names; anything else is the shared info@.
+ * A manager named on the letter sees it in their own box, so a letter to both managers is in each
+ * one's own box (counters and the box filter agree), not only under the first alias.
  */
-export function gmailRowMailbox(mailboxes: MailflareMailbox[], row: AliasMailRow) {
+export function gmailRowMailbox(mailboxes: MailflareMailbox[], row: AliasMailRow, viewer?: MailViewer | null) {
   const personal = personalBoxes(mailboxes);
+  if (viewer && !viewer.isOwner) {
+    const own = personal.find(box => ownsMailbox(box, viewer) && rowTouchesAddress(row, box.address));
+    if (own) return own.address;
+  }
   const fromAlias = personal.find(box => box.address === row.sender_email);
   if (fromAlias) return fromAlias.address;
   const toAlias = personal.find(box => row.recipient_emails.includes(box.address) || row.cc_emails.includes(box.address));
@@ -106,7 +112,7 @@ export function gmailRowMailbox(mailboxes: MailflareMailbox[], row: AliasMailRow
 export function gmailRowVisible(mailboxes: MailflareMailbox[], viewer: MailViewer, row: AliasMailRow) {
   if (viewer.isOwner) return true;
   const personal = personalBoxes(mailboxes);
-  if (personal.some(box => box.userId === viewer.userId && rowTouchesAddress(row, box.address))) return true;
+  if (personal.some(box => ownsMailbox(box, viewer) && rowTouchesAddress(row, box.address))) return true;
   return !personal.some(box => rowTouchesAddress(row, box.address));
 }
 

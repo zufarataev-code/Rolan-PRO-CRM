@@ -187,7 +187,7 @@ test('production readiness blocks unsafe Smart topology, not on-site Solar facts
   assert.doesNotMatch(readiness, /замерщик должен уточнить/);
 });
 
-test('a service without linked films takes any film of its direction; linked films restrict, and only the owner links more', () => {
+test('a manager puts any film of the service direction on the project; only the owner links a film to the service', () => {
   const offering: Row = { id: 'ceramic', name: 'Ceramic', direction: 'solar', filmIds: [] };
   const catalog = [
     { id: 'f1', category: 'solar', model: 'Select 15' },
@@ -233,10 +233,12 @@ test('a service without linked films takes any film of its direction; linked fil
   assert.equal(win.catalogId, 'f2', 'a film of another direction is refused');
 
   offering.filmIds = ['f1'];
-  assert.deepEqual([...context.serviceOfferingAllowedFilmIds(offering)], ['f1'], 'linked films restrict the choice');
+  assert.deepEqual([...context.serviceOfferingAllowedFilmIds(offering)], ['f1'], 'the linked list stays the service default');
   context.projectSetWindowSolution('o', 'r', 'w', 'catalogId', 'f1', true);
   context.projectSetWindowSolution('o', 'r', 'w', 'catalogId', 'f2', true);
-  assert.equal(win.catalogId, 'f1', 'outside the linked list a manager cannot pick');
+  assert.equal(win.catalogId, 'f2', 'a manager picks another film of the same direction');
+  assert.deepEqual([...offering.filmIds], ['f1'], 'the manager does not link the film to the service');
+  win.catalogId = 'f1';
   role = 'owner';
   context.projectSetWindowSolution('o', 'r', 'w', 'catalogId', 'f2', true);
   assert.equal(win.catalogId, 'f2');
