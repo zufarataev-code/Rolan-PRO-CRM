@@ -110,13 +110,19 @@ export async function loadTerms(userIds: string[], db: Client = prisma) {
 export type PaperState = { code: PaperCode; year: number; status: "done" | "missing"; markedOn: string | null };
 
 export async function loadPapers(userIds: string[], now = new Date(), db: Client = prisma) {
-  const rows = await db.installerPaperMark.findMany({ where: { user_id: { in: userIds } } });
+  const [rows, contracts] = await Promise.all([
+    db.installerPaperMark.findMany({ where: { user_id: { in: userIds } } }),
+    db.installerContract.findMany({ where: { user_id: { in: userIds }, signed_at: { not: null }, withdrawn_at: null }, orderBy: { signed_at: "desc" }, select: { user_id: true, signed_at: true } }),
+  ]);
   // The W-2 of a year is given out in January of the next one.
   const taxYear = Number(dateInZone(now, DAY_ZONE).slice(0, 4)) - 1;
   return new Map<string, PaperState[]>(userIds.map((id) => [id, PAPERS.map((paper) => {
     const year = paper.yearly ? taxYear : 0;
     const row = rows.find((item) => item.user_id === id && item.paper === paper.code && item.tax_year === year && item.status === "done");
-    return { code: paper.code, year, status: row ? "done" : "missing", markedOn: row ? dateInZone(row.marked_at, DAY_ZONE) : null };
+    // A contract signed in the CRM needs no mark by hand.
+    const signedAt = paper.code === "contract" ? contracts.find((item) => item.user_id === id)?.signed_at : null;
+    const markedAt = row?.marked_at ?? signedAt;
+    return { code: paper.code, year, status: markedAt ? "done" : "missing", markedOn: markedAt ? dateInZone(markedAt, DAY_ZONE) : null };
   })]));
 }
 

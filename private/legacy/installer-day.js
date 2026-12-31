@@ -290,7 +290,7 @@ function installerDayForgottenTile() {
 function renderInstallerDayToday() {
   const user = currentUser();
   const box = installerDayBox();
-  const hello = installerHelloHtml(user);
+  const hello = `${installerHelloHtml(user)}${typeof installerOnboardingMarksHtml === 'function' ? installerOnboardingMarksHtml() : ''}`;
   const wait = installerDayNeed('day');
   if (wait) return `${hello}${installerDayPage(wait)}`;
   const day = box.day.day;
@@ -638,6 +638,7 @@ function renderInstallerDayMore() {
     ${installerShiftOn() ? row('Завершить смену', 'stopCanonicalInstallerShift()') : ''}
     ${row('Документы и налоги', "installerDayGo('docs')")}
     ${row('Академия', "installerDayGo('academy')")}
+    ${typeof installerOnboardingRowHtml === 'function' ? installerOnboardingRowHtml() : ''}
     ${row('Мои работы', "selectAppView('installations')")}
     ${row('Мои задачи', "selectAppView('tasks')")}
     ${row('Профиль', "selectAppView('installerProfile')")}
@@ -670,6 +671,7 @@ function installerDayDocsHtml() {
     <div class="iday-card iday-muted">Номер SSN и фото удостоверения в CRM не хранятся.</div>`;
 }
 function installerDayPaperHelp(code) {
+  if (code === 'contract' && typeof onboardingContractOpen === 'function' && onboardingContractOpen()) return;
   alert(installerDayPaper(code)[2]);
 }
 function installerDayAcademyHtml(user) {
@@ -683,6 +685,7 @@ function installerDayAcademyHtml(user) {
   const body = (item) => `<ul>${item.checklist.map(text => `<li>${academyEsc(text)}</li>`).join('')}</ul>${/^https:\/\//.test(videos[item.id] || '') ? `<a class="iday-gh" href="${academyEsc(videos[item.id])}" target="_blank" rel="noopener">Смотреть видео</a>` : '<div class="iday-muted">Видео к этому уроку скоро появится.</div>'}${item.test ? `<button type="button" class="iday-gh" onclick="academyOpenStageExam('${item.id}')">${academyProgress()[item.id] ? 'Тест сдан. Пройти ещё раз' : 'Короткий тест'}</button>` : ''}`;
   return `${installerDayBack('Академия')}
     ${today ? installerDayTile('hours', `<div class="iday-k"><i class="iday-dot iday-hours"></i>${next ? 'К ближайшему объекту' : 'Начни с этого'}</div><h2>${academyEsc(today.title)}</h2><div>${academyEsc(today.outcome)}</div>`) : ''}
+    ${typeof installerOnboardingDayHtml === 'function' ? installerOnboardingDayHtml() : ''}
     ${lessons.map(item => `<details class="iday-card iday-lesson"${item === today ? ' open' : ''}><summary><span><b>${academyEsc(item.title)}</b><small>${item.minutes} минут</small></span></summary>${body(item)}</details>`).join('')}
     ${installerDayGenaCard()}
     <button type="button" class="iday-gh" onclick="selectAppView('academy')">Все материалы академии</button>

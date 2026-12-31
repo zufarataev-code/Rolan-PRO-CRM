@@ -34,6 +34,8 @@ async function main() {
       geolocation: {latitude: 34.1701, longitude: -118.8376}, permissions: ['geolocation'], ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
     await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
     await context.addInitScript(() => { if (!sessionStorage.getItem('e2e-theme')) { sessionStorage.setItem('e2e-theme', '1'); localStorage.setItem('rolanpro.crm.theme.v1', 'emerald'); } });
+    // The first-login course has its own check; here it must not open over the cabinet.
+    await context.addInitScript("sessionStorage.setItem('rolanpro.course.opened', 'course');");
     const login = await context.request.post(base + '/api/v1/auth/login', {data: {email, password}});
     assert.equal(login.status(), 200, `login ${email}: ${await login.text()}`);
     await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
