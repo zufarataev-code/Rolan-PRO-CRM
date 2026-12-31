@@ -34029,7 +34029,6 @@ function openClientContactProfile(clientId, orderId = '') {
         <div><div class="text-xs font-black text-blue-600 uppercase tracking-wide">Паспорт клиента</div><h3 class="text-xl font-black mt-1">Контакты и каналы связи</h3><p class="text-sm text-gray-500 mt-1">Телефон, почта и мессенджеры клиента в одном месте.</p></div>
         <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
       </div>
-      ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(clientId) : ''}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
         <div class="md:col-span-2">${clientAddressesHtml(c)}</div>
         <div class="md:col-span-2 space-y-2">${clientIdentityFieldsHtml('client-contact', c)}</div>
@@ -39597,7 +39596,6 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderCallbackPauseControl(o, canManage)}
       ${renderProjectClientNotificationControl(o, canManage)}
       ${renderProjectWeekendControl(o, canManage)}
-      ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(c?.id) : ''}
     </div>`;
 
   const siteBody = `

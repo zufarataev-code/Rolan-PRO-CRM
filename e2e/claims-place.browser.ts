@@ -9,7 +9,8 @@ import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-26: the claims bar on top of every project is in the way, a claim is added in its own section.
 // A project without an open claim shows nothing; with one it shows a single line that leads to the claim. The
-// section has «+ Рекламация» with a search by client, address and number. Made-up projects; a save is answered
+// section has «+ Рекламация» with a search by client, address and number. The client's card has no claims buttons
+// (owner, 2026-12-27). Made-up projects; a save is answered
 // here and never reaches the database, and the workspace is restored after.
 const OUT = 'test-results/claims-place';
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -105,6 +106,18 @@ async function main() {
       const box = await line.boundingBox();
       assert.ok(box && box.height >= 43 && box.height <= 60 && box.x >= 0 && box.x + box.width <= width + 1, `${look}: the claim is not one line ${JSON.stringify(box)}`);
       await shot('2-project-with-open-claim');
+
+      // The client's own card: his window from the clients list and «Клиент и связь» inside a project.
+      for (const [name, open, sign] of [
+        ['7-client-window', `openClientContactProfile('claims-c2', '${CLAIMED}')`, '#client-contact-phone'],
+        ['8-client-in-project', `projectCardOpenWorkspace('client')`, '.modal-backdrop .client-passport'],
+      ] as const) {
+        const page = await project(CLAIMED);
+        await page.evaluate(open);
+        await page.locator(sign).first().waitFor({state: 'visible', timeout: 10_000});
+        assert.equal(await page.locator('.modal-backdrop').getByText('Рекламация', {exact: false}).count(), 0, `${look}: ${name} still has claims buttons`);
+        await shot(name);
+      }
 
       const card = await project(DONE, '[data-history-card]');
       await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
