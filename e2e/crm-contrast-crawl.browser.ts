@@ -64,7 +64,8 @@ const WINDOWS: Array<[string, string]> = [
   ['windows and sizes', `openManagerMeasureModal('${P}')`],
   ['apply film', `openApplyFilmModal('${P}', 'project')`],
   ['project tags', `openProjectTags('${P}')`],
-  ['payment', `openPaymentModal('${P}')`],
+  // Money opens only after the client accepted the КП, so on the accepted project (Owner, 2026-12-28).
+  ['payment', `openPaymentModal('${VISIT}')`],
   ['proposal', `openProposalWizard('${P}')`],
   ['invoice', `openProjectInvoice('${P}')`],
   ['install', `openInstallWindow('${VISIT}')`],

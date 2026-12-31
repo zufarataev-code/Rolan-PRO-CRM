@@ -51,6 +51,11 @@ function paymentContext(order: Row, revenue = 800) {
   vm.runInContext(slice('const OLD_ORDERS_PAID_BEFORE', '/** What the client owes now'), context);
   vm.runInContext(slice('function projectDepositExpected(o)', 'function orderPaymentReadyForProduction('), context);
   vm.runInContext(slice('function markDepositReceived(orderId, opts = {})', '// ---------- CLIENT-SIDE PROPOSAL CONFIRMATION'), context);
+  const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
+  for (const name of ['projectEnteredRetroactively', 'projectMoneyOpen', 'projectMoneyClosedText', 'projectAdvanceCashOnly']) {
+    const at = stages.indexOf(`function ${name}(`);
+    vm.runInContext(stages.slice(at, stages.indexOf('\n}\n', at) + 3), context);
+  }
   vm.runInContext('this.PAID = PAID_PROJECT_STATUSES;', context);
   return { context, calls, fields, db };
 }
@@ -119,6 +124,45 @@ test('the deposit is a real payment, and «Без аванса» records who dec
   assert.equal(second.context.projectDepositExpected(other), false);
   const postpay: Row = { id: 'o', status: 'proposal_accepted', paymentTerms: 'after_completion' };
   assert.equal(paymentContext(postpay).context.projectDepositExpected(postpay), false, 'agreed post-pay asks for nothing');
+});
+
+// Owner, 2026-12-28: «пока клиент не апрувнул предложение, мы аванс не можем взять на руки. Это жёсткое правило».
+test('before the client accepts the КП no payment window opens, nothing is saved from an open one and the advance is not waived', () => {
+  const order: Row = { id: 'o', number: 'R-1', status: 'proposal_sent', payments: [] };
+  const { context, calls, fields } = paymentContext(order);
+  const closed = 'alert:Клиент ещё не принял КП. Аванс и любую оплату записывают только после этого.';
+  context.openPaymentModal('o', { kind: 'deposit' });
+  assert.equal(context.state.modal, '');
+  fields['pay-amount'] = '240';
+  context.confirmPayment('o');
+  context.waiveProjectDeposit('o');
+  assert.deepEqual(calls.filter(c => c.startsWith('alert:')), [closed, closed, closed]);
+  assert.deepEqual([order.payments.length, order.depositReceived, order.depositWaivedAt], [0, undefined, undefined]);
+  order.kpOnline = { signedAt: '2026-12-28T10:00:00Z' };
+  context.openPaymentModal('o', { kind: 'deposit' });
+  assert.match(context.state.modal, /Аванс по КП/);
+});
+
+// Owner, 2026-12-28: «ручной режим у меня должен быть, у менеджеров его не должно быть… единственное, что кэш».
+test('a manager is offered cash only for the advance; the owner has every method', () => {
+  const order: Row = { id: 'o', number: 'R-1', status: 'proposal_accepted', payments: [] };
+  const { context, calls, fields } = paymentContext(order);
+  context.PAYMENT_METHODS = [{ id: 'zelle', label: 'Zelle' }, { id: 'cash', label: 'Наличные' }];
+  context.openPaymentModal('o', { kind: 'deposit' });
+  assert.match(context.state.modal, /<option value="zelle"/);
+  context.currentUser = () => ({ role: 'manager' });
+  context.openPaymentModal('o', { kind: 'deposit' });
+  assert.doesNotMatch(context.state.modal, /<option value="zelle"/);
+  assert.match(context.state.modal, /<option value="cash"/);
+  assert.match(context.state.modal, /Менеджер записывает только наличные/);
+  fields['pay-amount'] = '240';
+  fields['pay-method'] = 'zelle';
+  context.confirmPayment('o');
+  assert.equal(order.payments.length, 0);
+  assert.ok(calls.includes('alert:Менеджер записывает только наличные.'));
+  fields['pay-method'] = 'cash';
+  context.confirmPayment('o');
+  assert.equal(order.payments[0].method, 'cash');
 });
 
 test('the next step asks for the deposit after acceptance and for the payment amount after the act', () => {

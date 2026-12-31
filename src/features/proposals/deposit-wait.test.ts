@@ -13,13 +13,16 @@ import {
 } from "./approval-policy";
 import { visibleCloseSteps } from "./close-steps";
 import {
+  addBankStaleNotice,
   applyDepositWaitTags,
+  bankFeedIsStale,
   depositReminderMessage,
   expiredProposalTask,
   isWaitingForDeposit,
   depositWaitSince,
   latestProposalPerProject,
   planDepositWait,
+  projectsWithBankHint,
   type DepositWaitRow,
 } from "./deposit-wait";
 import { proposalSendMode } from "./send-outcome";
@@ -221,4 +224,44 @@ test("only the newest КП of a project waits; an older version is never reminde
   const runner = readFileSync("src/features/proposals/deposit-wait.ts", "utf8");
   assert.match(runner, /where: \{ deal: \{ legacy_order_id: \{ in: orderIds \} \}, status: \{ not: PROPOSAL_STATUSES\.SUPERSEDED \} \}/);
   assert.match(runner, /latestByOrder\.get\(orderId\) !== proposal\.proposal_id\) continue;/);
+});
+
+// Owner, 2026-12-26: a client who paid by Zelle must not be reminded or lose his КП because the bank data is late.
+test("while his Zelle may already be here the client is neither reminded nor annulled", () => {
+  const late = new Date(approvedAt.getTime() + 6 * DAY);
+  assert.equal(planDepositWait([row()], late, env).length, 1);
+  assert.equal(planDepositWait([row({ moneyMayBeHere: true })], late, env).length, 0);
+  assert.equal(planDepositWait([row({ moneyMayBeHere: true })], new Date(approvedAt.getTime() + DAY + 60_000), env).length, 0);
+});
+
+test("the bank data is late when a bank has not been loaded for a day; one of two copies loaded is enough; PayPal and no bank do not count", () => {
+  const now = new Date("2026-12-20T12:00:00.000Z");
+  const at = (hours: number) => new Date(now.getTime() - hours * 60 * 60 * 1000);
+  assert.equal(bankFeedIsStale([], now), false, "without a bank the old rule stays");
+  assert.equal(bankFeedIsStale([{ institution: "Chase", lastSyncedAt: at(2) }], now), false);
+  assert.equal(bankFeedIsStale([{ institution: "Chase", lastSyncedAt: at(2) }, { institution: "BMO", lastSyncedAt: at(30) }], now), true);
+  assert.equal(bankFeedIsStale([{ institution: "BMO", lastSyncedAt: at(300) }, { institution: "BMO", lastSyncedAt: at(1) }], now), false);
+  assert.equal(bankFeedIsStale([{ institution: "PayPal", lastSyncedAt: null }], now), false);
+  assert.equal(bankFeedIsStale([{ institution: "Chase", lastSyncedAt: null }], now), true);
+});
+
+test("an unanswered question about a Zelle holds the КП; answered either way it does not", () => {
+  const hint = { transactionId: "z1", amount: 500 };
+  const payload = { orders: [
+    { id: "open", bankHint: hint },
+    { id: "refused", bankHint: hint, bankHintDismissed: ["z1"] },
+    { id: "none" },
+  ] };
+  assert.deepEqual([...projectsWithBankHint(payload)], ["open"]);
+  assert.deepEqual([...projectsWithBankHint({ orders: [...payload.orders, { id: "paid", payments: [{ bankTransactionId: "z1" }] }] })], [], "recorded on a project");
+  assert.deepEqual([...projectsWithBankHint(undefined)], []);
+});
+
+test("the owner is told once that the bank does not load and the client's Zelle cannot be checked", () => {
+  const payload: Record<string, unknown> = { users: [{ id: "o", role: "owner" }, { id: "m", role: "manager" }], orders: [{ id: "o1", number: "R-1" }] };
+  const now = new Date("2026-12-20T12:00:00.000Z");
+  assert.equal(addBankStaleNotice(payload, [{ proposalId: "p1", orderId: "o1" }], now), true);
+  assert.equal(addBankStaleNotice(payload, [{ proposalId: "p1", orderId: "o1" }], now), false);
+  const rows = payload.notifications as Array<{ userId: string; title: string }>;
+  assert.deepEqual(rows.map((item) => item.userId), ["o"]);
 });

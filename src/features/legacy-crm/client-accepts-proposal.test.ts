@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { findRefusedProject } from './refused-project';
-import { acceptsProposalForClient, CLIENT_ACCEPTS_PROPOSAL_TEXT, refuseManualProposalAcceptance } from './client-accepts-proposal';
+import { acceptsProposalForClient, CLIENT_ACCEPTS_PROPOSAL_TEXT, MANAGER_CASH_ONLY_TEXT, MONEY_AFTER_APPROVAL_TEXT, refuseManualProposalAcceptance, refuseMoneyBeforeApproval } from './client-accepts-proposal';
 
 // Owner, 2026-12-26: «когда КП на стадии у клиента, мы за него не можем принять — убери, только клиента;
 // такая логика касалась, когда мы переносили проект задним числом».
@@ -18,10 +18,12 @@ test('a funnel project moved to «КП принято» or later by hand is refu
   }
 });
 
-test('the client\'s own signature or payment accepts it; a step back, a cancel or a new project is not checked', () => {
+test('only the client\'s own signature accepts it, a payment does not; a step back, a cancel or a new project is not checked', () => {
   assert.equal(save({ status: 'proposal_sent' }, { status: 'proposal_accepted', kpOnline: { signedAt: '2026-12-26T10:00:00Z' } }), null);
-  assert.equal(save({ status: 'proposal_sent' }, { status: 'proposal_accepted', payments: [{ amount: 500 }] }), null);
-  assert.equal(save({ status: 'proposal_sent' }, { status: 'proposal_accepted', depositReceived: true }), null);
+  // Owner, 2026-12-28: every money step comes after the client's yes, so new money is not his yes.
+  assert.equal(save({ status: 'proposal_sent' }, { status: 'proposal_accepted', payments: [{ amount: 500 }] }), CLIENT_ACCEPTS_PROPOSAL_TEXT);
+  assert.equal(save({ status: 'proposal_sent' }, { status: 'proposal_accepted', depositReceived: true }), CLIENT_ACCEPTS_PROPOSAL_TEXT);
+  assert.equal(save({ status: 'proposal_sent', paid: 500 }, { status: 'proposal_accepted', paid: 500 }), null, 'money recorded before the rule');
   assert.equal(save({ status: 'proposal_sent' }, { status: 'measurement_done' }), null);
   assert.equal(save({ status: 'proposal_sent' }, { status: 'cancelled' }), null);
   assert.equal(save({ status: 'proposal_sent' }, { status: 'proposal_sent', notes: 'x' }), null);
@@ -49,6 +51,54 @@ test('the workspace save checks it first, for the owner and in «Режим на
   assert.match(route, /const acceptanceError = refuseManualProposalAcceptance\(currentWorkspace\.payload as Record<string, unknown>, nextPayload as Record<string, unknown>\);\n  if \(acceptanceError\) return refuseSave\("client_must_accept_proposal", acceptanceError\);/);
   assert.match(route, /refuseManualProposalAcceptance\(current, candidate\)\n    \?\? prepareServiceScopeApprovals/);
   assert.ok(route.indexOf('if (acceptanceError)') < route.indexOf('prisma.legacyWorkspace.updateMany'));
+});
+
+// Owner, 2026-12-28: «пока клиент не апрувнул предложение, мы аванс не можем взять на руки. Это жёсткое правило»,
+// «у нас все финансовые действия после апрува».
+const money = (before: Record<string, unknown> | null, after: Record<string, unknown>, isOwner = true) => refuseMoneyBeforeApproval(
+  { orders: before ? [{ id: 'o', ...before }] : [] }, { orders: [{ id: 'o', ...after }] }, isOwner);
+const cash = { id: 'p1', amount: 500, method: 'cash' };
+
+test('no money lands on a project before the client accepted the КП, for the owner either', () => {
+  for (const status of ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent']) {
+    for (const add of [{ payments: [cash] }, { paid: 500 }, { depositReceived: true }, { depositWaivedAt: '2026-12-28T10:00:00Z' }]) {
+      for (const isOwner of [true, false]) assert.equal(money({ status }, { status, ...add }, isOwner), MONEY_AFTER_APPROVAL_TEXT, `${status} ${JSON.stringify(add)}`);
+    }
+  }
+  assert.equal(money(null, { status: 'new', payments: [cash] }), MONEY_AFTER_APPROVAL_TEXT, 'a new project');
+  assert.equal(money({ status: 'proposal_sent' }, { status: 'cancelled', payments: [cash] }), MONEY_AFTER_APPROVAL_TEXT);
+});
+
+test('after his signature, on an accepted project and on a past job money is written as before', () => {
+  assert.equal(money({ status: 'proposal_sent' }, { status: 'proposal_accepted', kpOnline: { signedAt: '2026-12-28T10:00:00Z' }, payments: [cash], depositReceived: true }), null);
+  assert.equal(money({ status: 'proposal_accepted' }, { status: 'proposal_accepted', payments: [cash], depositReceived: true }, false), null);
+  assert.equal(money({ status: 'new', _imported: true }, { status: 'new', _imported: true, payments: [{ ...cash, method: 'zelle' }], depositReceived: true }), null);
+  assert.equal(money({ status: 'proposal_accepted' }, { status: 'cancelled', payments: [cash] }), null);
+});
+
+test('money already on an old project does not stop its other changes', () => {
+  assert.equal(money({ status: 'proposal_sent', paid: 500 }, { status: 'proposal_sent', paid: 500, payments: [cash], notes: 'x' }), null, 'the same sum as a list');
+  assert.equal(money({ status: 'new', payments: [cash] }, { status: 'new', payments: [cash], depositReceived: true }), null);
+  assert.equal(money({ status: 'new', payments: [cash] }, { status: 'new', payments: [cash, { ...cash, id: 'p2' }] }), MONEY_AFTER_APPROVAL_TEXT, 'more money waits');
+});
+
+test('a manager writes the advance in cash only; the КП page\'s own payment passes; the last payment is as before', () => {
+  const zelle = { id: 'z', amount: 500, method: 'zelle' };
+  assert.equal(money({ status: 'proposal_accepted' }, { status: 'proposal_accepted', payments: [zelle], depositReceived: true }, false), MANAGER_CASH_ONLY_TEXT);
+  assert.equal(money({ status: 'proposal_accepted' }, { status: 'proposal_accepted', payments: [zelle], depositReceived: true }, true), null, 'the owner');
+  assert.equal(money({ status: 'new', _imported: true }, { status: 'new', _imported: true, payments: [zelle], depositReceived: true }, false), MANAGER_CASH_ONLY_TEXT, 'entered after the fact');
+  assert.equal(money({ status: 'completed', historyMode: true }, { status: 'completed', historyMode: true, paid: 900 }, false), MANAGER_CASH_ONLY_TEXT, 'a past job\'s number');
+  assert.equal(money(null, { status: 'completed', historyMode: true, payments: [zelle], depositReceived: true }, false), MANAGER_CASH_ONLY_TEXT, 'a past job saved with its money at once');
+  assert.equal(money(null, { status: 'completed', historyMode: true, paid: 900 }), null, 'the owner adds one');
+  assert.equal(money({ status: 'proposal_accepted' }, { status: 'proposal_accepted', payments: [{ ...zelle, method: 'card', kpDepositId: 'd1' }], depositReceived: true }, false), null);
+  assert.equal(money({ status: 'installation_done' }, { status: 'installation_done', payments: [zelle] }, false), null);
+});
+
+test('the workspace save checks the money too, for every role and in «Режим наладки»', () => {
+  const route = readFileSync('app/api/v1/legacy-crm/state/route.ts', 'utf8');
+  assert.match(route, /const moneyError = refuseMoneyBeforeApproval\([^;]+, isOwner\);\n  if \(moneyError\) return refuseSave\("money_before_approval", moneyError\);/);
+  assert.match(route, /refuseMoneyBeforeApproval\(current, candidate, isOwner\)\n    \?\? refuseManualProposalAcceptance/);
+  assert.ok(route.indexOf('if (moneyError)') < route.indexOf('prisma.legacyWorkspace.updateMany'));
 });
 
 test('the CRM: no «Отметить КП принятым» on a funnel project; the next step waits for the client', () => {

@@ -1,5 +1,6 @@
 import { getPublicPaymentOptions, selectPublicPaymentMethod } from "@/features/payments/public-options";
 import { isPaymentMethod } from "@/features/payments/policy";
+import { noteZellePicked } from "@/features/payments/zelle-picked";
 import { staffPreviewBlocksClientAction } from "@/features/proposals/staff-preview";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
@@ -60,6 +61,11 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (result === "payment_processor_error") {
     return apiError(502, "payment_processor_error", "The secure payment processor could not create checkout. Please try again or use Zelle/bank transfer.");
+  }
+
+  // The client does not wait for the CRM's bell, and a bell that failed never breaks his payment step.
+  if (body.method === "zelle") {
+    void noteZellePicked(accessToken).catch((error) => console.error("[zelle] notice failed", error instanceof Error ? error.message : error));
   }
 
   return apiSuccess(result);

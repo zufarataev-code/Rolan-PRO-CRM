@@ -171,6 +171,8 @@ export type EngineRequest =
   | { model: "installerCabinet"; week: string; from: string; to: string; historyFrom: string; historyTo: string; historyAll?: boolean }
   | { model: "project"; projectId: string }
   | { model: "margin"; projectId: string }
+  /** The server's own match of Zelle payments to projects; the answer is a list of changes (payments/zelle-match.ts). */
+  | { model: "bankMatch"; transactions: unknown[]; proposals: unknown[]; since?: string }
   | { model: "proposalPublish"; projectId: string };
 
 /**

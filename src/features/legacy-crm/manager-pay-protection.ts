@@ -15,6 +15,8 @@ const PAY_FIELDS = ["profitTerms", "baseSalary", "salesPlan", "monthlySalary", "
 /** Where an employee is paid and his papers: the owner's and the employee's own, never a colleague's. */
 const STAFF_RECORD_FIELDS = ["payoutDetails", "payoutHistory", "staffDocuments", "staffContracts"] as const;
 const isSalaryPlan = (plan: Row) => plan.autoFrom === "team" || /^opx_(salary_|owner_salary$|measurer_salary$)/.test(String(plan.id));
+/** A Zelle the CRM is not sure of: the payer, the bank and the account's last digits are asked of the owner only. */
+const BANK_QUESTION_FIELDS = ["bankHint", "bankHintDismissed"] as const;
 const payoutEvents = (order: Row | undefined) => rows(order?.timeline).filter((event) => event.key === "payout_paid");
 /** The owner's extra payments to installers (#940): the event's note is the reason of the payment. */
 const adjustmentEvents = (order: Row | undefined) => rows(order?.timeline).filter((event) => String(event.key).startsWith("installer_adjustment_"));
@@ -36,6 +38,7 @@ export function hideOtherPeoplesPay(copy: Row, ownIds: readonly string[]): void 
   for (const list of ["payrollPayments", "payrollBonuses", "payrollWeekMarks", "payrollAudit"]) if (Array.isArray(copy[list])) copy[list] = copy[list].filter((item: Row) => own(item?.userId));
   const ownNames = rows(copy.users).filter((user) => own(user.id)).map((user) => String(user.name ?? ""));
   for (const order of rows(copy.orders)) {
+    for (const field of BANK_QUESTION_FIELDS) delete order[field];
     for (const payout of rows(order.payouts)) if (!own(payout.userId)) { delete payout.amount; delete payout.label; }
     if (Array.isArray(order.installerAdjustments)) order.installerAdjustments = order.installerAdjustments.filter((item: Row) => own(item?.userId));
     for (const event of adjustmentEvents(order)) if (event.note !== undefined) event.note = "";
@@ -79,6 +82,7 @@ export function protectManagerPay(current: Row, next: Row, owner: boolean, manag
       const paid = new Map(rows(previous?.payouts).map((item) => [String(item.id), item]));
       for (const payout of rows(order.payouts)) for (const field of ["amount", "label"]) if (paid.has(String(payout.id))) keep(payout, paid.get(String(payout.id)), field);
       keep(order, previous, "installerAdjustments");
+      for (const field of BANK_QUESTION_FIELDS) keep(order, previous, field);
       for (const kind of [payoutEvents, adjustmentEvents]) {
         const events = kind(previous);
         kind(order).forEach((event, index) => { if (events[index] && same(events[index].at, event.at)) keep(event, events[index], "note"); });

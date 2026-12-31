@@ -18,6 +18,9 @@ export async function register() {
     // Owner, 2026-12-18: an approved КП waits for its deposit — reminders to the client, annulled after 5 days.
     const { startDepositWaitScheduler } = await import("./src/features/proposals/deposit-wait");
     startDepositWaitScheduler();
+    // Owner, 2026-12-26: a client's Zelle is found in the bank and moves his project like a payment by link.
+    const { startZelleMatchScheduler } = await import("./src/features/payments/zelle-match");
+    startZelleMatchScheduler();
     // Owner, 2026-12-19: «нужно, чтобы ты слушал и давал мне анализ» — every recorded call gets its text and review.
     const { startAutoCallReviewScheduler } = await import("./src/features/zadarma/auto-review");
     startAutoCallReviewScheduler();
