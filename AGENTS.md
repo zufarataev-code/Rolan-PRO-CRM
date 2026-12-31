@@ -60,6 +60,8 @@ Every CRM update ships as a numbered release, and the previous release can be br
 
 ## CRM architecture
 
+**Обязательный контракт единого скелета:** [`docs/CRM_CORE_CONTRACT.md`](./docs/CRM_CORE_CONTRACT.md). До новых экранов, функций, фильтров, сущностей и ролей найди общий источник и переиспользуй его. Дубликаты не допускаются; любой временный legacy-адаптер должен иметь тест паритета и план вывода. Утверждение макета не разрешает production-релиз.
+
 - `/legacy-crm` is the active operating workspace.
 - `private/legacy/rolanpro-crm-cloud.html` is the legacy CRM UI served by Next.js.
 - `app/api/v1` contains authenticated server APIs.

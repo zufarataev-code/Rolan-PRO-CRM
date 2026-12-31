@@ -5002,3 +5002,8 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Decision: Mailflare on Cloudflare Workers ($5/mo Workers Paid for sending), not on the CRM droplet (2 GB RAM, DigitalOcean blocks SMTP). Codex PRs 867/866 (read-only pilots) are not needed for this path.
 - Verification: `npm test` 3205/3205, `tsc --noEmit` clean, `npm run build` OK.
 - Not done / needs owner's yes: Cloudflare sign-in, Workers Paid, Mailflare install, server variables, Takeout import, MX switch, Workspace cancel. Merge only on «сливай».
+
+
+## 2026-12-30 21:03 PT — Контракт единого скелета (draft)
+
+Owner requires no duplicate common components or business records; one shared architecture with modules extending it. New documentation-only branch `codex/crm-core-contract-20261231` fixes the standard in `docs/CRM_CORE_CONTRACT.md`; AGENTS and target architecture point to it. No production code/data or deploy changed. Live `v2026.12.30-7` is #1108 colours only; #1111 filter is still draft, #1113 contrast prerequisite in CI, #1109 project card in CI, #1112 and #1110 had green CI on current base. Current blockers and acceptance gates are documented; future shared date policy requires explicit decision. Next action: owner review of contract; each software release needs its own exact approval.

@@ -1363,3 +1363,7 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - Calendar taps open the actual project for the user's role, where the site contact and visit buttons «Прибыл» / «Закончил» are immediately available. The measurement form has a direct return to that project without changing workflow status.
 - Physical checkout timestamps the end of the visit; it does not substitute for submitting dimensions. Existing on-site measurement validation and the separation between client-provided dimensions and surveyor work remain unchanged.
 - Owner, 2026-12-28 (same day): the arrival button is «Я на объекте», stands before the measurement and never requires «Выехал». The stage «Замер» opens a card with the entered sizes, or «Добавить размеры» when there are none; the measurement window opens only from an explicit button, for every role.
+
+## 2026-12-30 — Один скелет CRM, без дублирования (Owner)
+
+Владелец: «скелет должен быть единым … на него уже насаживаем мясо … делаем его красивым и умным и наращиваем мускулы». Общие экран, функция, идентичность проекта, фильтр, палитра, логотип, API и доменные правила переиспользуются, а не копируются по ролям или модулям. Роли меняют данные и права. См. [архитектурный контракт](docs/CRM_CORE_CONTRACT.md), включая поэтапный переход, проверку фактического результата и отдельное подтверждение каждого релиза. Это проектный принцип, не разрешение слить или выпустить какой-либо PR.
