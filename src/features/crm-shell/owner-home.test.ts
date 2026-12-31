@@ -170,3 +170,16 @@ test("old BMO balance is not made fresh by PayPal connection sync", () => {
   assert.match(note,/Нужен вход: BMO •8527/);
   assert.match(note,/Не доступный остаток/);
 });
+
+test("retired mirrored salary rows are excluded even if incorrectly marked active", () => {
+  const plans = [
+    { amount: 3000, active: true, category: "payroll", retiredBy:"team" },
+    { amount: 4000, active: true, category: "payroll", retiredBy:"team" },
+    { amount: 3000, active: true, category:"payroll" },
+    { amount: 4000, active: true, category:"payroll" },
+    { amount: 5320, active: true, category:"other" },
+  ];
+  assert.equal(monthlyFixedFromOpex(plans),12320);
+  const days=ownerFixedByDay(plans,{start:"2026-11-01",end:"2026-12-01"})!;
+  assert.equal(Math.round(Object.values(days).reduce((a,b)=>a+b,0)*100),1232000);
+});

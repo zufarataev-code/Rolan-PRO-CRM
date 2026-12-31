@@ -582,3 +582,15 @@ test("direction gross uses the same completed projects and costs; mixed does not
     crmShellRun=function(){projectLines=()=>[{price:200,_dir:'solar'},{price:500,_dir:'smart'}];projectLineDirectionInfo=l=>({key:l._dir,title:l._dir});return JSON.stringify(crmShellProfitDirection({}));};`));
   assert.equal(mixed.key,"mixed");
 });
+
+test("legacy and owner reports exclude old salary plans already retired by employee mirror", () => {
+  const result=runCrmEngine<{monthly:number;retiredActive:boolean}>(payload,owner,{model:"overview"},new vm.Script(source+`
+  crmShellRun=function(){
+    db={users:[{id:'x',role:'owner',name:'Owner',active:true,payConfig:{type:'salary',monthlySalary:3000}},{id:'y',role:'measurer',name:'Measurer',active:true,payConfig:{type:'salary',monthlySalary:4000}}],
+    opex:[{id:'opx_owner_salary',amount:3000,active:true,retiredBy:'team'},{id:'opx_measurer_salary',amount:4000,active:true,retiredBy:'team'},{id:'opx_salary_x',amount:3000,active:true},{id:'opx_salary_y',amount:4000,active:true},{id:'other',amount:5320,active:true}]};
+    state.currentUserId='x'; const monthly=companyFixedMonthlyBurn();
+    syncTeamSalaryPlans(); return JSON.stringify({monthly,retiredActive:db.opex.some(p=>p.retiredBy&&p.active)});
+  };`));
+  assert.equal(result.monthly,12320);
+  assert.equal(result.retiredActive,false);
+});

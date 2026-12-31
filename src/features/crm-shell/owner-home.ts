@@ -159,8 +159,8 @@ function companyFixedExpenses(opex: unknown) {
   if (!Array.isArray(opex)) return [];
   return opex
     .filter((item) => item && typeof item === "object")
-    .map((item) => item as { name?: string; amount?: number; frequency?: string; active?: boolean; scope?: string; costBehavior?: string; category?: string })
-    .filter((item) => item.active !== false && item.scope !== "personal" && item.costBehavior !== "variable" && item.category !== "tax" && item.category !== "marketing" && Number(item.amount) > 0);
+    .map((item) => item as { name?: string; amount?: number; frequency?: string; active?: boolean; scope?: string; costBehavior?: string; category?: string; retiredBy?: string })
+    .filter((item) => item.active !== false && !item.retiredBy && item.scope !== "personal" && item.costBehavior !== "variable" && item.category !== "tax" && item.category !== "marketing" && Number(item.amount) > 0);
 }
 
 export function monthlyFixedFromOpex(opex: unknown): number | null {
