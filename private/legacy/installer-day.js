@@ -515,13 +515,13 @@ async function installerDayReview(body, answer) {
 
 /* ---------- Зарплата ---------- */
 /** Pay is counted by the week, so its filter has the arrows of the CRM's one period filter and no units. */
-function installerDayWeekBar(week, today, label, call) {
+function installerDayWeekBar(week, today, label, call, visibleFrom = '') {
   const monday = installerDayMoveDate(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
   const shift = Math.round((Date.parse(week) - Date.parse(monday)) / 604800000);
   const [year, month, day] = today.split('-').map(Number);
   const arrow = (name, path, days, off) => `<button type="button" class="rp-period-arrow" aria-label="${name}"${off ? ' disabled' : ''} onclick="${call}(${days})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"></path></svg></button>`;
   return `<div class="rp-period" data-rp-period="installer-week" role="group" aria-label="${label}"><span class="rp-period-label">${label}</span>
-    <div class="rp-period-step">${arrow('Назад', 'M15 5l-7 7 7 7', -7)}<span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel('week', shift, new Date(year, month - 1, day, 12))}</b></span>${arrow('Вперёд', 'M9 5l7 7-7 7', 7, shift >= 0)}</div>
+    <div class="rp-period-step">${arrow('Назад', 'M15 5l-7 7 7 7', -7, Boolean(visibleFrom && week <= visibleFrom))}<span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel('week', shift, new Date(year, month - 1, day, 12))}</b></span>${arrow('Вперёд', 'M9 5l7 7-7 7', 7, shift >= 0)}</div>
     <button type="button" class="rp-period-today"${shift ? '' : ' data-off'} onclick="${call}(${-shift * 7})">Сегодня</button></div>`;
 }
 function installerDayWeek(days) {
@@ -542,18 +542,22 @@ function installerDayObjectCard(item) {
 function renderInstallerDayPay() {
   const box = installerDayBox();
   const wait = installerDayNeed('cabinet');
-  const bar = box.cabinet ? installerDayWeekBar(box.week || box.cabinet.week, box.cabinet.today, 'Неделя выплаты', 'installerDayWeek') : '';
+  const bar = box.cabinet ? installerDayWeekBar(box.week || box.cabinet.week, box.cabinet.today, 'Неделя выплаты', 'installerDayWeek', box.cabinet.pay?.visibleFrom || '') : '';
   if (wait) return installerDayPage(bar + wait);
   const cabinet = box.cabinet, pay = cabinet.pay, week = pay.pay, hourly = week.hourly;
+  if (pay.hidden) return installerDayPage(`${bar}<div class="iday-card">Ведомость доступна с ${academyEsc(pay.visibleFrom)}.</div>`);
   if (box.sub === 'question') return installerDayPage(`${installerDayBack('Не согласен с суммой')}<div class="iday-card"><label class="iday-field">Что не так<textarea rows="4" maxlength="280" oninput="installerDayForm('note', this.value)">${academyEsc(box.form.note || '')}</textarea></label></div>${installerDayButton('Отправить Зуфару', 'installerDayAskPay()')}`);
   const soon = (date) => `${installerDayDate(date, 'short')}`;
   const second = (week.piece?.topUp || 0) + (week.trips?.total || 0);
+  const balanceAll = Math.max(0, Math.round(((Number(pay.accrued) || 0) + (Number(pay.carry) || 0) - (Number(pay.paid) || 0)) * 100) / 100);
+  const carryLine = pay.carry ? installerDayLine(pay.carry > 0 ? 'Долг с прошлых недель' : 'Переплата с прошлых недель', installerDayMoney(Math.abs(pay.carry)), '', 'warn') : '';
   return installerDayPage(`${bar}
     ${hourly ? `<div class="iday-k iday-over">К выплате${pay.running ? ', неделя ещё идёт' : ''}</div><div class="iday-row">${installerDayTile('money', `<div class="iday-k">${soon(pay.hourlyPaidOn)}</div><div class="iday-mid">${installerDayMoney(hourly.total)}</div><div>за часы</div>`)}${installerDayTile('money', `<div class="iday-k">${soon(pay.piecePaidOn)}</div><div class="iday-mid">${installerDayMoney(second)}</div><div>сделка и поездки</div>`)}</div>
       <div class="iday-card"><h3>За часы</h3>${installerDayLine(`${hourly.paidHours} ч × ${installerDayMoney(hourly.rate)}`, installerDayMoney(hourly.plain), pay.running ? `Гарантия за неделю ${hourly.guaranteeHours} ч` : 'Гарантия за неделю', 'hours')}${hourly.overtime ? installerDayLine('Сверхурочные', installerDayMoney(hourly.overtime), `${pay.hours.overtime} ч × 1.5${pay.hours.double ? ` и ${pay.hours.double} ч × 2` : ''}`, 'hours') : ''}</div>
       <div class="iday-card"><h3>Сделка</h3>${installerDayLine('Твоя доля за неделю', installerDayMoney(week.piece.share), 'Строки по каждому объекту ниже', 'film')}${week.piece.alreadyByHours ? installerDayLine('Уже оплачено часами', installerDayMoney(-week.piece.alreadyByHours), `${pay.hours.film} ч на плёнке × ${installerDayMoney(hourly.rate)}`) : ''}${week.piece.rest ? installerDayLine('Доплата за отдых', installerDayMoney(week.piece.rest), `${installerDayShort(pay.hours.rest * 60)} по средней ставке`, 'rest') : ''}${installerDayLine('<b>Сверху к часам</b>', installerDayMoney(week.piece.topUp), '', 'money')}</div>`
     : `${installerDayTile('money', `<div class="iday-k">К выплате</div><div class="iday-big">${installerDayMoney(pay.balance)}</div><div>${pay.pending ? `Ещё ${installerDayMoney(pay.pending)} ждёт закрытия объекта` : 'По законченным объектам'}</div>`)}
-      <div class="iday-card">${installerDayLine('Начислено за неделю', installerDayMoney(pay.share), '', 'film')}${pay.carry ? installerDayLine('Долг с прошлых недель', installerDayMoney(pay.carry), '', 'warn') : ''}${installerDayLine('Выплачено', installerDayMoney(pay.paid), '', 'meal')}</div>`}
+      <div class="iday-card">${installerDayLine('Начислено за неделю', installerDayMoney(pay.share), '', 'film')}${carryLine}${installerDayLine('Выплачено', installerDayMoney(pay.paid), '', 'meal')}${pay.pending ? installerDayLine('Общий остаток с ожидающими начислениями', installerDayMoney(balanceAll), '', 'money') : ''}</div>`}
+    ${hourly && carryLine ? `<div class="iday-card">${carryLine}</div>` : ''}
     ${pay.objects.map(installerDayObjectCard).join('') || '<div class="iday-card iday-muted">На этой неделе объектов в зарплате нет.</div>'}
     ${pay.extras.length ? `<div class="iday-card"><h3>Доплаты</h3>${pay.extras.map(item => installerDayLine(academyEsc(item.label), installerDayMoney(item.amount), '', 'money')).join('')}</div>` : ''}
     ${week.trips?.miles ? `<div class="iday-card"><h3>Поездки для компании</h3>${installerDayLine(`${week.trips.miles} миль × ${installerDayMoney(week.trips.rate)}`, installerDayMoney(week.trips.total), 'Возврат расходов на машину', 'drive')}${cabinet.weekDays.flatMap(day => day.trips.map(trip => installerDayLine(installerDayDate(day.date), `${trip.miles} миль`, academyEsc([trip.purpose, trip.note].filter(Boolean).join(', '))))).join('')}</div>` : ''}

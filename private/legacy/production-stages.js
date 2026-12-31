@@ -15973,9 +15973,31 @@ function payrollCarryNoteHtml(userId, start, weekStart) {
     lines.push(`С прошлых недель считается с ${fmtDate(parts.from.toISOString())}: начислено ${fmtMoney(parts.earned)}, выплачено ${fmtMoney(parts.paid)}, отмечено по неделям ${fmtMoney(parts.marked)}${parts.carry < 0 ? `, переплата ${fmtMoney(-parts.carry)}` : ''}.`);
   }
   lines.push(payrollStartControlHtml(userId, start));
+  if (typeof payrollStatementVisibilityHtml === 'function') lines.push(payrollStatementVisibilityHtml(userId, start));
   const later = weekStart ? payrollLaterWeekMark(userId, weekStart) : null;
   if (later) lines.push(`Неделя с ${later.weekStart} уже отмечена выплаченной: то, что здесь к выплате, могло уйти в ту выплату. Смотрите сумму в самой поздней неделе.`);
   return lines.filter(Boolean).length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.filter(Boolean).join('<br>')}</div>` : '';
+}
+/** The employee's visible statement starts here; this NEVER closes or changes an accrual or payment. */
+function payrollStatementVisibilityHtml(userId, start) {
+  const user = getUser(userId);
+  if (currentUser()?.role !== 'owner' || user?.role !== 'installer') return '';
+  const since = user.payConfig?.payrollStatementStartsOn || '';
+  return `<span data-payroll-statement-start>Кабинет монтажника: ${since ? `ведомость с ${academyEsc(since)} · долг прошлых недель виден` : 'старый долг скрыт до подтверждения'}. <input type="date" class="text-xs" style="width:auto" value="${academyEsc(since || payrollLaYmd(start))}"><button type="button" class="btn-ghost text-xs" onclick="payrollSetStatementStart('${academyEsc(jsQuote(userId))}',this.previousElementSibling.value)">Показать с этой даты</button>${since ? `<button type="button" class="btn-ghost text-xs" onclick="payrollSetStatementStart('${academyEsc(jsQuote(userId))}','')">Скрыть перенос</button>` : ''}</span>`;
+}
+function payrollSetStatementStart(userId, ymd) {
+  const user = getUser(userId);
+  if (currentUser()?.role !== 'owner' || user?.role !== 'installer') return;
+  const value = String(ymd || '');
+  if (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || payrollLaYmd(payrollLaWall(value,12,0,0,0)) !== value || payrollPeriodBounds('week',0,'','',payrollLaWall(value,12,0,0,0)).startYmd !== value || value > payrollLaYmd())) return alert('Выберите понедельник не позже сегодняшнего дня.');
+  const opening = value ? payrollCarryBefore(userId, payrollLaWall(value,0,0,0,0)) : 0;
+  if (!confirm(value ? `${user.name}: показать зарплату с ${value} и подтверждённый долг на эту дату (${fmtMoneyCents(opening)})? Начисления и выплаты останутся без изменений.` : `${user.name}: скрыть перенос в кабинете? Начисления и выплаты останутся без изменений.`)) return;
+  const pc = { ...(user.payConfig || {}) };
+  if (value) pc.payrollStatementStartsOn = value; else delete pc.payrollStatementStartsOn;
+  user.payConfig = pc;
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at:new Date().toISOString(), by:state.currentUserId, userId, action:'statement_visibility', startsOn:value, opening });
+  save(); render();
 }
 /** The owner's control under a person's pay: the day pay is counted from, or a way to set it. */
 function payrollStartControlHtml(userId, start) {
@@ -16173,7 +16195,7 @@ function installerCabinetPaySummary(user, calc, bounds) {
     const order = item.orderId ? getOrder(item.orderId) : null;
     const amount = Number(item.amount) || 0;
     // The same rule as the payroll line's status: a bonus is money; other work on an unsigned project waits.
-    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    const waits = item.kind !== 'bonus' && !(item.kind === 'adjustment' && item.paid === true) && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
     if (order && !extraKinds.includes(item.kind)) {
       const row = objects.get(order.id) || { order, closed: Boolean(order.actSignedAt), amount: 0 };
       row.amount += amount;
@@ -16213,7 +16235,7 @@ function installerSalaryDisplay(user, calc, bounds) {
   (calc?.breakdown || []).forEach(item => {
     const order = item.orderId ? getOrder(item.orderId) : null;
     const amount = round(item.amount);
-    const waits = item.kind !== 'bonus' && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
+    const waits = item.kind !== 'bonus' && !(item.kind === 'adjustment' && item.paid === true) && Boolean(order) && !order.actSignedAt && !office.includes(item.kind);
     const object = order ? `${order.number || ''}`.trim() : '';
     if (item.kind === 'carry' || /прошл/i.test(String(item.label || ''))) {
       if (!waits) carry = round(carry + amount);
