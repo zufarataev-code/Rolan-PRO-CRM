@@ -10,10 +10,11 @@ import type { OwnerPeriod, ownerPeriodCosts } from "@/features/crm-shell/owner-h
 import type { CrmCalendar, CrmDistricts, CrmLeadSourceRow, CrmMissedRow, CrmOverview } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
 
 const HOME = "/crm";
 const UNITS: { id: OwnerPeriod; title: string }[] = [
-  { id: "day", title: "Сегодня" },
+  { id: "day", title: "День" },
   { id: "week", title: "Неделя" },
   { id: "month", title: "Месяц" },
   { id: "quarter", title: "Квартал" },
@@ -108,14 +109,7 @@ export function OwnerHome() {
         }
       `}</style>
       <MoneyCard className="is-wide is-ok-card" label="Период" title="Период">
-        <div className="crm-owner-period" role="group" aria-label="Период">
-          <button type="button" aria-label="Назад" onClick={() => { setPeriodChanged(true); setShift((value) => value - 1); }}>‹</button>
-          <b>{data?.label ?? "…"}</b>
-          <button type="button" aria-label="Вперёд" onClick={() => { setPeriodChanged(true); setShift((value) => value + 1); }}>›</button>
-          {UNITS.map((unit) => (
-            <button key={unit.id} type="button" aria-pressed={period === unit.id} onClick={() => { setPeriodChanged(true); setPeriod(unit.id); setShift(0); }}>{unit.title}</button>
-          ))}
-        </div>
+        <PeriodBar<OwnerPeriod> value={{ unit: period, offset: shift }} options={UNITS} label="Период" range={data?.label ?? "…"} onChange={(next) => { setPeriodChanged(true); setPeriod(next.unit); setShift(next.offset); }} />
       </MoneyCard>
       <LoadError message={error} />
       {!data && (loading || !error) ? <LoadingBlock /> : null}
