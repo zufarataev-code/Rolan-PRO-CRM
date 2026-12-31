@@ -4826,6 +4826,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '', { backgr
   const answeredId = String(server.proposal_id || requestedId || '');
   if (requestedId && answeredId && answeredId !== requestedId) return false;
   if ((requestedId || server.proposal_id) && prop.canonicalProposalId !== answeredId) return false;
+  const referenceChanged = typeof projectReferenceCaptureQuote === 'function' && projectReferenceCaptureQuote(o, prop, server);
   // The promo price the client approved is in the total only: put it into the lines before they are frozen.
   const regularItems = server.items;
   if (typeof projectPromoDiscountOf === 'function' && projectPromoDiscountOf(server) > 0) server = { ...server, items: projectPromoPricedItems(server.items, projectPromoDiscountOf(server)) };
@@ -4897,6 +4898,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '', { backgr
   }
   // The quiet check redraws only once nobody is typing, so an open form keeps its edits.
   if (changed) { save(); if (background && typeof renderBackground === 'function') renderBackground(); else render(); }
+  else if (referenceChanged && typeof state !== 'undefined' && state.view === 'orderDetails' && state.openOrderId === oid && !state.modal && typeof renderBackground === 'function') renderBackground();
   return changed;
 }
 
@@ -5638,7 +5640,7 @@ function projectReferenceTab(orderId, key) {
   preservePositionForNextRender(); render();
 }
 function projectReferenceDocs(o, proposal, invoices, windows) {
-  const proposalStatus = !proposal ? 'КП ещё не собрано' : ({Draft:'Черновик',Sent:'КП отправлено',Viewed:'Клиент открыл КП',Accepted:'Подписано','Deposit Paid':'Аванс получен','Paid in Full':'Оплачено'})[proposal.status] || proposal.status || 'Статус не указан';
+  const proposalStatus = !proposal ? 'КП ещё не собрано' : ({Draft:'Черновик',Sent:'КП отправлено',Viewed:'Просмотр КП зафиксирован',Accepted:'Подписано','Deposit Paid':'Аванс получен','Paid in Full':'Оплачено'})[proposal.status] || proposal.status || 'Статус не указан';
   const selection = (o.kpClientOptions || []).length;
   const quantity = windows.reduce((count, entry) => count + (typeof windowQtyOf === 'function' ? windowQtyOf(entry.win || entry) : (Number((entry.win || entry).qty) || 1)), 0);
   const entries = [

@@ -38952,6 +38952,28 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   </section>`;
 }
 
+/** Read-only projection of the current canonical КП response already fetched by the project. */
+function projectReferenceCaptureQuote(o, proposal, server) {
+  if (typeof state === 'undefined' || !o || !proposal?.canonicalProposalId || server?.proposal_id !== proposal.canonicalProposalId) return false;
+  const total = server.selected_total_amount;
+  if (total == null || total === '' || !Number.isFinite(Number(total)) || Number(total) < 0) return false;
+  const snapshot = { orderId: o.id, proposalId: proposal.canonicalProposalId, total: Math.round(Number(total) * 100) / 100, status: String(server.status || '').toLowerCase() };
+  state._projectRefQuotes ||= {};
+  if (JSON.stringify(state._projectRefQuotes[o.id]) === JSON.stringify(snapshot)) return false;
+  state._projectRefQuotes[o.id] = snapshot;
+  return true;
+}
+function projectReferenceQuoteEvidence(o, proposal) {
+  const id = proposal?.canonicalProposalId;
+  const cached = typeof state !== 'undefined' ? state._projectRefQuotes?.[o.id] : null;
+  const current = id && cached?.proposalId === id && cached.orderId === o.id ? cached : null;
+  const sent = current && ['sent','viewed'].includes(current.status) ? current.total : null;
+  // The server links the requested deposit to one exact КП; never use a draft's or another version's deposit.
+  const online = o.kpOnline;
+  const requested = id && online?.proposalId === id && online.depositId && online.depositStatus === 'pending'
+    && Number.isFinite(Number(online.amount)) && Number(online.amount) >= 0 ? Number(online.amount) : null;
+  return { sent, requested };
+}
 /** Local visual reference draft: office panels with actual project values and existing actions. */
 function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, view, totals, area, rate, notices, finances }) {
   const stage = renderOrderCleanProgress(o, { model: true, reference: true });
@@ -38959,15 +38981,20 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   const owed = typeof orderClientOwes === 'function' ? orderClientOwes(o) : true;
   const historical = typeof orderPaidBeforeCrm === 'function' && orderPaidBeforeCrm(o);
-  const deposit = !historical && typeof orderExpectedDeposit === 'function' ? Math.max(0, Number(orderExpectedDeposit(o)) || 0) : 0;
+  const proposal = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+  const quote = projectReferenceQuoteEvidence(o, proposal);
+  const deposit = !historical ? (quote.requested ?? (typeof orderExpectedDeposit === 'function' ? Math.max(0, Number(orderExpectedDeposit(o)) || 0) : 0)) : 0;
   const dueText = historical ? 'Оплачено до CRM' : !owed ? 'КП не принято' : fmtMoneyCents(orderDebt(o));
   const debtLabel = typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток';
-  const proposal = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
-  const stateLabel = stage.current === 3 && proposal?.status === 'Viewed' ? 'Клиент открыл КП' : stage.current === 3 && proposal?.status === 'Sent' ? 'КП отправлено' : statusLabel(o.status);
-  const actualNext = primary && primary.key !== 'add_services' ? primary : null;
+  const stateLabel = stage.current === 3 && proposal?.status === 'Viewed' ? 'Просмотр КП зафиксирован' : stage.current === 3 && proposal?.status === 'Sent' ? 'КП отправлено' : statusLabel(o.status);
+  const actualNext = primary && primary.key !== 'add_services' ? { ...primary, sub: String(primary.sub || '').replace('Клиент открыл КП', 'Просмотр КП зафиксирован') } : null;
   const stateDetail = actualNext?.sub || (stage.overall === 100 ? 'Этапы завершены' : stateLabel);
   const paidPct = view.amount > 0 ? Math.min(100, Math.round(paid / view.amount * 100)) : 0;
-  const depositPct = view.amount > 0 && deposit > 0 ? Math.min(100, Math.round(deposit / view.amount * 100)) : null;
+  // A discounted sent offer is not the internal line calculation; don't show a misleading percentage.
+  const depositBase = !owed ? quote.sent : Number(orderRevenue(o)) || 0;
+  const depositPct = depositBase > 0 && deposit > 0 ? Math.min(100, Math.round(deposit / depositBase * 100)) : null;
+  const depositLabel = quote.requested != null ? 'Аванс запрошен' : !owed ? 'Аванс по расчёту' : 'Аванс';
+  const sentNote = !owed && quote.sent != null ? `<span class="text-xs" data-project-sent-quote>КП отправлено: <b>${fmtMoneyCents(quote.sent)}</b></span>` : '';
   const metric = (label, value, hue, percent = null, note = '') => `<div class="project-ref-money" style="--ref-metric:${hue}"><span><i></i>${academyEsc(label)}</span><b>${academyEsc(value)}</b>${note || ''}<div class="project-ref-meter"${percent === null ? '' : ` role="progressbar" aria-label="${academyEsc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"`}><i style="width:${percent === null ? 100 : percent}%"></i></div></div>`;
   return `<section class="project-command-hero project-v2-office project-ref-office">
     <div class="project-ref-header-grid">
@@ -38985,9 +39012,9 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
           <div class="project-ref-next">${actualNext ? renderOrderActionCard(actualNext) : ''}<button type="button" class="btn-ghost" onclick="projectCardOpenWorkspace('payment')">Оплата и аванс</button></div>
         </div>
         <div class="project-ref-money-grid" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}>
-          ${metric(view.label,fmtMoneyCents(view.amount),'#18bdf3',null,view.noteHtml)}
+          ${metric(view.label,fmtMoneyCents(view.amount),'#18bdf3',null,view.noteHtml + sentNote)}
           ${metric('Оплачено',historical && !paid ? 'До CRM' : fmtMoneyCents(paid),paid>0||historical?'#22c55e':'#ef4444',historical?null:paidPct)}
-          ${metric(depositPct !== null ? `Аванс ${depositPct}%` : 'Аванс',deposit > 0 ? fmtMoneyCents(deposit) : 'Не определён','#377cf4',depositPct)}
+          ${metric(depositPct !== null ? `${depositLabel} ${depositPct}%` : depositLabel,deposit > 0 || quote.requested === 0 ? fmtMoneyCents(deposit) : 'Не определён','#377cf4',depositPct)}
         </div>
         <div class="project-ref-debt"><span>${academyEsc(debtLabel)}: <b>${academyEsc(dueText)}</b></span>${o.depositReceived ? '<span>Аванс отмечен полученным</span>' : ''}</div>
         ${internalEconomics ? `<div class="project-ref-owner-finance">${finances}</div>` : ''}
