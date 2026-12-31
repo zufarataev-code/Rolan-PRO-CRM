@@ -2567,6 +2567,16 @@
   }
 
 
+
+  /* Large projects keep the receipt visible. Only the rows scroll; the phone remains normal page flow. */
+  @media(min-width:1200px) {
+    html body .order-clean-shell:not([data-history-overview]):has(> .project-ref-office) .project-ref-ledger .project-service-list {
+      max-height:max(155px,calc(100dvh - 630px)); overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable;
+    }
+    [data-history-overview] .project-history-ledger {
+      max-height:max(170px,calc(100dvh - 465px)); overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable;
+    }
+  }
   /* The owner works at 1920x936, with an 1648x884 embedded page; reserve the first screen for facts. */
   @media(min-width:1200px) and (max-height:960px) {
     html body .order-clean-shell:not([data-history-overview]) .project-ref-header-grid { gap:8px; }
