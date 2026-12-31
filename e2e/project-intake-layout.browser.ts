@@ -6,7 +6,6 @@ import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
-import {stageNeon} from '../src/features/crm-shell/stage-neon';
 import {gotoQuiet, reloadQuiet} from './quiet';
 
 // #577 (Owner, 2026-11-21): the «Новый проект» window and the project card fit one
@@ -210,10 +209,11 @@ async function main() {
           });
           const ownerFinance: string[] = await page.evaluate(() => Array.from(document.querySelectorAll('[data-owner-finance] [data-owner-finance-item]')).map(node => (node as HTMLElement).dataset.ownerFinanceItem || ''));
           if (JSON.stringify(ownerFinance) !== JSON.stringify(['revenue','received','due','film','labor','manager','other','total'])) failures.push(`card-finance@${label}: complete owner summary missing: ${JSON.stringify(ownerFinance)}`);
-          const expected = ['lead','consult','measure','proposal','production','install','act','payment','done'].map(key => stageNeon(key, 'missing').toLowerCase());
+          // Exact stripe RGB samples from the owner-approved V2 project detail reference; intentionally independent of the board.
+          const expected = ['#8d9ba0','#32bde6','#ac8dfe','#ffc351','#bd8df1','#35d6a2','#d9c55c','#e88bae','#5adb9d'];
           const rgb = (hex: string) => `rgb(${parseInt(hex.slice(1,3),16)}, ${parseInt(hex.slice(3,5),16)}, ${parseInt(hex.slice(5,7),16)})`;
           report.push(`card-neon@${label}: ${JSON.stringify(colours)}`);
-          if (JSON.stringify(colours.stages) !== JSON.stringify(expected)) failures.push(`card-neon@${label}: stage colours drift from the board`);
+          if (JSON.stringify(colours.stages) !== JSON.stringify(expected)) failures.push(`card-neon@${label}: stage colours drift from the approved V2 reference`);
           if (colours.stageFills.some((fill, index) => fill !== rgb(expected[index]))) failures.push(`card-neon@${label}: progress strips are not solid stage colours: ${JSON.stringify(colours.stageFills)}`);
           for (const group of [colours.tiles, colours.services]) {
             if (group.length !== 2 || new Set(group).size !== 2 || group.some(colour => ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'].includes(colour))) failures.push(`card-neon@${label}: two direction backgrounds must be distinct and tinted: ${JSON.stringify(group)}`);
