@@ -54967,7 +54967,7 @@ function payrollPeriodAllocatedAmount(amount, periodStart, periodEnd, startDate,
 }
 
 function payrollPaidForPeriod(userId, startDate, endDate, opts = {}) {
-  const batches = (db.payrollPayments || []).filter(p => p.userId === userId).reduce((sum, p) => {
+  const batches = (db.payrollPayments || []).filter(p => p.userId === userId && (!opts.onlyBatchId || p.id === opts.onlyBatchId)).reduce((sum, p) => {
     let allocations = p.allocations;
     // A salary day is checked without the bonuses and minimum top-ups paid with that date.
     if (opts.skipExtras && Array.isArray(allocations) && typeof payrollIsExtraAccrual === 'function') allocations = allocations.filter(x => !payrollIsExtraAccrual(x.accrualId));
@@ -54982,7 +54982,7 @@ function payrollPaidForPeriod(userId, startDate, endDate, opts = {}) {
       ? (financeDate(x.date) >= startDate && financeDate(x.date) <= endDate ? Number(x.amount) || 0 : 0)
       : payrollPeriodAllocatedAmount(x.amount, x.periodStart || p.periodStart, x.periodEnd || p.periodEnd, startDate, endDate)), 0);
   }, 0);
-  const legacy = (db.orders || []).reduce((sum, o) => sum + (o.payouts || [])
+  const legacy = opts.onlyBatchId ? 0 : (db.orders || []).reduce((sum, o) => sum + (o.payouts || [])
     .filter(p => {
       const earnedAt = p.accruedAt || (p.type === 'commission' ? o.paidAt : getUser(userId)?.role === 'measurer' ? o.measurementDoneAt : o.installationDoneAt) || p.paidAt;
       return p.userId === userId && p.paid && !p.paymentBatchId && financeDate(earnedAt) >= startDate && financeDate(earnedAt) <= endDate;

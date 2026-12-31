@@ -14,7 +14,7 @@ function fn(name: string) {
 // Owner, 2026-12-03: «открывать по каждому сотруднику карточку: в разрезе месяца, недели и года зарплату,
 // где и сколько часов он отработал, сколько миль проезжал, сколько объектов сделал, сколько и какой плёнки поклеил».
 function load(user: Record<string, unknown>, orders: Array<Record<string, unknown>>, accrued = 0, paid = 0) {
-  const body = ["employeeCardRange", "employeeLineFilms", "employeeLineDates", "employeeWorkStats", "employeeCardWeeks", "payrollWeekMonday"].map(fn).join("\n");
+  const body = ["employeeCardRange", "employeeLineFilms", "employeeLineDates", "payrollEmployeePaymentEvidence", "payrollEmployeeAccrualEvidence", "employeeWorkStats", "employeeCardWeeks", "payrollWeekMonday"].map(fn).join("\n");
   const factory = new Function(
     "db", "projectLines", "getCatalogItem", "catalogLabel", "windowActualAreaSqft", "projectQuickDateValue", "getClient", "orderAddress", "orderRevenue", "calcUserPayoutForPeriod", "payrollPaidForPeriod",
     `${body}; return { employeeCardRange, employeeWorkStats };`,

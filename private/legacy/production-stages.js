@@ -14679,6 +14679,69 @@ function employeeLineDates(o, line) {
   if (!days.size && fallback) days.add(String(new Date(fallback).toISOString()).slice(0, 10));
   return [...days].sort();
 }
+/** Owner's employee evidence view: one payment batch may be physically paid later than the
+ * work period. Ask the canonical period calculator for this exact batch; its allocation is not
+ * added to the cash transfer. This is a read-only projection, never a payout or settlement. */
+function payrollEmployeePaymentEvidence(userId, start, end, applied) {
+  const rows = (db.payrollPayments || []).filter(p => p.userId === userId && p.id).map(p => {
+    const at = p.paidAt ? new Date(p.paidAt) : null;
+    const inCashPeriod = Boolean(at && !Number.isNaN(at.getTime()) && at >= start && at <= end);
+    const allocatedAmount = Number(payrollPaidForPeriod(userId, start, end, { onlyBatchId: p.id })) || 0;
+    return { id: p.id, paidAt: p.paidAt || '', periodStart: p.periodStart || '', periodEnd: p.periodEnd || '',
+      amount: Number(p.amount) || 0, allocatedAmount, inCashPeriod, cashAmount: inCashPeriod ? Number(p.amount) || 0 : 0 };
+  }).filter(p => p.allocatedAmount > 0 || p.inCashPeriod)
+    .sort((a,b) => String(b.paidAt).localeCompare(String(a.paidAt)));
+  const allocated = Number(rows.reduce((n,p)=>n+p.allocatedAmount,0).toFixed(2));
+  // Older standalone order payments have no batch. Don't manufacture a transfer or date for them.
+  const legacyAllocated = Math.max(0, Number(((Number(applied) || 0) - allocated).toFixed(2)));
+  return { rows, allocated, legacyAllocated, cash: Number(rows.reduce((n,p)=>n+p.cashAmount,0).toFixed(2)) };
+}
+/** Exact cents paid for a unique accrual. A batch allocation is authoritative; an order payout
+ * linked to that batch is its mirror, not a second payout. Old batches without allocations can
+ * use their exact linked order mirror. A whole-week mark is evidence of a period, not a line. */
+function payrollEmployeeAccrualEvidence(userId, item, siblings = []) {
+  const cents = value => Math.round((Number(value) || 0) * 100);
+  const target = cents(item.amount);
+  const order = item.orderId ? (db.orders || []).find(o=>o.id === item.orderId) : null;
+  const same = (o, x) => (o || null) === (x || null);
+  const matches = (x, sourceOrderId, mirror = false) => same(sourceOrderId, item.orderId)
+    && same(x.stageId, item.stageId) && same(x.accrualId, item.accrualId)
+    && (!x.kind && !x.type || (mirror ? x.type || x.kind : x.kind || x.type) === item.kind);
+  const hasIdentity = Boolean(item.orderId || item.accrualId);
+  const ambiguous = siblings.filter(x => matches(x, x.orderId)).length > 1;
+  const valid = n => n > 0 ? n : 0;
+  let paid = 0;
+  if (hasIdentity && !ambiguous) {
+    const batches = (db.payrollPayments || []).filter(p => p.userId === userId);
+    batches.forEach(p => {
+      if (Array.isArray(p.allocations)) {
+        paid += p.allocations.filter(x => matches(x,x.orderId)).reduce((n,x)=>n+valid(cents(x.amount)),0);
+      } else if (order) {
+        paid += (order.payouts || []).filter(x => x.userId===userId && x.paid && x.paymentBatchId===p.id && matches(x,order.id,true))
+          .reduce((n,x)=>n+valid(cents(x.amount)),0);
+      }
+    });
+    if (order) paid += (order.payouts || []).filter(x => x.userId===userId && x.paid && !x.paymentBatchId && matches(x,order.id,true))
+      .reduce((n,x)=>n+valid(cents(x.amount)),0);
+    // A mirror referencing a missing batch is not verified cash. Do not count it a second time.
+  }
+  const rowPaid = target > 0 && paid >= target;
+  const earnedDate = item.date && typeof financeDate==='function' ? financeDate(item.date) : null;
+  const mark = earnedDate && !Number.isNaN(earnedDate.getTime()) && typeof payrollPeriodBounds==='function' && typeof payrollActiveWeekMark==='function'
+    ? payrollActiveWeekMark(userId,payrollPeriodBounds('week',0,'','',earnedDate).startYmd) : null;
+  return { paid: rowPaid, paidAmount: paid/100, remaining: Math.max(0,target-paid)/100,
+    partial: paid>0 && !rowPaid, marked: Boolean(mark && Number(mark.amount)>0),
+    unresolved: ambiguous || !hasIdentity || Boolean(item.paid && !rowPaid && !paid) };
+}
+function payrollEmployeeAccrualLabel(item) {
+  const e = item.paymentEvidence;
+  if (item.preliminary) return 'предварительно';
+  if (e?.paid) return 'выплачено';
+  if (e?.partial) return `выплачено ${fmtMoney(e.paidAmount)} · остаток ${fmtMoney(e.remaining)}`;
+  if (e?.marked) return 'неделя отмечена · разбивка оплаты не указана';
+  if (e?.unresolved) return 'распределение оплаты требует сверки';
+  return 'к выплате';
+}
 /** What one employee did in a period: objects, film, miles, hours — and what was accrued and paid. */
 function employeeWorkStats(user, start, end, orders = db.orders) {
   const inRange = day => { const at = new Date(`${day}T12:00:00`); return at >= start && at <= end; };
@@ -14716,7 +14779,13 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
   });
   objects.sort((a, b) => String(b.days[0]).localeCompare(String(a.days[0])));
   const pay = calcUserPayoutForPeriod(user.id, start, end, orders);
-  const paid = payrollPaidForPeriod(user.id, start, end);
+  const applied = payrollPaidForPeriod(user.id, start, end);
+  const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(user.id, start, end, '') : applied;
+  const paymentEvidence = payrollEmployeePaymentEvidence(user.id,start,end,applied);
+  const breakdown = (pay.breakdown || []).map(b => {
+    const evidence = payrollEmployeeAccrualEvidence(user.id,b,pay.breakdown);
+    return { ...b, paid:evidence.paid, paymentEvidence:evidence };
+  });
   const installed = objects.filter(item => item.role === 'Монтаж');
   return {
     objects, films, measurements, sales, salesRevenue,
@@ -14726,12 +14795,11 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
     miles: objects.reduce((sum, item) => sum + item.miles, 0),
     hours: installed.reduce((sum, item) => sum + item.hours, 0),
     hoursMissing: installed.filter(item => !(item.hours > 0)).length,
-    accrued: Number(pay.total) || 0, paid: Number(paid) || 0, breakdown: pay.breakdown || [],
+    accrued: Number(pay.total) || 0, paid: Number(paid) || 0, breakdown, paymentEvidence, markedPaid: Math.max(0,Number((paid-applied).toFixed(2))),
     bonus: (pay.breakdown || []).filter(b => b.kind === 'bonus').reduce((sum, b) => sum + (Number(b.amount) || 0), 0),
     topUp: (pay.breakdown || []).filter(b => b.kind === 'weekly_minimum').reduce((sum, b) => sum + (Number(b.amount) || 0), 0),
     weeks: employeeCardWeeks(user, start, end, objects, pay.breakdown || []),
-    payments: (db.payrollPayments || []).filter(p => p.userId === user.id && p.paidAt && new Date(p.paidAt) >= start && new Date(p.paidAt) <= end)
-      .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt))),
+    payments: paymentEvidence.rows,
   };
 }
 /** Week by week (Monday to Sunday) inside the card's period: feet, objects, work, miles, accrued, paid. */
@@ -14755,7 +14823,7 @@ function employeeCardWeeks(user, start, end, objects, breakdown) {
       miles: own.reduce((sum, item) => sum + (Number(item.oneWay) || 0) * item.days.filter(inWeek).length, 0),
       works: [...works],
       accrued: breakdown.filter(b => b.date && inWeek(b.date)).reduce((sum, b) => sum + (Number(b.amount) || 0), 0),
-      paid: payrollPaidForPeriod(user.id, from, to),
+      paid: typeof payrollWeekPaid === 'function' ? payrollWeekPaid(user.id, from, to, '') : payrollPaidForPeriod(user.id, from, to),
     });
   }
   return weeks;
@@ -14809,13 +14877,16 @@ function openEmployeeCard(userId, mode, shift) {
           <td class="p-1.5 text-right">${item.sqft > 0 ? num(item.sqft) : '—'}</td><td class="p-1.5 text-right">${item.hours > 0 ? num(item.hours, 1) : '—'}</td><td class="p-1.5 text-right">${item.miles > 0 ? num(item.miles) : '—'}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="text-sm text-gray-500">За период объектов нет.</div>'}
       <h4 class="font-semibold mt-4 mb-1">За что начислено</h4>
-      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : b.kind === 'team' ? '🤝 ' : ''}${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : b.preliminary ? 'предварительно' : 'к выплате'}${b.kind === 'bonus' && !b.paid ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}', true)">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
+      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : b.kind === 'team' ? '🤝 ' : ''}${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${academyEsc(payrollEmployeeAccrualLabel(b))}${b.kind === 'bonus' && !b.paid && !b.paymentEvidence?.paidAmount && !b.paymentEvidence?.marked ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}', true)">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
       ${s.weeks.length > 1 ? `<h4 class="font-semibold mt-4 mb-1">По неделям</h4>
       <div style="overflow-x:auto"><table class="w-full text-sm" data-employee-card-weeks><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Неделя</th><th class="text-right p-1">Объектов</th><th class="text-right p-1">sq ft</th><th class="text-left p-1">Работы</th><th class="text-right p-1">Мили</th><th class="text-right p-1">Начислено</th><th class="text-right p-1">Выплачено</th></tr></thead><tbody>
         ${s.weeks.map(w => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(w.from.toISOString())} – ${fmtDate(w.to.toISOString())}</td><td class="p-1.5 text-right">${w.objects || '—'}</td><td class="p-1.5 text-right">${w.sqft > 0 ? num(w.sqft) : '—'}</td><td class="p-1.5 text-xs">${academyEsc(w.works.join(', ') || '—')}</td><td class="p-1.5 text-right">${w.miles > 0 ? num(w.miles) : '—'}</td><td class="p-1.5 text-right">${fmtMoney(w.accrued)}</td><td class="p-1.5 text-right">${fmtMoney(w.paid)}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
       <h4 class="font-semibold mt-4 mb-1">Хронология выплат</h4>
-      ${s.payments.length ? `<table class="w-full text-sm" data-employee-card-payments><tbody>${s.payments.map(p => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(p.paidAt)}</td><td class="p-1.5 text-xs">за ${p.periodStart ? fmtDate(p.periodStart) : '—'} – ${p.periodEnd ? fmtDate(p.periodEnd) : '—'}</td><td class="p-1.5 text-right font-semibold">${fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">В этом периоде выплат не было.</div>'}
+      <div class="text-xs text-gray-500">За выбранные работы: ${fmtMoney(s.paymentEvidence.allocated + s.paymentEvidence.legacyAllocated)} · Переводы проведены в выбранные даты: ${fmtMoney(s.paymentEvidence.cash)}. Это два взгляда на одни выплаты, не складываются.</div>
+      ${s.markedPaid > 0 ? `<div class="text-xs text-gray-500">Отметки недель без банковской операции: ${fmtMoney(s.markedPaid)}.</div>` : ''}
+      ${s.paymentEvidence.legacyAllocated > 0 ? `<div class="text-xs text-gray-500">Архивные строки без пакета выплаты: ${fmtMoney(s.paymentEvidence.legacyAllocated)} за выбранные работы.</div>` : ''}
+      ${s.payments.length ? `<table class="w-full text-sm" data-employee-card-payments><thead><tr class="text-xs text-gray-500"><th class="text-left">Дата перевода</th><th class="text-left">За какой период</th><th class="text-right">Всего перевод</th><th class="text-right">За выбранные работы</th><th class="text-right">Переведено в выбранные даты</th></tr></thead><tbody>${s.payments.map(p => `<tr class="border-t"><td class="p-1.5 text-xs">${p.paidAt ? fmtDate(p.paidAt) : '—'}</td><td class="p-1.5 text-xs">за ${p.periodStart ? fmtDate(p.periodStart) : '—'} – ${p.periodEnd ? fmtDate(p.periodEnd) : '—'}</td><td class="p-1.5 text-right">${fmtMoney(p.amount)}</td><td class="p-1.5 text-right font-semibold">${fmtMoney(p.allocatedAmount)}</td><td class="p-1.5 text-right">${fmtMoney(p.cashAmount)}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Нет пакетных переводов за выбранные работы или в выбранные даты.</div>'}
     </div>
   </div>`;
   render();
@@ -14850,8 +14921,8 @@ function employeeCardPdf(userId) {
   ${s.weeks.length > 1 ? `<h2>По неделям</h2>${table(['Неделя', 'Объектов', 'sq ft', 'Работы', 'Мили', 'Начислено', 'Выплачено'], s.weeks.map(w => [`${fmtDate(w.from.toISOString())} – ${fmtDate(w.to.toISOString())}`, w.objects, num(w.sqft), esc(w.works.join(', ')), num(w.miles), fmtMoney(w.accrued), fmtMoney(w.paid)]))}` : ''}
   <h2>Где работал</h2>${table(['Дата', 'Проект', 'Адрес', 'Работа', 'sq ft', 'Часы', 'Мили (в одну сторону)'], s.objects.map(item => [esc(item.days.length > 1 ? `${fmtDate(item.days[0])} – ${fmtDate(item.days[item.days.length - 1])}` : fmtDate(item.days[0])), `${esc(item.number || '')}<br><span class="muted">${esc(item.client)}</span>`, esc(item.address || '—'), esc(`${item.role}${Object.keys(item.films).length ? `: ${Object.keys(item.films).join(', ')}` : ''}`), item.sqft > 0 ? num(item.sqft) : '—', item.hours > 0 ? num(item.hours, 1) : '—', item.miles > 0 ? num(item.miles) : '—']))}
   <h2>Какая плёнка</h2>${table(['Плёнка', 'sq ft'], Object.entries(s.films).sort((a, b) => b[1] - a[1]).map(([label, area]) => [esc(label), num(area)]))}
-  <h2>За что начислено</h2>${table(['Дата', 'Проект', 'Описание', 'Сумма', 'Статус'], s.breakdown.filter(b => !b.preliminary).map(b => [b.date ? fmtDate(b.date) : '—', esc(b.orderNumber || '—'), esc(b.label || ''), fmtMoney(b.amount), b.paid ? 'выплачено' : 'к выплате']))}
-  <h2>Хронология выплат</h2>${table(['Дата выплаты', 'За период', 'Сумма'], s.payments.map(p => [fmtDate(p.paidAt), `${p.periodStart ? fmtDate(p.periodStart) : '—'} – ${p.periodEnd ? fmtDate(p.periodEnd) : '—'}`, fmtMoney(p.amount)]))}
+  <h2>За что начислено</h2>${table(['Дата', 'Проект', 'Описание', 'Сумма', 'Статус'], s.breakdown.filter(b => !b.preliminary).map(b => [b.date ? fmtDate(b.date) : '—', esc(b.orderNumber || '—'), esc(b.label || ''), fmtMoney(b.amount), esc(payrollEmployeeAccrualLabel(b))]))}
+  <h2>Хронология выплат</h2><p>За выбранные работы: ${fmtMoney(s.paymentEvidence.allocated + s.paymentEvidence.legacyAllocated)}; проведено в выбранные даты: ${fmtMoney(s.paymentEvidence.cash)}. Не складывать.</p>${s.markedPaid > 0 ? `<p>Отметки недель: ${fmtMoney(s.markedPaid)}</p>` : ''}${table(['Дата выплаты','За период','Всего перевод','За выбранные работы','Проведено в выбранные даты'], s.payments.map(p => [p.paidAt ? fmtDate(p.paidAt) : '—', `${p.periodStart ? fmtDate(p.periodStart) : '—'} – ${p.periodEnd ? fmtDate(p.periodEnd) : '—'}`,fmtMoney(p.amount),fmtMoney(p.allocatedAmount),fmtMoney(p.cashAmount)]))}
   <p class="muted" style="margin-top:18px">Сформировано ${esc(fmtDate(new Date().toISOString()))} в CRM RolanPRO.</p>
   </body></html>`;
   rpOpenPrintableDocument(`${user.name} · ${period}`, html);
