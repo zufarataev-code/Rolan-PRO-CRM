@@ -164,6 +164,7 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
     ],
   }, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
   assert.equal(colored.events.find((event) => event.id === "task:t-color")?.color, "#22c55e");
+  assert.deepEqual(colored.events.find((event) => event.id === "task:t-color")?.directions, ["solar"]);
   assert.equal(colored.events.find((event) => event.id === "task:t-picked")?.color, "#ef4444");
   assert.equal(colored.events.find((event) => event.id === "task:t-plain")?.color, "#7c3aed");
 });

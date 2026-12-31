@@ -27,7 +27,7 @@ test('«Назначить монтаж» opens the install window', () => {
   assert.match(fn(stages, 'installSaveService'), /План монтажа можно сохранять после принятия КП/);
 });
 
-test('work kind gives the stripe colour: film red, silicone grey', () => {
+test('work kind gives the stripe colour: film green, silicone grey', () => {
   const ctx: any = { serviceOffering: (id: string) => (id === 's' ? { id: 's', unit: 'lft', name: 'Sealant' } : null) };
   vm.createContext(ctx);
   vm.runInContext(fn(stages, 'installWorkKind') + fn(stages, 'installWorkKindMeta'), ctx);
@@ -36,7 +36,7 @@ test('work kind gives the stripe colour: film red, silicone grey', () => {
   assert.equal(kind({ name: 'Силикон', windows: [] }), 'silicone');
   assert.equal(kind({ name: 'Блок питания', windows: [] }), 'electric');
   assert.equal(kind({ name: 'Edge', windows: [], lines: [{ offeringId: 's' }] }), 'silicone');
-  assert.equal(vm.runInContext("installWorkKindMeta('film').color", ctx), '#DC2626');
+  assert.equal(vm.runInContext("installWorkKindMeta('film').color", ctx), '#22c55e');
   assert.equal(vm.runInContext("installWorkKindMeta('silicone').label", ctx), 'Силикон');
 });
 

@@ -85,6 +85,30 @@ function crmShellAddress(o, client) {
   return String(address || client.address || '');
 }
 
+// Direction and work are independent: a Smart project may have electric and film
+// visits. No inferred direction from a client's name, price or tag.
+function crmShellDirections(o, scopedDirection = '') {
+  if (!o || typeof rpDirectionKey !== 'function') return [];
+  const raw = scopedDirection ? [scopedDirection] : [o.serviceType];
+  if (!scopedDirection) {
+    for (const id of [o.offeringId, ...(o.offeringIds || [])].filter(Boolean)) {
+      const offering = serviceOffering(id);
+      if (offering) raw.push(offering.direction, offering.serviceType);
+    }
+    for (const room of o.measurements?.rooms || []) {
+      for (const win of room.windows || []) raw.push(win.measureScope);
+    }
+    for (const line of o.extraServices || []) {
+      if (line.autoWindowRemoval) continue;
+      raw.push(line.serviceType);
+    }
+  }
+  return [...new Set(raw.map(rpDirectionKey).filter(Boolean))];
+}
+function crmShellWorks(o) {
+  if (typeof projectServiceGroups !== 'function' || typeof installWorkKind !== 'function') return [];
+  try { return [...new Set(projectServiceGroups(o).map(installWorkKind))]; } catch (_) { return []; }
+}
 function crmShellCard(o) {
   const client = getClient(o.clientId) || {};
   const revenue = Number(orderKanbanRevenue(o)) || 0;
@@ -109,6 +133,8 @@ function crmShellCard(o) {
     urgency: crmShellUrgency(o),
     sla: crmShellSla(o),
     sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
+    directions: crmShellDirections(o),
+    workKinds: crmShellWorks(o),
     accent: accent ? { label: String(accent.label || ''), color: String(accent.color || '') } : null,
     next: next ? next.title : '',
     // Owner, 2026-12-17: «Добавить услуги проекта» opens the card with the service picker.
@@ -832,14 +858,14 @@ function crmShellCalendar(user, from, to) {
     const orderKinds = (() => {
       if (ev.kind !== 'install') return [];
       const kinds = new Set();
-      const add = kind => { if (kind === 'film' || kind === 'silicone' || kind === 'electric') kinds.add(kind); };
+      const add = kind => { if (['film','silicone','electric','finish','other'].includes(kind)) kinds.add(kind); };
       const mapText = value => {
         const text = String(value || '').toLowerCase();
         if (/силикон|silicon|герметик|sealant/.test(text)) add('silicone');
         if (/блок|питан|электр|провод|power|wiring|electric|transform|трансформ/.test(text)) add('electric');
         if (/smart|solar|protective|tint|плёнк|пленк|film|тонир|защитн|privacy|decorative/.test(text)) add('film');
       };
-      if (ev.service?.kind) add(ev.service.kind);
+      if (ev.service?.kind) return [ev.service.kind];
       if (ev.service?.name) mapText(ev.service.name);
       if (typeof projectServiceGroups === 'function') {
         projectServiceGroups(o).forEach(group => {
@@ -852,10 +878,10 @@ function crmShellCalendar(user, from, to) {
       if ((o.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
       return [...kinds];
     })();
-    const workKind = orderKinds[0] || '';
+    const workKind = ev.service?.kind || (orderKinds.length === 1 ? orderKinds[0] : '');
     const savedColors = (db.settings && db.settings.calendarColors) || {};
-    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
-    const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
+    const workDefaults = typeof RP_ENTITY !== 'undefined' ? RP_ENTITY.calendarWork || {} : {};
+    const workColor = workKind ? (workDefaults[workKind] || savedColors[workKind] || '') : '';
     const kindColor = savedColors[ev.kind] || palette.color;
     return {
       id: String(ev.id),
@@ -885,6 +911,7 @@ function crmShellCalendar(user, from, to) {
         try { stage = (ORDER_KANBAN_FUNNEL.find(column => column.statuses.includes(source.status)) || {}).id || ''; } catch (error) { stage = ''; }
         return {
           stage,
+          directions: crmShellDirections(source, ev.service?.direction),
           tagIds: (Array.isArray(source.statusTags) ? source.statusTags : []).map(String),
           withoutMeasure: crmShellWithoutMeasure(source),
         };
@@ -941,7 +968,7 @@ function crmShellCalendar(user, from, to) {
     const people = [task.responsibleId, ...team].map(id => { const person = id ? getUser(id) : null; return person ? String(person.name || '').trim() : ''; }).filter(Boolean);
     const uniquePeople = [...new Set(people)];
     const savedColors = (db.settings && db.settings.calendarColors) || {};
-    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+    const workDefaults = typeof RP_ENTITY !== 'undefined' ? RP_ENTITY.calendarWork || {} : {};
     const linkedOrder = task.orderId ? (Array.isArray(db.orders) ? db.orders : []).find(order => order && order.id === task.orderId) : null;
     const workKind = (() => {
       if (!linkedOrder) return '';
@@ -981,6 +1008,7 @@ function crmShellCalendar(user, from, to) {
       note: String(task.notes || '').trim(),
       number: links.project?.label || '',
       projectId: links.project?.open ? String(links.project.id) : '',
+      directions: links.project?.open && typeof getOrder === 'function' ? crmShellDirections(getOrder(links.project.id)) : [],
       stage: '',
       tagIds: [],
       withoutMeasure: false,

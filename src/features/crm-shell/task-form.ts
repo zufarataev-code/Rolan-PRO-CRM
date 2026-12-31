@@ -5,30 +5,25 @@
  * that same record so the calendar can paint the card.
  */
 
-export const TASK_KIND_COLOR = "#7c3aed";
+import { CALENDAR_KIND_COLORS, CALENDAR_WORK_COLORS } from "./status-colors";
+export const TASK_KIND_COLOR = CALENDAR_KIND_COLORS.task;
 
 export const CALENDAR_TASK_PALETTE = [
-  { id: "consultation", title: "Консультация", color: "#3b82f6" },
-  { id: "measure", title: "Замер", color: "#f5b82e" },
-  { id: "install", title: "Монтаж", color: "#22c55e" },
-  { id: "complaint", title: "Рекламация", color: "#ef4444" },
+  { id: "consultation", title: "Консультация", color: CALENDAR_KIND_COLORS.consultation },
+  { id: "measure", title: "Замер", color: CALENDAR_KIND_COLORS.measure },
+  { id: "install", title: "Монтаж", color: CALENDAR_KIND_COLORS.install },
+  { id: "complaint", title: "Рекламация", color: CALENDAR_KIND_COLORS.complaint },
   { id: "task", title: "Задача", color: TASK_KIND_COLOR },
-  { id: "electric", title: "Электрика", color: "#38bdf8" },
-  { id: "finish", title: "Стройка", color: "#c084fc" },
-  { id: "film", title: "Плёнка", color: "#22c55e" },
-  { id: "silicone", title: "Силикон", color: "#94a3b8" },
-  { id: "other", title: "Другое", color: "#f59e0b" },
+  { id: "electric", title: "Электрика", color: CALENDAR_WORK_COLORS.electric },
+  { id: "finish", title: "Стройка", color: CALENDAR_WORK_COLORS.finish },
+  { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
+  { id: "silicone", title: "Силикон", color: CALENDAR_WORK_COLORS.silicone },
+  { id: "other", title: "Другое", color: CALENDAR_WORK_COLORS.other },
 ] as const;
 
 export type TaskPaletteId = (typeof CALENDAR_TASK_PALETTE)[number]["id"];
 
-const WORK_DEFAULTS: Record<string, string> = {
-  film: "#22c55e",
-  electric: "#38bdf8",
-  finish: "#c084fc",
-  silicone: "#94a3b8",
-  other: "#f59e0b",
-};
+const WORK_DEFAULTS: Record<string, string> = CALENDAR_WORK_COLORS;
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
