@@ -77,7 +77,7 @@ async function main() {
       await page.getByLabel("Найти проект").fill("QA-TASK-1");
       await page.getByRole("button", { name: /QA-TASK-1/ }).click();
       await page.getByLabel("Что сделать").fill(linkedTitle);
-      await page.getByLabel("Дата").fill(today);
+      await page.getByLabel("Дата", { exact: true }).fill(today);
       if (role === "owner" && width === 390) {
         await page.screenshot({ path: `${OUT}/form-390.png`, fullPage: true });
         await page.screenshot({ path: `${ARTIFACTS}/calendar_create_form_light_390.png`, fullPage: true });
@@ -99,7 +99,7 @@ async function main() {
       await page.getByRole("heading", { name: "Создать задачу" }).waitFor({ timeout: 15_000 });
       await page.getByRole("button", { name: "Вне проекта", exact: true }).click();
       await page.getByLabel("Что сделать").fill(plainTitle);
-      await page.getByLabel("Дата").fill(today);
+      await page.getByLabel("Дата", { exact: true }).fill(today);
       await page.getByRole("button", { name: "Сохранить задачу" }).click();
       try {
         await page.getByRole("heading", { name: "Создать задачу" }).waitFor({ state: "hidden", timeout: 20_000 });
