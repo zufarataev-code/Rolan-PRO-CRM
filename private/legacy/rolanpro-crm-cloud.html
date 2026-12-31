@@ -24400,12 +24400,12 @@ async function notifyClientEventScheduled(orderId, type) {
   if (!o || !c || !info.field || !o[info.field]) return;
   const link = await clientVisitLink(orderId);
   // Owner, 2026-12-18: a measurement booked as a window reaches the client as the same window.
-  const when = type === 'measure' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o[info.field]) : fmtDateTime(o[info.field]);
-  const subject = `${info.title} RolanPRO назначен(а) — ${o.number}`;
-  const body = `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
+  const when = type === 'measure' && typeof measureWhenText === 'function' ? measureWhenText(o, 'en-US') + ' PT' : fmtDateTime(o[info.field]);
+  const subject = type === 'measure' ? `ROLANPRO measurement scheduled — ${o.number}` : `${info.title} RolanPRO назначен(а) — ${o.number}`;
+  const body = type === 'measure' ? `Hi ${c.name || ''},\n\nYour ROLANPRO measurement visit for ${o.number} is scheduled for ${when}.\nAddress: ${orderAddress(o, c) || 'To be confirmed'}.\n\n${link ? `Details / reschedule: ${link}` : 'Please contact ROLANPRO to reschedule or cancel.'}\n\nROLANPRO` : `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
   const statusKey = type === 'consultation' ? 'consultation_scheduled' : type === 'measure' ? 'measurement_scheduled' : 'installation_scheduled';
   const smsTemplate = getSmsTemplate(statusKey);
-  const smsText = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `ROLANPRO: ${info.title} for ${o.number} is scheduled for ${when}.`;
+  const smsText = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `ROLANPRO: ${type === 'measure' ? 'Measurement visit' : info.title} for ${o.number} is scheduled for ${when}.`;
   const smsBody = link && !smsText.includes(link) ? `${smsText} Details / reschedule: ${link}` : smsText;
   sendClientOperationalMessage(o, subject, body, `${type}_client_notice`, { smsBody, emailBody: body });
 }
@@ -53106,7 +53106,7 @@ function smsVars(o, statusKey = o.status) {
     orderNo: o.number,
     status: T(o.status),
     sum: fmtMoney(orderRevenue(o)),
-    date: !scheduledAt ? '' : statusKey === 'measurement_scheduled' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(scheduledAt) : fmtDateTime(scheduledAt),
+    date: !scheduledAt ? '' : statusKey === 'measurement_scheduled' && typeof measureWhenText === 'function' ? measureWhenText(o, 'en-US') + ' PT' : fmtDateTime(scheduledAt),
     portalUrl: clientPortalUrl(o.id),
     company: db.settings.companyName || 'RolanPRO',
     googleReview: db.settings.googleReviewUrl || clientPortalUrl(o.id),

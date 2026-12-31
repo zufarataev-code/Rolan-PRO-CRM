@@ -62,3 +62,12 @@ test("a «Начал» left from an earlier date does not hide the flag", () => 
   const stale = order({ measureVisit: { startedAt: new Date(start - 3 * 24 * 60 * minutes(1)).toISOString() } });
   assert.equal(measureClockEvents([stale], clients, people, end + minutes(5)).length, 1);
 });
+
+
+test("the staff reminder uses the same Pacific window despite the next UTC day", () => {
+  const slot = order({ measurementAt: "2027-01-09T00:00:00Z", measurementWindowEndAt: "2027-01-09T01:00:00Z" });
+  assert.equal(measureWindowText(measureWindowOf(slot)!), "16:00–17:00");
+  const [event] = measureClockEvents([slot], clients, people, Date.parse("2027-01-08T23:30:00Z"));
+  assert.match(event.title, /16:00–17:00/);
+  assert.deepEqual(event.recipients.sort(), ["pg_m1", "pg_mg1"]);
+});
