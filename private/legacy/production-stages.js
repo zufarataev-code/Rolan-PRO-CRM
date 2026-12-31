@@ -6921,7 +6921,8 @@ function syncTeamSalaryPlans() {
   const set = (plan, values) => Object.entries(values).forEach(([key, value]) => { if (plan[key] !== value) { plan[key] = value; changed = true; } });
   [['opx_owner_salary', 'owner'], ['opx_measurer_salary', 'measurer']].forEach(([id, role]) => {
     const plan = db.opex.find(item => item.id === id);
-    if (!plan || plan.retiredBy) return;
+    if (!plan) return;
+    if (plan.retiredBy) { set(plan, { active: false }); return; }
     const people = (db.users || []).filter(user => user && user.active !== false && user.role === role);
     if (people.length !== 1) return; // nobody or several people: it stays a manual plan
     const user = people[0];

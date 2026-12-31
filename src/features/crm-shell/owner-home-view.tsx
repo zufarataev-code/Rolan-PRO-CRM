@@ -3,16 +3,19 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { DirectionProfit } from "./direction-profit";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
-import { MoneyCard, MoneyChip, MoneyTile, projectLink, weekText } from "@/features/crm-shell/money-ui";
-import type { OwnerPeriod } from "@/features/crm-shell/owner-home";
+import { MoneyCard, MoneyChip, MoneyTile, projectLink } from "@/features/crm-shell/money-ui";
+import { ownerBankSnapshotNote, ownerPeriodLabel, ownerPeriodRange, type OwnerPeriod, type ownerPeriodCosts } from "@/features/crm-shell/owner-home";
 import type { CrmCalendar, CrmDistricts, CrmLeadSourceRow, CrmMissedRow, CrmOverview } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
 
 const HOME = "/crm";
 const UNITS: { id: OwnerPeriod; title: string }[] = [
+  { id: "day", title: "День" },
   { id: "week", title: "Неделя" },
   { id: "month", title: "Месяц" },
   { id: "quarter", title: "Квартал" },
@@ -36,6 +39,7 @@ type OwnerHomePayload = {
   };
   sources: { rows: CrmLeadSourceRow[]; spend: number | null; cpl: number | null };
   leadsLoaded: boolean;
+  periodCosts?: ReturnType<typeof ownerPeriodCosts> | null;
   profit: {
     contributions: number;
     fixedCosts: number;
@@ -69,7 +73,16 @@ const days = (count: number) => `${count} ${plural(count, "день", "дня", 
 export function OwnerHome() {
   const [period, setPeriod] = useState<OwnerPeriod>("week");
   const [shift, setShift] = useState(0);
-  const { data, error, loading } = useCrmData<OwnerHomePayload>(`/api/v1/crm-ui/owner-home?period=${period}&shift=${shift}`);
+  const [periodChanged, setPeriodChanged] = useState(false);
+  const initial = useCrmData<OwnerHomePayload>("/api/v1/crm-ui/owner-home?period=week&shift=0");
+  type PeriodResult = Pick<OwnerHomePayload, "period" | "shift" | "label" | "funnel" | "sources" | "leadsLoaded" | "periodCosts" | "profit"> & { periodPulse: CrmOverview["periodPulse"]; bank: CrmOverview["bank"] };
+  const selected = useCrmData<PeriodResult>(`/api/v1/crm-ui/owner-home?part=period&period=${period}&shift=${shift}`, { enabled: periodChanged && !!initial.data });
+  const update = selected.data?.period === period && selected.data.shift === shift ? selected.data : null;
+  const data = initial.data && (!periodChanged || update)
+    ? periodChanged && update ? { ...initial.data, ...update, overview: { ...initial.data.overview, periodPulse: update.periodPulse, bank: update.bank } } : initial.data
+    : null;
+  const error = initial.error || (periodChanged ? selected.error : "");
+  const loading = initial.loading || (periodChanged && selected.loading);
   const overview = data?.overview;
   const pulse = overview?.periodPulse;
   const bank = overview?.bank?.connected ? overview.bank : null;
@@ -83,55 +96,107 @@ export function OwnerHome() {
           background-image: none !important;
           color: #002e32 !important;
         }
+
+        .is-owner-home .crm-home-ad-cell > span { display:block; white-space:normal; overflow-wrap:anywhere; }
+        @media (max-width: 720px) {
+          /* The visually hidden table header must be positioned inside the scroll port,
+             otherwise its absolute static position expands the browser document. */
+          .rp-crm .is-owner-home .crm-home-pulse { position:relative; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days { display:block; width:100%; min-width:0; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days thead { position:absolute; inset:0 auto auto 0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days tbody { display:grid; gap:10px; width:100%; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-width:0; gap:2px 8px; border:1px solid var(--lg-line, #d2e3da); border-radius:8px; padding:6px; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days th[scope="row"] { grid-column:1/-1; text-align:left; font-weight:700; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days td { display:block; min-width:0; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days td::before { content:attr(data-label); display:block; font-size:.75rem; font-weight:600; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days td.crm-home-ad-cell { grid-column:1/-1; }
+        }
       `}</style>
       <MoneyCard className="is-wide is-ok-card" label="Период" title="Период">
-        <div className="crm-owner-period" role="group" aria-label="Период">
-          <button type="button" aria-label="Назад" onClick={() => setShift((value) => value - 1)}>‹</button>
-          <b>{data?.label ?? "…"}</b>
-          <button type="button" aria-label="Вперёд" onClick={() => setShift((value) => value + 1)}>›</button>
-          {UNITS.map((unit) => (
-            <button key={unit.id} type="button" aria-pressed={period === unit.id} onClick={() => { setPeriod(unit.id); setShift(0); }}>{unit.title}</button>
-          ))}
-        </div>
+        <PeriodBar<OwnerPeriod> value={{ unit: period, offset: shift }} options={UNITS} label="Период" range={data?.label ?? ownerPeriodLabel(period, ownerPeriodRange(period, shift))} onChange={(next) => { setPeriodChanged(true); setPeriod(next.unit); setShift(next.offset); }} />
       </MoneyCard>
       <LoadError message={error} />
-      {!data && loading ? <LoadingBlock /> : null}
+      {!data && (loading || !error) ? <LoadingBlock /> : null}
       {data && overview ? (
         <>
           <MoneyCard className="is-wide is-ok-card" label="Главные цифры" title="Деньги и прибыль">
-            <div className="crm-m-tiles is-owner">
-              <MoneyTile title="На счетах" value={bank ? moneyExact(bank.cash) : "нет данных"} chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined} note={!bank ? "Банк не подключён" : undefined} href="/crm/money" />
-              <MoneyTile title="Клиенты должны" value={money(overview.owedTotal ?? 0)} note={`${overview.owedCount ?? 0} ${plural(overview.owedCount ?? 0, "проект", "проекта", "проектов")}`} href="/crm/money" />
-              <MoneyTile title={period === "week" && shift === 0 ? "Пришло за неделю" : "Пришло"} value={money(pulse?.totals.received ?? 0)} note={pulse ? weekText({ start: pulse.start, last: pulse.end }) : undefined} href="/crm/money" />
-              <MoneyTile title="Зарплата к выплате" value={overview.payrollDue == null ? "нет данных" : money(overview.payrollDue)} note="с остатком прошлых недель" href="/crm/section/payroll" />
-              <MoneyTile title="Выручка" value={money(pulse?.totals.revenue ?? 0)} note="за выбранный период" href="/crm/analytics" />
-              <MoneyTile title="В работе" value={money(overview.activeRevenue)} note={`${overview.activeCount} ${plural(overview.activeCount, "проект", "проекта", "проектов")}`} href="/crm/projects" />
+            <section data-owner-period-metrics data-period={period} data-shift={shift} aria-label="Показатели за выбранный период">
+              <p className="crm-m-note"><strong>За выбранный период · {data.label}</strong></p>
+              <div className="crm-m-tiles is-owner">
+                <MoneyTile title="Выручка завершённых объектов" value={pulse ? money(pulse.totals.revenue) : "нет данных"} note="за выбранный период" href="/crm/analytics" />
+                <MoneyTile title="Получено от клиентов" value={pulse ? money(pulse.totals.received) : "нет данных"} note="фактические поступления за период" href="/crm/money" />
+                <MoneyTile title="Зарплата начислена" value={pulse ? money(pulse.totals.payrollToPay) : "нет данных"} note="начисления за период, не выплаченный остаток" href="/crm/section/payroll" />
+                <MoneyTile title="Объекты завершены" value={pulse ? String(pulse.totals.works) : "нет данных"} note={pulse ? `из них монтажей: ${pulse.totals.installs}` : undefined} href="/crm/calendar" />
+              </div>
+            </section>
+            {data.periodCosts ? <>
+            <p className="crm-m-note"><strong>Прямые затраты завершённых проектов</strong></p>
+            <div className="crm-m-tiles" data-owner-direct-costs>
+              <MoneyTile title="Плёнка" value={data.periodCosts.film == null ? "нет данных" : moneyExact(data.periodCosts.film)} />
+              <MoneyTile title="Монтажники" value={data.periodCosts.installers == null ? "нет данных" : moneyExact(data.periodCosts.installers)} note="проектные начисления, не повторная выплата" />
+              <MoneyTile title="Процент менеджера" value={data.periodCosts.manager == null ? "нет данных" : moneyExact(data.periodCosts.manager)} />
+              <MoneyTile title="Прочие прямые расходы" value={data.periodCosts.otherDirect == null ? "нет данных" : moneyExact(data.periodCosts.otherDirect)} />
+              <MoneyTile title="Всего прямых затрат" value={moneyExact(data.periodCosts.directCosts)} />
+              <MoneyTile title="Валовая прибыль объектов" value={moneyExact(data.periodCosts.grossBeforeAdvertising)} note="до рекламы, постоянных расходов и налога" />
             </div>
+            <p className="crm-m-note"><strong>Реклама и постоянные расходы за период</strong></p>
+            <div className="crm-m-tiles">
+              <MoneyTile title="Реклама · Google Ads" value={data.periodCosts.googleDelivery == null ? "нет данных" : moneyExact(data.periodCosts.googleDelivery)} note="По дате показа рекламы; остальные каналы не подтверждены" />
+              <MoneyTile title="Реклама · банк" value={data.periodCosts.bankPosted == null ? "нет данных" : moneyExact(data.periodCosts.bankPosted)} note="По дате фактического списания; данные могут быть неполными" />
+              <MoneyTile title="Реклама · журнал CRM" value={data.periodCosts.crmRecorded == null ? "нет данных" : moneyExact(data.periodCosts.crmRecorded)} note="Введённые расходы, могут совпадать с банком; не суммируем" />
+              <MoneyTile title="Реклама · в расчёте прибыли" value={moneyExact(data.periodCosts.allocation)} note="Расчётный бюджет проектов, не фактические списания" />
+              <MoneyTile title="Постоянные расходы" value={data.periodCosts.fixedCosts == null ? "нет данных" : moneyExact(data.periodCosts.fixedCosts)} note="По календарным дням из текущих настроек" />
+            </div>
+            <p className="crm-m-note"><strong>Результат по учтённой фактической рекламе (предварительный)</strong></p>
+            {data.periodCosts.recordedProfit ? <div className="crm-m-tiles" data-owner-recorded-profit>
+              <MoneyTile title="Учтённая реклама" value={moneyExact(data.periodCosts.recordedAdvertising!)} note={data.periodCosts.adSource === "bank" ? "Только проведённые банковские списания" : data.periodCosts.adSource === "crm" ? "Только записи журнала CRM" : "Только Google Ads по дате показа"} />
+              <MoneyTile title="Прибыль до резерва" value={moneyExact(data.periodCosts.recordedProfit.beforeTax)} note="Валовая прибыль минус учтённая реклама и постоянные расходы" />
+              <MoneyTile title="Налоговый резерв" value={moneyExact(data.periodCosts.recordedProfit.tax)} note={`${data.profit?.taxPercent ?? 25}% от положительного результата`} />
+              <MoneyTile title="Чистый результат (предварительный)" value={moneyExact(data.periodCosts.recordedProfit.net)} tone={data.periodCosts.recordedProfit.net < 0 ? "bad" : undefined} />
+            </div> : <p className="crm-m-note">Нет подтверждённых данных по рекламе или постоянным расходам: фактический результат пока не определён.</p>}
+            <p className="crm-m-note">Все каналы рекламы и полнота расходов ещё не сверены. Не складываем пересекающиеся источники и не вычитаем бюджет рекламы повторно.</p>
+            </> : null}
             {data.profit ? (
               <div className="crm-home-breakeven" data-break-even>
                 <span className="crm-m-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, data.profit.pct))}%` }} /></span>
                 <p className="crm-m-note">Постоянные расходы покрыты: {money(data.profit.covered)} из {money(data.profit.target)}</p>
+                <p className="crm-m-note"><strong>Справочно: оценка по плановому бюджету рекламы</strong></p>
                 <div className="crm-m-tiles">
-                  <MoneyTile title="Прибыль до налога" value={money(data.profit.beforeTax)} note="вклад проектов минус постоянные расходы" />
+                  <MoneyTile title="Прибыль до налога (план)" value={money(data.profit.beforeTax)} note="Оценка: расходы проектов с бюджетом рекламы минус постоянные расходы" />
                   <MoneyTile title={`Резерв налога ${data.profit.taxPercent}%`} value={money(data.profit.tax)} note="ставка из настроек" href="/crm/section/settings" />
-                  <MoneyTile title="Чистая прибыль" value={money(data.profit.net)} note="после резерва налога" tone={data.profit.net < 0 ? "bad" : undefined} />
+                  <MoneyTile title="Чистая прибыль (план)" value={money(data.profit.net)} note="после резерва налога" tone={data.profit.net < 0 ? "bad" : undefined} />
                 </div>
               </div>
             ) : (
               <p className="crm-m-note">Постоянные расходы: нет данных. <Link href="/crm/section/settings">Открыть настройки</Link></p>
             )}
-            {pulse?.period === "week" ? (
+            {pulse ? (
               <div className="crm-m-scroll crm-home-pulse" data-owner-period-table>
                 <table className="crm-m-table is-days">
-                  <thead><tr><th>День</th><th>Выручка</th><th>Получено</th><th>Монтажи</th><th>Зарплата</th></tr></thead>
+                  <thead><tr><th>{period === "month" ? "Неделя" : period === "quarter" || period === "year" ? "Месяц" : "День"}</th><th>Выручка</th><th>Получено</th><th>Монтажи</th><th>Зарплата</th><th>Реклама (раздельно)</th><th>Постоянные</th><th>Прибыль до налога*</th></tr></thead>
                   <tbody>
-                    {pulse.rows.map((row) => (
-                      <tr key={row.key}><th scope="row">{row.label}</th><td>{money(row.revenue)}</td><td>{money(row.received)}</td><td>{row.installs}</td><td>{money(row.payroll)}</td></tr>
-                    ))}
+                    {pulse.rows.map((row) => {
+                      const cost = data.periodCosts?.rows.find((item) => item.key === row.key);
+                      return <tr key={row.key}><th scope="row">{row.label}</th><td data-label="Выручка">{money(row.revenue)}</td><td data-label="Получено">{money(row.received)}</td><td data-label="Монтажи">{row.installs}</td><td data-label="Зарплата">{money(row.payroll)}</td><td data-label="Реклама (раздельно)" className="crm-home-ad-cell"><span>Google: {cost?.googleDelivery == null ? "—" : moneyExact(cost.googleDelivery)}</span><span>Банк: {cost?.bankPosted == null ? "—" : moneyExact(cost.bankPosted)}</span><span>CRM: {cost?.crmRecorded == null ? "—" : moneyExact(cost.crmRecorded)}</span><span>Бюджет: {cost ? moneyExact(cost.allocation) : "—"}</span></td><td data-label="Постоянные">{cost?.fixedCosts == null ? "—" : moneyExact(cost.fixedCosts)}</td><td data-label="Прибыль до налога*">{cost?.beforeTax == null ? "—" : moneyExact(cost.beforeTax)}</td></tr>;
+                    })}
                   </tbody>
                 </table>
+                <p className="crm-m-note">*Оценка по завершённым работам, с бюджетом рекламы внутри затрат проектов. Показы рекламы, списания банка и записи CRM имеют разные даты и могут пересекаться; не складываем их. «—» — нет данных, не ноль. Полная фактическая прибыль требует сверки всех каналов и расходов. Выплаты отдельно не вычитаются повторно.</p>
               </div>
             ) : null}
+          </MoneyCard>
+
+          <MoneyCard className="is-wide is-ok-card" label="Маржинальность направлений" title="Валовая прибыль по направлениям">
+            <DirectionProfit rows={pulse?.directionMargins} />
+          </MoneyCard>
+          <MoneyCard className="is-wide is-ok-card" label="Текущее состояние" title="Текущее состояние · на сейчас">
+            <p className="crm-m-note">Остатки и открытые обязательства не меняются при выборе прошлого периода. Исторический баланс показываем только по подтверждённым банковским данным.</p>
+            <div className="crm-m-tiles is-owner" data-owner-current-metrics>
+              <MoneyTile title="На счетах · последний снимок" value={bank ? moneyExact(bank.cash) : "нет данных"} chip={bank ? <MoneyChip tone={bank.test || bank.needsLogin ? "warn" : "good"}>{bank.test ? "тестовый банк" : bank.needsLogin ? "неполное обновление" : "из банка"}</MoneyChip> : undefined} note={bank ? ownerBankSnapshotNote(bank) : "Банк не подключён"} href="/crm/money" />
+              <MoneyTile title="Клиенты должны" value={money(overview.owedTotal ?? 0)} note={`${overview.owedCount ?? 0} ${plural(overview.owedCount ?? 0, "проект", "проекта", "проектов")}`} href="/crm/money" />
+              <MoneyTile title="Зарплата к выплате" value={overview.payrollDue == null ? "нет данных" : money(overview.payrollDue)} note="текущий остаток, включая прошлые недели" href="/crm/section/payroll" />
+              <MoneyTile title="В работе" value={money(overview.activeRevenue)} note={`${overview.activeCount} ${plural(overview.activeCount, "проект", "проекта", "проектов")}`} href="/crm/projects" />
+            </div>
           </MoneyCard>
 
           <p className="crm-owner-section">Воронка и лиды</p>
@@ -152,7 +217,7 @@ export function OwnerHome() {
                 ))}
               </ul>
             ) : <p className="crm-m-note">За этот период заявок нет.</p>}
-            <p className="crm-m-note">{data.sources.spend == null ? "Расход на рекламу не записан, CPL не считается." : `Реклама ${money(data.sources.spend)} · CPL ${data.sources.cpl == null ? "нет данных" : money(data.sources.cpl)}`}</p>
+            <p className="crm-m-note">{data.sources.spend == null ? "Расход Google Ads не записан, CPL не считается." : `Google Ads ${money(data.sources.spend)} · CPL по всем лидам ${data.sources.cpl == null ? "нет данных" : money(data.sources.cpl)}`}</p>
           </MoneyCard>
 
           <p className="crm-owner-section">Контроль и упущения</p>

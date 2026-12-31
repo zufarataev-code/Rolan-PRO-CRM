@@ -7,6 +7,7 @@ import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
 import {crmNavFor} from '../src/features/crm-shell/nav';
+import {money} from '../src/features/crm-shell/format';
 
 // #578 (Owner, 2026-11-21: «Да всю СРМ»): the owner and managers now land in the new
 // /crm interface. This test signs in through the real login form, checks that it opens
@@ -185,6 +186,37 @@ async function main() {
         }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
+        if (name === 'home' && viewport.width === 375) {
+          const group = page.getByRole('group', {name: 'Период', exact: true});
+          await group.waitFor({state: 'visible'});
+          for (const [title, period] of [['Месяц','month'],['Квартал','quarter'],['Год','year'],['Сегодня','day'],['Неделя','week']]) {
+            const [response] = await Promise.all([
+              page.waitForResponse((res: any) => { const url = new URL(res.url()); return url.pathname === '/api/v1/crm-ui/owner-home' && url.searchParams.get('part') === 'period' && url.searchParams.get('period') === period; }),
+              group.getByRole('button', {name: title, exact: true}).click(),
+            ]);
+            assert.ok(response.ok(), title);
+            const model = (await response.json()).data;
+            assert.equal(model.period, period);
+            assert.equal(model.periodPulse.period, period);
+            assert.equal('calendar' in model, false);
+            assert.equal('districts' in model, false);
+            await page.locator('[data-owner-period-table]').waitFor({state:'visible'});
+            const metrics = page.locator(`[data-owner-period-metrics][data-period="${period}"][data-shift="0"]`);
+            await metrics.waitFor({state:'visible'});
+            const actualMetrics = await metrics.locator('.crm-m-tile-value').allTextContents();
+            assert.deepEqual(actualMetrics, [
+              money(model.periodPulse.totals.revenue), money(model.periodPulse.totals.received),
+              money(model.periodPulse.totals.payrollToPay), String(model.periodPulse.totals.works),
+            ], "visible figures must come from the exact selected period");
+            assert.equal(await page.locator('[data-owner-current-metrics] .crm-m-tile-value').count(), 4);
+
+            const ownsScroll = await page.locator('[data-owner-period-table] thead').evaluate((head:HTMLElement) =>
+              head.offsetParent === head.closest('[data-owner-period-table]'));
+            assert.ok(ownsScroll, "hidden financial header must stay inside its own scroll port");
+            const periodLayout = await sideways(page, viewport.width);
+            assert.ok(periodLayout.scroll <= periodLayout.inner && !periodLayout.offenders.length, JSON.stringify(periodLayout));
+          }
+        }
         if (phone) {
           // Folded blocks («Дозвон по источникам») must fit too once opened.
           await page.evaluate(() => document.querySelectorAll('main details, .rp-crm details').forEach((details) => ((details as HTMLDetailsElement).open = true)));

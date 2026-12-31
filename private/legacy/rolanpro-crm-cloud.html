@@ -12302,7 +12302,7 @@ function migrateSchema() {
 // ---------- OPERATING EXPENSES (OpEx) ----------
 const OPEX_FREQ_TO_MONTHLY = { daily: 30, weekly: 4.33, monthly: 1, quarterly: 1/3, yearly: 1/12 };
 function opexMonthly(item) {
-  if (!item.active) return 0;
+  if (!item.active || item.retiredBy) return 0;
   return (item.amount || 0) * (OPEX_FREQ_TO_MONTHLY[item.frequency] || 1);
 }
 function totalMonthlyBurn() {
@@ -12313,7 +12313,7 @@ function companyFixedMonthlyBurn() {
   // каждого проекта как доля бюджета месяца (marketingPct от выручки), поэтому
   // план «Реклама» в постоянных расходах считался бы второй раз.
   return (db.opex || [])
-    .filter(item => item.active !== false && item.scope !== 'personal' && item.costBehavior !== 'variable' && !['tax', 'marketing'].includes(item.category))
+    .filter(item => item.active !== false && !item.retiredBy && item.scope !== 'personal' && item.costBehavior !== 'variable' && !['tax', 'marketing'].includes(item.category))
     .reduce((sum, item) => sum + opexMonthly(item), 0);
 }
 /** «Сколько тратить на рекламу»: budget of this month and the one the current revenue gives for next month. */
@@ -12340,7 +12340,7 @@ function saveCompanyCostModel() {
       plan = { id, addedAt: new Date().toISOString() };
       db.opex.push(plan);
     }
-    Object.assign(plan, { name, amount, frequency: 'monthly', category: 'payroll', scope: 'business', costBehavior: 'fixed', active: true });
+    Object.assign(plan, { name, amount, frequency: 'monthly', category: 'payroll', scope: 'business', costBehavior: 'fixed', active: !plan.retiredBy });
   };
   upsertFixedSalary('opx_owner_salary', 'Оклад владельца — Зуфар', readAmount('company-owner-salary'));
   upsertFixedSalary('opx_measurer_salary', 'Оклад замерщика', readAmount('company-measurer-salary'));
