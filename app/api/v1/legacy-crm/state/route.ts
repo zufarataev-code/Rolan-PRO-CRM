@@ -1,3 +1,4 @@
+import { preserveExplicitTasks } from "@/features/crm-shell/task-visibility";
 import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 
@@ -270,6 +271,9 @@ export async function PUT(request: NextRequest) {
   // pay (see GET), so its save keeps the server's values for them.
   if (isPrivileged && hidesOwnerMoney(auth.session.roles)) {
     keepOwnerMoney(currentWorkspace.payload as Record<string, unknown>, mergedPayload as Record<string, unknown>);
+    const members = await loadDirectoryMembers((currentWorkspace.payload as { users?: unknown }).users ?? [], { persist: false });
+    const ids = members.find(member => member.userId === auth.session.user.user_id)?.legacyUserIds ?? [];
+    preserveExplicitTasks(currentWorkspace.payload as Record<string, unknown>, mergedPayload as Record<string, unknown>, ids);
   }
   // A browser's signing attempt is a request, never stored data.
   for (const order of ((mergedPayload as Record<string, any>).orders || []) as Record<string, any>[]) {

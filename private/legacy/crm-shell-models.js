@@ -980,7 +980,8 @@ function crmShellCalendar(user, from, to) {
   (Array.isArray(db.tasks) ? db.tasks : []).forEach(task => {
     if (!task || task.status === 'done' || !task.id || seenTasks.has(String(task.id))) return;
     if (String(task.source || '') !== 'calendar') return;
-    if (user.role !== 'owner' && user.role !== 'manager') return;
+    // Explicit audiences were already restricted server-side; old calendar tasks retain the office scope.
+    if (!task.visibility && user.role !== 'owner' && user.role !== 'manager') return;
     const due = String(task.dueAt || '').trim();
     if (!due) return;
     const dayKey = typeof taskDueDateKey === 'function' ? taskDueDateKey(due, task) : due.slice(0, 10);
@@ -989,7 +990,7 @@ function crmShellCalendar(user, from, to) {
     const assigned = Boolean(task.responsibleId) || team.length > 0;
     const mine = task.responsibleId === user.id || team.includes(user.id);
     // A manager sees his own tasks and the shared ones that have no assignee.
-    if (user.role === 'manager' && !mine && assigned) return;
+    if (!task.visibility && user.role === 'manager' && !mine && assigned) return;
     seenTasks.add(String(task.id));
     const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
     // A wall-clock 00:00 means the task has a day and no hour. A timestamp with a zone is a real instant:
@@ -1042,6 +1043,7 @@ function crmShellCalendar(user, from, to) {
     events.push({
       id: `task:${task.id}`,
       kind: 'task',
+      sharedTask: Boolean(task.visibility),
       workKind,
       workKinds: workKind ? [workKind] : [],
       service: '',
@@ -1065,7 +1067,7 @@ function crmShellCalendar(user, from, to) {
       leadId: links.leadId || '',
       consultationId: '',
       lead: false,
-      mine: user.role === 'owner' || mine || !assigned,
+      mine: user.role === 'owner' || Boolean(task.visibility) || mine || !assigned,
     });
   });
   events.sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.id).localeCompare(String(b.id)));
@@ -1325,7 +1327,8 @@ function crmShellTaskLinks(t, user) {
     const number = projectNumber.exec(`${t.title || ''} ${t.notes || ''}`);
     if (number) order = orders.find(o => o && o.number === number[0]) || null;
   }
-  const client = t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
+  if (t.visibility && (!t.orderId || (order && !visible.has(order.id)))) order = null;
+  const client = t.visibility && !order ? null : t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
   const prospect = t.prospectId && Array.isArray(db.coldProspects) ? db.coldProspects.find(p => p && p.id === t.prospectId) : null;
   const doNotCall = !!(prospect && (prospect.doNotCall || prospect.status === 'do_not_call'));
   // A cold contact that asked not to be called gets no number, whichever record it would come from.

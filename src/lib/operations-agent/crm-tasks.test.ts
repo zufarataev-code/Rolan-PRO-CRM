@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { taskAudience, taskVisibleTo, restrictTaskAudience } from "@/features/crm-shell/task-visibility";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 import { isOperationsAgentWriteAction } from "@/lib/operations-agent/policy";
 
@@ -13,7 +14,7 @@ async function rules() {
   const ts = await import("typescript");
   const js = ts.transpileModule(`${body}\nexports.api = { teamOf, findPerson, filterTasks, planTask, wallClock, instantOf, plainText };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const box: { api?: any } = {};
-  new Function("exports", js)(box);
+  new Function("exports", "taskAudience", "taskVisibleTo", "restrictTaskAudience", js)(box, taskAudience, taskVisibleTo, restrictTaskAudience);
   return box.api;
 }
 

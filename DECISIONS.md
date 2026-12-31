@@ -1363,3 +1363,8 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - Calendar taps open the actual project for the user's role, where the site contact and visit buttons «Прибыл» / «Закончил» are immediately available. The measurement form has a direct return to that project without changing workflow status.
 - Physical checkout timestamps the end of the visit; it does not substitute for submitting dimensions. Existing on-site measurement validation and the separation between client-provided dimensions and surveyor work remain unchanged.
 - Owner, 2026-12-28 (same day): the arrival button is «Я на объекте», stands before the measurement and never requires «Выехал». The stage «Замер» opens a card with the entered sizes, or «Добавить размеры» when there are none; the measurement window opens only from an explicit button, for every role.
+
+### 2026-12-31 — Calendar task visibility is independent of responsibility
+
+- Owner-created calendar tasks have an explicit optional audience (owner only, selected employees, all team), separate from the responsible employee; a responsible employee must be able to see their task. Owner always sees all tasks. Missing audience remains the legacy behavior; no retrospective migration.
+- A task audience grants access to that task only, not a linked order or customer. Server projections enforce the audience before browser data delivery; saves from employees cannot delete hidden tasks, change an explicit audience, or complete an explicit task unless assigned. Keep one task record and one calendar, preserving assigned work/visit rules and existing design. Release only after owner approval.

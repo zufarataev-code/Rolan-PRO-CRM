@@ -131,8 +131,8 @@ export const INSTALLER_WORK_CHIPS = [
   { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
 ] as const;
 
-export function installerCalendarEvents<T extends { kind: string; mine?: boolean }>(events: T[]) {
-  return events.filter((event) => event.kind === "install" && event.mine !== false);
+export function installerCalendarEvents<T extends { kind: string; mine?: boolean; sharedTask?: boolean }>(events: T[]) {
+  return events.filter((event) => (event.kind === "install" && event.mine !== false) || (event.kind === "task" && event.sharedTask === true));
 }
 
 export const INSTALLER_WORK_LABELS: Record<string, string> = {

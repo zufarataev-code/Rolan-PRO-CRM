@@ -82,7 +82,7 @@ async function main() {
         await page.screenshot({ path: `${OUT}/form-390.png`, fullPage: true });
         await page.screenshot({ path: `${ARTIFACTS}/calendar_create_form_light_390.png`, fullPage: true });
       }
-      const responsible = await page.locator("select").inputValue();
+      const responsible = await page.getByLabel("Ответственный").inputValue();
       assert.ok(responsible, `${role} ${width}: the form names a responsible person`);
       await page.getByRole("button", { name: "Сохранить задачу" }).click();
       try {

@@ -9,6 +9,7 @@ export function calendarEventHref(event: Pick<CrmCalendarEvent, "projectId" | "c
   const field = role === "installer" || role === "measurer";
   const fieldReturn = safeCalendarReturnTo(from);
   const legacy = "/legacy-crm" + (fieldReturn ? "?returnTo=" + encodeURIComponent(fieldReturn) : "");
+  if (event.kind === "task" && field) return `${legacy}#/tasks`;
   if (event.kind === "task" && !event.projectId) return "/crm/tasks";
   if (!event.projectId) {
     if (field) return event.consultationId ? `${legacy}#/consultation/${encodeURIComponent(event.consultationId)}` : "";

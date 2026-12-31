@@ -323,6 +323,8 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 export type CrmCalendarEvent = {
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint" | "task";
+  /** Explicit audience, already authorised by the server. */
+  sharedTask?: boolean;
   /** Paint metadata only; not part of the existing work filters. */
   markerDirections?: string[];
   markerWorkKinds?: string[];

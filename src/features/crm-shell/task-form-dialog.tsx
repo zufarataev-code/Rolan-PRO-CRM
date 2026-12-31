@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
+import type { TaskVisibility } from "./task-visibility";
 import { cn } from "@/lib/utils";
 
 export type TaskFormProject = { id: string; number: string; client: string; address: string; color: string };
@@ -18,6 +19,8 @@ export type TaskFormDraft = {
   responsibleId: string;
   color: string;
   notes: string;
+  visibility?: TaskVisibility | "legacy";
+  visibleToIds?: string[];
 };
 
 type FormModel = {
@@ -26,6 +29,7 @@ type FormModel = {
   palette: TaskFormPalette[];
   taskColor: string;
   projects: TaskFormProject[];
+  readOnly?: boolean;
   task?: TaskFormDraft & { id: string };
 };
 
@@ -87,6 +91,8 @@ export function TaskFormDialog({
           responsibleId: model.team.some((person) => person.id === model.me.id) ? model.me.id : (model.team[0]?.id ?? model.me.id),
           color: model.taskColor,
           notes: "",
+          visibility: calendar && model.me.role === "owner" ? "owner" : undefined,
+          visibleToIds: [],
         });
       })
       .catch((reason: unknown) => {
@@ -95,7 +101,7 @@ export function TaskFormDialog({
     return () => {
       gone = true;
     };
-  }, [open, day, time, taskId]);
+  }, [open, day, time, taskId, calendar]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,7 +146,7 @@ export function TaskFormDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!draft || !model) return;
+    if (!draft || !model || model.readOnly) return;
     if (!draft.outsideProject && !draft.projectId) {
       setError("Выберите проект или «Вне проекта».");
       return;
@@ -207,7 +213,8 @@ export function TaskFormDialog({
         <div className="grid gap-3 overflow-y-auto px-4 py-3">
           {error ? <p className="text-sm font-semibold text-[#8f2027]" role="alert">{error}</p> : null}
           {!draft || !model ? <p className="text-sm">Открываю форму…</p> : (
-            <>
+            <fieldset disabled={model.readOnly} className="grid gap-3">
+              {model.readOnly ? <p className="text-muted-foreground text-xs">Эту задачу редактирует владелец.</p> : null}
               <fieldset className="grid gap-2">
                 <legend className="text-sm font-bold">Проект</legend>
                 <input
@@ -265,6 +272,28 @@ export function TaskFormDialog({
                   ))}
                 </select>
               </label>
+              {(model.me.role === "owner" && (calendar || draft.visibility)) ? (
+                <fieldset className="grid gap-2">
+                  <legend className="text-sm font-bold">Кому видна задача</legend>
+                  <select aria-label="Кому видна задача" className={FIELD} value={draft.visibility ?? "legacy"} onChange={(event) => setDraft({ ...draft, visibility: event.target.value as TaskVisibility | "legacy" })}>
+                    {draft.id && !model.task?.visibility ? <option value="legacy">Как раньше</option> : null}
+                    <option value="owner">Только владелец</option>
+                    <option value="selected">Выбранные сотрудники</option>
+                    <option value="team">Вся команда</option>
+                  </select>
+                  {draft.visibility === "selected" ? (
+                    <div className="grid gap-1" aria-label="Сотрудники, которым видна задача">
+                      {model.team.filter(person => person.role !== "owner").map(person => (
+                        <label key={person.id} className="flex min-h-11 items-center gap-2 text-sm">
+                          <input type="checkbox" checked={(draft.visibleToIds ?? []).includes(person.id)} onChange={event => setDraft({ ...draft, visibleToIds: event.target.checked ? [...(draft.visibleToIds ?? []), person.id] : (draft.visibleToIds ?? []).filter(id => id !== person.id) })} />
+                          {person.name}
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+                  <p className="text-muted-foreground text-xs">Владелец видит все задачи. Ответственный должен входить в выбранную группу. Доступ к проекту не меняется.</p>
+                </fieldset>
+              ) : null}
               <fieldset className="grid gap-2">
                 <legend className="text-sm font-bold">Цвет</legend>
                 <div className="flex flex-wrap gap-2">
@@ -282,7 +311,7 @@ export function TaskFormDialog({
                   ))}
                 </div>
               </fieldset>
-            </>
+            </fieldset>
           )}
         </div>
         <div className="border-t px-4 py-3">
@@ -290,7 +319,7 @@ export function TaskFormDialog({
             type="submit"
             className="min-h-11 w-full rounded-lg px-4 text-sm font-bold"
             style={{ background: dark ? "#0b6b4e" : "#004d4f", color: dark ? "#f7fffb" : "#f7f8f9" }}
-            disabled={busy || !draft}
+            disabled={busy || !draft || model?.readOnly}
           >
             {busy ? "Сохраняю…" : "Сохранить задачу"}
           </button>
