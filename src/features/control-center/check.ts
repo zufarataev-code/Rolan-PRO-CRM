@@ -1,4 +1,5 @@
 import { META_GRAPH_VERSION } from "@/features/meta-capi/payload";
+import { UpsApiError, upsToken } from "@/features/film-parcels/ups-api";
 import { createZadarmaApiSignature } from "@/features/zadarma/service";
 
 import type { ServiceId } from "./services";
@@ -38,7 +39,18 @@ function request(id: ServiceId, key: Record<string, string>): { url: string; hea
   }
 }
 
+/** UPS gives a short pass for the pair of keys; asking for it is the check. */
+async function checkUps(key: Record<string, string>, fetcher: Fetcher): Promise<KeyCheck> {
+  try {
+    await upsToken({ client_id: key.client_id, client_secret: key.client_secret }, fetcher);
+    return { ok: true, note: "Ключ работает", expires_at: null };
+  } catch (error) {
+    return error instanceof UpsApiError && [400, 401, 403].includes(error.status) ? refused("UPS не принял ключ") : unknown();
+  }
+}
+
 export async function checkServiceKey(id: ServiceId, key: Record<string, string>, fetcher: Fetcher = fetch): Promise<KeyCheck> {
+  if (id === "ups") return checkUps(key, fetcher);
   const probe = request(id, key);
   if (!probe) return unknown("Этот сервис проверки ключа не даёт");
   let response: Response;

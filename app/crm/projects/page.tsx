@@ -243,6 +243,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
               {card.sourceTag ? <span className="rounded-md border px-1.5 text-[11px] font-bold" style={{ color: card.sourceTag.color, borderColor: card.sourceTag.color }}>{card.sourceTag.label}{card.sourceTag.detail ? ` · ${card.sourceTag.detail}` : ""}</span> : null}
               <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
               {card.accent ? <Pill tone="muted">{card.accent.label}</Pill> : null}
+              {card.notesCount ? <Pill>Заметки · {card.notesCount}</Pill> : null}
             </div>
             <div className="mt-1 font-medium break-words">{card.client}</div>
             {card.address ? <div className="text-muted-foreground text-xs break-words">{card.address}</div> : null}
@@ -484,6 +485,7 @@ export default function CrmProjectsPage() {
             onChange={chooseKanbanPeriod}
             units={KANBAN_PERIOD_UNITS}
             label="Создание, замер или монтаж • Лос-Анджелес"
+            caption="Проекты · LA"
             range={data?.filter?.label ?? (kanbanPeriod.unit === "all" ? "Всё время" : "Загрузка…")}
             count={data?.filter?.periodCounts[kanbanPeriod.unit]}
           />

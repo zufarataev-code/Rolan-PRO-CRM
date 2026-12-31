@@ -10,6 +10,7 @@
 @import "./living-logo.css";
 @import "./release-ocean.css";
 @import "./light-theme.css";
+@import "./staff-notes.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -160,6 +161,15 @@
   }
   .rp-crm .rp-crm-working-section.is-shown {
     bottom: calc(var(--crm-dock-height, 4.5rem) + 0.5rem) !important;
+  }
+}
+
+/* A window of the working CRM that asks for the whole screen (the client's sizes, embed-frame.ts) covers the menu, the
+   top bar and the dock. It lives in the utilities layer because z-10 on this box is important there. */
+@layer utilities {
+  .rp-crm .rp-crm-working-section.is-shown[data-rp-full] {
+    inset: 0 !important;
+    z-index: 45 !important;
   }
 }
 
@@ -2005,7 +2015,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-wk-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   gap: 4px;
+}
+/* A task on the phone week is a short pill. It does not grow into a column over the day. */
+.rp-crm .crm-wk .crm-wk-task {
+  align-self: start;
+  height: auto;
+  max-height: 3.4rem;
+  overflow: hidden;
+  padding: 3px 3px 7px;
+}
+.rp-crm .crm-wk .crm-wk-task .crm-wk-kind,
+.rp-crm .crm-wk .crm-wk-task .crm-wk-client {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 :root .rp-crm .crm-wk .crm-wk-card {
   padding: 4px 2px 9px;
@@ -2042,6 +2068,56 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-cal-map-fallback p { color: #f4fffb; -webkit-text-fill-color: #f4fffb; }
 .rp-crm .crm-cal-district { border-color: rgb(143 208 180 / .4); background: rgb(4 28 32 / .88); color: #f4fffb; }
 .rp-crm .crm-cal-neon-map .gm-err-container { display: none !important; }
+.rp-crm .crm-cal-map-stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.rp-crm .crm-cal-map-canvas { touch-action: none; background: #e8eef2; }
+.rp-crm .crm-cal-map-tools {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.rp-crm .crm-cal-map-tools button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid #8fd0b4;
+  border-radius: 0.6rem;
+  background: #06241f;
+  color: #f4fffb;
+  font: 800 1rem/1 system-ui, sans-serif;
+  box-shadow: 0 0 10px rgb(143 208 180 / .45);
+}
+.rp-crm .crm-cal-map.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+.rp-crm .crm-cal-map.is-full .crm-cal-map-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.rp-crm .crm-cal-map.is-full .crm-cal-map-canvas {
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 240px;
+}
+.rp-crm .crm-owner-districts li.crm-cal-district {
+  box-shadow: 0 0 10px rgb(143 208 180 / .35);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-tools button {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #0f6b56;
+  box-shadow: 0 0 8px rgb(15 107 86 / .25);
+}
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district,
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-fallback {
   background: #ffffff;
@@ -2101,7 +2177,7 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
   html:not([data-rp-crm-theme="emerald"]) body .rp-crm .crm-wk .crm-wk-card {
     --crm-wk-halo: 0.95;
   }
-  html body .rp-crm .crm-wk .crm-wk-card * {
+  html body .rp-crm .crm-wk .crm-wk-card :not(.crm-semantic-chip) {
     background: transparent !important;
     color: var(--crm-wk-card-ink) !important;
     -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
@@ -2112,13 +2188,61 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
   }
 }
 /*
+ * Owner, 2026-12-30: «карточки в календаре должны быть цветными». The computer week, the day and the month
+ * use the same filled card as the phone week. Light-theme rules paint every card white, and the dark theme
+ * paints every visit dark emerald; both sit in later layers, so this fill lives in @layer base.
+ * Letters use --crm-cal-ink (5:1 or better). People and address stay on a white chip with dark letters.
+ */
+@layer base {
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group),
+  html body .rp-crm .crm-cal-row,
+  html body .rp-crm .crm-cal-mini {
+    background: linear-gradient(170deg, color-mix(in srgb, var(--crm-cal-bg) 62%, #fff) 0%, color-mix(in srgb, var(--crm-cal-bg) 86%, #fff) 30%, var(--crm-cal-bg) 62%) !important;
+    background-color: var(--crm-cal-bg) !important;
+    background-image: linear-gradient(170deg, color-mix(in srgb, var(--crm-cal-bg) 62%, #fff) 0%, color-mix(in srgb, var(--crm-cal-bg) 86%, #fff) 30%, var(--crm-cal-bg) 62%) !important;
+    border: 1px solid color-mix(in srgb, var(--crm-cal-bg) 45%, #fff) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--crm-cal-bg) 70%, #fff),
+      0 0 7px color-mix(in srgb, var(--crm-cal-bg) 70%, transparent) !important;
+    color: var(--crm-cal-ink) !important;
+    -webkit-text-fill-color: var(--crm-cal-ink) !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) :is(div, span, b, a, i, strong):not(.crm-semantic-chip):not(.crm-cal-chip):not(.crm-cal-chip *),
+  html body .rp-crm .crm-cal-row :is(span, i):not(.crm-semantic-chip),
+  html body .rp-crm .crm-cal-mini {
+    color: var(--crm-cal-ink) !important;
+    -webkit-text-fill-color: var(--crm-cal-ink) !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip,
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip * {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+  /* Initials sit on their own circle. The dark theme paints that circle dark; card ink is dark on yellow and green. */
+  html body .rp-crm .crm-cal-row .crm-cal-row-crew i {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group)::after {
+    background: #fff !important;
+    box-shadow: 0 0 3px #fff, 0 0 6px var(--crm-cal-bg) !important;
+  }
+}
+/*
  * On a phone's week the kind tiles stand in one small row, so the seven-day grid shows at once under them
  * (the day and the month keep their tiles as they are).
  */
 @media (max-width: 1023px) {
   .rp-crm .crm-cal-week .crm-cal-kinds:not(.crm-cal-work-chips) {
-    /* «Все» holds a short word and «Консультации» the longest, so the columns follow the words. */
-    grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.22fr) repeat(3, minmax(0, 1fr));
+    /* Six kinds, «Задачи» included: two rows of three, so «Рекламации» and «Консультации» stay whole. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.2rem;
     margin-bottom: 0.45rem;
     padding-bottom: 0;
@@ -2208,4 +2332,81 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-page .is-owner-home .crm-m-tile
   background-image: linear-gradient(145deg, #115838, #0b312a 85%) !important;
   border-color: #1eac55 !important;
   color: #f4fff9 !important;
+}
+
+/* Calendar «Создать задачу» stays in the page flow, above the phone dock and below the top bar. */
+.rp-crm .crm-cal-create {
+  position: relative;
+  z-index: 2;
+}
+.rp-crm .crm-cal-create-btn {
+  min-height: 44px;
+}
+.crm-task-dialog-panel {
+  background: #ffffff;
+  color: #002e32;
+}
+.crm-task-dialog-panel input,
+.crm-task-dialog-panel select,
+.crm-task-field {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #3f4f4b;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel input,
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel select,
+html[data-rp-crm-theme="emerald"] .crm-task-field {
+  background: #1c4236;
+  color: #f7fffb;
+  border-color: #d5efe4;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm .rp-main-brand .crm-projects-skin button.crm-cal-create-btn {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  background-image: none !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border: 1px solid #004d4f !important;
+  box-shadow: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-create-btn {
+  background: #0b6b4e !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #0b6b4e !important;
+}
+
+
+/* Direction stripe / work filled badge: independent of the funnel stage and appointment kind. */
+html body .rp-crm .crm-semantic-chips {
+  display:flex; flex-wrap:wrap; gap:3px; margin-block:3px; min-width:0;
+}
+html body .rp-crm .crm-semantic-chips .crm-semantic-chip {
+  display:inline-block; border:1px solid var(--semantic); border-inline-start-width:4px;
+  border-radius:4px; padding:2px 5px; max-width:100%; font-size:11px; font-weight:800;
+  line-height:1.2; overflow-wrap:anywhere; background:var(--semantic-bg) !important;
+  color:var(--semantic-ink) !important; -webkit-text-fill-color:var(--semantic-ink) !important;
+}
+html body .rp-crm .crm-semantic-chips[data-compact] .crm-semantic-chip {
+  font-size:9px; padding:1px 3px; border-inline-start-width:3px;
+}
+html body .rp-crm .crm-wk-card .crm-semantic-chips .crm-semantic-chip {
+  font-size:8px; padding:1px; width:100%;
+}
+
+/* The project direction badge is a separate painted tile, never inherits card or theme ink. */
+@layer base {
+  html body .rp-crm :is(.crm-cal-event,.crm-cal-row,.crm-cal-mini,.rp-kanban-card) .crm-semantic-chips span.crm-semantic-chip[data-semantic] {
+    background: var(--semantic-bg) !important;
+    background-color: var(--semantic-bg) !important;
+    background-image: none !important;
+    color: var(--semantic-ink) !important;
+    -webkit-text-fill-color: var(--semantic-ink) !important;
+    opacity: 1 !important;
+  }
 }

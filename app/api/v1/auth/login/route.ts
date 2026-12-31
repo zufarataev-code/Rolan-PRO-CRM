@@ -2,6 +2,7 @@ import { PREVIEW_COOKIE } from "@/lib/auth/preview-edge";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { normalizeRoleCodes } from "@/lib/auth/constants";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSessionToken, sessionCredentialFingerprint } from "@/lib/auth/session";
 
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
     return apiError(401, "invalid_credentials", "Invalid email or password.");
   }
 
-  const roles = user.user_accesses.map((access) => access.role.code);
+  const roles = normalizeRoleCodes(user.user_accesses.map((access) => access.role.code));
 
   if (roles.length === 0) {
     return apiError(403, "access_not_granted", "The user has no active role assignments.");

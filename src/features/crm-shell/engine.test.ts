@@ -125,6 +125,115 @@ test("the calendar is the working calendar's events, with consultations booked f
   assert.deepEqual([wide.from, wide.to], ["2026-01-01", "2026-01-07"], "a range longer than two months is cut to a week");
 });
 
+test("the calendar shows dated open tasks once, and a manager sees his own plus the shared ones", () => {
+  const withTasks = {
+    ...payload,
+    tasks: [
+      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open", source: "calendar" },
+      { id: "t-shared", title: "Общая задача", dueAt: "2026-04-22T14:00", teamIds: [], responsibleId: "", status: "open", source: "calendar" },
+      { id: "t-other", title: "Чужая задача", dueAt: "2026-04-22T15:00", teamIds: ["u_m2"], responsibleId: "u_m2", status: "open", source: "calendar" },
+      { id: "t-nodate", title: "Без даты", dueAt: "", teamIds: [], responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-done", title: "Сделано", dueAt: "2026-04-22T09:00", status: "done", doneAt: "2026-04-22T18:00:00.000Z", source: "calendar" },
+      { id: "t-own", title: "Задача менеджера", dueAt: "2026-04-22T11:30", teamIds: ["u_m1"], responsibleId: "u_m1", status: "open", source: "calendar" },
+      { id: "t-utc", title: "Полночь UTC", dueAt: "2026-04-23T00:00:00.000Z", teamIds: [], responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-missed", title: "Пропущенный звонок: 555", dueAt: "2026-04-22T15:40:00.000Z", teamIds: [], responsibleId: "u_o1", status: "open", zadarmaCallId: "call-1" },
+      { id: "t-lead", title: "Связаться с новым лидом", dueAt: "2026-04-22T16:00", teamIds: [], responsibleId: "u_o1", status: "open", source: "lead_auto_task" },
+      { id: "t-plain", title: "Задача со страницы Задачи", dueAt: "2026-04-22T12:00", teamIds: [], responsibleId: "u_o1", status: "open" },
+    ],
+  };
+  const ownerCal = runCrmEngine<CrmCalendar>(withTasks, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
+  const ownerTasks = ownerCal.events.filter((event) => event.kind === "task").map((event) => event.title);
+  assert.deepEqual(ownerTasks, ["Задача менеджера", "Общая задача", "Чужая задача", "Полночь UTC"]);
+  const midnight = ownerCal.events.find((event) => event.id === "task:t-utc");
+  assert.deepEqual([midnight?.day, midnight?.time, midnight?.at], ["2026-04-22", "17:00", "2026-04-23T00:00:00.000Z"], "UTC midnight keeps its Los Angeles hour");
+  assert.equal(ownerCal.events.filter((event) => event.id === "task:t-own").length, 1, "the same task is not copied twice");
+  assert.equal(ownerCal.events.some((event) => event.id === "task:t-missed" || event.id === "task:t-lead" || event.id === "task:t-plain"), false, "auto tasks and a task that was not saved from the calendar stay off");
+  const kept = runCrmEngine<CrmTasks>(withTasks, owner, { model: "tasks" }, script);
+  assert.ok(kept.open.some((task) => task.id === "t-missed"), "the missed-call task stays in Задачи");
+  assert.ok(ownerCal.events.some((event) => event.kind === "install" && event.projectId === "o1"), "project visits stay on the calendar");
+  const managerCal = runCrmEngine<CrmCalendar>(withTasks, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
+  assert.deepEqual(managerCal.events.filter((event) => event.kind === "task").map((event) => event.title), ["Задача менеджера", "Общая задача"]);
+  assert.ok(managerCal.events.some((event) => event.kind === "install"), "the manager still sees the install on the shared calendar");
+  const colored = runCrmEngine<CrmCalendar>({
+    ...payload,
+    orders: [...((payload.orders as Array<Record<string, unknown>>) || []), { id: "o-film-task", number: "R-FILM", clientId: "c1", managerId: "u_m1", serviceType: "solar_film", status: "new", createdAt: "2026-04-20T12:00:00.000Z" }],
+    tasks: [
+      { id: "t-color", title: "Цвет проекта", dueAt: "2026-04-22T10:00", orderId: "o-film-task", responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-picked", title: "Свой цвет", dueAt: "2026-04-22T12:00", orderId: "o-film-task", color: "#ef4444", responsibleId: "u_o1", status: "open", source: "calendar" },
+      { id: "t-plain", title: "Вне проекта", dueAt: "2026-04-22T13:00", responsibleId: "u_o1", status: "open", source: "calendar" },
+    ],
+  }, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
+  assert.equal(colored.events.find((event) => event.id === "task:t-color")?.color, "#22c55e");
+  assert.deepEqual(colored.events.find((event) => event.id === "task:t-color")?.markerDirections, ["solar"]);
+  assert.equal(colored.events.find((event) => event.id === "task:t-picked")?.color, "#ef4444");
+  assert.equal(colored.events.find((event) => event.id === "task:t-plain")?.color, "#7c3aed");
+});
+
+test("color markers are additive: the mixed-service schedule keeps old counts, order, custom colors, and links", () => {
+  const fixture = {
+    ...payload,
+    settings: { ...(payload.settings as Record<string, unknown>), calendarColors: { film:"#112233", electric:"#445566", finish:"#778899" } },
+    orders: [{
+      id:"mixed-marker", number:"R-DEMO", clientId:"c1", managerId:"u_m1", installerIds:["u_i1"],
+      serviceType:"smart_film", status:"installation_scheduled", createdAt:"2026-04-20T10:00:00Z",
+      installationAt:"2026-04-22T10:00:00Z", measurementAt:"2026-04-21T10:00:00Z", measurerId:"u_z1",
+      extraServices:[{id:"film",offeringName:"Smart Film",serviceType:"smart_film",price:100},{id:"electric",offeringName:"Электрика",price:50},{id:"finish",offeringName:"Стройка и отделка",price:70}],
+      serviceSchedules:["film","electric","finish"].map((id,i)=>({id:"line:"+id,installationAt:"2026-04-22T"+[10,11,12][i]+":00:00Z",installerIds:["u_i1"]})),
+      measurements:{rooms:[]}, payments:[], timeline:[],
+    }],
+  };
+  const model=runCrmEngine<CrmCalendar>(fixture,owner,{model:"calendar",from:"2026-04-20",to:"2026-04-26"},script);
+  // Baseline captured from main before the color-only change. These legacy fields feed the existing group/filter/count logic.
+  assert.deepEqual(model.events.map(e=>[e.id,e.kind,e.workKind,e.workKinds,e.color,e.projectId]),[
+    ["mixed-marker_measure_measurementAt","measure","",[],"#f5b82e","mixed-marker"],
+    ["mixed-marker_service_line:film","install","film",["film","electric"],"#112233","mixed-marker"],
+    ["mixed-marker_service_line:electric","install","electric",["electric","film"],"#445566","mixed-marker"],
+    ["mixed-marker_service_line:finish","install","film",["film","electric"],"#112233","mixed-marker"],
+  ]);
+  assert.deepEqual(model.events.map(e=>e.markerWorkKinds),[[],["film"],["electric"],["finish"]]);
+  assert.deepEqual(model.events.map(e=>e.markerWorkColor),["","#112233","#445566","#778899"]);
+  assert.deepEqual(model.events.map(e=>e.markerDirections),[["smart"],["smart"],["smart"],["smart"]]);
+  const board=runCrmEngine<CrmProjectsBoard>(fixture,owner,{model:"projects"},script);
+  const card=board.columns.find(c=>c.id==="install")?.cards[0];
+  assert.equal(card?.id,"mixed-marker");
+  assert.deepEqual(card?.markerDirections,["smart"]);
+  assert.deepEqual(card?.markerWorkKinds,["film","electric","finish"]);
+  // The project detail and the owner overview still have their original schema.
+  const overview=runCrmEngine<CrmOverview>(fixture,owner,{model:"overview"},script);
+  assert.ok(overview.attention.every(c=>!("markerDirections" in c)&&!("markerWorkKinds" in c)));
+});
+
+test("a date-only install stays on that Los Angeles day, and a manager sees the team's visits", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Array<Record<string, unknown>> };
+  changed.orders = [{
+    id: "today-install", number: "R-261229-201", clientId: "c1", status: "installation_scheduled",
+    managerId: "u_m2", installerIds: ["u_i1"], installationAt: "2026-12-29", measurementAt: "2026-12-29T19:00:00.000Z",
+    measurerId: "u_z1", serviceType: "solar_film", extraServices: [], payments: [], timeline: [], measurements: { rooms: [] },
+  }];
+  const ownerCal = runCrmEngine<CrmCalendar>(changed, owner, { model: "calendar", from: "2026-12-29", to: "2026-12-29" }, script);
+  const install = ownerCal.events.find((event) => event.kind === "install");
+  assert.equal(install?.day, "2026-12-29", "a date with no time stays on that day");
+  const managerCal = runCrmEngine<CrmCalendar>(changed, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-12-29", to: "2026-12-29" }, script);
+  assert.ok(managerCal.events.some((event) => event.kind === "install"), "the manager sees the other manager's install");
+  assert.ok(managerCal.events.some((event) => event.kind === "measure"), "the manager sees the measurement");
+});
+
+test("a manager card named Менеджер still sees the team's visits, including another manager's install", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { users: Array<Record<string, unknown>>; orders: Array<Record<string, unknown>> };
+  const card = changed.users.find((user) => user.id === "u_m1");
+  if (card) card.role = "Менеджер";
+  changed.users.push({ id: "u_m1_old", role: "installer", name: "Старая карточка", active: true });
+  changed.orders = [{
+    id: "today-install", number: "R-261229-202", clientId: "c1", status: "installation_scheduled",
+    managerId: "u_m2", installerIds: ["u_i1"], installationAt: "2026-12-29T18:00:00.000Z", measurementAt: "2026-12-29T19:00:00.000Z",
+    measurerId: "u_z1", serviceType: "solar_film", extraServices: [], payments: [], timeline: [], measurements: { rooms: [] },
+  }];
+  const managerCal = runCrmEngine<CrmCalendar>(changed, { legacyUserIds: ["u_m1", "u_m1_old"], role: "manager", timeZone: "America/Los_Angeles" }, { model: "calendar", from: "2026-12-29", to: "2026-12-29" }, script);
+  assert.equal(managerCal.user.role, "manager");
+  assert.ok(managerCal.events.some((event) => event.kind === "install"), "the manager sees the other manager's install");
+  assert.ok(managerCal.events.some((event) => event.kind === "measure"), "the manager sees the measurement");
+});
+
 test("calendar events carry the coordinates the working map already found, and the map starts at the CRM's own center", () => {
   const consultation = {
     consultation_id: "c-78", status: "scheduled", scheduled_start_at: "2026-04-26T20:00:00Z", scheduled_end_at: "2026-04-26T21:00:00Z",
@@ -142,6 +251,9 @@ test("calendar events carry the coordinates the working map already found, and t
   assert.deepEqual([booked?.lat, booked?.lon], [34.1425, -118.255]);
   const other = result.events.find((event) => event.client !== "Lead Ten" && event.address !== "Glendale, CA, 5 Lead St");
   if (other) assert.deepEqual([other.lat, other.lon], [null, null], "an address the map never found has no point yet");
+  const failed = runCrmEngine<CrmCalendar>({ ...withGeo, geocache: { "glendale, ca, 5 lead st": { lat: 0, lon: 0 } } }, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script, { consultations: [consultation] });
+  const failedLead = failed.events.find((event) => event.client === "Lead Ten");
+  assert.deepEqual([failedLead?.lat, failedLead?.lon], [null, null], "a failed lookup stored as 0,0 is looked up again");
   assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA", mapId: "", styles: null });
 });
 

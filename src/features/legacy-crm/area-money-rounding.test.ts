@@ -28,7 +28,7 @@ function world() {
   };
   vm.createContext(ctx);
   vm.runInContext(
-    ["mm2_to_sqft", "measurePanelAreaSqft", "windowActualAreaSqft", "projectAreaSqftTotal", "fmtMoney", "fmtMoneyCents"].map((name) => fnOf(html, name)).join(""),
+    `const WINDOW_QTY_MAX = 999;\n${["windowQtyOf", "windowActualQtyOf", "mm2_to_sqft", "measurePanelAreaSqft", "windowActualAreaSqft", "projectAreaSqftTotal", "fmtMoney", "fmtMoneyCents"].map((name) => fnOf(html, name)).join("")}`,
     Object.assign(ctx, { measureWindowPanels: () => [] }),
   );
   const priced = (win: any) => {

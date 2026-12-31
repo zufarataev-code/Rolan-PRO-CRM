@@ -7,14 +7,24 @@
 // Модуль подключается только к серверному расчёту и в страницу CRM не входит.
 
 /** The CRM card the signed-in employee works as: the same choice the CRM makes at start. */
+function crmShellOfficeRole(role) {
+  const text = String(role || '').trim().toLowerCase();
+  if (text === 'owner' || text === 'владелец') return 'owner';
+  if (text === 'manager' || text === 'sales' || text === 'office' || text === 'менеджер') return 'manager';
+  if (text === 'installer' || text === 'монтажник') return 'installer';
+  if (text === 'measurer' || text === 'consultant' || text === 'замерщик') return 'measurer';
+  return text;
+}
 function crmShellViewer(viewer) {
   let allowed = Array.isArray(viewer.legacyUserIds) ? viewer.legacyUserIds : [];
   if (Array.isArray(db._allowedLegacyUserIds)) allowed = allowed.filter(id => db._allowedLegacyUserIds.includes(id));
   const cards = allowed.map(getUser).filter(Boolean);
-  const card = cards.find(item => item.role === viewer.role) || (cards.length === 1 ? cards[0] : null);
+  const want = crmShellOfficeRole(viewer.role);
+  const card = cards.find(item => crmShellOfficeRole(item.role) === want) || (cards.length === 1 ? cards[0] : null);
   if (!card) return null;
   // One card whose role lags behind the server role: the server role wins, in memory only.
-  if (card.role !== viewer.role) card.role = viewer.role;
+  if (crmShellOfficeRole(card.role) !== want) card.role = want;
+  else card.role = want;
   // Owner, 2026-12-24: one calendar for every role. The measurer reads the calendar model only (the server allows no other).
   return ['owner', 'manager', 'installer', 'measurer'].includes(card.role) ? card : null;
 }
@@ -75,6 +85,31 @@ function crmShellAddress(o, client) {
   return String(address || client.address || '');
 }
 
+// Presentation-only direction/work metadata. Never use it for scheduling, totals, or filters.
+function crmShellMarkerDirections(o, scopedDirection = '') {
+  if (!o) return [];
+  const aliases = typeof CRM_SHELL_MARKER_DIRECTION_ALIASES !== 'undefined' ? CRM_SHELL_MARKER_DIRECTION_ALIASES : {};
+  const directionKey = key => { const raw = String(key || '').toLowerCase(); return Object.hasOwn(aliases,raw) ? aliases[raw] : null; };
+  const raw = scopedDirection ? [scopedDirection] : [o.serviceType];
+  if (!scopedDirection) {
+    for (const id of [o.offeringId, ...(Array.isArray(o.offeringIds) ? o.offeringIds : [])].filter(Boolean)) {
+      const offering = typeof serviceOffering === 'function' ? serviceOffering(id) : null;
+      if (offering) raw.push(offering.direction, offering.serviceType);
+    }
+    for (const room of (Array.isArray(o.measurements?.rooms) ? o.measurements.rooms : [])) {
+      for (const win of (Array.isArray(room?.windows) ? room.windows : [])) raw.push(win?.measureScope);
+    }
+    for (const line of (Array.isArray(o.extraServices) ? o.extraServices : [])) {
+      if (line?.autoWindowRemoval) continue;
+      raw.push(line?.serviceType);
+    }
+  }
+  return [...new Set(raw.map(directionKey).filter(Boolean))];
+}
+function crmShellMarkerWorkKinds(o) {
+  if (typeof projectServiceGroups !== 'function' || typeof installWorkKind !== 'function') return [];
+  try { return [...new Set(projectServiceGroups(o).map(installWorkKind))]; } catch (_) { return []; }
+}
 function crmShellCard(o) {
   const client = getClient(o.clientId) || {};
   const revenue = Number(orderKanbanRevenue(o)) || 0;
@@ -117,6 +152,9 @@ function crmShellCard(o) {
     withoutMeasure: crmShellWithoutMeasure(o),
     // Owner, 2026-12-22: a skipped email, service, address or phone is a mark on the card, never a block.
     missing: crmShellIntakeGaps(o),
+    delivery: (() => { try { const v = o.filmDelivery && (o.filmDelivery.status !== 'delivered' || !(typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled']).includes(o.status)) ? projectFilmDeliveryView(o) : null; return v ? { title: v.title, day: v.day, tone: v.tone } : null; } catch (error) { return null; } })(),
+    notesCount: (Array.isArray(o.timeline) ? o.timeline : []).filter(event => event && event.key === 'notes' && String(event.note || '').trim() && event.archived !== true).length,
+    notesPreview: (() => { const notes = (Array.isArray(o.timeline) ? o.timeline : []).filter(event => event && event.key === 'notes' && String(event.note || '').trim() && event.archived !== true); const last = notes[notes.length - 1]; return last ? String(last.note).trim().slice(0, 140) : ''; })(),
     material: (() => { try { const t = o.materialReadiness; if (!t) return null; return { stage: typeof materialReadinessStageLabel === 'function' ? materialReadinessStageLabel(t.stage, t.stockReserved) : t.stage, eta: t.eta || t.readyDate || '', progress: typeof materialReadinessProgress === 'function' ? materialReadinessProgress(t) : 0, late: !!t.late }; } catch (error) { return null; } })(),
   };
 }
@@ -693,7 +731,7 @@ function crmShellProjects(user) {
           const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
           if (margin && Number(margin.price) > 0) marginPct = Math.round(((Number(margin.price) - Number(margin.directCosts)) / Number(margin.price)) * 1000) / 10;
         } catch (error) { marginPct = null; }
-        return Object.assign({}, card, { marginPct });
+        return Object.assign({}, card, { marginPct, markerDirections: crmShellMarkerDirections(order), markerWorkKinds: crmShellMarkerWorkKinds(order) });
       }) };
   });
   // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
@@ -872,6 +910,9 @@ function crmShellCalendar(user, from, to) {
         try { stage = (ORDER_KANBAN_FUNNEL.find(column => column.statuses.includes(source.status)) || {}).id || ''; } catch (error) { stage = ''; }
         return {
           stage,
+          markerDirections: crmShellMarkerDirections(source, ev.service?.markerDirection),
+          markerWorkKinds: ev.kind === "install" ? (ev.service?.kind ? [ev.service.kind] : orderKinds) : [],
+          markerWorkColor: ev.kind === "install" && ev.service?.kind ? (savedColors[ev.service.kind] || workDefaults[ev.service.kind] || "") : "",
           tagIds: (Array.isArray(source.statusTags) ? source.statusTags : []).map(String),
           withoutMeasure: crmShellWithoutMeasure(source),
         };
@@ -882,7 +923,104 @@ function crmShellCalendar(user, from, to) {
       mine: user.role === 'measurer' ? o.measurerId === user.id : user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
   }).filter(event => user.role !== 'installer' || (event.kind === 'install' && event.mine !== false));
-  return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+  // The calendar shows project and lead visits, and only a task a person saved with «Создать задачу».
+  // That save stamps source "calendar". Any other task stays in «Задачи», including a new auto type.
+  const fromKey = key(start);
+  const toKey = key(end);
+  const seenTasks = new Set();
+  (Array.isArray(db.tasks) ? db.tasks : []).forEach(task => {
+    if (!task || task.status === 'done' || !task.id || seenTasks.has(String(task.id))) return;
+    if (String(task.source || '') !== 'calendar') return;
+    if (user.role !== 'owner' && user.role !== 'manager') return;
+    const due = String(task.dueAt || '').trim();
+    if (!due) return;
+    const dayKey = typeof taskDueDateKey === 'function' ? taskDueDateKey(due, task) : due.slice(0, 10);
+    if (!dayKey || dayKey < fromKey || dayKey > toKey) return;
+    const team = Array.isArray(task.teamIds) ? task.teamIds.map(String) : [];
+    const assigned = Boolean(task.responsibleId) || team.length > 0;
+    const mine = task.responsibleId === user.id || team.includes(user.id);
+    // A manager sees his own tasks and the shared ones that have no assignee.
+    if (user.role === 'manager' && !mine && assigned) return;
+    seenTasks.add(String(task.id));
+    const timeMatch = /T(\d{2}):(\d{2})/.exec(due);
+    // A wall-clock 00:00 means the task has a day and no hour. A timestamp with a zone is a real instant:
+    // 00:00 UTC is 16:00 or 17:00 of the previous Los Angeles day, and that hour must stay on the card.
+    const legacyUtc = !/(?:Z|[+-]\d{2}:?\d{2})$/.test(due)
+      && (/^📞 Перезвонить:/.test(task.title || '') || /^AI follow-up:/.test(task.title || ''));
+    const stamp = legacyUtc ? `${due}Z` : due;
+    const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/.test(stamp);
+    const hasTime = Boolean(timeMatch) && (zoned || !(timeMatch[1] === '00' && timeMatch[2] === '00'));
+    let time = '';
+    let at = '';
+    if (hasTime) {
+      const when = new Date(stamp);
+      if (Number.isFinite(when.getTime())) {
+        at = when.toISOString();
+        time = zoned
+          ? `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
+          : `${timeMatch[1]}:${timeMatch[2]}`;
+      } else if (timeMatch) {
+        time = `${timeMatch[1]}:${timeMatch[2]}`;
+      }
+    }
+    if (!at) at = `${dayKey}T12:00:00.000Z`;
+    const links = typeof crmShellTaskLinks === 'function' ? crmShellTaskLinks(task, user) : { client: null, project: null, leadId: '' };
+    const client = links.client;
+    const people = [task.responsibleId, ...team].map(id => { const person = id ? getUser(id) : null; return person ? String(person.name || '').trim() : ''; }).filter(Boolean);
+    const uniquePeople = [...new Set(people)];
+    const savedColors = (db.settings && db.settings.calendarColors) || {};
+    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+    const linkedOrder = task.orderId ? (Array.isArray(db.orders) ? db.orders : []).find(order => order && order.id === task.orderId) : null;
+    const workKind = (() => {
+      if (!linkedOrder) return '';
+      const kinds = [];
+      const add = kind => { if ((kind === 'film' || kind === 'silicone' || kind === 'electric' || kind === 'finish' || kind === 'other') && !kinds.includes(kind)) kinds.push(kind); };
+      const mapText = value => {
+        const raw = String(value || '').toLowerCase();
+        if (/силикон|silicon|герметик|sealant/.test(raw)) add('silicone');
+        if (/блок|питан|электр|провод|power|wiring|electric|transform|трансформ/.test(raw)) add('electric');
+        if (/стройк|отделк|finish|construction/.test(raw)) add('finish');
+        if (/smart|solar|protective|tint|плёнк|пленк|film|тонир|защитн|privacy|decorative/.test(raw)) add('film');
+      };
+      mapText(linkedOrder.serviceType);
+      (linkedOrder.serviceTypes || []).forEach(mapText);
+      (linkedOrder.extraServices || []).forEach(line => mapText(`${line.offeringName || ''} ${line.label || ''} ${line.name || ''} ${line.type || ''}`));
+      if ((linkedOrder.measurements?.rooms || []).some(room => (room.windows || []).length)) add('film');
+      return kinds[0] || '';
+    })();
+    const storedColor = /^#[0-9a-fA-F]{6}$/.test(String(task.color || '')) ? String(task.color) : '';
+    const projectColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : (linkedOrder ? (savedColors.install || '#22c55e') : '');
+    events.push({
+      id: `task:${task.id}`,
+      kind: 'task',
+      workKind,
+      workKinds: workKind ? [workKind] : [],
+      service: '',
+      title: String(task.title || '').trim() || 'Задача',
+      color: storedColor || projectColor || '#7c3aed',
+      at,
+      day: dayKey,
+      time,
+      client: client ? String(clientDisplayName(client) || client.name || '') : '',
+      people: uniquePeople.join(', '),
+      address: '',
+      lat: null,
+      lon: null,
+      note: String(task.notes || '').trim(),
+      number: links.project?.label || '',
+      projectId: links.project?.open ? String(links.project.id) : '',
+      markerDirections: links.project?.open && typeof getOrder === 'function' ? crmShellMarkerDirections(getOrder(links.project.id)) : [],
+      stage: '',
+      tagIds: [],
+      withoutMeasure: false,
+      leadId: links.leadId || '',
+      consultationId: '',
+      lead: false,
+      mine: user.role === 'owner' || mine || !assigned,
+    });
+  });
+  events.sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.id).localeCompare(String(b.id)));
+  return { user: crmShellUser(user), from: fromKey, to: toKey, today: key(new Date()), events, map: crmShellMapCenter() };
 }
 
 /**
@@ -924,7 +1062,9 @@ function crmShellGeo(address) {
   const hit = address ? cache[String(address).trim().toLowerCase()] : null;
   const lat = Number(hit && hit.lat);
   const lon = Number(hit && hit.lon);
-  return hit && !hit.notFound && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : { lat: null, lon: null };
+  // 0,0 and a cache row with no coordinates are failed lookups, not a place on the map.
+  const usable = hit && !hit.notFound && Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  return usable ? { lat, lon } : { lat: null, lon: null };
 }
 
 /** The map's start point and the office, as set in the working CRM settings. */
@@ -1191,6 +1331,7 @@ function crmShellTasks(user) {
       phone: links.phone,
       call: links.call,
       notes: text(t.notes),
+      color: /^#[0-9a-fA-F]{6}$/.test(text(t.color)) ? text(t.color) : '',
       agent: t.source === 'rolan_agent',
       done: t.status === 'done',
       doneAt: text(t.doneAt),
@@ -1272,14 +1413,70 @@ function crmShellInstallerCabinet(user, request) {
     lessons: ACADEMY_LESSONS.filter(item => item.role === 'installer').map(item => ({ title: item.title, outcome: item.outcome, checklist: item.checklist })),
   };
 }
+/**
+ * Owner, 2026-12-29 (voice): «Да, делай ее и выпуск» — the assistant publishes a КП itself and gives the client
+ * link. What «Собрать КП» works out in the browser before it calls the server, worked out by the same functions:
+ * the checks, the total and the snapshot the server publishes. This copy is not saved; an estimate that is not
+ * confirmed yet is confirmed in it, and `estimate.patch` holds exactly the project fields that changed, for the
+ * caller to save when the total was agreed. Publishing itself stays in publishLegacyProposal.
+ */
+function crmShellProposalPublish(user, projectId) {
+  const order = getOrder(projectId);
+  if (!order) return { error: 'not_found' };
+  if (!orderUserCanViewProposal(order, user)) return { error: 'forbidden' };
+  const prop = getPremiumProposalByOrder(order.id);
+  if (!prop) return { error: 'no_proposal' };
+  const issues = [];
+  if (premiumEnsureOrderIds(order)) issues.push('у комнат или окон нет номеров: откройте КП проекта в CRM один раз');
+  const onSite = typeof projectFilmOnSiteProposalIssue === 'function' ? projectFilmOnSiteProposalIssue(order) : '';
+  if (onSite) issues.push(onSite);
+  const footage = typeof projectFootageWithoutMeasureText === 'function' ? projectFootageWithoutMeasureText(order) : '';
+  if (footage) issues.push(footage);
+  const approved = projectEstimateIsApproved(order);
+  const estimate = { approved, issues: approved ? [] : projectEstimateReadiness(order), patch: null, margin_pct: null };
+  premiumHydrateProposal(prop, order);
+  const needsNewVersion = premiumProposalNeedsNewVersion(order, prop);
+  if (!approved && !estimate.issues.length) {
+    if (orderUserCanSeeInternalEconomics(order, user)) estimate.margin_pct = Math.round(orderMarginPct(order) * 1000) / 10;
+    const before = Object.fromEntries(Object.entries(order).map(([key, value]) => [key, JSON.stringify(value)]));
+    projectReapproveEstimate(order, 'Расчёт подтверждён');
+    estimate.patch = Object.fromEntries(Object.entries(order).filter(([key, value]) => value !== undefined && JSON.stringify(value) !== before[key]));
+  }
+  let snapshot = null;
+  let total = 0;
+  let paymentDue = 0;
+  try {
+    const calc = premiumProposalCalc(prop);
+    total = Math.round(premiumNum(calc.total) * 100) / 100;
+    paymentDue = Math.round(premiumNum(calc.paymentDue) * 100) / 100;
+    snapshot = premiumCanonicalSnapshot(prop);
+  } catch (error) {
+    issues.push(String(error?.message || error));
+  }
+  return {
+    proposal: {
+      id: prop.id, version: prop.version || 1, status: prop.status, proposalCode: prop.proposalCode || null,
+      canonicalProposalId: prop.canonicalProposalId || null, publishedAt: prop.publishedAt || null,
+      lastPublishedAt: prop.lastPublishedAt || null, updatedAt: prop.updatedAt || null, expiresAt: prop.expiresAt || null,
+      shared: premiumProposalShared(prop), locked: premiumProposalLocked(prop), needsNewVersion,
+    },
+    selections: prop.selections,
+    issues, estimate, total, paymentDue, snapshot,
+  };
+}
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
-  // Reading only: nothing computed here is ever written back.
+  // Working out only: this copy is never saved. A caller that writes (publishing a КП) saves what it was given itself.
   save = function () {};
   db = payload;
   migrateSchema();
   normalizeClientAccountData();
-  const user = crmShellViewer(viewer);
+  let user = crmShellViewer(viewer);
+  // The office calendar still opens when the login has no staff card. Visits do
+  // not depend on that link; a missing card must not hide the shared schedule.
+  if (!user && request.model === 'calendar' && (viewer.role === 'owner' || viewer.role === 'manager')) {
+    user = { id: (Array.isArray(viewer.legacyUserIds) && viewer.legacyUserIds[0]) || 'office-calendar', role: viewer.role, name: '' };
+  }
   if (!user) return JSON.stringify({ error: 'no_card' });
   state.currentUserId = user.id;
   state.lang = 'ru';
@@ -1305,6 +1502,7 @@ function crmShellRun(input) {
       margin,
     });
   }
+  if (request.model === 'proposalPublish') return JSON.stringify(crmShellProposalPublish(user, String(request.projectId || '')));
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
   if (request.model === 'calendar') return JSON.stringify(crmShellCalendar(user, request.from, request.to));
   if (request.model === 'districts') return JSON.stringify(crmShellDistricts(user, request.period));

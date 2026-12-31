@@ -130,7 +130,7 @@ test("statistics count repeat clients and their projects apart, with the share",
 });
 
 test("from an old project and from the client card one tap starts a new project for that client", () => {
-  assert.match(cabinet, /＋ Новый проект для этого клиента/);
+  assert.match(cabinet, /＋ Новый проект<span class="project-entry-long"> для этого клиента<\/span>/);
   assert.match(fnFrom(cabinet, "projectNewForClient"), /\/crm\/new-project\/\$\{encodeURIComponent\(clientId\)\}/);
   assert.match(readFileSync("app/crm/new-project/[clientId]/page.tsx", "utf8"), /<QuickProjectButton initialOpen clientId=\{id\}/);
   assert.match(readFileSync("app/crm/clients/page.tsx", "utf8"), /href=\{`\/crm\/new-project\/\$\{encodeURIComponent\(client\.id\)\}`\}>＋ Новый проект</);

@@ -1,5 +1,68 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — A manager prices and films each КП, and one project may carry several КП
+
+- Owner, 2026-12-30. After a smart-film measurement the client asked for a price for black smart film and for white smart film. The manager makes a second КП in the same project: the rooms and sizes are copied, and that КП has its own film, its own price and its own total. The client opens either link and sees the options side by side. Approving or signing one closes the others.
+- The manager, not only the owner, changes the price per sq ft or per line, the film on a line, and a discount on that КП (a percent up to 50, or a dollar amount). The discount is its own line on the client КП. A film of the same direction may be sold even when the service links only some films. Linking a film to the service stays the owner's.
+- A КП the client has signed, or a project the client has paid, stays locked. The window says why. Until then a sent КП can still be changed and published again on the same link.
+
+## 2026-12-30 — Warehouse receipt offers every standard roll width, plus a saved custom width
+
+- The «Принять рулон на склад» width list is the standard window, automotive, PPF and smart-film roll widths, each shown in metres and inches. 48″ and 1.22 m are one width. «Другая ширина…» accepts inches or metres. A custom width is stored in that CRM’s `settings.filmRolls.customWidths` and offered again, the same way a brand typed by hand is kept. Existing rolls keep the width number they were saved with; inches or metres are converted only when the width is read.
+
+## 2026-12-30 — Calendar cards are filled with the visit colour
+
+- Owner, 2026-12-30: «карточки в календаре должны быть цветными». On the computer week, the day and the month, each visit card is filled with its kind colour, the same colours as the counter chips: consultation blue, measurement amber, installation green, complaint red, task purple. Letters use the ink that reads at 5:1 or better. The phone week already used this fill. The light theme no longer paints those cards white.
+
+## 2026-12-30 — The calendar shows project visits and tasks saved from «Создать задачу»
+
+- Owner, 2026-12-30. The office calendar shows measurements, consultations, installations and the other scheduled project and lead visits, plus a task a person saved with «Создать задачу». That save stamps the task `source: "calendar"`. Any other task, including a missed call, a lead follow-up and a task from «Задачи», stays in «Задачи» and does not appear on the calendar. A new automatic task type stays off the calendar until it carries that stamp.
+
+## 2026-12-30 — The orders map uses the classic Google roadmap
+
+- Owner, 2026-12-30: «Сделай классический вид». The orders map on the owner home, the calendar, and the installer and measurer map uses the standard light Google roadmap. A saved Map ID or dark style is not applied. Pins stay coloured by visit kind, with a dark ring so they stay visible on the light tiles. Fit to Greater Los Angeles, re-geocoding, gestures, zoom, full screen, clusters and the district list stay as they are.
+
+## 2026-12-29 — The calendar creates a task in the same «Задачи» store
+
+- Owner and manager create a dated task from the office calendar. The form starts with a project or «Вне проекта», then the title, day, optional time, responsible person and colour. The record is the existing `db.tasks` task, with the existing `orderId` link. A linked task takes the project's service colour until another calendar colour is chosen. A task outside a project keeps the task colour. The same form edits the task from the calendar. There is no second task store.
+
+## 2026-12-29 — The shared calendar is open to every office login; field logins see only their own visits
+
+- Owner, 2026-12-29. A login that is only an installer, only a measurer, or only those field roles sees its own installs or measurements. Every other staff login, including a manager who also has a field flag and a role the CRM does not recognise, sees every measurement, install and consultation. A missing staff card does not hide the office calendar.
+
+## 2026-12-29 — Staff notes stay on the existing comment and activity records
+
+- A project note is the existing order comment: a timeline event with `key: "notes"`. A lead note is a row of the existing activity log, `lead.staff_note`. The lead's intake text in `Lead.notes` is unchanged. When a lead becomes a project, its notes are copied onto that project and marked «из лида». Notes are archived, not deleted. The owner and managers write; field roles read notes on their assigned projects. No client message is sent.
+
+## 2026-12-29 — Measurement property type chooses the room names
+
+- Owner, 2026-12-29. A measurement starts with «Резиденция» or «Коммерческое». The choice is stored on the measurement and can be changed later. A new measurement for a B2B client or a company defaults to commercial; otherwise residential. An existing measurement without a stored type stays residential and is not rewritten.
+- This replaces, for the operating measurement, the older rule that site type is never inferred from B2B/B2C. New Order still asks for the site type itself.
+- Room-name lists are owner settings, not a hard-coded catalog beyond the starting defaults. Commercial offices and meeting rooms number themselves. Facade windows may add a side and a floor.
+
+## 2026-12-29 — A manager login sees the shared calendar even when the role or the staff card is written differently
+
+- The office calendar is one schedule for the owner and every manager. A login whose role is stored as `manager`, `sales`, `office` or `Менеджер` is a manager. A login whose staff card is linked only while the calendar is opening still gets that card. Field roles stay on their own visits.
+
+## 2026-12-29 — Dated tasks stand on the shared calendar
+
+- The office calendar shows open tasks that have a date, next to consultations, measurements, installs and claims. A task without a date stays in «Задачи». The owner sees every such task. A manager sees his own tasks and the shared tasks that have no assignee. The same task is shown once. Field calendars stay as they were.
+
+## 2026-12-28 — Where the film comes from is the owner's alone; its arrival day is for the manager
+
+- Owner, 2026-12-28 (call). A parcel is followed by its tracking number, taken from the mail or given by the owner. A project is found by the project number the supplier writes. When it is not clear, only the owner is asked: «Меня будет спрашивать, потому что я отвечаю. Менеджер не должен видеть, откуда приходит плёнка».
+- The shared CRM data holds only the state and the day of the film (`order.filmDelivery`). The supplier, order number, sum, tracking number, customs and places stay in the owner's tables and are removed on the server for everyone else.
+- The shared mailbox stays shared: a manager sees suppliers' letters in «Почта» («инфо это общая почта, они должны видеть»), only UPS's own letters are the owner's. The rule stands in one file, `src/features/gmail/manager-mail.ts`.
+- The day comes from UPS's own letters and its official tracking service. The CRM never reads the public tracking page: UPS forbids programs there.
+- When UPS moves the day and the film misses the installation, the project's manager gets a task. The automatic apology to the client is a separate switch of the owner, off by default, at most one letter per planned installation day.
+
+## 2026-12-28 — One «Сообщения» section for every channel (Owner)
+
+- Owner, 2026-12-28 (voice): Messenger conversations must be visible in the CRM, in one place with WhatsApp and SMS, and files must be sendable from the conversation.
+- There is one list with a channel icon on each row, not a button per channel. The client's window and the lead's card show the same conversations next to the touches.
+- PostgreSQL keeps the conversation (`messenger_contacts`, `messenger_messages`, `messenger_reads`). The Facebook page token stays in the Worker; the CRM asks the Worker to send.
+- A manager's answer from the CRM silences the bot for that customer for 12 hours. An answer typed in Facebook itself does not.
+
 ## 2026-12-28 — The measurer's visit: the client first, «Я на объекте», then the measurement
 
 - Owner, 2026-12-28. A tap on a measurement in the calendar opens the project with the client's contacts, not the measurement window. «Я на объекте» comes before the measurement and does not wait for «Выехал». Only a separate button opens the window, and the window always leads back to the project.
@@ -12,6 +75,10 @@
 - The owner asked for a separate owner-only section that manages only the outside services the company uses (Twilio, WhatsApp, Zadarma, Meta, Google Ads, Cloudflare, DigitalOcean, GitHub, Stripe and others) and the access of the assistants. It is not the CRM settings and not «Сервисы и агенты». The boards, the money figures, the server and the project map of the former screen do not return, and the three sections stay as they are.
 - This changes the August 2026 decision to keep no keys on that page. A key is entered by the owner in the CRM form, checked by one read-only request to the service, and stored encrypted (AES-256-GCM, table `service_keys`). Only the last four characters are ever shown. A key never appears in the repository, the logs, an error, a chat or an answer of the assistants' connector. Passwords are still not stored.
 - An assistant acts through the CRM server and never sees a key. Any change in a service, any spend and any message to a client still needs the owner's separate word. Keys that already stand on the server are shown as standing and are not replaced from the page. Banks and card issuers have no place here.
+
+## 2026-12-28 — Metabase counts canonical CRM leads separately from ad credits
+
+Use one pseudonymous row per lead with the CRM source, Pacific intake date, stage and verified outcome. Airbyte replaces the dedicated snapshot hourly so deletions, attribution corrections and sale retractions reach reporting even when the lead timestamp stays unchanged. Keep contact details, free text, click IDs and raw provider data in the CRM.
 
 ## 2026-12-28 — Owner home is the company pulse; manager home stays «Срочно сегодня»
 
@@ -78,6 +145,12 @@ The owner-only historical report can accept a private rate profile from the auth
 - The measurer and installer phone chrome keeps its light bars with dark letters in the light theme.
 
 Replaces «2026-12-25 — Light theme is a light interface; dark theme keeps the ocean photograph», which took the photograph away from the light theme.
+
+## 2026-12-24 — PWI Phone получает отдельный узкий ключ, «Не звонить» хранится по номеру
+
+- Предложено в PR `claude/pwi-phone-connection`, действует после слияния. PWI Phone ходит только в `/phone-crm/v1/*` со своим ключом `pwi_phone`; ключ ассистента там не подходит, а этот ключ не открывает `/api/v1`. Ответы — без обёртки `{data,meta,errors}`: формат задан опубликованным договором PWI Phone.
+- «Не звонить» относится к номеру, а не к карточке: отметка на одной карточке видна на всех с тем же номером. Отметки холодной базы не копируются, проверка читает их вживую. Если CRM не может ответить полностью, она отвечает ошибкой, и телефон не звонит. Отметка отдельна от ответа STOP на SMS.
+- Клиенты и лиды видны в телефоне всем его сотрудникам; компании холодной базы не показываются и участвуют только в проверке «Не звонить». Переписка из PWI Phone в CRM не передаётся.
 
 ## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
 

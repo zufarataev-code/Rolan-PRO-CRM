@@ -113,7 +113,7 @@ async function main() {
       assert.equal(new URL(page.url()).pathname, '/crm/clients', `${look}: the tap on the address left «Клиенты»`);
       const plaza = card('Example Plaza');
       assert.equal(await plaza.locator('[data-client-address]:visible').count(), 1, `${look}: the other addresses are not folded`);
-      await plaza.locator('summary').click();
+      await plaza.locator('[data-client-addresses] summary').click();
       assert.equal(await plaza.locator('[data-client-address]:visible').count(), 3, `${look}: not every address is a link`);
       await check(plaza.locator('[data-client-address]').nth(1), '12 Sample Avenue Suite 7, Burbank, CA, 91502', 'the second address');
       const none = card('Борис Безадресный');

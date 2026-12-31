@@ -285,8 +285,12 @@ export async function sentWithClientRef(toValue: string, clientRef: string, now 
   return message ? { sid: message.message_sid, status: message.status, to: message.to_number, body: message.body, already_sent: true } : null;
 }
 
-export async function listSmsMessages() {
-  const messages = await prisma.twilioMessage.findMany({ orderBy: { sent_at: "desc" }, take: 500 });
+/** The last 500 texts; with a phone, only the dialog with this number. */
+export async function listSmsMessages(phone?: string) {
+  const digits = (phone ?? "").replace(/\D/g, "").slice(-10);
+  if (phone !== undefined && digits.length < 10) return [];
+  const where = phone === undefined ? {} : { OR: [{ from_number: { endsWith: digits } }, { to_number: { endsWith: digits } }] };
+  const messages = await prisma.twilioMessage.findMany({ where, orderBy: { sent_at: "desc" }, take: 500 });
   return messages.map((message) => ({
     id: `msg_${message.message_sid}`,
     at: message.sent_at.toISOString(),

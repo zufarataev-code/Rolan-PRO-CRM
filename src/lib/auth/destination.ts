@@ -1,4 +1,4 @@
-import { ROLE_CODES } from "@/lib/auth/constants";
+import { calendarViewerKind } from "@/lib/auth/constants";
 
 /**
  * Куда попадает пользователь сразу после входа.
@@ -10,11 +10,13 @@ import { ROLE_CODES } from "@/lib/auth/constants";
  *
  * Замерщик и специалист по установке тоже входят в пространство /legacy-crm,
  * но получают защищённый рабочий раздел без финансовых данных.
+ *
+ * Любой другой сотрудник, которого календарь считает офисом, тоже входит в
+ * /crm: иначе вход с ролью вроде SALES_LEAD возвращал его на страницу входа.
  */
 export function destinationForRoles(roles: string[]) {
-  if (roles.includes(ROLE_CODES.OWNER)) return "/crm";
-  if (roles.includes(ROLE_CODES.MANAGER)) return "/crm";
-  if (roles.includes(ROLE_CODES.CONSULTANT)) return "/legacy-crm";
-  if (roles.includes(ROLE_CODES.INSTALLER)) return "/legacy-crm";
-  return "/login";
+  if (!roles.length) return "/login";
+  const kind = calendarViewerKind(roles);
+  if (kind === "installer" || kind === "measurer") return "/legacy-crm";
+  return "/crm";
 }

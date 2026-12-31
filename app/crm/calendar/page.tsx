@@ -1,13 +1,16 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
+import { MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ColourChips } from "@/features/crm-shell/project-colour-chips";
+import { PeriodBar } from "@/features/crm-shell/period-bar";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarPeriodLabel, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { calendarEventHref } from "@/features/crm-shell/calendar-route";
 import { CrmLink } from "@/features/crm-shell/crm-link";
+import { TaskFormDialog } from "@/features/crm-shell/task-form-dialog";
 import type { CrmCalendar, CrmCalendarEvent, CrmDistricts } from "@/features/crm-shell/types";
 import { money } from "@/features/crm-shell/format";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -19,6 +22,12 @@ import { cn } from "@/lib/utils";
 /** The kind's colour as the tile's variable: the glow, frame, dot and bar of the event all take it. */
 const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
 
+/** Fill and letters for a calendar card: the kind colour, and the ink that reads on it. */
+function cardPaint(color: string) {
+  const { bg, ink } = solidCardColors(color);
+  return { ...kindStyle(color), "--crm-cal-bg": bg, "--crm-cal-ink": ink } as CSSProperties;
+}
+
 const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.split(/,\s*/).filter(Boolean) : []);
 
 /** Use the authenticated React role, not a DOM attribute which may not exist during hydration. */
@@ -28,7 +37,7 @@ function useEventHref(event: CrmCalendarEvent) {
 }
 
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
-function EventCard({ event }: { event: CrmCalendarEvent }) {
+function EventCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?: (taskId: string) => void }) {
   const body = (
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -39,6 +48,7 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
       <div className="mt-0.5 text-sm font-semibold wrap-anywhere">{event.client}</div>
+      <ColourChips directions={event.markerDirections} workKinds={event.markerWorkKinds} />
       {event.note ? <div className="text-muted-foreground text-xs wrap-anywhere">{event.note}</div> : null}
       <div className="mt-1 flex flex-wrap gap-1">
         {eventPeople(event).map((person) => (
@@ -56,10 +66,13 @@ function EventCard({ event }: { event: CrmCalendarEvent }) {
       </div>
     </>
   );
-  // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
+  // Owner, 2026-12-30: calendar cards are filled with the visit colour, the same colours as the counter chips.
   const className = "bg-card crm-cal-event";
-  const style = kindStyle(calendarEventColor(event));
+  const style = cardPaint(calendarEventColor(event));
   const href = useEventHref(event);
+  if (event.kind === "task" && onOpenTask) {
+    return <div role="button" tabIndex={0} className={className} style={style} onClick={() => onOpenTask(event.id)} onKeyDown={(key) => { if (key.key === "Enter" || key.key === " ") { key.preventDefault(); onOpenTask(event.id); } }}>{body}</div>;
+  }
   return href ? <CrmLink href={href} className={className} style={style}>{body}</CrmLink> : <div className={className} style={style}>{body}</div>;
 }
 
@@ -77,9 +90,10 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   const name = event.service || (event.kind === "install" && event.note) || event.title;
   const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
   return (
-    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
+    <CrmLink href={useEventHref(event)} className="crm-cal-row" style={cardPaint(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
+      <ColourChips directions={event.markerDirections} compact />
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
           {people.slice(0, 3).map((person) => (
@@ -98,6 +112,7 @@ function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
     <section className="bg-card crm-cal-event crm-cal-group" aria-label={`${client}, ${serviceCountLabel(events.length)}`}>
       <div className="text-sm font-semibold wrap-anywhere">{client}</div>
       <div className="text-muted-foreground text-xs">{serviceCountLabel(events.length)}</div>
+      <ColourChips directions={events.flatMap(event => event.markerDirections || [])} />
       <div className="crm-cal-group-rows">
         {events.map((event) => (
           <ServiceRow key={event.id} event={event} />
@@ -114,12 +129,12 @@ function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
 }
 
 /** The cards of a day, the same in the day, the week and under the month. */
-function DayCards({ events, className }: { events: CrmCalendarEvent[]; className?: string }) {
+function DayCards({ events, className, onOpenTask }: { events: CrmCalendarEvent[]; className?: string; onOpenTask?: (taskId: string) => void }) {
   if (!events.length) return null;
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-2", className)}>
       {groupCalendarDay(events).map((group) =>
-        group.length > 1 ? <ProjectGroup key={group[0].id} events={group} /> : <EventCard key={group[0].id} event={group[0]} />,
+        group.length > 1 ? <ProjectGroup key={group[0].id} events={group} /> : <EventCard key={group[0].id} event={group[0]} onOpenTask={onOpenTask} />,
       )}
     </div>
   );
@@ -130,7 +145,7 @@ function DayCards({ events, className }: { events: CrmCalendarEvent[]; className
  * neon line in the kind's colour), only narrower. Long kind words wrap at a syllable, never cut. People and
  * the address stay on the full card, which a tap opens.
  */
-function WeekCard({ event }: { event: CrmCalendarEvent }) {
+function WeekCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?: (taskId: string) => void }) {
   const kind = `${event.lead ? "Лид · " : ""}${event.title || event.service}`;
   const tip = [event.time, kind, event.client, event.address].filter(Boolean).join(" · ");
   // Owner, 2026-12-26: «фон должен быть полностью цветным». The whole card takes its kind's colour, with
@@ -140,12 +155,16 @@ function WeekCard({ event }: { event: CrmCalendarEvent }) {
   const words = (event.client || "").split(/\s+/).filter(Boolean);
   const body = (<>
     <b className="crm-cal-event-kind crm-wk-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{softHyphens(kind)}</b>
+    <ColourChips directions={event.markerDirections} compact />
     {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
     {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
   </>);
-  const className = "bg-card crm-cal-event crm-wk-card";
+  const className = event.kind === "task" ? "bg-card crm-cal-event crm-wk-card crm-wk-task" : "bg-card crm-cal-event crm-wk-card";
   const style = { ...kindStyle(calendarEventColor(event)), "--crm-wk-bg": bg, "--crm-wk-card-ink": ink } as CSSProperties;
   const href = useEventHref(event);
+  if (event.kind === "task" && onOpenTask) {
+    return <div role="button" tabIndex={0} className={className} style={style} title={tip} aria-label={tip} onClick={() => onOpenTask(event.id)} onKeyDown={(key) => { if (key.key === "Enter" || key.key === " ") { key.preventDefault(); onOpenTask(event.id); } }}>{body}</div>;
+  }
   return href ? <CrmLink href={href} className={className} style={style} title={tip} aria-label={tip}>{body}</CrmLink> : <div className={className} style={style} title={tip}>{body}</div>;
 }
 
@@ -156,7 +175,7 @@ function WeekCard({ event }: { event: CrmCalendarEvent }) {
  * hour: «Это не тот дизайн у нас дизайн карточный». Each column has the day, its weekday and its count on top
  * (a tap opens that day), and the day's cards under it; a tap on a card opens it.
  */
-function PhoneWeek({ days, byDay, today, onOpenDay }: { days: string[]; byDay: Map<string, CrmCalendarEvent[]>; today: string; onOpenDay: (day: string) => void }) {
+function PhoneWeek({ days, byDay, today, onOpenDay, onEmptySlot, onOpenTask }: { days: string[]; byDay: Map<string, CrmCalendarEvent[]>; today: string; onOpenDay: (day: string) => void; onEmptySlot?: (day: string) => void; onOpenTask?: (taskId: string) => void }) {
   return (
     <div className="crm-wk lg:hidden" aria-label="Неделя по дням">
       {days.map((day) => {
@@ -175,9 +194,14 @@ function PhoneWeek({ days, byDay, today, onOpenDay }: { days: string[]; byDay: M
               <span className="crm-wk-num">{parts.day}</span>
               <span className="crm-wk-count">{events.length}</span>
             </button>
-            <div className="crm-wk-cards">
+            <div
+              className="crm-wk-cards min-h-11"
+              onClick={(click) => {
+                if (click.target === click.currentTarget) onEmptySlot?.(day);
+              }}
+            >
               {events.map((event) => (
-                <WeekCard key={event.id} event={event} />
+                <WeekCard key={event.id} event={event} onOpenTask={onOpenTask} />
               ))}
             </div>
           </section>
@@ -231,6 +255,12 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const districts = useCrmData<CrmDistricts>(`/api/v1/crm-ui/districts?period=${districtPeriod}`, { enabled: office });
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
+  const [taskForm, setTaskForm] = useState<{ day: string; time?: string; taskId?: string } | null>(null);
+  const canCreateTask = role === "owner" || role === "manager";
+  const openTaskForm = (day: string, time?: string, taskId?: string) => {
+    if (!canCreateTask) return;
+    setTaskForm({ day, time, taskId });
+  };
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
   // The projects period/stage/tag filter stays on the projects «Список».
   // The calendar keeps its own day / week / month and kind tiles, and does not
@@ -254,7 +284,10 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const numberedByDay = useMemo(() => {
     if (!office) return byDay;
     const next = new Map<string, CrmCalendarEvent[]>();
-    for (const [day, events] of byDay) next.set(day, events.map((event, index) => ({ ...event, mapNumber: index + 1 })));
+    for (const [day, events] of byDay) {
+      let mapNumber = 0;
+      next.set(day, events.map((event) => (event.kind === "task" ? event : { ...event, mapNumber: ++mapNumber })));
+    }
     return next;
   }, [byDay, office]);
   const periodEvents = useMemo(() => [...numberedByDay.values()].flat(), [numberedByDay]);
@@ -290,43 +323,39 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     setSelected(day);
     setMode("day");
   };
-  const goToday = () => {
-    setAnchor(todayKey());
-    setSelected(todayKey());
-  };
+  const goToday = () => openDay(todayKey());
 
   return (
     <div className={cn("crm-projects-skin", mode === "week" && "crm-cal-week")}>
       {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
-      <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
+      <PageHeader title="Календарь" sub="Расписание работ" loading={loading} onReload={() => void reload()} />
 
-      {/* On a phone the arrows, «Сегодня» and the period fit in one row (Owner, 2026-12-21: «всё большое»). */}
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Назад" onClick={() => move(-1)}>
-            <ChevronLeftIcon />
-          </Button>
-          <Button variant="outline" size="sm" className="sm:h-9 sm:px-4" onClick={goToday}>
-            Сегодня
-          </Button>
-          <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Вперёд" onClick={() => move(1)}>
-            <ChevronRightIcon />
-          </Button>
+      {canCreateTask ? (
+        <div className="crm-cal-create mb-2">
+          <button
+            type="button"
+            className="crm-cal-create-btn bg-primary min-h-11 rounded-lg px-4 text-sm font-bold"
+            style={{ background: "var(--lg-accent, #004d4f)", color: "#f7f8f9" }}
+            onClick={() => openTaskForm(selectedDay)}
+          >
+            Создать задачу
+          </button>
         </div>
-        <div className="bg-muted ml-auto flex rounded-lg p-0.5 sm:p-1" role="group" aria-label="Период">
-          {(["day", "week", "month"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => chooseMode(value)}
-              className={cn("min-h-7 rounded-md px-2 text-xs font-semibold sm:min-h-8 sm:px-3 sm:text-sm", mode === value ? "bg-card shadow-xs" : "text-muted-foreground")}
-            >
-              {value === "day" ? "День" : value === "week" ? "Неделя" : "Месяц"}
-            </button>
-          ))}
-        </div>
-      </div>
+      ) : null}
+
+      {/* One period control across CRM; calendar keeps its own selected day, anchor and role-scoped API. */}
+      <PeriodBar
+        value={{ unit: mode, offset: 0 }}
+        onChange={(next) => {
+          if (next.unit === "day" || next.unit === "week" || next.unit === "month") chooseMode(next.unit);
+        }}
+        onStep={move}
+        onToday={goToday}
+        units={["day", "week", "month"]}
+        label="Дата работ"
+        range={calendarPeriodLabel(anchor, mode)}
+        count={total}
+      />
 
       <div className="flex items-start gap-2">
         <ol className="crm-cal-legend" aria-label="Цвет работы">
@@ -362,10 +391,133 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
-      {/* On a phone the cards come first and the map after them; on a computer the map stays on top. */}
+      {/* The week and the day stay under the counters. The map and the districts follow, on a computer and on a phone. */}
       <div className="flex flex-col">
       {data ? (
-        <div className="order-last lg:order-none">
+        <div className="mb-4">
+          {/* Days: the month is a seven-day grid; the week is seven columns, on a phone they scroll sideways. */}
+          {mode === "month" ? (
+            <div className="crm-cal-weekdays text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
+              {days.slice(0, 7).map((day) => (
+                <span key={day}>{dayParts(day).weekday}</span>
+              ))}
+            </div>
+          ) : null}
+          {mode === "month" ? (
+          <div className="mb-4 grid grid-cols-7 gap-1">
+            {days.map((day) => {
+              const parts = dayParts(day);
+              const events = byDay.get(day) ?? [];
+              const outside = mode === "month" && day.slice(0, 7) !== anchor.slice(0, 7);
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  aria-pressed={day === selectedDay}
+                  aria-label={`${parts.long}, событий: ${events.length}`}
+                  onClick={() => {
+                    setSelected(day);
+                    if (canCreateTask && events.length === 0) openTaskForm(day);
+                  }}
+                  className={cn(
+                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-center lg:min-h-20 lg:items-stretch lg:justify-start lg:p-1.5 lg:text-left",
+                    day === selectedDay ? "border-primary bg-accent" : "bg-card",
+                    outside && "crm-cal-outside",
+                  )}
+                >
+                  <span className="text-muted-foreground text-[10px] uppercase lg:hidden">{parts.weekday}</span>
+                  <span className={cn("text-sm font-bold tabular-nums", day === today && "bg-primary text-primary-foreground rounded-full px-1.5")}>{parts.day}</span>
+                  <span className="flex h-1.5 items-center justify-center gap-0.5 lg:hidden">
+                    {events.slice(0, 4).map((event) => (
+                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarEventColor(event), boxShadow: `0 0 4px ${calendarEventColor(event)}` }} />
+                    ))}
+                  </span>
+                  <span className="hidden gap-0.5 lg:grid">
+                    {events.slice(0, 3).map((event) => (
+                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={cardPaint(calendarEventColor(event))}>
+                        {event.time} {event.service || event.client}<ColourChips directions={event.markerDirections} compact />
+                      </span>
+                    ))}
+                    {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          ) : null}
+
+          {mode !== "week" ? (
+            <section>
+              <h2 className="mb-2 text-sm font-bold first-letter:uppercase">
+                {dayParts(selectedDay).long}
+                <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
+              </h2>
+              {dayEvents.length ? (
+                <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} onOpenTask={(taskId) => openTaskForm(selectedDay, undefined, taskId)} />
+              ) : (
+                <button
+                  type="button"
+                  className="text-muted-foreground w-full rounded-lg border border-dashed p-4 text-center text-xs"
+                  onClick={() => openTaskForm(selectedDay)}
+                >
+                  На этот день ничего не назначено.
+                </button>
+              )}
+            </section>
+          ) : null}
+
+          {mode === "week" ? (
+            <>
+            <PhoneWeek days={days} byDay={numberedByDay} today={today} onOpenDay={openDay} onEmptySlot={(day) => openTaskForm(day)} onOpenTask={(taskId) => openTaskForm(selectedDay, undefined, taskId)} />
+            {/* On a computer the week stays seven columns of cards. */}
+            <div className="crm-cal-board hidden lg:grid lg:grid-cols-7 lg:items-start lg:gap-1" aria-label="Неделя по дням">
+              {days.map((day) => {
+                const parts = dayParts(day);
+                const events = numberedByDay.get(day) ?? [];
+                return (
+                  <section
+                    key={day}
+                    data-day={day}
+                    className={cn(
+                      "crm-cal-day bg-muted/60 min-w-0 rounded-md p-1",
+                      day === today && "ring-primary ring-2 ring-inset",
+                    )}
+                    onClick={(click) => {
+                      if (click.target === click.currentTarget) openTaskForm(day);
+                    }}
+                  >
+                    <h2 className="mb-1 px-0.5">
+                      {/* Picking a day here chooses the day for the map and «Маршрут». */}
+                      <button
+                        type="button"
+                        aria-pressed={day === selectedDay}
+                        aria-label={`${parts.long}, событий: ${events.length}`}
+                        onClick={() => setSelected(day)}
+                        className={cn("flex w-full items-baseline gap-1 whitespace-nowrap rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
+                      >
+                        <span className="text-sm font-bold tabular-nums">{parts.day}</span>
+                        <span className="text-muted-foreground text-[11px] uppercase">{parts.weekday}</span>
+                        <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
+                      </button>
+                    </h2>
+                    <DayCards events={events} onOpenTask={(taskId) => openTaskForm(day, undefined, taskId)} />
+                  </section>
+                );
+              })}
+            </div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {data && mode !== "week" ? (
+        <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
+          <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
+            <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
+          </Button>
+        </div>
+      ) : null}
+      {data ? (
+        <div>
           <div className="crm-cal-map-bar mb-1 flex flex-wrap items-center gap-2">
           {showMap ? (
           <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
@@ -441,118 +593,16 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ) : null}
         </div>
       ) : null}
-      {data && mode !== "week" ? (
-        <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
-          <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
-            <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
-          </Button>
-        </div>
-      ) : null}
-      {data ? (
-        <div className="mb-4">
-          {/* Days: the month is a seven-day grid; the week is seven columns, on a phone they scroll sideways. */}
-          {mode === "month" ? (
-            <div className="crm-cal-weekdays text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
-              {days.slice(0, 7).map((day) => (
-                <span key={day}>{dayParts(day).weekday}</span>
-              ))}
-            </div>
-          ) : null}
-          {mode === "month" ? (
-          <div className="mb-4 grid grid-cols-7 gap-1">
-            {days.map((day) => {
-              const parts = dayParts(day);
-              const events = byDay.get(day) ?? [];
-              const outside = mode === "month" && day.slice(0, 7) !== anchor.slice(0, 7);
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  aria-pressed={day === selectedDay}
-                  aria-label={`${parts.long}, событий: ${events.length}`}
-                  onClick={() => setSelected(day)}
-                  className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-center lg:min-h-20 lg:items-stretch lg:justify-start lg:p-1.5 lg:text-left",
-                    day === selectedDay ? "border-primary bg-accent" : "bg-card",
-                    outside && "crm-cal-outside",
-                  )}
-                >
-                  <span className="text-muted-foreground text-[10px] uppercase lg:hidden">{parts.weekday}</span>
-                  <span className={cn("text-sm font-bold tabular-nums", day === today && "bg-primary text-primary-foreground rounded-full px-1.5")}>{parts.day}</span>
-                  <span className="flex h-1.5 items-center justify-center gap-0.5 lg:hidden">
-                    {events.slice(0, 4).map((event) => (
-                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarEventColor(event), boxShadow: `0 0 4px ${calendarEventColor(event)}` }} />
-                    ))}
-                  </span>
-                  <span className="hidden gap-0.5 lg:grid">
-                    {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(event))}>
-                        {event.time} {event.service || event.client}
-                      </span>
-                    ))}
-                    {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          ) : null}
-
-          {mode !== "week" ? (
-            <section>
-              <h2 className="mb-2 text-sm font-bold first-letter:uppercase">
-                {dayParts(selectedDay).long}
-                <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
-              </h2>
-              {dayEvents.length ? (
-                <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} />
-              ) : (
-                <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">На этот день ничего не назначено.</p>
-              )}
-            </section>
-          ) : null}
-
-          {mode === "week" ? (
-            <>
-            <PhoneWeek days={days} byDay={numberedByDay} today={today} onOpenDay={openDay} />
-            {/* On a computer the week stays seven columns of cards. */}
-            <div className="crm-cal-board hidden lg:grid lg:grid-cols-7 lg:items-start lg:gap-1" aria-label="Неделя по дням">
-              {days.map((day) => {
-                const parts = dayParts(day);
-                const events = numberedByDay.get(day) ?? [];
-                return (
-                  <section
-                    key={day}
-                    data-day={day}
-                    className={cn(
-                      "crm-cal-day bg-muted/60 min-w-0 rounded-md p-1",
-                      day === today && "ring-primary ring-2 ring-inset",
-                    )}
-                  >
-                    <h2 className="mb-1 px-0.5">
-                      {/* Picking a day here chooses the day for the map and «Маршрут». */}
-                      <button
-                        type="button"
-                        aria-pressed={day === selectedDay}
-                        aria-label={`${parts.long}, событий: ${events.length}`}
-                        onClick={() => setSelected(day)}
-                        className={cn("flex w-full items-baseline gap-1 whitespace-nowrap rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
-                      >
-                        <span className="text-sm font-bold tabular-nums">{parts.day}</span>
-                        <span className="text-muted-foreground text-[11px] uppercase">{parts.weekday}</span>
-                        <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
-                      </button>
-                    </h2>
-                    <DayCards events={events} />
-                  </section>
-                );
-              })}
-            </div>
-            </>
-          ) : null}
-        </div>
-      ) : null}
       </div>
+      <TaskFormDialog
+        open={Boolean(taskForm)}
+        day={taskForm?.day || selectedDay}
+        time={taskForm?.time}
+        taskId={taskForm?.taskId}
+        calendar
+        onClose={() => setTaskForm(null)}
+        onSaved={() => void reload()}
+      />
     </div>
   );
 }

@@ -163,6 +163,8 @@ async function main() {
       check(sent === 'Отправлено', `the window says «${sent}»`);
       check(posts.length === 1 && posts[0].to === LEAD_PHONE, `one request to the lead's number: ${JSON.stringify(posts.map(p => p.to))}`);
       check(/tomorrow works/.test(await page.locator('#whatsapp-phone-thread').textContent() || ''), 'the answer is in the dialog');
+      await page.evaluate("__lastRenderedHtml = ''; renderNow()");
+      check(/tomorrow works/.test(await page.locator('#whatsapp-phone-thread').textContent() || ''), 'a redraw of the CRM keeps the answer in the dialog');
       await shot(page, `3-sent-${label}`);
 
       // 4. After hours: «not sent yet» in the notice and on the message itself.

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 
-import type { RoleCode } from "@/lib/auth/constants";
+import { normalizeRoleCodes, type RoleCode } from "@/lib/auth/constants";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { hasAnyRole } from "@/lib/auth/rbac";
@@ -50,7 +50,7 @@ export async function getAppSession() {
 
   const session = {
     user,
-    roles: user.user_accesses.map((access) => access.role.code),
+    roles: normalizeRoleCodes(user.user_accesses.map((access) => access.role.code)),
     payload,
     preview: null as PreviewInfo | null,
   };

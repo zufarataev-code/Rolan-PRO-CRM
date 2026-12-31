@@ -29,7 +29,7 @@ const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="rang
 export const LIGHT_BOXES = [
   "account-order-card", "account-stat", "act-signature-pad", "addr-suggest-box", "addr-suggest-item",
   "address-card-mini", "address-overlay-card", "address-overlay-head", "client-autofill-note", "client-request-card",
-  "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
+  "crm-notice-card", "crm-notes", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
   "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",
   "install-quick", "manager-add-room-card", "manager-glass-card", "manager-measure-body",
   "manager-measure-confirm-one", "manager-measure-confirm-row", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
@@ -195,6 +195,72 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2 :is(small, span, b, button, 
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-kp {
   color: #0b3d30 !important;
   -webkit-text-fill-color: #0b3d30 !important;
+  background: #f7fffb !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-card .mm-v2-title,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft b {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-sqft span {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved b,
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved-ok {
+  color: #0b6b4e !important;
+  -webkit-text-fill-color: #0b6b4e !important;
+}
+${LIGHT_THEME} .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .done {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border: 2px solid #004d4f !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved,
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved b {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved > span {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved-ok {
+  color: #9ef0c4 !important;
+  -webkit-text-fill-color: #9ef0c4 !important;
+}
+${EMERALD} .manager-measure-modal.mm-v2-on .mm-v2-saved-actions .done {
+  background: #12382e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 2px solid #8fd0b4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state.saved {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .manager-measure-footer .mm-v2-save-state.unsaved {
+  color: #fff6e8 !important;
+  -webkit-text-fill-color: #fff6e8 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-photo-status.err button {
+  color: #8f2424 !important;
+  -webkit-text-fill-color: #8f2424 !important;
 }
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-dim-label {
   fill: #111 !important;
@@ -253,6 +319,17 @@ ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-pad .go {
 ${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-check {
   color: #9ef0c4 !important;
   -webkit-text-fill-color: #9ef0c4 !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-property-pill,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-facade-floor,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-facade-floor input,
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-v2-custom-room input {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${ANY_THEME} .manager-measure-modal.mm-v2-on .mm-property-pill.on {
+  background: #0b6b4e !important;
+  color: #f7fffb !important;
 }
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2 small,
 html[data-rp-embed="1"]:not(#_#_) body .manager-measure-modal.mm-v2-on .mm-v2-row small {
@@ -1442,6 +1519,17 @@ ${EMERALD} .btn-primary {
   -webkit-text-fill-color: #f7fffb !important;
   border: 1px solid #8fd0b4 !important;
 }
+/* The project's main buttons are filled in the dark theme too, so they differ from the plain ones next to them. */
+${EMERALD}:not(#_#_#_) .btn-primary:is(.project-pass-order, [data-work-order-pdf]):not(:disabled) { background: #0b6b4e !important; }
+/* 2026-12-29: «Следующий шаг» stayed a white box in the dark theme. */
+${EMERALD}:not(#_#_#_) .project-feed-next { background: #0f3d30 !important; border-color: #8fd0b4 !important; }
+${EMERALD}:not(#_#_#_) .project-feed-next .project-feed-next-kicker { color: #ffe08a !important; -webkit-text-fill-color: #ffe08a !important; }
+${EMERALD}:not(#_#_#_) .project-feed-next .order-action-card { background: #145a4c !important; border-color: #8fd0b4 !important; }
+${EMERALD}:not(#_#_#_) .project-feed-next .order-action-card :is(.order-action-title, .order-action-sub) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; opacity: 1 !important; }
+/* The buttons above the project card lie on the photo: a white sheet under the words in the light theme. */
+${LIGHT_THEME}:not(#_#_#_) :is(.order-clean-topbar, .project-entry-bar) .btn-ghost { background: #ffffff !important; color: #17211f !important; -webkit-text-fill-color: #17211f !important; border-color: #3f4f4b !important; }
+/* White letters on the light green of the overview's buttons did not read (DESIGN.md: main button #0b6b4e). */
+${EMERALD} .rpc .rpc-btn:not(.ghost) { background: #0b6b4e !important; }
 /* Owner, 2026-12-25: he opens the measurer's and the installer's cabinets from «Команда». In the dark theme the
    employee's name was dark ink on the dark top bar; on a phone the task card keeps its light ground, so its number and
    address need dark ink, and the bottom bar keeps its dark ground, so its captions need light ink. */
@@ -1538,6 +1626,12 @@ ${EMERALD} .btn-primary {
   ${EMERALD} .app-shell:is(.role-measurer, .role-installer) .field-day-next .measure-arrival-badge {
     color: #14362f !important;
     -webkit-text-fill-color: #14362f !important;
+  }
+  /* Notes sit on a white card on the installer's phone, whose page ink is light. */
+  ${ANY_THEME} .app-shell:is(.role-measurer, .role-installer) .crm-notes,
+  ${ANY_THEME} .app-shell:is(.role-measurer, .role-installer) .crm-notes :is(.crm-notes-title, .crm-note-meta, .crm-note p, .crm-notes-more, .crm-note-actions button) {
+    color: #153339 !important;
+    -webkit-text-fill-color: #153339 !important;
   }
 }
 /* Owner, 2026-12-25 «тёмным по тёмному» and «белый текст на белом недопустим»: the measurer's own pay screen
@@ -2042,6 +2136,37 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
   min-height: 46px !important;
   height: 46px !important;
   text-align: center;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border: 1px solid #3f4f4b !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button.on {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border-color: #004d4f !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button {
+  background: #0c3329 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #d5efe4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button.on {
+  background: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-discount, .rp-kpwin-discount label, .rp-kpwin-discount span, .rp-kpwin-discount b, .rp-kpwin-discount strong) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-discount, .rp-kpwin-discount label, .rp-kpwin-discount span, .rp-kpwin-discount b, .rp-kpwin-discount strong) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
 }
 `;
 

@@ -282,9 +282,10 @@ function computeTotalSqft(baseSqft: number | null | undefined, quantityValue: st
         ? Number(quantityValue)
         : 1;
 
-  if (!baseSqft || !Number.isFinite(baseSqft) || !Number.isFinite(quantity) || quantity <= 0) {
+  if (!baseSqft || !Number.isFinite(baseSqft) || !Number.isFinite(quantity) || quantity < 0) {
     return null;
   }
+  if (quantity === 0) return 0;
 
   return Number((baseSqft * quantity).toFixed(2));
 }
@@ -321,7 +322,7 @@ function buildDrawingDataForPayload(draft: MeasurementDraft, autoSqft: { rounded
   const widthIn = toNullableNumber(draft.width);
   const heightIn = toNullableNumber(draft.height);
   const sqft = toNullableNumber(draft.sqft) ?? autoSqft?.rounded ?? null;
-  const quantity = toNullableNumber(draft.quantity) ?? 1;
+  const quantity = String(draft.quantity ?? "").trim() === "" ? 0 : (toNullableNumber(draft.quantity) ?? 1);
 
   return {
     ...drawingData,
@@ -444,7 +445,7 @@ function MeasurementSketchPad({
         <div>
           <div className="row-title">Чертеж окна</div>
           <div className="row-meta">
-            {metricLabel} • {sqftLabel} • qty {quantity || 1}
+            {metricLabel} • {sqftLabel} • qty {quantity}
           </div>
         </div>
         <button type="button" className="soft-button" onClick={() => onChange(null)}>
@@ -480,7 +481,7 @@ function MeasurementSketchPad({
           nextShape.width_in = widthIn;
           nextShape.height_in = heightIn;
           nextShape.sqft = sqft;
-          nextShape.quantity = quantity || 1;
+          nextShape.quantity = quantity;
           updateShape(nextShape);
         }}
         onPointerUp={() => setDrag(null)}
@@ -616,7 +617,7 @@ export function ConsultationSurveyWorkspace({
         photoCount: 0,
       };
 
-      const measurementQuantity = Number(measurement.quantity ?? 1) || 1;
+      const measurementQuantity = measurement.quantity === 0 || measurement.quantity === "0" ? 0 : Number(measurement.quantity ?? 1) || 1;
       existing.items.push(measurement);
       existing.windowUnits += measurementQuantity;
       existing.totalSqft += (Number(measurement.sqft ?? 0) || 0) * measurementQuantity;
@@ -855,7 +856,7 @@ export function ConsultationSurveyWorkspace({
                           width: toNullableNumber(newMeasurement.width),
                           height: toNullableNumber(newMeasurement.height),
                           sqft: toNullableNumber(newMeasurement.sqft) ?? computedNewMeasurementSqft?.rounded ?? null,
-                          quantity: toNullableNumber(newMeasurement.quantity) ?? 1,
+                          quantity: newMeasurement.quantity.trim() === "" ? 0 : (toNullableNumber(newMeasurement.quantity) ?? 1),
                           glass_type: newMeasurement.glass_type || null,
                           orientation: newMeasurement.orientation || null,
                           access_type: newMeasurement.access_type || null,
@@ -891,7 +892,7 @@ export function ConsultationSurveyWorkspace({
             widthIn={toNullableNumber(newMeasurement.width)}
             heightIn={toNullableNumber(newMeasurement.height)}
             sqft={toNullableNumber(newMeasurement.sqft) ?? computedNewMeasurementSqft?.rounded ?? null}
-            quantity={toNullableNumber(newMeasurement.quantity) ?? 1}
+            quantity={newMeasurement.quantity.trim() === "" ? 0 : (toNullableNumber(newMeasurement.quantity) ?? 1)}
           />
 
           <div className="calculator-grid">
@@ -961,14 +962,19 @@ export function ConsultationSurveyWorkspace({
             <label className="calculator-field">
               <span>Количество окон</span>
               <input
-                type="number"
-                min="1"
-                step="1"
+                type="text"
+                inputMode="numeric"
                 value={newMeasurement.quantity}
                 onChange={(event) =>
                   setNewMeasurement((current) => ({
                     ...current,
                     quantity: event.target.value,
+                  }))
+                }
+                onBlur={(event) =>
+                  setNewMeasurement((current) => ({
+                    ...current,
+                    quantity: event.target.value.trim() === "" ? "0" : event.target.value.replace(/[^\d]/g, "").slice(0, 3) || "0",
                   }))
                 }
               />
@@ -1121,7 +1127,7 @@ export function ConsultationSurveyWorkspace({
               Total sqft:{" "}
               {computeTotalSqft(
                 computedNewMeasurementSqft?.rounded ?? toNullableNumber(newMeasurement.sqft),
-                newMeasurement.quantity,
+                newMeasurement.quantity === "" ? 0 : newMeasurement.quantity,
               )?.toFixed(2) ?? "—"}
             </span>
             <span>Фото можно сразу привязать к этому окну в блоке Survey photos ниже.</span>
@@ -1175,7 +1181,7 @@ export function ConsultationSurveyWorkspace({
                           <div>
                             <div className="row-title">{measurementLabel(measurement)}</div>
                             <div className="row-meta">
-                              {measurement.photos.length} фото • qty {draft.quantity || measurement.quantity || 1} • auto sqft{" "}
+                              {measurement.photos.length} фото • qty {String(draft.quantity ?? "").trim() === "" ? 0 : (draft.quantity || measurement.quantity || 0)} • auto sqft{" "}
                               {computedDraftSqft?.label ?? measurement.sqft ?? "—"} • total {totalDraftSqft?.toFixed(2) ?? "—"}
                             </div>
                           </div>
@@ -1201,7 +1207,7 @@ export function ConsultationSurveyWorkspace({
                                       width: toNullableNumber(draft.width),
                                       height: toNullableNumber(draft.height),
                                       sqft: toNullableNumber(draft.sqft) ?? computedDraftSqft?.rounded ?? null,
-                                      quantity: toNullableNumber(draft.quantity) ?? 1,
+                                      quantity: String(draft.quantity ?? "").trim() === "" ? 0 : (toNullableNumber(draft.quantity) ?? 1),
                                       glass_type: draft.glass_type || null,
                                       orientation: draft.orientation || null,
                           access_type: draft.access_type || null,
@@ -1237,7 +1243,7 @@ export function ConsultationSurveyWorkspace({
                           widthIn={toNullableNumber(draft.width)}
                           heightIn={toNullableNumber(draft.height)}
                           sqft={toNullableNumber(draft.sqft) ?? computedDraftSqft?.rounded ?? null}
-                          quantity={toNullableNumber(draft.quantity) ?? 1}
+                          quantity={String(draft.quantity ?? "").trim() === "" ? 0 : (toNullableNumber(draft.quantity) ?? 1)}
                         />
 
                         <div className="calculator-grid">
@@ -1289,9 +1295,8 @@ export function ConsultationSurveyWorkspace({
                           <label className="calculator-field">
                             <span>Количество окон</span>
                             <input
-                              type="number"
-                              min="1"
-                              step="1"
+                              type="text"
+                              inputMode="numeric"
                               value={draft.quantity}
                               onChange={(event) =>
                                 setMeasurementDrafts((current) => ({
@@ -1299,6 +1304,15 @@ export function ConsultationSurveyWorkspace({
                                   [measurement.measurement_id]: {
                                     ...draft,
                                     quantity: event.target.value,
+                                  },
+                                }))
+                              }
+                              onBlur={(event) =>
+                                setMeasurementDrafts((current) => ({
+                                  ...current,
+                                  [measurement.measurement_id]: {
+                                    ...draft,
+                                    quantity: event.target.value.trim() === "" ? "0" : event.target.value.replace(/[^\d]/g, "").slice(0, 3) || "0",
                                   },
                                 }))
                               }

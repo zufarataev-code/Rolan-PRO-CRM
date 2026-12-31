@@ -177,12 +177,12 @@ test('measurement has one entry with two paths: a measurer visit or sizes right 
 // UI stage 1 (a1, 2026-12-06): the stage strip is the project's one status. The header keeps
 // the project number above the client name; no second status there or in the money-less facts.
 test('the project header carries no second status; the stage strip keeps its buttons for /crm', () => {
-  const header = slice('function renderProjectCommandHeader(', 'function projectLineScopeRows(');
+  const header = slice('function projectPassHtml(', 'function projectLineScopeRows(');
   const stagesSrc = readFileSync('private/legacy/production-stages.js', 'utf8');
   const fnOf = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
   const ctx: any = vm.createContext({
     orderAddress: () => '1 Main St', getUser: () => ({ name: 'Анна' }), academyEsc: (v: unknown) => String(v ?? ''),
-    projectCommandContactsHtml: () => '<contacts>', renderOrderActionCard: () => '<cta>',
+    projectCommandContactsHtml: () => '<contacts>', projectPassVisitHtml: () => '<visit>', renderOrderActionCard: () => '<cta>',
     clientAddressLinkHtml: (address: string) => `<a data-client-address>${address}</a>`,
     renderOrderCleanProgress: () => '<div class="order-clean-progress"><button class="order-clean-stage-btn current">Производство</button></div>',
     T: (key: string) => ({ proposal_accepted: 'КП ПРИНЯТО' } as Row)[key] || key,

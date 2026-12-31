@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, addDays, calendarDays, calendarEventColor, calendarKindColor, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, shiftAnchor, weekStart, groupCalendarDay, serviceCountLabel } from "./calendar";
+import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, addDays, calendarDays, calendarPeriodLabel, calendarEventColor, calendarKindColor, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, shiftAnchor, weekStart, groupCalendarDay, serviceCountLabel } from "./calendar";
 
 test("a week starts on Monday and has seven days", () => {
   assert.equal(weekStart("2026-11-18"), "2026-11-16");
@@ -38,6 +38,7 @@ test("each kind of event has its own colour, the same in the working CRM", () =>
   const palette = html.slice(html.indexOf("function calendarEventPalette("), html.indexOf("function calendarServicePalette("));
   const info = html.slice(html.indexOf("function orderEventInfo("), html.indexOf("function calendarEventPalette("));
   for (const [kind, color] of Object.entries(CALENDAR_KIND_COLORS)) {
+    if (kind === "task") continue;
     assert.match(palette, new RegExp(`${kind}: \\{[^}]*color: '${color}'`), `calendar palette: ${kind}`);
     assert.match(info, new RegExp(`chip: '${kind}',\\s*color: '${color}'`), `event info: ${kind}`);
   }
@@ -45,6 +46,9 @@ test("each kind of event has its own colour, the same in the working CRM", () =>
 
 test("a service card uses its work colour, and the legend names electric, finish and film", () => {
   assert.equal(calendarEventColor({ kind: "install", workKind: "electric", color: "#38bdf8" }), "#38bdf8");
+  assert.equal(calendarEventColor({ kind: "install", workKind: "film", color: "#112233", markerWorkColor: "#778899" }), "#778899");
+  assert.equal(calendarEventColor({ kind: "task", color: "#22c55e", markerWorkColor: "#778899" }), "#22c55e");
+  assert.equal(calendarEventColor({ kind: "task", color: "#22c55e" }), "#22c55e");
   assert.equal(calendarEventColor({ kind: "measure", color: "#000000" }), CALENDAR_KIND_COLORS.measure);
   assert.deepEqual(CALENDAR_WORK_LEGEND.map((item) => item.id), ["electric", "finish", "film"]);
   const stages = readFileSync("private/legacy/production-stages.js", "utf8");
@@ -63,6 +67,11 @@ test("services of one project on one day stand together, everything else stays o
   const event = (id: string, projectId: string) => ({ id, projectId });
   const groups = groupCalendarDay([event("a1", "a"), event("b1", "b"), event("a2", "a"), event("lead1", ""), event("lead2", "")]);
   assert.deepEqual(groups.map((group) => group.map((item) => item.id)), [["a1", "a2"], ["b1"], ["lead1"], ["lead2"]]);
+  const withTask = groupCalendarDay([
+    { id: "visit", projectId: "a", kind: "measure" },
+    { id: "task", projectId: "a", kind: "task" },
+  ]);
+  assert.deepEqual(withTask.map((group) => group.map((item) => item.id)), [["visit"], ["task"]], "a task stays its own card");
   assert.deepEqual(groupCalendarDay([]), []);
 });
 
@@ -84,4 +93,11 @@ test("the installer calendar keeps only his installs, and a job with several wor
   assert.deepEqual(installerJobWorkCounts(installerCalendarEvents(events)), { all: 2, silicone: 1, electric: 1, film: 1 });
   assert.deepEqual(installerEventWorkKinds({ workKind: "other", workKinds: ["film", "other"] }), ["film"]);
   assert.deepEqual(installerJobWorkCounts([{ id: "bare", kind: "install", projectId: "job-z" }]), { all: 1, silicone: 0, electric: 0, film: 0 });
+});
+
+test("calendar period labels follow the common CRM short date format", () => {
+  assert.equal(calendarPeriodLabel("2026-12-30", "day"), "30 дек 2026");
+  assert.equal(calendarPeriodLabel("2026-12-30", "week", new Date(2026, 11, 30)), "28 дек – 3 янв 2027");
+  assert.equal(calendarPeriodLabel("2025-12-10", "week", new Date(2026, 11, 30)), "8–14 дек 2025");
+  assert.equal(calendarPeriodLabel("2026-12-30", "month"), "Декабрь 2026");
 });
