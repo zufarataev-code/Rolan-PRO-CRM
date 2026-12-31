@@ -18,7 +18,8 @@ test("historical overview reads existing economics and project facts, and has no
   assert.match(f,/orderRevenue\(o\)/);
   assert.match(f,/orderPaidBeforeCrm\(o\)/);
   assert.match(f,/projectEditStart/);
-  assert.doesNotMatch(f,/premiumSyncClientProposal|renderOrderCleanProgress|historyMarkDone|historyFinish|markDepositReceived|projectSetServiceProgress|openProjectInvoice|save\(\)/);
+  assert.match(f,/renderOrderCleanProgress\(o,\{model:true,reference:true,historical:true\}\)/);
+  assert.doesNotMatch(f,/premiumSyncClientProposal|historyMarkDone|historyFinish|markDepositReceived|projectSetServiceProgress|openProjectInvoice|save\(\)/);
 });
 test("normal order entry clears previous edit and historical editor returns same id to overview",()=>{
   assert.match(fn(html,"openOrder"),/state\.plainEditOrderId = null/);

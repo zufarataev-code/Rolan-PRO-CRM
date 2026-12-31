@@ -12,7 +12,7 @@ const fn=(s:string,n:string)=>{
 };
 test("reference office header uses rendered progress model, actual finance and owner gate",()=>{
   const header=fn(html,"projectReferenceHeaderHtml");
-  assert.match(header,/renderOrderCleanProgress\(o, \{ model: true \}\)/);
+  assert.match(header,/renderOrderCleanProgress\(o, \{ model: true, reference: true \}\)/);
   assert.match(header,/orderPaidTotal\(o\)/);
   assert.match(header,/orderExpectedDeposit\(o\)/);
   assert.match(header,/orderClientOwes\(o\)/);
@@ -23,7 +23,7 @@ test("reference office header uses rendered progress model, actual finance and o
 });
 test("reference document grid exposes only real commands and marks unavailable documents as disabled",()=>{
   const c:any=vm.createContext({academyEsc:(x:any)=>String(x??''),windowQtyOf:(win:any)=>win.qty||1,projectWindowsWord:()=>"окон",openContractorJob:()=>{}});
-  vm.runInContext(fn(stages,"projectReferenceDocs"),c);
+  vm.runInContext([fn(stages,"projectReferenceDocGroups"),fn(stages,"projectReferenceDocs")].join("\n"),c);
   const draft=c.projectReferenceDocs({id:"o"},null,[],[{win:{qty:3}}]);
   assert.equal(draft.count,6);
   assert.match(draft.html,/openProjectInvoice\('o'\)/);
@@ -31,6 +31,7 @@ test("reference document grid exposes only real commands and marks unavailable d
   assert.match(draft.html,/printTechnicalSheet\('o'\)/);
   assert.match(draft.html,/openProjectSizes\('o'\)/);
   assert.match(draft.html,/3 окон/);
+  assert.match(draft.html,/Клиенту[\s\S]*Команде[\s\S]*После монтажа/);
   assert.doesNotMatch(draft.html,/onclick="openSignedActDocument/);
   assert.doesNotMatch(draft.html,/onclick="premiumApplyClientOptions/);
   const signed=c.projectReferenceDocs({id:"o",actSignature:{name:"QA"}},{status:"Accepted",canonicalProposalId:"qa"},[],[{win:{qty:3}}]);

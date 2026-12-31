@@ -1934,8 +1934,9 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     </div>`;
     const referenceDetails = `<details class="project-ref-line-more" ${selected ? 'open' : ''}><summary>Детали</summary>${officeDetails}<div class="project-v2-calculation">Расчёт: ${academyEsc(calculation.label)}</div></details>`;
     const referenceMaterial = (paneQty !== null && materials.length) ? `<small class="project-ref-line-material">${materials.map(academyEsc).join(', ')}</small>` : '';
+    const refWorkHue = referenceCompact ? projectReferenceWorkHue(line) : '';
     return `<div data-project-line="${academyEsc(line.key)}">
-      <div class="project-service-row ${selected ? 'selected' : ''}${manage ? ' project-v2-service-row' : ''}" data-service-row="${academyEsc(line.key)}">
+      <div class="project-service-row ${selected ? 'selected' : ''}${manage ? ' project-v2-service-row' : ''}" data-service-row="${academyEsc(line.key)}"${refWorkHue ? ` style="--ref-work-hue:${refWorkHue}"` : ''}>
         <div class="project-service-summary">
           <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status" data-service-status="${academyEsc(status)}">${academyEsc(statusLabel)}</span></div>
           ${manage ? (referenceCompact ? referenceMaterial + officeFacts + referenceDetails : officeFacts + officeDetails) :
@@ -2009,7 +2010,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     <div class="project-service-footer"><span>${economics ? `Материал ${fmtMoney(total('materialCost'))} · работа ${fmtMoney(total('installerPay'))}` : `${lines.length} позиций`}</span>${money ? (edit && lines.length ? projectTotalEditHtml(o) : `<strong>Клиенту ${fmtMoneyCents(orderRevenue(o))}</strong>`) : ''}</div>
     ${manage ? projectRecommendationsHtml(o) : ''}
     ${manage && money ? `<details class="project-v2-expenses"><summary>Расходы проекта · открыть</summary>${projectDirectExpensesHtml(o)}</details>` : ''}
-    ${production ? renderProjectCardSchedule(o, projectCardUnplanned(o), plan) : ''}
+    ${production ? (referenceCompact ? `<details class="project-ref-schedule"><summary>График работ и исполнители</summary>${renderProjectCardSchedule(o, projectCardUnplanned(o), plan)}</details>` : renderProjectCardSchedule(o, projectCardUnplanned(o), plan)) : ''}
   </section>`;
 }
 
@@ -5524,6 +5525,35 @@ function projectFeedHtml(o, c, u, ctx) {
   </div>`;
 }
 
+/** Service direction stays on the direction card. Known Smart support work uses its existing semantic role. */
+function projectReferenceWorkHue(line) {
+  if (typeof smartOfferingRole !== 'function' || projectLineDirectionInfo(line).key !== 'smart_film') return '';
+  const role = smartOfferingRole(serviceOffering(line.offeringId));
+  return ({zone:'#18bdf3',power:'#377cf4',multi:'#377cf4',electric:'#38bdf8',switch:'#ff9a1e',silicone:'#94a3b8',slide:'#18bdf3'})[role] || '';
+}
+/** Actual project assignments; no inferred employee or placeholder-person identity. */
+function projectReferenceTeamHtml(o) {
+  const manager = getUser(o.managerId || o.ownerId)?.name || '';
+  const measurer = getUser(o.measurerId)?.name || '';
+  const installers = (o.installerIds || []).map(id=>getUser(id)?.name).filter(Boolean);
+  const members = [['Менеджер',manager,'#377cf4'],['Замерщик',measurer,'#f7bb37'],['Монтажник',installers.join(', '),'#22c55e']];
+  return `<div class="project-ref-team">${members.map(([label,name,hue])=>{const initials=String(name).trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase(); return `<div class="project-ref-member" style="--ref-member:${hue}"><span aria-hidden="true">${academyEsc(initials || '—')}</span><div><small>${label}</small><b>${academyEsc(name || 'не назначен')}</b></div></div>`;}).join('')}</div>`;
+}
+function projectReferenceNotesActions(o,u) {
+  if (!['owner','manager'].includes(u?.role) || !orderUserCanAccess(o,u)) return '';
+  return `<div class="project-ref-tab-actions"><button type="button" class="btn-ghost" onclick="projectReferenceTab('${o.id}','notes');openOrderCommentModal('${o.id}')">＋ Комментарий</button><button type="button" class="btn-ghost" onclick="projectReferenceOpenTask('${o.id}')">＋ Событие / Напоминание</button></div>`;
+}
+function projectReferenceLinkedTasksHtml(o,u) {
+  if (!['owner','manager'].includes(u?.role) || !orderUserCanAccess(o,u)) return '';
+  const tasks = (db.tasks || []).filter(t=>t.orderId === o.id);
+  if (!tasks.length) return '';
+  return `<details class="project-ref-linked-tasks"><summary>События / напоминания (${tasks.length})</summary><ul>${tasks.map(t=>`<li><b>${academyEsc(t.title)}</b> · ${academyEsc(t.dueAt ? fmtDateTime(t.dueAt) : 'Без даты')} · ${academyEsc(getUser(t.responsibleId)?.name || 'Не назначен')} · ${t.status==='done'?'Выполнено':'Открыто'}</li>`).join('')}</ul></details>`;
+}
+function projectReferenceDocGroups(rendered,groups) {
+  let cursor=0;
+  return groups.map(([label,count])=>{const entries=rendered.slice(cursor,cursor+=count);return `<section class="project-ref-doc-group"><h4>${label}</h4><div class="project-ref-doc-grid">${entries.join('')}</div></section>`;}).join('');
+}
+
 /** Completed / imported projects use a factual overview, never the live funnel or proposal sync. */
 function renderHistoricalProjectOverview(o, c, u) {
   const owner = u?.role === 'owner' && orderUserCanSeeInternalEconomics(o,u);
@@ -5538,6 +5568,8 @@ function renderHistoricalProjectOverview(o, c, u) {
   const beforeCrm = orderPaidBeforeCrm(o);
   const due = beforeCrm ? 'Оплачено до CRM' : orderClientOwes(o) ? fmtMoneyCents(orderDebt(o)) : 'Нет подтверждённого долга';
   const status = statusLabel(o.status);
+  const historicStage = renderOrderCleanProgress(o,{model:true,reference:true,historical:true});
+  const stageHue = historicStage.hue;
   const historyDone = ['completed','review_received','payment_received','installation_done','act_signed'].includes(o.status) || o.quickProjectImportedCompleted === true;
   const area = Number(orderActualAreaSqft(o)) || Number(projectQuickSqft(o)) || 0;
   const metric = (label,value,hue) => `<div class="project-ref-money" style="--ref-metric:${hue}"><span><i></i>${academyEsc(label)}</span><b>${academyEsc(value)}</b><div class="project-ref-meter"><i style="width:100%"></i></div></div>`;
@@ -5546,7 +5578,7 @@ function renderHistoricalProjectOverview(o, c, u) {
     const direction = projectLineDirectionInfo(line);
     const materials = projectLineMaterialNames(line);
     const crew = projectLineCrewText(line);
-    return `<div class="project-service-row project-v2-service-row project-history-ledger-row" style="--hist-direction:${colors[direction.key] || '#94a3b8'}">
+    return `<div class="project-service-row project-v2-service-row project-history-ledger-row" style="--hist-direction:${projectReferenceWorkHue(line) || colors[direction.key] || '#94a3b8'}">
       <div class="project-service-summary"><div class="project-service-heading"><strong>${academyEsc(line.name || 'Услуга')}</strong></div>
         ${materials.length ? `<small class="project-ref-line-material">${materials.map(academyEsc).join(', ')}</small>` : ''}
         <div class="project-v2-service-facts"><span>${academyEsc(projectLineQtyText(line))}</span><span>${projectLineRateText(o,line)}</span></div>
@@ -5563,33 +5595,35 @@ function renderHistoricalProjectOverview(o, c, u) {
     ['ТЗ-лист',lines.length ? 'Рабочий документ' : 'Нет состава','#22c55e',lines.length ? `printTechnicalSheet('${o.id}')` : '',null],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'Акт не найден','#94a3b8',o.actSignature ? `openSignedActDocument('${o.id}')` : '',null],
   ];
-  const docHtml = historicalDocs.map(([label,hint,hue,action])=>`<div class="project-ref-doc" style="--ref-doc:${hue}"><span class="project-ref-doc-icon">▤</span><span><b>${academyEsc(label)}</b><small>${academyEsc(hint)}</small>${action && label !== 'КП' ? `<button type="button" class="btn-ghost text-xs" onclick="${action}">Открыть →</button>` : ''}</span></div>`).join('');
+  const docHtml = historicalDocs.map(([label,hint,hue,action])=>`<div class="project-ref-doc" style="--ref-doc:${hue}"><span class="project-ref-doc-icon">▤</span><span><b>${academyEsc(label)}</b><small>${academyEsc(hint)}</small>${action && label !== 'КП' ? `<button type="button" class="btn-ghost text-xs" onclick="${action}">Открыть →</button>` : ''}</span></div>`);
   const tab = state.projectReferenceTabs?.[o.id] || 'documents';
   const tabs = [['documents','Документы',Number(!!proposal)+invoices.length+Number(!!o.actSignature)],['notes','Заметки',notes],['calls','Звонки',calls.length],['history','История',timeline.length]];
   const contents = tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (calls.length ? calls.map(row=>`<div class="project-ref-extra"><b>${academyEsc(row.title || 'Звонок')}</b><div>${academyEsc(row.text || row.note || row.detail || '')}</div></div>`).join('') : '<p>Звонки не найдены</p>')
     : tab === 'history' ? projectFeedHistoryHtml(o,u)
-    : `<div class="project-ref-doc-grid">${docHtml}</div>${invoices.length ? `<details class="project-ref-extra"><summary>Сохранённые счета (${invoices.length})</summary>${invoices.map(inv=>`<div>${academyEsc(inv.number || 'Invoice')} · ${fmtMoneyCents(Number(inv.amount)||0)}</div>`).join('')}</details>` : ''}`;
+    : `<div class="project-ref-doc-groups">${projectReferenceDocGroups(docHtml,[['Клиенту',2],['Команде',3],['После монтажа',1]])}</div>${invoices.length ? `<details class="project-ref-extra"><summary>Сохранённые счета (${invoices.length})</summary>${invoices.map(inv=>`<div>${academyEsc(inv.number || 'Invoice')} · ${fmtMoneyCents(Number(inv.amount)||0)}</div>`).join('')}</details>` : ''}`;
   return `<div class="order-clean-topbar project-v2-breadcrumb"><button class="btn-ghost" onclick="state.view='orders';location.hash='';render()">← Проекты</button><span class="order-clean-heading">${academyEsc(o.number)}</span>${historyCardEditable(o) ? `<button class="btn-primary" data-edit-history onclick="projectEditStart('${o.id}')">✏️ Редактировать историю</button>` : ''}</div>
   <div class="order-clean-shell" data-history-overview data-project-id="${academyEsc(o.id)}">
     <section class="project-command-hero project-v2-office project-ref-office">
       <div class="project-ref-header-grid">
         <section class="project-ref-card project-ref-client">
-          <div data-project-pass class="project-command-hero-main"><div class="project-pass-client"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${academyEsc(c?.name || 'Без клиента')} <span class="project-v2-status">${academyEsc(status)}</span></h1>${clientAddressLinkHtml(orderAddress(o,c))}<div class="project-ref-client-info"><span>${academyEsc(c?.phone || 'Телефон не указан')}</span><span>${academyEsc(c?.email || 'Почта не указана')}</span><span>Менеджер: ${academyEsc(getUser(o.managerId)?.name || 'не назначен')}</span></div></div></div>
+          <div class="project-ref-band" style="--ref-band:#8fdbc4"><b>Клиент</b><small>${academyEsc(o.number)}</small></div>
+          <div data-project-pass class="project-command-hero-main"><div class="project-pass-client"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${academyEsc(c?.name || 'Без клиента')} <span class="project-v2-status" data-project-stage-tone style="--project-stage-tone:${stageHue}">${academyEsc(status)}</span></h1>${clientAddressLinkHtml(orderAddress(o,c))}<div class="project-ref-client-info"><span>${academyEsc(c?.phone || 'Телефон не указан')}</span><span>${academyEsc(c?.email || 'Почта не указана')}</span></div></div></div>${projectReferenceTeamHtml(o)}
           <div class="project-ref-mini"><span>Метраж <b>${area>0?area.toFixed(2)+' sq ft':'Нет замеров'}</b></span><span>Монтаж <b>${academyEsc(historyDateValue(o.installationAt) || range.endDate || historyDateValue(o.installationDoneAt) || 'Не указана')}</b></span><span>Замер <b>${academyEsc(historyDateValue(o.historicalMeasurementDate || o.measurementAt) || 'Не указан')}</b></span></div>
         </section>
-        <section class="project-ref-card project-ref-pulse">
-          <div class="project-ref-pulse-top project-history-pulse"><div class="project-history-state-icon" style="--hist-direction:${historyDone?'#22c55e':'#94a3b8'}">${historyDone?'✓':'▤'}</div><div class="project-ref-pulse-title"><div>ПУЛЬС ПРОЕКТА · ИСТОРИЯ</div><h2>${academyEsc(status)}</h2><p>Проект вне рабочей воронки · без повторных уведомлений</p></div></div>
+        <section class="project-ref-card project-ref-pulse" style="--project-stage-tone:${stageHue}">
+          <div class="project-ref-band" style="--ref-band:${stageHue}"><b>Пульс проекта</b><small>История</small></div>
+          <div class="project-ref-pulse-top project-history-pulse"><div class="project-history-state-icon" style="--hist-direction:${stageHue}">${historyDone?'✓':'▤'}</div><div class="project-ref-pulse-title"><div>ПУЛЬС ПРОЕКТА · ИСТОРИЯ</div><h2>${academyEsc(status)}</h2><p>Проект вне рабочей воронки · без повторных уведомлений</p></div></div>
           <div class="project-ref-money-grid">${metric('Сумма проекта',fmtMoneyCents(revenue),'#18bdf3')}${metric('Оплачено',beforeCrm&&!paid?'До CRM':fmtMoneyCents(paid),'#22c55e')}${metric('Остаток',due,'#377cf4')}</div>
           ${owner ? `<div class="project-ref-owner-finance">${projectOwnerFinanceHtml(o,u,{historical:true,compact:true})}</div>` : ''}
         </section>
       </div>
     </section>
     <div class="project-feed project-ref-feed">
-      <div class="project-ref-ledger-col"><section class="project-feed-services project-ref-ledger"><div class="project-feed-head"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}</div><div class="project-history-ledger">${rows || '<p>Услуги не внесены</p>'}</div><div class="project-history-total"><b>Итог проекта</b><strong>${fmtMoneyCents(revenue)}</strong></div></section>
+      <div class="project-ref-ledger-col"><section class="project-feed-services project-ref-ledger"><div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}</div><div class="project-history-ledger">${rows || '<p>Услуги не внесены</p>'}</div><div class="project-history-total"><b>Итог проекта</b><strong>${fmtMoneyCents(revenue)}</strong></div></section>
         ${owner && typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
       </div>
-      <div class="project-ref-office-col"><section class="project-ref-card project-ref-tabs"><div class="project-ref-tabbar" role="tablist" aria-label="Данные проекта">${tabs.map(([key,label,count])=>`<button type="button" role="tab" aria-selected="${tab===key}" class="${tab===key?'active':''}" onclick="projectReferenceTab('${o.id}','${key}')">${label}<span>${count}</span></button>`).join('')}</div><div role="tabpanel">${contents}</div></section></div>
+      <div class="project-ref-office-col"><section class="project-ref-card project-ref-tabs"><div class="project-ref-band" style="--ref-band:#377cf4"><b>Документы и история</b></div><div class="project-ref-tabbar" role="tablist" aria-label="Данные проекта">${tabs.map(([key,label,count])=>`<button type="button" role="tab" aria-selected="${tab===key}" class="${tab===key?'active':''}" onclick="projectReferenceTab('${o.id}','${key}')">${label}<span>${count}</span></button>`).join('')}</div><div role="tabpanel">${contents}${tab==='history' ? projectReferenceLinkedTasksHtml(o,u) : ''}</div>${projectReferenceNotesActions(o,u)}</section></div>
     </div>
   </div>`;
 }
@@ -5614,7 +5648,8 @@ function projectReferenceDocs(o, proposal, invoices, windows) {
     ['Задание подрядчику','Отдельное задание','#a855f7',`openContractorJob('${o.id}')`,typeof openContractorJob === 'function'],
     ['Акт',o.actSignature ? 'Подписан клиентом' : 'После монтажа','#94a3b8',`openSignedActDocument('${o.id}')`,Boolean(o.actSignature)],
   ];
-  const html = entries.map(([title, hint, hue, action, enabled])=>`<button type="button" class="project-ref-doc" style="--ref-doc:${hue}" ${enabled ? `onclick="${action}"` : 'disabled'}><span class="project-ref-doc-icon" aria-hidden="true">▤</span><span><b>${academyEsc(title)}</b><small>${academyEsc(hint)}</small></span></button>`).join('');
+  const rendered = entries.map(([title, hint, hue, action, enabled])=>`<button type="button" class="project-ref-doc" style="--ref-doc:${hue}" ${enabled ? `onclick="${action}"` : 'disabled'}><span class="project-ref-doc-icon" aria-hidden="true">▤</span><span><b>${academyEsc(title)}</b><small>${academyEsc(hint)}</small></span></button>`);
+  const html = projectReferenceDocGroups(rendered,[['Клиенту',3],['Команде',4],['После монтажа',1]]);
   return {html,count:entries.filter(entry=>entry[4]).length};
 }
 function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,totalView,showServices}) {
@@ -5627,12 +5662,12 @@ function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,tot
   const historyCount = orderTimelineForUser(o,u).filter(ev=>ev && ev.key !== 'notes' && (u?.role === 'owner' || !String(ev.key || '').startsWith('installer_adjustment_'))).length;
   const tab = state.projectReferenceTabs?.[o.id] || 'documents';
   const tabs = [['documents','Документы',docs.count],['notes','Заметки',notesCount],['calls','Звонки',callsCount],['history','История',historyCount]];
-  const selectedContent = tab === 'documents' ? `<div class="project-ref-doc-grid">${docs.html}</div>`
+  const selectedContent = tab === 'documents' ? `<div class="project-ref-doc-groups">${docs.html}</div>`
     : tab === 'notes' ? (typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : '')
     : tab === 'calls' ? (typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o,c,u,money,{showPulse:false}) : '')
-    : `<div class="project-ref-history-files">${projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')")}</div>${projectFeedHistoryHtml(o,u)}`;
+    : `<div class="project-ref-history-files">${projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')")}</div>${projectFeedHistoryHtml(o,u)}${projectReferenceLinkedTasksHtml(o,u)}`;
   const serviceSection = showServices ? `<div class="project-feed-services project-ref-ledger" data-project-feed="services">
-    <div class="project-feed-head"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${money ? totalView.noteHtml : ''}</div>
+    <div class="project-feed-head project-ref-band" style="--ref-band:#22c55e"><h3>Состав проекта</h3>${projectSizesBarHtml(o,windows)}${money ? totalView.noteHtml : ''}</div>
     ${renderProjectCardServices(o,{money,economics:ctx.canSeeInternalEconomics,manage:canManage,referenceCompact:true})}</div>` : projectSizesBarHtml(o,windows);
   return `<div class="project-feed project-ref-feed">
     <div class="project-ref-ledger-col">
@@ -5642,10 +5677,10 @@ function projectReferenceFeedHtml(o,c,u,ctx,{lines,windows,proposal,invoices,tot
     </div>
     <div class="project-ref-office-col">
       <section class="project-ref-card project-ref-tabs">
-        <div class="project-ref-tabbar" role="tablist" aria-label="Данные проекта">
+        <div class="project-ref-band" style="--ref-band:#377cf4"><b>Документы и история</b><small>${docs.count}</small></div><div class="project-ref-tabbar" role="tablist" aria-label="Данные проекта">
           ${tabs.map(([key,label,count])=>`<button type="button" role="tab" aria-selected="${tab===key}" aria-controls="rp-project-ref-tab-content" class="${tab===key?'active':''}" onclick="projectReferenceTab('${o.id}','${key}')">${label}<span>${count}</span></button>`).join('')}
         </div>
-        <div role="tabpanel" id="rp-project-ref-tab-content">${selectedContent}</div>
+        <div role="tabpanel" id="rp-project-ref-tab-content">${selectedContent}</div>${projectReferenceNotesActions(o,u)}
       </section>
       <div class="project-ref-aux">
         ${projectCardGateChecklist(o,{canManage,owner:u?.role==='owner'})}

@@ -98,3 +98,21 @@ test("reference Pulse uses exactly the existing progress model, including skippe
   const skipped = load(null,0).renderOrderCleanProgress({id:'o',status:'new'},{model:true});
   assert.equal(skipped.count,8);
 });
+
+
+test('reference Pulse uses same actual stage colour as the highlighted chevron for all nine stages', () => {
+  const expected=['#19bfae','#377cf4','#f7bb37','#ff9a1e','#a855f7','#22c55e','#38bdf8','#22c99a','#14b8a6'];
+  for (const [index,step,status] of [[0,0,'new'],[1,1,'consultation_scheduled'],[2,2,'measurement_scheduled'],[3,3,'proposal_sent'],[4,3,'proposal_accepted'],[5,4,'installation_scheduled'],[6,5,'act_signed'],[7,6,'payment_received'],[8,7,'completed']] as const) {
+    const ctx=load(null,step);
+    const o={id:'o',status,consultationAt:'2026-12-01T10:00:00Z',measurementAt:'2026-12-01T10:00:00Z',windows:[1]};
+    const model=ctx.renderOrderCleanProgress(o,{model:true,reference:true});
+    const html=ctx.renderOrderCleanProgress(o,{reference:true});
+    assert.equal(model.hue,expected[index],status);
+    assert.match(html,new RegExp('order-clean-stage-btn current" style="--stage:'+model.hue),status);
+  }
+  const historic=load(null,4).renderOrderCleanProgress({id:'o',status:'installation_done'},{model:true,reference:true,historical:true});
+  assert.equal(historic.hue,'#22c55e');
+  for(const [step,status,hue] of [[7,'completed','#14b8a6'],[6,'payment_received','#22c99a'],[3,'proposal_accepted','#ff9a1e']] as const) {
+    assert.equal(load(null,step).renderOrderCleanProgress({id:'o',status},{model:true,reference:true,historical:true}).hue,hue);
+  }
+});

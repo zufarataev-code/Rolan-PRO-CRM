@@ -2419,6 +2419,46 @@
   html body .project-ref-office .project-ref-client .project-pass-top { display:flex; flex-wrap:wrap; margin-bottom:10px; }
   html body .project-ref-office .project-ref-client .project-command-title { font-size:2rem; }
   html body .project-ref-office .project-ref-client .project-v2-status { font-size:.73rem; }
+  html body .project-ref-office .project-v2-status[data-project-stage-tone] { color:color-mix(in srgb,var(--project-stage-tone) 30%,#102e28)!important; -webkit-text-fill-color:color-mix(in srgb,var(--project-stage-tone) 30%,#102e28)!important; background:color-mix(in srgb,var(--project-stage-tone) 28%,#fff)!important; border:1px solid var(--project-stage-tone); box-shadow:0 0 7px color-mix(in srgb,var(--project-stage-tone) 65%,transparent); }
+  html[data-rp-crm-theme="emerald"] body .project-ref-office .project-v2-status[data-project-stage-tone] { color:#fff!important; -webkit-text-fill-color:#fff!important; background:color-mix(in srgb,var(--project-stage-tone) 36%,#06231d)!important; }
+  html body .project-ref-office .project-ref-pulse-title [data-project-pulse-stage] { display:block; color:var(--ref-muted); font-size:.72rem; letter-spacing:0; font-weight:800; }
+
+  .project-ref-band { display:flex;justify-content:space-between;align-items:center;gap:8px; min-height:28px;padding:5px 9px;border-radius:5px;background:color-mix(in srgb,var(--ref-band) 82%,#fff)!important;color:#122e29!important;-webkit-text-fill-color:#122e29!important;font-weight:850; }
+  .project-ref-band :is(b,h3,small) { color:inherit!important;-webkit-text-fill-color:inherit!important; }
+  .project-ref-band small { font-size:.72rem;font-weight:800; }
+  .project-ref-band h3 { margin:0; }
+  html body .project-ref-office .project-ref-client .project-pass-top { display:none!important; }
+  .project-ref-team { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; align-items:center; }
+  .project-ref-member { display:flex;align-items:center;gap:6px;min-width:0; }
+  .project-ref-member > span { flex:0 0 31px;height:31px;display:grid;place-items:center;font-size:.72rem;font-weight:900;border-radius:50%;background:color-mix(in srgb,var(--ref-member) 80%,#fff);color:#102e28!important;box-shadow:0 0 7px color-mix(in srgb,var(--ref-member) 70%,transparent); }
+  .project-ref-member > div { display:grid;min-width:0;gap:1px; }
+  .project-ref-member small { font-size:.64rem;letter-spacing:.04em;font-weight:700;text-transform:uppercase;color:var(--ref-muted); }
+  .project-ref-member b { font-size:.78rem;line-height:1.1;color:var(--ref-ink);overflow-wrap:anywhere; }
+  .project-ref-doc-groups { display:grid;gap:5px; }
+  .project-ref-doc-group h4 { font-size:.69rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ref-muted);margin:0 0 3px; }
+  .project-ref-doc-group .project-ref-doc-grid { gap:4px 7px; }
+  .project-ref-doc-group .project-ref-doc { min-height:39px;padding:3px 6px;grid-template-columns:30px minmax(0,1fr);gap:6px; }
+  .project-ref-doc-group .project-ref-doc-icon { width:28px;height:28px;font-size:1rem; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-ref-band { padding:4px 8px!important; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-direction-services .project-v2-service-row { border-left:3px solid var(--ref-work-hue,var(--v2-service-hue,var(--direction-color)))!important;background:color-mix(in srgb,var(--ref-work-hue,var(--v2-service-hue,var(--direction-color))) 10%,var(--ref-panel))!important;border-radius:4px; }
+  [data-history-overview] .project-history-ledger-row { background:color-mix(in srgb,var(--hist-direction) 10%,var(--ref-panel))!important; }
+  @media(min-width:901px) {
+    html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.skipped) { clip-path:polygon(0 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,0 100%,9px 50%); border-radius:0; padding-left:14px!important;padding-right:12px!important; }
+    html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:first-child { clip-path:polygon(0 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,0 100%); }
+  }
+  html[data-rp-embed] body .project-ref-office .project-ref-funnel .order-clean-stage-btn.current { background:color-mix(in srgb,var(--stage) 92%,#fff)!important;filter:drop-shadow(0 0 5px var(--stage)); }
+  html[data-rp-embed="1"]:not(#_#_) body:has(> #app > .app-shell[data-view="orderDetails"]) .project-ref-office .project-ref-funnel .order-clean-stage-btn.current { background:color-mix(in srgb,var(--stage) 92%,#fff)!important; }
+  html[data-rp-embed="1"]:not(#_#_) body:has(> #app > .app-shell[data-view="orderDetails"]) .project-ref-office .project-ref-funnel .order-clean-stage-btn.current :is(.order-clean-stage-btn-label,.order-clean-stage-btn-hint) { color:#122e29!important;-webkit-text-fill-color:#122e29!important; }
+  html[data-rp-embed] body .app-shell[data-view="orderDetails"] .project-ref-office .project-ref-funnel .order-clean-stage-btn-hint { display:block!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.1; }
+  .project-ref-schedule summary { cursor:pointer;color:var(--ref-muted);font-size:.76rem;font-weight:750;padding:3px 2px; }
+
+  @media(max-width:540px) { .project-ref-team { grid-template-columns:1fr; } }
+  .project-ref-tab-actions { display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:5px; margin-top:7px; }
+  .project-ref-tab-actions .btn-ghost { min-height:29px; padding:3px 8px; font-size:.76rem; }
+  .project-ref-linked-tasks { margin-top:7px; padding:5px 8px; background:var(--ref-soft); border:1px solid var(--ref-line); border-radius:5px; }
+  .project-ref-linked-tasks summary { cursor:pointer; font-size:.8rem; font-weight:800; }
+  .project-ref-linked-tasks li { font-size:.8rem; overflow-wrap:anywhere; padding:4px 0; }
+
   html body .project-ref-office .project-ref-client .project-command-client { color:var(--ref-ink) !important; }
   html body .project-ref-office .project-ref-client .project-command-contacts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-start; width:auto; margin-top:10px; }
   html body .project-ref-office .project-ref-client .project-pass-phone { width:auto; margin-top:7px; justify-content:flex-start; }
@@ -2463,15 +2503,6 @@
   html body .project-ref-office .project-ref-pulse .project-pass-notices [data-intake-gaps] { padding:6px 8px !important; border:1px solid #e6b94e !important; background:#fff6dd !important; border-radius:5px; color:#8a4d06 !important; }
   html[data-rp-crm-theme="emerald"] body .project-ref-office .project-ref-pulse .project-pass-notices [data-intake-gaps] { background:#55401a !important; color:#ffe19b !important; }
   html body .project-ref-office .project-ref-funnel { padding:10px 12px !important; border-radius:8px; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="1"] { --stage:#19bfae !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="2"] { --stage:#377cf4 !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="3"] { --stage:#f7bb37 !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="4"] { --stage:#ff9a1e !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="5"] { --stage:#a855f7 !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="6"] { --stage:#22c55e !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="7"] { --stage:#38bdf8 !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="8"] { --stage:#22c99a !important; }
-  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="9"] { --stage:#14b8a6 !important; }
   html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.skipped) {
     padding:8px 8px 5px !important; min-height:66px !important; justify-content:space-between; text-align:left;
     border-radius:6px; background:color-mix(in srgb,var(--stage) 19%,var(--ref-soft)) !important; border-color:color-mix(in srgb,var(--stage) 50%,var(--ref-line)) !important;
@@ -2587,7 +2618,21 @@
     html body .order-clean-shell:not([data-history-overview]) .project-ref-mini > span { padding:4px 7px; }
     html body .order-clean-shell:not([data-history-overview]) .project-ref-card { padding:7px 10px; }
     html body .order-clean-shell:not([data-history-overview]) .project-ref-client { gap:5px; padding:9px 13px; }
-    html body .order-clean-shell:not([data-history-overview]) .project-ref-pulse { gap:2px; }
+    html body .order-clean-shell:not([data-history-overview]) .project-ref-pulse { gap:1px; }
+    html body .project-ref-office .project-ref-band { min-height:21px;padding:1px 7px; }
+    html body .project-ref-office .project-ref-client .project-ref-team { gap:4px; }
+    html body .project-ref-office .project-ref-member > span { flex-basis:25px;height:25px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-tabs { padding:7px 10px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-tabbar { margin-bottom:4px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-tabbar > button { padding:3px 2px 5px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-doc-group .project-ref-doc { min-height:33px;padding:1px 5px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-doc-group .project-ref-doc-icon { width:25px;height:25px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-tab-actions { margin-top:4px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-tab-actions .btn-ghost { min-height:24px;padding:2px 6px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-doc-group h4 { margin:0 0 1px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-doc-groups { gap:3px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-service-list { max-height:max(155px,calc(100dvh - 685px)); }
+
     html body .project-ref-office .project-ref-ring { width:70px;height:70px; }
     html body .project-ref-office .project-ref-ring > div { width:54px;height:54px; }
     html body .project-ref-office .project-ref-ring b { font-size:1.35rem; }
@@ -31184,50 +31229,7 @@ function renderTasksView() {
   <div class="field-section-head"><h3>${isManager ? 'Задачи команды' : 'Мои задачи'}</h3><button type="button" onclick="selectAppView('calendar')">Календарь →</button></div>
   <details class="field-task-compose mb-4" ${isManager ? 'open' : ''}>
     <summary>Новая задача</summary>
-    <div class="field-task-compose-body">
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
-      <div>
-        <label class="text-xs text-gray-500">Проект</label>
-        <input id="nt-project-q" placeholder="Найти проект: номер, клиент, адрес" oninput="filterTaskProjects()">
-        <select id="nt-project" class="mt-1">
-          <option value="">Вне проекта</option>
-          ${visibleOrdersForUser(me).map(o => `<option value="${o.id}">${academyEsc(o.number || 'Проект')} · ${academyEsc(getClient(o.clientId)?.name || '')}</option>`).join('')}
-        </select>
-      </div>
-      <div>
-        <label class="text-xs text-gray-500">Цвет</label>
-        <select id="nt-color">
-          ${[['','Цвет проекта или задачи'],['#3b82f6','Консультация'],['#f5b82e','Замер'],['#22c55e','Монтаж / плёнка'],['#ef4444','Рекламация'],['#7c3aed','Задача'],['#38bdf8','Электрика'],['#c084fc','Стройка'],['#94a3b8','Силикон'],['#f59e0b','Другое']].map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
-        </select>
-      </div>
-    </div>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
-      <input id="nt-title" placeholder="Например: Позвонить клиенту / Купить плёнку" class="md:col-span-2">
-      <input id="nt-date" type="date" value="${todayStr}">
-      <input id="nt-time" type="time" value="">
-    </div>
-    ${isManager ? `
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
-      <div>
-        <label class="text-xs text-gray-500">Команда (кто участвует в задаче — можно выбрать несколько, Ctrl/Cmd+клик)</label>
-        <select id="nt-team" multiple size="4" style="height:auto;">
-          ${activeUsers().map(u => `<option value="${u.id}">${u.name} (${T(u.role)})</option>`).join('')}
-        </select>
-      </div>
-      <div>
-        <label class="text-xs text-gray-500">Ответственный исполнитель</label>
-        <select id="nt-responsible">
-          <option value="">— назначить позже —</option>
-          ${activeUsers().map(u => `<option value="${u.id}">${u.name}</option>`).join('')}
-        </select>
-      </div>
-    </div>` : `<input type="hidden" id="nt-team" value=""><input type="hidden" id="nt-responsible" value="${me.id}">`}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
-      <select id="nt-client"><option value="">Без привязки к клиенту</option>${db.clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
-      <input id="nt-notes" placeholder="Заметка (необязательно)" class="md:col-span-2">
-    </div>
-    <button class="btn-primary mt-3" onclick="addTask()">Добавить задачу</button>
-    </div>
+    ${taskComposeFieldsHtml(me,isManager,todayStr)}
   </details>
 
   ${buckets.overdue.length ? `
@@ -31259,6 +31261,75 @@ function renderTasksView() {
   </div>` : ''}
   </div>
   `;
+}
+
+/** Shared task form: project details bind the existing task record to its canonical project id. */
+function taskComposeFieldsHtml(me,isManager,todayStr,project = null) {
+  return `
+    <div class="field-task-compose-body">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
+      <div>
+        <label class="text-xs text-gray-500">Проект</label>
+${project ? `<input type="hidden" id="nt-project" value="${academyEsc(project.id)}"><strong>${academyEsc(project.number || 'Проект')} · ${academyEsc(getClient(project.clientId)?.name || '')}</strong>` : `
+        <input id="nt-project-q" placeholder="Найти проект: номер, клиент, адрес" oninput="filterTaskProjects()">
+        <select id="nt-project" class="mt-1">
+          <option value="">Вне проекта</option>
+          ${visibleOrdersForUser(me).map(o => `<option value="${o.id}">${academyEsc(o.number || 'Проект')} · ${academyEsc(getClient(o.clientId)?.name || '')}</option>`).join('')}
+        </select>`}
+      </div>
+      <div>
+        <label class="text-xs text-gray-500">Цвет</label>
+        <select id="nt-color">
+          ${[['','Цвет проекта или задачи'],['#3b82f6','Консультация'],['#f5b82e','Замер'],['#22c55e','Монтаж / плёнка'],['#ef4444','Рекламация'],['#7c3aed','Задача'],['#38bdf8','Электрика'],['#c084fc','Стройка'],['#94a3b8','Силикон'],['#f59e0b','Другое']].map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+      <input id="nt-title" placeholder="Например: Позвонить клиенту / Купить плёнку" class="md:col-span-2">
+      <input id="nt-date" type="date" value="${todayStr}">
+      <input id="nt-time" type="time" value="">
+    </div>
+    ${isManager ? `
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
+      <div>
+        <label class="text-xs text-gray-500">Команда (кто участвует в задаче — можно выбрать несколько, Ctrl/Cmd+клик)</label>
+        <select id="nt-team" multiple size="4" style="height:auto;">
+          ${activeUsers().map(u => `<option value="${u.id}">${u.name} (${T(u.role)})</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="text-xs text-gray-500">Ответственный исполнитель</label>
+        <select id="nt-responsible">
+          <option value="">— назначить позже —</option>
+          ${activeUsers().map(u => `<option value="${u.id}">${u.name}</option>`).join('')}
+        </select>
+      </div>
+    </div>` : `<input type="hidden" id="nt-team" value=""><input type="hidden" id="nt-responsible" value="${me.id}">`}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
+      ${project ? `<input type="hidden" id="nt-client" value="${academyEsc(project.clientId || '')}">` : `<select id="nt-client"><option value="">Без привязки к клиенту</option>${db.clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}</select>`}
+      <input id="nt-notes" placeholder="Заметка (необязательно)" class="md:col-span-2">
+    </div>
+    <button class="btn-primary mt-3" onclick="${project ? `projectReferenceSaveTask('${jsQuote(project.id)}')` : 'addTask()'}">Добавить задачу</button>
+    </div>`;
+}
+
+function projectReferenceOpenTask(oid) {
+  const o = getOrder(oid);
+  const me = currentUser();
+  if (!o || !me || !['owner','manager'].includes(me.role) || !orderUserCanAccess(o,me)) return;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5" role="dialog" aria-label="Событие / напоминание проекта"><div class="flex justify-between items-center"><h3>Событие / напоминание · ${academyEsc(o.number)}</h3><button type="button" class="btn-ghost" onclick="closeModal()">×</button></div><p class="text-sm text-gray-500">Внутренняя задача по этому проекту. Клиенту сообщение не отправляется.</p>${taskComposeFieldsHtml(me,true,localDateKey(new Date()),o)}</div></div>`;
+  render();
+}
+function projectReferenceSaveTask(oid) {
+  const o = getOrder(oid);
+  const me = currentUser();
+  if (!o || !me || !['owner','manager'].includes(me.role) || !orderUserCanAccess(o,me) || document.getElementById('nt-project')?.value !== oid || document.getElementById('nt-client')?.value !== (o.clientId || '')) return;
+  const before = db.tasks.length;
+  addTask();
+  if (db.tasks.length > before) {
+    state.projectReferenceTabs = { ...(state.projectReferenceTabs || {}), [oid]: 'history' };
+    closeModal();
+  }
 }
 
 function addTask() {
@@ -34655,6 +34726,8 @@ function renderOrderCleanProgress(o) {
   ];
   // V2 owner reference, sampled from the stage stripes of the approved light mockup.
   // Project-card palette only; calendar/work/lead tokens are intentionally separate.
+  const referenceHues = ['#19bfae','#377cf4','#f7bb37','#ff9a1e','#a855f7','#22c55e','#38bdf8','#22c99a','#14b8a6'];
+  const reference = arguments[1]?.reference === true;
   const stages = [
     { color: '#8d9ba0', onclick: canManage ? ws('client') : '' },
     { color: '#32bde6', onclick: canManage ? `scheduleConsultationPrompt('${o.id}')` : '' },
@@ -34669,6 +34742,7 @@ function renderOrderCleanProgress(o) {
   // Owner, 2026-12-20: «этапы проекта должны иметь цветовой индикатор на каждом этапе… от 0 до 100».
   // Each stage's line fills in its own colour: a passed stage 100%, the current one as far as its
   // data shows, a later one 0%. The project's percent is the average of the stages it needs.
+  if (reference) stages.forEach((stage,index) => { stage.color = referenceHues[index]; });
   const states = labels.map((_, i) => skippedStep(i) ? 'skipped' : i < activeStep ? 'done' : i === activeStep ? 'current' : 'next');
   const percents = states.map((state, i) => state === 'done' ? 100 : state === 'current' ? projectStageCurrentPercent(o, i, { windowsCount, proposal, paidTotal }) : 0);
   const counted = states.map((state, i) => state === 'skipped' ? null : percents[i]).filter(v => v !== null);
@@ -34677,7 +34751,8 @@ function renderOrderCleanProgress(o) {
   // Optional data view for the visual reference Pulse, from the exact same stage computation.
   if (arguments[1]?.model) {
     const current = states.indexOf('current');
-    return { overall, position, count: counted.length, current, label: current < 0 ? (overall === 100 ? T('stepDone') : '') : (labels[current] === 'Производство' ? labels[current] : T(labels[current])) };
+    const actualIndex = arguments[1]?.historical ? Math.min(8,curStep >= 4 ? curStep + 1 : curStep) : current < 0 && overall === 100 ? 8 : current;
+    return { overall, position, count: counted.length, current, hue: stages[actualIndex]?.color || '#94a3b8', label: current < 0 ? (overall === 100 ? T('stepDone') : '') : (labels[current] === 'Производство' ? labels[current] : T(labels[current])) };
   }
   return `
     <div class="order-clean-progress-summary" data-project-progress="${overall}">
@@ -34693,7 +34768,7 @@ function renderOrderCleanProgress(o) {
         const title = `${lbl === 'Производство' ? lbl : T(lbl)}${skipped ? ' · не нужен' : ''}`;
         const hint = metas[i] ? academyEsc(metas[i]) : state === 'current' ? 'сейчас' : state === 'done' ? '✓' : state === 'skipped' ? '—' : '';
         const shownHint = state === 'current' ? `${hint} · ${pct}%` : hint;
-        return `<button type="button" class="order-clean-stage-btn ${state}" style="--stage:${st.color};--stage-pct:${pct}%" data-stage-percent="${skipped ? '' : pct}" data-stage-index="${i + 1}" ${st.onclick ? `onclick="${st.onclick}"` : 'disabled'} title="${academyEsc(title)}${skipped ? '' : ` · ${pct}%`}${st.onclick ? ' — открыть' : ''}">
+        return `<button type="button" class="order-clean-stage-btn ${state}" style="--stage:${st.color};--stage-pct:${pct}%" data-stage-percent="${skipped ? '' : pct}" data-stage-index="${i + 1}" ${st.onclick ? `onclick="${st.onclick}"` : 'disabled'} title="${academyEsc(title)}${metas[i] ? ' · '+academyEsc(metas[i]) : ''}${skipped ? '' : ` · ${pct}%`}${st.onclick ? ' — открыть' : ''}">
           <span class="order-clean-stage-btn-line"><span class="order-clean-stage-btn-fill"></span></span>
           <span class="order-clean-stage-btn-label" data-stage-index="${i+1} · ">${academyEsc(title)}</span>
           ${shownHint ? `<span class="order-clean-stage-btn-hint">${shownHint}</span>` : ''}
@@ -38799,14 +38874,14 @@ function projectPassVisitHtml(o) {
   </div>`;
 }
 /** Owner, 2026-12-29: «Я должен видеть карточку проекта. Адрес, контакт». One card for the project page and its overview. */
-function projectPassHtml(o, c, { showVisit = true } = {}) {
+function projectPassHtml(o, c, { showVisit = true, stageHue = null } = {}) {
   // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
   const address = orderAddress(o, c);
   const addressHtml = address ? clientAddressLinkHtml(address) : !c || !orderUserCanManage(currentUser())
     ? '<div class="client-address-empty">Адрес объекта не указан</div>'
     : `<button type="button" class="project-command-client project-pass-add-address" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
-  return `<div class="project-command-hero-main" data-project-pass><div class="project-pass-client"><div class="project-pass-top"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><div class="project-command-meta">${academyEsc(manager)}</div></div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}${!showVisit ? `<span class="project-v2-status">${academyEsc(statusLabel(o.status))}</span>` : ''}</h1>${addressHtml}${projectCommandContactsHtml(o, c, { compact: !showVisit })}</div>${showVisit ? projectPassVisitHtml(o) : ''}</div>`;
+  return `<div class="project-command-hero-main" data-project-pass><div class="project-pass-client"><div class="project-pass-top"><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><div class="project-command-meta">${academyEsc(manager)}</div></div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}${!showVisit ? `<span class="project-v2-status"${stageHue ? ` data-project-stage-tone style="--project-stage-tone:${stageHue}"` : ''}>${academyEsc(statusLabel(o.status))}</span>` : ''}</h1>${addressHtml}${projectCommandContactsHtml(o, c, { compact: !showVisit })}</div>${showVisit ? projectPassVisitHtml(o) : ''}</div>`;
 }
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null, notices = '', office = false, user = null, internalEconomics = false } = {}) {
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
@@ -38837,9 +38912,8 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
 
 /** Local visual reference draft: office panels with actual project values and existing actions. */
 function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, view, totals, area, rate, notices, finances }) {
-  const stage = renderOrderCleanProgress(o, { model: true });
-  const hues = ['#19bfae','#377cf4','#f7bb37','#ff9a1e','#a855f7','#22c55e','#38bdf8','#22c99a','#14b8a6'];
-  const stageHue = hues[stage.current] || (stage.overall === 100 ? hues[8] : '#94a3b8');
+  const stage = renderOrderCleanProgress(o, { model: true, reference: true });
+  const stageHue = stage.hue;
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   const owed = typeof orderClientOwes === 'function' ? orderClientOwes(o) : true;
   const historical = typeof orderPaidBeforeCrm === 'function' && orderPaidBeforeCrm(o);
@@ -38847,7 +38921,7 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
   const dueText = historical ? 'Оплачено до CRM' : !owed ? 'КП не принято' : fmtMoneyCents(orderDebt(o));
   const debtLabel = typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток';
   const proposal = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
-  const stateLabel = proposal?.status === 'Viewed' ? 'Клиент открыл КП' : proposal?.status === 'Sent' ? 'КП отправлено' : statusLabel(o.status);
+  const stateLabel = stage.current === 3 && proposal?.status === 'Viewed' ? 'Клиент открыл КП' : stage.current === 3 && proposal?.status === 'Sent' ? 'КП отправлено' : statusLabel(o.status);
   const actualNext = primary && primary.key !== 'add_services' ? primary : null;
   const stateDetail = actualNext?.sub || (stage.overall === 100 ? 'Этапы завершены' : stateLabel);
   const paidPct = view.amount > 0 ? Math.min(100, Math.round(paid / view.amount * 100)) : 0;
@@ -38856,14 +38930,16 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
   return `<section class="project-command-hero project-v2-office project-ref-office">
     <div class="project-ref-header-grid">
       <section class="project-ref-card project-ref-client">
-        ${projectPassHtml(o, c, { showVisit: false })}
-        <div class="project-ref-client-info">${c?.email ? `<span>${academyEsc(c.email)}</span>` : '<span>Почта не указана</span>'}<span>Менеджер: ${academyEsc(getUser(o.managerId || o.ownerId)?.name || 'не назначен')}</span><span>Замер: ${academyEsc(getUser(o.measurerId)?.name || 'не назначен')}</span></div>
+        <div class="project-ref-band" style="--ref-band:#8fdbc4"><b>Клиент</b><small>${academyEsc(o.number)}</small></div>
+        ${projectPassHtml(o, c, { showVisit: false, stageHue })}
+        <div class="project-ref-client-info">${c?.email ? `<span>${academyEsc(c.email)}</span>` : '<span>Почта не указана</span>'}</div>${projectReferenceTeamHtml(o)}
         <div class="project-ref-mini"><span>Метраж <b>${area>0 ? area.toFixed(2)+' sq ft' : 'Нет замеров'}</b></span><span>Цена за sq ft <b>${academyEsc(rate)}</b></span></div>
       </section>
-      <section class="project-ref-card project-ref-pulse">
+      <section class="project-ref-card project-ref-pulse" style="--project-stage-tone:${stageHue}">
+        <div class="project-ref-band" style="--ref-band:${stageHue}"><b>Пульс проекта</b><small>${academyEsc(stage.label || stateLabel)}</small></div>
         <div class="project-ref-pulse-top">
           <div class="project-ref-ring" style="--ref-progress:${stage.overall}%;--ref-ring:${stageHue}" role="progressbar" aria-label="Готовность проекта" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${stage.overall}"><div><b>${stage.overall}%</b><small>${stage.position ? `этап ${stage.position}/${stage.count}` : stage.label || 'Нет этапа'}</small></div></div>
-          <div class="project-ref-pulse-title"><div>ПУЛЬС ПРОЕКТА</div><h2>${academyEsc(actualNext?.title || stateLabel)}</h2><p>${academyEsc(stateDetail)}</p></div>
+          <div class="project-ref-pulse-title">${actualNext?.title && actualNext.title !== stateLabel ? `<span data-project-pulse-stage>${academyEsc(stateLabel)}</span>` : ''}<h2>${academyEsc(actualNext?.title || stateLabel)}</h2><p>${academyEsc(stateDetail)}</p></div>
           <div class="project-ref-next">${actualNext ? renderOrderActionCard(actualNext) : ''}<button type="button" class="btn-ghost" onclick="projectCardOpenWorkspace('payment')">Оплата и аванс</button></div>
         </div>
         <div class="project-ref-money-grid" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}>
@@ -38878,7 +38954,7 @@ function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, vi
         ${o.actSignature ? `<div class="project-command-signed">Акт подписан: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
       </section>
     </div>
-    <div class="project-v2-funnel project-ref-funnel">${renderOrderCleanProgress(o)}</div>
+    <div class="project-v2-funnel project-ref-funnel">${renderOrderCleanProgress(o, { reference: true })}</div>
   </section>`;
 }
 
