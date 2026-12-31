@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+const html=readFileSync("private/legacy/rolanpro-crm-cloud.html","utf8");
+const stages=readFileSync("private/legacy/production-stages.js","utf8");
+const fn=(s:string,n:string)=>s.slice(s.indexOf("function "+n+"("),s.indexOf("\n}\n",s.indexOf("function "+n+"("))+3);
+test("historical project defaults to one overview; explicit edit or unconfirmed draft alone uses entry form",()=>{
+  const f=fn(html,"renderOrderDetails");
+  assert.match(f,/\(plainEditOpen \|\| \(orderIsHistoricalDraft\(o\)/);
+  assert.match(f,/historyCardEditable\(o\) && !\(typeof projectEditLocked === 'function' && projectEditLocked\(o,u\)\)/);
+  assert.match(f,/projectIsHistory\(o\) && !orderIsHistoricalDraft\(o\) && canSeeMoney && \['owner','manager'\].includes\(u.role\)/);
+  assert.ok(f.indexOf("renderHistoricalProjectOverview(o, c, u)")<f.indexOf("projectCabinetHtml(o, c, u"));
+});
+test("historical overview reads existing economics and project facts, and has no live stage / sync commands",()=>{
+  const f=fn(stages,"renderHistoricalProjectOverview");
+  assert.match(f,/projectOwnerFinanceHtml\(o,u,\{historical:true,compact:true\}\)/);
+  assert.match(f,/u\?\.role === 'owner' && orderUserCanSeeInternalEconomics/);
+  assert.match(f,/orderRevenue\(o\)/);
+  assert.match(f,/orderPaidBeforeCrm\(o\)/);
+  assert.match(f,/projectEditStart/);
+  assert.doesNotMatch(f,/premiumSyncClientProposal|renderOrderCleanProgress|historyMarkDone|historyFinish|markDepositReceived|projectSetServiceProgress|openProjectInvoice|save\(\)/);
+});
+test("normal order entry clears previous edit and historical editor returns same id to overview",()=>{
+  assert.match(fn(html,"openOrder"),/state\.plainEditOrderId = null/);
+  assert.match(fn(stages,"historyDone"),/historyOpenFullCard\(oid\); return/);
+  assert.match(fn(stages,"historyOpenFullCard"),/state\.openOrderId = oid/);
+});

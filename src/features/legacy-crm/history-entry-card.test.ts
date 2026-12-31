@@ -89,8 +89,9 @@ test("edits on a closed project go through: price with history flag, total force
   assert.equal(installer.historyCardEditable(order()), false);
 });
 
-test("the project page opens the entry card for history projects and editing them does not reopen the funnel", () => {
-  assert.match(html, /\(projectIsHistory\(o\) \|\| plainEditOpen\) && historyCardEditable\(o\) && !state\.historyFullCard\?\.\[o\.id\]/);
+test("the project page opens overview for history projects; explicit entry editing does not reopen the funnel", () => {
+  assert.match(html, /\(plainEditOpen \|\| \(orderIsHistoricalDraft\(o\) && !state\.historyFullCard\?\.\[o\.id\]\)\) && historyCardEditable\(o\)/);
+  assert.match(html, /projectIsHistory\(o\) && !orderIsHistoricalDraft\(o\)[^\n]+renderHistoricalProjectOverview\(o, c, u\)/);
   assert.match(html, /function invalidateProjectEstimate\(o, reason = ''\) \{\n  if \(!o\) return;\n[^\n]*\n[^\n]*\n  if \(typeof projectIsHistory === 'function' && projectIsHistory\(o\)\) return;/);
   assert.match(stages, /function projectSetLinePrice\(oid, key, value, opts = \{\}\)/);
   assert.doesNotMatch(block, /^(const|let) /m);
