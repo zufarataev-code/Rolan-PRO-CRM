@@ -51,7 +51,8 @@ async function main(){
     browser=await chromium.launch({headless:true});
     for(const [role,width,mode] of cases){
       const context=await browser.newContext({viewport:{width,height:width<500?844:900},timezoneId:"America/Los_Angeles",reducedMotion:"reduce",...(width<500?{isMobile:true,hasTouch:true}: {})});
-      await context.addInitScript(`try{localStorage.setItem('rp-crm-calendar-map','0')}catch{}`);
+      const theme = (role === "owner" || role === "measurer") === (width === 390) ? "emerald" : "light";
+      await context.addInitScript((theme:string)=>{try{localStorage.setItem("rp-crm-calendar-map","0");localStorage.setItem("rolanpro.crm.theme.v1",theme)}catch{}},theme);
       const login=await context.request.post(BASE+"/api/v1/auth/login",{data:{email:people[role].email,password}});assert.equal(login.status(),200,role+" login");
       await context.addCookies((await context.cookies()).map((c:any)=>({...c,secure:false})));
       // Opening and closing are navigation only. Block background writes in the fixture.
@@ -67,12 +68,12 @@ async function main(){
       const initial=calendarViewHref({mode,anchor:mode==="week"?today:target,selected:mode==="week"?today:target,kind:"all",showMap:false,mapScope:"period",districtPeriod:"12",district:""});
       await page.goto(BASE+initial,{waitUntil:"domcontentloaded"});
       const modeText={week:"Неделя",day:"День",month:"Месяц"}[mode];
-      const period=page.getByRole("group",{name:"Период"});
+      const period=page.getByRole("group",{name:"Дата работ",exact:true});
       await period.getByRole("button",{name:modeText,exact:true}).waitFor({timeout:45_000});
-      if(mode==="week")await page.getByRole("button",{name:"Назад",exact:true}).click();
+      if(mode==="week")await period.getByRole("button",{name:"Назад",exact:true}).click();
       else{
-        await page.getByRole("button",{name:"Назад",exact:true}).click();
-        await page.getByRole("button",{name:"Вперёд",exact:true}).click();
+        await period.getByRole("button",{name:"Назад",exact:true}).click();
+        await period.getByRole("button",{name:"Вперёд",exact:true}).click();
       }
       const filter=page.locator("ol.crm-cal-kinds button").filter({hasText:kind==="install"?"Монтажи":"Замеры"});
       await filter.click();
@@ -109,7 +110,14 @@ async function main(){
         await page.waitForURL(expected,{timeout:30_000});
         await page.locator(`a[href*="${id}"]:visible`).first().waitFor({timeout:30_000});
       }
-      console.log("calendar period restored",role,width,mode,kind);
+      // Today is the only intentional reset, using precisely the shared control.
+      await period.getByRole("button",{name:"Сегодня",exact:true}).click();
+      await page.waitForURL((url:URL)=>{
+        const restored=readCalendarView(url.search,today,true);
+        return restored.mode==="day"&&restored.anchor===today&&restored.selected===today&&restored.kind===kind;
+      });
+      assert.equal(await period.getByRole("button",{name:"День",exact:true}).getAttribute("aria-pressed"),"true");
+      console.log("calendar period restored",role,width,mode,kind,theme);
       await context.close();
     }
   }finally{
