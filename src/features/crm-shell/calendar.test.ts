@@ -97,6 +97,7 @@ test("the installer calendar keeps only his installs, and a job with several wor
 
 test("calendar period labels follow the common CRM short date format", () => {
   assert.equal(calendarPeriodLabel("2026-12-30", "day"), "30 дек 2026");
-  assert.equal(calendarPeriodLabel("2026-12-30", "week"), "28 дек – 3 янв 2027");
+  assert.equal(calendarPeriodLabel("2026-12-30", "week", new Date(2026, 11, 30)), "28 дек – 3 янв 2027");
+  assert.equal(calendarPeriodLabel("2025-12-10", "week", new Date(2026, 11, 30)), "8–14 дек 2025");
   assert.equal(calendarPeriodLabel("2026-12-30", "month"), "Декабрь 2026");
 });

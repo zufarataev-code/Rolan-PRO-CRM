@@ -3,7 +3,7 @@
  * the viewer's own calendar, so nothing here depends on a time zone.
  */
 
-import { projectPeriodLabel } from "./project-period";
+import { formatProjectPeriodStart } from "./project-period";
 
 export type CalendarMode = "day" | "week" | "month";
 
@@ -64,9 +64,10 @@ export function rangeLabel(days: string[], anchor: string, mode: CalendarMode) {
 }
 
 /** Same date words as the common period filter, for the calendar's existing anchor. */
-export function calendarPeriodLabel(anchor: string, mode: CalendarMode) {
-  const [year, month, day] = anchor.split("-").map(Number);
-  return projectPeriodLabel(mode, 0, new Date(year, month - 1, day));
+export function calendarPeriodLabel(anchor: string, mode: CalendarMode, now = new Date()) {
+  const start = mode === "week" ? weekStart(anchor) : mode === "month" ? `${anchor.slice(0, 8)}01` : anchor;
+  const [year, month, day] = start.split("-").map(Number);
+  return formatProjectPeriodStart(mode, new Date(year, month - 1, day), now);
 }
 
 export function dayParts(key: string) {
