@@ -25,6 +25,7 @@ import { directWorkspacePresentation } from "@/features/legacy-crm/direct-worksp
 export const LEGACY_PAGE_FILES = [
   "rolanpro-crm-cloud.html",
   "production-stages.js",
+  "installer-rate-core.js",
   "project-cabinet.js",
   "owner-board.js",
   "project-claims.js",
@@ -63,7 +64,7 @@ export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number
   const stitched = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(
     composeProductionHtml(composeProductionHtml(composeProductionHtml(composeProductionHtml(
       composeProductionHtml(
-        composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["production-stages.js"]), files["project-cabinet.js"]),
+        composeProductionHtml(composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["installer-rate-core.js"]), files["production-stages.js"]), files["project-cabinet.js"]),
         files["owner-board.js"],
       ),
       files["project-claims.js"],

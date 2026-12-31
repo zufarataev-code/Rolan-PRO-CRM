@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import vm from 'node:vm';
+import { composeEngineSource, runCrmEngine } from '../crm-shell/engine';
+import { createFieldWorkspace } from './field-workspace';
+import { serviceSolutionsForViewer } from './service-solutions';
+import { ROLE_CODES } from '@/lib/auth/constants';
+
+const source = composeEngineSource();
+const owner = { legacyUserIds:['u_o1'], role:'owner' as const, timeZone:'America/Los_Angeles' };
+const seeded:any=runCrmEngine(null,owner,{model:'overview'},new vm.Script(source+'\ncrmShellRun=function(){seedDemo();migrateSchema();return JSON.stringify(db)};'));
+function sample() {
+  const data=structuredClone(seeded);
+  const film={id:'sample-f',category:'solar',brand:'Sample',model:'Reflective',wastePct:10,costPerSqft:1};
+  data.settings.catalog=[film];
+  data.settings.serviceOfferings=[{id:'solar-s',direction:'solar',name:'Silver',unit:'sqft',filmIds:['sample-f'],installerRatePerSqft:2.5,pricePerSqft:10}];
+  data.settings.installerRates._defaults.solar=4.25;
+  data.settings.installerRates.serviceTypes={SOLAR_FILM:4.25};
+  data.settings.installerRates.types['Sample Reflective']=4.25;
+  data.settings.installerPayRules={minimumPerVisit:200,travelFreeMiles:30,travelPerHour:20};
+  data.settings.seniorInstallerBonusEnabled=false;
+  data.settings.complexityCoefs.standard=1;
+  const crew=[{id:'sample-i1',name:'Installer A',role:'installer',active:true,payConfig:{type:'per_sqft'}},{id:'sample-i2',name:'Installer B',role:'installer',active:true,payConfig:{type:'per_sqft'}}];
+  data.users=[data.users.find((u:any)=>u.id==='u_o1'),...crew];
+  const dims=[[22,90,2],[32,92,16],[31,50,4],[26,76,2]];
+  const windows=dims.map(([width,height,qty],i)=>({id:'sample-w'+i,width:width*25.4,height:height*25.4,actualWidth:width*25.4,actualHeight:height*25.4,qty,actualQty:qty,catalogId:'sample-f',measureScope:'solar_film',filmType:'Sample Reflective',pricePerSqft:11.76}));
+  data.orders=[{id:'sample-o',number:'TEST-ONLY',clientId:data.clients[0]?.id,serviceType:'solar_film',status:'completed',quickProjectImportedCompleted:true,historyMode:true,complexity:'standard',installerIds:crew.map(x=>x.id),measurements:{rooms:[{id:'sample-r',windows}]},extraServices:[],extraExpenses:[],installationAt:'2026-12-21T17:00:00Z',installationDoneAt:'2026-12-21T23:00:00Z',actSignedAt:'2026-12-21T23:00:00Z',travel:{miles:9,minutes:15},paid:5000,payments:[],timeline:[]}];
+  return data;
+}
+const read=new vm.Script(source+`
+crmShellRun=function(input){
+  const {payload,viewer}=JSON.parse(input); db=payload; migrateSchema(); state.currentUserId=viewer.legacyUserIds[0]; state.lang='ru';
+  const o=db.orders.find(x=>x.id==='sample-o');
+  const line=projectLines(o)[0];
+  const pay=orderInstallerPayoutBreakdown(o);
+  return JSON.stringify({qty:line.qty,linePay:line.installerPay,pay:pay.byInstaller.map(x=>({userId:x.userId,amount:x.amount})),whole:pay.total,own:orderInstallerPayoutForUser(o,viewer.legacyUserIds[0]),canonical:orderPSS(o).installers,history:viewer.role==='owner'?historyEconomics(o).staff:null,weekly:calcUserPayoutForPeriod('sample-i1',new Date('2026-12-21T08:00:00Z'),new Date('2026-12-28T07:59:59Z'),[o]).breakdown.filter(x=>x.orderId===o.id).reduce((n,x)=>n+Number(x.amount||0),0)});
+};`);
+test('stitched actual CRM calculation has one crew budget for historic project on the owner and own installer screens',()=>{
+  const data=sample();
+  const result:any=runCrmEngine(data,owner,{model:'overview'},read);
+  assert.equal(result.qty,425.11);
+  assert.equal(Math.round(result.linePay*100)/100,1062.78);
+  assert.equal(result.whole,1062.78);
+  assert.deepEqual(result.pay.map((x:any)=>x.amount),[531.39,531.39]);
+  assert.equal(result.canonical,1062.78);
+  assert.equal(result.history,1062.78);
+  assert.equal(Math.round(result.weekly*100)/100,531.39);
+  const visible=serviceSolutionsForViewer(createFieldWorkspace(data,[ROLE_CODES.INSTALLER],['sample-i1']),false,['sample-i1'],['sample-i1']);
+  const installer={legacyUserIds:['sample-i1'],role:'installer' as const,timeZone:'America/Los_Angeles'};
+  const own:any=runCrmEngine(visible,installer,{model:'overview'},read);
+  assert.equal(own.own,531.39,'own earnings match owner project');
+  assert.equal(Math.round(own.weekly*100)/100,531.39);
+});

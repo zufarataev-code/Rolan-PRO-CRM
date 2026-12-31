@@ -1,5 +1,6 @@
 import { ROLE_CODES } from "@/lib/auth/constants";
-import { projectServicesFinished, projectServicesStarted, serviceGroupIds, serviceGroupName, serviceGroupScope } from "@/features/legacy-crm/service-solutions";
+import { canonicalFilmCategory, projectServicesFinished, projectServicesStarted, serviceGroupIds, serviceGroupName, serviceGroupScope } from "@/features/legacy-crm/service-solutions";
+import { resolveDirectoryMeasuredInstallerRate } from "../../../private/legacy/installer-rate-core.js";
 import { mergeFieldProductionStages } from "@/features/legacy-crm/production-stages";
 
 type JsonObject = Record<string, unknown>;
@@ -393,6 +394,28 @@ export function isPrivilegedLegacyWorkspaceRole(roles: readonly string[]) {
   return roles.includes(ROLE_CODES.OWNER) || roles.includes(ROLE_CODES.MANAGER);
 }
 
+/** Project only the input needed for the installer's own measured work.
+ * The protected directory remains owner-only; this transient field is stripped by
+ * FINANCIAL_KEY on field saves and is never written back to the workspace. */
+function projectOwnInstallerRates(order: JsonObject, settings: JsonObject, ids: Set<string>) {
+  const offerings = (Array.isArray(settings.serviceOfferings) ? settings.serviceOfferings : []).filter(isObject);
+  const catalog = (Array.isArray(settings.catalog) ? settings.catalog : []).filter(isObject);
+  const projectRate = (item: JsonObject, serviceId: string, measured: boolean) => {
+    if (!serviceCrew(order, serviceId).some(id => ids.has(id)) || item.offeringInstallerRate != null) return;
+    const offering = offerings.find(value => value.id === item.offeringId);
+    const film = catalog.find(value => value.id === item.catalogId);
+    const rate = item.offeringId
+      ? Math.max(0, Number(offering?.installerRatePerSqft) || 0)
+      : measured ? resolveDirectoryMeasuredInstallerRate(offerings, item.measureScope || item.serviceType || film?.category || order.serviceType, item.catalogId, canonicalFilmCategory) : null;
+    if (rate != null) item.resolvedInstallerRatePerSqft = rate;
+  };
+  const measurement = isObject(order.measurements) ? order.measurements : {};
+  for (const room of (Array.isArray(measurement.rooms) ? measurement.rooms : []).filter(isObject)) {
+    for (const win of (Array.isArray(room.windows) ? room.windows : []).filter(isObject)) projectRate(win, serviceIdForWindow(order, win), true);
+  }
+  for (const line of (Array.isArray(order.extraServices) ? order.extraServices : []).filter(isObject)) projectRate(line, `line:${line.id}`, line.quickProjectLine === true && line.unit === "sqft");
+}
+
 export function createFieldWorkspace(
   payload: JsonObject,
   roles: readonly string[],
@@ -436,6 +459,7 @@ export function createFieldWorkspace(
     .filter((client) => clientIds.has(String(client.id || "")))
     .map((client) => redactFinancialData(clone(client)));
   const settings = isObject(payload.settings) ? safeSettings(payload.settings, roles) : {};
+  if (roles.includes(ROLE_CODES.INSTALLER) && isObject(payload.settings) && isObject(payload.settings.automations)) settings.automations = { payrollPieceRate: payload.settings.automations.payrollPieceRate === true };
 
   return {
     _allowedLegacyUserIds: [...identityIds],
@@ -446,6 +470,7 @@ export function createFieldWorkspace(
       // The installer sees their own extra payment. Other people's amounts stay hidden,
       // and a field save cannot change these rows.
       if (roles.includes(ROLE_CODES.INSTALLER)) {
+        projectOwnInstallerRates(safe, isObject(payload.settings) ? payload.settings : {}, identityIds);
         safe.installerAdjustments = (Array.isArray(order.installerAdjustments) ? order.installerAdjustments : [])
           .filter(isObject)
           .filter((item) => identityIds.has(String(item.userId || "")) && item.archived !== true)

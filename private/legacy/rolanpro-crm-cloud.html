@@ -21599,11 +21599,7 @@ function windowAreaSqft(w) {
   return measurePanelAreaSqft(w);
 }
 function windowActualAreaSqft(w) {
-  if (Array.isArray(w.panels) && w.panels.length && w.actualPanels == null) return measurePanelAreaSqft(w);
-  const aw = Number(w.actualWidth) > 0 ? Number(w.actualWidth) : Number(w.width);
-  const ah = Number(w.actualHeight) > 0 ? Number(w.actualHeight) : Number(w.height);
-  const aq = typeof windowActualQtyOf === 'function' ? windowActualQtyOf(w) : ((w?.actualQty === 0 || w?.actualQty === '0') ? 0 : (w?.actualQty != null && w.actualQty !== '' && Number(w.actualQty) >= 0 ? Number(w.actualQty) : ((w?.qty === 0 || w?.qty === '0') ? 0 : (Number(w?.qty) || 1))));
-  return mm2_to_sqft((aw || 0) * (ah || 0)) * aq;
+  return actualGlassAreaSqft(w);
 }
 function windowRemovalRequired(w) {
   return w?.removalRequired === true || w?.removal_required === true;
@@ -22013,7 +22009,12 @@ function windowFilmCost(w) {
 // before the directory (no service) fall back to the old direction rates.
 function windowServiceInstallerRate(w) {
   if (w?.offeringId || w?.offeringInstallerRate != null) return serviceOfferingInstallerRate(w);
+  if (w?.resolvedInstallerRatePerSqft != null) return Math.max(0, Number(w.resolvedInstallerRatePerSqft) || 0);
   const c = windowCatalog(w);
+  const direction = w?.measureScope || c?.category || filmCategory(w?.filmType);
+  const directoryRate = typeof resolveDirectoryMeasuredInstallerRate === 'function'
+    ? resolveDirectoryMeasuredInstallerRate(db.settings.serviceOfferings, direction, w?.catalogId || c?.id, canonicalCatalogCategory) : null;
+  if (directoryRate != null) return directoryRate;
   const filmName = c ? `${c.brand} ${c.model}` : (w?.filmType || '');
   const explicit = db.settings.installerRates?.types?.[filmName];
   return explicit != null ? Number(explicit) || 0 : c ? installerServiceRateByCategory(canonicalCatalogCategory(c.category)) : filmRate(filmName);
@@ -22026,8 +22027,12 @@ function installerRateForWindow(_user, w) {
 }
 function installerRateForQuickLine(_user, line) {
   if (line?.offeringId || line?.offeringInstallerRate != null) return serviceOfferingInstallerRate(line);
+  if (line?.resolvedInstallerRatePerSqft != null) return Math.max(0, Number(line.resolvedInstallerRatePerSqft) || 0);
   const catalog = getCatalogItem(line?.catalogId);
-  const category = canonicalCatalogCategory(catalog?.category || primaryServiceInfo(line?.serviceType)?.catalogCategory || 'other');
+  const category = canonicalCatalogCategory(primaryServiceInfo(line?.serviceType)?.catalogCategory || catalog?.category || 'other');
+  const directoryRate = typeof resolveDirectoryMeasuredInstallerRate === 'function'
+    ? resolveDirectoryMeasuredInstallerRate(db.settings.serviceOfferings, category, line?.catalogId || catalog?.id, canonicalCatalogCategory) : null;
+  if (directoryRate != null) return directoryRate;
   const serviceCode = canonicalServiceCodeForOrderService(line?.serviceType);
   const serviceRate = Number(db.settings.installerRates?.serviceTypes?.[serviceCode]);
   return serviceRate > 0 ? serviceRate : installerServiceRateByCategory(category);
@@ -35598,7 +35603,7 @@ function projectQuickLineFilms(line, { allowOutOfStock = false } = {}) {
 
 /** The installer rate of the line's service, 0 when the service has none (the direction rate applies). */
 function serviceOfferingInstallerRate(line) {
-  const rate = Number(line?.offeringInstallerRate ?? serviceOffering(line?.offeringId)?.installerRatePerSqft);
+  const rate = Number(line?.offeringInstallerRate ?? line?.resolvedInstallerRatePerSqft ?? serviceOffering(line?.offeringId)?.installerRatePerSqft);
   return rate > 0 ? rate : 0;
 }
 
