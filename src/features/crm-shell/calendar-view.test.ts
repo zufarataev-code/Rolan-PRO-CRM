@@ -60,3 +60,23 @@ test("the legacy field calendar back button validates and follows only the same 
   await vm.runInContext("returnFromFieldCalendarProject()",context);
   assert.equal(assigned.at(-1),href);
 });
+
+test("installer technical card returns to the calendar only when opened from it", () => {
+  const html=readFileSync("private/legacy/rolanpro-crm-cloud.html","utf8");
+  const start=html.indexOf("function renderInstallerTechnicalWorkspace(");
+  const end=html.indexOf("\nfunction renderOrderDetails(",start);
+  const context=vm.createContext({
+    fieldCalendarReturnHref:()=>"/crm/calendar?mode=day&day=2026-12-19",
+    orderAddress:()=>"",measureAllWindows:()=>[],installerOrderPrimaryAction:()=>({}),
+    installerPayStatus:()=>({amount:0}),fmtMoney:()=>"0",academyEsc:(s:string)=>s,
+    fmtInstallSpan:()=>"",getOrderStatus:()=>({color:""}),T:()=>"",
+    renderOrderActionCard:()=>"",projectLines:()=>[],renderInstallerServiceProgress:()=>"",
+    renderTechnicalSheetHtml:()=>"",
+  });
+  vm.runInContext(html.slice(start,end),context);
+  const render=()=>vm.runInContext("renderInstallerTechnicalWorkspace({id:'p',number:'P1'}, {}, {id:'installer'})",context) as string;
+  assert.match(render(),/class="btn-ghost order-clean-back" onclick="returnFromFieldCalendarProject\(\)">← Календарь/);
+  Object.assign(context,{fieldCalendarReturnHref:()=>""});
+  assert.match(render(),/onclick="state.view='installations'; location.hash=''; render\(\);">← Работы/);
+  assert.doesNotMatch(render(),/returnFromFieldCalendarProject/);
+});
