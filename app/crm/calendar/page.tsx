@@ -4,6 +4,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ColourChips } from "@/features/crm-shell/project-colour-chips";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { calendarEventHref } from "@/features/crm-shell/calendar-route";
@@ -46,6 +47,7 @@ function EventCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
       <div className="mt-0.5 text-sm font-semibold wrap-anywhere">{event.client}</div>
+      <ColourChips directions={event.markerDirections} workKinds={event.markerWorkKinds} />
       {event.note ? <div className="text-muted-foreground text-xs wrap-anywhere">{event.note}</div> : null}
       <div className="mt-1 flex flex-wrap gap-1">
         {eventPeople(event).map((person) => (
@@ -90,6 +92,7 @@ function ServiceRow({ event }: { event: CrmCalendarEvent }) {
     <CrmLink href={useEventHref(event)} className="crm-cal-row" style={cardPaint(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{name}</span>
+      <ColourChips directions={event.markerDirections} compact />
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
           {people.slice(0, 3).map((person) => (
@@ -108,6 +111,7 @@ function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
     <section className="bg-card crm-cal-event crm-cal-group" aria-label={`${client}, ${serviceCountLabel(events.length)}`}>
       <div className="text-sm font-semibold wrap-anywhere">{client}</div>
       <div className="text-muted-foreground text-xs">{serviceCountLabel(events.length)}</div>
+      <ColourChips directions={events.flatMap(event => event.markerDirections || [])} />
       <div className="crm-cal-group-rows">
         {events.map((event) => (
           <ServiceRow key={event.id} event={event} />
@@ -150,6 +154,7 @@ function WeekCard({ event, onOpenTask }: { event: CrmCalendarEvent; onOpenTask?:
   const words = (event.client || "").split(/\s+/).filter(Boolean);
   const body = (<>
     <b className="crm-cal-event-kind crm-wk-kind">{event.mapNumber ? `${event.mapNumber} · ` : ""}{softHyphens(kind)}</b>
+    <ColourChips directions={event.markerDirections} compact />
     {event.time ? <span className="crm-wk-time">{event.time}</span> : null}
     {words.length ? <span className="crm-wk-client">{words.map((word, i) => <span key={i} className="crm-wk-word">{word}</span>)}</span> : null}
   </>);
@@ -446,7 +451,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
                       <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={cardPaint(calendarEventColor(event))}>
-                        {event.time} {event.service || event.client}
+                        {event.time} {event.service || event.client}<ColourChips directions={event.markerDirections} compact />
                       </span>
                     ))}
                     {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}
