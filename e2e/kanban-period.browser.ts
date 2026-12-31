@@ -71,8 +71,9 @@ async function main() {
       assert.equal(await boardBar.getByRole("button", { name: "Назад" }).isDisabled(), true);
       const box = await boardBar.boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
-      await boardBar.getByRole("button", { name: "День", exact: true }).click();
+      await boardBar.getByRole("button", { name: "Сегодня", exact: true }).click();
       await count(2);
+      assert.equal(await boardBar.getByRole("button", { name: "День", exact: true }).getAttribute("aria-pressed"), "true");
       const listQuery = new URL(page.url()).search;
       await boardBar.getByRole("button", { name: "Назад" }).click();
       await count(1);

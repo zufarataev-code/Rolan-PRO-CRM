@@ -23081,7 +23081,7 @@ function crmPeriodBar(screen, { label = 'Период', count = null, call = 'cr
   return `<div class="rp-period" data-rp-period="${academyEsc(screen)}" role="group" aria-label="${academyEsc(label)}">
     <span class="rp-period-label">${academyEsc(label)}</span>
     <div class="rp-period-step">${arrow('Назад', 'M15 5l-7 7 7 7', -1)}<span class="rp-period-range" aria-live="polite"><b data-period-label>${crmPeriodLabel(unit, offset, now)}</b>${typeof count === 'number' ? `<i data-period-count>${count}</i>` : ''}</span>${arrow('Вперёд', 'M9 5l7 7-7 7', 1)}</div>
-    <button type="button" class="rp-period-today" ${still || !offset ? 'data-off' : ''} ${press(unit, 0)}>Сегодня</button>
+    <button type="button" class="rp-period-today" ${press(!units || units.includes('day') ? 'day' : unit, 0)}>Сегодня</button>
     <div class="rp-period-units" role="group" aria-label="Единица периода">${CRM_PERIOD_UNITS.filter(([id]) => !units || units.includes(id)).map(([id, title]) => `<button type="button" aria-pressed="${unit === id}" ${press(id, 0)}>${title}</button>`).join('')}</div>
   </div>`;
 }
