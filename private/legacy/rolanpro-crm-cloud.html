@@ -25419,10 +25419,26 @@ function closeMobileSidebar() {
  * Field roles never draw the old calendar here: they open /crm/calendar, the same screen as the office.
  * The view is reset first, so coming back here never lands on the old calendar again.
  */
+// A standalone field project card keeps only a return destination inside the shared calendar.
+function fieldCalendarReturnHref() {
+  try {
+    const value = new URLSearchParams(String(location.search || '')).get('returnTo') || '';
+    return value.length <= 1800 && /^\/crm\/calendar(?:\?[A-Za-z0-9_=&-]+)?$/.test(value) ? value : '';
+  } catch (error) { return ''; }
+}
+async function returnFromFieldCalendarProject() {
+  // The old back button stayed in the legacy page while a save finished. Keep that protection when leaving it.
+  try {
+    if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges() && typeof cloudPersistConfirmed === 'function') {
+      if (!await cloudPersistConfirmed()) { alert('Изменения ещё не сохранены. Повторите выход после сохранения.'); return; }
+    }
+  } catch (error) { alert('Изменения ещё не сохранены. Повторите выход после сохранения.'); return; }
+  openFieldCalendar();
+}
 function openFieldCalendar() {
   state.view = 'dashboard';
   state.openOrderId = null;
-  location.assign('/crm/calendar');
+  location.assign(fieldCalendarReturnHref() || '/crm/calendar');
   return '<div class="card">Открываем календарь…</div>';
 }
 
@@ -39716,7 +39732,9 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
+      ${(isInstaller || u?.role === 'measurer') && fieldCalendarReturnHref()
+        ? '<button class="btn-ghost order-clean-back" onclick="returnFromFieldCalendarProject()">← Календарь</button>'
+        : `<button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>` }
       <div class="order-clean-heading">${academyEsc(c?.name || o.number || 'Проект')}</div>
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
@@ -39747,7 +39765,9 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   const primary = installerOrderPrimaryAction(o);
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
+      ${fieldCalendarReturnHref()
+        ? '<button class="btn-ghost order-clean-back" onclick="returnFromFieldCalendarProject()">← Календарь</button>'
+        : `<button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>`}
       <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${(() => { const s = typeof installerPayStatus === 'function' ? installerPayStatus(o, u?.id) : { amount: orderInstallerPayoutPerPerson(o, u?.id) }; return s.pending ? academyEsc(s.label) : fmtMoney(s.amount); })()}</b></span>
       ${typeof installerPayBreakdownHtml === 'function' ? installerPayBreakdownHtml(o, u?.id) : ''}
     </div>
