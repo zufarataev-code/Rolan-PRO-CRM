@@ -100,7 +100,12 @@ function shortDay(date: Date) {
 /** The words of the current range: «23 дек 2026», «21–27 дек», «Декабрь 2026». A week of another year names its year. */
 export function projectPeriodLabel(unit: string, offset = 0, now = new Date()) {
   if (!isProjectPeriodUnit(unit) || unit === "all") return "Всё время";
-  const start = projectPeriodAnchor(unit, offset, now);
+  return formatProjectPeriodStart(unit, projectPeriodAnchor(unit, offset, now), now);
+}
+
+/** Shared date label for a selected absolute period start. */
+export function formatProjectPeriodStart(unit: ProjectPeriodUnit, start: Date, now = new Date()) {
+  if (unit === "all") return "Всё время";
   if (unit === "day") return `${start.getDate()} ${MONTHS_SHORT[start.getMonth()]} ${start.getFullYear()}`;
   if (unit === "week") {
     const end = addDays(start, 6);
