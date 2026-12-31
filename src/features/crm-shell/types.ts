@@ -16,6 +16,9 @@ export type CrmProjectCard = {
   /** How long the project has been open. Leads are not on this board. */
   sla?: string;
   sourceTag?: { code: string; label: string; color: string; detail?: string | null } | null;
+  /** Calendar/Kanban paint metadata only. */
+  markerDirections?: string[];
+  markerWorkKinds?: string[];
   accent: { label: string; color: string } | null;
   next: string;
   /** The working CRM's key of the next step, when it has one (add_services opens the service picker). */
@@ -316,6 +319,10 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 export type CrmCalendarEvent = {
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint" | "task";
+  /** Paint metadata only; not part of the existing work filters. */
+  markerDirections?: string[];
+  markerWorkKinds?: string[];
+  markerWorkColor?: string;
   /** Work type of one service card: film, electric, finish, silicone, other. */
   workKind?: string;
   /** Every work type on the job. A job with several types counts in each installer chip. */

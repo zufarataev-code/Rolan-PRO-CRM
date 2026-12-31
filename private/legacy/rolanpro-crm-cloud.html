@@ -24322,7 +24322,7 @@ function calendarEventsForOrder(o, type) {
         if (dayKey(cursor) > dayKey(end)) break;
         days.push(new Date(cursor));
       }
-      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: group.name, service: { name: group.name, kind, end, day: index + 1, days: days.length } }));
+      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: group.name, service: { name: group.name, kind, end, day: index + 1, days: days.length, markerDirection: group.windows?.[0]?.measureScope || group.lines?.[0]?.serviceType || o.serviceType || "" } }));
     });
   }
   return calendarEventDatesForOrder(o, type).map((x, idx) => ({

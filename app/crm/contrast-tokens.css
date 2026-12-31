@@ -403,6 +403,8 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-info { color: #
 html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color: #ffc2c6 !important; }
 .rp-crm .rp-crm-dock svg { color: #e7f6ef !important; stroke: currentcolor; }
 .rp-crm .crm-cal-outside { border-style: dashed !important; opacity: .82; }
+/* A preceding/following month day remains dashed, but its event ink must not blend with the page. */
+.rp-crm .crm-cal-outside:has(.crm-cal-mini) { opacity: 1; }
 .rp-crm .rp-search-field input::placeholder { color: #35544e !important; -webkit-text-fill-color: #35544e !important; }
 .rp-crm .rp-search-field { background: #f4fbf7 !important; }
 .rp-crm :is(.crm-lead-period-seg, .crm-lead-days) i { opacity: 1; }
