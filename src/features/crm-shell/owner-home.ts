@@ -5,9 +5,9 @@
 
 import { breakEvenMeter, fixedCostsForPeriod, monthlyFixedTotal, periodOwnerProfit, type FixedCost } from "@/features/legacy-crm/fixed-profit";
 import { leadSourceRows } from "@/features/crm-shell/lead-sources";
-import type { CrmLeadSourceRow } from "@/features/crm-shell/types";
+import type { CrmLeadSourceRow, CrmOverview } from "@/features/crm-shell/types";
 
-export type OwnerPeriod = "week" | "month" | "quarter" | "year";
+export type OwnerPeriod = "day" | "week" | "month" | "quarter" | "year";
 
 export type OwnerOrder = {
   id: string;
@@ -51,6 +51,7 @@ function mondayOf(day: string) {
 export function ownerPeriodRange(period: OwnerPeriod, shift: number, now = new Date()) {
   const today = losAngelesDay(now);
   const offset = Number.isFinite(shift) ? Math.trunc(shift) : 0;
+  if (period === "day") { const start = shiftDay(today, offset); return { start, end: shiftDay(start, 1) }; }
   if (period === "month") {
     const [year, month] = today.split("-").map(Number);
     const start = new Date(Date.UTC(year, month - 1 + offset, 1));
@@ -74,6 +75,7 @@ export function ownerPeriodRange(period: OwnerPeriod, shift: number, now = new D
 
 export function ownerPeriodLabel(period: OwnerPeriod, range: { start: string; end: string }) {
   const last = shiftDay(range.end, -1);
+  if (period === "day") return new Date(`${range.start}T12:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   if (period === "week") return `${range.start.slice(8)}.${range.start.slice(5, 7)} – ${last.slice(8)}.${last.slice(5, 7)}`;
   if (period === "month") return new Date(`${range.start}T12:00:00Z`).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
   if (period === "quarter") return `${Math.floor((Number(range.start.slice(5, 7)) - 1) / 3) + 1} квартал ${range.start.slice(0, 4)}`;
@@ -132,21 +134,25 @@ export function ownerProfitBlock(input: {
   monthlyFixed: number | null;
   period: OwnerPeriod;
   taxPercent: number;
+  exactFixed?: number;
 }) {
   if (input.monthlyFixed == null || !(input.monthlyFixed > 0)) return null;
-  const fixed = fixedCostsForPeriod(input.monthlyFixed, input.period);
+  const fixed = input.exactFixed ?? fixedCostsForPeriod(input.monthlyFixed, input.period);
   const profit = periodOwnerProfit(input.contribution, fixed, input.taxPercent);
   const meter = breakEvenMeter(Math.max(0, input.contribution), fixed);
   return { ...profit, monthlyFixed: money(input.monthlyFixed), covered: meter.covered, target: meter.target, pct: meter.pct, reached: meter.reached, taxPercent: input.taxPercent };
 }
 
-export function monthlyFixedFromOpex(opex: unknown): number | null {
-  if (!Array.isArray(opex) || !opex.length) return null;
-  const costs: FixedCost[] = opex
+function companyFixedExpenses(opex: unknown) {
+  if (!Array.isArray(opex)) return [];
+  return opex
     .filter((item) => item && typeof item === "object")
     .map((item) => item as { name?: string; amount?: number; frequency?: string; active?: boolean; scope?: string; costBehavior?: string; category?: string })
-    .filter((item) => item.active !== false && item.scope !== "personal" && item.costBehavior !== "variable" && item.category !== "tax" && item.category !== "marketing")
-    .map((item) => {
+    .filter((item) => item.active !== false && item.scope !== "personal" && item.costBehavior !== "variable" && item.category !== "tax" && item.category !== "marketing" && Number(item.amount) > 0);
+}
+
+export function monthlyFixedFromOpex(opex: unknown): number | null {
+  const costs: FixedCost[] = companyFixedExpenses(opex).map((item) => {
       const amount = Math.max(0, Number(item.amount) || 0);
       const frequency = String(item.frequency || "monthly");
       const monthly = frequency === "daily" ? amount * 30 : frequency === "weekly" ? amount * 4.33 : frequency === "quarterly" ? amount / 3 : frequency === "yearly" || frequency === "annual" ? amount / 12 : amount;
@@ -154,6 +160,74 @@ export function monthlyFixedFromOpex(opex: unknown): number | null {
     });
   const total = monthlyFixedTotal(costs);
   return total > 0 ? total : null;
+}
+
+/** Calendar day allocation in LA. Cumulative cent rounding keeps month sums exact. */
+export function ownerFixedByDay(opex: unknown, range: { start: string; end: string }) {
+  const expenses = companyFixedExpenses(opex);
+  if (!expenses.length) return null;
+  const result: Record<string, number> = {};
+  for (let day = range.start; day < range.end; day = shiftDay(day, 1)) {
+    const [year, month, date] = day.split("-").map(Number);
+    const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    result[day] = money(expenses.reduce((sum, item) => {
+      const amount = Number(item.amount);
+      const frequency = item.frequency || "monthly";
+      if (frequency === "daily") return sum + amount;
+      if (frequency === "weekly") {
+        const n = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7 + 1;
+        return sum + money(amount * n / 7) - money(amount * (n - 1) / 7);
+      }
+      const monthly = frequency === "quarterly" ? amount / 3 : ["annual", "yearly"].includes(frequency) ? amount / 12 : amount;
+      return sum + money(monthly * date / days) - money(monthly * (date - 1) / days);
+    }, 0));
+  }
+  return result;
+}
+
+type OwnerPulse = NonNullable<CrmOverview["periodPulse"]>;
+type AdSource = "google" | "bank" | "crm" | "allocation";
+export function ownerPeriodCosts(input: {
+  pulse: OwnerPulse;
+  range: { start: string; end: string };
+  opex: unknown;
+  googleByDay: Record<string, number> | null;
+  bankByDay: Record<string, number> | null;
+}) {
+  const fixed = ownerFixedByDay(input.opex, input.range);
+  const bucket = (day: string) => input.pulse.period === "month" ? mondayOf(day) :
+    input.pulse.period === "quarter" || input.pulse.period === "year" ? day.slice(0, 7) : day;
+  const sumBuckets = (days: Record<string, number> | null) => {
+    const result: Record<string, number> = {};
+    for (const [day, amount] of Object.entries(days ?? {})) {
+      if (!inRange(day, input.range)) continue;
+      const key = bucket(day);
+      result[key] = money((result[key] ?? 0) + amount);
+    }
+    return result;
+  };
+  // Use one advertising source only: campaign spend and bank debits often represent the same cost.
+  const adSource: AdSource = Object.keys(input.bankByDay ?? {}).length ? "bank" :
+    Object.keys(input.googleByDay ?? {}).length ? "google" :
+    input.pulse.rows.some(row => (row.advertisingCash ?? 0) > 0) ? "crm" : "allocation";
+  const ads = adSource === "google" ? sumBuckets(input.googleByDay) : adSource === "bank" ? sumBuckets(input.bankByDay) : {};
+  const fixedBuckets = sumBuckets(fixed);
+  const rows = input.pulse.rows.map(row => {
+    const allocation = row.advertisingAllocated ?? 0;
+    const advertising = adSource === "allocation" ? allocation : adSource === "crm" ? row.advertisingCash ?? 0 : ads[row.key] ?? null;
+    const fixedCosts = fixed ? fixedBuckets[row.key] ?? 0 : null;
+    // Net already contains planned advertising. Replace it; never subtract ads twice.
+    const contribution = money(row.net + allocation - (advertising ?? allocation));
+    return { key: row.key, advertising, fixedCosts, contribution, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
+  });
+  return {
+    adSource,
+    advertising: money(rows.reduce((sum, row) => sum + (row.advertising ?? 0), 0)),
+    incompleteAdvertising: rows.some(row => row.advertising == null),
+    fixedCosts: fixed == null ? null : money(Object.values(fixed).reduce((sum, amount) => sum + amount, 0)),
+    contribution: money(rows.reduce((sum, row) => sum + row.contribution, 0)),
+    rows,
+  };
 }
 
 export function ownerClaims(orders: OwnerOrder[], clients: OwnerClient[], slaHours: number, now = new Date()) {

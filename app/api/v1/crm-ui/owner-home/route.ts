@@ -20,6 +20,7 @@ import {
   ownerPeriodLabel,
   ownerPeriodRange,
   ownerProfitBlock,
+  ownerPeriodCosts,
   ownerSources,
   pendingMaterials,
   type OwnerOrder,
@@ -29,7 +30,7 @@ import type { CrmCalendar, CrmOverview, CrmProjectsBoard } from "@/features/crm-
 
 export const dynamic = "force-dynamic";
 
-const PERIODS = new Set<OwnerPeriod>(["week", "month", "quarter", "year"]);
+const PERIODS = new Set<OwnerPeriod>(["day", "week", "month", "quarter", "year"]);
 
 export async function GET(request: NextRequest) {
   const auth = await requireRequestSession(request, [ROLE_CODES.OWNER]);
@@ -49,16 +50,27 @@ export async function GET(request: NextRequest) {
     timeZone: "America/Los_Angeles",
   };
   const range = ownerPeriodRange(period, Number.isFinite(shift) ? shift : 0);
+  const periodQueries = Promise.all([
+    prisma.lead.findMany({
+      where: { created_at: { gte: losAngelesMidnight(range.start), lt: losAngelesMidnight(range.end) } },
+      select: { lead_id: true, source_tag: true, source_tag_detail: true, created_at: true },
+    }).catch(() => null),
+    prisma.googleAdsDailyCost.findMany({
+      where: { currency: "USD", segments_date: { gte: new Date(`${range.start}T00:00:00Z`), lt: new Date(`${range.end}T00:00:00Z`) } },
+      select: { cost_amount: true, segments_date: true },
+    }).catch(() => null),
+  ]);
   let overview: CrmOverview;
   let board: CrmProjectsBoard;
   let calendar: CrmCalendar;
   try {
-    overview = await withOverviewMoney(
+    const overviewPromise = withOverviewMoney(
       runCrmEngine<Record<string, unknown>>(payload, viewer, { model: "overview", period, shift: Number.isFinite(shift) ? shift : 0 }),
-      { owner: true, userId: auth.session.user.user_id },
-    ) as unknown as CrmOverview;
+      { owner: true, userId: auth.session.user.user_id }, range,
+    );
+    const consultationsPromise = readConsultations(request).catch(() => null);
     board = runCrmEngine<CrmProjectsBoard>(payload, viewer, { model: "projects" });
-    const consultationsResponse = await readConsultations(request).catch(() => null);
+    const consultationsResponse = await consultationsPromise;
     const consultations = consultationsResponse?.ok ? ((await consultationsResponse.json()) as { data?: { items?: unknown[] } }).data?.items : undefined;
     const mapFrom = new Date();
     mapFrom.setDate(mapFrom.getDate() - 21);
@@ -67,6 +79,7 @@ export async function GET(request: NextRequest) {
     const ymd = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
     calendar = runCrmEngine<CrmCalendar>(payload, viewer, { model: "calendar", from: ymd(mapFrom), to: ymd(mapTo) }, undefined, { consultations: Array.isArray(consultations) ? consultations : undefined });
     if (calendar.map) calendar.map = { ...calendar.map, key: getEnv().googleMapsApiKey };
+    overview = await overviewPromise as unknown as CrmOverview;
   } catch (error) {
     console.error("[crm-shell] owner home", error);
     return apiError(500, "calculation_failed", "Не удалось посчитать данные.");
@@ -79,18 +92,18 @@ export async function GET(request: NextRequest) {
   const cards = board.columns.filter((column) => column.id !== "done").flatMap((column) => column.cards);
   const revenue = new Map(board.columns.flatMap((column) => column.cards).map((card) => [card.id, card.sum]));
 
-  const [leads, spendRows] = await Promise.all([
-    prisma.lead.findMany({
-      where: { created_at: { gte: losAngelesMidnight(range.start), lt: losAngelesMidnight(range.end) } },
-      select: { lead_id: true, source_tag: true, source_tag_detail: true, created_at: true },
-    }).catch(() => null),
-    prisma.googleAdsDailyCost.findMany({
-      where: { segments_date: { gte: new Date(`${range.start}T00:00:00Z`), lt: new Date(`${range.end}T00:00:00Z`) } },
-      select: { cost_amount: true },
-    }).catch(() => null),
-  ]);
+  const [leads, spendRows] = await periodQueries;
 
   const spend = spendRows && spendRows.length ? Math.round(spendRows.reduce((sum, row) => sum + Number(row.cost_amount), 0) * 100) / 100 : null;
+  const googleByDay: Record<string, number> = {};
+  for (const row of spendRows ?? []) {
+    const day = row.segments_date.toISOString().slice(0, 10);
+    googleByDay[day] = (googleByDay[day] ?? 0) + Number(row.cost_amount);
+  }
+  const periodCosts = overview.periodPulse ? ownerPeriodCosts({
+    pulse: overview.periodPulse, range, opex: payload.opex, googleByDay,
+    bankByDay: overview.bank?.connected && !overview.bank.test ? overview.bank.advertisingByDay ?? null : null,
+  }) : null;
   const slaHours = Math.max(1, Number((settings.claimRules as { slaHours?: number } | undefined)?.slaHours) || 48);
   const districts = aggregateDistricts({
     orders: orders as never,
@@ -110,8 +123,10 @@ export async function GET(request: NextRequest) {
     funnel: ownerFunnel({ leads: (leads ?? []).map((lead) => ({ createdAt: lead.created_at })), orders, range }),
     sources: ownerSources((leads ?? []).map((lead) => ({ id: lead.lead_id, code: lead.source_tag, detail: lead.source_tag_detail })), spend),
     leadsLoaded: leads != null,
+    periodCosts,
     profit: ownerProfitBlock({
-      contribution: overview.periodPulse?.totals.net ?? 0,
+      contribution: periodCosts?.contribution ?? overview.periodPulse?.totals.net ?? 0,
+      exactFixed: periodCosts?.fixedCosts ?? undefined,
       monthlyFixed: monthlyFixedFromOpex(payload.opex),
       period,
       taxPercent: rules.taxPercent,

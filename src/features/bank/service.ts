@@ -333,7 +333,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
   const moved = range && accounts.length
     ? await prisma.bankTransaction.findMany({
       where: { account_id: { in: accounts.map((account) => account.accountId) }, removed_at: null, amount: { gt: 0 }, date: { gte: range.gte, lt: range.lt } },
-      select: { amount: true, category_code: true },
+      select: { amount: true, category_code: true, date: true, pending: true },
     })
     : [];
   // The bank gives only a part of the past: a period before this day is not «nothing was spent».
@@ -341,6 +341,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     ? await prisma.bankTransaction.findFirst({ where: { account_id: { in: accounts.map((account) => account.accountId) }, removed_at: null }, orderBy: { date: "asc" }, select: { date: true } })
     : null;
   const groups = new Map<string, { code: string; label: string; total: number; count: number }>();
+  const advertisingByDay: Record<string, number> = {};
   for (const row of moved) {
     const category = BANK_CATEGORIES.find((item) => item.code === row.category_code) ?? null;
     if (category?.kind === "transfer") continue;
@@ -349,6 +350,10 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     group.total = cents(group.total + Number(row.amount));
     group.count += 1;
     groups.set(code, group);
+    if (code === "ADVERTISING" && !row.pending) {
+      const day = row.date.toISOString().slice(0, 10);
+      advertisingByDay[day] = cents((advertisingByDay[day] ?? 0) + Number(row.amount));
+    }
   }
   const spent = [...groups.values()].sort((a, b) => b.total - a.total);
   return {
@@ -359,6 +364,7 @@ export async function bankMoney(from?: string | null, to?: string | null) {
     syncedAt: synced.length ? new Date(Math.max(...synced)).toISOString() : null,
     since: first ? first.date.toISOString().slice(0, 10) : null,
     spent,
+    advertisingByDay,
     spentTotal: cents(spent.reduce((sum, row) => sum + row.total, 0)),
   };
 }

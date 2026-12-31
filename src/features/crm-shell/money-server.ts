@@ -105,17 +105,17 @@ async function freshLeads(managerId: string | null) {
 }
 
 /** «Главная»: leads nobody called for everyone, the bank balance for the owner only. */
-export async function withOverviewMoney(result: Record<string, unknown>, viewer: { owner: boolean; userId: string }) {
+export async function withOverviewMoney(result: Record<string, unknown>, viewer: { owner: boolean; userId: string }, period?: { start: string; end: string }) {
   const [newLeads, bank, leadHome] = await Promise.all([
     freshLeads(viewer.owner ? null : viewer.userId),
-    viewer.owner ? safeBank() : null,
+    viewer.owner ? safeBank(period?.start, period?.end) : null,
     viewer.owner ? ownerLeadHome() : Promise.resolve(null),
   ]);
   const missedKp = Array.isArray(result.missedKp) ? (result.missedKp as CrmMissedRow[]) : [];
   return {
     ...result,
     newLeads,
-    bank: bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin) } : null,
+    bank: bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin), advertisingByDay: bank.advertisingByDay } : null,
     ownerHome: viewer.owner
       ? {
           leads: leadHome?.leads ?? null,

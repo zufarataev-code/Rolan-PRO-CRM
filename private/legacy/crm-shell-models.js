@@ -494,7 +494,7 @@ function crmShellPeriodPulse(user, period, shift) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
   };
   const ensure = key => {
-    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0 });
+    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0, advertisingAllocated: 0, advertisingCash: 0 });
     return buckets.get(key);
   };
   if (kind === 'day') {
@@ -526,7 +526,9 @@ function crmShellPeriodPulse(user, period, shift) {
     if (done >= start && done < end) {
       const bucket = ensure(bucketKey(done));
       const revenue = Number(orderRevenue(order)) || 0;
-      const costs = Number(orderPSS(order).total) || 0;
+      const pss = orderPSS(order);
+      const costs = Number(pss.total) || 0;
+      bucket.advertisingAllocated += Number(pss.marketing) || 0;
       bucket.installs += order.installationDoneAt ? 1 : 0;
       // Every job the sum beside it holds, one closed by the signed act included.
       bucket.works += 1;
@@ -538,6 +540,12 @@ function crmShellPeriodPulse(user, period, shift) {
   // Money in: every payment on its own day, the same rows «Деньги» adds up. The company's money is the owner's alone.
   if (user.role === 'owner') crmShellMoneyIncomeRows(user).forEach(row => {
     if (row.date && row.date >= start && row.date < end) ensure(bucketKey(row.date)).received += row.amount;
+  });
+  // Only actual business advertising entered in the money journal, not the project allocation.
+  if (user.role === "owner") financeManualRows().forEach(row => {
+    if (row.type !== "expense" || row.scope === "personal" || row.category !== "marketing") return;
+    const date = financeDate(row.date);
+    if (row.date && date >= start && date < end) ensure(bucketKey(date)).advertisingCash += Number(row.amount) || 0;
   });
   let payrollTotal = 0;
   (db.users || []).filter(person => person && person.active !== false && person.role !== 'owner').forEach(person => {
@@ -566,6 +574,8 @@ function crmShellPeriodPulse(user, period, shift) {
     received: Math.round(row.received * 100) / 100,
     payroll: Math.round(row.payroll * 100) / 100,
     costs: Math.round(row.costs * 100) / 100,
+    advertisingAllocated: crmShellCents(row.advertisingAllocated),
+    advertisingCash: crmShellCents(row.advertisingCash),
     net: Math.round(row.net * 100) / 100,
     marginPct: row.revenue > 0 ? Math.round((row.net / row.revenue) * 1000) / 10 : 0,
     label: kind === 'all' ? row.key : kind === 'day' || kind === 'week'
