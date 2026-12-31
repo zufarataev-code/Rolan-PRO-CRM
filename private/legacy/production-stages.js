@@ -2979,6 +2979,7 @@ function financeOpenTransactionModal() {
     .map(o => `<option value="${o.id}">${academyEsc(o.number || o.id)} · ${academyEsc(getClient(o.clientId)?.name || '')}</option>`).join('');
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-6" style="max-width:38rem">
     <div class="flex items-center justify-between gap-3 mb-3"><div><h3 class="font-semibold text-lg">Новая операция</h3><p class="text-xs text-gray-500">Только фактическое движение денег</p></div><button class="btn-ghost" onclick="closeModal()">✕</button></div>
+    ${financeBankAccountPickerHtml()}
     <button class="btn-ghost mb-2" onclick="financeStartVoiceDraft()">🎙 Продиктовать расход</button><p id="fin-voice-status" class="text-xs text-gray-500"></p><div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <div><label>Тип</label><select id="fin-type" onchange="financeTransactionTypeChanged()"><option value="income">Приход</option><option value="expense">Расход</option><option value="transfer">Перевод</option></select></div>
       <div><label>Сумма ($)</label><input id="fin-amount" type="number" min="0" step="0.01" placeholder="0.00"></div>
@@ -2993,12 +2994,14 @@ function financeOpenTransactionModal() {
       <div><label>Теги</label><input id="fin-tags" placeholder="smart, склад, срочно"></div>
       <div class="md:col-span-2"><label>Комментарий</label><input id="fin-note" placeholder="Назначение платежа"></div>
     </div>
-    <div class="flex justify-end gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="financeSaveTransaction()">Сохранить операцию</button></div>
+    <div class="flex justify-end gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button id="fin-manual-save" class="btn-primary" onclick="financeSaveTransaction()">Сохранить операцию</button></div>
   </div></div>`;
   render();
+  void financeLoadConnectedBankAccounts();
 }
 
 function financeSaveTransaction() {
+  if (document.getElementById('fin-bank-account')?.value) return alert('Откройте операции выбранного банка; не записывайте банковский платёж повторно.');
   const type = document.getElementById('fin-type')?.value;
   const amount = Math.abs(Number(document.getElementById('fin-amount')?.value) || 0);
   const accountId = document.getElementById('fin-account')?.value;

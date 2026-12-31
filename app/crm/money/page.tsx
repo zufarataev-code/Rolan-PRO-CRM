@@ -151,7 +151,9 @@ function Overview({ data, today }: { data: CrmMoney; today: string }) {
 export default function CrmMoneyPage() {
   const owner = useCrmRole() === "owner";
   const router = useRouter();
-  const tab = crmMoneyTab(useSearchParams().get("tab"));
+  const params = useSearchParams();
+  const tab = crmMoneyTab(params.get("tab"));
+  const bankAccount = params.get("account") ?? "";
   const { choice, setChoice } = useCrmPeriod("money", NO_ROWS, () => null, { unit: "week", offset: 0 });
   const { data, error, loading, reload } = useCrmData<CrmMoney>(`/api/v1/crm-ui/money?period=${choice.unit}&shift=${choice.offset}`, { enabled: owner });
   const today = useViewerToday();
@@ -192,7 +194,7 @@ export default function CrmMoneyPage() {
           {data ? <Overview data={data} today={today} /> : null}
         </>
       ) : null}
-      {tab === "accounts" ? <BankFeeds embedded /> : null}
+      {tab === "accounts" ? <BankFeeds key={bankAccount} embedded initialAccountId={bankAccount} /> : null}
     </div>
   );
 }
