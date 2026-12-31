@@ -62,7 +62,8 @@ async function main() {
         const label = `${phone ? 'phone' : 'desktop'}-${theme === 'light' ? 'light' : 'dark'}`;
         const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
         await context.addInitScript(`window.__name = window.__name || ((fn) => fn); localStorage.setItem('rolanpro.crm.theme.v1', '${theme}');`);
-        const login = await context.request.post(BASE + '/api/v1/auth/login', {data: {email: owner.email, password}});
+        // One dropped connection while signing in must not fail the check, same as in the board and lead checks.
+        const login = await context.request.post(BASE + '/api/v1/auth/login', {data: {email: owner.email, password}, maxRetries: 1});
         assert.equal(login.status(), 200, 'login failed');
         await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
         const page = await context.newPage();
