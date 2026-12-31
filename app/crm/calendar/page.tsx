@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ColourChips } from "@/features/crm-shell/project-colour-chips";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, installerCalendarEvents, rangeLabel, serviceCountLabel, shiftAnchor, softHyphens, solidCardColors, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { calendarViewHref, readCalendarView, type CalendarView } from "@/features/crm-shell/calendar-view";
 import { calendarEventHref } from "@/features/crm-shell/calendar-route";
 import { CrmLink } from "@/features/crm-shell/crm-link";
 import { TaskFormDialog } from "@/features/crm-shell/task-form-dialog";
@@ -30,9 +32,10 @@ function cardPaint(color: string) {
 const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.split(/,\s*/).filter(Boolean) : []);
 
 /** Use the authenticated React role, not a DOM attribute which may not exist during hydration. */
+const CalendarReturnContext = createContext("/crm/calendar");
 function useEventHref(event: CrmCalendarEvent) {
   const role = useCrmRole();
-  return calendarEventHref(event, role, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
+  return calendarEventHref(event, role, useContext(CalendarReturnContext));
 }
 
 /** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
@@ -241,19 +244,24 @@ export default function CrmCalendarPage() {
 }
 
 function CalendarScreen({ initialToday }: { initialToday: string }) {
-  const [mode, setMode] = useState<CalendarMode>("week");
-  const [anchor, setAnchor] = useState(initialToday);
-  const [selected, setSelected] = useState(initialToday);
+  // The router knows the incoming address before window.location is committed during client navigation.
+  const incomingSearch = useSearchParams().toString();
+  const [view, setView] = useState(() => readCalendarView(incomingSearch, initialToday, readShowMap()));
+  const { mode, anchor, selected, kind, districtPeriod, district, showMap, mapScope } = view;
+  const change = <K extends keyof CalendarView>(key: K, value: CalendarView[K]) => setView(current => ({ ...current, [key]: value }));
+  const setMode = (value: CalendarMode) => change("mode", value);
+  const setAnchor = (value: string) => change("anchor", value);
+  const setSelected = (value: string) => change("selected", value);
+  const setKind = (value: string) => change("kind", value);
+  const setDistrictPeriod = (value: CalendarView["districtPeriod"]) => change("districtPeriod", value);
+  const setDistrict = (value: string) => change("district", value);
+  const setShowMap = (value: boolean) => change("showMap", value);
+  const setMapScope = (value: CalendarView["mapScope"]) => change("mapScope", value);
   const role = useCrmRole();
-  const [kind, setKind] = useState("all");
   // Owner, 2026-12-26: «один в один» — the installer gets the owner's calendar screen; the data stays his own installs.
   const ownInstalls = role === "installer";
   const office = role === "owner" || role === "manager";
-  const [districtPeriod, setDistrictPeriod] = useState<"3" | "6" | "12" | "all">("12");
-  const [district, setDistrict] = useState("");
   const districts = useCrmData<CrmDistricts>(`/api/v1/crm-ui/districts?period=${districtPeriod}`, { enabled: office });
-  const [showMap, setShowMap] = useState(readShowMap);
-  const [mapScope, setMapScope] = useState<"period" | "day">("period");
   const [taskForm, setTaskForm] = useState<{ day: string; time?: string; taskId?: string } | null>(null);
   const canCreateTask = role === "owner" || role === "manager";
   const openTaskForm = (day: string, time?: string, taskId?: string) => {
@@ -279,6 +287,48 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
   const kindCount = (id: string) => visibleEvents.filter((event) => id === "all" || event.kind === id).length;
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
+  // The effective selected day is explicit even after stepping out of the original period.
+  const returnHref = calendarViewHref({ ...view, selected: selectedDay });
+  useEffect(() => {
+    // Replace, don't push: the browser's Back from the project is still one step.
+    if (window.location.pathname === "/crm/calendar" && window.location.pathname + window.location.search !== returnHref)
+      window.history.replaceState(window.history.state, "", returnHref);
+  }, [returnHref]);
+  useEffect(() => {
+    const restore = () => setView(readCalendarView(window.location.search, initialToday, readShowMap()));
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [initialToday]);
+
+  const initialReturn = useRef(returnHref);
+  const rememberScroll = (event: MouseEvent<HTMLDivElement>) => {
+    const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+    if (!(link instanceof HTMLAnchorElement) || !(/\/crm\/projects\/|\/legacy-crm(?:[?#])/.test(link.getAttribute("href") || ""))) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    try {
+      const main = document.querySelector(".rp-main-brand");
+      sessionStorage.setItem("rp-calendar-scroll:" + returnHref, JSON.stringify({ at: Date.now(), page: window.scrollY, main: main?.scrollTop || 0 }));
+    } catch { /* navigation does not depend on storage */ }
+  };
+  const scrollRestored = useRef(false);
+  useEffect(() => {
+    if (!data || loading || scrollRestored.current) return;
+    scrollRestored.current = true;
+    try {
+      const key = "rp-calendar-scroll:" + initialReturn.current;
+      const raw = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { at: number; page: number; main: number };
+      if (!Number.isFinite(saved.at) || Date.now() - saved.at > 60 * 60 * 1000 || !Number.isFinite(saved.page) || !Number.isFinite(saved.main)) return;
+      const frame = requestAnimationFrame(() => {
+        window.scrollTo(0, Math.max(0, saved.page));
+        document.querySelector(".rp-main-brand")?.scrollTo(0, Math.max(0, saved.main));
+      });
+      return () => cancelAnimationFrame(frame);
+    } catch { /* optional scroll restoration */ }
+  }, [data, loading]);
+
 
   const numberedByDay = useMemo(() => {
     if (!office) return byDay;
@@ -328,7 +378,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   };
 
   return (
-    <div className={cn("crm-projects-skin", mode === "week" && "crm-cal-week")}>
+    <CalendarReturnContext.Provider value={returnHref}>
+    <div onClickCapture={rememberScroll} className={cn("crm-projects-skin", mode === "week" && "crm-cal-week")}>
       {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
 
@@ -620,5 +671,6 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         onSaved={() => void reload()}
       />
     </div>
+    </CalendarReturnContext.Provider>
   );
 }
