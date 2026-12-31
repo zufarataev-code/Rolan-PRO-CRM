@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useNearViewport } from "@/features/crm-shell/use-near-viewport";
 import { noteInitials, noteTimeLa, type StaffNote } from "@/features/staff-notes/model";
 
-type NotesAnswer = { notes?: StaffNote[]; canWrite?: boolean; canSeeArchived?: boolean };
+type NotesAnswer = { notes?: StaffNote[]; canWrite?: boolean; canSeeArchived?: boolean; viewerId?: string };
 
 async function readNotes(leadId: string, archived: boolean): Promise<NotesAnswer> {
   const response = await fetch(`/api/v1/leads/${encodeURIComponent(leadId)}/notes${archived ? "?archived=1" : ""}`, { credentials: "same-origin" });
@@ -24,6 +25,8 @@ function Avatar({ note }: { note: StaffNote }) {
 
 /** Notes block of a lead card: latest notes, pin, edit, archive. */
 export function LeadNotes({ leadId, onCount }: { leadId: string; onCount?: (count: number) => void }) {
+  const ref = useRef<HTMLElement>(null);
+  const seen = useNearViewport(ref);
   const [notes, setNotes] = useState<StaffNote[]>([]);
   const [canWrite, setCanWrite] = useState(false);
   const [canSeeArchived, setCanSeeArchived] = useState(false);
@@ -41,18 +44,16 @@ export function LeadNotes({ leadId, onCount }: { leadId: string; onCount?: (coun
     setNotes(rows);
     setCanWrite(answer.canWrite === true);
     setCanSeeArchived(answer.canSeeArchived === true);
+    setMe(answer.viewerId || "");
     onCount?.(rows.filter((note) => !note.archived).length);
   };
 
   useEffect(() => {
-    void reload(false);
-    void fetch("/api/v1/auth/me", { credentials: "same-origin" })
-      .then((response) => response.json())
-      .then((body: { data?: { user?: { user_id?: string } } }) => setMe(body.data?.user?.user_id || ""))
-      .catch(() => undefined);
-    // The lead id is the only input; reload closes over the archive switch on purpose.
+    if (!seen) return;
+    void reload(false).catch(() => setError("Не удалось загрузить заметки."));
+    // The first visible read starts once; scrolling away never discards the draft or loaded notes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leadId]);
+  }, [leadId, seen]);
 
   const shown = useMemo(() => {
     const rows = showArchived ? notes : notes.filter((note) => !note.archived);
@@ -115,7 +116,7 @@ export function LeadNotes({ leadId, onCount }: { leadId: string; onCount?: (coun
   };
 
   return (
-    <section className="crm-notes" data-lead-notes={leadId}>
+    <section ref={ref} className="crm-notes" data-lead-notes={leadId}>
       <div className="crm-notes-head">
         <span className="crm-notes-title">Заметки</span>
         {active.length ? <span className="crm-notes-count">{active.length}</span> : null}
