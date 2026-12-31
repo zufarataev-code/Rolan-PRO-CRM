@@ -109,7 +109,11 @@ test('an old TintWiz order is not a debt, and nothing about its money is written
   const pulse = fn(html, "projectOperationalPulseHtml");
   assert.match(pulse, /historical = typeof orderPaidBeforeCrm[\s\S]*?historical \? 'Оплачено до CRM'/);
   assert.doesNotMatch(pulse, /(?:save|addPayment|syncOrderPaid)\(|o\.(?:paid|payments|paidAt)\s*=/);
-  assert.equal(users, 15, 'a new use of the rule needs a look: it may only touch debts or show the historical marker read-only');
+  const reference = fn(html, 'projectReferenceHeaderHtml');
+  assert.match(reference, /historical = typeof orderPaidBeforeCrm[\s\S]*?historical \? 'Оплачено до CRM'/);
+  assert.match(reference, /deposit = !historical/);
+  assert.doesNotMatch(reference, /(?:save|addPayment|syncOrderPaid)\(|o\.(?:paid|payments|paidAt)\s*=/);
+  assert.equal(users, 16, 'a new use of the rule needs a look: it may only touch debts or show the historical marker read-only');
 });
 
 test('the owner returns an old order to the debts and takes the mark off; others cannot', () => {

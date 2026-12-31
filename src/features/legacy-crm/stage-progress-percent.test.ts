@@ -84,3 +84,17 @@ test('the fill is drawn in the live CRM style: stage colour, white on the filled
   assert.match(html, /\.order-clean-stage-btn-fill \{ display:block; height:100%; width: var\(--stage-pct, 0%\); background: var\(--stage\)/);
   assert.match(html, /\.order-clean-stage-btn\.current \.order-clean-stage-btn-fill \{ background:#fff; \}/);
 });
+
+
+test("reference Pulse uses exactly the existing progress model, including skipped stages", () => {
+  const c = load(null, 2);
+  const order = { id:'o', status:'measurement_scheduled', consultationAt:'2026-12-01T10:00:00Z', measurementAt:'2026-12-01T10:00:00Z', windows:[1,2,3] };
+  const model = c.renderOrderCleanProgress(order,{model:true});
+  assert.equal(model.overall,30);
+  assert.equal(model.position,3);
+  assert.equal(model.count,9);
+  assert.equal(model.label,'stepMeasurement');
+  assert.match(c.renderOrderCleanProgress(order),/data-project-progress="30"/);
+  const skipped = load(null,0).renderOrderCleanProgress({id:'o',status:'new'},{model:true});
+  assert.equal(skipped.count,8);
+});

@@ -2404,6 +2404,193 @@
     html body .order-clean-shell:has(> .project-v2-office) .project-feed-services .project-v2-service-facts .project-v2-inline-rate .project-service-price-input { min-height:44px; }
     html body .order-clean-shell:has(> .project-v2-office) .project-feed-services .project-v2-service-row .project-v2-line-total b { font-size:1rem; }
   }
+  /* Full reference variant: only the office project view on this isolated draft.
+     The previously approved baseline remains on its own branch. */
+  .project-ref-office,.project-ref-feed { --ref-panel:rgba(255,255,255,.96); --ref-ink:#17332f; --ref-muted:#506e68; --ref-line:#d2e1db; --ref-soft:#edf6f2; }
+  html[data-rp-crm-theme="emerald"] :is(.project-ref-office,.project-ref-feed) { --ref-panel:rgba(15,55,44,.96); --ref-ink:#f2fcf7; --ref-muted:#b4d8ca; --ref-line:#48796a; --ref-soft:#194537; }
+  html:not([data-rp-crm-theme="emerald"]) body .app-content:has(> .order-clean-shell > .project-ref-office), html[data-rp-crm-theme="emerald"] body .app-content:has(> .order-clean-shell > .project-ref-office) { background:transparent !important; }
+  html body .order-clean-shell:has(> .project-ref-office) { display:grid; grid-template-columns:minmax(0,1fr) !important; grid-template-rows:auto auto !important; gap:12px !important; }
+  html body .order-clean-shell > .project-ref-office { grid-column:1; grid-row:1; gap:12px; }
+  html body .order-clean-shell:has(> .project-ref-office) > .project-ref-feed { grid-column:1; grid-row:2; display:grid !important; grid-template-columns:minmax(0,42fr) minmax(0,58fr); align-items:start; gap:12px; }
+  .project-ref-header-grid { display:grid; grid-template-columns:minmax(0,42fr) minmax(0,58fr); align-items:stretch; gap:12px; }
+  .project-ref-card { background:var(--ref-panel) !important; border:1px solid var(--ref-line); border-radius:8px; padding:16px; min-width:0; color:var(--ref-ink) !important; box-shadow:0 2px 8px #102e281a; }
+  html body .project-ref-office .project-ref-client { display:flex; flex-direction:column; gap:12px; padding:18px 22px; }
+  html body .project-ref-office .project-ref-client .project-pass-client { display:block; }
+  html body .project-ref-office .project-ref-client .project-pass-top { display:flex; flex-wrap:wrap; margin-bottom:10px; }
+  html body .project-ref-office .project-ref-client .project-command-title { font-size:2rem; }
+  html body .project-ref-office .project-ref-client .project-v2-status { font-size:.73rem; }
+  html body .project-ref-office .project-ref-client .project-command-client { color:var(--ref-ink) !important; }
+  html body .project-ref-office .project-ref-client .project-command-contacts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-start; width:auto; margin-top:10px; }
+  html body .project-ref-office .project-ref-client .project-pass-phone { width:auto; margin-top:7px; justify-content:flex-start; }
+  html body .project-ref-office .project-ref-client [data-project-contacts] { display:block; }
+  html body .project-ref-office .project-ref-client .project-command-contact { min-height:42px; border-radius:5px; }
+  html body .project-ref-office .project-ref-client .project-command-contact.project-v2-call { background:#075f50 !important; border-color:#075f50 !important; color:white !important; -webkit-text-fill-color:white !important; }
+  .project-ref-client-info { display:flex; flex-wrap:wrap; gap:5px 12px; color:var(--ref-muted); font-size:.82rem; }
+  .project-ref-mini { display:flex; gap:10px; flex-wrap:wrap; margin-top:auto; }
+  .project-ref-mini > span { display:flex; align-items:baseline; gap:8px; padding:7px 10px; color:var(--ref-muted); background:var(--ref-soft); border:1px solid var(--ref-line); border-radius:6px; font-size:.85rem; }
+  .project-ref-mini > span b { color:var(--ref-ink); font-weight:800; }
+  .project-ref-pulse { display:flex; flex-direction:column; gap:10px; }
+  .project-ref-pulse-top { display:grid; grid-template-columns:102px minmax(0,1fr) minmax(120px,220px); gap:12px; align-items:center; }
+  .project-ref-ring { width:102px; height:102px; position:relative; display:grid; place-items:center; border-radius:50%; background:conic-gradient(var(--ref-ring) var(--ref-progress),color-mix(in srgb,var(--ref-ring) 12%,var(--ref-soft)) 0); box-shadow:0 0 13px color-mix(in srgb,var(--ref-ring) 50%,transparent); }
+  .project-ref-ring > div { width:80px; height:80px; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--ref-panel); color:var(--ref-ink); }
+  .project-ref-ring b { line-height:1; font-size:1.6rem; font-weight:900; }
+  .project-ref-ring small { font-size:.7rem; margin-top:4px; font-weight:700; color:var(--ref-muted); }
+  .project-ref-pulse-title > div { font-size:.73rem; letter-spacing:.13em; font-weight:850; color:var(--ref-muted); }
+  .project-ref-pulse-title h2 { font-size:1.35rem; font-weight:900; color:var(--ref-ink); margin:6px 0 3px; line-height:1.18; }
+  .project-ref-pulse-title p { font-size:.84rem; color:var(--ref-muted); line-height:1.35; margin:0; }
+  .project-ref-next { display:grid; gap:6px; }
+  html body .project-ref-next .order-action-card { min-height:48px; width:100%; overflow:visible; padding:6px 8px; grid-template-columns:20px minmax(0,1fr); }
+  html body .project-ref-next .order-action-title { font-size:.8rem; font-weight:800; white-space:normal; }
+  html body .project-ref-next .order-action-sub { display:none; }
+  html body .project-ref-next > .btn-ghost { min-height:40px; font-size:.82rem; font-weight:750; }
+  .project-ref-money-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+  .project-ref-money { padding:8px 10px; display:grid; min-width:0; gap:5px; border:1px solid var(--ref-line); border-radius:5px; background:var(--ref-panel); color:var(--ref-ink); }
+  .project-ref-money > span { display:flex; align-items:center; gap:6px; font-size:.8rem; font-weight:800; }
+  .project-ref-money > span i { width:9px; height:9px; border-radius:50%; background:var(--ref-metric); box-shadow:0 0 7px var(--ref-metric); }
+  .project-ref-money > b { font-size:1.35rem; line-height:1.1; font-weight:900; overflow-wrap:anywhere; }
+  .project-ref-meter { height:6px; background:color-mix(in srgb,var(--ref-metric) 24%,var(--ref-soft)); border-radius:8px; box-shadow:0 0 6px color-mix(in srgb,var(--ref-metric) 75%,transparent); overflow:hidden; }
+  .project-ref-meter i { display:block; background:var(--ref-metric); height:100%; border-radius:inherit; box-shadow:0 0 8px var(--ref-metric); }
+  .project-ref-debt { display:flex; justify-content:space-between; flex-wrap:wrap; gap:5px; color:var(--ref-muted); font-size:.79rem; }
+  .project-ref-owner-finance { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  html body .project-ref-office .project-ref-owner-finance .project-command-fact { padding:5px 8px !important; }
+  html body .project-ref-office .project-ref-owner-finance .project-command-fact strong { font-size:.99rem; }
+  .project-ref-owner-finance .project-owner-breakdown { grid-column:1/-1; }
+  html body .project-ref-office .project-ref-owner-finance .project-command-fact { display:flex; align-items:center; justify-content:space-between; gap:5px; padding:4px 8px !important; }
+  html body .project-ref-office .project-ref-owner-finance .project-command-fact strong { font-size:.86rem; }
+  .project-ref-client .project-ref-mini { margin-top:3px; }
+
+  html body .project-ref-office .project-ref-pulse .project-pass-notices { margin:0; }
+  html body .project-ref-office .project-ref-pulse .project-pass-notices [data-intake-gaps] { padding:6px 8px !important; border:1px solid #e6b94e !important; background:#fff6dd !important; border-radius:5px; color:#8a4d06 !important; }
+  html[data-rp-crm-theme="emerald"] body .project-ref-office .project-ref-pulse .project-pass-notices [data-intake-gaps] { background:#55401a !important; color:#ffe19b !important; }
+  html body .project-ref-office .project-ref-funnel { padding:10px 12px !important; border-radius:8px; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="1"] { --stage:#19bfae !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="2"] { --stage:#377cf4 !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="3"] { --stage:#f7bb37 !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="4"] { --stage:#ff9a1e !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="5"] { --stage:#a855f7 !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="6"] { --stage:#22c55e !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="7"] { --stage:#38bdf8 !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="8"] { --stage:#22c99a !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn[data-stage-index="9"] { --stage:#14b8a6 !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.skipped) {
+    padding:8px 8px 5px !important; min-height:66px !important; justify-content:space-between; text-align:left;
+    border-radius:6px; background:color-mix(in srgb,var(--stage) 19%,var(--ref-soft)) !important; border-color:color-mix(in srgb,var(--stage) 50%,var(--ref-line)) !important;
+  }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn.done { background:color-mix(in srgb,var(--stage) 72%,#fff) !important; box-shadow:0 0 7px color-mix(in srgb,var(--stage) 70%,transparent) !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn.current { background:color-mix(in srgb,var(--stage) 92%,#fff) !important; box-shadow:0 0 11px 2px var(--stage) !important; outline:2px solid #18382f; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:is(.done,.current) .order-clean-stage-btn-label,
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:is(.done,.current) .order-clean-stage-btn-hint { color:#142e2b !important; -webkit-text-fill-color:#142e2b !important; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn .order-clean-stage-btn-line { order:3; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn-label { font-size:.86rem !important; padding:0 !important; white-space:normal; }
+  html body .project-ref-office .project-ref-funnel .order-clean-stage-btn-hint { display:block !important; color:var(--ref-muted) !important; font-size:.69rem; line-height:1.15; white-space:normal; overflow:visible; text-overflow:clip; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger [data-project-direction="solar_film"] { --v2-service-hue:#ff8a00; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger [data-project-direction="protective_film"] { --v2-service-hue:#268bff; }
+  .project-ref-ledger-col,.project-ref-office-col { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger { background:var(--ref-panel) !important; border:1px solid var(--ref-line); border-radius:8px; padding:12px !important; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-summary { gap:2px; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row { padding:7px 9px !important; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-line-total b { font-size:1.05rem; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row { grid-template-columns:minmax(0,1fr) auto auto !important; grid-template-rows:auto; gap:6px; padding:7px 9px !important; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-summary { grid-row:1; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-v2-line-total { grid-column:2; grid-row:1; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-buttons { grid-column:3; grid-row:1; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-arrow { padding:2px 6px; min-width:0; font-size:.72rem; min-height:30px; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-remove { min-height:30px; min-width:30px; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-name { font-size:.94rem; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-v2-total-label { font-size:.6rem; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-v2-calculation { display:none; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-v2-service-meta-separator { display:none; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-ref-line-more { margin:0; font-size:.72rem; color:var(--ref-muted); }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-ref-line-more > summary { cursor:pointer; width:max-content; color:var(--ref-muted); }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-ref-line-more[open] .project-v2-calculation { display:block; }
+  .project-ref-line-material { color:var(--ref-muted); font-size:.74rem; font-weight:650; line-height:1.1; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-direction-card:not(.excluded) .project-direction-tile { padding:6px 10px !important; min-height:40px !important; }
+
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger > .project-feed-head { min-height:0; padding:0 !important; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-feed-head > .project-sizes-bar { order:0; margin:0 0 0 auto; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-feed-head > .project-sizes-bar .project-feed-btn { min-height:32px; padding:4px 8px; font-size:.78rem; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-cashier-map.compact:has(.project-cashier-add-toggle) .project-cashier-add-row.compact { position:static !important; padding:0; margin:0; justify-content:flex-end; }
+  html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-cashier-map.compact .project-cashier-add-toggle { min-height:28px; padding:3px 9px; margin:0; }
+  .project-ref-history-files { display:flex; justify-content:flex-end; margin-bottom:8px; }
+
+  .project-ref-tabbar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--ref-line); gap:6px; margin-bottom:10px; }
+  .project-ref-tabbar > button { min-width:0; display:flex; align-items:center; justify-content:center; gap:5px; padding:7px 3px 12px; font-size:.9rem; font-weight:750; color:var(--ref-muted); border-bottom:3px solid transparent; cursor:pointer; background:none; }
+  .project-ref-tabbar > button.active { border-color:#087a58; color:var(--ref-ink); }
+  .project-ref-tabbar > button span { padding:2px 5px; background:var(--ref-soft); border-radius:4px; font-size:.71rem; color:var(--ref-muted); }
+  .project-ref-tabbar > button.active span { color:white; background:#087a58; }
+  .project-ref-doc-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .project-ref-doc { display:grid; grid-template-columns:36px minmax(0,1fr); gap:8px; align-items:center; min-height:58px; padding:7px 9px; background:var(--ref-panel) !important; border:1px solid var(--ref-line); border-radius:5px; color:var(--ref-ink) !important; text-align:left; cursor:pointer; }
+  .project-ref-doc:disabled { opacity:.7; cursor:default; }
+  .project-ref-doc-icon { display:grid; place-items:center; height:34px; width:34px; border:1px solid color-mix(in srgb,var(--ref-doc) 75%,#fff); border-radius:6px; background:color-mix(in srgb,var(--ref-doc) 77%,#fff); box-shadow:0 0 9px color-mix(in srgb,var(--ref-doc) 75%,transparent); color:#132e2a !important; font-size:1.1rem; }
+  .project-ref-doc > span:last-child { min-width:0; display:grid; gap:3px; }
+  .project-ref-doc b { font-size:.9rem; line-height:1.2; color:var(--ref-ink) !important; font-weight:800; }
+  .project-ref-doc small { font-size:.76rem; line-height:1.2; color:var(--ref-muted) !important; }
+  .project-ref-aux { display:flex; flex-direction:column; gap:6px; }
+  .project-ref-extra { padding:9px 12px; background:var(--ref-panel); border:1px solid var(--ref-line); border-radius:6px; color:var(--ref-ink); }
+  .project-ref-extra summary { cursor:pointer; font-size:.84rem; font-weight:750; }
+  .project-ref-extra[open] .project-pass-visit { margin-top:7px; }
+  @media(min-width:901px) {
+    html body .project-ref-office .project-ref-client { gap:8px; padding:13px 18px; }
+    .project-ref-pulse { padding:12px 16px; gap:6px; }
+    .project-ref-pulse-top { grid-template-columns:90px minmax(0,1fr) minmax(120px,210px); gap:10px; }
+    .project-ref-ring { width:90px; height:90px; }
+    .project-ref-ring > div { width:70px; height:70px; }
+    .project-ref-money { padding:6px 9px; gap:4px; }
+    .project-ref-money > b { font-size:1.28rem; }
+    html body .project-ref-office .project-ref-pulse .project-pass-notices [data-intake-gaps] { padding:4px 7px !important; }
+    html body .project-ref-office .project-ref-funnel { padding:7px 10px !important; }
+    html body .project-ref-office .project-ref-funnel .order-clean-progress-summary { margin:0 0 4px !important; }
+    html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.skipped) { min-height:56px !important; padding:6px 7px 4px !important; gap:3px; }
+    html body .order-clean-shell:has(> .project-ref-office) > .project-ref-feed { margin:0 !important; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row { padding:5px 8px !important; gap:5px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-summary { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-heading { flex:1 1 100%; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-ref-line-material { flex:0 1 auto; font-size:.68rem; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-v2-service-facts { flex:1 1 55%; line-height:1.15; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-ref-line-more:not([open]) { flex:0 0 auto; margin-left:auto; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-ref-line-more[open] { flex:1 1 100%; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-buttons { align-self:center; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-price-input { width:58px; min-height:23px; height:23px; }
+    .project-ref-doc { min-height:52px; padding:5px 8px; }
+    .project-ref-tabbar > button { padding-bottom:8px; }
+  }
+
+  @media(max-width:1350px) {
+    .project-ref-pulse-top { grid-template-columns:86px minmax(0,1fr); }
+    .project-ref-ring { width:86px; height:86px; }
+    .project-ref-ring > div { width:68px; height:68px; }
+    .project-ref-next { grid-column:1/-1; grid-template-columns:1fr auto; }
+  }
+  html[data-rp-crm-theme="emerald"] body .order-clean-shell:has(> .project-ref-office) .project-ref-aux :is(.project-feed-deposit,.project-feed-gate) {
+    background:#10382e !important; border-color:#477b69 !important; color:#ecfdf5 !important;
+  }
+  html[data-rp-crm-theme="emerald"] body .order-clean-shell:has(> .project-ref-office) .project-ref-aux :is(.project-feed-deposit-label,.project-feed-gate summary,.project-feed-gate summary b,.project-feed-gate summary span) {
+    color:#ecfdf5 !important; -webkit-text-fill-color:#ecfdf5 !important;
+  }
+  @media(max-width:900px) {
+    .project-ref-header-grid,html body .order-clean-shell:has(> .project-ref-office) > .project-ref-feed { grid-template-columns:minmax(0,1fr); }
+    .project-ref-pulse-top { grid-template-columns:82px minmax(0,1fr); }
+    .project-ref-money-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .project-ref-money > b { font-size:1rem; }
+    .project-ref-money > span { font-size:.69rem; }
+    html body .project-ref-office .project-ref-client .project-command-title { font-size:1.5rem; }
+    html body .project-ref-office .project-ref-client { padding:12px; }
+    .project-ref-card { padding:12px; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-tabbar { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:4px !important; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-tabbar > button { min-height:44px; display:flex !important; width:100% !important; align-items:center; justify-content:center; }
+    html body .project-ref-office .project-ref-funnel .order-clean-progress--buttons { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+    html body .project-ref-office .project-ref-funnel .order-clean-stage-btn .order-clean-stage-btn-label { white-space:normal !important; text-overflow:clip !important; overflow:visible !important; overflow-wrap:anywhere; }
+
+    .project-ref-doc-grid { grid-template-columns:1fr; }
+    .project-ref-doc { min-height:48px; }
+    html body .project-ref-office .project-ref-funnel .order-clean-stage-btn:not(.skipped) { min-height:64px !important; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row { grid-template-columns:minmax(0,1fr) auto !important; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-summary { grid-column:1; grid-row:1/3; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-v2-line-total { grid-column:2; grid-row:1; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-buttons { grid-column:2; grid-row:2; }
+    html body .order-clean-shell:has(> .project-ref-office) .project-ref-ledger .project-v2-service-row .project-service-arrow { min-height:44px; }
+
+  }
   @media(max-width:760px) {
     html body .project-v2-office :is(.project-v2-core,.project-v2-funnel) { padding:10px; }
     .project-v2-office .project-command-title { font-size:1.25rem; }
@@ -34422,6 +34609,11 @@ function renderOrderCleanProgress(o) {
   const counted = states.map((state, i) => state === 'skipped' ? null : percents[i]).filter(v => v !== null);
   const overall = counted.length ? Math.round(counted.reduce((sum, v) => sum + v, 0) / counted.length) : 0;
   const position = states.filter(state => state !== 'skipped').indexOf('current') + 1;
+  // Optional data view for the visual reference Pulse, from the exact same stage computation.
+  if (arguments[1]?.model) {
+    const current = states.indexOf('current');
+    return { overall, position, count: counted.length, current, label: current < 0 ? (overall === 100 ? T('stepDone') : '') : (labels[current] === 'Производство' ? labels[current] : T(labels[current])) };
+  }
   return `
     <div class="order-clean-progress-summary" data-project-progress="${overall}">
       <strong class="project-v2-funnel-title">Воронка проекта</strong><span class="project-v2-funnel-result">Проект выполнен на <b>${overall}%</b></span>
@@ -38565,6 +38757,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const rate = rates.length === 1 ? fmtMoneyCents(rates[0]) : rates.length ? 'По услугам' : '—';
   const metric = (label, value) => `<div class="project-command-fact"><span>${academyEsc(label)}</span><strong>${academyEsc(value)}</strong></div>`;
   const finances = internalEconomics && typeof projectOwnerFinanceHtml === 'function' ? projectOwnerFinanceHtml(o, user, { historical: projectIsHistory(o), compact: true }) : '';
+  if (office && money && typeof projectReferenceHeaderHtml === 'function') return projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, view, totals, area, rate, notices, finances });
   return `<section class="project-command-hero ${office ? 'project-v2-office' : ''}">
     ${office ? '<div class="project-v2-core">' : ''}
     ${projectPassHtml(o, c, { showVisit: !office })}
@@ -38574,6 +38767,53 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
     ${office ? '</div><div class="project-v2-funnel">' : ''}
     ${renderOrderCleanProgress(o)}
     ${office ? '</div>' : ''}
+  </section>`;
+}
+
+/** Local visual reference draft: office panels with actual project values and existing actions. */
+function projectReferenceHeaderHtml(o, c, primary, { user, internalEconomics, view, totals, area, rate, notices, finances }) {
+  const stage = renderOrderCleanProgress(o, { model: true });
+  const hues = ['#19bfae','#377cf4','#f7bb37','#ff9a1e','#a855f7','#22c55e','#38bdf8','#22c99a','#14b8a6'];
+  const stageHue = hues[stage.current] || (stage.overall === 100 ? hues[8] : '#94a3b8');
+  const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
+  const owed = typeof orderClientOwes === 'function' ? orderClientOwes(o) : true;
+  const historical = typeof orderPaidBeforeCrm === 'function' && orderPaidBeforeCrm(o);
+  const deposit = !historical && typeof orderExpectedDeposit === 'function' ? Math.max(0, Number(orderExpectedDeposit(o)) || 0) : 0;
+  const dueText = historical ? 'Оплачено до CRM' : !owed ? 'КП не принято' : fmtMoneyCents(orderDebt(o));
+  const debtLabel = typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals, o) : 'Остаток';
+  const proposal = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+  const stateLabel = proposal?.status === 'Viewed' ? 'Клиент открыл КП' : proposal?.status === 'Sent' ? 'КП отправлено' : statusLabel(o.status);
+  const actualNext = primary && primary.key !== 'add_services' ? primary : null;
+  const stateDetail = actualNext?.sub || (stage.overall === 100 ? 'Этапы завершены' : stateLabel);
+  const paidPct = view.amount > 0 ? Math.min(100, Math.round(paid / view.amount * 100)) : 0;
+  const depositPct = view.amount > 0 && deposit > 0 ? Math.min(100, Math.round(deposit / view.amount * 100)) : null;
+  const metric = (label, value, hue, percent = null, note = '') => `<div class="project-ref-money" style="--ref-metric:${hue}"><span><i></i>${academyEsc(label)}</span><b>${academyEsc(value)}</b>${note || ''}<div class="project-ref-meter"${percent === null ? '' : ` role="progressbar" aria-label="${academyEsc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"`}><i style="width:${percent === null ? 100 : percent}%"></i></div></div>`;
+  return `<section class="project-command-hero project-v2-office project-ref-office">
+    <div class="project-ref-header-grid">
+      <section class="project-ref-card project-ref-client">
+        ${projectPassHtml(o, c, { showVisit: false })}
+        <div class="project-ref-client-info">${c?.email ? `<span>${academyEsc(c.email)}</span>` : '<span>Почта не указана</span>'}<span>Менеджер: ${academyEsc(getUser(o.managerId || o.ownerId)?.name || 'не назначен')}</span><span>Замер: ${academyEsc(getUser(o.measurerId)?.name || 'не назначен')}</span></div>
+        <div class="project-ref-mini"><span>Метраж <b>${area>0 ? area.toFixed(2)+' sq ft' : 'Нет замеров'}</b></span><span>Цена за sq ft <b>${academyEsc(rate)}</b></span></div>
+      </section>
+      <section class="project-ref-card project-ref-pulse">
+        <div class="project-ref-pulse-top">
+          <div class="project-ref-ring" style="--ref-progress:${stage.overall}%;--ref-ring:${stageHue}" role="progressbar" aria-label="Готовность проекта" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${stage.overall}"><div><b>${stage.overall}%</b><small>${stage.position ? `этап ${stage.position}/${stage.count}` : stage.label || 'Нет этапа'}</small></div></div>
+          <div class="project-ref-pulse-title"><div>ПУЛЬС ПРОЕКТА</div><h2>${academyEsc(actualNext?.title || stateLabel)}</h2><p>${academyEsc(stateDetail)}</p></div>
+          <div class="project-ref-next">${actualNext ? renderOrderActionCard(actualNext) : ''}<button type="button" class="btn-ghost" onclick="projectCardOpenWorkspace('payment')">Оплата и аванс</button></div>
+        </div>
+        <div class="project-ref-money-grid" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}>
+          ${metric(view.label,fmtMoneyCents(view.amount),'#18bdf3',null,view.noteHtml)}
+          ${metric('Оплачено',historical && !paid ? 'До CRM' : fmtMoneyCents(paid),paid>0||historical?'#22c55e':'#ef4444',historical?null:paidPct)}
+          ${metric(depositPct !== null ? `Аванс ${depositPct}%` : 'Аванс',deposit > 0 ? fmtMoneyCents(deposit) : 'Не определён','#377cf4',depositPct)}
+        </div>
+        <div class="project-ref-debt"><span>${academyEsc(debtLabel)}: <b>${academyEsc(dueText)}</b></span>${o.depositReceived ? '<span>Аванс отмечен полученным</span>' : ''}</div>
+        ${internalEconomics ? `<div class="project-ref-owner-finance">${finances}</div>` : ''}
+        ${notices.trim() ? `<div class="project-pass-notices">${notices}</div>` : ''}
+        ${typeof measureVisitCardHtml === 'function' ? measureVisitCardHtml(o,c) : ''}
+        ${o.actSignature ? `<div class="project-command-signed">Акт подписан: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
+      </section>
+    </div>
+    <div class="project-v2-funnel project-ref-funnel">${renderOrderCleanProgress(o)}</div>
   </section>`;
 }
 
