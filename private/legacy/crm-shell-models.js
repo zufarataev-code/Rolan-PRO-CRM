@@ -1017,7 +1017,7 @@ function crmShellCalendar(user, from, to) {
     const links = typeof crmShellTaskLinks === 'function' ? crmShellTaskLinks(task, user) : { client: null, project: null, leadId: '' };
     const client = links.client;
     const people = [task.responsibleId, ...team].map(id => { const person = id ? getUser(id) : null; return person ? String(person.name || '').trim() : ''; }).filter(Boolean);
-    const uniquePeople = [...new Set(people)];
+    const uniquePeople = [...new Set([...people, ...(task.responsibleName ? [String(task.responsibleName)] : [])])];
     const savedColors = (db.settings && db.settings.calendarColors) || {};
     const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
     const linkedOrder = task.orderId ? (Array.isArray(db.orders) ? db.orders : []).find(order => order && order.id === task.orderId) : null;

@@ -428,6 +428,7 @@ export function createFieldWorkspace(
     );
   };
 
+  const taskPeople = new Map((Array.isArray(payload.users) ? payload.users : []).filter(isObject).map(user => [String(user.id), String(user.name || "")]));
   const users = (Array.isArray(payload.users) ? payload.users : [])
     .filter(isObject)
     .filter((user) => referencedUserIds.has(String(user.id || "")))
@@ -478,7 +479,11 @@ export function createFieldWorkspace(
     tasks: (Array.isArray(payload.tasks) ? payload.tasks : [])
       .filter(isObject)
       .filter(record => taskAudience(record) ? taskVisibleTo(record, false, [...identityIds]) : linkedRecord(record))
-      .map(record => redactFinancialData(clone(safeExplicitTaskLinks(record, orderIds, clientIds)))),
+      .map(record => {
+        const safe = safeExplicitTaskLinks(record, orderIds, clientIds);
+        // A shared task may name its responsible person without exposing their staff card.
+        return redactFinancialData(clone(taskAudience(record) ? { ...safe, responsibleName: taskPeople.get(String(record.responsibleId)) || "" } : safe));
+      }),
     reviews: [],
     // Owner, 2026-12-03: the owner's bonus is shown in the employee's own cabinet as a separate
     // line «бонус сверх сделки». Each specialist gets only their own; a field save never writes it.

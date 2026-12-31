@@ -6,7 +6,7 @@ import { installerCalendarEvents } from "./calendar";
 import { createFieldWorkspace, mergeFieldWorkspace } from "@/features/legacy-crm/field-workspace";
 import { ROLE_CODES } from "@/lib/auth/constants";
 
-const base = { users: [{id:"owner",role:"owner"}, {id:"a",role:"installer"}, {id:"b",role:"manager"}, {id:"inactive",role:"installer",active:false}], orders:[{id:"project",clientId:"client",managerId:"owner",installerIds:[]}], clients:[{id:"client",name:"Private customer"}], settings:{} };
+const base = { users: [{id:"owner",role:"owner",name:"Owner"}, {id:"a",role:"installer"}, {id:"b",role:"manager"}, {id:"inactive",role:"installer",active:false}], orders:[{id:"project",clientId:"client",managerId:"owner",installerIds:[]}], clients:[{id:"client",name:"Private customer"}], settings:{} };
 const task = {id:"task",title:"Buy tape",responsibleId:"owner",teamIds:["owner"],orderId:"project",clientId:"client",status:"open",source:"calendar"};
 const owner = {id:"owner",role:"owner"};
 
@@ -46,6 +46,8 @@ test("selected employee can see task without receiving project or customer; an u
   assert.deepEqual(field.clients,[]);
   assert.equal(fieldTasks[0].orderId,null);
   assert.equal(fieldTasks[0].clientId,null);
+  assert.equal(fieldTasks[0].responsibleName,"Owner");
+  assert.deepEqual((field.users as Record<string,unknown>[]).map(user=>user.id),["a"]);
   const manager = restrictTaskAudience(payload,["b"]);
   assert.deepEqual(manager.tasks.map(t=>t.id),["team","other"]);
   assert.equal(manager.tasks[0].orderId,null);
