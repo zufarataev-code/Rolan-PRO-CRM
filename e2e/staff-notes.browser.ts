@@ -64,20 +64,28 @@ async function main() {
 
       await page.getByRole("button", { name: "Создать проект" }).first().click();
       await page.waitForURL(/\/crm\/(section\/leads|projects\/)/, { timeout: 60000 }).catch(() => undefined);
-      const projectNotes = page.frameLocator("iframe").locator("[data-project-notes]").or(page.locator("[data-project-notes]"));
+      const projectFrame = page.frameLocator("iframe").first();
+      // The office project opens documents by default; the existing notes and history use separate tabs.
+      const notesTab = projectFrame.getByRole("tab", {name:/Заметки/});
+      await notesTab.first().waitFor({ timeout: 60000 });
+      await notesTab.first().click();
+      const projectNotes = projectFrame.locator("[data-project-notes]");
       await projectNotes.first().waitFor({ timeout: 60000 });
       await projectNotes.first().getByText("Код ворот 4455").waitFor({ timeout: 20000 });
       await projectNotes.first().getByText("из лида").waitFor({ timeout: 10000 });
       // A new unscheduled project must never show the extra-pay panel. The notes and progress are
       // visible separate blocks in the same iframe, even at the two-column desktop breakpoint.
-      const projectFrame = page.frameLocator("iframe");
-      const history = projectFrame.locator("[data-project-history]").or(page.locator("[data-project-history]"));
-      await history.first().waitFor({ timeout: 15000 });
-      assert.equal(await projectFrame.locator("[data-installer-adjustments]").or(page.locator("[data-installer-adjustments]")).count(), 0);
-      const progress = projectFrame.locator(".order-clean-progress--buttons").or(page.locator(".order-clean-progress--buttons"));
+      const progress = projectFrame.locator(".order-clean-progress--buttons");
       const stageBox = await progress.first().boundingBox();
       const notesBox = await projectNotes.first().boundingBox();
       assert.ok(stageBox && notesBox && notesBox.y >= stageBox.y + stageBox.height - 1, `${width}: notes must not overlap stage buttons`);
+      const historyTab = projectFrame.getByRole("tab", {name:/История/});
+      await historyTab.first().click();
+      const history = projectFrame.locator("[data-project-history]");
+      await history.first().waitFor({ timeout: 15000 });
+      assert.equal(await projectFrame.locator("[data-installer-adjustments]").count(), 0);
+      await notesTab.first().click();
+      await projectNotes.first().waitFor({timeout:15000});
 
       if (!phone) {
         await page.screenshot({ path: `${OUT}/project-desktop-${width}.png`, fullPage: false });

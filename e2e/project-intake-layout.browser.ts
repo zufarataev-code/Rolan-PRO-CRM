@@ -196,7 +196,7 @@ async function main() {
           if (empty.addServicesBar) failures.push(`card-from-lead@${label}: the big «Добавить услуги проекта» bar is still shown`);
         }
         if (id === TWO_ID) {
-          const colours: { stages: string[]; stageFills: string[]; tiles: string[]; services: string[] } = await page.evaluate(() => {
+          const colours: { stages: string[]; stageFills: string[]; tiles: string[]; services: string[]; current: string; pulse: string; badge: string; band: string } = await page.evaluate(() => {
             const style = (node: Element) => getComputedStyle(node);
             const stages = Array.from(document.querySelectorAll('.order-clean-shell .order-clean-stage-btn'));
             const directions = Array.from(document.querySelectorAll('.order-clean-shell .project-direction-card:not(.excluded)'));
@@ -205,15 +205,20 @@ async function main() {
               stageFills: stages.map(node => style(node.querySelector('.order-clean-stage-btn-fill')!).backgroundColor),
               tiles: directions.map(node => style(node.querySelector('.project-direction-tile')!).backgroundColor),
               services: directions.map(node => style(node.querySelector('.project-service-row')!).backgroundColor),
+              current: style(document.querySelector('.project-ref-funnel .order-clean-stage-btn.current')!).getPropertyValue('--stage').trim().toLowerCase(),
+              pulse: style(document.querySelector('.project-ref-ring')!).getPropertyValue('--ref-ring').trim().toLowerCase(),
+              badge: style(document.querySelector('[data-project-stage-tone]')!).getPropertyValue('--project-stage-tone').trim().toLowerCase(),
+              band: style(document.querySelector('.project-ref-pulse .project-ref-band')!).getPropertyValue('--ref-band').trim().toLowerCase(),
             };
           });
           const ownerFinance: string[] = await page.evaluate(() => Array.from(document.querySelectorAll('[data-owner-finance] [data-owner-finance-item]')).map(node => (node as HTMLElement).dataset.ownerFinanceItem || ''));
           if (JSON.stringify(ownerFinance) !== JSON.stringify(['revenue','received','due','film','labor','manager','other','total'])) failures.push(`card-finance@${label}: complete owner summary missing: ${JSON.stringify(ownerFinance)}`);
-          // Exact stripe RGB samples from the owner-approved V2 project detail reference; intentionally independent of the board.
-          const expected = ['#8d9ba0','#32bde6','#ac8dfe','#ffc351','#bd8df1','#35d6a2','#d9c55c','#e88bae','#5adb9d'];
+          // Exact stage hues from the latest owner reference, independent of the board; the pulse, badge and current chevron agree.
+          const expected = ['#19bfae','#377cf4','#f7bb37','#ff9a1e','#a855f7','#22c55e','#38bdf8','#22c99a','#14b8a6'];
           const rgb = (hex: string) => `rgb(${parseInt(hex.slice(1,3),16)}, ${parseInt(hex.slice(3,5),16)}, ${parseInt(hex.slice(5,7),16)})`;
           report.push(`card-neon@${label}: ${JSON.stringify(colours)}`);
           if (JSON.stringify(colours.stages) !== JSON.stringify(expected)) failures.push(`card-neon@${label}: stage colours drift from the approved V2 reference`);
+          if (!colours.current || [colours.pulse, colours.badge, colours.band].some(hue => hue !== colours.current)) failures.push(`card-neon@${label}: the pulse, badge and chevron disagree`);
           if (colours.stageFills.some((fill, index) => fill !== rgb(expected[index]))) failures.push(`card-neon@${label}: progress strips are not solid stage colours: ${JSON.stringify(colours.stageFills)}`);
           for (const group of [colours.tiles, colours.services]) {
             if (group.length !== 2 || new Set(group).size !== 2 || group.some(colour => ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'].includes(colour))) failures.push(`card-neon@${label}: two direction backgrounds must be distinct and tinted: ${JSON.stringify(group)}`);
@@ -226,6 +231,8 @@ async function main() {
           return {
             columns: shell ? getComputedStyle(shell).gridTemplateColumns.split(' ').length : 0,
             fullWidthHeader: Boolean(services && hero && services.getBoundingClientRect().top >= hero.getBoundingClientRect().bottom - 1 && Math.abs(services.getBoundingClientRect().left - hero.getBoundingClientRect().left) < 4 && hero.getBoundingClientRect().width > services.getBoundingClientRect().width),
+            // Only the key overview must fit: expandable auxiliary workspaces can follow below.
+            keyBottom: Math.max(...Array.from(document.querySelectorAll('.project-ref-office,.project-ref-ledger > .project-feed-head,.project-ref-tabs,.project-service-footer')).filter(node=>node.getBoundingClientRect().height>0).map(node=>Math.round(node.getBoundingClientRect().bottom))) + Math.round(window.scrollY),
             shellBottom: Math.round(shell?.getBoundingClientRect().bottom || 0) + Math.round(window.scrollY),
             pageHeight: document.documentElement.scrollHeight,
           };
@@ -233,7 +240,7 @@ async function main() {
         report.push(`${name}@${label}: ${JSON.stringify(layout)}`);
         if (viewport.width >= 1600 && !layout.fullWidthHeader) failures.push(`${name}@${label}: V2 services are not under the full-width header: ${JSON.stringify(layout)}`);
         // #577 follow-up: with service rows collapsed, the two-service card fits one 1920 screen.
-        if (viewport.width >= 1600 && layout.shellBottom > viewport.height) failures.push(`${name}@${label}: the card is taller than one screen: ${JSON.stringify(layout)}`);
+        if (viewport.width >= 1600 && layout.keyBottom > viewport.height) failures.push(`${name}@${label}: the key project blocks do not fit one screen: ${JSON.stringify(layout)}`);
         await check(name);
         if (viewport.width !== 375) await shot(page, `${name}-${label}`);
       }
