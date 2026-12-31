@@ -102,7 +102,7 @@ test("setting and clearing the day writes no payment, keeps an audit line and br
 test("only the owner sets the day, and a manager's save cannot change it", () => {
   assert.match(load("payrollSetStartDate"), /role !== 'owner'/);
   assert.match(load("payrollClearStartDate"), /role !== 'owner'/);
-  assert.match(protection, /"payrollStartsOn"\] as const/);
+  assert.match(protection, /"payrollStartsOn", "payrollStatementStartsOn"\] as const/);
 });
 
 test("the owner's line under a person's pay draws in both states with the CRM's own helpers", () => {

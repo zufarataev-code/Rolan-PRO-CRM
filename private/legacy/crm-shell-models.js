@@ -1388,6 +1388,23 @@ function crmShellInstallerShare(order, user) {
     name: line.name, qty: Number((Number(line.qty) || 0).toFixed(1)), unit: line.unit || 'sq ft', rate: line.rate, coef: line.coef, crew: line.crew, total: line.total, amount: line.amount, manual: Boolean(line.manual),
   }));
 }
+/** Private server read model: only this person's payroll amounts/line descriptors leave the full workspace. */
+function crmShellInstallerStatement(user, request) {
+  if (user.role !== 'installer') return { error:'forbidden' };
+  const bounds = { start:new Date(request.from), end:new Date(request.to), startYmd:String(request.week || '') };
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(String(user.payConfig?.payrollStatementStartsOn || '')) ? user.payConfig.payrollStatementStartsOn : '';
+  const hidden = Boolean(since && bounds.startYmd < since);
+  const calc = hidden ? { total:0, breakdown:[] } : calcUserPayoutForPeriod(user.id,bounds.start,bounds.end);
+  const display = installerSalaryDisplay(user,calc,bounds);
+  const summary = installerCabinetPaySummary(user,calc,bounds);
+  const carry = since && !hidden ? payrollCarryBefore(user.id,bounds.start) : 0;
+  const paid = hidden ? 0 : payrollWeekPaid(user.id,bounds.start,bounds.end,bounds.startYmd);
+  const accrued = Number((Number(calc.total)||0).toFixed(2));
+  const due = Number((display.due + carry).toFixed(2));
+  return { pay:{ due:Math.max(0,due), paid, pending:display.pending, balance:Math.max(0,Number((due-paid).toFixed(2))), carry, accrued, visibleFrom:since, hidden,
+    extras:display.extras.map(item=>({label:item.label,amount:item.amount})), waiting:display.pendingObjects },
+    objects:summary.objects.map(row=>({id:row.order.id,number:String(row.order.number || ''),amount:row.amount,closed:row.closed,lines:crmShellInstallerShare(row.order,user)})) };
+}
 function crmShellInstallerCabinet(user, request) {
   if (user.role !== 'installer') return { error: 'forbidden' };
   const bounds = { start: new Date(request.from), end: new Date(request.to), startYmd: String(request.week || '') };
@@ -1511,6 +1528,7 @@ function crmShellRun(input) {
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
   if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
   if (request.model === 'installerCabinet') return JSON.stringify(crmShellInstallerCabinet(user, request));
+  if (request.model === 'installerStatement') return JSON.stringify(crmShellInstallerStatement(user, request));
   if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));
   return JSON.stringify({ error: 'unknown_model' });
 }

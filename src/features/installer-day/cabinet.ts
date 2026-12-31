@@ -12,7 +12,7 @@ type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : []);
 
 /** One installer's own workspace: the same cut the CRM page gets. No client prices, no pay of others, no projects of others. */
-export type OwnWorkspace = { payload: Row; legacyUserIds: string[]; ratings: { average: number | null; count: number; redone: number } };
+export type OwnWorkspace = { payload: Row; payrollSource: Row; legacyUserIds: string[]; ratings: { average: number | null; count: number; redone: number } };
 
 export async function readTeamWorkspace(preview = false) {
   const workspace = await readWorkspaceShared();
@@ -26,14 +26,15 @@ export function ownWorkspace(source: Row, members: readonly DirectoryMember[], u
   // A person with two roles is asked here only as an installer.
   const asInstaller = members.map((member) => (member.userId === userId ? { ...member, roles: [ROLE_CODES.INSTALLER] } : member)) as DirectoryMember[];
   const legacyUserIds = members.find((member) => member.userId === userId)?.legacyUserIds ?? [];
-  const field = createFieldWorkspace(applyEmployeeDirectory(source, asInstaller), [ROLE_CODES.INSTALLER], legacyUserIds) as Row;
+  const payrollSource = applyEmployeeDirectory(source, asInstaller);
+  const field = createFieldWorkspace(payrollSource, [ROLE_CODES.INSTALLER], legacyUserIds) as Row;
   const payload = serviceSolutionsForViewer(field as never, false, legacyUserIds, legacyUserIds) as Row;
   const mine = new Set(rows(payload.orders).filter((order) => Array.isArray(order.installerIds) && order.installerIds.some((id) => legacyUserIds.includes(String(id)))).map((order) => String(order.id)));
   // Only the stars and their number leave: who wrote a review and what it says stays with the owner.
   const stars = rows(source.reviews).filter((item) => mine.has(String(item.orderId))).map((item) => Number(item.rating)).filter((value) => value >= 1 && value <= 5);
   const redone = rows(source.orders).filter((order) => mine.has(String(order.id)))
     .reduce((sum, order) => sum + rows(order.complaints).filter((claim) => !claim.archived).length, 0);
-  return { payload, legacyUserIds, ratings: { average: stars.length ? Math.round((stars.reduce((sum, value) => sum + value, 0) / stars.length) * 10) / 10 : null, count: stars.length, redone } };
+  return { payload, payrollSource, legacyUserIds, ratings: { average: stars.length ? Math.round((stars.reduce((sum, value) => sum + value, 0) / stars.length) * 10) / 10 : null, count: stars.length, redone } };
 }
 
 export function placesOf(own: OwnWorkspace): PressPlaces {
@@ -49,7 +50,7 @@ export type CabinetObject = {
   take?: { name: string; rollInches: number; feet: number; windows: number; sqft: number; ok: boolean; other: boolean }[];
 };
 export type CabinetMoney = {
-  pay: { due: number; paid: number; pending: number; balance: number; carry: number; extras: { label: string; amount: number }[]; waiting: unknown };
+  pay: { due: number; paid: number; pending: number; balance: number; carry: number; accrued?: number; visibleFrom?: string; hidden?: boolean; extras: { label: string; amount: number }[]; waiting: unknown };
   objects: CabinetObject[]; history: CabinetObject[]; historyTotal: number; upcoming: CabinetObject[];
   lessons: { title: string; outcome: string; checklist: string[] }[];
 };
@@ -62,10 +63,21 @@ function border(date: string, clock: string) {
 const lastMoment = (date: string) => new Date(Date.parse(border(addDays(date, 1), "00:00")) - 1).toISOString();
 
 export function countMoney(own: OwnWorkspace, week: string, period: { from: string; to: string }, all = false): CabinetMoney | { error: string } {
-  return runCrmEngine<CabinetMoney | { error: string }>(own.payload, { legacyUserIds: own.legacyUserIds, role: "installer", timeZone: DAY_ZONE }, {
-    model: "installerCabinet", week, from: border(week, "00:00"), to: lastMoment(addDays(week, 6)),
+  const viewer = { legacyUserIds: own.legacyUserIds, role: "installer" as const, timeZone: DAY_ZONE };
+  const from = border(week, "00:00"), to = lastMoment(addDays(week, 6));
+  const safe = runCrmEngine<CabinetMoney | { error: string }>(own.payload, viewer, {
+    model: "installerCabinet", week, from, to,
     historyFrom: border(period.from, "00:00"), historyTo: lastMoment(period.to), historyAll: all,
   });
+  if ("error" in safe) return safe;
+  // The field payload does not include payrollPayments/marks or all rate sources. Calculate only this person's
+  // statement on the server's full source; never send that source or colleagues' information to the browser.
+  const exact = runCrmEngine<{pay: CabinetMoney["pay"]; objects: Pick<CabinetObject,"id"|"number"|"amount"|"closed"|"lines">[]} | { error: string }>(own.payrollSource, viewer, {model:"installerStatement",week,from,to});
+  if ("error" in exact) return exact;
+  const ownDetails = new Map([...safe.history,...safe.upcoming,...safe.objects].map(item=>[item.id,item]));
+  // A projected calculation might lack a historical service row. The canonical own accrual must still be listed,
+  // but without any client details that were not already present in the authorized field workspace.
+  return {...safe,pay:exact.pay,objects:exact.objects.map(item=>({...({client:"",address:"",status:"",at:"",services:[],windows:0,windowsDone:0,rooms:[],sqft:0,access:""}),...ownDetails.get(item.id),...item}))};
 }
 
 /** What the day screen needs after every press: quick, without the pay calculation. */
@@ -118,7 +130,7 @@ export async function cabinetPart(own: OwnWorkspace, userId: string, options: { 
   if ("error" in money) return money;
   const weekDays = days.filter((day) => day.date >= week && day.date <= addDays(week, 6));
   // The share of the week includes objects that still wait for the client's act: the work itself is done.
-  const share = Math.round((money.pay.due + money.pay.paid + money.pay.pending) * 100) / 100;
+  const share = Math.round((money.pay.accrued ?? (money.pay.due + money.pay.pending)) * 100) / 100;
   const counted = weekMoney(weekDays.map((day) => day.summary), money.objects.reduce((sum, item) => sum + (item.amount ?? 0), 0), termsByUser.get(userId)!, week, today);
   const past = days.filter((day) => day.date >= period.from && day.date <= period.to).map((day) => day.summary);
   const minutes = Object.fromEntries(DAY_ACTIVITIES.map((key) => [key, past.reduce((sum, day) => sum + day.minutes[key], 0)])) as DaySummary["minutes"];
