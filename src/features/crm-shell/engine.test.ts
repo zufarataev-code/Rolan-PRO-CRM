@@ -14,6 +14,16 @@ const payload = runCrmEngine<Record<string, unknown>>(null, { legacyUserIds: [],
   new vm.Script(`${source}\ncrmShellRun = function () { seedDemo(); migrateSchema(); return JSON.stringify(db); };`));
 const owner = { legacyUserIds: ["u_o1"], role: "owner" as const, timeZone: "America/Los_Angeles" };
 
+test("owner home period-only query reads the same canonical figures, without other models or employee access", () => {
+  for (const period of ["day", "week", "month", "quarter", "year"]) {
+    const shift = -1;
+    const full = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period, shift }, script);
+    const partial = runCrmEngine<CrmOverview["periodPulse"]>(payload, owner, { model: "ownerPeriod", period, shift }, script);
+    assert.deepEqual(partial, full.periodPulse, period);
+  }
+  assert.equal(runCrmEngine(payload, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "ownerPeriod", period: "month" }, script), null);
+});
+
 test("the overview is the CRM's own numbers for the signed-in owner", () => {
   const overview = runCrmEngine<CrmOverview>(payload, owner, { model: "overview" }, script);
   assert.equal(overview.user.id, "u_o1");
@@ -556,4 +566,31 @@ test("the owner opens the monthly dynamics from «Аналитика»; a manage
   assert.ok(crmNavFor("owner").flatMap((group) => group.items).some((item) => item.href === "/crm/analytics"));
   assert.ok(readFileSync("app/crm/analytics/page.tsx", "utf8").includes(`href="${link}"`));
   assert.ok(!crmNavFor("manager").flatMap((group) => group.items).some((item) => item.href.startsWith("/crm/analytics")));
+});
+
+test("direction gross uses the same completed projects and costs; mixed does not duplicate", () => {
+  const p = runCrmEngine<NonNullable<CrmOverview["periodPulse"]>>(payload, owner, {model:"ownerPeriod",period:"year"},script);
+  const close = (a:number,b:number)=>assert.ok(Math.abs(a-b)<0.1,`${a} != ${b}`);
+  const rows=p.directionMargins || [];
+  assert.equal(rows.reduce((sum,r)=>sum+r.count,0),p.totals.works);
+  close(rows.reduce((sum,r)=>sum+r.revenue,0),p.totals.revenue);
+  close(rows.reduce((sum,r)=>sum+r.direct,0),p.totals.costs-p.rows.reduce((sum,r)=>sum+(r.advertisingAllocated||0),0));
+  for (const row of rows) close(row.gross,row.revenue-row.direct);
+  const a = runCrmEngine<{directionMargins: unknown}>(payload,owner,{model:"analytics",period:"year"},script);
+  assert.deepEqual(a.directionMargins,p.directionMargins);
+  const mixed=runCrmEngine<{key:string;title:string}>(payload,owner,{model:"ownerPeriod",period:"year"},new vm.Script(source+`
+    crmShellRun=function(){projectLines=()=>[{price:200,_dir:'solar'},{price:500,_dir:'smart'}];projectLineDirectionInfo=l=>({key:l._dir,title:l._dir});return JSON.stringify(crmShellProfitDirection({}));};`));
+  assert.equal(mixed.key,"mixed");
+});
+
+test("legacy and owner reports exclude old salary plans already retired by employee mirror", () => {
+  const result=runCrmEngine<{monthly:number;retiredActive:boolean}>(payload,owner,{model:"overview"},new vm.Script(source+`
+  crmShellRun=function(){
+    db={users:[{id:'x',role:'owner',name:'Owner',active:true,payConfig:{type:'salary',monthlySalary:3000}},{id:'y',role:'measurer',name:'Measurer',active:true,payConfig:{type:'salary',monthlySalary:4000}}],
+    opex:[{id:'opx_owner_salary',amount:3000,active:true,retiredBy:'team'},{id:'opx_measurer_salary',amount:4000,active:true,retiredBy:'team'},{id:'opx_salary_x',amount:3000,active:true},{id:'opx_salary_y',amount:4000,active:true},{id:'other',amount:5320,active:true}]};
+    state.currentUserId='x'; const monthly=companyFixedMonthlyBurn();
+    syncTeamSalaryPlans(); return JSON.stringify({monthly,retiredActive:db.opex.some(p=>p.retiredBy&&p.active)});
+  };`));
+  assert.equal(result.monthly,12320);
+  assert.equal(result.retiredActive,false);
 });

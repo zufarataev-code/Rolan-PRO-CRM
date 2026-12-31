@@ -392,7 +392,7 @@ function crmShellAnalytics(user, request) {
     noRoad,
     revenue: crmShellCents(revenue),
     costs: { film: crmShellCents(costs.film), installers: crmShellCents(costs.installers), managers: crmShellCents(costs.managers), other: crmShellCents(costs.other), salaries: crmShellCents(salaries) },
-    rows: pulse.rows, totals: pulse.totals,
+    rows: pulse.rows, totals: pulse.totals, directionMargins: pulse.directionMargins,
     managers: list(managers),
     directions: list(directions),
     films: [...films.entries()].map(([label, area]) => ({ label, area: Math.round(area * 10) / 10 })).sort((a, b) => b.area - a.area).slice(0, 12),
@@ -479,6 +479,17 @@ function crmShellWholeRange(orders, now = new Date()) {
   };
 }
 /** One pass over orders and one payroll calculation per person. Uses the CRM's current economics. */
+/** One whole-project contribution. A mixed or unclassified project stays separate
+ * until costs are explicitly split; never duplicate its PSS across directions. */
+function crmShellProfitDirection(order) {
+  let info = [];
+  try { info = projectLines(order).filter(line => Number(line.price) > 0).map(line => projectLineDirectionInfo(line)); } catch (_) {}
+  const unique = new Map(info.map(item => [item.key, item]));
+  if (unique.size > 1) return {key:'mixed',title:'Смешанные проекты — сверить'};
+  if (unique.size !== 1) return {key:'unknown',title:'Без направления — сверить'};
+  const item = [...unique.values()][0];
+  return {key:item.key || 'unknown',title:item.title || 'Без направления — сверить'};
+}
 function crmShellPeriodPulse(user, period, shift) {
   const kind = ['day', 'month', 'quarter', 'year', 'all'].includes(period) ? period : 'week';
   const orders = crmShellOrders(user);
@@ -487,6 +498,7 @@ function crmShellPeriodPulse(user, period, shift) {
   const today = new Date();
   const payEnd = kind === 'all' ? new Date(Math.min(end.getTime(), new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime())) : end;
   const buckets = new Map();
+  const directionMargins = new Map();
   const bucketKey = date => {
     if (kind === 'day' || kind === 'week') return crmShellDayKey(date);
     if (kind === 'all') return String(date.getFullYear());
@@ -494,7 +506,7 @@ function crmShellPeriodPulse(user, period, shift) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
   };
   const ensure = key => {
-    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0 });
+    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, costs: 0, net: 0, advertisingAllocated: 0, advertisingCash: 0, projectFilm: 0, projectInstallers: 0, projectManager: 0, projectOtherDirect: 0 });
     return buckets.get(key);
   };
   if (kind === 'day') {
@@ -526,7 +538,26 @@ function crmShellPeriodPulse(user, period, shift) {
     if (done >= start && done < end) {
       const bucket = ensure(bucketKey(done));
       const revenue = Number(orderRevenue(order)) || 0;
-      const costs = Number(orderPSS(order).total) || 0;
+      const pss = orderPSS(order);
+      const costs = Number(pss.total) || 0;
+      bucket.advertisingAllocated += Number(pss.marketing) || 0;
+      bucket.projectFilm += Number(pss.film) || 0;
+      bucket.projectInstallers += Number(pss.installers) || 0;
+      bucket.projectManager += Number(pss.manager) || 0;
+      const otherDirect = costs - (Number(pss.marketing) || 0) - (Number(pss.film) || 0) - (Number(pss.installers) || 0) - (Number(pss.manager) || 0);
+      bucket.projectOtherDirect += otherDirect;
+      if (user.role === 'owner') {
+        const direction = crmShellProfitDirection(order);
+        const part = directionMargins.get(direction.key) || { ...direction, count:0, revenue:0, film:0, installers:0, manager:0, otherDirect:0, incomplete:0 };
+        part.count++;
+        part.revenue += revenue;
+        part.film += Number(pss.film) || 0;
+        part.installers += Number(pss.installers) || 0;
+        part.manager += Number(pss.manager) || 0;
+        part.otherDirect += otherDirect;
+        if (direction.key === 'mixed' || direction.key === 'unknown' || !(orderActualAreaSqft(order) > 0) || !measureAllWindows(order).some(({win}) => win && (windowCatalog(win) || win.filmType))) part.incomplete++;
+        directionMargins.set(direction.key,part);
+      }
       bucket.installs += order.installationDoneAt ? 1 : 0;
       // Every job the sum beside it holds, one closed by the signed act included.
       bucket.works += 1;
@@ -538,6 +569,12 @@ function crmShellPeriodPulse(user, period, shift) {
   // Money in: every payment on its own day, the same rows «Деньги» adds up. The company's money is the owner's alone.
   if (user.role === 'owner') crmShellMoneyIncomeRows(user).forEach(row => {
     if (row.date && row.date >= start && row.date < end) ensure(bucketKey(row.date)).received += row.amount;
+  });
+  // Only actual business advertising entered in the money journal, not the project allocation.
+  if (user.role === "owner") financeManualRows().forEach(row => {
+    if (row.type !== "expense" || row.scope === "personal" || row.category !== "marketing") return;
+    const date = financeDate(row.date);
+    if (row.date && date >= start && date < end) ensure(bucketKey(date)).advertisingCash += Number(row.amount) || 0;
   });
   let payrollTotal = 0;
   (db.users || []).filter(person => person && person.active !== false && person.role !== 'owner').forEach(person => {
@@ -566,6 +603,12 @@ function crmShellPeriodPulse(user, period, shift) {
     received: Math.round(row.received * 100) / 100,
     payroll: Math.round(row.payroll * 100) / 100,
     costs: Math.round(row.costs * 100) / 100,
+    advertisingAllocated: crmShellCents(row.advertisingAllocated),
+    advertisingCash: crmShellCents(row.advertisingCash),
+    projectFilm: crmShellCents(row.projectFilm),
+    projectInstallers: crmShellCents(row.projectInstallers),
+    projectManager: crmShellCents(row.projectManager),
+    projectOtherDirect: crmShellCents(row.projectOtherDirect),
     net: Math.round(row.net * 100) / 100,
     marginPct: row.revenue > 0 ? Math.round((row.net / row.revenue) * 1000) / 10 : 0,
     label: kind === 'all' ? row.key : kind === 'day' || kind === 'week'
@@ -599,6 +642,11 @@ function crmShellPeriodPulse(user, period, shift) {
     timeZone: 'America/Los_Angeles',
     rows,
     totals,
+    directionMargins: [...directionMargins.values()].map(part => {
+      const direct = part.film + part.installers + part.manager + part.otherDirect;
+      const gross = part.revenue - direct;
+      return { ...part, revenue:crmShellCents(part.revenue), film:crmShellCents(part.film), installers:crmShellCents(part.installers), manager:crmShellCents(part.manager), otherDirect:crmShellCents(part.otherDirect), direct:crmShellCents(direct), gross:crmShellCents(gross), marginPct:part.revenue>0?Math.round(gross/part.revenue*1000)/10:null };
+    }).sort((a,b)=>b.revenue-a.revenue),
   };
 }
 
@@ -1487,6 +1535,7 @@ function crmShellRun(input) {
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
   if (request.model === 'ownerDynamics') return JSON.stringify(ownerDynamicsModel(user, request));
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
+  if (request.model === 'ownerPeriod') return JSON.stringify(user.role === 'owner' ? crmShellPeriodPulse(user, request.period, request.shift) : null);
   if (request.model === 'money') return JSON.stringify(crmShellMoney(user, request));
   if (request.model === 'analytics') return JSON.stringify(crmShellAnalytics(user, request));
   if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));

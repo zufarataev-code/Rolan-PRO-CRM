@@ -159,7 +159,7 @@ async function main() {
 
       const home = await context.newPage();
       await home.goto(BASE + '/crm', {waitUntil: 'domcontentloaded'});
-      const debtors = home.getByRole('region', {name: 'Главные цифры', exact: true});
+      const debtors = home.getByRole('region', {name: 'Текущее состояние', exact: true});
       await debtors.waitFor({state: 'visible', timeout: 45_000}).catch(() => failures.push(`home ${name}: no figures`));
       const homeText = (await debtors.innerText().catch(() => '')).replace(/\s+/g, ' ');
       report[`home ${name}`] = homeText;
