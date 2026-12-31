@@ -1319,6 +1319,17 @@ html:has(.rp-crm-working-section.is-shown) body {
   font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
 }
 
+/* A long mark («Консультация назначена») stays inside its card and goes on to a second line.
+   The utilities of the mark are important and live in this layer. */
+@layer utilities {
+  .rp-crm .rp-kanban-card .crm-pill {
+    max-width: 100% !important;
+    border-radius: 11px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+}
+
 .rp-crm .crm-project-filter-period {
   display: flex;
   flex-wrap: wrap;

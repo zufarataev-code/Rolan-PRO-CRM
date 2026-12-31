@@ -95,6 +95,12 @@ const COLLECT = `(() => {
   return {texts, strips, cards, sideways: document.documentElement.scrollWidth - innerWidth};
 })()`;
 
+/** Marks of the cards («Консультация назначена») that run over the edge of their card. */
+const OUTSIDE = `[...document.querySelectorAll('.rp-kanban-card')].flatMap((card) => {
+  const edge = card.getBoundingClientRect();
+  return [...card.querySelectorAll('.crm-pill')].filter((pill) => { const box = pill.getBoundingClientRect(); return box.width > 0 && (box.right > edge.right - 4 || pill.scrollWidth > pill.clientWidth + 1); }).map((pill) => pill.textContent);
+})`;
+
 async function main() {
   const prisma = new PrismaClient();
   const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -140,6 +146,14 @@ async function main() {
         await page.waitForTimeout(400);
         const name = phone ? `${label}-${stage}` : label;
         await save(name, await page.screenshot({type: 'png'}));
+
+        // The columns are narrower on a usual laptop: every mark still stays inside its card.
+        for (const wide of phone ? [width] : [1440, width]) {
+          await page.setViewportSize({width: wide, height: phone ? 844 : 960});
+          await page.waitForTimeout(200);
+          const outside = await page.evaluate(OUTSIDE) as string[];
+          if (outside.length) failures.push(`${name}: at ${wide}px a mark runs out of its card: ${outside.join(', ')}`);
+        }
 
         // Tall enough for every card, so that neither the top bar nor the phone dock lies over one.
         await page.setViewportSize({width, height: 2400});

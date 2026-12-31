@@ -130,6 +130,7 @@ The owner-only historical report can accept a private rate profile from the auth
 
 - Owner, 2026-12-26: «должен быть стандарт день неделя месяц год все… через стрелки… на всех уровнях кроме воронки». Every section with a period uses День, Неделя, Месяц, Год, Всё with arrows to the previous and next one. A new section takes `PeriodBar` (shell) or `crmPeriodBar` (working CRM) and adds no list or date inputs of its own.
 - Borders are Los Angeles calendar days. The funnel gets its own filter later, on his word. The calendar keeps its own arrows. The installer's pay stays weekly.
+- The projects board is not that funnel: he asked for the filter there too, the same day. It has all five units, its own remembered choice, apart from «Список», and opens on «Всё». A project counts by the day it was made, its measurement and every install day the calendar draws.
 
 ## 2026-12-26 — A price is not a debt until the client agrees
 

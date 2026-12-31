@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { Prisma, PrismaClient } from "@prisma/client";
+import sharp from "sharp";
 import { assertServerUsesTestDatabase } from "./guard";
+
+const OUT = "test-results/kanban-period";
+/** The picture as a file and, on request, in the log. */
+async function save(page: any, name: string) {
+  await mkdir(OUT, { recursive: true });
+  const text = (await sharp(await page.screenshot({ path: `${OUT}/${name}.png`, type: "png" })).jpeg({ quality: 80 }).toBuffer()).toString("base64");
+  if (process.env.E2E_PRINT_SCREENSHOTS !== "1") return;
+  console.log(`@@SHOT ${name} ${text.length}`);
+  for (let index = 0; index * 8000 < text.length; index += 1) console.log(`@@B64 ${name} ${index} ${text.slice(index * 8000, (index + 1) * 8000)}`);
+}
 
 const zone = "America/Los_Angeles";
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -43,6 +55,8 @@ async function main() {
     for (const width of [1280, 390]) {
       // Device time zone deliberately differs from the board's LA reporting zone.
       const context = await browser.newContext({ viewport: { width, height: 850 }, timezoneId: "Asia/Tokyo", isMobile: width < 500, hasTouch: width < 500 });
+      // The dark look on the computer and the light one on the phone.
+      await context.addInitScript(`localStorage.setItem("rolanpro.crm.theme.v1", "${width < 500 ? "light" : "emerald"}");`);
       const login = await context.request.post(base + "/api/v1/auth/login", { data: { email: owner.email, password } });
       assert.equal(login.status(), 200);
       await context.addCookies((await context.cookies()).map((cookie: any) => ({ ...cookie, secure: false })));
@@ -67,7 +81,7 @@ async function main() {
       const boardBar = page.getByRole("group", { name: /Создание, замер или монтаж/ });
       const count = async (n: number) => boardBar.locator("[data-period-count]", { hasText: new RegExp("^" + n + "$") }).waitFor({ timeout: 20000 });
       await count(35);
-      assert.equal(await boardBar.getByRole("button", { name: "Год", exact: true }).count(), 0);
+      assert.equal(await boardBar.getByRole("button", { name: "Год", exact: true }).count(), 1);
       assert.equal(await boardBar.getByRole("button", { name: "Назад" }).isDisabled(), true);
       const box = await boardBar.boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
@@ -89,6 +103,11 @@ async function main() {
       await count((await api("view=kanban&kanbanUnit=week&kanbanOffset=-1")).filter.periodCounts.week);
       await boardBar.getByRole("button", { name: "Месяц", exact: true }).click();
       await count((await api("view=kanban&kanbanUnit=month")).filter.periodCounts.month);
+      await boardBar.getByRole("button", { name: "Год", exact: true }).click();
+      await count((await api("view=kanban&kanbanUnit=year")).filter.periodCounts.year);
+      await save(page, `kanban-year-${width}`);
+      await boardBar.getByRole("button", { name: "Назад" }).click();
+      await count((await api("view=kanban&kanbanUnit=year&kanbanOffset=-1")).filter.periodCounts.year);
       await boardBar.getByRole("button", { name: "Всё", exact: true }).click();
       await count(35);
       assert.equal(await boardBar.getByRole("button", { name: "Вперёд" }).isDisabled(), true);

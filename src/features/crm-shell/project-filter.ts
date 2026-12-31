@@ -130,7 +130,8 @@ export function writeStoredProjectFilter(filter: ProjectBoardFilter) {
   }
 }
 
-const projectDates = (card: CrmProjectCard) => [card.createdAt, card.measurementAt, card.installationAt];
+/** A long install or one with several services counts on each of its days, as in the calendar. */
+const projectDates = (card: CrmProjectCard) => [card.createdAt, card.measurementAt, card.installationAt, ...(card.installDays ?? [])];
 
 function cardMatchesTags(card: { tagIds?: string[] }, tags: readonly string[]) {
   if (!tags.length) return true;

@@ -50,6 +50,7 @@ const CONTRACTOR = 'QA Test Painter';
 
 const SECTIONS: {name: string; path: string; bars: number; prepare?: (page: any) => Promise<unknown>}[] = [
   {name: 'projects', path: '/crm/projects', bars: 1, prepare: (page) => page.getByRole('tab', {name: /Список/}).first().click()},
+  {name: 'projects-board', path: '/crm/projects', bars: 1, prepare: (page) => page.getByRole('tab', {name: /Доска/}).first().click()},
   {name: 'leads', path: '/crm/leads', bars: 1},
   {name: 'team-calls', path: '/crm/calls', bars: 1},
   {name: 'contractor', path: '/crm/contractors', bars: 1, prepare: (page) => page.locator('article', {hasText: CONTRACTOR}).first().getByRole('button', {name: 'Работы', exact: true}).click()},

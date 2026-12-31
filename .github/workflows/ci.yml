@@ -896,6 +896,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Last: it replaces the projects of the disposable database with its own.
+      - name: Period of the projects board, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/kanban-period.browser.ts
+
+      - name: Projects board period screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kanban-period-screenshots
+          path: test-results/kanban-period/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Application log on failure
         if: failure()
         run: tail -200 next.log || true

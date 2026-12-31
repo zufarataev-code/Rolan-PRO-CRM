@@ -9,7 +9,8 @@ import {
   projectFilterQuery,
   serializeProjectFilter,
 } from "./project-filter";
-import { KANBAN_PERIOD_STORAGE, kanbanPeriodQuery, parseKanbanPeriod, storedKanbanPeriod } from "./kanban-period";
+import { KANBAN_PERIOD_STORAGE, KANBAN_PERIOD_UNITS, kanbanPeriodQuery, parseKanbanPeriod, storedKanbanPeriod } from "./kanban-period";
+import { PROJECT_PERIOD_UNITS } from "./project-period";
 import type { CrmProjectsBoard } from "./types";
 
 const now = new Date(2026, 11, 24, 12, 0, 0);
@@ -119,7 +120,10 @@ test("kanban parameters and storage are independent; all resets step and ignores
   assert.deepEqual(parseProjectFilter(params).stages, ["proposal"]);
   assert.notEqual(KANBAN_PERIOD_STORAGE, "rp-crm-period:projects");
   assert.equal(kanbanPeriodQuery({ unit: "month", offset: 1 }), "view=kanban&kanbanUnit=month&kanbanOffset=1");
-  assert.deepEqual(storedKanbanPeriod("year:-2"), { unit: "all", offset: 0 });
+  assert.deepEqual(storedKanbanPeriod("year:-2"), { unit: "year", offset: -2 });
+  assert.deepEqual(parseKanbanPeriod(new URLSearchParams("kanbanUnit=year&kanbanOffset=-1")), { unit: "year", offset: -1 });
+  assert.deepEqual(parseKanbanPeriod(new URLSearchParams("kanbanUnit=quarter&kanbanOffset=-1")), { unit: "all", offset: 0 });
+  assert.deepEqual([...KANBAN_PERIOD_UNITS], PROJECT_PERIOD_UNITS.map((item) => item.id), "the board has the standard units");
   assert.deepEqual(storedKanbanPeriod("all:19"), { unit: "all", offset: 0 });
   params.set("kanbanUnit", "all");
   assert.deepEqual(parseKanbanPeriod(params), { unit: "all", offset: 0 });
@@ -138,6 +142,15 @@ test("kanban period filters complete columns, counts all matching dates once and
   const all = applyProjectBoardFilter(source, EMPTY_PROJECT_FILTER, now);
   assert.equal(all.columns[2].count, 31);
   assert.equal(all.columns[2].sum, 550);
+});
+
+test("the year and every day of a long install find the project once", () => {
+  const source = board();
+  source.columns[2].cards = [card("long", { createdAt: "2025-11-11", installationAt: "2026-12-22T18:00:00", installDays: ["2026-12-22T18:00:00", "2026-12-23T18:00:00", "2026-12-24T18:00:00"], sum: 250 })];
+  const at = (unit: "day" | "year", offset: number) => applyProjectBoardFilter(source, { ...EMPTY_PROJECT_FILTER, unit, offset }, now).columns[2];
+  assert.deepEqual([0, -1, -2, -3].map((offset) => at("day", offset).count), [1, 1, 1, 0]);
+  assert.deepEqual([0, -1, -2].map((offset) => at("year", offset).count), [1, 1, 0]);
+  assert.equal(at("year", 0).sum, 250);
 });
 
 test("the Los Angeles day starts at local midnight, not the UTC day boundary", () => {

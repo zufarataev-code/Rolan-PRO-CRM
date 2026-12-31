@@ -1,14 +1,15 @@
-import { clampPeriodOffset, parsePeriodChoice, type PeriodChoice } from "./project-period";
+import { clampPeriodOffset, isProjectPeriodUnit, parsePeriodChoice, type PeriodChoice } from "./project-period";
 
 export const KANBAN_PERIOD_STORAGE = "rp-crm-period:projects-kanban";
-export const KANBAN_PERIOD_UNITS = ["day", "week", "month", "all"] as const;
+/** The same units as in every other section (Owner, 2026-12-26: «стандарт день неделя месяц год все»). */
+export const KANBAN_PERIOD_UNITS = ["day", "week", "month", "year", "all"] as const;
 export const KANBAN_PERIOD_TIME_ZONE = "America/Los_Angeles";
 export const DEFAULT_KANBAN_PERIOD = { unit: "all", offset: 0 } as const;
 export type KanbanPeriod = { unit: (typeof KANBAN_PERIOD_UNITS)[number]; offset: number };
 
 export function normalizeKanbanPeriod(choice: PeriodChoice | null): KanbanPeriod {
   const unit = choice?.unit;
-  return unit === "day" || unit === "week" || unit === "month"
+  return unit && unit !== "all"
     ? { unit, offset: clampPeriodOffset(choice?.offset ?? 0) }
     : DEFAULT_KANBAN_PERIOD;
 }
@@ -24,7 +25,7 @@ export function kanbanPeriodQuery(choice: KanbanPeriod) {
 
 export function parseKanbanPeriod(params: Pick<URLSearchParams, "get">): KanbanPeriod {
   const unit = params.get("kanbanUnit");
-  return unit === "day" || unit === "week" || unit === "month"
+  return isProjectPeriodUnit(unit)
     ? normalizeKanbanPeriod({ unit, offset: Number(params.get("kanbanOffset")) })
     : DEFAULT_KANBAN_PERIOD;
 }
