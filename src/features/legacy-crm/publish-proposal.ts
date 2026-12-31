@@ -479,6 +479,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
             ...(snapshot.hideSizes === null ? {} : { hide_sizes: snapshot.hideSizes }),
+            ...(snapshot.variantLabel ? { variant_label: snapshot.variantLabel } : {}),
             ...(variantGroup ? { variant_group: variantGroup, variant_label: snapshot.variantLabel, warranty_years: snapshot.warrantyYears, warranty_note: snapshot.warrantyNote } : {}),
             promo_offer: promoOffer,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
@@ -503,7 +504,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             // manager turned the switch off for this project.
             hide_sizes: snapshot.hideSizes !== false,
             variant_group: variantGroup,
-            variant_label: variantGroup ? snapshot.variantLabel : null,
+            variant_label: snapshot.variantLabel,
             warranty_years: variantGroup ? snapshot.warrantyYears : null,
             warranty_note: variantGroup ? snapshot.warrantyNote : null,
             promo_offer: promoOffer,

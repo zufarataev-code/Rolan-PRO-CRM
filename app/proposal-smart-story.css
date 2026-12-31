@@ -814,6 +814,11 @@
 .pst-total-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
 .pst-total-head b { font-weight: 600; }
 .spc-sub .spc-included { color: #0f7a4f; font-size: 13px; }
+/* A long line name wraps; its price keeps its width and stays inside the card (phone, 2026-12-28). */
+.spc-sub div:not(.spc-included) > span:first-child { flex: 1 1 auto; }
+.spc-sub div:not(.spc-included) > span:last-child { flex: none; white-space: nowrap; text-align: right; }
+.pst-sums span { flex: 1 1 auto; }
+.pst-sums b, .pob-discount-row s, .pob-discount-row b, .pob-discount-row strong { flex: none; white-space: nowrap; }
 @media (max-width: 560px) {
   .pst-grid { grid-template-columns: 1fr; }
 }

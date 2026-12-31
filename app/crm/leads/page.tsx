@@ -19,8 +19,10 @@ import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadHistoryImport, LeadReconciledHistory } from "@/features/crm-shell/lead-reconciled-history";
 import { CallHistory, LeadCallButton, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
+import { LeadMessages } from "@/features/crm-shell/lead-messages";
 import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
 import { LeadCallback } from "@/features/crm-shell/lead-callback";
+import { LeadNotes, LeadNotesChip } from "@/features/crm-shell/staff-notes";
 import { leadToShow } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -299,11 +301,12 @@ function cardGaps(row: LeadRow) {
   });
 }
 
-function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, show, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; doNotCall?: DoNotCallMark; onDoNotCall: () => void; fill?: boolean; show?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
+function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, show, notesCount, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; doNotCall?: DoNotCallMark; onDoNotCall: () => void; fill?: boolean; show?: boolean; notesCount?: number; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
   const [editing, setEditing] = useState(false);
   const [askedToFill, setAskedToFill] = useState(false);
   const [callTick, setCallTick] = useState(0);
+  const [noteCount, setNoteCount] = useState(notesCount ?? 0);
   const gaps = cardGaps(row);
   const ref = useRef<HTMLDivElement>(null);
   // Sent here from the working CRM (#lead=<id>) because the card is not filled: open its form and show it.
@@ -327,6 +330,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <b className="min-w-0 truncate text-base">{row.name}</b>
+            <LeadNotesChip count={noteCount} />
             <SourceTag row={row} onChanged={onChanged} />
             <span className="text-muted-foreground text-xs sm:ml-auto">
               {dateTime(row.receivedAt)}
@@ -350,6 +354,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
           {row.company || row.person ? <div className="mt-1 text-sm">{[row.company, row.person].filter(Boolean).join(" · ")}</div> : null}
           {row.card.siteAddress ? <div className="text-muted-foreground mt-1 text-sm">Объект: {row.card.siteAddress}</div> : null}
           {row.message ? <p className="bg-muted mt-2 rounded-lg p-2.5 text-sm whitespace-pre-wrap">{row.message}</p> : null}
+          <LeadNotes leadId={row.id} onCount={setNoteCount} />
           {editing ? (
             <>
               {askedToFill && gaps.length ? <p className="text-warning mt-2 text-xs font-medium">Чтобы назначить замер, дозаполните карточку клиента.</p> : null}
@@ -371,6 +376,7 @@ function LeadCard({ row, stages, link, callMode, doNotCall, onDoNotCall, fill, s
           ) : null}
           {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           <LeadTouchTracker leadId={row.id} refreshKey={callTick} />
+          <LeadMessages leadId={row.id} onSent={() => setCallTick((tick) => tick + 1)} />
           {row.phone ? <CallHistory path={`/api/v1/leads/${encodeURIComponent(row.id)}/calls`} refreshKey={callTick} /> : null}
           {row.reconciliation ? <LeadReconciledHistory snapshot={row.reconciliation} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}

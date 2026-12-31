@@ -66,8 +66,8 @@ test('several services: the one named like the direction opens on films, no «у
   assert.equal(ctx.state._directionWindow.pick, 'solar');
 });
 
-function whoMeasures(status: string) {
-  const ctx: any = vm.createContext({ jsQuote: (v: string) => v });
+function whoMeasures(status: string, filmOnMeasure = false) {
+  const ctx: any = vm.createContext({ jsQuote: (v: string) => v, projectFilmDecidedOnMeasure: () => filmOnMeasure });
   vm.runInContext(fn('projectDirectionWhoMeasuresHtml'), ctx);
   return String(ctx.projectDirectionWhoMeasuresHtml({ id: 'o1', status }, 'residential'));
 }
@@ -84,6 +84,13 @@ test('«Кто делает замер?» offers the manager\'s own sizes or the
   }
 });
 
+// Owner, 2026-12-26: «если менеджер выбирает тип плёнки „определить на замере“, то „внести замеры“ не нужна кнопка».
+test('when the film is decided at the measurement, only the measurer\'s visit is offered', () => {
+  const html = whoMeasures('new', true);
+  assert.doesNotMatch(html, /Внесу размеры сам|projectDirectionWindowMeasure/);
+  assert.match(html, /scheduleMeasurementPrompt\('o1'\)/);
+});
+
 test('the measure step asks «кто делает замер» only while the direction has no windows', () => {
   const body = fn('projectDirectionWindowHtml');
   assert.match(body, /windows\.length \|\| !edit \? [^\n]*'\+ Внести окна этого направления'[^\n]*: projectDirectionWhoMeasuresHtml\(o, directionKey\)/);
@@ -93,18 +100,20 @@ test('the measure step asks «кто делает замер» only while the di
 // что клиент выберет на месте — тогда открывать окно внести замеры».
 function filmLaterContext(added: boolean) {
   const calls: string[] = [];
-  const order = { id: 'o1', offeringIds: [] as string[] };
+  const order = { id: 'o1', offeringIds: [] as string[], filmPickedOnSite: false };
   const ctx: any = vm.createContext({
     state: { _directionWindow: { oid: 'o1' } },
     getOrder: () => order,
     projectDirectionAddService: (_oid: string, _key: string, offeringId: string, film: string) => { calls.push(`add:${offeringId}:${film}`); if (added) order.offeringIds.push(offeringId); },
     projectLines: () => [],
     projectPendingSizedServices: (o: { offeringIds: string[] }) => o.offeringIds.map((id) => ({ id })),
+    projectCardEdit: (edit: () => void) => edit(),
+    save: () => undefined,
     projectDirectionWindowMeasure: (oid: string, key: string) => calls.push(`sizes:${oid}:${key}`),
     scheduleMeasurementPrompt: (oid: string) => calls.push(`visit:${oid}`),
   });
   vm.runInContext(fn('projectDirectionAddFilmLater'), ctx);
-  return { ctx, calls };
+  return { ctx, calls, order };
 }
 
 test('«Уточним на замере» adds the service without a film and offers the measurement date at once', () => {
@@ -115,9 +124,10 @@ test('«Уточним на замере» adds the service without a film and o
 });
 
 test('«Клиент выберет на месте» adds the service and opens the sizes window at once', () => {
-  const { ctx, calls } = filmLaterContext(true);
+  const { ctx, calls, order } = filmLaterContext(true);
   ctx.projectDirectionAddFilmLater('o1', 'residential', 'tint', 'onsite');
   assert.deepEqual(calls, ['add:tint:', 'sizes:o1:residential']);
+  assert.equal(order.filmPickedOnSite, true, 'the sizes are typed now, so the window keeps opening');
 });
 
 test('nothing opens when the service was not added', () => {

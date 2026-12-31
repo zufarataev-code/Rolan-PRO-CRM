@@ -3156,7 +3156,7 @@ function calendarEventsForOrder(o, type) {
   const info = orderEventInfo(type);
   if(type==='install' && projectStages(o).length && o.status!=='proposal_accepted') {
     const stageServices=new Set(projectStages(o).map(s=>s.serviceId));
-    const staged=projectStages(o).filter(s=>s.startsAt).map(s=>({o:{...o,installerIds:s.installerIds || [],installationAt:s.startsAt,installationDurationMinutes:Math.max(1,(Date.parse(s.endsAt)-Date.parse(s.startsAt))/60000),stageId:s.id,stageTitle:s.title},dt:new Date(s.startsAt),kind:type,info,id:o.id+'_stage_'+s.id,note:s.title,stageId:s.id,title:s.title}));
+    const staged=projectStages(o).filter(s=>s.startsAt).map(s=>({o:{...o,installerIds:s.installerIds || [],installationAt:s.startsAt,installationDurationMinutes:Math.max(1,(Date.parse(s.endsAt)-Date.parse(s.startsAt))/60000),stageId:s.id,stageTitle:s.title},dt:calendarEventInstant(s.startsAt),kind:type,info,id:o.id+'_stage_'+s.id,note:s.title,stageId:s.id,title:s.title})).filter(s=>s.dt);
     const unstaged={...projectStageUnstagedOrder(o),serviceSchedules:(o.serviceSchedules||[]).filter(p=>!stageServices.has(p.id))};
     return staged.concat(unstaged.serviceSchedules.length?calendarEventsForOrder(unstaged,type):[]);
   }
@@ -3165,8 +3165,8 @@ function calendarEventsForOrder(o, type) {
   if (type === 'install' && o.serviceSchedules?.length) {
     return calendarMergeSameVisit(projectServiceGroups(o).flatMap(group => {
       const assignment = projectServiceAssignment(o, group);
-      const dt = new Date(assignment.installationAt);
-      if (!assignment.installationAt || Number.isNaN(dt.getTime())) return [];
+      const dt = calendarEventInstant(assignment.installationAt);
+      if (!dt) return [];
       const scoped = { ...o, installerIds: assignment.installerIds || [], hiredNames: assignment.hiredNames || [], installationAt: assignment.installationAt };
       // A service that runs several days shows on each of them (Owner, 2026-10-25).
       const kind = typeof installWorkKind === 'function' ? installWorkKind(group) : 'film';
@@ -3188,10 +3188,10 @@ function calendarEventsForOrder(o, type) {
     id: `${o.id}_${type}_${x.source || idx}`,
     o,
     kind: type,
-    dt: new Date(x.at),
+    dt: calendarEventInstant(x.at),
     info,
     note: x.note || '',
-  })).filter(ev => !Number.isNaN(ev.dt.getTime()));
+  })).filter(ev => ev.dt);
 }
 
 function projectCardUpcomingVisits(o, now = Date.now()) {
@@ -3309,10 +3309,26 @@ function projectDirectionWindowAddService(oid, directionKey) {
   openServiceCashier(oid, 'direction');
   serviceCashierPick('direction', directionKey);
 }
+/**
+ * Owner, 2026-12-26: «если менеджер выбирает тип плёнки „определить на замере“, то „Внести размеры“ не нужна». True for the
+ * office while the project waits for its measurement: a service that needs a film, no film anywhere, no size typed.
+ * The measurer of the project keeps the window; so does everyone once a film or a size is there.
+ */
+function projectFilmDecidedOnMeasure(o, user = currentUser()) {
+  if (!o || !user || user.role === 'measurer' || orderUserCanMeasure(o, user)) return false;
+  // Someone is on site already: the sizes are being taken now, whoever types them.
+  if (!PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status) || o.measurementDoneAt || o.measureVisit?.startedAt || o.filmPickedOnSite || projectEnteredRetroactively(o)) return false;
+  const windows = measureAllWindows(o).map(({ win }) => win);
+  if (windows.some(win => windowSizeEntered(win) || win.catalogId || win.filmOnSite) || projectFilmVariants(o).length) return false;
+  const services = projectSelectedSizedOfferings(o).filter(offering => !serviceOfferingNoFilm(offering));
+  if (!services.length && !o.filmChoicePending) return false;
+  return !services.some(offering => projectOfferingCatalogId(o, offering.id)) && !Object.values(o.projectFilmByScope || {}).some(id => getCatalogItem(id || ''));
+}
 function projectDirectionWindowMeasure(oid, directionKey) {
+  const o = getOrder(oid);
+  if (projectFilmDecidedOnMeasure(o)) { state._directionWindow = null; return scheduleMeasurementPrompt(oid); }
   state._directionWindow = { ...(state._directionWindow || {}), oid, key: directionKey, step: 'measure' };
   openManagerMeasureModal(oid);
-  const o = getOrder(oid);
   if (o && orderMeasureScopes(o).includes(directionKey)) managerSelectMeasureScope(oid, directionKey);
 }
 /** What the ✕ in the direction window may take out: not a package part, not finished work. */
@@ -3398,7 +3414,7 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
 // belongs to «Новые лиды»; here the second choice is always the measurer's visit.
 function projectDirectionWhoMeasuresHtml(o, directionKey) {
   return `<div class="rp-dirwin-whomeasures" data-who-measures><div class="rp-dirwin-group">Кто делает замер?</div>
-    <button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Замер уже сделан или размеры есть — откроются окна и размеры.</span></button>
+    ${projectFilmDecidedOnMeasure(o) ? '' : `<button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Замер уже сделан или размеры есть — откроются окна и размеры.</span></button>`}
     <button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleMeasurementPrompt('${o.id}')"><b>📐 Назначить замер</b><span>Дата, время и замерщик. Клиент получит уведомление.</span></button></div>`;
 }
 function projectDirectionWindowHtml(o, directionKey, step) {
@@ -3425,7 +3441,7 @@ function projectDirectionWindowHtml(o, directionKey, step) {
     body = `<p class="rp-dirwin-hint">Только окна этого направления. Окна других направлений — в их окнах.</p>
       ${[...rooms.values()].map(({ room, list }) => `<div class="rp-dirwin-group">${academyEsc(room.name || 'Помещение')} · ${list.length} ${projectWindowsWord(list.length)}</div>${list.map(win => `<div class="rp-dirwin-row"><div><b>${academyEsc(win.name || 'Окно')}</b><span>${academyEsc(size(win))}</span></div><div class="rp-dirwin-num">${windowMeasurementIsVerified(win) ? '<span class="rp-dirwin-ok">✓ точно</span>' : '<span class="rp-dirwin-wait">от клиента</span>'}</div></div>`).join('')}`).join('') || '<div class="rp-dirwin-empty">Окон этого направления пока нет.</div>'}
       ${unsized ? `<div class="rp-dirwin-warn">Без размеров: ${unsized} ${projectWindowsWord(unsized)}</div>` : ''}
-      ${windows.length || !edit ? `<button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>` : projectDirectionWhoMeasuresHtml(o, directionKey)}`;
+      ${edit && projectFilmDecidedOnMeasure(o) ? projectDirectionWhoMeasuresHtml(o, directionKey) : windows.length || !edit ? `<button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>` : projectDirectionWhoMeasuresHtml(o, directionKey)}`;
   } else if (step === 'price') {
     const cost = direction.lines.reduce((sum, line) => sum + (Number(line.materialCost) || 0) + (Number(line.installerPay) || 0), 0);
     // Owner, 2026-10-26: the manager sees the price sheet and types a price by hand.
@@ -3667,7 +3683,7 @@ function proposalVariantDraftCalc(o, draft) {
   selections.products = selections.products || {};
   if (film) premiumVariantFilmWindows(o, film).forEach(win => { selections.products[win.id] = film.id; });
   selections.lines = { ...(draft.lines || {}) };
-  return premiumProposalCalc({ orderId: o.id, variantOf: main.id, selections, priceCoef: draft.coef, discount: 0, taxPct: main.taxPct || 0, filmId: film ? film.id : null, filmPricePerSqft: film ? draft.filmPrice : null });
+  return premiumProposalCalc({ orderId: o.id, variantOf: main.id, selections, priceCoef: draft.coef, discount: draft.discountKind === 'amount' ? (Number(draft.discountValue) || 0) : 0, discountPercent: draft.discountKind === 'percent' ? (Number(draft.discountValue) || 0) : null, taxPct: main.taxPct || 0, filmId: film ? film.id : null, filmPricePerSqft: draft.filmPrice || null });
 }
 // Owner, 2026-12-21: «второе коммерческое предложение с выбором другой плёнки, другое наполнение»;
 // «сними эти ограничения … зачем ты усложняешь». Film, services and warranty of the second КП are free
@@ -3701,7 +3717,8 @@ function proposalVariantStatusRu(prop, group) {
   return prop.canonicalProposalId ? 'ссылка готова' : 'черновик';
 }
 function proposalWizardVariantsHtml(o, prop) {
-  if (!prop?.canonicalProposalId || typeof premiumProposalVariants !== 'function') return '';
+  if (typeof premiumProposalVariants !== 'function') return '';
+  if (!prop?.canonicalProposalId) return `<section class="rp-kpwin-variants" data-kp-variants><div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>Сначала соберите основное КП. Потом здесь появится «Ещё КП»: те же комнаты и размеры, другая плёнка и другая цена.</small></div></section>`;
   const group = premiumProposalVariants(o.id);
   const closed = group.some(p => p.variantChosen || premiumProposalLocked(p));
   const draft = state._proposalVariantDraft && state._proposalVariantDraft.oid === o.id ? state._proposalVariantDraft : null;
@@ -3716,7 +3733,7 @@ function proposalWizardVariantsHtml(o, prop) {
       <div><b>${academyEsc(premiumVariantLabel(p, index))}</b><small>${Math.round(calc.area)} sq ft${coef} · ${academyEsc(proposalVariantStatusRu(p, group))}</small></div>
       <strong>${promoTotal != null ? `<s class="rp-kpwin-offer-was">${fmtMoney(calc.total)}</s> ${fmtMoney(promoTotal)}` : fmtMoney(calc.total)}</strong>
       ${offer ? `<div class="rp-kpwin-offer-line" data-kp-offer-summary>${academyEsc(proposalOfferSummaryRu(offer))}</div>` : ''}
-      ${live ? `<span class="rp-kpwin-variant-actions">${premiumIsVariant(p) ? `<button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button>` : ''}<button type="button" data-kp-offer-open onclick="proposalOfferEditStart('${o.id}','${jsQuote(p.token)}')">${offer?.promo_per_sqft ? 'Акция и цена' : '+ Акция и цена'}</button></span>` : ''}
+      ${live ? `<span class="rp-kpwin-variant-actions"><button type="button" onclick="proposalKpFocusSet('${o.id}','${jsQuote(p.token)}')">Цена, плёнка, скидка</button>${premiumIsVariant(p) ? `<button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button>` : ''}<button type="button" data-kp-offer-open onclick="proposalOfferEditStart('${o.id}','${jsQuote(p.token)}')">${offer?.promo_per_sqft ? 'Акция и цена' : '+ Акция и цена'}</button></span>` : ''}
       ${editing ? proposalOfferEditorHtml(o, p, calc) : ''}
     </div>`;
   }).join('');
@@ -3744,6 +3761,10 @@ function proposalWizardVariantsHtml(o, prop) {
         <label class="rp-kpwin-variant-field"><span>Пояснение к гарантии для клиента (по-английски)</span><input type="text" maxlength="200" value="${academyEsc(draft.warrantyNote || '')}" placeholder="Covers the film and the installation" onchange="proposalVariantDraftSet('${o.id}','warrantyNote',this.value)"></label>
       </div>
       ${proposalOfferFieldsHtml(o.id, draft.offer || {}, 'proposalVariantDraftOffer', film)}
+      <div class="rp-kpwin-variant-pair" data-kp-variant-discount>
+        <label class="rp-kpwin-variant-field"><span>Скидка этого КП</span><select onchange="proposalVariantDraftSet('${o.id}','discountKind',this.value)"><option value="" ${!draft.discountKind ? 'selected' : ''}>без скидки</option><option value="percent" ${draft.discountKind === 'percent' ? 'selected' : ''}>процент</option><option value="amount" ${draft.discountKind === 'amount' ? 'selected' : ''}>сумма, $</option></select></label>
+        ${draft.discountKind ? `<label class="rp-kpwin-variant-field"><span>${draft.discountKind === 'percent' ? 'Процент, до 50' : 'Сумма, $'}</span><input type="number" min="0" step="0.5" value="${draft.discountValue ?? ''}" onchange="proposalVariantDraftSet('${o.id}','discountValue',this.value)"></label>` : ''}
+      </div>
       <label class="rp-kpwin-variant-field"><span>Коэффициент цены плёнки (1 — без изменений; меньше 1 — скидка, больше 1 — наценка)</span><input type="number" min="0.5" max="2" step="0.05" value="${draft.coef}" onchange="proposalVariantDraftSet('${o.id}','coef',this.value)"></label>
       <div class="rp-kpwin-total"><div><span>Метраж варианта</span><b>${Math.round(calc?.area || 0)} sq ft</b></div><div><span>Цена варианта</span><b>${fmtMoneyCents(calc?.total || 0)}</b></div>${draftPromo ? `<div data-kp-offer-total><span>По акции</span><b>${fmtMoneyCents(Math.max(0, (calc?.total || 0) - draftPromo.discount))}</b></div>` : ''}</div>
       <button type="button" class="rp-kpwin-send" ${draft.saving ? 'disabled' : ''} onclick="proposalVariantCreate('${o.id}')">${draft.saving ? 'Публикуем…' : 'Создать КП и получить ссылку'}</button>
@@ -3906,7 +3927,7 @@ function proposalVariantDraftStart(oid) {
   if (!o) return;
   const rooms = {};
   (o.measurements?.rooms || []).forEach(r => { rooms[r.id] = true; });
-  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, filmId: '', filmPrice: null, lines: {}, warrantyYears: null, warrantyNote: '', offer: {}, saving: false };
+  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, filmId: '', filmPrice: null, lines: {}, warrantyYears: null, warrantyNote: '', offer: {}, discountKind: '', discountValue: null, saving: false };
   openProposalWizard(oid, 'send');
 }
 function proposalVariantDraftRoom(oid, roomId, on) {
@@ -3924,6 +3945,8 @@ function proposalVariantDraftSet(oid, key, value) {
   if (key === 'filmPrice') draft.filmPrice = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
   if (key === 'warrantyYears') { const years = Math.round(Number(value)); draft.warrantyYears = years >= 1 && years <= 25 ? years : null; }
   if (key === 'warrantyNote') draft.warrantyNote = String(value || '').slice(0, 200);
+  if (key === 'discountKind') { draft.discountKind = value === 'percent' || value === 'amount' ? value : ''; if (!draft.discountKind) draft.discountValue = null; }
+  if (key === 'discountValue') draft.discountValue = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
   proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftLine(oid, keys, on) {
@@ -3942,7 +3965,7 @@ async function proposalVariantCreate(oid) {
   if (!draft || draft.oid !== oid || draft.saving) return;
   draft.saving = true;
   openProposalWizard(oid, 'send');
-  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef, filmId: draft.filmId, filmPricePerSqft: draft.filmPrice, lines: draft.lines, warrantyYears: draft.warrantyYears, warrantyNote: draft.warrantyNote, offer: draft.offer });
+  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef, filmId: draft.filmId, filmPricePerSqft: draft.filmPrice, lines: draft.lines, warrantyYears: draft.warrantyYears, warrantyNote: draft.warrantyNote, offer: draft.offer, discount: draft.discountKind === 'amount' ? draft.discountValue : 0, discountPercent: draft.discountKind === 'percent' ? draft.discountValue : null, discountLabel: draft.discountKind ? 'Discount' : null });
   state._proposalVariantDraft = variant ? null : { ...draft, saving: false };
   if (variant && typeof cloudStatus === 'function') cloudStatus(`Вариант «${premiumVariantLabel(variant)}» готов — у него своя ссылка`, 'green');
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
@@ -4039,6 +4062,125 @@ function proposalKpFilmLabel(line) {
   const names = typeof projectLineMaterialNames === 'function' ? projectLineMaterialNames(line) : [];
   return names.length ? names.join(', ') : '—';
 }
+/** Signed or paid КП stay locked. A sent but unsigned КП can still be repriced. */
+function proposalKpPaid(o) {
+  if (!o) return false;
+  if (typeof orderPaidTotal === 'function') return orderPaidTotal(o) > 0;
+  return Number(o.paid) > 0;
+}
+function proposalKpEditLock(o, prop) {
+  if (!o) return 'Проект не найден. Обновите страницу CRM.';
+  if (proposalKpPaid(o)) return 'Клиент уже оплатил по этому проекту. Цену, плёнку и скидку менять нельзя.';
+  if (prop?.status === 'Superseded') return 'Клиент выбрал другой вариант. Этот КП закрыт.';
+  if (prop && typeof premiumProposalLocked === 'function' && premiumProposalLocked(prop)) return 'Клиент уже подписал это КП. Чтобы поменять цену, плёнку или скидку, сделайте новую версию.';
+  return '';
+}
+function proposalKpFocusProp(o) {
+  const token = state._proposalKpFocus && state._proposalKpFocus.oid === o.id ? state._proposalKpFocus.token : '';
+  const focused = token && typeof getPremiumProposalByToken === 'function' ? getPremiumProposalByToken(token) : null;
+  if (focused && focused.orderId === o.id && focused.status !== 'Cancelled') return focused;
+  return typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+}
+function proposalKpFilmChoices(o, line) {
+  const direction = line?.direction || o?.serviceType || '';
+  const current = (line?.windows || []).map(win => win.catalogId).find(Boolean) || '';
+  return (db.settings?.catalog || []).filter(film => film && film.id && film.active !== false && !film.archived
+    && (typeof serviceDirectionAllowsFilm !== 'function' || serviceDirectionAllowsFilm(direction, film) || film.id === current));
+}
+function proposalKpFilmCell(o, line, prop, editable) {
+  if (line.kind !== 'windows') return academyEsc(proposalKpFilmLabel(line));
+  const chosen = premiumIsVariant(prop)
+    ? (prop.filmId || (line.windows || []).map(win => prop.selections?.products?.[win.id]).find(Boolean) || '')
+    : ((line.windows || []).map(win => win.catalogId).find(Boolean) || '');
+  if (!editable) return academyEsc(chosen && getCatalogItem(chosen) ? catalogLabel(getCatalogItem(chosen)) : proposalKpFilmLabel(line));
+  const options = proposalKpFilmChoices(o, line).map(film => `<option value="${academyEsc(film.id)}" ${film.id === chosen ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('');
+  return `<select class="rp-kpwin-film" aria-label="Плёнка: ${academyEsc(line.name)}" onchange="proposalWizardSetFilm('${o.id}','${jsQuote(line.key)}',this.value)"><option value="">Выберите плёнку</option>${options}</select>`;
+}
+function proposalKpDiscountHtml(o, prop, editable) {
+  if (!prop) return '';
+  const calc = premiumProposalCalc(prop);
+  const kind = prop.discountPercent ? 'percent' : (Number(prop.discount) > 0 ? 'amount' : '');
+  const lock = proposalKpEditLock(o, prop);
+  if (!editable) {
+    if (!(calc.discount > 0)) return lock ? `<div class="rp-kpwin-lock" data-kp-lock>${academyEsc(lock)}</div>` : '';
+    return `<div class="rp-kpwin-discount" data-kp-discount><b>Скидка</b><span>${prop.discountPercent ? `${prop.discountPercent}% · ` : ''}−${fmtMoneyCents(calc.discount)}</span><strong>К оплате ${fmtMoneyCents(calc.total)}</strong></div>${lock ? `<div class="rp-kpwin-lock" data-kp-lock>${academyEsc(lock)}</div>` : ''}`;
+  }
+  return `<div class="rp-kpwin-discount" data-kp-discount>
+      <b>Скидка этого КП</b>
+      <label><span>Как считать</span><select onchange="proposalWizardSetDiscount('${o.id}','kind',this.value)"><option value="" ${!kind ? 'selected' : ''}>без скидки</option><option value="percent" ${kind === 'percent' ? 'selected' : ''}>процент</option><option value="amount" ${kind === 'amount' ? 'selected' : ''}>сумма, $</option></select></label>
+      ${kind ? `<label><span>${kind === 'percent' ? 'Процент, до 50' : 'Сумма, $'}</span><input type="number" min="0" step="${kind === 'percent' ? '0.5' : '1'}" inputmode="decimal" value="${kind === 'percent' ? (prop.discountPercent || '') : (prop.discount || '')}" onchange="proposalWizardSetDiscount('${o.id}','value',this.value)"></label>` : ''}
+      <div class="rp-kpwin-discount-sum"><span>Скидка</span><b>−${fmtMoneyCents(calc.discount)}</b><span>Итого</span><strong>${fmtMoneyCents(calc.total)}</strong></div>
+    </div>`;
+}
+function proposalKpFocusHtml(o) {
+  const group = typeof premiumProposalVariants === 'function' ? premiumProposalVariants(o.id) : [];
+  if (group.length < 2) return '';
+  const current = proposalKpFocusProp(o);
+  return `<div class="rp-kpwin-focus" data-kp-focus>${group.map((prop, index) => `<button type="button" class="${current && current.token === prop.token ? 'on' : ''}" onclick="proposalKpFocusSet('${o.id}','${jsQuote(prop.token)}')">${academyEsc(premiumVariantLabel(prop, index))}</button>`).join('')}</div>`;
+}
+function proposalKpFocusSet(oid, token) {
+  state._proposalKpFocus = { oid, token };
+  openProposalWizard(oid, 'compose');
+}
+async function proposalWizardSetFilm(oid, key, filmId) {
+  const o = getOrder(oid);
+  const prop = o ? proposalKpFocusProp(o) : null;
+  const lock = proposalKpEditLock(o, prop);
+  if (lock) { alert(lock); if (prop && premiumProposalLocked(prop) && !proposalKpPaid(o)) premiumRequireEditable(prop); return; }
+  const film = getCatalogItem(filmId);
+  if (!o || !film) return;
+  if (prop && premiumIsVariant(prop)) {
+    prop.filmId = film.id;
+    prop.selections = prop.selections || premiumDefaultSelections(o);
+    prop.selections.products = prop.selections.products || {};
+    premiumVariantFilmWindows(o, film).forEach(win => { prop.selections.products[win.id] = film.id; });
+    if (prop.canonicalProposalId) {
+      try { await premiumPublishCanonicalProposal(prop); }
+      catch (error) { alert('Плёнка варианта не сохранилась: ' + (error?.message || error)); return; }
+    }
+    save();
+  } else {
+    const line = projectLines(o).find(item => item.key === key);
+    (line?.windows || []).forEach(win => {
+      const room = (o.measurements?.rooms || []).find(item => (item.windows || []).some(row => row.id === win.id));
+      if (room) projectSetWindowSolution(oid, room.id, win.id, 'catalogId', film.id, false);
+    });
+    if (prop) {
+      prop.filmId = film.id;
+      prop.selections = prop.selections || premiumDefaultSelections(o);
+      (line?.windows || []).forEach(win => { prop.selections.products[win.id] = film.id; });
+      if (prop.canonicalProposalId && !premiumProposalLocked(prop)) {
+        try { await premiumPublishCanonicalProposal(prop); } catch (error) { alert('КП не обновилось: ' + (error?.message || error)); }
+      }
+      save();
+    }
+  }
+  openProposalWizard(oid, 'compose');
+}
+async function proposalWizardSetDiscount(oid, field, value) {
+  const o = getOrder(oid);
+  let prop = o ? proposalKpFocusProp(o) : null;
+  if (o && !prop && typeof ensurePremiumProposal === 'function') prop = ensurePremiumProposal(oid);
+  const lock = proposalKpEditLock(o, prop);
+  if (lock) { alert(lock); return; }
+  if (!prop) return;
+  if (field === 'kind') {
+    prop.discountPercent = value === 'percent' ? (prop.discountPercent || 5) : null;
+    prop.discount = value === 'amount' ? (Number(prop.discount) || 100) : 0;
+    prop.discountLabel = value ? (prop.discountLabel || 'Discount') : null;
+  }
+  if (field === 'value') {
+    const amount = Math.round(Number(value) * 100) / 100;
+    if (prop.discountPercent) prop.discountPercent = amount > 0 && amount <= 50 ? amount : prop.discountPercent;
+    else prop.discount = amount > 0 ? amount : 0;
+  }
+  if (prop.canonicalProposalId && !premiumProposalLocked(prop)) {
+    try { await premiumPublishCanonicalProposal(prop); }
+    catch (error) { alert('Скидка не сохранилась: ' + (error?.message || error)); }
+  }
+  save();
+  openProposalWizard(oid, 'compose');
+}
 function proposalKpAreaText(line) {
   return typeof projectLineQtyText === 'function' ? projectLineQtyText(line) : String(line?.qty || '—');
 }
@@ -4116,7 +4258,9 @@ function proposalWizardHtml(o, step) {
     foot = `<button type="button" class="btn-primary rp-dirwin-next" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
   } else {
     // UI stage 1 (b1): the price is typed right here, through the same projectSetLinePrice as the card.
-    const priceEditable = orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status);
+    const focusProp = typeof proposalKpFocusProp === 'function' ? proposalKpFocusProp(o) : prop;
+    const kpLock = typeof proposalKpEditLock === 'function' ? proposalKpEditLock(o, focusProp) : '';
+    const priceEditable = orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status) && !kpLock;
     const estimateIssues = projectEstimateReadiness(o);
     const issues = [...estimateIssues, ...proposalCostLineIssues(o)];
     const rateCell = line => {
@@ -4127,21 +4271,24 @@ function proposalWizardHtml(o, step) {
       }
       const mode = projectLinePriceInputMode(line);
       if (mode.sum) return '—';
-      const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
+      const own = focusProp && premiumIsVariant(focusProp) && line.kind === 'windows' && Number(focusProp.filmPricePerSqft) > 0 ? Number(focusProp.filmPricePerSqft) : null;
+      const value = Math.round((own ?? projectLineUnitPrice(o, line)) * 100) / 100;
       return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="Цена: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${projectLinePriceResultHtml(o.id, line.key)}</span>`;
     };
     const sumCell = line => {
       if (line.kind === 'included') return '<b>в пакете</b>';
       const mode = projectLinePriceInputMode(line);
       if (mode.sum && priceEditable && !line.excluded && ['windows', 'quantity', 'work', 'quick'].includes(line.kind)) {
-        const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
+        const own = focusProp && premiumIsVariant(focusProp) ? Number(focusProp.linePrices?.[line.key]) : NaN;
+        const value = Math.round((Number.isFinite(own) ? own : projectLineUnitPrice(o, line)) * 100) / 100;
         return `<span class="rp-kpwin-price" data-wizard-price="${academyEsc(line.key)}"><label><input type="number" min="0" step="0.25" inputmode="decimal" value="${value}" aria-label="Сумма: ${academyEsc(line.name)}" onchange="proposalWizardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"></label>${projectLinePriceResultHtml(o.id, line.key)}</span>`;
       }
+      if (focusProp && premiumIsVariant(focusProp) && Number(focusProp.linePrices?.[line.key]) >= 0) return `<b>${fmtMoneyCents(focusProp.linePrices[line.key])}</b>`;
       return `<b>${fmtMoneyCents(line.price)}</b>`;
     };
     const lineRows = (direction, withDirection) => direction.lines.map(line => `<tr class="rp-kp-line${line.excluded ? ' is-off' : ''}">
         <td>${withDirection ? `<small>${academyEsc(direction.title)}</small>` : ''}<b>${line.kind === 'included' ? '↳ ' : ''}${academyEsc(line.name)}</b>${projectLinePriceIsManual(o, line) ? ' <b class="rp-price-manual">цена вручную</b>' : ''}</td>
-        <td>${academyEsc(typeof proposalKpFilmLabel === 'function' ? proposalKpFilmLabel(line) : '—')}</td>
+        <td>${typeof proposalKpFilmCell === 'function' ? proposalKpFilmCell(o, line, focusProp, priceEditable) : academyEsc(typeof proposalKpFilmLabel === 'function' ? proposalKpFilmLabel(line) : '—')}</td>
         <td>${academyEsc(typeof proposalKpAreaText === 'function' ? proposalKpAreaText(line) : '')}</td>
         <td>${rateCell(line)}</td>
         <td>${sumCell(line)}</td>
@@ -4158,9 +4305,9 @@ function proposalWizardHtml(o, step) {
       </section>`;
     }).join('');
     const totalBar = `<div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>`;
-    const hint = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>`;
+    const hint = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену, плёнку и скидку менеджер меняет здесь. Второй вариант — кнопка «Ещё КП»: те же комнаты и размеры, своя плёнка и своя цена.</p>`;
     const missing = issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : '';
-    body = `${hint}${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${projectProposalOptionsHtml(o)}${projectFilmVariantsHtml(o)}${typeof projectLineOptionsHtml === 'function' ? projectLineOptionsHtml(o) : ''}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${proposalWizardDepositPercentHtml(o, prop)}${missing}`;
+    body = `${hint}${typeof proposalKpFocusHtml === 'function' ? proposalKpFocusHtml(o) : ''}${kpLock ? `<div class="rp-kpwin-lock" data-kp-lock>${academyEsc(kpLock)}</div>` : ''}${cardTables || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}${typeof proposalKpDiscountHtml === 'function' ? proposalKpDiscountHtml(o, focusProp || prop, priceEditable) : ''}${projectProposalOptionsHtml(o)}${projectFilmVariantsHtml(o)}${typeof projectLineOptionsHtml === 'function' ? projectLineOptionsHtml(o) : ''}${proposalSmartBaseNoteHtml(o)}${proposalCostLinesHtml(o)}${proposalWizardDepositPercentHtml(o, prop)}${typeof proposalWizardVariantsHtml === 'function' ? proposalWizardVariantsHtml(o, prop) : ''}${missing}`;
     const next = estimateIssues.length
       ? `<button type="button" class="btn-primary rp-dirwin-next" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
       : issues.length
@@ -4384,7 +4531,6 @@ function openWindowManualFilmForm(oid, rid, wid, inMeasurement = false) {
   if (!o || !win || !orderUserCanManage(currentUser()) || !orderUserCanSeeMoney(o, currentUser())) return;
   const category = primaryServiceInfo(win.measureScope || o.serviceType)?.catalogCategory || 'solar';
   const offering = serviceOffering(win.offeringId);
-  const widths = db.settings.filmRolls?.widths || [1524, 1829];
   const vendors = (db.vendors || []).filter(vendor => vendor.active !== false);
   const same = measureAllWindows(o).filter(({ win: item }) => item.offeringId && item.offeringId === win.offeringId);
   const back = `windowManualFilmReturn('${oid}',${inMeasurement ? 'true' : 'false'})`;
@@ -4399,7 +4545,7 @@ function openWindowManualFilmForm(oid, rid, wid, inMeasurement = false) {
         : `<input id="wmf-type" placeholder="Например: прозрачная 8 mil">`}</div>
       <div class="md:col-span-2"><label>Бренд и модель *</label><input id="wmf-name" placeholder="Как у поставщика, например 3M Prestige 70"></div>
       <div><label>Поставщик</label><select id="wmf-vendor"><option value="">Не выбран</option>${vendors.map(vendor => `<option value="${academyEsc(vendor.id)}">${academyEsc(vendor.name)}</option>`).join('')}</select></div>
-      <div><label>Ширина рулона</label><select id="wmf-width">${widths.map(width => `<option value="${Number(width)}">${(Number(width) / 25.4).toFixed(0)}" · ${Number(width)} мм</option>`).join('')}</select></div>
+      <div><label>Ширина рулона</label><select id="wmf-width">${typeof filmRollReceiptWidthSelectHtml === 'function' ? filmRollReceiptWidthSelectHtml(1524) : '<option value="1524">1.52 м · 60"</option>'}</select></div>
       <div class="md:col-span-2"><label>Комментарий для закупки</label><input id="wmf-note" placeholder="Цвет, плотность, сроки"></div>
       ${same.length > 1 ? `<label class="md:col-span-2 flex items-center gap-2"><input id="wmf-all" type="checkbox" checked style="width:18px;height:18px"> На все окна услуги «${academyEsc(offering?.name || '')}» без плёнки (${same.length})</label>` : ''}
     </div>
@@ -4929,7 +5075,7 @@ function projectSizesRows(o) {
       name: String(win.name || '').trim() || `Окно ${index + 1}`,
       width: measureMmToInput(width),
       height: measureMmToInput(height),
-      qty: Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1,
+      qty: typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1),
       area: windowActualAreaSqft(win) || 0,
       film: film ? `${film.brand || ''} ${film.model || ''}`.trim() : String(win.filmType || '').trim() || 'плёнка не выбрана',
       filmEn: rpClientText(film ? premiumCatalogTitleEn(film) : win.filmType, 'to be selected'),
@@ -4948,7 +5094,7 @@ function projectSizesPanes(win) {
   const sizes = new Map();
   pieces.forEach(piece => { const key = `${measureMmToInput(piece.width)} × ${measureMmToInput(piece.height)}`; sizes.set(key, (sizes.get(key) || 0) + 1); });
   const list = [...sizes].map(([size, count]) => count > 1 ? `${count} шт ${size}` : size).join(', ');
-  const several = (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1) > 1;
+  const several = (typeof windowActualQtyOf === 'function' ? windowActualQtyOf(win) : (Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1)) > 1;
   return `стёкла${several ? ' в каждом окне' : ''}: ${list}`;
 }
 /** What the project is made of, the way the client reads it in the КП: no internal lines and no prices. */
@@ -5252,6 +5398,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${projectPastProjectsHtml(o, money)}
     ${projectRunningDepositHtml(o, { canManage, money })}
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
+    ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${canManage && typeof contractorJobBarHtml === 'function' ? contractorJobBarHtml(o) : ''}
@@ -5536,7 +5683,12 @@ function projectDirectionAddFilmLater(oid, directionKey, offeringId, mode) {
   projectDirectionAddService(oid, directionKey, offeringId, '');
   const o = getOrder(oid);
   if (!o || !projectLines(o).concat(projectPendingSizedServices(o)).some(item => (item.offeringId || item.id) === offeringId)) return;
-  if (mode === 'onsite') { projectDirectionWindowMeasure(oid, directionKey); return; }
+  if (mode === 'onsite') {
+    // «Клиент выберет на месте»: the sizes are typed now, without a film.
+    projectCardEdit(() => { o.filmPickedOnSite = true; save(); });
+    projectDirectionWindowMeasure(oid, directionKey);
+    return;
+  }
   state._directionWindow = null;
   scheduleMeasurementPrompt(oid);
 }
@@ -7312,7 +7464,32 @@ function proposalWizardSetPrice(oid, key, value) {
     if (state._proposalWizard?.oid === oid) closeProposalWizard();
     return false;
   }
+  const prop = typeof proposalKpFocusProp === 'function' ? proposalKpFocusProp(o) : null;
+  const lock = typeof proposalKpEditLock === 'function' ? proposalKpEditLock(o, prop) : '';
+  if (lock) {
+    alert(lock);
+    if (prop && typeof premiumProposalLocked === 'function' && premiumProposalLocked(prop) && typeof proposalKpPaid === 'function' && !proposalKpPaid(o)) premiumRequireEditable(prop);
+    return false;
+  }
+  if (prop && premiumIsVariant(prop)) {
+    const line = projectLines(o).find(item => item.key === key);
+    const price = Math.round(Number(String(value).replace(',', '.')) * 100) / 100;
+    if (!line || !Number.isFinite(price) || price < 0) { alert('Цена не сохранена: введите число от 0.'); return false; }
+    if (line.kind === 'windows') prop.filmPricePerSqft = price;
+    else { prop.linePrices = { ...(prop.linePrices || {}), [key]: price }; }
+    if (prop.canonicalProposalId) {
+      premiumPublishCanonicalProposal(prop).catch(error => alert('Цена варианта не сохранилась: ' + (error?.message || error)));
+    }
+    save();
+    state._proposalWizard = { oid, step: 'compose', pending: false };
+    state.modal = proposalWizardHtml(o, 'compose');
+    render();
+    return true;
+  }
   const saved = projectSetLinePrice(oid, key, value);
+  if (saved && prop?.canonicalProposalId && !premiumProposalLocked(prop)) {
+    premiumPublishCanonicalProposal(prop).catch(error => alert('Цена принята в CRM, но КП не обновилось: ' + (error?.message || error)));
+  }
   state._proposalWizard = { oid, step: 'compose', pending: false };
   state.modal = proposalWizardHtml(o, 'compose');
   render();
@@ -8410,18 +8587,18 @@ function historyTakeFilmFromRolls(o, catId, sqftNeeded, at, reason) {
   const catalogCost = Number(catalog?.costPerSqft) || 0;
   const log = [];
   let remaining = Math.max(0, Number(sqftNeeded) || 0);
-  const rolls = inventoryByCatalogId(catId).filter(roll => Number(roll.remainingLengthM) > 0 && Number(roll.widthMm) > 0)
+  const rolls = inventoryByCatalogId(catId).filter(roll => Number(roll.remainingLengthM) > 0 && rollWidthToMm(roll.widthMm) > 0)
     .sort((a, b) => String(a.dateReceived || '').localeCompare(String(b.dateReceived || '')) || String(a.id).localeCompare(String(b.id)));
   for (const roll of rolls) {
     if (remaining <= 0.01) break;
-    const sqftPerM = mm2_to_sqft(Number(roll.widthMm) * 1000);
+    const sqftPerM = mm2_to_sqft(rollWidthToMm(roll.widthMm) * 1000);
     if (!(sqftPerM > 0)) continue;
     const takeM = Math.min(Number(roll.remainingLengthM), remaining / sqftPerM);
     if (!(takeM > 0)) continue;
     const originalM = Number(roll.originalLengthM) || 0;
     const lotCost = Number(roll.costTotal) || 0;
     const materialCost = originalM > 0 && lotCost > 0 ? takeM * lotCost / originalM : takeM * sqftPerM * catalogCost;
-    const entry = { catId, rollId: roll.id, widthMm: Number(roll.widthMm), lengthM: Number(takeM.toFixed(3)), materialCost };
+    const entry = { catId, rollId: roll.id, widthMm: rollWidthToMm(roll.widthMm), lengthM: Number(takeM.toFixed(3)), materialCost };
     roll.remainingLengthM = Number((Number(roll.remainingLengthM) - takeM).toFixed(6));
     roll._consumed = roll._consumed || [];
     roll._consumed.push({ orderId: o.id, ...entry, at });
@@ -13947,6 +14124,21 @@ function windowFilmQuickSelectHtml(o, room, win) {
   if (current && !films.some(film => film.id === current.id)) films.unshift(current);
   const groups = {};
   films.forEach(film => { const key = (inOwn(film) ? measureScopeInfo(own).short : measureScopeInfo(measureScopeByCatalog(film)).short) || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  if (typeof managerSizesDesktop === 'function' && managerSizesDesktop()) {
+    // A computer: the same steps as the project's film; what is outside them stays in one list below.
+    const key = `win:${win.id}`;
+    const other = Object.keys(groups).filter(name => groups[name].some(film => !inOwn(film)));
+    // The films of the window's service, or of the one its project has (serviceFilmFamilyFilter).
+    const ownFilms = films.filter(inOwn);
+    const stepFilms = current && inOwn(current) && !ownFilms.some(film => film.id === current.id) ? [current, ...ownFilms] : ownFilms;
+    return `<div class="window-film" data-window-film-quick>Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key, film: current, steps: true, note: current ? projectFilmWindowNote(o, win) : '', picker: () => `${filmStepsHtml(stepFilms, current?.id || '', projectFilmDraft(o.id, key, current), {
+      category: `projectSetFilmDraft('${o.id}','${key}','category'`,
+      brand: `projectSetFilmDraft('${o.id}','${key}','brand'`,
+      query: `projectSetFilmDraft('${o.id}','${key}','query',this.value)`,
+      pick: `projectSetWindowFilm('${o.id}','${room.id}','${win.id}'`,
+      pickAfter: ',true',
+    })}<select aria-label="Другой выбор плёнки" onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)"><option value="">Другой выбор</option><option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option><option value="${windowFilmOnSiteValue()}">🎨 Клиент выберет на месте</option>${other.map(name => `<optgroup label="${academyEsc(name)}">${groups[name].filter(film => !inOwn(film)).map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}</select>` })}${windowFilmOnSiteNoteHtml(o, win)}</div>`;
+  }
   const chosen = current ? `<div class="text-xs" data-window-film-chosen style="color:#14675d;font-weight:800;margin-top:4px">✓ Плёнка: ${academyEsc(catalogShortLabel(current))}</div>` : '';
   return `<label class="manager-window-field" data-window-film-quick>Плёнка этого окна<select onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)">
     <option value="">${current ? '' : 'Выберите плёнку'}</option>
@@ -15429,7 +15621,9 @@ function projectOpenFilmRequests(o) {
 }
 /** The earliest installation day: the latest delivery date of the film still on its way, plus one day. */
 function filmOrderEarliestInstallKey(o) {
-  const etas = projectOpenFilmRequests(o).filter(p => p.offer?.eta && p.decision?.choice !== 'no').map(p => p.offer.eta).sort();
+  const etas = projectOpenFilmRequests(o).filter(p => p.offer?.eta && p.decision?.choice !== 'no').map(p => p.offer.eta);
+  if (o?.filmDelivery?.eta && o.filmDelivery.status !== 'delivered') etas.push(o.filmDelivery.eta);
+  etas.sort();
   return etas.length ? filmOrderNextDayKey(etas[etas.length - 1]) : '';
 }
 /** true when the installation may be saved; an earlier date than the film allows asks first. */
@@ -15479,12 +15673,62 @@ function projectFilmOrdersFeedHtml(o, { money = false } = {}) {
 /** For the installer's job card: is the film in (no money). */
 function projectFilmMaterialBadgeHtml(o) {
   const all = (db.purchaseRequests || []).filter(p => p && p.kind === 'film' && p.orderId === o?.id && p.status !== 'cancelled');
+  if (!all.length && o?.filmDelivery) {
+    const view = projectFilmDeliveryView(o);
+    return `<div class="mt-2 text-sm p-2 rounded ${view.tone === 'good' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}" data-film-material="${view.tone === 'good' ? 'in' : 'waiting'}">${academyEsc(view.title)}${view.day ? ` · ${academyEsc(view.day)}` : ''}</div>`;
+  }
   if (!all.length) return '';
   const open = all.filter(p => p.status !== 'received');
   if (!open.length) return '<div class="mt-2 text-sm p-2 rounded bg-emerald-50 text-emerald-800" data-film-material="in">🎞 Плёнка пришла — на складе</div>';
   const etas = open.map(p => p.offer?.eta).filter(Boolean).sort();
   const onTheWay = open.every(p => ['paid', 'ordered'].includes(p.status)) && etas.length;
   return `<div class="mt-2 text-sm p-2 rounded bg-amber-50 text-amber-800" data-film-material="waiting">${onTheWay ? `🚚 Плёнка в пути — привезут ${filmOrderDateText(etas[etas.length - 1])}` : '⏳ Плёнку ещё заказывают'}</div>`;
+}
+/**
+ * The film on its way, for everyone in the office (Owner, 2026-12-28): «чтобы менеджер мог видеть, когда прибудет плёнка».
+ * The server keeps o.filmDelivery by the letters of UPS (src/features/film-parcels). It holds the day and the state only:
+ * the supplier, the tracking number and the letters are the owner's and are not in this data at all.
+ */
+/** The nearest installation still ahead; a service done in stages is read by its unfinished stages (server: installDayOf). */
+function projectFilmInstallDay(o) {
+  const today = localDateKey(new Date());
+  const stages = Array.isArray(o.productionStages) ? o.productionStages : [];
+  const staged = new Set(stages.map(stage => stage.serviceId));
+  const done = id => o.serviceProgress?.[id]?.status === 'done';
+  const plans = [
+    ...stages.filter(stage => stage.startsAt && stage.status !== 'done' && !done(stage.serviceId)).map(stage => stage.startsAt),
+    ...(Array.isArray(o.serviceSchedules) ? o.serviceSchedules : []).filter(plan => plan.installationAt && !staged.has(plan.id) && !done(plan.id)).map(plan => plan.installationAt),
+  ];
+  return (plans.length ? plans : [o.installationAt]).filter(value => value && !Number.isNaN(Date.parse(value)))
+    .map(value => localDateKey(new Date(value))).filter(day => day >= today).sort()[0] || '';
+}
+function projectFilmDeliveryView(o) {
+  const d = o?.filmDelivery;
+  if (!d) return null;
+  const today = localDateKey(new Date());
+  const day = key => { const [y, m, n] = String(key || '').split('-').map(Number); return y && m && n ? new Date(y, m - 1, n).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }) : ''; };
+  const parts = d.total > 1 && d.arrived > 0 && d.arrived < d.total ? `пришло ${d.arrived} из ${d.total}` : '';
+  if (d.status === 'delivered') return { title: 'Плёнка приехала', day: day(d.eta), note: '', tone: 'good' };
+  const install = projectFilmInstallDay(o);
+  const eta = d.eta && d.eta < today ? today : d.eta;
+  const risk = !!(install && eta && eta >= install);
+  const moved = d.movedFrom && d.movedFrom !== d.eta ? `раньше обещали ${day(d.movedFrom)}` : '';
+  const title = !d.eta ? 'Плёнка в пути' : d.eta < today ? 'Плёнка задерживается' : d.eta === today ? 'Плёнка приедет сегодня' : risk || d.status === 'late' ? 'Плёнка задерживается' : 'Плёнка в пути';
+  return { title, day: d.eta ? (d.eta < today ? `ждали ${day(d.eta)}` : d.eta === today ? (d.time || '') : `${day(d.eta)}${d.time ? `, ${d.time}` : ''}`) : 'даты пока нет',
+    note: [parts, moved, risk ? `монтаж стоит на ${day(install)}, плёнка нужна за день до него` : ''].filter(Boolean).join(' · '), tone: risk ? 'bad' : title === 'Плёнка задерживается' ? 'warn' : 'plain' };
+}
+function projectFilmDeliveryHtml(o) {
+  const view = projectFilmDeliveryView(o);
+  if (!view) return '';
+  const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled'];
+  if (view.tone === 'good' && closed.includes(o.status)) return '';
+  const owner = currentUser()?.role === 'owner';
+  const box = view.tone === 'bad' ? 'bg-red-50 text-red-800' : view.tone === 'warn' ? 'bg-amber-50 text-amber-800' : '';
+  return `<div class="project-feed-services" data-project-feed="film-delivery" data-film-delivery-tone="${view.tone}">
+    <div class="project-feed-head"><h3>${academyEsc(view.title)}</h3>${view.day ? `<b>${academyEsc(view.day)}</b>` : ''}</div>
+    ${view.note ? (box ? `<div class="text-sm p-2 rounded ${box}">${academyEsc(view.note)}</div>` : `<div class="project-feed-row quiet"><span>${academyEsc(view.note)}</span></div>`) : ''}
+    ${owner ? `<div class="project-feed-chips">${projectFeedBtn('Посылка и трек', `(window.top||window).location.assign('/crm/materials')`)}</div>` : ''}
+  </div>`;
 }
 /** «Заказы в производстве»: projects whose film is being ordered or is on its way. */
 function projectWaitingOnFilm(o) {
@@ -16572,16 +16816,17 @@ function materialReadinessTrackerHtml(o) {
     return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:${done ? '#f4fff9' : '#9bb8b0'}"><span>${done ? '●' : '○'} ${academyEsc(materialReadinessStageLabel(stage.id, view.stockReserved && stage.id === 'order'))}</span><span>${mark?.at ? academyEsc(String(mark.at).slice(0, 10)) : ''}</span></div>`;
   }).join('');
   const who = view.responsibleId && typeof getUser === 'function' ? (getUser(view.responsibleId)?.name || '') : '';
+  // Owner, 2026-12-28: «Менеджер не должен видеть, откуда приходит плёнка». The server does not send these to him either.
+  const owner = typeof currentUser === 'function' && currentUser()?.role === 'owner';
+  const origin = (id, label, value, attrs = '') => owner ? `<label style="font-size:.75rem;color:#c9e7dc">${label}<input id="${id}" ${attrs} value="${academyEsc(value || '')}" style="display:block;width:100%;min-height:40px"></label>` : '';
   return `<div class="project-feed-services" data-material-tracker="open" style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:rgba(6,28,32,.72);border:1px solid rgba(143,208,180,.35)">
     ${chip}
     <div style="color:#8FD0B4;font-size:.75rem">Подготовка материала · ${academyEsc(who || 'ответственный не назначен')}</div>
     ${stages}
     <label style="font-size:.75rem;color:#c9e7dc">Дата готовности<input id="mr-ready" type="date" value="${academyEsc(view.readyDate || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Поставщик<input id="mr-supplier" value="${academyEsc(view.supplier || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Заказ / PO<input id="mr-po" value="${academyEsc(view.po || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Стоимость<input id="mr-cost" inputmode="decimal" value="${academyEsc(view.cost || '')}" style="display:block;width:100%;min-height:40px"></label>
+    ${origin('mr-supplier', 'Поставщик', view.supplier)}${origin('mr-po', 'Заказ / PO', view.po)}${origin('mr-cost', 'Стоимость', view.cost, 'inputmode="decimal"')}
     <label style="font-size:.75rem;color:#c9e7dc">ETA<input id="mr-eta" type="date" value="${academyEsc(view.eta || '')}" style="display:block;width:100%;min-height:40px"></label>
-    <label style="font-size:.75rem;color:#c9e7dc">Трек-номер<input id="mr-tracking" value="${academyEsc(view.tracking || '')}" style="display:block;width:100%;min-height:40px"></label>
+    ${origin('mr-tracking', 'Трек-номер', view.tracking)}
     <label style="font-size:.75rem;color:#c9e7dc">Принято, кол-во<input id="mr-qty" inputmode="decimal" value="${academyEsc(view.receivedQty || '')}" style="display:block;width:100%;min-height:40px"></label>
     ${view.clientDraft ? `<div data-material-draft style="font-size:.75rem;color:#ffe7a3">${academyEsc(view.clientDraft)}</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -16613,9 +16858,13 @@ function materialReadinessSetNotify(on) {
 function crmShellMaterialsWait(user) {
   const today = typeof localDateKey === 'function' ? localDateKey(new Date()) : '';
   const orders = typeof crmShellOrders === 'function' ? crmShellOrders(user) : (db.orders || []);
-  const rows = orders.filter(order => order?.materialReadiness && order.materialReadiness.stage !== 'ready').map(order => {
-    const tracker = order.materialReadiness;
-    const eta = materialReadinessDateKey(tracker.eta || tracker.readyDate);
+  const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled'];
+  // Film followed by UPS stands here too, with or without the tracker of «Подготовка материала».
+  const coming = order => !!order.filmDelivery && order.filmDelivery.status !== 'delivered' && !closed.includes(order.status);
+  const rows = orders.filter(order => order && ((order.materialReadiness && order.materialReadiness.stage !== 'ready') || coming(order))).map(order => {
+    const delivery = coming(order) ? projectFilmDeliveryView(order) : null;
+    const tracker = order.materialReadiness && order.materialReadiness.stage ? order.materialReadiness : { stage: 'transit' };
+    const eta = materialReadinessDateKey((delivery && order.filmDelivery.eta) || tracker.eta || tracker.readyDate);
     const client = typeof getClient === 'function' ? getClient(order.clientId) : null;
     return {
       id: order.id,
@@ -16627,6 +16876,7 @@ function crmShellMaterialsWait(user) {
       late: !!tracker.late,
       progress: materialReadinessProgress(tracker),
       installAt: order.installationAt || '',
+      delivery: delivery ? { title: delivery.title, day: delivery.day, note: delivery.note, tone: delivery.tone } : null,
     };
   }).sort((a, b) => b.daysLate - a.daysLate || String(a.eta).localeCompare(String(b.eta)));
   return { user: typeof crmShellUser === 'function' ? crmShellUser(user) : user, enabled: materialReadinessSettings().enabled, rows };

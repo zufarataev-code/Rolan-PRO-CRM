@@ -16,6 +16,9 @@ export type CrmProjectCard = {
   /** How long the project has been open. Leads are not on this board. */
   sla?: string;
   sourceTag?: { code: string; label: string; color: string; detail?: string | null } | null;
+  /** Calendar/Kanban paint metadata only. */
+  markerDirections?: string[];
+  markerWorkKinds?: string[];
   accent: { label: string; color: string } | null;
   next: string;
   /** The working CRM's key of the next step, when it has one (add_services opens the service picker). */
@@ -42,9 +45,17 @@ export type CrmProjectCard = {
   missing?: string[];
   /** Material tracker on the kanban card: stage, ETA and neon progress. */
   material?: { stage: string; eta: string; progress: number; late: boolean } | null;
+  /** Film on its way (Owner, 2026-12-28): the state and the day, never the supplier or the number. */
+  delivery?: { title: string; day: string; tone: CrmDeliveryTone } | null;
+  /** Active staff notes already stored on the project timeline. */
+  notesCount?: number;
+  notesPreview?: string;
 };
 
+export type CrmDeliveryTone = "good" | "plain" | "warn" | "bad";
+
 export type CrmMaterialWaitRow = {
+  delivery?: { title: string; day: string; note: string; tone: CrmDeliveryTone } | null;
   id: string;
   number: string;
   client: string;
@@ -309,7 +320,11 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 
 export type CrmCalendarEvent = {
   id: string;
-  kind: "consultation" | "measure" | "install" | "complaint";
+  kind: "consultation" | "measure" | "install" | "complaint" | "task";
+  /** Paint metadata only; not part of the existing work filters. */
+  markerDirections?: string[];
+  markerWorkKinds?: string[];
+  markerWorkColor?: string;
   /** Work type of one service card: film, electric, finish, silicone, other. */
   workKind?: string;
   /** Every work type on the job. A job with several types counts in each installer chip. */
@@ -405,6 +420,7 @@ export type CrmTaskRow = {
   /** The task asks to call (title says so, a missed call, a lead's first contact): «Позвонить» comes first. */
   call: boolean;
   notes: string;
+  color?: string;
   agent: boolean;
   done: boolean;
   doneAt: string;

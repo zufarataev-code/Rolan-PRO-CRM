@@ -59,6 +59,33 @@ export async function readWorkspaceShared(reader: Reader = database): Promise<Wo
   }
 }
 
+/**
+ * The calendar keeps only tasks a person saved with «Создать задачу» (`source: "calendar"`).
+ * Those rows are chosen in PostgreSQL, so the hundreds of automatic tasks never enter the calendar answer.
+ * This read is not stored in the shared workspace cache: «Задачи» still needs every task.
+ */
+export async function readCalendarWorkspace(): Promise<WorkspaceRecord | null> {
+  const rows = await prisma.$queryRaw<WorkspaceRecord[]>`
+    SELECT
+      jsonb_set(
+        payload,
+        '{tasks}',
+        COALESCE((
+          SELECT jsonb_agg(task)
+          FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(payload->'tasks') = 'array' THEN payload->'tasks' ELSE '[]'::jsonb END
+          ) AS task
+          WHERE task->>'source' = 'calendar'
+            AND COALESCE(task->>'status', '') <> 'done'
+        ), '[]'::jsonb)
+      ) AS payload,
+      revision,
+      updated_at
+    FROM legacy_workspaces
+    WHERE workspace_id = 'primary'`;
+  return rows[0] ?? null;
+}
+
 /** Test hook. */
 export function resetWorkspaceShared() {
   store.row = null;

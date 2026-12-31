@@ -38,7 +38,7 @@ test("the CRM shows photos inline and sends files from both dialogs, in SMS and 
   assert.match(legacy, /\$\{messageMediaHtml\(x, !incoming\)\}/);
   assert.match(legacy, /\$\{messageMediaHtml\(x, mine\)\}/);
   for (const prefix of ["client-conversation", "whatsapp-phone-thread"]) assert.ok(legacy.includes(`<div id="${prefix}-files" class="chat-files hidden"></div>`), prefix);
-  assert.equal(legacy.match(/\$\{chatFilesButtonsHtml\(\)\}/g)?.length, 2, "the buttons do not depend on the channel");
+  assert.equal(legacy.match(/\$\{chatFilesButtonsHtml\(\)\}/g)?.length, 3, "SMS and WhatsApp, the client's dialog, Messenger: the buttons do not depend on the channel");
   // Both send functions hand over to the tray when files wait in it.
   assert.equal(legacy.match(/if \(chatTray\?\.items\.length\) return chatFilesSend\(\);/g)?.length, 2);
   assert.match(legacy, /crmUploadMedia\(item\.file, 'whatsapp'\)/);

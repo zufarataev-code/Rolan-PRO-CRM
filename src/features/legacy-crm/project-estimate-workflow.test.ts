@@ -535,7 +535,7 @@ test("a manager can schedule from verified dimensions; on-site Solar facts warn 
   const technical = source.match(/function orderTechnicalMeasurementIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const warnings = source.match(/function orderInstallationTechnicalWarnings\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const blockers = source.match(/function orderInstallationBlockingTechnicalIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const completion = source.match(/function completeManagerMeasurement\(oid, backdateDay\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const completion = source.slice(source.indexOf("async function completeManagerMeasurement(oid, backdateDay)"), source.indexOf("function projectSyncServicesFromWindows"));
   const transitions = source.match(/function orderWorkflowTransitionIssues\(o, newStatus\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   // Estimate/KP readiness: dimensions, quantity and warehouse film only.
@@ -589,7 +589,7 @@ test("published proposals synchronize the order stage milestone", () => {
 });
 
 test("solar measurement requires glass, facade, installation side and access complexity", () => {
-  const readiness = source.match(/function managerSolarMeasurementIssues\(order\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const readiness = source.match(/function managerSolarWindowGaps\(order, win\) \{[\s\S]*?\n\}/)?.[0] || "";
   const accessSync = source.match(/function managerSyncOrderComplexityFromWindows\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   assert.match(readiness, /укажите тип стекла/);

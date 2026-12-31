@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { applyGeofenceAction, geofenceSettings, keepGeofenceSessions, milesBetween, outsideGeofence } from "./geofence";
@@ -38,4 +39,12 @@ test("a browser save cannot rewrite a geofence session while the switch is on", 
   keepGeofenceSessions(current, next);
   assert.equal(next.settings.installerGeofenceEnabled, true);
   assert.deepEqual(next.orders[0]?.laborHours, { i1: 1 });
+});
+
+test("«Приехал» pressed while «Поехал» is still being saved is repeated over the fresh state", () => {
+  const route = readFileSync("app/api/v1/installer-geofence/route.ts", "utf8");
+  const loop = route.slice(route.indexOf("for (let attempt"));
+  assert.ok(loop.indexOf("findUnique") < loop.indexOf("updateMany"), "every attempt reads the workspace again");
+  assert.match(loop, /if \(!saved\.count\) continue;/);
+  assert.match(loop, /\}\n  return apiError\(409, "revision_conflict"/);
 });

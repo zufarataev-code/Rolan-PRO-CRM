@@ -17,6 +17,33 @@ CRON_TAG="# rolanpro-call-transcriber"
 
 warn() { echo "::warning::Call transcriber: $*"; }
 
+# pip, pinned, from PyPI. Used only when the server has no python3-venv package (no ensurepip,
+# and installing it needs root): the venv is made without pip and pip is put in from this wheel.
+PIP_WHEEL_URL="https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl"
+PIP_WHEEL_SHA256="5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb"
+
+make_venv() {
+  local venv="$HOME_DIR/venv"
+  if python3 -m venv "$venv" >/dev/null 2>&1; then return 0; fi
+  rm -rf "$venv"
+  echo "python3-venv is missing on the server; building the venv without it"
+  python3 -m venv --without-pip "$venv" || return 1
+  local wheel="$HOME_DIR/pip-26.3.1-py3-none-any.whl"
+  # The wheel is checked against the pinned hash before it runs; a mismatch removes it.
+  python3 - "$PIP_WHEEL_URL" "$PIP_WHEEL_SHA256" "$wheel" <<'PY' || return 1
+import hashlib, sys, urllib.request
+url, want, dest = sys.argv[1:4]
+data = urllib.request.urlopen(url, timeout=120).read()
+if hashlib.sha256(data).hexdigest() != want:
+    sys.exit("pip wheel hash mismatch")
+open(dest, "wb").write(data)
+PY
+  # A pip wheel runs from inside itself (python pip.whl/pip install pip.whl), so no internet installer is needed.
+  "$venv/bin/python" "$wheel/pip" install --quiet --disable-pip-version-check --no-index "$wheel" || { rm -f "$wheel"; return 1; }
+  rm -f "$wheel"
+  "$venv/bin/python" -m pip --version >/dev/null 2>&1
+}
+
 install -d -m 700 "$HOME_DIR" "$HOME_DIR/spool" "$HOME_DIR/models"
 for dir in inbox working done failed; do install -d -m 700 "$HOME_DIR/spool/$dir"; done
 
@@ -27,9 +54,9 @@ fi
 wanted="$(sha256sum "$REQUIREMENTS" | cut -d' ' -f1)"
 if [ ! -x "$HOME_DIR/venv/bin/python" ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$wanted" ]; then
   echo "Installing transcriber Python packages"
-  if [ ! -x "$HOME_DIR/venv/bin/python" ] && ! python3 -m venv "$HOME_DIR/venv"; then
+  if [ ! -x "$HOME_DIR/venv/bin/python" ] && ! make_venv; then
     rm -rf "$HOME_DIR/venv"
-    warn "python3 -m venv failed (the server needs the python3-venv package)"; exit 0
+    warn "could not build the Python venv (python3-venv missing and the pip bootstrap failed)"; exit 0
   fi
   if ! nice -n 19 "$HOME_DIR/venv/bin/python" -m pip install --quiet --disable-pip-version-check -r "$REQUIREMENTS"; then
     warn "pip install failed; «Разбор» will wait in the queue until this is fixed"; exit 0

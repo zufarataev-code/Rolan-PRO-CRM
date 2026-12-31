@@ -78,7 +78,7 @@ test("measurement opening follows a compact field sequence inspired by the prove
     legacyCrm.indexOf("function openManagerMeasureModal"),
   );
   assert.match(managerMeasurement, /Направление плёнки/);
-  assert.match(managerMeasurement, /Количество панелей/);
+  assert.match(managerMeasurement, /Количество окон|Количество панелей/);
   assert.match(managerMeasurement, /Ширина \(/);
   assert.match(managerMeasurement, /Высота \(/);
   assert.match(managerMeasurement, /Площадь, sqft/);
@@ -105,7 +105,7 @@ test("one project supports separate measurements for multiple film services", ()
 
 test("Smart measurement keeps zones on windows and one power system per room", () => {
   assert.match(legacyCrm, /function syncSmartWindowPlan\(win, roomName = ''\)/);
-  assert.match(legacyCrm, /const qty = Math\.max\(1, parseInt\(win\.qty\) \|\| 1\)/);
+  assert.match(legacyCrm, /const qty = typeof windowQtyOf === 'function' \? windowQtyOf\(win\)/);
   assert.match(legacyCrm, /\n    zones,/);
   assert.match(legacyCrm, /function smartRoomMetrics\(room\)/);
   assert.match(legacyCrm, /function syncSmartRoomPlan\(room\)/);
@@ -142,6 +142,8 @@ test("Smart room sizing selects one capacity from total room load with reserve",
     const ROLAN_SMART_POWER_SUPPLIES = ['Rolan Control 50W','Rolan Control 100W','Rolan Control 200W','Rolan Control 300W','Rolan Control 500W','Rolan Control 1000W'];
     const windowActualAreaSqft = win => win.area;
     const measureSmartLoad = win => win.load;
+    const WINDOW_QTY_MAX = 999;
+    ${pick("windowQtyOf")}
     ${pick("smartPowerCapacity")}
     ${pick("smartRecommendedPowerSupply")}
     ${pick("smartWindowsInRoom")}
@@ -173,7 +175,7 @@ test("measurement actions preserve the active scroll position across a full moda
     /function refreshManagerMeasureModal\(oid\) \{[\s\S]*?preservePositionForNextRender\(\);[\s\S]*?render\(\);/,
   );
   assert.match(legacyCrm, /const snapshot = __pendingRenderPosition \|\| captureRenderPosition\(\)/);
-  assert.match(legacyCrm, /function restoreRenderPositionStable\(snapshot\)[\s\S]*?requestAnimationFrame\(\(\) => restoreRenderPosition\(snapshot\)\)/);
+  assert.match(legacyCrm, /function restoreRenderPositionStable\(snapshot\)[\s\S]*?requestAnimationFrame\(\(\) => \{[\s\S]*?const moved = active && active !== placed[\s\S]*?restoreRenderPosition\(moved \? \{ \.\.\.snapshot, focusId: null, focusPlaceholder: null \} : snapshot\);/);
   assert.match(legacyCrm, /\.manager-measure-modal \{[\s\S]*?overflow-anchor: none/);
   assert.match(legacyCrm, /\.manager-measure-body \{[\s\S]*?overflow-anchor: none/);
 });
@@ -186,7 +188,7 @@ test("dimension entry waits for focus transfer before rebuilding the measurement
   );
   assert.match(
     legacyCrm,
-    /function managerUpdateWinDim\(oid, rid, wid, field, val\) \{[\s\S]*?save\(\);\s*refreshManagerMeasureModalAfterFieldChange\(oid\);/,
+    /function managerUpdateWinDim\(oid, rid, wid, field, val\) \{[\s\S]*?save\(\);\s*(?:if \(field === 'height'\) managerMeasureNoteSaved\(oid, rid, wid\);\s*)?refreshManagerMeasureModalAfterFieldChange\(oid\);/,
   );
   assert.match(
     legacyCrm,
@@ -301,9 +303,10 @@ test("the entry drawing is an architectural sheet and the keypad keys stay finge
 });
 
 test("measure studio size fields open the decimal keypad", () => {
-  for (const id of ["ms-w", "ms-h", "ms-qty", "ms-panel-count"]) {
+  for (const id of ["ms-w", "ms-h", "ms-panel-count"]) {
     assert.match(legacyCrm, new RegExp(`id="${id}" type="number" inputmode="decimal"`));
   }
+  assert.match(legacyCrm, /id="ms-qty" type="text" inputmode="numeric"/);
   assert.match(legacyCrm, /data-ms-panel-width type="number" inputmode="decimal"/);
   assert.match(legacyCrm, /data-ms-panel-height type="number" inputmode="decimal"/);
 });
@@ -312,13 +315,17 @@ test("a number field selects its value on focus, so typing 5 replaces the defaul
   const handler = legacyFn("selectNumberFieldOnFocus");
   assert.match(legacyCrm, /document\.addEventListener\('focusin', selectNumberFieldOnFocus\);/);
   let selected = 0;
-  class HTMLInputElement { type = "number"; readOnly = false; disabled = false; value = "1"; select() { selected++; } }
+  class HTMLInputElement { id = "mm-new-width"; type = "number"; readOnly = false; disabled = false; value = "1"; select() { selected++; } }
   const field = new HTMLInputElement();
-  const ctx = { HTMLInputElement, document: { activeElement: field }, setTimeout: (cb: () => void) => cb() };
+  const ctx: Record<string, unknown> = { HTMLInputElement, document: { activeElement: field }, setTimeout: (cb: () => void) => cb(), __keepTypedNumber: "" };
   vm.createContext(ctx);
   vm.runInContext(handler, ctx);
   (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
   assert.equal(selected, 1);
+  ctx.__keepTypedNumber = "mm-new-width";
+  (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
+  assert.equal(selected, 1, "the redraw puts the cursor back without selecting the digits typed so far");
+  ctx.__keepTypedNumber = "";
   field.readOnly = true;
   (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
   assert.equal(selected, 1, "read-only fields are left alone");

@@ -12,6 +12,7 @@ import {
   Clock3,
   FileText,
   Inbox,
+  Mails,
   Mail,
   Menu,
   Paperclip,
@@ -58,9 +59,14 @@ type GmailMessage = {
   sent_at: string;
   legacy_order_id: string | null;
   attachments: GmailAttachment[] | null;
+  /** Mailflare: which mailbox the letter belongs to (info@ or a manager's own). Null with Gmail. */
+  mailbox?: string | null;
 };
 
-type ComposeState = { to: string; subject: string; body: string; threadId?: string; orderId?: string | null };
+/** A mailbox this user sees: the owner gets all, a manager the shared info@ plus their own. */
+type Mailbox = { address: string; label: string; shared: boolean; own: boolean; unread: number };
+
+type ComposeState = { to: string; subject: string; body: string; threadId?: string; orderId?: string | null; from?: string };
 type MailFolder = "inbox" | "starred" | "snoozed" | "sent" | "drafts" | "all";
 type GmailMutation = { action: "read" } | { action: "star"; starred: boolean } | { action: "label"; label_id: string; add: boolean };
 type MutationResult = { message_id: string; label_ids: string[]; is_unread: boolean };
@@ -132,6 +138,9 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [compose, setCompose] = useState<ComposeState | null>(null);
+  const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
+  const [defaultFrom, setDefaultFrom] = useState<string | null>(null);
+  const [activeMailbox, setActiveMailbox] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
   const loadMailbox = useCallback(async (sync = false) => {
@@ -147,6 +156,15 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
       if (nextStatus.connected) {
         const result = await gmailApi<{ messages: GmailMessage[] }>("/messages");
         setMessages(result.messages || []);
+        try {
+          // Empty with Gmail (one account); with Mailflare the boxes this user may read and write from.
+          const boxes = await gmailApi<{ mailboxes: Mailbox[]; default_from: string | null }>("/mailboxes");
+          setMailboxes(boxes.mailboxes || []);
+          setDefaultFrom(boxes.default_from || null);
+        } catch {
+          setMailboxes([]);
+          setDefaultFrom(null);
+        }
         try {
           const catalog = await gmailApi<{ labels: GmailUserLabel[] }>("/labels");
           setLabels(catalog.labels || []);
@@ -211,8 +229,10 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
   const updateCount = messages.filter(message => message.label_ids.includes("INBOX") && isUpdateMessage(message)).length;
 
   const searchingAll = Boolean(normalizedQuery) && !activeLabel && folder === "inbox" && category === "primary";
+  const manyMailboxes = mailboxes.length > 1;
   const filtered = useMemo(() => viewMessages.filter((message) => {
     const ids = message.label_ids;
+    if (activeMailbox && message.mailbox !== activeMailbox) return false;
     if (activeLabel) return ids.includes(activeLabel.id);
     if (searchingAll) return !ids.includes("SPAM") && !ids.includes("TRASH");
     if (folder === "inbox" && !ids.includes("INBOX")) return false;
@@ -225,7 +245,7 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
     if (folder === "inbox" && category === "updates" && !isUpdateMessage(message)) return false;
     if (folder === "inbox" && category === "unread" && !message.is_unread) return false;
     return true;
-  }), [activeLabel, category, folder, searchingAll, viewMessages]);
+  }), [activeLabel, activeMailbox, category, folder, searchingAll, viewMessages]);
 
   const surface = useRef<HTMLElement | null>(null);
   const editor = useRef<HTMLElement | null>(null);
@@ -483,7 +503,18 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
       body: "",
       threadId: message.thread_id,
       orderId: message.legacy_order_id,
+      // A reply goes from the mailbox the letter came to, when this user may write from it.
+      from: mailboxes.some(box => box.address === message.mailbox) ? message.mailbox || undefined : defaultFrom || undefined,
     });
+  }
+
+  function newLetter() {
+    setCompose({ to: "", subject: "", body: "", from: activeMailbox || defaultFrom || undefined });
+  }
+
+  function mailboxName(address: string | null | undefined) {
+    const box = mailboxes.find(item => item.address === address);
+    return box ? (box.shared ? "Общий" : box.label) : "";
   }
 
   async function sendMessage() {
@@ -502,6 +533,7 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
           body: [compose.body.trim(), signature.trim()].filter(Boolean).join("\n\n"),
           thread_id: compose.threadId || null,
           legacy_order_id: compose.orderId || null,
+          ...(compose.from ? { from: compose.from } : {}),
         }),
       });
       setCompose(null);
@@ -564,7 +596,16 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
 
       <div className={styles.appBody}>
         <aside className={styles.sidebar}>
-          <button type="button" className={styles.composeButton} aria-label="Написать письмо" onClick={() => setCompose({ to: "", subject: "", body: "" })}><Pencil /><span>Написать</span></button>
+          <button type="button" className={styles.composeButton} aria-label="Написать письмо" onClick={newLetter}><Pencil /><span>Написать</span></button>
+          {manyMailboxes ? <div className={`${styles.labelsArea} ${styles.mailboxArea}`}>
+            <div className={styles.labelsTitle}><strong>Ящики</strong></div>
+            <nav className={styles.labelList} aria-label="Почтовые ящики">
+              <button type="button" className={!activeMailbox ? styles.folderActive : styles.folder} aria-pressed={!activeMailbox} onClick={() => setActiveMailbox(null)}><Mails /><span>Все ящики</span><strong>{mailboxes.reduce((sum, box) => sum + box.unread, 0) || ""}</strong></button>
+              {mailboxes.map(box => <button key={box.address} type="button" title={box.address} aria-pressed={activeMailbox === box.address}
+                className={activeMailbox === box.address ? styles.folderActive : styles.folder}
+                onClick={() => setActiveMailbox(box.address)}>{box.shared ? <Inbox /> : <Mail />}<span className={styles.mailboxName}><span>{box.address.split("@")[0]}@</span><small>{box.shared ? "общий · заявки" : box.own ? "мой ящик" : box.label}</small></span><strong>{box.unread || ""}</strong></button>)}
+            </nav>
+          </div> : null}
           <nav aria-label="Папки почты">
             <button type="button" className={!activeLabel && folder === "inbox" ? styles.folderActive : styles.folder} aria-label="Входящие" aria-pressed={!activeLabel && folder === "inbox"} onClick={() => changeFolder("inbox")}><Inbox /><span>Входящие</span><strong>{unreadCount || ""}</strong></button>
             <button type="button" className={!activeLabel && folder === "starred" ? styles.folderActive : styles.folder} aria-label="Помеченные" aria-pressed={!activeLabel && folder === "starred"} onClick={() => changeFolder("starred")}><Star /><span>Помеченные</span></button>
@@ -639,7 +680,7 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
                       void mutateMessage(message.id, { action: "star", starred: !starred(message) });
                     }} aria-label={starred(message) ? "Снять пометку" : "Пометить"} aria-pressed={starred(message)}><Star className={starred(message) ? styles.starred : ""} /></button>
                     <strong className={styles.contact}>{displayContact(message)}</strong>
-                    <span className={styles.subject}>{badge(message)}{labels.filter(label => message.label_ids.includes(label.id)).map(label => <span className={styles.rowLabel} data-mail-label-tone={label.id.split("").reduce((tone, character) => (tone + character.charCodeAt(0)) % 4, 0)} key={label.id}>{label.name}</span>)}<strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
+                    <span className={styles.subject}>{manyMailboxes && !activeMailbox && message.mailbox ? <span className={styles.mailboxBadge} data-mailbox-shared={mailboxes.find(box => box.address === message.mailbox)?.shared ? "true" : undefined}>{mailboxName(message.mailbox)}</span> : null}{badge(message)}{labels.filter(label => message.label_ids.includes(label.id)).map(label => <span className={styles.rowLabel} data-mail-label-tone={label.id.split("").reduce((tone, character) => (tone + character.charCodeAt(0)) % 4, 0)} key={label.id}>{label.name}</span>)}<strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
                     <span className={styles.attachmentMarker}>{message.attachments?.length ? <Paperclip aria-label="Есть вложение" /> : null}</span>
                     <time>{displayDate(message.sent_at, true)}</time>
                   </div>
@@ -698,11 +739,14 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
 
       {compose ? <section ref={editor} className={[styles.composeWindow,large ? ui.large : ""].join(" ")} role="dialog" aria-label="Новое письмо">
         <header><strong>{compose.threadId ? "Ответ" : "Новое сообщение"}</strong><button style={{marginLeft:"auto"}} type="button" aria-label={large?"Свернуть редактор":"Письмо на весь экран"} onClick={()=>setLarge(!large)}>{large?<Minimize2/>:<Maximize2/>}</button><button type="button" onClick={() => setCompose(null)} aria-label="Закрыть"><X /></button></header>
+        {manyMailboxes ? <label><span>От кого</span><select value={compose.from || defaultFrom || ""} onChange={(event) => setCompose({ ...compose, from: event.target.value })} aria-label="От кого">
+          {mailboxes.map(box => <option key={box.address} value={box.address}>{box.address}{box.shared ? " · общий" : box.own ? " · мой" : ` · ${box.label}`}</option>)}
+        </select></label> : null}
         <label><span>Кому</span><input value={compose.to} onChange={(event) => setCompose({ ...compose, to: event.target.value })} autoFocus /></label>
         <label><span>Тема</span><input value={compose.subject} onChange={(event) => setCompose({ ...compose, subject: event.target.value })} /></label>
         <textarea value={compose.body} onChange={(event) => setCompose({ ...compose, body: event.target.value })} placeholder="Напишите сообщение" />
         {signature.trim() && <pre className={ui.signature}>{signature}</pre>}
-        <footer><button type="button" onClick={() => void sendMessage()} disabled={sending}>{sending ? "Отправляем…" : "Отправить"}<ChevronDown /></button><span>Отправка через {status.email_address}</span></footer>
+        <footer><button type="button" onClick={() => void sendMessage()} disabled={sending}>{sending ? "Отправляем…" : "Отправить"}<ChevronDown /></button><span>Отправка через {compose.from || defaultFrom || status.email_address}</span></footer>
       </section> : null}
     </MailRoot>
   );

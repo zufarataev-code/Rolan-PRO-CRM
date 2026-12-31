@@ -2,6 +2,9 @@ import type { GmailConnection, Prisma } from "@prisma/client";
 
 import { decryptGmailToken, encryptGmailToken } from "@/features/gmail/crypto";
 import { cleanGmailLabelName, isGmailMessageId, isGmailUserLabelId, providerLabelChange, userGmailLabels, type GmailMessageMutation } from "@/features/gmail/labels";
+import { applyLocalLabelChange, MAILFLARE_ID_PREFIX, PRIVATE_SUBJECT, type MailViewer } from "@/features/mail/mailflare-core";
+import { activeMailflare, sendViaMailflare, syncMailflare } from "@/features/mail/mailflare";
+import { gmailAliasMailboxes } from "@/features/mail/gmail-aliases-core";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 
@@ -249,6 +252,11 @@ async function matchLegacyRecord(addresses: string[]) {
 async function storeMessage(connection: GmailConnection, message: GmailMessageResource, explicit?: { orderId?: string | null; clientId?: string | null }) {
   if (!message.id || !message.threadId) return null;
   const headers = message.payload?.headers || [];
+  // A private mail (a password-recovery link) is never kept; a copy stored earlier is removed.
+  if (isPrivateCrmMail(headers)) {
+    await prisma.gmailMessage.deleteMany({ where: { gmail_message_id: message.id } });
+    return null;
+  }
   const from = senderParts(headerValue(headers, "From"));
   const recipients = parseEmailAddresses(headerValue(headers, "To"));
   const cc = parseEmailAddresses(headerValue(headers, "Cc"));
@@ -289,6 +297,9 @@ async function storeMessage(connection: GmailConnection, message: GmailMessageRe
 
 export async function syncPrimaryGmail() {
   const connection = await primaryGmailConnection();
+  // After the move off Google Workspace the work mailbox is Mailflare; its letters go into the same table.
+  const mailflare = activeMailflare();
+  if (mailflare && connection) return syncMailflare(mailflare, connection);
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
   try {
     const list = await gmailRequest<{ messages?: Array<{ id?: string }>; resultSizeEstimate?: number }>(
@@ -302,6 +313,10 @@ export async function syncPrimaryGmail() {
       newestHistoryId = message.historyId || newestHistoryId;
       await storeMessage(connection, message);
     }
+    // Password-recovery mails stored before 2026-12-11 (they carried a working link) are removed.
+    await prisma.gmailMessage.deleteMany({
+      where: { gmail_connection_id: connection.gmail_connection_id, subject: PASSWORD_RESET_SUBJECT },
+    });
     await prisma.gmailConnection.update({
       where: { gmail_connection_id: connection.gmail_connection_id },
       data: { last_synced_at: new Date(), history_id: newestHistoryId, sync_error: null },
@@ -340,7 +355,22 @@ export function encodeGmailHeader(value: string) {
     .join("\r\n ");
 }
 
-export function buildRawGmailMessage(input: { from: string; to: string; subject: string; body: string; inReplyTo?: string | null }) {
+/**
+ * Owner, 2026-12-11 (CRM review, step 1): a password-recovery mail goes out from the shared work
+ * mailbox, which managers read in the CRM («Почта»). Its link lets whoever opens it set the
+ * account's password, the owner's included. Such a mail is marked with this header: the CRM never
+ * stores it, and its copy in «Отправленные» is moved to the trash right after sending.
+ */
+export const PRIVATE_MAIL_HEADER = "X-RolanPRO-Private";
+export const PASSWORD_RESET_SUBJECT = PRIVATE_SUBJECT;
+
+/** True for a mail the CRM must not keep: marked private, or a password-recovery mail sent before the mark. */
+export function isPrivateCrmMail(headers: GmailHeader[] | undefined) {
+  if (headerValue(headers, PRIVATE_MAIL_HEADER)) return true;
+  return headerValue(headers, "Subject").trim() === PASSWORD_RESET_SUBJECT;
+}
+
+export function buildRawGmailMessage(input: { from: string; to: string; subject: string; body: string; inReplyTo?: string | null; privateKind?: string | null }) {
   const headers = [
     `From: ${safeHeader(input.from)}`,
     `To: ${safeHeader(input.to)}`,
@@ -349,10 +379,26 @@ export function buildRawGmailMessage(input: { from: string; to: string; subject:
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: 8bit",
   ];
+  if (input.privateKind) headers.push(`${PRIVATE_MAIL_HEADER}: ${safeHeader(input.privateKind)}`);
   if (input.inReplyTo) {
     headers.push(`In-Reply-To: ${safeHeader(input.inReplyTo)}`, `References: ${safeHeader(input.inReplyTo)}`);
   }
   return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${input.body}`, "utf8").toString("base64url");
+}
+
+/**
+ * The From of a Gmail letter: info@, or a manager's alias of it that the writer was checked against
+ * (CRM_GMAIL_ALIASES). An address that is not one of them is refused, never swapped silently.
+ * Gmail sends from an alias only when it is a «Send mail as» address of info@; otherwise Google
+ * itself puts info@ in From, so a missing setup never loses the letter.
+ */
+function gmailSendingAddress(accountAddress: string, checked?: string | null) {
+  const wanted = (checked || "").trim().toLowerCase();
+  const account = accountAddress.trim().toLowerCase();
+  if (!wanted || wanted === account) return accountAddress;
+  const alias = gmailAliasMailboxes(process.env)?.find(box => !box.shared && box.address === wanted);
+  if (!alias) throw new Error("This mailbox is not available to you.");
+  return alias.address;
 }
 
 export async function sendPrimaryGmail(input: {
@@ -363,14 +409,23 @@ export async function sendPrimaryGmail(input: {
   inReplyTo?: string | null;
   legacyOrderId?: string | null;
   legacyClientId?: string | null;
-}) {
+  /** Who writes and which of their mailboxes the letter goes from (Mailflare boxes, or Gmail aliases of info@). */
+  viewer?: MailViewer | null;
+  from?: string | null;
+  fromChecked?: string | null;
+}): Promise<{ id?: string; threadId?: string; from?: string }> {
   const connection = await primaryGmailConnection();
+  // CRM_MAIL_PROVIDER=mailflare with a complete setup sends every CRM letter (КП, auto-replies,
+  // client-hours queue, password recovery) through Mailflare; otherwise nothing changes.
+  const mailflare = activeMailflare();
+  if (mailflare) return sendViaMailflare(mailflare, connection, input);
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
+  const from = gmailSendingAddress(connection.email_address, input.fromChecked);
   const result = await gmailRequest<GmailMessageResource>(connection, "/messages/send", {
     method: "POST",
     body: JSON.stringify({
       raw: buildRawGmailMessage({
-        from: connection.email_address,
+        from,
         to: input.to,
         subject: input.subject,
         body: input.body,
@@ -383,6 +438,44 @@ export async function sendPrimaryGmail(input: {
   const full = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(result.id)}?format=full`);
   await storeMessage(connection, full, { orderId: input.legacyOrderId, clientId: input.legacyClientId });
   return full;
+}
+
+/**
+ * Sends a private mail (see PRIVATE_MAIL_HEADER): nothing is stored in the CRM, and the copy in
+ * «Отправленные» of the shared mailbox is moved to the trash at once.
+ */
+export async function sendPrivatePrimaryGmail(input: { to: string; subject: string; body: string; privateKind: string }) {
+  // With Mailflare the private mail goes from the shared box and is not stored in the CRM; the sync
+  // skips it by subject too (mailflareRowToStored), so managers never see it in «Почта».
+  const mailflare = activeMailflare();
+  if (mailflare) {
+    const sent = await sendViaMailflare(mailflare, null, { to: input.to, subject: input.subject, body: input.body, viewer: null });
+    return { id: sent.id };
+  }
+  const connection = await primaryGmailConnection();
+  if (!connection?.is_active) throw new Error("Gmail is not connected.");
+  const result = await gmailRequest<GmailMessageResource>(connection, "/messages/send", {
+    method: "POST",
+    body: JSON.stringify({
+      raw: buildRawGmailMessage({
+        from: connection.email_address,
+        to: input.to,
+        subject: input.subject,
+        body: input.body,
+        privateKind: input.privateKind,
+      }),
+    }),
+  });
+  if (!result.id) throw new Error("Gmail did not return the sent message id.");
+  // A mail to the shared mailbox itself is the same message as its inbox copy: it stays.
+  if (input.to.trim().toLowerCase() === connection.email_address.trim().toLowerCase()) return { id: result.id };
+  try {
+    await gmailRequest(connection, `/messages/${encodeURIComponent(result.id)}/trash`, { method: "POST" });
+  } catch (error) {
+    // The mail is delivered; the CRM still never shows it (storeMessage skips private mail).
+    console.error("[Gmail] could not move a private mail to the trash", error);
+  }
+  return { id: result.id };
 }
 
 export async function listPrimaryGmailLabels() {
@@ -413,6 +506,13 @@ export async function updatePrimaryGmailMessage(messageId: string, mutation: Gma
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
   const stored = await prisma.gmailMessage.findUnique({ where: { gmail_message_id: messageId } });
   if (!stored || stored.gmail_connection_id !== connection.gmail_connection_id) throw new Error("Gmail message was not found.");
+  if (messageId.startsWith(MAILFLARE_ID_PREFIX)) {
+    const labels = applyLocalLabelChange(stored.label_ids, providerLabelChange(mutation));
+    return prisma.gmailMessage.update({
+      where: { gmail_message_id: messageId },
+      data: { is_unread: labels.includes("UNREAD"), label_ids: { set: labels } },
+    });
+  }
   const resource = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(messageId)}/modify`, {
     method: "POST",
     body: JSON.stringify(providerLabelChange(mutation)),
@@ -510,4 +610,58 @@ export async function fetchPlaudEmails(isKnown: (gmailId: string) => Promise<boo
     pageToken = list.nextPageToken;
   }
   return { alias, messages };
+}
+
+export type ParcelLetter = { id: string; from: string; subject: string; body: string; sentAt: Date; headers: Record<string, string> };
+
+/**
+ * Film on its way (Owner, 2026-12-28): the letters of the last days that may be about a parcel, from UPS itself and from
+ * suppliers. Reading only. The letters the CRM already keeps are looked at too, whatever mailbox brought them.
+ */
+export async function fetchParcelLetters(days: number, isKnown: (messageId: string) => Promise<boolean>) {
+  const found = new Map<string, ParcelLetter>();
+  const connection = await primaryGmailConnection();
+  if (connection?.is_active) {
+    const queries = [
+      `from:(pkginfo@ups.com OR mcinfo@ups.com) newer_than:${days}d`,
+      `newer_than:${days}d -in:sent -from:ups.com -category:promotions (tracking OR shipped OR shipment OR UPS OR трек OR трекер)`,
+    ];
+    for (const query of queries) {
+      let pageToken = "";
+      for (let page = 0; page < 3; page += 1) {
+        const list = await gmailRequest<{ messages?: Array<{ id?: string }>; nextPageToken?: string }>(
+          connection, `/messages?maxResults=100&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+        for (const item of list.messages || []) {
+          if (!item.id || found.has(item.id) || await isKnown(item.id)) continue;
+          const message = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(item.id)}?format=full`);
+          const headers = message.payload?.headers || [];
+          found.set(item.id, {
+            id: item.id,
+            from: senderParts(headerValue(headers, "From")).email || "",
+            subject: headerValue(headers, "Subject"),
+            body: gmailPartText(message.payload),
+            sentAt: new Date(Number(message.internalDate || Date.now())),
+            headers: Object.fromEntries(headers.filter(h => h.name).map(h => [h.name!, h.value || ""])),
+          });
+        }
+        pageToken = list.nextPageToken || "";
+        if (!pageToken) break;
+      }
+    }
+  }
+  const stored = await prisma.gmailMessage.findMany({
+    where: {
+      direction: "inbound", sent_at: { gte: new Date(Date.now() - days * 86_400_000) },
+      OR: [{ sender_email: { endsWith: "@ups.com" } }, { body_text: { contains: "1Z" } }, { subject: { contains: "1Z" } }],
+    },
+    orderBy: { sent_at: "desc" }, take: 300,
+  });
+  for (const message of stored) {
+    if (found.has(message.gmail_message_id) || await isKnown(message.gmail_message_id)) continue;
+    found.set(message.gmail_message_id, {
+      id: message.gmail_message_id, from: message.sender_email || "", subject: message.subject, body: message.body_text, sentAt: message.sent_at,
+      headers: message.raw_headers && typeof message.raw_headers === "object" && !Array.isArray(message.raw_headers) ? message.raw_headers as Record<string, string> : {},
+    });
+  }
+  return [...found.values()];
 }

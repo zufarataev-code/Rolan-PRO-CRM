@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-import { ANTHROPIC_MODELS, type AnthropicModel, parseAnthropicRequest, requestAnthropicMessage } from "@/lib/anthropic/client";
+import { ANTHROPIC_MODELS, type AnthropicModel, parseAnthropicRequest, requestAnthropicMessageWithUsage } from "@/lib/anthropic/client";
 import { prisma } from "@/lib/db";
 
 import {
@@ -9,6 +9,7 @@ import {
   type CallAnalysis,
   type CallAnalysisTagOption,
   parseCallAnalysis,
+  reviewUsage,
 } from "./call-analysis-core";
 import {
   clearLocalTranscriptionResult,
@@ -210,7 +211,7 @@ export async function analyzeZadarmaCall(
 
   const request = parseAnthropicRequest({
     model: config.model,
-    max_tokens: 1_200,
+    max_tokens: 1_800,
     system: CALL_ANALYSIS_SYSTEM_PROMPT,
     messages: [{
       role: "user",
@@ -222,8 +223,8 @@ export async function analyzeZadarmaCall(
       }),
     }],
   });
-  const text = await requestAnthropicMessage(config.anthropicKey, request);
-  const analysis = parseCallAnalysis(text, options.tags);
+  const { text, usage } = await requestAnthropicMessageWithUsage(config.anthropicKey, request);
+  const analysis: CallAnalysis = { ...parseCallAnalysis(text, options.tags), usage: reviewUsage(request.model, usage) };
 
   const saved = await prisma.zadarmaCall.update({
     where: { pbx_call_id: pbxCallId },

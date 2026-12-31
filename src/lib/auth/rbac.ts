@@ -1,4 +1,4 @@
-import { ROLE_CODES, type RoleCode } from "@/lib/auth/constants";
+import { ROLE_CODES, normalizeRoleCode, type RoleCode } from "@/lib/auth/constants";
 
 export const ROUTE_ROLE_RULES: Array<{
   prefix: string;
@@ -96,14 +96,17 @@ export const ROUTE_ROLE_RULES: Array<{
 ];
 
 export function hasRole(userRoles: string[], requiredRole: RoleCode) {
-  return userRoles.includes(requiredRole);
+  return userRoles.some((role) => normalizeRoleCode(role) === requiredRole);
 }
 
 export function hasAnyRole(userRoles: string[], requiredRoles: readonly RoleCode[]) {
-  return requiredRoles.some((role) => userRoles.includes(role));
+  return requiredRoles.some((role) => hasRole(userRoles, role));
 }
 
 export function getRolesForPath(pathname: string) {
+  // The shared calendar opens for every signed-in employee. Field roles still
+  // see only their own visits; the page and the API decide that, not this gate.
+  if (pathname.startsWith("/crm/calendar") || pathname.startsWith("/api/v1/crm-ui/calendar")) return null;
   const rule = ROUTE_ROLE_RULES.find((candidate) => pathname.startsWith(candidate.prefix));
   return rule?.roles ?? null;
 }

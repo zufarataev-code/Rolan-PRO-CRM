@@ -12,12 +12,12 @@ test("no photo upload in the CRM refuses a phone photo for being over 2 MB", () 
 
 test("the upload asks the server about storage at the moment of the upload, not from a flag read once", () => {
   assert.doesNotMatch(legacy, /const useStorage = __crmStorageEnabled === true/);
-  const window = legacy.slice(legacy.indexOf("function addWindowMeasurementPhoto("), legacy.indexOf("function addOrderPhoto("));
+  const window = legacy.slice(legacy.indexOf("async function managerUploadQueuedPhoto("), legacy.indexOf("function addOrderPhoto("));
   const order = legacy.slice(legacy.indexOf("function addOrderPhoto("), legacy.indexOf("function setPhotoCategory("));
-  for (const body of [window, order]) {
-    assert.match(body, /await crmStorageReady\(\)/);
-    assert.match(body, /crmPhotoEntriesWithoutStorage\(inp\.files/);
-  }
+  assert.match(window, /await crmStorageReady\(\)/);
+  assert.match(window, /crmPhotoToJpegFile\(item\.file, 1600/);
+  assert.match(order, /await crmStorageReady\(\)/);
+  assert.match(order, /crmPhotoEntriesWithoutStorage\(inp\.files/);
 });
 
 test("without storage a photo is shrunk on the phone, and the window-type photo is always shrunk", () => {

@@ -323,7 +323,7 @@ test('readiness exempts included lines and proposals show them without billing t
   assert.match(html, /const billableItems = items\.filter\(item => premiumNum\(item\.line_price\) > 0\)/);
 });
 
-test('server: a service without linked films accepts any film of its direction; linked films restrict (Owner, 2026-10-24)', () => {
+test('server: a project accepts any film of the service direction; another direction is still refused', () => {
   const withFilm = (catalogId: string, filmIds?: string[]) => {
     const next = base();
     next.settings.catalog = [
@@ -344,7 +344,7 @@ test('server: a service without linked films accepts any film of its direction; 
   assert.equal(withFilm('p2', []), null, 'empty links behave the same');
   assert.match(String(withFilm('s1')), /Плёнка не подходит выбранной услуге/, 'another direction is refused');
   assert.equal(withFilm('p1', ['p1']), null);
-  assert.match(String(withFilm('p2', ['p1'])), /Плёнка не подходит выбранной услуге/, 'linked films restrict');
+  assert.equal(withFilm('p2', ['p1']), null, 'a manager may sell another film of the same direction');
 });
 
 // UI stage 1 (b2, 2026-12-06): add-ons stay separate KP lines from «Состав» to the client page and
