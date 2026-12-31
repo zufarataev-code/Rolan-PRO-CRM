@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { monthlyFixedFromOpex, ownerCashflow, ownerFunnel, ownerPeriodRange, ownerPeriodCosts, ownerFixedByDay, ownerProfitBlock, ownerSources, pendingMaterials } from "./owner-home";
+import { monthlyFixedFromOpex, ownerCashflow, ownerFunnel, ownerPeriodRange, ownerPeriodLabel, ownerPeriodCosts, ownerFixedByDay, ownerProfitBlock, ownerSources, pendingMaterials } from "./owner-home";
 
 test("owner week is Monday to Sunday in Los Angeles", () => {
   const range = ownerPeriodRange("week", 0, new Date("2026-12-28T20:00:00Z"));
@@ -128,4 +128,15 @@ test("cross-period advertising dates stay separate; December Meta debit never su
   assert.equal(dec.contribution, 600);
   assert.equal(jan.contribution, 600);
   assert.equal(dec.incompleteAdvertising, true);
+});
+
+
+test("owner report period uses the common date format and LA civil date", () => {
+  const now = new Date("2026-12-31T18:00:00Z");
+  const label = (period: "day" | "week" | "month" | "quarter" | "year", shift = 0) => ownerPeriodLabel(period, ownerPeriodRange(period, shift, now), now);
+  assert.equal(label("day"), "31 дек 2026");
+  assert.equal(label("week"), "28 дек – 3 янв 2027");
+  assert.equal(label("month"), "Декабрь 2026");
+  assert.equal(label("quarter"), "4 квартал 2026");
+  assert.equal(label("year"), "2026");
 });

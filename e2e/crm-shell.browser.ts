@@ -7,6 +7,7 @@ import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
 import {crmNavFor} from '../src/features/crm-shell/nav';
+import {money} from '../src/features/crm-shell/format';
 
 // #578 (Owner, 2026-11-21: «Да всю СРМ»): the owner and managers now land in the new
 // /crm interface. This test signs in through the real login form, checks that it opens
@@ -200,6 +201,15 @@ async function main() {
             assert.equal('calendar' in model, false);
             assert.equal('districts' in model, false);
             await page.locator('[data-owner-period-table]').waitFor({state:'visible'});
+            const metrics = page.locator(`[data-owner-period-metrics][data-period="${period}"][data-shift="0"]`);
+            await metrics.waitFor({state:'visible'});
+            const actualMetrics = await metrics.locator('.crm-m-tile-value').allTextContents();
+            assert.deepEqual(actualMetrics, [
+              money(model.periodPulse.totals.revenue), money(model.periodPulse.totals.received),
+              money(model.periodPulse.totals.payrollToPay), String(model.periodPulse.totals.installs),
+            ], "visible figures must come from the exact selected period");
+            assert.equal(await page.locator('[data-owner-current-metrics] .crm-m-tile-value').count(), 4);
+
             const ownsScroll = await page.locator('[data-owner-period-table] thead').evaluate((head:HTMLElement) =>
               head.offsetParent === head.closest('[data-owner-period-table]'));
             assert.ok(ownsScroll, "hidden financial header must stay inside its own scroll port");

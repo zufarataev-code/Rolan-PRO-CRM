@@ -5,8 +5,8 @@ import { useState } from "react";
 
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { money, moneyExact, plural } from "@/features/crm-shell/format";
-import { MoneyCard, MoneyChip, MoneyTile, projectLink, weekText } from "@/features/crm-shell/money-ui";
-import type { OwnerPeriod, ownerPeriodCosts } from "@/features/crm-shell/owner-home";
+import { MoneyCard, MoneyChip, MoneyTile, projectLink } from "@/features/crm-shell/money-ui";
+import { ownerPeriodLabel, ownerPeriodRange, type OwnerPeriod, type ownerPeriodCosts } from "@/features/crm-shell/owner-home";
 import type { CrmCalendar, CrmDistricts, CrmLeadSourceRow, CrmMissedRow, CrmOverview } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -112,21 +112,22 @@ export function OwnerHome() {
         }
       `}</style>
       <MoneyCard className="is-wide is-ok-card" label="Период" title="Период">
-        <PeriodBar<OwnerPeriod> value={{ unit: period, offset: shift }} options={UNITS} label="Период" range={data?.label ?? "…"} onChange={(next) => { setPeriodChanged(true); setPeriod(next.unit); setShift(next.offset); }} />
+        <PeriodBar<OwnerPeriod> value={{ unit: period, offset: shift }} options={UNITS} label="Период" range={data?.label ?? ownerPeriodLabel(period, ownerPeriodRange(period, shift))} onChange={(next) => { setPeriodChanged(true); setPeriod(next.unit); setShift(next.offset); }} />
       </MoneyCard>
       <LoadError message={error} />
       {!data && (loading || !error) ? <LoadingBlock /> : null}
       {data && overview ? (
         <>
           <MoneyCard className="is-wide is-ok-card" label="Главные цифры" title="Деньги и прибыль">
-            <div className="crm-m-tiles is-owner">
-              <MoneyTile title="На счетах" value={bank ? moneyExact(bank.cash) : "нет данных"} chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined} note={!bank ? "Банк не подключён" : undefined} href="/crm/money" />
-              <MoneyTile title="Клиенты должны" value={money(overview.owedTotal ?? 0)} note={`${overview.owedCount ?? 0} ${plural(overview.owedCount ?? 0, "проект", "проекта", "проектов")}`} href="/crm/money" />
-              <MoneyTile title={period === "week" && shift === 0 ? "Пришло за неделю" : "Пришло"} value={money(pulse?.totals.received ?? 0)} note={pulse ? weekText({ start: pulse.start, last: pulse.end }) : undefined} href="/crm/money" />
-              <MoneyTile title="Зарплата к выплате" value={overview.payrollDue == null ? "нет данных" : money(overview.payrollDue)} note="с остатком прошлых недель" href="/crm/section/payroll" />
-              <MoneyTile title="Выручка" value={money(pulse?.totals.revenue ?? 0)} note="за выбранный период" href="/crm/analytics" />
-              <MoneyTile title="В работе" value={money(overview.activeRevenue)} note={`${overview.activeCount} ${plural(overview.activeCount, "проект", "проекта", "проектов")}`} href="/crm/projects" />
-            </div>
+            <section data-owner-period-metrics data-period={period} data-shift={shift} aria-label="Показатели за выбранный период">
+              <p className="crm-m-note"><strong>За выбранный период · {data.label}</strong></p>
+              <div className="crm-m-tiles is-owner">
+                <MoneyTile title="Выручка" value={pulse ? money(pulse.totals.revenue) : "нет данных"} note="за выбранный период" href="/crm/analytics" />
+                <MoneyTile title="Получено от клиентов" value={pulse ? money(pulse.totals.received) : "нет данных"} note="фактические поступления за период" href="/crm/money" />
+                <MoneyTile title="Зарплата начислена" value={pulse ? money(pulse.totals.payrollToPay) : "нет данных"} note="начисления за период, не выплаченный остаток" href="/crm/section/payroll" />
+                <MoneyTile title="Монтажи завершены" value={pulse ? String(pulse.totals.installs) : "нет данных"} note="за выбранный период" href="/crm/calendar" />
+              </div>
+            </section>
             {data.periodCosts ? <div className="crm-m-tiles">
               <MoneyTile title="Реклама · Google Ads" value={data.periodCosts.googleDelivery == null ? "нет данных" : moneyExact(data.periodCosts.googleDelivery)} note="По дате показа рекламы; остальные каналы не подтверждены" />
               <MoneyTile title="Реклама · банк" value={data.periodCosts.bankPosted == null ? "нет данных" : moneyExact(data.periodCosts.bankPosted)} note="По дате фактического списания; данные могут быть неполными" />
@@ -161,6 +162,16 @@ export function OwnerHome() {
                 <p className="crm-m-note">*Оценка по завершённым работам, с бюджетом рекламы внутри затрат проектов. Показы рекламы, списания банка и записи CRM имеют разные даты и могут пересекаться; не складываем их. «—» — нет данных, не ноль. Полная фактическая прибыль требует сверки всех каналов и расходов. Выплаты отдельно не вычитаются повторно.</p>
               </div>
             ) : null}
+          </MoneyCard>
+
+          <MoneyCard className="is-wide is-ok-card" label="Текущее состояние" title="Текущее состояние · на сейчас">
+            <p className="crm-m-note">Остатки и открытые обязательства не меняются при выборе прошлого периода. Исторический баланс показываем только по подтверждённым банковским данным.</p>
+            <div className="crm-m-tiles is-owner" data-owner-current-metrics>
+              <MoneyTile title="На счетах" value={bank ? moneyExact(bank.cash) : "нет данных"} chip={bank ? <MoneyChip tone={bank.test ? "warn" : "good"}>{bank.test ? "тестовый банк" : "из банка"}</MoneyChip> : undefined} note={!bank ? "Банк не подключён" : bank.syncedAt ? `Данные банка: ${new Date(bank.syncedAt).toLocaleString("ru-RU", { timeZone: "America/Los_Angeles" })} PT` : "Дата синхронизации неизвестна"} href="/crm/money" />
+              <MoneyTile title="Клиенты должны" value={money(overview.owedTotal ?? 0)} note={`${overview.owedCount ?? 0} ${plural(overview.owedCount ?? 0, "проект", "проекта", "проектов")}`} href="/crm/money" />
+              <MoneyTile title="Зарплата к выплате" value={overview.payrollDue == null ? "нет данных" : money(overview.payrollDue)} note="текущий остаток, включая прошлые недели" href="/crm/section/payroll" />
+              <MoneyTile title="В работе" value={money(overview.activeRevenue)} note={`${overview.activeCount} ${plural(overview.activeCount, "проект", "проекта", "проектов")}`} href="/crm/projects" />
+            </div>
           </MoneyCard>
 
           <p className="crm-owner-section">Воронка и лиды</p>

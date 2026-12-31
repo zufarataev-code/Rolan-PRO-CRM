@@ -5,6 +5,7 @@
 
 import { breakEvenMeter, fixedCostsForPeriod, monthlyFixedTotal, periodOwnerProfit, type FixedCost } from "@/features/legacy-crm/fixed-profit";
 import { leadSourceRows } from "@/features/crm-shell/lead-sources";
+import { formatProjectPeriodStart } from "@/features/crm-shell/project-period";
 import type { CrmLeadSourceRow, CrmOverview } from "@/features/crm-shell/types";
 
 export type OwnerPeriod = "day" | "week" | "month" | "quarter" | "year";
@@ -73,13 +74,14 @@ export function ownerPeriodRange(period: OwnerPeriod, shift: number, now = new D
   return { start, end: shiftDay(start, 7) };
 }
 
-export function ownerPeriodLabel(period: OwnerPeriod, range: { start: string; end: string }) {
-  const last = shiftDay(range.end, -1);
-  if (period === "day") return new Date(`${range.start}T12:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  if (period === "week") return `${range.start.slice(8)}.${range.start.slice(5, 7)} – ${last.slice(8)}.${last.slice(5, 7)}`;
-  if (period === "month") return new Date(`${range.start}T12:00:00Z`).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
+/** Reuse the common visual period date wording. The owner still counts Los Angeles civil days. */
+export function ownerPeriodLabel(period: OwnerPeriod, range: { start: string; end: string }, now = new Date()) {
   if (period === "quarter") return `${Math.floor((Number(range.start.slice(5, 7)) - 1) / 3) + 1} квартал ${range.start.slice(0, 4)}`;
-  return range.start.slice(0, 4);
+  const civil = (key: string) => {
+    const [year, month, day] = key.split("-").map(Number);
+    return new Date(year, month - 1, day, 12);
+  };
+  return formatProjectPeriodStart(period, civil(range.start), civil(losAngelesDay(now)));
 }
 
 function dayOf(value: string | undefined) {
