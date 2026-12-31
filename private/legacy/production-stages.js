@@ -2931,14 +2931,45 @@ function orderInstallerPayoutBreakdown(o) {
   return { total: byInstaller.reduce((sum, row) => sum + row.amount, 0) + adjustments, byInstaller, source: 'EMPLOYEE_REFERENCE' };
 }
 
+/** One read-only ledger projection: a settlement of an expense is not a second expense.
+ * Preserve the original quote, use posted payments when they exceed it, and
+ * keep unmatched transactions explicitly separate. No transaction is written. */
+function projectFinanceExpenseBasis(o) {
+  const payments = (db.finance?.transactions || []).filter(t => t.type === 'expense' && t.scope !== 'personal' && t.orderId === o.id && t.category === 'project_expense');
+  const original = o.extraExpenses || [];
+  const byId = new Map();
+  payments.filter(t => t.projectExpenseId !== undefined).forEach(t => byId.set(t.projectExpenseId, (byId.get(t.projectExpenseId) || 0) + (Number(t.amount) || 0)));
+  const rows = original.map(expense => {
+    const plannedAmount = Number(expense.amount) || 0;
+    const paidAmount = expense.id == null ? 0 : byId.get(expense.id) || 0;
+    return { ...expense, plannedAmount, paidAmount, amount: Math.max(plannedAmount, paidAmount) };
+  });
+  const legacy = payments.filter(t => t.projectExpenseId === undefined).reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+  // Preserve the established legacy-overlap rule: an unlinked old sum is
+  // not stacked on top of the same known planned/settled costs.
+  const legacyCovered = rows.filter(e => e.type !== 'gas').reduce((sum, e) => sum + e.amount, 0);
+  const legacyResidual = Math.max(0, legacy - legacyCovered);
+  const unmatched = payments.filter(t => t.projectExpenseId !== undefined && !original.some(e => e.id === t.projectExpenseId)).reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+  return { rows, legacyResidual, unmatched, unassigned: legacyResidual + unmatched };
+}
 function projectFinanceDirectCost(o) {
-  const payments=(db.finance?.transactions||[]).filter(t=>t.type==='expense'&&t.scope!=='personal'&&t.orderId===o.id&&t.category==='project_expense');
-  const expenses=(o.extraExpenses||[]).filter(e=>e.type!=='gas');
-  const planned=expenses.reduce((sum,e)=>sum+Math.max(Number(e.amount)||0,payments.filter(t=>t.projectExpenseId===e.id).reduce((n,t)=>n+(Number(t.amount)||0),0)),0);
-  const legacy=payments.filter(t=>t.projectExpenseId===undefined).reduce((sum,t)=>sum+(Number(t.amount)||0),0);
-  const newCosts=payments.filter(t=>t.projectExpenseId!==undefined&&!(o.extraExpenses||[]).some(e=>e.id===t.projectExpenseId)).reduce((sum,t)=>sum+(Number(t.amount)||0),0);
-  const gasSurplus=(o.extraExpenses||[]).filter(e=>e.type==='gas').reduce((sum,e)=>sum+Math.max(0,payments.filter(t=>t.projectExpenseId===e.id).reduce((n,t)=>n+(Number(t.amount)||0),0)-(Number(e.amount)||0)),0);
-  return Math.max(planned,legacy)+newCosts+gasSurplus;
+  const basis = projectFinanceExpenseBasis(o);
+  // Gas, rent and consumables are already counted by their dedicated functions
+  // in orderPSS. Include only the settlement difference for that exact row,
+  // and every other distinct manual expense once.
+  const explicit = type => {
+    const candidates = (o.extraExpenses || []).filter(e => e.type === type && !e.auto);
+    if (type === 'rent') return candidates[0] || null;
+    return typeof orderExplicitExpense === 'function' ? orderExplicitExpense(o, type) : candidates.find(e => e.kpCostLine) || candidates[0] || null;
+  };
+  const dedicated = new Map(['gas','rent','consumables'].map(type => [type, explicit(type)]));
+  const manual = basis.rows.reduce((sum, expense, index) => {
+    if (!dedicated.has(expense.type)) return sum + expense.amount;
+    const primary = dedicated.get(expense.type);
+    const alreadyIncluded = primary === (o.extraExpenses || [])[index] || expense.auto;
+    return sum + (alreadyIncluded ? Math.max(0, expense.amount - expense.plannedAmount) : expense.amount);
+  }, 0);
+  return manual + basis.unassigned;
 }
 function orderManualExpensesTotal(o) {
   return projectFinanceDirectCost(o);
@@ -10922,9 +10953,11 @@ function historyEconomics(o) {
   const filmGaps = [...new Set(rows.filter(row => row?.catalogId && !(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row)) && (Number(use[row.key]?.sqft) || 0) > 0
     && historyRowFilmCost(o, row, use[row.key]) <= 0).map(row => row.catalogId))]
     .map(id => (typeof catalogLabel === 'function' && typeof getCatalogItem === 'function' ? catalogLabel(getCatalogItem(id)) : '') || 'Плёнка');
-  const costs = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
+  const reconciled = typeof projectFinanceExpenseBasis === 'function' ? projectFinanceExpenseBasis(o) : { rows: o.extraExpenses || [], unassigned: 0 };
+  const costs = reconciled.rows.filter(expense => !expense.stageDerived);
   const sum = list => list.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
   const materials = sum(costs.filter(expense => !historyIsLabor(expense)));
+  const unassigned = Number(reconciled.unassigned) || 0;
   const supplies = rows.reduce((total, row) => total + historyRowSupplyCost(o, row), 0);
   const laborRows = costs.filter(historyIsLabor);
   const labor = sum(laborRows);
@@ -10935,7 +10968,7 @@ function historyEconomics(o) {
   // The owner's extra payments are in the crew's total; a project without a crew carries them by themselves.
   const adjustments = typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal(o) : 0;
   const staff = Math.max(adjustments, Number(crew.total) || 0);
-  const cost = film + supplies + materials + labor + staff;
+  const cost = film + supplies + materials + unassigned + labor + staff;
   const gross = revenue - cost;
   const manager = getUser(o.managerId);
   const managerRule = typeof managerOrderRule === 'function' && manager ? managerOrderRule(o, manager) : null;
@@ -10953,7 +10986,7 @@ function historyEconomics(o) {
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
-    revenue, film, smartFilm, filmGaps, supplies, materials, labor, laborRows, staff, adjustments, crew: crew.byInstaller || [], cost, gross,
+    revenue, film, smartFilm, filmGaps, supplies, materials, unassigned, labor, laborRows, staff, adjustments, crew: crew.byInstaller || [], cost, gross,
     managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, road, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
@@ -10972,6 +11005,7 @@ function historyEconomicsHtml(o, editable) {
       ${e.filmGaps.length ? `<div class="hist-econ-row" data-film-price-gap><span>Цена закупки не внесена: ${e.filmGaps.map(academyEsc).join(', ')} — внесите приход на складе (можно задним числом), прибыль пересчитается</span><b>—</b></div>` : ''}
       ${e.supplies > 0 ? line('Расходники со склада', fmtMoney(e.supplies)) : ''}
       ${line('Материалы и разовые расходы', fmtMoney(e.materials))}
+      ${e.unassigned ? line('Неразнесённые прямые расходы', fmtMoneyCents(e.unassigned)) : ''}
       ${e.labor > 0 ? line(`Работа: ${laborNames || 'вы и внештатные'}`, fmtMoney(e.labor)) : ''}
       ${e.staff - e.adjustments > 0.005 ? line(`Монтажники по зарплате${crewNames ? `: ${crewNames}` : ''}`, fmtMoney(e.staff - e.adjustments)) : ''}
       ${e.adjustments > 0 ? line('Доплаты монтажникам', fmtMoney(e.adjustments)) : ''}
