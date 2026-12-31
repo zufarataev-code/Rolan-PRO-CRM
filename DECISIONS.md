@@ -1,5 +1,31 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — A manager prices and films each КП, and one project may carry several КП
+
+- Owner, 2026-12-30. After a smart-film measurement the client asked for a price for black smart film and for white smart film. The manager makes a second КП in the same project: the rooms and sizes are copied, and that КП has its own film, its own price and its own total. The client opens either link and sees the options side by side. Approving or signing one closes the others.
+- The manager, not only the owner, changes the price per sq ft or per line, the film on a line, and a discount on that КП (a percent up to 50, or a dollar amount). The discount is its own line on the client КП. A film of the same direction may be sold even when the service links only some films. Linking a film to the service stays the owner's.
+- A КП the client has signed, or a project the client has paid, stays locked. The window says why. Until then a sent КП can still be changed and published again on the same link.
+
+## 2026-12-30 — Warehouse receipt offers every standard roll width, plus a saved custom width
+
+- The «Принять рулон на склад» width list is the standard window, automotive, PPF and smart-film roll widths, each shown in metres and inches. 48″ and 1.22 m are one width. «Другая ширина…» accepts inches or metres. A custom width is stored in that CRM’s `settings.filmRolls.customWidths` and offered again, the same way a brand typed by hand is kept. Existing rolls keep the width number they were saved with; inches or metres are converted only when the width is read.
+
+## 2026-12-30 — Calendar cards are filled with the visit colour
+
+- Owner, 2026-12-30: «карточки в календаре должны быть цветными». On the computer week, the day and the month, each visit card is filled with its kind colour, the same colours as the counter chips: consultation blue, measurement amber, installation green, complaint red, task purple. Letters use the ink that reads at 5:1 or better. The phone week already used this fill. The light theme no longer paints those cards white.
+
+## 2026-12-30 — The calendar shows project visits and tasks saved from «Создать задачу»
+
+- Owner, 2026-12-30. The office calendar shows measurements, consultations, installations and the other scheduled project and lead visits, plus a task a person saved with «Создать задачу». That save stamps the task `source: "calendar"`. Any other task, including a missed call, a lead follow-up and a task from «Задачи», stays in «Задачи» and does not appear on the calendar. A new automatic task type stays off the calendar until it carries that stamp.
+
+## 2026-12-30 — The orders map uses the classic Google roadmap
+
+- Owner, 2026-12-30: «Сделай классический вид». The orders map on the owner home, the calendar, and the installer and measurer map uses the standard light Google roadmap. A saved Map ID or dark style is not applied. Pins stay coloured by visit kind, with a dark ring so they stay visible on the light tiles. Fit to Greater Los Angeles, re-geocoding, gestures, zoom, full screen, clusters and the district list stay as they are.
+
+## 2026-12-29 — The calendar creates a task in the same «Задачи» store
+
+- Owner and manager create a dated task from the office calendar. The form starts with a project or «Вне проекта», then the title, day, optional time, responsible person and colour. The record is the existing `db.tasks` task, with the existing `orderId` link. A linked task takes the project's service colour until another calendar colour is chosen. A task outside a project keeps the task colour. The same form edits the task from the calendar. There is no second task store.
+
 ## 2026-12-29 — The shared calendar is open to every office login; field logins see only their own visits
 
 - Owner, 2026-12-29. A login that is only an installer, only a measurer, or only those field roles sees its own installs or measurements. Every other staff login, including a manager who also has a field flag and a role the CRM does not recognise, sees every measurement, install and consultation. A missing staff card does not hide the office calendar.

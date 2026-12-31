@@ -104,7 +104,7 @@ test('the service editor links films of any category; linked films are selectabl
   assert.equal(c.projectOfferingAllowsFilm(unlinked, db.settings.catalog[1], ''), false, 'no links → another category is not offered');
   assert.equal(c.projectOfferingAllowsFilm(unlinked, db.settings.catalog[0], 'mirror'), true, 'the material already saved on a project remains visible');
   assert.equal(c.projectOfferingAllowsFilm(offering, db.settings.catalog[0], ''), true, 'a linked film of another category is selectable');
-  assert.equal(c.projectOfferingAllowsFilm(offering, db.settings.catalog[2], ''), false, 'with links, only the linked films are offered');
+  assert.equal(c.projectOfferingAllowsFilm(offering, db.settings.catalog[2], ''), true, 'a film of the same direction stays selectable when the service also links another film');
   assert.equal(c.serviceOfferingDefaultFilmId(offering), 'mirror', 'a linked film of another category can be the default');
   c.setServiceOfferingDefaultFilm(offering.id, 'mirror');
   assert.equal(offering.defaultFilmId, 'mirror');

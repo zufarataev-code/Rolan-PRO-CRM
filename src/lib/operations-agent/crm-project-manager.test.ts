@@ -155,7 +155,7 @@ test("update_crm_proposal changes a draft, refuses one the client has; create th
 
 test("the new actions are write actions with flat, short schemas", () => {
   const depth = (value: unknown): number => (value && typeof value === "object" ? 1 + Math.max(0, ...Object.values(value).map(depth)) : 0);
-  for (const name of ["edit_crm_project_window", "set_crm_project_film", "create_crm_proposal", "update_crm_proposal"]) {
+  for (const name of ["edit_crm_project_window", "set_crm_project_film", "create_crm_proposal", "update_crm_proposal", "publish_crm_proposal"]) {
     assert.ok(isOperationsAgentWriteAction(name), name);
     const tool = MCP_TOOLS.find((item) => item.name === name);
     assert.ok(tool, name);

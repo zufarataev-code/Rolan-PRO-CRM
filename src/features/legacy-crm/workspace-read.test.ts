@@ -8,7 +8,7 @@ import { stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thu
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 import { serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
 import { applyEmployeeDirectory } from "@/features/team/directory";
-import { readWorkspaceShared, resetWorkspaceShared } from "./workspace-read";
+import { readCalendarWorkspace, readWorkspaceShared, resetWorkspaceShared } from "./workspace-read";
 
 function fakeDatabase() {
   const db = { stamp: "1", loads: 0, payload: { n: 1 } };
@@ -77,6 +77,17 @@ test("nothing the state answer is built with changes the shared workspace", () =
     projectScopedWorkspace(stubWorkspaceThumbs(seen, thumbIndex(payload)), "o1");
   }
   serviceSolutionsForViewer(createFieldWorkspace(view, [ROLE_CODES.INSTALLER], ["i1"]), false, ["i1"]);
+});
+
+test("the calendar answer asks PostgreSQL for calendar tasks only", () => {
+  const source = readFileSync("src/features/legacy-crm/workspace-read.ts", "utf8");
+  const server = readFileSync("src/features/crm-shell/server.ts", "utf8");
+  assert.match(source, /export async function readCalendarWorkspace/);
+  assert.match(source, /task->>'source' = 'calendar'/);
+  assert.match(source, /task->>'status', ''\) <> 'done'/);
+  assert.match(server, /readCalendarWorkspace\(\)/);
+  assert.doesNotMatch(server, /readWorkspaceShared/);
+  assert.equal(typeof readCalendarWorkspace, "function");
 });
 
 test("only the read-only answer uses the shared workspace; a save reads its own copy", () => {

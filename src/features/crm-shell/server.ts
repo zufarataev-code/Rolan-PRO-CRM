@@ -6,14 +6,14 @@ import { requireRequestSession } from "@/lib/auth/server";
 import { createFieldWorkspace } from "@/features/legacy-crm/field-workspace";
 import { withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
 import { serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
-import { readWorkspaceShared } from "@/features/legacy-crm/workspace-read";
+import { readCalendarWorkspace } from "@/features/legacy-crm/workspace-read";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { getEnv } from "@/lib/env";
 import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
 // What this employee may see is decided in one place — the working CRM's state
 // endpoint. The new interface reads through it and never around it.
 import { GET as readLegacyState } from "../../../app/api/v1/legacy-crm/state/route";
-import { GET as readConsultations } from "../../../app/api/v1/consultations/route";
+import { listConsultationsForCalendar } from "@/features/consultations/service";
 import { prisma } from "@/lib/db";
 import { withAnalyticsMoney, withBankMoney, withOverviewMoney } from "@/features/crm-shell/money-server";
 import { fillLeadPhones, leadIdsWithoutPhone } from "@/features/crm-shell/task-links";
@@ -65,9 +65,10 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   // loads them from the same endpoint. Without them the calendar still opens.
   let consultations: unknown[] | undefined;
   if (model.model === "calendar") {
-    const response = await readConsultations(request).catch(() => null);
-    const items = response?.ok ? ((await response.json()) as { data?: { items?: unknown[] } }).data?.items : undefined;
-    consultations = Array.isArray(items) ? items : undefined;
+    // The consultations list keeps a manager on his own bookings. The shared
+    // calendar must still show every employee's visits, including another
+    // manager's lead consultation and another measurer's measurement.
+    consultations = await listConsultationsForCalendar(auth.session).catch(() => undefined);
   }
 
   let result: Record<string, unknown>;
@@ -105,7 +106,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
 
 /** Workspace for the shared calendar. Field-only logins get their own orders; everyone else gets the office schedule. */
 async function calendarWorkspace(userId: string, roles: readonly string[], preview: boolean) {
-  const workspace = await readWorkspaceShared();
+  const workspace = await readCalendarWorkspace();
   if (!workspace) return null;
   const members = await loadDirectoryMembers((workspace.payload as { users?: unknown }).users ?? [], { persist: !preview });
   const payload = applyEmployeeDirectory(workspace.payload as Record<string, unknown>, members);

@@ -147,9 +147,18 @@ export function rollCosts(receipt: Pick<ParsedReceipt, "lines" | "subtotal" | "t
   return costs;
 }
 
+/** Roll width as millimetres. Inches (8–120) and metres (under 4) convert; millimetres stay. */
+export function rollWidthToMm(value: number) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  if (n < 4) return Math.round(n * 1000);
+  if (n >= 8 && n <= 120) return Math.round(n * 25.4);
+  return Math.round(n);
+}
+
 /** Purchase price per sq ft of a roll: roll price / roll area (as the warehouse page counts it). */
 export function rollCostPerSqft(costTotal: number, lengthM: number, widthMm: number) {
-  const area = ((widthMm * lengthM * 1000) / 1_000_000) * SQFT_PER_M2;
+  const area = ((rollWidthToMm(widthMm) * lengthM * 1000) / 1_000_000) * SQFT_PER_M2;
   return area > 0 && costTotal > 0 ? costTotal / area : 0;
 }
 

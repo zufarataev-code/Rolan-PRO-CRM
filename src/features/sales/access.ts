@@ -26,6 +26,11 @@ export function buildLeadScopeWhere(managerId?: string): Prisma.LeadWhereInput {
   return managerId ? { OR: [{ assigned_manager_id: managerId }, { assigned_manager_id: null }] } : {};
 }
 
+/** Lead ids are database UUIDs. Any other text must not reach Prisma: it throws and the request fails. */
+export function isLeadUuid(leadId: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId);
+}
+
 export function buildLeadAccessWhere(leadId: string, managerId?: string): Prisma.LeadWhereInput {
   return {
     lead_id: leadId,

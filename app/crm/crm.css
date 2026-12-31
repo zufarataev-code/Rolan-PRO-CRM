@@ -2015,7 +2015,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-wk-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   gap: 4px;
+}
+/* A task on the phone week is a short pill. It does not grow into a column over the day. */
+.rp-crm .crm-wk .crm-wk-task {
+  align-self: start;
+  height: auto;
+  max-height: 3.4rem;
+  overflow: hidden;
+  padding: 3px 3px 7px;
+}
+.rp-crm .crm-wk .crm-wk-task .crm-wk-kind,
+.rp-crm .crm-wk .crm-wk-task .crm-wk-client {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 :root .rp-crm .crm-wk .crm-wk-card {
   padding: 4px 2px 9px;
@@ -2052,6 +2068,56 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-wk {
 .rp-crm .crm-cal-map-fallback p { color: #f4fffb; -webkit-text-fill-color: #f4fffb; }
 .rp-crm .crm-cal-district { border-color: rgb(143 208 180 / .4); background: rgb(4 28 32 / .88); color: #f4fffb; }
 .rp-crm .crm-cal-neon-map .gm-err-container { display: none !important; }
+.rp-crm .crm-cal-map-stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.rp-crm .crm-cal-map-canvas { touch-action: none; background: #e8eef2; }
+.rp-crm .crm-cal-map-tools {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.rp-crm .crm-cal-map-tools button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid #8fd0b4;
+  border-radius: 0.6rem;
+  background: #06241f;
+  color: #f4fffb;
+  font: 800 1rem/1 system-ui, sans-serif;
+  box-shadow: 0 0 10px rgb(143 208 180 / .45);
+}
+.rp-crm .crm-cal-map.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+.rp-crm .crm-cal-map.is-full .crm-cal-map-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.rp-crm .crm-cal-map.is-full .crm-cal-map-canvas {
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 240px;
+}
+.rp-crm .crm-owner-districts li.crm-cal-district {
+  box-shadow: 0 0 10px rgb(143 208 180 / .35);
+}
+html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-tools button {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #0f6b56;
+  box-shadow: 0 0 8px rgb(15 107 86 / .25);
+}
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district,
 html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-map-fallback {
   background: #ffffff;
@@ -2119,6 +2185,54 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
   html body .rp-crm .crm-wk .crm-wk-card::after {
     background: #fff !important;
     box-shadow: 0 0 3px #fff, 0 0 6px var(--crm-wk-bg) !important;
+  }
+}
+/*
+ * Owner, 2026-12-30: «карточки в календаре должны быть цветными». The computer week, the day and the month
+ * use the same filled card as the phone week. Light-theme rules paint every card white, and the dark theme
+ * paints every visit dark emerald; both sit in later layers, so this fill lives in @layer base.
+ * Letters use --crm-cal-ink (5:1 or better). People and address stay on a white chip with dark letters.
+ */
+@layer base {
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group),
+  html body .rp-crm .crm-cal-row,
+  html body .rp-crm .crm-cal-mini {
+    background: linear-gradient(170deg, color-mix(in srgb, var(--crm-cal-bg) 62%, #fff) 0%, color-mix(in srgb, var(--crm-cal-bg) 86%, #fff) 30%, var(--crm-cal-bg) 62%) !important;
+    background-color: var(--crm-cal-bg) !important;
+    background-image: linear-gradient(170deg, color-mix(in srgb, var(--crm-cal-bg) 62%, #fff) 0%, color-mix(in srgb, var(--crm-cal-bg) 86%, #fff) 30%, var(--crm-cal-bg) 62%) !important;
+    border: 1px solid color-mix(in srgb, var(--crm-cal-bg) 45%, #fff) !important;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--crm-cal-bg) 70%, #fff),
+      0 0 7px color-mix(in srgb, var(--crm-cal-bg) 70%, transparent) !important;
+    color: var(--crm-cal-ink) !important;
+    -webkit-text-fill-color: var(--crm-cal-ink) !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) :is(div, span, b, a, i, strong),
+  html body .rp-crm .crm-cal-row :is(span, i),
+  html body .rp-crm .crm-cal-mini {
+    color: var(--crm-cal-ink) !important;
+    -webkit-text-fill-color: var(--crm-cal-ink) !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip,
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip * {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+    border-color: #d2e3da !important;
+  }
+  /* Initials sit on their own circle. The dark theme paints that circle dark; card ink is dark on yellow and green. */
+  html body .rp-crm .crm-cal-row .crm-cal-row-crew i {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #002e32 !important;
+    -webkit-text-fill-color: #002e32 !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group)::after {
+    background: #fff !important;
+    box-shadow: 0 0 3px #fff, 0 0 6px var(--crm-cal-bg) !important;
   }
 }
 /*
@@ -2218,4 +2332,51 @@ html[data-rp-crm-theme="emerald"] .rp-crm .crm-m-page .is-owner-home .crm-m-tile
   background-image: linear-gradient(145deg, #115838, #0b312a 85%) !important;
   border-color: #1eac55 !important;
   color: #f4fff9 !important;
+}
+
+/* Calendar «Создать задачу» stays in the page flow, above the phone dock and below the top bar. */
+.rp-crm .crm-cal-create {
+  position: relative;
+  z-index: 2;
+}
+.rp-crm .crm-cal-create-btn {
+  min-height: 44px;
+}
+.crm-task-dialog-panel {
+  background: #ffffff;
+  color: #002e32;
+}
+.crm-task-dialog-panel input,
+.crm-task-dialog-panel select,
+.crm-task-field {
+  background: #ffffff;
+  color: #002e32;
+  border-color: #3f4f4b;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel input,
+html[data-rp-crm-theme="emerald"] .crm-task-dialog-panel select,
+html[data-rp-crm-theme="emerald"] .crm-task-field {
+  background: #1c4236;
+  color: #f7fffb;
+  border-color: #d5efe4;
+}
+html:not([data-rp-crm-theme="emerald"]) body .rp-crm .rp-main-brand .crm-projects-skin button.crm-cal-create-btn {
+  background: #004d4f !important;
+  background-color: #004d4f !important;
+  background-image: none !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border: 1px solid #004d4f !important;
+  box-shadow: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-create-btn {
+  background: #0b6b4e !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #0b6b4e !important;
 }

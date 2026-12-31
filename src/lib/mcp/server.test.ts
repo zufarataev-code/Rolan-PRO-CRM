@@ -72,6 +72,15 @@ test("a write gets a stable idempotency key per day; reads get none", async () =
   assert.equal(calls[3].idempotencyKey, null);
 });
 
+test("publishing a КП looks at the CRM anew each time: a dry run after an edit is not the morning's answer", async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const args = { project: "R-1", dry_run: true };
+  await handleMcpBody(rpc("tools/call", { name: "publish_crm_proposal", arguments: args }), context(true, calls));
+  await handleMcpBody(rpc("tools/call", { name: "publish_crm_proposal", arguments: args }), context(true, calls));
+  assert.match(String(calls[0].idempotencyKey), /^claude:2026-12-07:/);
+  assert.notEqual(calls[0].idempotencyKey, calls[1].idempotencyKey);
+});
+
 test("tool results come back as text and structured content", async () => {
   const answer = (await handleMcpBody(rpc("tools/call", { name: "list_cold_prospects", arguments: {} }), context(false))) as any;
   assert.equal(answer.result.isError, false);

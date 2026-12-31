@@ -9,6 +9,7 @@ import {
   buildTaskAccessWhere,
   getRecordManagerScope,
   isCrossManagerAssignment,
+  isLeadUuid,
 } from "@/features/sales/access";
 
 const managerA = "00000000-0000-4000-8000-00000000000a";
@@ -25,6 +26,8 @@ test("record filters bind each manager to their own assigned records", () => {
     OR: [{ assigned_manager_id: managerB }, { assigned_manager_id: null }],
   });
   assert.deepEqual(buildLeadAccessWhere("lead-1"), { lead_id: "lead-1" });
+  assert.equal(isLeadUuid("qa-neon-0-0"), false);
+  assert.equal(isLeadUuid("bf521c79-7b7e-4714-83c2-c3c51aeac838"), true);
   assert.deepEqual(buildTaskAccessWhere("task-1", managerA), {
     task_id: "task-1",
     assigned_to: managerA,

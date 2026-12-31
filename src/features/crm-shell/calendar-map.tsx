@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { NavigationIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -8,10 +9,11 @@ import type { CrmCalendarEvent, CrmCalendarMap } from "@/features/crm-shell/type
 import { calendarKindColor } from "@/features/crm-shell/calendar";
 import { calendarEventHref, routeHref, sortByTime, type CalendarViewerRole } from "@/features/crm-shell/calendar-route";
 import { googleMapsErrorCode, googleMapsErrorReason } from "@/features/crm-shell/calendar-map-errors";
+import { cachedPoint, clusterPins, LA_FALLBACK, pointsForOpeningView, usablePoint, type MapPoint } from "@/features/crm-shell/calendar-map-geo";
 
 const cnMap = (neon: boolean) => neon
-  ? "crm-cal-neon-map bg-card mb-4 overflow-hidden rounded-xl border"
-  : "bg-card mb-4 overflow-hidden rounded-xl border";
+  ? "crm-cal-map crm-cal-neon-map bg-card mb-4 overflow-hidden rounded-xl border"
+  : "crm-cal-map bg-card mb-4 overflow-hidden rounded-xl border";
 
 /*
  * The calendar map of the new interface — the same Google Map the working
@@ -24,7 +26,7 @@ const cnMap = (neon: boolean) => neon
  * working calendar falls back to — and the screen says why Google refused.
  */
 
-type Point = { lat: number; lng: number };
+type Point = MapPoint;
 type GoogleMaps = any;
 
 declare global {
@@ -109,18 +111,25 @@ function leafletPin(L: GoogleMaps, text: string, color: string, size: number) {
   return L.divIcon({ className: "", html: pin.outerHTML, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
 }
 
-const CACHE_KEY = "rp-crm-geocache:v1";
+// v2 drops failed lookups saved while Google billing was off. v1 is left unread.
+const CACHE_KEY = "rp-crm-geocache:v2";
 const SCRIPT_ID = "rolanpro-crm-google-maps";
 
-function readCache(): Record<string, Point | null> {
+function readCache(): Record<string, Point> {
   try {
-    return JSON.parse(window.localStorage.getItem(CACHE_KEY) || "{}") as Record<string, Point | null>;
+    const raw = JSON.parse(window.localStorage.getItem(CACHE_KEY) || "{}") as Record<string, unknown>;
+    const kept: Record<string, Point> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      const point = cachedPoint(value);
+      if (point) kept[key] = point;
+    }
+    return kept;
   } catch {
     return {};
   }
 }
 
-function writeCache(cache: Record<string, Point | null>) {
+function writeCache(cache: Record<string, Point>) {
   try {
     window.localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
   } catch {
@@ -210,17 +219,22 @@ function infoContent(event: CrmCalendarEvent, index: number, role: CalendarViewe
   return root;
 }
 
-/** Dark emerald map. Settings may replace this JSON or name a Google Map ID. */
-export const NEON_MAP_STYLES = [
-  { elementType: "geometry", stylers: [{ color: "#06241f" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#d7f6ea" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#041614" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#0d3b34" }] },
-  { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#8fd0b4" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#031614" }] },
-  { featureType: "poi", stylers: [{ visibility: "off" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-];
+/** Kind colours stay readable on the classic light roadmap: a dark ring, and figures that contrast with the fill. */
+function pinInk(color: string) {
+  const hex = safeColor(color).replace("#", "");
+  const full = hex.length === 3 ? hex.split("").map((part) => part + part).join("") : hex.slice(0, 6);
+  const channel = (start: number) => Number.parseInt(full.slice(start, start + 2), 16) || 0;
+  const light = (0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)) / 255;
+  return light > 0.55 ? "#041614" : "#ffffff";
+}
+
+function mapPinUrl(text: string, color: string, size: number) {
+  const box = size + 8;
+  const mid = box / 2;
+  const fill = safeColor(color);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${box}" height="${box}"><circle cx="${mid}" cy="${mid}" r="${size / 2}" fill="${fill}" stroke="#1f2a24" stroke-width="2.5"/><text x="50%" y="54%" text-anchor="middle" fill="${pinInk(fill)}" font-size="12" font-weight="800" font-family="system-ui">${text}</text></svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
 
 function hideGoogleErrorBox(root: HTMLElement | null) {
   const boxes = document.querySelectorAll(".gm-err-container, .dismissButton");
@@ -248,6 +262,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
   const markersRef = useRef<GoogleMaps[]>([]);
   const [status, setStatus] = useState("");
   const [failed, setFailed] = useState("");
+  const [full, setFull] = useState(false);
   const key = config?.key?.trim() ?? "";
   const officeAddress = config?.office?.trim() ?? "";
   // Why Google is not drawing: its own error, a script that did not load, or no key on the server.
@@ -292,7 +307,7 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
         return;
       }
       if (cancelled || rootRef.current !== el) return;
-      const center = { lat: config?.lat ?? 34.0522, lng: config?.lon ?? -118.2437 };
+      const center = usablePoint(config?.lat, config?.lon) ?? LA_FALLBACK;
       if (mapRef.current && mapRef.current.el !== el) {
         // Google refused after drawing: its map is gone with its box, the free map takes the new box.
         if (mapRef.current.provider === "free") mapRef.current.map.remove();
@@ -300,18 +315,19 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
         markersRef.current = [];
       }
       if (!mapRef.current) {
-        const mapId = config?.mapId?.trim() || "";
-        const styles = Array.isArray(config?.styles) && config.styles.length ? config.styles : NEON_MAP_STYLES;
+        // Classic roadmap. A saved Map ID or style JSON can force a dark map, so the orders map does not pass either.
         const map = provider === "google"
           ? new maps.Map(el, {
             center,
             zoom: config?.zoom ?? 10,
+            mapTypeId: "roadmap",
             mapTypeControl: false,
             streetViewControl: false,
-            fullscreenControl: true,
-            ...(neon && mapId ? { mapId } : neon ? { styles } : {}),
+            fullscreenControl: false,
+            zoomControl: false,
+            gestureHandling: "greedy",
           })
-          : maps.map(el, { scrollWheelZoom: false }).setView([center.lat, center.lng], config?.zoom ?? 10);
+          : maps.map(el, { scrollWheelZoom: true, dragging: true, touchZoom: true, zoomControl: false }).setView([center.lat, center.lng], config?.zoom ?? 10);
         if (neon) hideGoogleErrorBox(el);
         if (provider === "free") {
           maps.tileLayer("https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}@2x.png", {
@@ -327,39 +343,42 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
       markersRef.current.forEach((marker) => (provider === "google" ? marker.setMap(null) : marker.remove()));
       markersRef.current = [];
       const info = provider === "google" ? new maps.InfoWindow() : null;
-      const points: Point[] = [];
+      const orderPoints: Point[] = [];
       const cache = readCache();
       const geocoder = provider === "google" ? new maps.Geocoder() : null;
       let googleDenied = !geocoder;
       const locate = async (address: string, known: Point | null) => {
-        if (known) return known;
+        const trusted = known ? usablePoint(known.lat, known.lng) : null;
+        if (trusted) return trusted;
         const cacheKey = address.trim().toLowerCase();
-        // Only found points are remembered: a lookup that failed (network, quota) is tried again next time.
-        if (cache[cacheKey]) return cache[cacheKey];
+        // Only real points are reused. A failed lookup from the billing-off period is tried again.
+        const remembered = cachedPoint(cache[cacheKey]);
+        if (remembered) return remembered;
         let point: Point | null = null;
         if (!googleDenied) {
           const found = await googleGeocode(geocoder, address);
-          point = found.point;
+          point = found.point ? usablePoint(found.point.lat, found.point.lng) : null;
           googleDenied = found.denied;
         }
-        if (!point && googleDenied) point = await nominatim(address);
+        if (!point) {
+          const free = await nominatim(address);
+          point = free ? usablePoint(free.lat, free.lng) : null;
+        }
         if (point) {
           cache[cacheKey] = point;
           writeCache(cache);
         }
         return point;
       };
-      const pin = (point: Point, text: string, color: string, title: string, size: number, content?: () => HTMLElement) => {
+      const draw = (point: Point, text: string, color: string, title: string, size: number, content?: () => HTMLElement) => {
         if (provider === "google") {
+          const box = size + 8;
           const marker = new maps.Marker({
             map,
             position: point,
             title,
-            label: { text, color: "#fff", fontWeight: "800", fontSize: "11px" },
             zIndex: text === "★" ? 1000 : undefined,
-            icon: neon
-              ? { url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size + 10}" height="${size + 10}"><circle cx="${(size + 10) / 2}" cy="${(size + 10) / 2}" r="${size / 2}" fill="${safeColor(color)}" stroke="#eafff6" stroke-width="2"/><text x="50%" y="54%" text-anchor="middle" fill="#041614" font-size="12" font-weight="800" font-family="system-ui">${text}</text></svg>`)}`, scaledSize: new maps.Size(size + 10, size + 10), anchor: new maps.Point((size + 10) / 2, (size + 10) / 2) }
-              : { path: maps.SymbolPath.CIRCLE, scale: size / 2, fillColor: color, fillOpacity: 0.95, strokeColor: "#fff", strokeWeight: 2 },
+            icon: { url: mapPinUrl(text, color, size), scaledSize: new maps.Size(box, box), anchor: new maps.Point(box / 2, box / 2) },
           });
           if (content) marker.addListener("click", () => {
             info.setContent(content());
@@ -371,35 +390,72 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
           if (content) marker.bindPopup(() => content());
           markersRef.current.push(marker);
         }
-        points.push(point);
       };
 
       let shown = 0;
+      let officePoint: Point | null = null;
       if (officeAddress) {
-        const office = await locate(officeAddress, null);
+        officePoint = await locate(officeAddress, null);
         if (cancelled) return;
-        if (office) pin(office, "★", "#1f2a24", `Офис: ${officeAddress}`, 22);
+        if (officePoint) draw(officePoint, "★", "#f4c430", `Офис: ${officeAddress}`, 22);
       }
       setStatus(placed.length ? "Ищу адреса на карте…" : "");
+      const placedPins: { point: Point; text: string; color: string; title: string; size: number; content: () => HTMLElement }[] = [];
       for (const [index, event] of placed.entries()) {
-        const known = event.lat != null && event.lon != null ? { lat: event.lat, lng: event.lon } : null;
+        const known = usablePoint(event.lat, event.lon);
         const point = await locate(event.address, known);
         if (cancelled) return;
         if (!point) continue;
         shown += 1;
+        orderPoints.push(point);
         const number = event.mapNumber || index + 1;
-        pin(point, String(number), calendarKindColor(event.kind, event.color), `${event.time} · ${event.client} · ${event.address}`, neon ? 28 : 24, () => infoContent(event, number, role));
+        placedPins.push({
+          point,
+          text: String(number),
+          color: calendarKindColor(event.kind, event.color),
+          title: `${event.time} · ${event.client} · ${event.address}`,
+          size: neon ? 28 : 24,
+          content: () => infoContent(event, number, role),
+        });
+      }
+      for (const group of clusterPins(placedPins)) {
+        if (group.items.length === 1) {
+          const pin = group.items[0];
+          draw(pin.point, pin.text, pin.color, pin.title, pin.size, pin.content);
+          continue;
+        }
+        const label = String(group.items.length);
+        draw(group.point, label, "#f4c430", `${group.items.length} заказов`, neon ? 32 : 28, () => {
+          const root = document.createElement("div");
+          root.style.cssText = "font:13px/1.4 system-ui,sans-serif;max-width:240px;color:#1f2a24";
+          for (const item of group.items) root.appendChild(item.content());
+          return root;
+        });
       }
       if (cancelled) return;
       if (neon) hideGoogleErrorBox(rootRef.current);
-      if (shown) {
-        if (provider === "google") {
-          const bounds = new maps.LatLngBounds();
-          points.forEach((point) => bounds.extend(point));
-          map.fitBounds(bounds, 48);
+      const opening = pointsForOpeningView(orderPoints, officePoint);
+      if (provider === "google") {
+        maps.event.trigger(map, "resize");
+        if (opening.length === 1) {
+          map.setCenter(opening[0]);
+          map.setZoom(12);
         } else {
-          map.fitBounds(points.map((point) => [point.lat, point.lng]), { padding: [40, 40], maxZoom: 15 });
+          const bounds = new maps.LatLngBounds();
+          opening.forEach((point) => bounds.extend(point));
+          map.fitBounds(bounds, 48);
         }
+        maps.event.addListenerOnce(map, "idle", () => {
+          const zoom = map.getZoom?.() ?? 10;
+          if (zoom < 8) {
+            map.setCenter(opening[0] ?? LA_FALLBACK);
+            map.setZoom(10);
+          }
+          if (zoom > 15) map.setZoom(15);
+        });
+      } else {
+        map.invalidateSize();
+        map.fitBounds(opening.map((point) => [point.lat, point.lng]), { padding: [40, 40], maxZoom: 14 });
       }
       const missing = placed.length - shown;
       setStatus(placed.length ? `На карте: ${shown} из ${placed.length}${missing ? ` (адрес не найден: ${missing})` : ""}` : "В этом периоде нет событий с адресом.");
@@ -407,7 +463,26 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
     return () => {
       cancelled = true;
     };
-  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, config?.mapId, config?.styles, officeAddress, neon, role]);
+  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, officeAddress, neon, role, full]);
+
+  useEffect(() => {
+    const current = mapRef.current;
+    if (!current) return;
+    const timer = window.setTimeout(() => {
+      if (current.provider === "google") {
+        const maps = (window as Window & { google?: { maps?: GoogleMaps } }).google?.maps;
+        maps?.event?.trigger(current.map, "resize");
+      } else current.map.invalidateSize?.();
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [full]);
+
+  const zoomMap = (delta: number) => {
+    const current = mapRef.current;
+    if (!current) return;
+    const zoom = current.map.getZoom?.() ?? 10;
+    current.map.setZoom(Math.min(18, Math.max(3, zoom + delta)));
+  };
 
   if (neon && provider === "unavailable") {
     return (
@@ -432,8 +507,8 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
     );
   }
 
-  return (
-    <section className={cnMap(neon)} aria-label={neon ? "Карта заказов" : "Карта событий"}>
+  const card = (
+    <section className={`${cnMap(neon)}${full ? " is-full" : ""}`} aria-label={neon ? "Карта заказов" : "Карта событий"}>
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <span className="text-sm font-bold">{neon ? "Карта заказов" : "Карта"}</span>
         {status ? <span className="text-muted-foreground text-xs">{status}</span> : null}
@@ -469,8 +544,24 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents, neon =
         )
       ) : (
         // The box is new for each kind of map; isolate keeps the free map's layers under the CRM's bars.
-        <div key={provider} ref={rootRef} className="bg-muted isolate h-[260px] w-full sm:h-[360px] lg:h-[440px]" />
+        <div className="crm-cal-map-stage">
+          <div key={provider} ref={rootRef} className="crm-cal-map-canvas bg-muted isolate h-[260px] w-full sm:h-[360px] lg:h-[440px]" />
+          <div className="crm-cal-map-tools">
+            <button type="button" aria-label="Приблизить" onClick={() => zoomMap(1)}>+</button>
+            <button type="button" aria-label="Отдалить" onClick={() => zoomMap(-1)}>−</button>
+            <button type="button" aria-label={full ? "Свернуть карту" : "Открыть карту на весь экран"} onClick={() => {
+              const next = !full;
+              setFull(next);
+              const node = rootRef.current?.closest("section");
+              if (next && node?.requestFullscreen) void node.requestFullscreen().catch(() => undefined);
+              else if (!next && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+            }}>{full ? "Свернуть" : "На весь экран"}</button>
+          </div>
+        </div>
       )}
     </section>
   );
+  // The CRM shell clips overflow, so a full-screen map is moved to the page itself.
+  if (full && typeof document !== "undefined") return createPortal(<div className="rp-crm">{card}</div>, document.body);
+  return card;
 }

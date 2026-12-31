@@ -5,6 +5,7 @@ import vm from "node:vm";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { getRolesForPath } from "@/lib/auth/rbac";
+import { withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
 
 import { composeEngineSource, runCrmEngine } from "./engine";
 import { crmNavFor, crmSectionSrc } from "./nav";
@@ -72,6 +73,14 @@ test("the office sees both measurers on the same calendar", () => {
   assert.ok(calendar.events.some((event) => event.projectId === other.id && event.kind === "measure"));
 });
 
+test("hiding company money does not hide another employee's visit from a manager", () => {
+  const { data, other } = week();
+  const stripped = withoutOwnerMoney(data as Record<string, unknown>, ["u_m1"]);
+  assert.equal((stripped.orders as unknown[]).length, data.orders.length);
+  const calendar = runCrmEngine<CrmCalendar>(stripped, { legacyUserIds: ["u_m1"], role: "manager", timeZone: "UTC" }, { model: "calendar", from: "2026-12-21", to: "2026-12-27" }, script);
+  assert.ok(calendar.events.some((event) => event.id.startsWith(other.id) && event.kind === "measure"), "the other project's measurement stays on the manager calendar");
+});
+
 test("field roles read service names without prices", () => {
   const models = readFileSync("private/legacy/crm-shell-models.js", "utf8");
   const body = models.slice(models.indexOf("function crmShellNoPrice("), models.indexOf("\n}", models.indexOf("function crmShellNoPrice(")) + 2);
@@ -136,6 +145,8 @@ test("the measurer and the installer open the owner's calendar «один в о�
   assert.match(layout, /calendarViewerKind\(session\.roles\)/);
   assert.match(layout, /kind === "installer" \|\| kind === "measurer"/);
   assert.match(layout, /<CrmShell role=\{kind\}/);
+  assert.match(readFileSync("src/features/crm-shell/server.ts", "utf8"), /listConsultationsForCalendar\(auth\.session\)/);
+  assert.match(readFileSync("src/lib/auth/destination.ts", "utf8"), /calendarViewerKind\(roles\)/);
 });
 
 test("field roles get colour dock icons and a side menu on a computer", () => {
