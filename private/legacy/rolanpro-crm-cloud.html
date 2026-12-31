@@ -32135,6 +32135,7 @@ function renderSettings() {
         <p class="text-xs text-gray-500 mb-2">Предпросмотр подготовленного CSV со сверенными кодами. Без новых оплат, активных заказов и изменений существующих карточек.</p>
         <button class="btn-primary" onclick="openWizHistoryCsv()">Проверить CSV истории TintWiz</button>
         <button class="btn-ghost" onclick="viewWizHistory()">Открыть историю TintWiz</button>
+        <button class="btn-ghost" onclick="openTintWizAppointmentHistory()">Восстановить визиты TintWiz (JSON)</button>
         <a class="btn-ghost" href="/api/v1/legacy-crm/tintwiz-history-import?format=json">Экспорт истории (отдельный JSON)</a>
       </div>` : ''}
       <div class="mt-4 pt-4 border-t">
@@ -46797,6 +46798,43 @@ function openWizHistoryCsv() {
   picker.click();
 }
 
+/** Owner-only explicit preview: calendar history, not the actual completion/payment dates. */
+function openTintWizAppointmentHistory() {
+  if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
+  const picker = document.createElement('input');
+  picker.type = 'file'; picker.accept = '.json,application/json';
+  picker.onchange = async () => {
+    const file = picker.files?.[0];
+    if (!file || file.size > 1000000) return alert('Нужен JSON до 1 МБ.');
+    try {
+      const source = JSON.parse(await file.text());
+      if (!Array.isArray(source.projects)) return alert('Нужен JSON со списком projects.');
+      const submit = async (action, extra = {}) => {
+        const response = await fetch('/api/v1/legacy-crm/tintwiz-appointment-history', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, projects: source.projects, ...extra }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.data) throw new Error(result?.errors?.[0]?.message || 'Сервер не подтвердил обработку.');
+        return result.data;
+      };
+      const plan = await submit('preview');
+      const pending = plan.changes.filter(item => !item.unchanged);
+      if (!pending.length) return alert('Эти визиты уже проверены. Ничего не внесено.');
+      const lines = pending.map(item => item.number + ' · ' + fmtMoney(item.existingPaid) + ' уже записано\n' + item.events.map(e => {
+        const types = {consultation:'Консультация',measure:'Замер',install:'Монтаж'};
+        return types[e.kind] + ': ' + new Date(e.scheduledAt).toLocaleString('ru-RU', { timeZone:'America/Los_Angeles', dateStyle:'short', timeStyle:'short' }) + (e.scheduledEnd ? ' – ' + calendarTimeLabel(e.scheduledEnd) : '') + ' PT';
+      }).join('\n')).join('\n\n');
+      if (!confirm('Существующие карточки — только история визитов\n\n' + lines + '\n\nДобавить только источниковые визиты? Оплата, факт монтажа, ставки, склад и уведомления не изменяются.')) return;
+      const done = await submit('apply', { revision: plan.revision, token: plan.token, confirmation: 'SCHEDULE_HISTORY_ONLY' });
+      alert('Сервер подтвердил историю визитов в карточках: ' + done.changed + '. Обновите CRM, чтобы увидеть события.');
+    } catch (error) {
+      alert('История не подтверждена: ' + error.message + ' Повторите предпросмотр перед повторной попыткой.');
+    }
+  };
+  picker.click();
+}
+
 async function viewWizHistory(offset = 0, query = '') {
   if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
   const args = new URLSearchParams({ offset: String(offset), q: query });
@@ -54339,6 +54377,8 @@ const DISPATCH_END_HOUR = 21;
 const DISPATCH_HOUR_HEIGHT = 64;
 
 function calendarEventDurationMinutes(ev) {
+  // A source appointment with only a start time uses a short visual marker, not an invented duration.
+  if (ev.historicalSource) return ev.sourceEnd ? Math.max(1, (ev.sourceEnd - ev.dt) / 60000) : 30;
   const field = ({ consultation:'consultationDurationMinutes', measure:'measurementDurationMinutes', install:'installationDurationMinutes', complaint:'complaintDurationMinutes' })[ev.kind];
   const configured = Number(field && ev.o?.[field]);
   if (configured > 0) return Math.min(configured, 8 * 60);
