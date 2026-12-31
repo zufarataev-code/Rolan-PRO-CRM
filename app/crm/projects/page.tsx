@@ -485,6 +485,7 @@ export default function CrmProjectsPage() {
             onChange={chooseKanbanPeriod}
             units={KANBAN_PERIOD_UNITS}
             label="Создание, замер или монтаж • Лос-Анджелес"
+            caption="Дата проектов · LA"
             range={data?.filter?.label ?? (kanbanPeriod.unit === "all" ? "Всё время" : "Загрузка…")}
             count={data?.filter?.periodCounts[kanbanPeriod.unit]}
           />

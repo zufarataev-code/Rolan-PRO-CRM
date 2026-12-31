@@ -215,6 +215,36 @@ async function main() {
           assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `calendar filter overflows: ${JSON.stringify(box)}`);
           await shot('calendar-period');
         });
+        // The four screens shown in the owner's screenshots must really use one skin,
+        // including the project skin's higher-priority theme layers.
+        await expect('same visible period controls on calendar, leads, board and calls', async () => {
+          const skin = async () => {
+            const bar = page.locator('[data-rp-period]');
+            await bar.waitFor({state: 'visible', timeout: 20_000});
+            await bar.getByRole('button', {name: 'Неделя', exact: true}).click();
+            await bar.getByRole('button', {name: 'Сегодня', exact: true}).waitFor({state: 'visible', timeout: 6_000});
+            return bar.evaluate((node: HTMLElement) => {
+              const parts = ['.rp-period-arrow', '.rp-period-units button[aria-pressed=true]', '.rp-period-units button[aria-pressed=false]', '.rp-period-today'];
+              const controls = parts.map((sel) => {
+                const item = node.querySelector(sel)!;
+                const css = getComputedStyle(item);
+                return [css.backgroundColor, css.color, css.webkitTextFillColor, css.borderRadius, css.fontSize, Math.round(item.getBoundingClientRect().height)];
+              });
+              const start = node.getBoundingClientRect().left;
+              const alignment = ['.rp-period-step', '.rp-period-today'].map((sel) => Math.round(node.querySelector(sel)!.getBoundingClientRect().left - start));
+              return { controls, alignment };
+            });
+          };
+          const calendarSkin = await skin();
+          for (const [name, path] of [['leads', '/crm/leads'], ['board', '/crm/projects'], ['calls', '/crm/calls']]) {
+            await page.goto(base + path, {waitUntil: 'networkidle', timeout: 45_000});
+            if (name === 'board') await page.getByRole('tab', {name: 'Доска', exact: true}).click();
+            assert.deepEqual(await skin(), calendarSkin, `${name} period style differs from calendar`);
+            const date = page.locator('[data-rp-period] [data-period-label]');
+            await date.waitFor({state: 'visible', timeout: 6_000});
+            await shot(`shared-${name}`);
+          }
+        });
         await context.close();
       }
     }));

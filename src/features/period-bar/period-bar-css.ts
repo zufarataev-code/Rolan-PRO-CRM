@@ -33,6 +33,9 @@ ${DARK} .rp-period${LIFT}, ${DARK} .rp-status-tiles${LIFT} {
   --rpb-on: #8fd0b4;
   --rpb-on-ink: #0c362f;
 }
+/* Project and calendar skin paints its buttons inside the utilities layer.
+   Put the shared control in that same layer, not in a competing unlayered rule. */
+@layer utilities.utilities {
 ${BAR} {
   display: flex !important;
   flex-wrap: wrap;
@@ -158,6 +161,15 @@ ${BAR} .rp-period-units button[aria-pressed="true"], ${BAR} .rp-period-units but
   color: var(--rpb-on-ink) !important;
   -webkit-text-fill-color: var(--rpb-on-ink) !important;
 }
+@media (min-width: 1024px) {
+  /* A fixed minimum caption slot aligns the range and Today across sections.
+     Longer date descriptions remain readable, and smaller screens still wrap. */
+  ${BAR} .rp-period-label { min-width: 136px; }
+  ${BAR} .rp-period-step { width: 290px; flex: 0 0 290px; }
+  ${BAR} .rp-period-range { min-width: 0; }
+  ${BAR} .rp-period-range b { white-space: normal; text-align: center; }
+}
+} /* utilities: period bar */
 ${TILES} { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin: 0; }
 ${TILES} button {
   display: flex !important;
@@ -192,9 +204,10 @@ ${TILES} button[aria-pressed="true"] {
   -webkit-text-fill-color: var(--rpb-on-ink) !important;
 }
 @media (max-width: 640px) {
+@layer utilities.utilities {
   ${BAR} { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
   ${BAR} .rp-period-label { grid-column: 1; grid-row: 1; justify-self: start; }
-  ${BAR} .rp-period-today { grid-column: 2; grid-row: 1; }
+  ${BAR} .rp-period-today { grid-column: 2; }
   ${BAR} .rp-period-step { grid-column: 1; grid-row: 2; }
   ${BAR} .rp-period-today { grid-row: 2; align-self: center; height: 40px !important; }
   ${BAR} .rp-period-arrow { flex-basis: 35px !important; }
@@ -202,6 +215,7 @@ ${TILES} button[aria-pressed="true"] {
   ${BAR} .rp-period-range b { white-space: normal; text-align: center; font-size: 13px !important; }
   ${BAR} .rp-period-units { grid-column: 1 / -1; grid-row: 3; margin-left: 0; margin-top: 4px; }
   ${BAR} .rp-period-units button { flex: 1 1 auto !important; padding: 0 4px !important; font-size: 13.5px !important; }
+} /* utilities: phone period bar */
   ${TILES} { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 `;

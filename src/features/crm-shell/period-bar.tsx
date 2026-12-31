@@ -14,6 +14,7 @@ export function PeriodBar({
   value,
   onChange,
   label = "Период",
+  caption,
   count,
   range,
   units,
@@ -25,6 +26,8 @@ export function PeriodBar({
   onChange: (next: PeriodChoice) => void;
   /** Which date counts on this screen. */
   label?: string;
+  /** Short on-screen caption when the full date basis is long; title and group retain the full explanation. */
+  caption?: string;
   /** How many rows the shown range holds. */
   count?: number | null;
   /** The words of the range when the server gives them. */
@@ -47,7 +50,7 @@ export function PeriodBar({
   const words = range ?? (unit === "all" || viewerDay ? projectPeriodLabel(unit, offset) : "\u00a0");
   return (
     <div className="rp-period" data-rp-period role="group" aria-label={label}>
-      <span className="rp-period-label">{label}</span>
+      <span className="rp-period-label" title={label}>{caption ?? label}</span>
       <div className="rp-period-step">
         <button type="button" className="rp-period-arrow" aria-label="Назад" disabled={still} onClick={() => step(-1)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>

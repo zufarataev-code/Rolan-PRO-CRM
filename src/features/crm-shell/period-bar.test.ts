@@ -33,3 +33,13 @@ test("calendar renders the shared controls but restricts units to day, week, mon
   assert.match(html, /data-period-count="true">9/);
   assert.doesNotMatch(html, />Год<|>Всё</);
 });
+
+
+test("a short caption preserves the full date-basis name and tooltip", () => {
+  const html = renderToStaticMarkup(createElement(PeriodBar, {
+    value: { unit: "week", offset: 0 }, onChange: () => {},
+    label: "Создание, замер или монтаж • Лос-Анджелес", caption: "Дата проектов · LA",
+  }));
+  assert.match(html, /aria-label="Создание, замер или монтаж • Лос-Анджелес"/);
+  assert.match(html, /title="Создание, замер или монтаж • Лос-Анджелес">Дата проектов · LA</);
+});
