@@ -100,6 +100,13 @@ async function main() {
       await page.getByRole("button", { name: "Вне проекта", exact: true }).click();
       await page.getByLabel("Что сделать").fill(plainTitle);
       await page.getByLabel("Дата", { exact: true }).fill(today);
+      if (role === "owner") {
+        await page.getByLabel("Кому видна задача").selectOption("selected");
+        await page.locator('[aria-label="Сотрудники, которым видна задача"] input[type=checkbox]').filter({visible:true}).first().waitFor();
+        const name = (await page.getByLabel("Ответственный").locator(`option[value="${managerCard.id}"]`).textContent())?.trim();
+        assert.ok(name);
+        await page.getByRole("checkbox",{name, exact:true}).check();
+      }
       await page.getByRole("button", { name: "Сохранить задачу" }).click();
       try {
         await page.getByRole("heading", { name: "Создать задачу" }).waitFor({ state: "hidden", timeout: 20_000 });
@@ -120,6 +127,20 @@ async function main() {
       assert.match(body, new RegExp(linkedTitle), `${role} ${width}: the project task is in «Задачи»`);
       assert.match(body, new RegExp(plainTitle), `${role} ${width}: the task outside a project is in «Задачи»`);
       assert.match(body, /QA-TASK-1/, `${role} ${width}: the linked task names its project`);
+      if (role === "manager") {
+        const response = await context.request.get(`${BASE}/api/v1/crm-ui/calendar?from=${today}&to=${today}`);
+        assert.equal(response.status(),200);
+        const events = (await response.json()).data.events;
+        assert.ok(events.some((e: any)=>e.title==="Задача вне проекта owner 390"), "selected manager sees the owner-assigned shared task");
+        assert.ok(!events.some((e: any)=>e.title==="Задача проекта owner 390"), "owner-only task never reaches the manager calendar");
+        const stored = await prisma.legacyWorkspace.findUniqueOrThrow({where:{workspace_id:"primary"}});
+        const privateTask = (stored.payload as any).tasks.find((t:any)=>t.title==="Задача проекта owner 390");
+        assert.ok(privateTask);
+        const denied = await context.request.get(`${BASE}/api/v1/crm-ui/tasks?form=1&id=${privateTask.id}`);
+        assert.equal(denied.status(),404, "direct form URL does not disclose hidden task");
+        const blocked = await context.request.patch(`${BASE}/api/v1/crm-ui/tasks`,{data:{id:privateTask.id,title:"Forged",outsideProject:true,visibility:"team"}});
+        assert.equal(blocked.status(),404);
+      }
       await context.close();
     };
 
