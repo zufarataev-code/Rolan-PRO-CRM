@@ -195,7 +195,9 @@ test("the CRM screens show the deadline, the invoice and who orders film", () =>
   assert.match(html, /filmOrderDeadlineHtml\(p\)/);
   assert.match(html, /filmOrderInvoiceLinkHtml\(p\)/);
   assert.match(html, /procurementResponsibleControlHtml\(\)/);
-  assert.match(html, /t\.purchaseRequestId && typeof filmOrderTaskHtml === 'function' \? filmOrderTaskHtml\(t\)/);
+  assert.match(html, /\(t\.purchaseRequestId \|\| t\.filmDeliveryRequestId\) && typeof filmOrderTaskHtml === 'function' \? filmOrderTaskHtml\(t\)/);
+  assert.match(html, /if\(typeof filmDeliverySync==='function'\)filmDeliverySync\(p\)/);
+  assert.match(html, /openFilmDeliveryModal\('\$\{p\.id\}'\)">Срок и доставка</);
   assert.match(html, /if\(\['ordered','received'\]\.includes\(status\)&&typeof filmOrderCloseTask==='function'\)filmOrderCloseTask\(p\)/);
   assert.match(stages, /projectCardSyncCrew\(o\);\s*\/\/[^\n]*\n\s*if \(typeof projectFilmOrderSync === 'function'\) projectFilmOrderSync\(o, \{ createMissing: true \}\);/);
 });
@@ -238,4 +240,95 @@ test("the deposit, the project card, the purchases list, the installer card and 
   assert.match(html, /state\.productionOrdersFilter = false;/);
   assert.match(stages, /projectFilmOrdersFeedHtml\(o, \{ money \}\)/);
   assert.match(stages, /function installSaveService[\s\S]*?filmOrderInstallTooEarlyOk\(o, d\.installationAt\)/);
+});
+
+// Owner, 2026-12-20: «я не должен ездить за плёнкой в Стоктон… должно планироваться». The request says
+// how the film reaches us; once it is paid the person who brings it in has a task on the delivery date.
+function paidFilm(ctx: Record<string, any>, patch: Record<string, unknown> = {}) {
+  ctx.db.vendors = [{ id: "v1", name: "Xingliao", active: true, address: "Stockton, CA" }];
+  ctx.db.orders.push({ id: "o1", number: "R-1", clientId: "c1" });
+  const p = { id: "pr1", number: "PUR-1", kind: "film", orderId: "o1", status: "paid", itemNameSnapshot: "SP-35", qty: 30, unit: "м", responsibleId: "misha", vendorId: "v1",
+    offer: { vendorId: "v1", qty: 32, amount: 480, eta: "2026-12-24", at: "x" }, ...patch };
+  ctx.db.purchaseRequests.push(p);
+  return p;
+}
+
+test("paid film the supplier brings in gives the procurement person a take-in task on the delivery date", () => {
+  const ctx = sandbox();
+  const p = paidFilm(ctx);
+  assert.equal(ctx.filmDeliverySync(p), true);
+  const task = ctx.filmDeliveryTask("pr1");
+  assert.equal(task.responsibleId, "misha");
+  assert.equal(task.dueAt, "2026-12-24T10:00:00");
+  assert.match(task.title, /^Принять плёнку в офисе: SP-35 · 32 м — R-1$/);
+  assert.match(task.notes, /Xingliao привозит в офис/);
+  assert.ok(ctx.db.notifications.some((n: any) => n.userId === "misha" && n.kind === "film_delivery"));
+  assert.equal(ctx.filmDeliverySync(p), false, "running again changes nothing");
+  assert.match(ctx.filmDeliveryHtml(p), /Поставщик привозит в офис/);
+});
+
+test("a pick-up at the supplier goes to the chosen team member, never the owner, and the supplier remembers it", async () => {
+  const ctx = sandbox();
+  ctx.db.vendors = [{ id: "v1", name: "Xingliao", active: true, address: "Stockton, CA" }];
+  ctx.db.orders.push({ id: "o1", number: "R-1" });
+  ctx.db.purchaseRequests.push({ id: "pr1", number: "PUR-1", kind: "film", orderId: "o1", status: "draft", itemNameSnapshot: "SP-35", qty: 30, unit: "м", responsibleId: "misha" });
+  assert.ok(!ctx.filmDeliveryDrivers().some((u: any) => u.role === "owner"), "the owner is not offered as a driver");
+  ctx.state.currentUserId = "misha";
+  ctx.fields = { "pi-vendor": { value: "v1" }, "pi-qty": { value: "30" }, "pi-amount": { value: "600" }, "pi-eta": { value: "2026-12-24" }, "pi-url": { value: "" }, "pi-note": { value: "" },
+    "fd-mode": { value: "pickup" }, "fd-by": { value: "own" }, "fd-address": { value: "Stockton, CA" } };
+  await ctx.savePurchaseInvoice("pr1");
+  const p = ctx.db.purchaseRequests[0];
+  assert.equal(p.status, "draft", "the owner cannot be the one who drives");
+  ctx.fields["fd-by"].value = "dan";
+  await ctx.savePurchaseInvoice("pr1");
+  assert.equal(p.status, "owner_decision");
+  assert.deepEqual([p.delivery.mode, p.delivery.byUserId, p.delivery.address], ["pickup", "dan", "Stockton, CA"]);
+  assert.deepEqual({ ...ctx.db.vendors[0].filmDelivery }, { mode: "pickup", address: "Stockton, CA", byUserId: "dan" });
+  assert.match(ctx.db.notifications.find((n: any) => n.userId === "own").body, /Забирает Данил · Stockton, CA/);
+  ctx.state.currentUserId = "own";
+  ctx.decidePurchase("pr1", "buy");
+  ctx.markPurchaseInvoicePaid("pr1");
+  const task = ctx.filmDeliveryTask("pr1");
+  assert.equal(task.responsibleId, "dan");
+  assert.equal(task.dueAt, "2026-12-24T09:00:00");
+  assert.match(task.title, /^Забрать плёнку у Xingliao: SP-35 · 30 м — R-1$/);
+  assert.match(task.notes, /Забрать у поставщика: Stockton, CA/);
+  assert.ok(ctx.db.notifications.some((n: any) => n.userId === "dan" && n.kind === "film_pickup"));
+  // The next order from this supplier starts as a pick-up by the same person.
+  assert.deepEqual({ ...ctx.filmDeliveryOf({ vendorId: "v1" }) }, { mode: "pickup", address: "Stockton, CA", byUserId: "dan" });
+});
+
+test("a new date or a new driver moves the task; the film in closes it, a cancel closes it too", () => {
+  const ctx = sandbox();
+  const p = paidFilm(ctx, { delivery: { mode: "pickup", byUserId: "dan", address: "Stockton, CA" } });
+  ctx.filmDeliverySync(p);
+  const task = ctx.filmDeliveryTask("pr1");
+  ctx.state.currentUserId = "misha";
+  ctx.fields = { "fd-eta": { value: "2026-12-27" }, "fd-mode": { value: "pickup" }, "fd-by": { value: "misha" }, "fd-address": { value: "Stockton, CA" } };
+  ctx.saveFilmDelivery("pr1");
+  assert.equal(p.offer.eta, "2026-12-27");
+  assert.equal(task.dueAt, "2026-12-27T09:00:00");
+  assert.equal(task.responsibleId, "misha");
+  // «Заказано» keeps the pick-up open; «Плёнка пришла» closes it.
+  p.status = "ordered";
+  ctx.filmOrderCloseTask(p);
+  assert.equal(task.status, "open");
+  p.status = "received";
+  ctx.filmOrderCloseTask(p);
+  assert.equal(task.status, "done");
+  const other = sandbox();
+  const q = paidFilm(other);
+  other.filmDeliverySync(q);
+  q.status = "cancelled";
+  assert.equal(other.filmDeliverySync(q), true);
+  assert.equal(other.filmDeliveryTask("pr1").closedReason, "purchase_cancelled");
+});
+
+test("the delivery shows on the request, and the old film order screens keep working without it", () => {
+  const ctx = sandbox();
+  const p = paidFilm(ctx, { delivery: { mode: "pickup", byUserId: "", address: "Stockton, CA" } });
+  assert.match(ctx.filmDeliveryHtml(p), /text-amber-700[^>]*>🚗 Забирает кто-то из команды \(не назначен\) · Stockton, CA/);
+  ctx.filmDeliverySync(p);
+  assert.equal(ctx.filmDeliveryTask("pr1").responsibleId, "misha", "with nobody chosen the procurement person has it");
+  assert.match(ctx.filmOrderEtaHtml(p), /data-film-delivery="pickup"/);
 });
