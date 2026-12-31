@@ -42,6 +42,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Pill>{card.status}</Pill>
         <UrgencyPill label={card.urgency} />
+        {card.smartReadiness ? <Pill tone="warn">{card.smartReadiness}</Pill> : null}
         {card.debt > 0 && card.paid > 0 ? <Pill tone="warn">долг {money(card.debt)}</Pill> : null}
         {card.withoutMeasure ? <Pill tone="info">Без замера</Pill> : null}
         {card.notesCount ? <span title={card.notesPreview || undefined} data-notes-count={card.notesCount}><Pill>Заметки · {card.notesCount}</Pill></span> : null}

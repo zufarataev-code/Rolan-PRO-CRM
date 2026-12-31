@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { dateTime, moneyExact } from "@/features/crm-shell/format";
 import { DELIVERY_TONE } from "@/features/crm-shell/project-card";
 import type { CrmMaterialsWait } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -19,6 +20,21 @@ export default function CrmMaterialsPage() {
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data?.user.role === "owner" ? <OwnerParcelsPanel onChange={() => void reload()} /> : null}
+      {data?.user.role === "owner" && data.smartReadiness ? (
+        <section className="bg-card mb-3 rounded-lg border p-3 shadow-xs" data-smart-readiness>
+          <h2 className="font-semibold">Smart Film · до монтажа · {data.smartReadiness.rows.length} на сверке</h2>
+          <p className="text-muted-foreground mt-1 text-xs">Склад пока не подтверждает эксклюзивный резерв полного комплекта. Приход, закупка и подготовка сами по себе не означают «готов к монтажу».</p>
+          {!data.smartReadiness.rows.length ? <p className="text-muted-foreground mt-2 text-sm">Нет проектов с признаками согласования, оплаты или подготовки.</p> : null}
+          {data.smartReadiness.rows.map(row => (
+            <Link key={row.id} href={`/crm/projects/${encodeURIComponent(row.id)}`} className="block border-t py-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2"><b>{row.number} · {row.client}</b><Pill tone="warn">На сверке</Pill></div>
+              <div className="mt-1">Получено (записи CRM): {row.paid === null ? "не подтверждено" : moneyExact(row.paid)} · Остаток: {row.balance === null ? "не подтвержден" : moneyExact(row.balance)} · Монтаж: {row.installAt ? dateTime(row.installAt) : "не назначен"}</div>
+              <div className="text-muted-foreground mt-1 text-xs">Аванс по КП: {row.requestedDeposit === null ? "неизвестен" : moneyExact(row.requestedDeposit)} · Приход: {row.received} рул. · Выдача: {row.issued} рул. {row.purchaseDocument ? "· Есть реквизиты закупки" : ""}</div>
+              <div className="mt-1 text-xs">Нужно сверить: {row.missing.join(" · ")}</div>
+            </Link>
+          ))}
+        </section>
+      ) : null}
       {data && !data.enabled ? <p className="text-muted-foreground mb-3 text-sm">Автозапуск трекера выключен в настройках закупки. Список показывает уже начатые проекты.</p> : null}
       {data ? (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2" data-materials-wait>

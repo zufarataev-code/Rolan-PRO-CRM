@@ -756,6 +756,71 @@ function crmShellOverview(user, request) {
   };
 }
 
+// Owner's Smart Film coverage, not a production stage. A stock flag is not a reservation:
+// the existing receipt/issue ledger records movements, not an exclusive complete kit.
+function crmShellSmartReadinessCoverage(o) {
+  const validDate = value => !!value && Number.isFinite(Date.parse(value));
+  const activeStatuses = ['new','consultation_scheduled','measurement_scheduled','measurement_done','proposal_sent','proposal_accepted','installation_scheduled','installation_accepted'];
+  if (!o || o.archived || o.installationDoneAt || !activeStatuses.includes(o.status)) return null;
+  if (!(orderUsesSmartFilm(o) || orderMeasureScopes(o).includes('smart') || projectMainDirectionKeys(o).includes('smart'))) return null;
+  const prop = getPremiumProposalByOrder(o.id);
+  const signed = prop?.lockedSnapshot;
+  const signedProof = signed?.order?.id === o.id && validDate(signed?.signedAt) && validDate(prop?.signedAt);
+  const clientProof = o.proposalConfirmedByClient === true && validDate(o.proposalAcceptedAt);
+  const amount = Number(orderRevenue(o));
+  const scope = projectProposalAccepted(o) && (signedProof || clientProof) && projectEstimateIsApproved(o)
+    && projectScopePendingLines(o).length === 0 && amount > 0;
+  const payments = Array.isArray(o.payments) ? o.payments : [];
+  const ids = new Set(), bankIds = new Set();
+  const trustworthy = payments.every(p => {
+    if (!p?.id || ids.has(p.id) || !(Number(p.amount) > 0) || !validDate(p.date) ||
+      !(p.confirmed === true || p.bankTransactionId || (p.recordedBy && validDate(p.recordedAt))) ||
+      (p.bankTransactionId && bankIds.has(p.bankTransactionId))) return false;
+    ids.add(p.id); if (p.bankTransactionId) bankIds.add(p.bankTransactionId);
+    return true;
+  });
+  const recorded = orderPaidTotal({ ...o, payments });
+  const paid = trustworthy && Number.isFinite(recorded) &&
+    Math.abs(Math.max(0, Number(o.paid) || 0) - recorded) < 0.01 ? recorded : null;
+  // Use the original signed installment, never orderExpectedDeposit (remaining due).
+  const requested = signedProof && Math.abs(Number(signed.calc?.total) - amount) < 0.01
+    ? Number(signed.calc?.paymentDue) : NaN;
+  const deposit = scope && paid !== null && paid > 0 && Number.isFinite(requested) && requested > 0 && paid + 0.005 >= requested;
+  const fingerprint = projectProductionFingerprint(o);
+  const production = validDate(o.productionReadyAt) && !!o.productionReadyBy && !!fingerprint &&
+    fingerprint !== '[]' && o.productionFingerprint === fingerprint;
+  const rollIds = new Set((db.inventory || []).filter(r => r.id && catalogIsSmartFilm(r.catalogId)).map(r => r.id));
+  const receivedRollIds = new Set((db.warehouseReceipts || []).filter(r => r.kind === 'film' && r.id && Number(r.total) > 0).map(r => r.inventoryId || r.itemId));
+  const movements = (db.inventoryMovements || []).filter(m => m.orderId === o.id && m.kind === 'film' && m.id && Number(m.qty) > 0 && m.unit === 'м' && rollIds.has(m.itemId));
+  const received = new Set(movements.filter(m => m.direction === 'receipt' && receivedRollIds.has(m.itemId)).map(m => m.itemId)).size;
+  const issued = new Set(movements.filter(m => m.direction === 'issue').map(m => m.itemId)).size;
+  const purchasing = orderSmartFilmPurchase(o);
+  const purchaseDocument = !!purchasing && Number(purchasing.amount) > 0 && !!String(purchasing.invoice || '').trim() && validDate(purchasing.date);
+  // Show post-sale or material-bearing projects; ordinary untouched leads do not flood the queue.
+  if (!(projectProposalAccepted(o) || signedProof || clientProof || recorded > 0 || Number(o.paid) > 0 ||
+    o.depositReceived || production || purchasing || received || issued)) return null;
+  const missing = [];
+  if (!scope) missing.push('Согласованный состав/КП');
+  if (!deposit) missing.push('Аванс по подписанному КП');
+  if (!production) missing.push('Актуальная проверка производства');
+  if (!received && !issued && !purchaseDocument) missing.push('Документ закупки или движение плёнки');
+  missing.push('Резерв полного комплекта на проект');
+  const client = getClient(o.clientId) || {};
+  return {
+    id: String(o.id), number: String(o.number || ''), client: String(client.name || 'Клиент'),
+    installAt: String(o.installationAt || ''), scope, paid,
+    requestedDeposit: Number.isFinite(requested) && requested > 0 ? requested : null,
+    balance: scope && paid !== null ? Math.max(0, Math.round((amount - paid) * 100) / 100) : null,
+    deposit, production, purchaseDocument, received, issued, missing,
+  };
+}
+function crmShellSmartReadinessBacklog(user) {
+  if (user.role !== 'owner') return undefined;
+  const rows = crmShellOrders(user).map(crmShellSmartReadinessCoverage).filter(Boolean);
+  rows.sort((a,b) => Number(b.deposit) - Number(a.deposit) || String(a.installAt || '9999').localeCompare(String(b.installAt || '9999')) || a.number.localeCompare(b.number));
+  return { rows, reservationVerified: false };
+}
+
 /** Projects funnel: the CRM kanban's own columns and statuses. */
 function crmShellProjects(user) {
   // A draft stays off the board until it has a visit. A scheduled visit is a real project and must be on the kanban.
@@ -779,7 +844,8 @@ function crmShellProjects(user) {
           const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
           if (margin && Number(margin.price) > 0) marginPct = Math.round(((Number(margin.price) - Number(margin.directCosts)) / Number(margin.price)) * 1000) / 10;
         } catch (error) { marginPct = null; }
-        return Object.assign({}, card, { marginPct, markerDirections: crmShellMarkerDirections(order), markerWorkKinds: crmShellMarkerWorkKinds(order) });
+        const smart = crmShellSmartReadinessCoverage(order);
+        return Object.assign({}, card, { marginPct, ...(smart ? { smartReadiness: smart.missing.length === 1 ? "Резерв не подтверждён" : "Сверить готовность Smart" } : {}), markerDirections: crmShellMarkerDirections(order), markerWorkKinds: crmShellMarkerWorkKinds(order) });
       }) };
   });
   // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
@@ -1561,6 +1627,10 @@ function crmShellRun(input) {
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
   if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
   if (request.model === 'installerCabinet') return JSON.stringify(crmShellInstallerCabinet(user, request));
-  if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));
+  if (request.model === 'materials') {
+    const model = crmShellMaterialsWait(user);
+    if (user.role === 'owner') model.smartReadiness = crmShellSmartReadinessBacklog(user);
+    return JSON.stringify(model);
+  }
   return JSON.stringify({ error: 'unknown_model' });
 }
