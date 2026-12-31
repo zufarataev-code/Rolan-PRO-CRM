@@ -92,10 +92,12 @@ test("the working CRM draws the same bar as the new screens", () => {
   assert.deepEqual([...bar.matchAll(/aria-pressed="(?:true|false)"[^>]*>([^<]+)</g)].map((match) => match[1]), ["День", "Неделя", "Месяц", "Год", "Всё"]);
   assert.match(bar, /data-period-count>58</);
   assert.equal((bar.match(/disabled/g) ?? []).length, 2, "«Всё» has nowhere to step");
+  assert.match(bar, /crmPeriodSet\('proposals','day',0\)"[^>]*>Сегодня/);
+  assert.doesNotMatch(bar, /data-off/);
   legacy.crmPeriodSet("proposals", "month", -1);
   const month = legacy.crmPeriodBar("proposals");
   assert.match(month, /crmPeriodSet\('proposals','month',-2\)/);
-  assert.match(month, /crmPeriodSet\('proposals','month',0\)">Сегодня|crmPeriodSet\('proposals','month',0\)"[^>]*>Сегодня/);
+  assert.match(month, /crmPeriodSet\('proposals','day',0\)"[^>]*>Сегодня/);
   assert.doesNotMatch(month, /disabled|data-off/);
 });
 

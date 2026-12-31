@@ -16,3 +16,20 @@ test("the server leaves a dated period label to the viewer's own day", () => {
   const all = renderToStaticMarkup(createElement(PeriodBar, { value: { unit: "all", offset: 0 }, onChange: () => {} }));
   assert.match(all, /Всё время/);
 });
+
+test("Today remains visible even when all time or the current week is selected", () => {
+  for (const unit of ["all", "week", "day"] as const) {
+    const html = renderToStaticMarkup(createElement(PeriodBar, { value: { unit, offset: 0 }, onChange: () => {} }));
+    assert.match(html, /class="rp-period-today">Сегодня/);
+    assert.doesNotMatch(html, /data-off/);
+  }
+});
+test("calendar renders the shared controls but restricts units to day, week, month", () => {
+  const html = renderToStaticMarkup(createElement(PeriodBar, {
+    value: { unit: "week", offset: 0 }, onChange: () => {}, onToday: () => {}, onStep: () => {},
+    range: "28 дек – 3 янв 2027", units: ["day", "week", "month"], count: 9
+  }));
+  assert.match(html, /28 дек – 3 янв 2027/);
+  assert.match(html, /data-period-count="true">9/);
+  assert.doesNotMatch(html, />Год<|>Всё</);
+});

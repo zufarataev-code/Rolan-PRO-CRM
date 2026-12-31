@@ -195,7 +195,11 @@ ${TILES} button[aria-pressed="true"] {
   ${BAR} { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
   ${BAR} .rp-period-label { grid-column: 1; grid-row: 1; justify-self: start; }
   ${BAR} .rp-period-today { grid-column: 2; grid-row: 1; }
-  ${BAR} .rp-period-step { grid-column: 1 / -1; grid-row: 2; }
+  ${BAR} .rp-period-step { grid-column: 1; grid-row: 2; }
+  ${BAR} .rp-period-today { grid-row: 2; align-self: center; height: 40px !important; }
+  ${BAR} .rp-period-arrow { flex-basis: 35px !important; }
+  ${BAR} .rp-period-range { min-width: 0; gap: 4px; }
+  ${BAR} .rp-period-range b { white-space: normal; text-align: center; font-size: 13px !important; }
   ${BAR} .rp-period-units { grid-column: 1 / -1; grid-row: 3; margin-left: 0; margin-top: 4px; }
   ${BAR} .rp-period-units button { flex: 1 1 auto !important; padding: 0 4px !important; font-size: 13.5px !important; }
   ${TILES} { grid-template-columns: repeat(3, minmax(0, 1fr)); }

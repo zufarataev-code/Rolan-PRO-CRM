@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, addDays, calendarDays, calendarEventColor, calendarKindColor, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, shiftAnchor, weekStart, groupCalendarDay, serviceCountLabel } from "./calendar";
+import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, CALENDAR_WORK_LEGEND, INSTALLER_WORK_CHIPS, addDays, calendarDays, calendarPeriodLabel, calendarEventColor, calendarKindColor, installerCalendarEvents, installerEventWorkKinds, installerJobWorkCounts, rangeLabel, shiftAnchor, weekStart, groupCalendarDay, serviceCountLabel } from "./calendar";
 
 test("a week starts on Monday and has seven days", () => {
   assert.equal(weekStart("2026-11-18"), "2026-11-16");
@@ -93,4 +93,10 @@ test("the installer calendar keeps only his installs, and a job with several wor
   assert.deepEqual(installerJobWorkCounts(installerCalendarEvents(events)), { all: 2, silicone: 1, electric: 1, film: 1 });
   assert.deepEqual(installerEventWorkKinds({ workKind: "other", workKinds: ["film", "other"] }), ["film"]);
   assert.deepEqual(installerJobWorkCounts([{ id: "bare", kind: "install", projectId: "job-z" }]), { all: 1, silicone: 0, electric: 0, film: 0 });
+});
+
+test("calendar period labels follow the common CRM short date format", () => {
+  assert.equal(calendarPeriodLabel("2026-12-30", "day"), "30 дек 2026");
+  assert.equal(calendarPeriodLabel("2026-12-30", "week"), "28 дек – 3 янв 2027");
+  assert.equal(calendarPeriodLabel("2026-12-30", "month"), "Декабрь 2026");
 });
