@@ -239,7 +239,8 @@ async function main() {
           for (const [name, path] of [['leads', '/crm/leads'], ['board', '/crm/projects'], ['calls', '/crm/calls']]) {
             await page.goto(base + path, {waitUntil: 'networkidle', timeout: 45_000});
             if (name === 'board') await page.getByRole('tab', {name: 'Доска', exact: true}).click();
-            assert.deepEqual(await skin(), calendarSkin, `${name} period style differs from calendar`);
+            const actualSkin = await skin();
+            assert.deepEqual(actualSkin, calendarSkin, `${name} period style differs from calendar: actual=${JSON.stringify(actualSkin)} expected=${JSON.stringify(calendarSkin)}`);
             const date = page.locator('[data-rp-period] [data-period-label]');
             await date.waitFor({state: 'visible', timeout: 6_000});
             await shot(`shared-${name}`);

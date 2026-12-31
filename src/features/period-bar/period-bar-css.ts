@@ -162,9 +162,9 @@ ${BAR} .rp-period-units button[aria-pressed="true"], ${BAR} .rp-period-units but
   -webkit-text-fill-color: var(--rpb-on-ink) !important;
 }
 @media (min-width: 1024px) {
-  /* A fixed minimum caption slot aligns the range and Today across sections.
-     Longer date descriptions remain readable, and smaller screens still wrap. */
-  ${BAR} .rp-period-label { min-width: 136px; }
+  /* A fixed caption slot aligns the range and Today across sections even
+     when fonts load or the caption has a longer date basis. Wrap long labels. */
+  ${BAR} .rp-period-label { flex: 0 0 136px; width: 136px; min-width: 0; overflow-wrap: anywhere; }
   ${BAR} .rp-period-step { width: 290px; flex: 0 0 290px; }
   ${BAR} .rp-period-range { min-width: 0; }
   ${BAR} .rp-period-range b { white-space: normal; text-align: center; }
