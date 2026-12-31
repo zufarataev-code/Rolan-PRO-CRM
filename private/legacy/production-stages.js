@@ -1447,6 +1447,10 @@ function payrollWorkLabel(o) {
   const names = [...new Set((typeof projectLines === 'function' ? projectLines(o) : []).map(line => String(line.name || '').trim()).filter(Boolean))];
   return names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` и ещё ${names.length - 3}` : '') : 'Работы по проекту';
 }
+/** An actual payout settles only its own project accrual. Cash adjustments and stage payouts are separate. */
+function payrollOrderAccrualPaid(order, userId, stageId = null, accrualId = null) {
+  return (order?.payouts || []).filter(p => p.userId === userId && p.paid && (p.stageId || null) === (stageId || null) && (p.accrualId || null) === (accrualId || null)).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+}
 function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
@@ -1487,7 +1491,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     if (historicalAccruals.length) {
       historicalAccruals.forEach(item => {
         if (!inPeriod(item.date)) return;
-        const paid = (original.payouts || []).filter(p => p.userId === u.id && p.paid && (p.accrualId || null) === item.accrualId).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const paid = payrollOrderAccrualPaid(original, u.id, item.stageId, item.accrualId);
         breakdown.push({ ...item, paid: paid >= item.amount });
         total += item.amount;
       });
@@ -1527,7 +1531,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       label = `Фикс $${pc.fixedPerJob}`;
     }
     if (amount > 0) {
-      const isPaid = (o.payouts || []).filter(p => p.userId === u.id && p.paid).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) >= amount;
+      const isPaid = payrollOrderAccrualPaid(o, u.id) >= amount - 0.005;
       breakdown.push({ kind: pc.type, orderId: o.id, orderNumber: o.number, label, amount, date: dateField, paid: isPaid });
       total += amount;
     }
@@ -1556,7 +1560,7 @@ function markPayoutPaid(userId, startISO, endISO) {
     if (!b.orderId && b.accrualId) {
       return { stageId: null, accrualId: b.accrualId, orderId: null, kind: b.kind, amount: Number(Math.max(0, b.amount - payrollPaidForAccrual(userId, b.accrualId)).toFixed(2)), date: b.date || null, periodStart: startISO, periodEnd: endISO };
     }
-    const alreadyPaid = b.orderId ? (getOrder(b.orderId)?.payouts || []).filter(p => p.userId === userId && p.paid && (p.stageId || null) === (b.stageId || null) && (p.accrualId || null) === (b.accrualId || null)).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) : payrollPaidForPeriod(userId, start, end);
+    const alreadyPaid = b.orderId ? payrollOrderAccrualPaid(getOrder(b.orderId), userId, b.stageId, b.accrualId) : payrollPaidForPeriod(userId, start, end);
     return { stageId: b.stageId || null, accrualId: b.accrualId || null, orderId: b.orderId || null, kind: b.kind, amount: Math.max(0, b.amount - alreadyPaid), date: b.date || null, periodStart: startISO, periodEnd: endISO };
   }).filter(x => x.amount > 0);
   // Under the profit plan a month's percent can go down after a payout (a cost came in later): what was

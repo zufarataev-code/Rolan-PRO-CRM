@@ -106,3 +106,21 @@ test('a later-week adjustment remains separate from the prior-week manual job an
     assert.deepEqual(view.orders[0].installerAdjustments.map((x:any)=>x.id),[adjustId]);
   }
 });
+
+test('a paid project adjustment cannot mark the partially paid base installation as settled',()=>{
+  const data=sample(), order=data.orders[0];
+  order.windowsInstallerPayManual={'direction:solar_film':1062.10};
+  order.quickProjectImportedCompleted=false; order.historyMode=false;
+  order.payouts=[{id:'base-partial',userId:'sample-i1',amount:481.05,paid:true,paidAt:'2026-12-23T12:00:00Z'}];
+  order.installerAdjustments=[{id:'paid-extra',userId:'sample-i1',amount:50,date:'2026-12-21',reason:'Extra work',alreadyPaid:true}];
+  const inspect=new vm.Script(source+`
+  crmShellRun=function(input){const {payload,viewer}=JSON.parse(input);db=payload;migrateSchema();state.currentUserId=viewer.legacyUserIds[0];state.lang='ru';
+    const o=db.orders.find(x=>x.id==='sample-o');syncInstallerAdjustmentCash(o,o.installerAdjustments[0]);
+    const getRows=()=>calcUserPayoutForPeriod('sample-i1',new Date('2026-12-21T08:00:00Z'),new Date('2026-12-28T07:59:59Z')).breakdown.filter(x=>x.orderId===o.id).map(x=>({kind:x.kind,amount:x.amount,paid:x.paid===true}));
+    const partial=getRows();o.payouts.push({id:'base-remainder',userId:'sample-i1',amount:50,paid:true});const complete=getRows();
+    return JSON.stringify({partial,complete});
+  };`);
+  const r:any=runCrmEngine(data,owner,{model:'overview'},inspect);
+  assert.deepEqual(r.partial,[{kind:'per_sqft',amount:531.05,paid:false},{kind:'adjustment',amount:50,paid:true}]);
+  assert.deepEqual(r.complete,[{kind:'per_sqft',amount:531.05,paid:true},{kind:'adjustment',amount:50,paid:true}]);
+});

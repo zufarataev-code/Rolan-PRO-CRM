@@ -135,7 +135,7 @@ test('two completed stages accrue in their own weeks and payment cannot count ei
     orderQuickInstallerPayoutForUser:()=>0,orderAdditionalWorkPayoutForUser:()=>0,orderActualAreaSqft:()=>100,
     financeDate:(value:string)=>new Date(value),fmtMoney:String,uid:()=>String(payload.payrollPayments.length),save:()=>{},render:()=>{},confirm:()=>true,alert:()=>{},
   });
-  vm.runInContext(['projectStages','projectStageEmployeeAmount','projectStageUnstagedOrder','orderInstallerPayoutForUser','calcUserPayoutForPeriod',
+  vm.runInContext(['projectStages','projectStageEmployeeAmount','projectStageUnstagedOrder','orderInstallerPayoutForUser','payrollOrderAccrualPaid','calcUserPayoutForPeriod',
     'payrollPeriodAllocatedAmount','payrollPaidForPeriod','markPayoutPaid'].map(source).join('\n'),c);
   const start=new Date('2026-10-05T00:00:00Z'),end=new Date('2026-10-11T23:59:59Z');
   assert.equal(c.calcUserPayoutForPeriod('i2',start,end).total,90);
@@ -162,7 +162,7 @@ test('historical services accrue and settle in each service completion period',(
     projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,installerSeniorFactor:()=>1,orderInstallerPayoutForUser:()=>300,
     financeDate:(value:string)=>new Date(value),fmtMoney:String,uid:()=>String(payload.payrollPayments.length+order.payouts.length),save:()=>{},render:()=>{},confirm:()=>true,alert:()=>{},
   });
-  vm.runInContext(['historicalProjectInstallerAccruals','calcUserPayoutForPeriod','payrollPeriodAllocatedAmount','payrollPaidForPeriod','markPayoutPaid'].map(source).join('\n'),c);
+  vm.runInContext(['historicalProjectInstallerAccruals','payrollOrderAccrualPaid','calcUserPayoutForPeriod','payrollPeriodAllocatedAmount','payrollPaidForPeriod','markPayoutPaid'].map(source).join('\n'),c);
   const january=[new Date('2026-01-01T00:00:00Z'),new Date('2026-01-31T23:59:59Z')];
   const february=[new Date('2026-02-01T00:00:00Z'),new Date('2026-02-28T23:59:59Z')];
   assert.deepEqual(JSON.parse(JSON.stringify(c.calcUserPayoutForPeriod('i1',...january))),{total:100,breakdown:[{kind:'per_sqft',orderId:'old',orderNumber:'R-OLD',accrualId:'line:jan',label:'January service · 100 sq ft',amount:100,date:'2026-01-12T12:00:00.000Z',paid:false}]});
@@ -188,7 +188,7 @@ test('each historical visit receives its minimum in the month when it happened',
     projectLineQtyText:(line:Row)=>`${line.qty} ${line.unitShort}`,installerSeniorFactor:()=>1,
     installerPayRules:()=>({minimumPerVisit:200,travelPerHour:20}),installerTravel:()=>({paid:false,hours:0}),
   });
-  vm.runInContext(['historicalProjectInstallerAccruals','calcUserPayoutForPeriod'].map(source).join('\n'),c);
+  vm.runInContext(['historicalProjectInstallerAccruals','payrollOrderAccrualPaid','calcUserPayoutForPeriod'].map(source).join('\n'),c);
   const accruals=JSON.parse(JSON.stringify(c.historicalProjectInstallerAccruals(order,user)));
   assert.deepEqual(accruals.map((item:Row)=>[item.accrualId,item.amount,item.date]),[
     ['line:jan',50,'2026-01-12T12:00:00.000Z'],
@@ -231,7 +231,7 @@ test('fixed-per-job installer receives one historical accrual on the last servic
     projectQuickLines:()=>[{id:'jan'},{id:'feb'}],projectLines:()=>lines,projectQuickDateValue:(value:string)=>value,
     installerSeniorFactor:()=>1,financeDate:(value:string)=>new Date(value),fmtMoney:String,uid:()=>String(payload.payrollPayments.length+order.payouts.length),save:()=>{},render:()=>{},confirm:()=>true,alert:()=>{},
   });
-  vm.runInContext(['historicalProjectInstallerAccruals','calcUserPayoutForPeriod','payrollPeriodAllocatedAmount','payrollPaidForPeriod','markPayoutPaid'].map(source).join('\n'),c);
+  vm.runInContext(['historicalProjectInstallerAccruals','payrollOrderAccrualPaid','calcUserPayoutForPeriod','payrollPeriodAllocatedAmount','payrollPaidForPeriod','markPayoutPaid'].map(source).join('\n'),c);
   const january=[new Date('2026-01-01T00:00:00Z'),new Date('2026-01-31T23:59:59Z')];
   const february=[new Date('2026-02-01T00:00:00Z'),new Date('2026-02-28T23:59:59Z')];
   assert.equal(c.calcUserPayoutForPeriod('i1',...january).total,0);
@@ -247,7 +247,7 @@ test('owner assigned as historical surveyor receives fixed survey pay',()=>{
   const html=composeProductionHtml(readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8'), readFileSync('private/legacy/production-stages.js','utf8'));
   const source=(name:string)=>{const start=html.indexOf(`function ${name}(`);return html.slice(start,html.indexOf('\n}',start)+2);};
   const c=vm.createContext({db:payload,getUser:()=>owner,projectStages:()=>[],projectHistoricalEntryLines:()=>[{id:'service'}],projectQuickLines:()=>[{id:'service'}]});
-  vm.runInContext(['historicalProjectInstallerAccruals','calcUserPayoutForPeriod'].map(source).join('\n'),c);
+  vm.runInContext(['historicalProjectInstallerAccruals','payrollOrderAccrualPaid','calcUserPayoutForPeriod'].map(source).join('\n'),c);
   const result=JSON.parse(JSON.stringify(c.calcUserPayoutForPeriod('owner',new Date('2026-01-01T00:00:00Z'),new Date('2026-01-31T23:59:59Z'))));
   assert.equal(result.total,175);
   assert.equal(result.breakdown[0].date,'2026-01-10T12:00:00.000Z');
