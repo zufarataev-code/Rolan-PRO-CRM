@@ -382,7 +382,57 @@ export const EMBED_FRAME_SCRIPT = `
           };
           // Back to the list only once the change made in the card is on the server: the list reads the server, so
           // a project just archived would otherwise still be shown there (review of PR 709). Never waits forever.
+          // A calendar return is different from navigating to a legacy list: do not
+          // expose the old page while the asynchronous save / outer router is pending.
+          let calendarReturning = false;
+          const goCalendarSaved = async (href) => {
+            if (calendarReturning) return;
+            calendarReturning = true;
+            let from = '', originalHash = '';
+            try { from = String(window.parent.location.pathname || ''); originalHash = String(window.location.hash || ''); } catch (_) {}
+            if (!/^#\\/order\\//.test(originalHash)) originalHash = '#/order/' + from.split('/').filter(Boolean).pop();
+            const stillHere = () => { try { return String(window.parent.location.pathname || '') === from; } catch (_) { return false; } };
+            let cover = null;
+            if (document.body && typeof document.createElement === 'function') {
+              cover = document.createElement('div');
+              cover.setAttribute('data-rp-calendar-return', '1');
+              cover.setAttribute('role', 'status');
+              cover.textContent = 'Сохраняю изменения…';
+              cover.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#edf3ef;color:#12302a;font:600 15px system-ui;text-align:center;';
+              if (document.documentElement.getAttribute('data-rp-crm-theme') === 'emerald') { cover.style.background='#0c362f'; cover.style.color='#e7f6ef'; }
+              document.body.appendChild(cover);
+            }
+            const cleanup = () => { cover?.remove(); calendarReturning = false; };
+            try {
+              if (typeof window.cloudHasPendingChanges === 'function' && window.cloudHasPendingChanges()) {
+                if (typeof window.cloudPersistConfirmed !== 'function') throw new Error('save unavailable');
+                let timer;
+                try {
+                  const ok = await Promise.race([window.cloudPersistConfirmed(), new Promise(resolve => { timer = setTimeout(() => resolve(false), 8000); })]);
+                  if (ok !== true) throw new Error('save not confirmed');
+                } finally { if (timer) clearTimeout(timer); }
+              }
+              if (!stillHere()) { cleanup(); return; }
+              if (cover) cover.textContent = 'Открываю календарь…';
+              go(href);
+              // The parked frame is reused on the next project. Remove its cover
+              // only when the outer native route actually changes or navigation fails.
+              const deadline = Date.now() + 10000;
+              const finish = () => {
+                if (!stillHere() || Date.now() >= deadline) { cleanup(); return; }
+                setTimeout(finish, 100);
+              };
+              finish();
+            } catch (error) {
+              if (stillHere() && originalHash && String(window.location.hash || '') !== originalHash) {
+                try { window.location.replace(originalHash); } catch (_) {}
+              }
+              cleanup();
+              if (stillHere() && typeof window.alert === 'function') window.alert('Изменения ещё не сохранены. Повторите выход после сохранения.');
+            }
+          };
           const goSaved = (href) => {
+            if (/^\\/crm\\/calendar(?:\\?|$)/.test(href)) return goCalendarSaved(href);
             let wait = null;
             try {
               if (typeof window.cloudHasPendingChanges === 'function' && window.cloudHasPendingChanges() && typeof window.cloudPersistConfirmed === 'function') wait = window.cloudPersistConfirmed();
@@ -403,6 +453,18 @@ export const EMBED_FRAME_SCRIPT = `
             } catch (error) { /* stay with the list */ }
             return '/crm/projects';
           };
+          // Capture the explicit Back before the old onclick can replace the project
+          // with its orders/calendar screen. The normal browser Back and other
+          // sources retain their own navigation.
+          if (typeof document.addEventListener === 'function') document.addEventListener('click', (event) => {
+            const target = event.target;
+            if (!target || typeof target.closest !== 'function' || !target.closest('.order-clean-back') || !onProjectPage()) return;
+            const href = returnHref();
+            if (!/^\\/crm\\/calendar(?:\\?|$)/.test(href)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            void goCalendarSaved(href);
+          }, true);
           window.addEventListener('hashchange', () => {
             // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
             // closed again when the frame moves on, so a section never opens with the agent over it.
