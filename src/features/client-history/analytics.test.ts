@@ -46,3 +46,36 @@ test("direction rules preserve uncertain and mixed records instead of counting t
   assert.equal(historicalDirection("solar_removal"),"Солнцезащитная");
   assert.equal(historicalDirection("smart_and_glass"),"Smart");
 });
+
+test("planning coverage preserves exact cut estimate, lower bound and strict separate totals",()=>{
+  const a=make("1"),b=make("2"),c=make("3");
+  b.r.area=6000;
+  c.s.green=false;
+  const aa=buildHistoricalAnalytics(history(a,b,c))!;
+  assert.deepEqual([aa.total.film.count,aa.total.crew.count,aa.total.manager.count],[1,1,2]);
+  assert.deepEqual([aa.total.planning.closed.count,aa.total.planning.closed.film.count,aa.total.planning.closed.film.cents],[2,2,11000]);
+  assert.equal(aa.total.planning.open.film.cents,6000);
+  assert.equal(aa.total.planning.open.commission.cents,4500);
+});
+
+test("conditional unknown direction is not included in the film and labor sums",()=>{
+  const a=make("1","2026-01-01","unknown");a.s.hold=true;
+  const v=buildHistoricalAnalytics(history(a))!;
+  assert.equal(v.total.planning.held.count,1);
+  assert.equal(v.total.planning.held.film.count,0);
+  assert.equal(v.total.planning.held.crew.count,0);
+  assert.equal(v.total.planning.held.complete,0);
+  assert.equal(v.total.planning.held.partial,1);
+  assert.equal(v.total.film.count,0);
+});
+
+test("no source, no rate and mismatched direction cannot become verified cost",()=>{
+  const a=make("1"),b=make("2","2026-01-01","mixed_solar_smart");
+  b.r.area=7000;
+  const z=buildHistoricalAnalytics({...history(a,b),sourceEvidence:[b.s]})!;
+  assert.equal(z.total.planning.unverified.count,1);
+  assert.equal(z.total.planning.closed.film.count,0);
+  assert.equal(z.total.planning.closed.complete,0);
+  const noRates=buildHistoricalAnalytics({...history(a),ownerRates:undefined})!;
+  assert.equal(noRates.total.planning.closed.none,1);
+});
