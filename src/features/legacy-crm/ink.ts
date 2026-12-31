@@ -287,6 +287,11 @@ ${EMERALD}:not(#_#_) .order-clean-shell .project-ref-ledger .project-cashier-add
   color:#acd9ff !important;
   -webkit-text-fill-color:currentColor !important;
 }
+/* The delivery status title is on the dark project panel, not the pale note inside it. */
+${EMERALD}:not(#_#_) .order-clean-shell [data-project-feed="film-delivery"] > .project-feed-head > h3 {
+  color:#f7fffb !important;
+  -webkit-text-fill-color:currentColor !important;
+}
 /* The imported direction warning is an explicitly pale card in both themes. */
 ${ANY}:not(#_#_) .order-clean-shell .project-ref-ledger .rp-wiz-direction {
   ${DARK_INK} ${ALIASES}
