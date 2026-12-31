@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
+import { DIRECTION_ALIASES } from "@/features/legacy-crm/entity-tokens";
 import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 /**
@@ -60,6 +61,7 @@ function createSandbox() {
     addEventListener() {}
   }
   const sandbox: Record<string, unknown> = {
+    CRM_SHELL_MARKER_DIRECTION_ALIASES: { ...DIRECTION_ALIASES },
     console: { log() {}, info() {}, debug() {}, warn() {}, error() {} },
     setTimeout: () => 0,
     clearTimeout() {},
