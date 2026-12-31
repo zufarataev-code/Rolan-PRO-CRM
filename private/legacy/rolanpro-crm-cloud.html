@@ -38133,7 +38133,7 @@ function orderQuickLineMaterialCost(o) {
  * film counts as $0 until a priced receipt arrives, and then every figure recalculates by itself.
  * Windows fall back to the catalog price; quick lines use only priced stock.
  */
-function orderFilmPriceGaps(o) {
+function orderFilmPriceGaps(o, receiptOnly = false) {
   if (!o) return [];
   const historicalFrozen = o.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost);
   if (historicalFrozen && historicalMeasuredFilmBasis(o) !== 'separate') return [];
@@ -38155,14 +38155,17 @@ function orderFilmPriceGaps(o) {
     // Smart film is bought for the project, never received at the warehouse: its own block says when the purchase is missing.
     if (!catalog || catalogIsSmartFilm(catalog)) return;
     const report = { unpricedSqft: 0 };
-    filmInventoryMaterialCost(id, usage[id], Number(catalog.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0, report);
+    // A completed ordinary project needs priced stock evidence before payroll can settle.
+    // The catalog fallback is still a useful planning cost, not an actual receipt.
+    const fallback = receiptOnly && !historical ? Number(warehouseCatalogCostPerSqft(id)) || 0 : Number(catalog.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0;
+    filmInventoryMaterialCost(id, usage[id], fallback, report);
     add(id, report.unpricedSqft);
   });
   if (!historicalFrozen) projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).forEach(line => {
     const catalog = getCatalogItem(line.catalogId);
     if (!catalog || catalogIsSmartFilm(catalog)) return;
     // Same fallback as orderQuickLineMaterialCost: stock price, else the model's own cost.
-    if (warehouseCatalogCostPerSqft(line.catalogId, historical) > 0 || (Number(catalog.costPerSqft) || 0) > 0) return;
+    if (warehouseCatalogCostPerSqft(line.catalogId, historical) > 0 || ((!receiptOnly || historical) && (Number(catalog.costPerSqft) || 0) > 0)) return;
     add(line.catalogId, (Number(line.qty) || 0) * quickLineFilmFactor(line));
   });
   return [...gaps.values()];

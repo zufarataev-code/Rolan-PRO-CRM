@@ -95,7 +95,7 @@ test("the note about a film without a warehouse price never sends smart film to 
   const order = project([smartWindow, { ...solarWindow, catalogId: "unpriced" }],
     { extraServices: [{ id: "l3", quickProjectLine: true, unit: "sqft", qty: 40, catalogId: "smart" }] });
   assert.deepEqual(plain(world(order).orderFilmPriceGaps(order)).map((gap: any) => gap.catalogId), ["unpriced"]);
-  assert.match(fn(stages, "historyEconomics"), /const filmGaps = [\s\S]*?orderFilmPriceGaps\(filmOrder\)/);
+  assert.match(fn(stages, "historyEconomics"), /const filmGaps = [\s\S]*?orderFilmPriceGaps\(filmOrder, true\)/);
   assert.match(fn(html, "orderFilmPriceGaps"), /if \(!catalog \|\| catalogIsSmartFilm\(catalog\)\) return;/);
 });
 

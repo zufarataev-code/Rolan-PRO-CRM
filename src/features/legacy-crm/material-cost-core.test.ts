@@ -43,3 +43,12 @@ test('actual warehouse write-off remains the cost; current film price cannot rew
   const r=calc(fixture({_inventoryDeducted:true,_inventoryMaterialCost:88}));
   assert.equal(r.canonical,88);assert.equal(r.history,88);assert.equal(r.pss,88);
 });
+
+test('catalog planning price remains in unified economics but an ordinary completed project without a priced roll still holds commission',()=>{
+  const data=fixture({quickEntry:false,quickProjectImportedCompleted:false});
+  const inspect=new vm.Script(source+`
+  crmShellRun=function(input){const {payload,viewer}=JSON.parse(input);db=payload;migrateSchema();state.currentUserId=viewer.legacyUserIds[0];state.lang='ru';const o=db.orders[0];const h=historyEconomics(o);return JSON.stringify({cost:h.film,expected:orderFilmCost(o),missing:projectMissingCosts(o),gaps:h.filmGaps,planningGaps:orderFilmPriceGaps(o)});};`);
+  const r:any=runCrmEngine(data,owner,{model:'overview'},inspect);
+  assert.equal(cents(r.cost),134.96);assert.equal(r.cost,r.expected);assert.equal(r.gaps.length,2);assert.equal(r.planningGaps.length,0);
+  assert.ok(r.missing.includes('плёнка'),'catalog estimate is not a receipt; hold the missing-cost review');
+});
