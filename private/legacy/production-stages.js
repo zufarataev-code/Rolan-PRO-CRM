@@ -5568,6 +5568,7 @@ function renderHistoricalProjectOverview(o, c, u) {
   const beforeCrm = orderPaidBeforeCrm(o);
   const due = beforeCrm ? 'Оплачено до CRM' : orderClientOwes(o) ? fmtMoneyCents(orderDebt(o)) : 'Нет подтверждённого долга';
   const status = statusLabel(o.status);
+  const claimNotice = typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : '';
   const historicStage = renderOrderCleanProgress(o,{model:true,reference:true,historical:true});
   const stageHue = historicStage.hue;
   const historyDone = ['completed','review_received','payment_received','installation_done','act_signed'].includes(o.status) || o.quickProjectImportedCompleted === true;
@@ -5616,6 +5617,7 @@ function renderHistoricalProjectOverview(o, c, u) {
           <div class="project-ref-pulse-top project-history-pulse"><div class="project-history-state-icon" style="--hist-direction:${stageHue}">${historyDone?'✓':'▤'}</div><div class="project-ref-pulse-title"><div>ПУЛЬС ПРОЕКТА · ИСТОРИЯ</div><h2>${academyEsc(status)}</h2><p>Проект вне рабочей воронки · без повторных уведомлений</p></div></div>
           <div class="project-ref-money-grid">${metric('Сумма проекта',fmtMoneyCents(revenue),'#18bdf3')}${metric('Оплачено',beforeCrm&&!paid?'До CRM':fmtMoneyCents(paid),'#22c55e')}${metric('Остаток',due,'#377cf4')}</div>
           ${owner ? `<div class="project-ref-owner-finance">${projectOwnerFinanceHtml(o,u,{historical:true,compact:true})}</div>` : ''}
+          ${claimNotice ? `<div class="project-pass-notices">${claimNotice}</div>` : ''}
         </section>
       </div>
     </section>

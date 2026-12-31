@@ -33,3 +33,10 @@ test("historical TintWiz overview exposes the same guarded direction review acti
   assert.match(notice,/openProjectDirectionWindow/);
   assert.match(notice,/projectWizDirectionConfirm/);
 });
+
+test("completed overview uses the existing conditional claim link, without a new claim action",()=>{
+  const f=fn(stages,"renderHistoricalProjectOverview");
+  assert.match(f,/const claimNotice = typeof claimProjectBarHtml === 'function' \? claimProjectBarHtml\(o\) : ''/);
+  assert.match(f,/claimNotice \? /);
+  assert.doesNotMatch(f,/claimCreate|openClaimCreate/);
+});

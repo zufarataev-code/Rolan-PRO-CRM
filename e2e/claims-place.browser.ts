@@ -106,7 +106,16 @@ async function main() {
       assert.ok(box && box.height >= 43 && box.height <= 60 && box.x >= 0 && box.x + box.width <= width + 1, `${look}: the claim is not one line ${JSON.stringify(box)}`);
       await shot('2-project-with-open-claim');
 
-      const card = await project(DONE, '[data-history-card]');
+      const card = await project(DONE, '[data-history-overview]');
+      assert.equal(await card.locator('[data-history-card]').count(), 0, `${look}: completed project opens the history editor automatically`);
+      const historicClaim = card.locator(`[data-claim-project="${DONE}"]`);
+      assert.equal(await historicClaim.count(), 1, `${look}: two claims must share one link on the completed project overview`);
+      await historicClaim.evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
+      const historicSpill = await historicClaim.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth);
+      assert.ok(historicSpill <= 1, `${look}: two claims do not fit the overview line, ${historicSpill}px over`);
+      await shot('3-overview-with-open-claim');
+      await card.locator('[data-edit-history]').click();
+      await card.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
       await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollIntoView({block: 'center'}));
       const spill = await card.locator(`[data-claim-project="${DONE}"]`).evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth);
       assert.ok(spill <= 1, `${look}: two claims do not fit one line, ${spill}px over`);
