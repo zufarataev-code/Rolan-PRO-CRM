@@ -170,3 +170,46 @@ test("sizes stay editable when a measured service is switched to one without fil
   // Otherwise the quantity stays locked to the sizes, the sizes are hidden, and a blank size blocks closing.
   assert.match(stages, /\$\{row\.usesFilm \|\| row\.measures\.length \? historyMeasuresHtml\(o, row, editable\) : ''\}/);
 });
+
+
+test("quick history service badge follows actual complete dimensions, not the storage mode", () => {
+  const o = draft();
+  const { ctx } = sandbox([o]);
+  assert.match(ctx.renderHistoryEntryCard(o), /hist-pill man">без размеров/);
+  ctx.historyAddMeasure("o1", "q1");
+  const m = o.extraServices[0].measures[0];
+  ctx.historySetMeasure("o1", "q1", m.id, "w", "40");
+  assert.match(ctx.renderHistoryEntryCard(o), /hist-pill man">уточните размеры/);
+  ctx.historySetMeasure("o1", "q1", m.id, "h", "110");
+  ctx.historySetMeasure("o1", "q1", m.id, "count", "2");
+  assert.match(ctx.renderHistoryEntryCard(o), /hist-pill ok">по размерам · 2 окна/);
+  assert.equal(o.extraServices[0].qty, 61.11);
+  const measuredCard = ctx.renderHistoryEntryCard(o);
+  assert.match(measuredCard, /data-hist-measured-summary><span>Площадь по размерам<\/span><strong>61.11 sqft/);
+  assert.doesNotMatch(measuredCard, /hist-pill man">без размеров/);
+  ctx.historyRemoveMeasure("o1", "q1", m.id);
+  assert.match(ctx.renderHistoryEntryCard(o), /hist-pill man">без размеров/);
+});
+
+test("history editor opens existing claim dialog only for an authorized editor", () => {
+  const o = draft();
+  const { ctx } = sandbox([o]);
+  ctx.claimCanManage = () => true;
+  assert.match(ctx.renderHistoryEntryCard(o), /data-hist-add-claim onclick="claimOpenCreate\('o1',true\)">\+ Рекламация/);
+  const field = sandbox([o], "installer").ctx;
+  field.claimCanManage = () => false;
+  assert.doesNotMatch(field.renderHistoryEntryCard(o), /data-hist-add-claim/);
+});
+
+test('recorded payments show the actual ledger and cannot be overwritten by the historic aggregate field', () => {
+  const o = draft();
+  Object.assign(o,{status:'completed',quickEntryDraft:false,quickProjectImportedCompleted:true,paid:700,payments:[{amount:700,date:'2026-11-06',method:''},{amount:700,date:'2026-12-31',method:'zelle'}]});
+  const {ctx} = sandbox([o]);
+  const alerts:string[]=[]; ctx.alert=(s:string)=>alerts.push(s);
+  const card=ctx.renderHistoryEntryCard(o);
+  assert.match(card,/Оплачено клиентом, \$<input disabled[^>]*value="1400"/);
+  assert.match(card,/data-hist-payments-ledger/); assert.match(card,/2026-11-06/); assert.match(card,/2026-12-31/);
+  assert.match(card,/требуется сверка/);
+  ctx.historySetField('o1','paid',700);
+  assert.equal(alerts.length,1); assert.equal(o.paid,700); assert.equal(o.payments.length,2);
+});
