@@ -26,3 +26,10 @@ test("normal order entry clears previous edit and historical editor returns same
   assert.match(fn(stages,"historyDone"),/historyOpenFullCard\(oid\); return/);
   assert.match(fn(stages,"historyOpenFullCard"),/state\.openOrderId = oid/);
 });
+test("historical TintWiz overview exposes the same guarded direction review action as the editor",()=>{
+  assert.match(fn(stages,"renderHistoricalProjectOverview"),/projectWizDirectionNoticeHtml\(o\)/);
+  const notice=fn(stages,"projectWizDirectionNoticeHtml");
+  assert.match(notice,/!projectIsWizImport\(o\) \|\| o\._directionCheckedAt \|\| !projectDirectionCanMove\(o\)/);
+  assert.match(notice,/openProjectDirectionWindow/);
+  assert.match(notice,/projectWizDirectionConfirm/);
+});
