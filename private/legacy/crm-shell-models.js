@@ -1497,6 +1497,7 @@ function crmShellRun(input) {
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
   if (request.model === 'ownerDynamics') return JSON.stringify(ownerDynamicsModel(user, request));
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
+  if (request.model === 'ownerPeriod') return JSON.stringify(user.role === 'owner' ? crmShellPeriodPulse(user, request.period, request.shift) : null);
   if (request.model === 'money') return JSON.stringify(crmShellMoney(user, request));
   if (request.model === 'analytics') return JSON.stringify(crmShellAnalytics(user, request));
   if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));

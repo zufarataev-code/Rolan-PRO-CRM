@@ -68,27 +68,64 @@ test("fixed monthly cost uses actual LA calendar days and sums to the monthly ch
   assert.deepEqual(ownerPeriodRange("month", 0, new Date("2027-01-01T01:00:00Z")), { start: "2026-12-01", end: "2027-01-01" });
 });
 
-test("period expenses replace allocated marketing, never stack advertising sources or payroll", () => {
+test("period expenses distinguish delivery, posted bank, CRM and project budget without stacking", () => {
   const range = { start: "2026-12-01", end: "2027-01-01" };
   const rows = ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"].map(key => ({
     key, label: key, revenue: 1000, received: 500, installs: 1, works: 1, payroll: 200, costs: 400, net: 600, marginPct: 60, advertisingAllocated: 50, advertisingCash: 80,
   }));
   const pulse = { period: "month" as const, shift: 0, start: range.start, end: "2026-12-31", weekStarts: "monday" as const, timeZone: "America/Los_Angeles", rows, totals: { revenue: 5000, received: 2500, installs: 5, works: 5, payroll: 1000, payrollToPay: 1000, costs: 2000, net: 3000, marginPct: 60 } };
   const result = ownerPeriodCosts({ pulse, range, opex: [{ amount: 3100 }], googleByDay: { "2026-12-01": 40 }, bankByDay: { "2026-12-01": 100 } });
-  assert.equal(result.adSource, "bank");
-  assert.equal(result.advertising, 100);
+  assert.equal(result.bankPosted, 100);
+  assert.equal(result.googleDelivery, 40);
+  assert.equal(result.crmRecorded, 400);
+  assert.equal(result.allocation, 250);
   assert.equal(result.fixedCosts, 3100);
   assert.equal(result.rows[0].fixedCosts, 600);
   assert.equal(result.rows[4].fixedCosts, 400);
-  assert.equal(result.rows[0].contribution, 550);
-  assert.equal(result.rows[1].advertising, null);
+  assert.equal(result.rows[0].contribution, 600);
+  assert.equal(result.rows[1].bankPosted, null);
+  assert.equal(result.rows[1].googleDelivery, null);
   assert.equal(result.rows[1].contribution, 600);
   assert.equal(result.incompleteAdvertising, true);
   const google = ownerPeriodCosts({ pulse, range, opex: [], googleByDay: { "2026-12-01": 40 }, bankByDay: null });
-  assert.equal(google.adSource, "google");
-  assert.equal(google.rows[0].contribution, 610);
+  assert.equal(google.googleDelivery, 40);
+  assert.equal(google.bankPosted, null);
+  assert.equal(google.rows[0].contribution, 600);
   assert.equal(google.rows[0].fixedCosts, null);
   const crm = ownerPeriodCosts({ pulse, range, opex: [], googleByDay: null, bankByDay: null });
-  assert.equal(crm.adSource, "crm");
-  assert.equal(crm.rows[0].contribution, 570);
+  assert.equal(crm.crmRecorded, 400);
+  assert.equal(crm.googleDelivery, null);
+  assert.equal(crm.bankPosted, null);
+  assert.equal(crm.rows[0].contribution, 600);
+});
+
+test("cross-period advertising dates stay separate; December Meta debit never suppresses Google delivery or January settlement", () => {
+  const totals = { revenue: 0, received: 0, installs: 0, works: 0, payroll: 0, payrollToPay: 0, costs: 0, net: 0, marginPct: 0 };
+  const data = { googleByDay: { "2026-12-20": 120, "2026-12-21": 0 }, bankByDay: { "2026-12-22": 478, "2027-01-01": 120 } };
+  const get = (period: "day" | "month", start: string, end: string, keys: string[]) => ownerPeriodCosts({
+    range: { start, end }, opex: [], ...data,
+    pulse: { period, shift: 0, start, end, weekStarts: "monday", timeZone: "America/Los_Angeles", totals,
+      rows: keys.map(key => ({ ...totals, key, label: key, net: 120, advertisingAllocated: 30, advertisingCash: 0 })) },
+  });
+  const d20 = get("day", "2026-12-20", "2026-12-21", ["2026-12-20"]);
+  const d21 = get("day", "2026-12-21", "2026-12-22", ["2026-12-21"]);
+  const d22 = get("day", "2026-12-22", "2026-12-23", ["2026-12-22"]);
+  const dec = get("month", "2026-12-01", "2027-01-01", ["2026-11-30","2026-12-07","2026-12-14","2026-12-21","2026-12-28"]);
+  const jan = get("month", "2027-01-01", "2027-02-01", ["2026-12-28","2027-01-04","2027-01-11","2027-01-18","2027-01-25"]);
+  assert.equal(d20.googleDelivery, 120);
+  assert.equal(d20.bankPosted, null);
+  assert.equal(d21.googleDelivery, 0);
+  assert.equal(d22.googleDelivery, null);
+  assert.equal(d22.bankPosted, 478);
+  assert.equal(dec.googleDelivery, d20.googleDelivery);
+  assert.equal(dec.bankPosted, d22.bankPosted);
+  assert.equal(dec.rows[2].googleDelivery, 120);
+  assert.equal(dec.rows[3].bankPosted, 478);
+  assert.equal(jan.googleDelivery, null);
+  assert.equal(jan.bankPosted, 120);
+  assert.equal(d20.contribution, 120);
+  assert.equal(d22.contribution, 120);
+  assert.equal(dec.contribution, 600);
+  assert.equal(jan.contribution, 600);
+  assert.equal(dec.incompleteAdvertising, true);
 });

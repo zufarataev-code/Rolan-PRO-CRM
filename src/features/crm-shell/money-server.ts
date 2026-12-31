@@ -78,6 +78,12 @@ async function safeBank(from?: string, to?: string) {
   });
 }
 
+/** Same owner-facing summary for a full home load and a period-only refresh. */
+export async function readOverviewBank(period?: { start: string; end: string }) {
+  const bank = await safeBank(period?.start, period?.end);
+  return bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin), advertisingByDay: bank.advertisingByDay } : null;
+}
+
 const FRESH_DAYS = 14;
 
 /** New website and call leads without a mark that somebody called; a manager sees only their own. */
@@ -108,14 +114,14 @@ async function freshLeads(managerId: string | null) {
 export async function withOverviewMoney(result: Record<string, unknown>, viewer: { owner: boolean; userId: string }, period?: { start: string; end: string }) {
   const [newLeads, bank, leadHome] = await Promise.all([
     freshLeads(viewer.owner ? null : viewer.userId),
-    viewer.owner ? safeBank(period?.start, period?.end) : null,
+    viewer.owner ? readOverviewBank(period) : null,
     viewer.owner ? ownerLeadHome() : Promise.resolve(null),
   ]);
   const missedKp = Array.isArray(result.missedKp) ? (result.missedKp as CrmMissedRow[]) : [];
   return {
     ...result,
     newLeads,
-    bank: bank ? { connected: bank.connected, test: bank.test, cash: bank.cash, syncedAt: bank.syncedAt, needsLogin: bank.accounts.some((account) => account.needsLogin), advertisingByDay: bank.advertisingByDay } : null,
+    bank,
     ownerHome: viewer.owner
       ? {
           leads: leadHome?.leads ?? null,

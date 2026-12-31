@@ -186,7 +186,6 @@ export function ownerFixedByDay(opex: unknown, range: { start: string; end: stri
 }
 
 type OwnerPulse = NonNullable<CrmOverview["periodPulse"]>;
-type AdSource = "google" | "bank" | "crm" | "allocation";
 export function ownerPeriodCosts(input: {
   pulse: OwnerPulse;
   range: { start: string; end: string };
@@ -206,24 +205,31 @@ export function ownerPeriodCosts(input: {
     }
     return result;
   };
-  // Use one advertising source only: campaign spend and bank debits often represent the same cost.
-  const adSource: AdSource = Object.keys(input.bankByDay ?? {}).length ? "bank" :
-    Object.keys(input.googleByDay ?? {}).length ? "google" :
-    input.pulse.rows.some(row => (row.advertisingCash ?? 0) > 0) ? "crm" : "allocation";
-  const ads = adSource === "google" ? sumBuckets(input.googleByDay) : adSource === "bank" ? sumBuckets(input.bankByDay) : {};
+  // Delivery date, bank posting date and manually entered cash are distinct evidence.
+  // None proves complete period coverage or transaction-level matching. Never select a
+  // source for the whole period, combine them, or replace the project budget with cash.
+  const google = sumBuckets(input.googleByDay);
+  const bank = sumBuckets(input.bankByDay);
   const fixedBuckets = sumBuckets(fixed);
   const rows = input.pulse.rows.map(row => {
-    const allocation = row.advertisingAllocated ?? 0;
-    const advertising = adSource === "allocation" ? allocation : adSource === "crm" ? row.advertisingCash ?? 0 : ads[row.key] ?? null;
+    const allocation = money(row.advertisingAllocated ?? 0);
+    const googleDelivery = google[row.key] ?? null;
+    const bankPosted = bank[row.key] ?? null;
+    const crmRecorded = row.advertisingCash == null || row.advertisingCash === 0 ? null : money(row.advertisingCash);
     const fixedCosts = fixed ? fixedBuckets[row.key] ?? 0 : null;
-    // Net already contains planned advertising. Replace it; never subtract ads twice.
-    const contribution = money(row.net + allocation - (advertising ?? allocation));
-    return { key: row.key, advertising, fixedCosts, contribution, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
+    // Net already contains the project advertising budget. Its estimate remains stable
+    // across period changes until all campaign costs have been reconciled.
+    const contribution = money(row.net);
+    return { key: row.key, allocation, googleDelivery, bankPosted, crmRecorded, fixedCosts, contribution, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
   });
+  const knownTotal = (values: (number | null)[]) => values.some(value => value != null)
+    ? money(values.reduce<number>((sum, value) => sum + (value ?? 0), 0)) : null;
   return {
-    adSource,
-    advertising: money(rows.reduce((sum, row) => sum + (row.advertising ?? 0), 0)),
-    incompleteAdvertising: rows.some(row => row.advertising == null),
+    allocation: money(rows.reduce((sum, row) => sum + row.allocation, 0)),
+    googleDelivery: knownTotal(rows.map(row => row.googleDelivery)),
+    bankPosted: knownTotal(rows.map(row => row.bankPosted)),
+    crmRecorded: knownTotal(rows.map(row => row.crmRecorded)),
+    incompleteAdvertising: true,
     fixedCosts: fixed == null ? null : money(Object.values(fixed).reduce((sum, amount) => sum + amount, 0)),
     contribution: money(rows.reduce((sum, row) => sum + row.contribution, 0)),
     rows,

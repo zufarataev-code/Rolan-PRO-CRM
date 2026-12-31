@@ -71,8 +71,16 @@ const days = (count: number) => `${count} ${plural(count, "день", "дня", 
 export function OwnerHome() {
   const [period, setPeriod] = useState<OwnerPeriod>("week");
   const [shift, setShift] = useState(0);
-  const { data: response, error, loading } = useCrmData<OwnerHomePayload>(`/api/v1/crm-ui/owner-home?period=${period}&shift=${shift}`);
-  const data = response?.period === period && response.shift === shift ? response : null;
+  const [periodChanged, setPeriodChanged] = useState(false);
+  const initial = useCrmData<OwnerHomePayload>("/api/v1/crm-ui/owner-home?period=week&shift=0");
+  type PeriodResult = Pick<OwnerHomePayload, "period" | "shift" | "label" | "funnel" | "sources" | "leadsLoaded" | "periodCosts" | "profit"> & { periodPulse: CrmOverview["periodPulse"]; bank: CrmOverview["bank"] };
+  const selected = useCrmData<PeriodResult>(`/api/v1/crm-ui/owner-home?part=period&period=${period}&shift=${shift}`, { enabled: periodChanged && !!initial.data });
+  const update = selected.data?.period === period && selected.data.shift === shift ? selected.data : null;
+  const data = initial.data && (!periodChanged || update)
+    ? periodChanged && update ? { ...initial.data, ...update, overview: { ...initial.data.overview, periodPulse: update.periodPulse, bank: update.bank } } : initial.data
+    : null;
+  const error = initial.error || (periodChanged ? selected.error : "");
+  const loading = initial.loading || (periodChanged && selected.loading);
   const overview = data?.overview;
   const pulse = overview?.periodPulse;
   const bank = overview?.bank?.connected ? overview.bank : null;
@@ -86,14 +94,26 @@ export function OwnerHome() {
           background-image: none !important;
           color: #002e32 !important;
         }
+
+        .is-owner-home .crm-home-ad-cell > span { display:block; white-space:normal; overflow-wrap:anywhere; }
+        @media (max-width: 720px) {
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days { display:block; width:100%; min-width:0; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days tbody { display:grid; gap:10px; width:100%; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-width:0; gap:2px 8px; border:1px solid var(--lg-line, #d2e3da); border-radius:8px; padding:6px; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days th[scope="row"] { grid-column:1/-1; text-align:left; font-weight:700; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days td { display:block; min-width:0; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days td::before { content:attr(data-label); display:block; font-size:.75rem; font-weight:600; }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days td.crm-home-ad-cell { grid-column:1/-1; }
+        }
       `}</style>
       <MoneyCard className="is-wide is-ok-card" label="Период" title="Период">
         <div className="crm-owner-period" role="group" aria-label="Период">
-          <button type="button" aria-label="Назад" onClick={() => setShift((value) => value - 1)}>‹</button>
+          <button type="button" aria-label="Назад" onClick={() => { setPeriodChanged(true); setShift((value) => value - 1); }}>‹</button>
           <b>{data?.label ?? "…"}</b>
-          <button type="button" aria-label="Вперёд" onClick={() => setShift((value) => value + 1)}>›</button>
+          <button type="button" aria-label="Вперёд" onClick={() => { setPeriodChanged(true); setShift((value) => value + 1); }}>›</button>
           {UNITS.map((unit) => (
-            <button key={unit.id} type="button" aria-pressed={period === unit.id} onClick={() => { setPeriod(unit.id); setShift(0); }}>{unit.title}</button>
+            <button key={unit.id} type="button" aria-pressed={period === unit.id} onClick={() => { setPeriodChanged(true); setPeriod(unit.id); setShift(0); }}>{unit.title}</button>
           ))}
         </div>
       </MoneyCard>
@@ -111,7 +131,10 @@ export function OwnerHome() {
               <MoneyTile title="В работе" value={money(overview.activeRevenue)} note={`${overview.activeCount} ${plural(overview.activeCount, "проект", "проекта", "проектов")}`} href="/crm/projects" />
             </div>
             {data.periodCosts ? <div className="crm-m-tiles">
-              <MoneyTile title="Реклама" value={moneyExact(data.periodCosts.advertising)} note={data.periodCosts.adSource === "bank" ? "Списания банка; не все каналы могут быть учтены" : data.periodCosts.adSource === "google" ? "Google Ads; остальные каналы не подтверждены" : data.periodCosts.adSource === "crm" ? "Оплаты в журнале CRM" : "Расчётный бюджет; фактические траты не подтверждены"} />
+              <MoneyTile title="Реклама · Google Ads" value={data.periodCosts.googleDelivery == null ? "нет данных" : moneyExact(data.periodCosts.googleDelivery)} note="По дате показа рекламы; остальные каналы не подтверждены" />
+              <MoneyTile title="Реклама · банк" value={data.periodCosts.bankPosted == null ? "нет данных" : moneyExact(data.periodCosts.bankPosted)} note="По дате фактического списания; данные могут быть неполными" />
+              <MoneyTile title="Реклама · журнал CRM" value={data.periodCosts.crmRecorded == null ? "нет данных" : moneyExact(data.periodCosts.crmRecorded)} note="Введённые расходы, могут совпадать с банком; не суммируем" />
+              <MoneyTile title="Реклама · в расчёте прибыли" value={moneyExact(data.periodCosts.allocation)} note="Расчётный бюджет проектов, не фактические списания" />
               <MoneyTile title="Постоянные расходы" value={data.periodCosts.fixedCosts == null ? "нет данных" : moneyExact(data.periodCosts.fixedCosts)} note="По календарным дням из текущих настроек" />
             </div> : null}
             {data.profit ? (
@@ -119,7 +142,7 @@ export function OwnerHome() {
                 <span className="crm-m-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, data.profit.pct))}%` }} /></span>
                 <p className="crm-m-note">Постоянные расходы покрыты: {money(data.profit.covered)} из {money(data.profit.target)}</p>
                 <div className="crm-m-tiles">
-                  <MoneyTile title="Прибыль до налога" value={money(data.profit.beforeTax)} note="Оценка: вклад проектов минус реклама и постоянные расходы" />
+                  <MoneyTile title="Прибыль до налога" value={money(data.profit.beforeTax)} note="Оценка: расходы проектов с бюджетом рекламы минус постоянные расходы" />
                   <MoneyTile title={`Резерв налога ${data.profit.taxPercent}%`} value={money(data.profit.tax)} note="ставка из настроек" href="/crm/section/settings" />
                   <MoneyTile title="Чистая прибыль (оценка)" value={money(data.profit.net)} note="после резерва налога" tone={data.profit.net < 0 ? "bad" : undefined} />
                 </div>
@@ -130,15 +153,15 @@ export function OwnerHome() {
             {pulse ? (
               <div className="crm-m-scroll crm-home-pulse" data-owner-period-table>
                 <table className="crm-m-table is-days">
-                  <thead><tr><th>{period === "month" ? "Неделя" : period === "quarter" || period === "year" ? "Месяц" : "День"}</th><th>Выручка</th><th>Получено</th><th>Монтажи</th><th>Зарплата</th><th>Реклама</th><th>Постоянные</th><th>Прибыль до налога*</th></tr></thead>
+                  <thead><tr><th>{period === "month" ? "Неделя" : period === "quarter" || period === "year" ? "Месяц" : "День"}</th><th>Выручка</th><th>Получено</th><th>Монтажи</th><th>Зарплата</th><th>Реклама (раздельно)</th><th>Постоянные</th><th>Прибыль до налога*</th></tr></thead>
                   <tbody>
                     {pulse.rows.map((row) => {
                       const cost = data.periodCosts?.rows.find((item) => item.key === row.key);
-                      return <tr key={row.key}><th scope="row">{row.label}</th><td>{money(row.revenue)}</td><td>{money(row.received)}</td><td>{row.installs}</td><td>{money(row.payroll)}</td><td>{cost?.advertising == null ? "—" : moneyExact(cost.advertising)}</td><td>{cost?.fixedCosts == null ? "—" : moneyExact(cost.fixedCosts)}</td><td>{cost?.beforeTax == null ? "—" : moneyExact(cost.beforeTax)}</td></tr>;
+                      return <tr key={row.key}><th scope="row">{row.label}</th><td data-label="Выручка">{money(row.revenue)}</td><td data-label="Получено">{money(row.received)}</td><td data-label="Монтажи">{row.installs}</td><td data-label="Зарплата">{money(row.payroll)}</td><td data-label="Реклама (раздельно)" className="crm-home-ad-cell"><span>Google: {cost?.googleDelivery == null ? "—" : moneyExact(cost.googleDelivery)}</span><span>Банк: {cost?.bankPosted == null ? "—" : moneyExact(cost.bankPosted)}</span><span>CRM: {cost?.crmRecorded == null ? "—" : moneyExact(cost.crmRecorded)}</span><span>Бюджет: {cost ? moneyExact(cost.allocation) : "—"}</span></td><td data-label="Постоянные">{cost?.fixedCosts == null ? "—" : moneyExact(cost.fixedCosts)}</td><td data-label="Прибыль до налога*">{cost?.beforeTax == null ? "—" : moneyExact(cost.beforeTax)}</td></tr>;
                     })}
                   </tbody>
                 </table>
-                <p className="crm-m-note">*Оценка по завершённым работам и действующим настройкам расходов. «—» — нет подтверждённых данных по рекламе или постоянным расходам. В расчёте вместо отсутствующих рекламных расходов остаётся проектный бюджет; архив ставок и прочие каналы требуют сверки. Выплаты отдельно не вычитаются повторно.</p>
+                <p className="crm-m-note">*Оценка по завершённым работам, с бюджетом рекламы внутри затрат проектов. Показы рекламы, списания банка и записи CRM имеют разные даты и могут пересекаться; не складываем их. «—» — нет данных, не ноль. Полная фактическая прибыль требует сверки всех каналов и расходов. Выплаты отдельно не вычитаются повторно.</p>
               </div>
             ) : null}
           </MoneyCard>

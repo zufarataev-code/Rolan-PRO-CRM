@@ -185,6 +185,25 @@ async function main() {
         }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
+        if (name === 'home' && viewport.width === 375) {
+          const group = page.getByRole('group', {name: 'Период', exact: true});
+          await group.waitFor({state: 'visible'});
+          for (const [title, period] of [['Месяц','month'],['Квартал','quarter'],['Год','year'],['Сегодня','day'],['Неделя','week']]) {
+            const [response] = await Promise.all([
+              page.waitForResponse((res: any) => { const url = new URL(res.url()); return url.pathname === '/api/v1/crm-ui/owner-home' && url.searchParams.get('part') === 'period' && url.searchParams.get('period') === period; }),
+              group.getByRole('button', {name: title, exact: true}).click(),
+            ]);
+            assert.ok(response.ok(), title);
+            const model = (await response.json()).data;
+            assert.equal(model.period, period);
+            assert.equal(model.periodPulse.period, period);
+            assert.equal('calendar' in model, false);
+            assert.equal('districts' in model, false);
+            await page.locator('[data-owner-period-table]').waitFor({state:'visible'});
+            const periodLayout = await sideways(page, viewport.width);
+            assert.ok(periodLayout.scroll <= periodLayout.inner && !periodLayout.offenders.length, JSON.stringify(periodLayout));
+          }
+        }
         if (phone) {
           // Folded blocks («Дозвон по источникам») must fit too once opened.
           await page.evaluate(() => document.querySelectorAll('main details, .rp-crm details').forEach((details) => ((details as HTMLDetailsElement).open = true)));

@@ -14,6 +14,16 @@ const payload = runCrmEngine<Record<string, unknown>>(null, { legacyUserIds: [],
   new vm.Script(`${source}\ncrmShellRun = function () { seedDemo(); migrateSchema(); return JSON.stringify(db); };`));
 const owner = { legacyUserIds: ["u_o1"], role: "owner" as const, timeZone: "America/Los_Angeles" };
 
+test("owner home period-only query reads the same canonical figures, without other models or employee access", () => {
+  for (const period of ["day", "week", "month", "quarter", "year"]) {
+    const shift = -1;
+    const full = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period, shift }, script);
+    const partial = runCrmEngine<CrmOverview["periodPulse"]>(payload, owner, { model: "ownerPeriod", period, shift }, script);
+    assert.deepEqual(partial, full.periodPulse, period);
+  }
+  assert.equal(runCrmEngine(payload, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "ownerPeriod", period: "month" }, script), null);
+});
+
 test("the overview is the CRM's own numbers for the signed-in owner", () => {
   const overview = runCrmEngine<CrmOverview>(payload, owner, { model: "overview" }, script);
   assert.equal(overview.user.id, "u_o1");
