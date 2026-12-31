@@ -167,6 +167,50 @@ touchpoint. Older click captures missing a leaf-account ID remain in the legacy
 `/roas` report only when its cost feed identifies exactly one account.
 Retractions are final, including backdated retractions; reopening a retracted sale needs operator review.
 
+### Reviewing one completed import
+
+Closing a historical job can record cash before any proposal was signed.
+An estimate approval, a draft proposal, a deposit flag and a completed status
+cannot establish client acceptance. Keep the original payment and proposal.
+An owner can separately verify acceptance by full payment against the receipt
+for one project. Use the payment's actual time in Pacific time, never the
+import time, the date of a later review or a placeholder time.
+
+The review must match one existing payment, its approved sale amount, the
+original lead, deal and Google click. Hold missing or conflicting evidence,
+refunds, opt-outs and prior sales for investigation. Use the normal immutable
+sale and Google outbox only. Never post a second payment, move the deal,
+approve a draft, notify the customer or batch-convert historical projects.
+
+Use the owner-only `POST /api/v1/integrations/google-ads/project` operation
+`confirm_paid_import` from the owner's same-origin CRM session. Preview
+sessions and assistant keys cannot confirm historical receipts. Set
+`receipt_verified` to `true` only after checking the original receipt,
+customer acceptance, Google click report and absence of an earlier upload.
+Supply the existing `order_id`, `payment_id`, integer `amount_cents`, the
+original instant `accepted_at` in UTC ISO format with milliseconds, and the
+reviewed `customer_id`, `campaign_id` and Converted Lead `action_id` as strings.
+The explicit `confirmation` is `CUSTOMER_ACCEPTED_BY_FULL_PAYMENT`. The payment
+day must agree in Los Angeles. Resolve an unverified date or conflicting
+amount against the original evidence before proceeding.
+
+The operation handles a single USD receipt on a completed import with one
+linked deal and an unambiguous production website GCLID. The campaign account
+must own the conversion action. Cross-account conversion tracking requires a
+separate review and is deliberately excluded. The operation records the
+owner's review in the immutable event snapshot. It never rewrites the project.
+The ordinary worker sends the approved GCLID only, with the recorded consent
+state. Unknown consent stays unknown. Missing or denied ad-user-data consent
+blocks this operation. Queued means local booking only. Check the saved
+request status and Google reporting separately. A transient failure getting
+an OAuth token permits up to three attempts to authenticate before sending.
+The worker rechecks the original destination and evidence each time.
+Changed destinations, validation mode, permanent credential errors or exhausted
+authentication retries intentionally stop the job for investigation. There is
+no automatic or owner requeue from that state. Never clear attempts or infer
+that a missing request ID proves Google received nothing. A later close cannot redirect this
+sale to a different action or upload it again.
+
 Corrections recorded before destination setup receive missing delivery rows
 after configuration, through both the native worker and the owner adjustment
 processor. Replays retain the original financial facts and any existing delivery

@@ -10,6 +10,24 @@ const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
 const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
 
+test('closing a paid import preserves the one dated receipt without inventing proposal acceptance', () => {
+  for (const endDate of ['', '2026-12-25']) {
+    const receipt = { id: 'p1', amount: 123, date: '2026-12-22' };
+    const o: any = { payments: [{ ...receipt }], paid: 123, timeline: [], kpOnline: { depositStatus: 'pending' } };
+    const ctx = vm.createContext({ o, state: { currentUserId: 'owner' }, currentUser: () => ({ role: 'owner' }),
+      projectQuickDateRange: () => ({ endDate }), orderRevenue: () => 123, orderPayments: () => o.payments,
+      orderPaidTotal: () => 123, syncOrderPaid() {}, projectPlannedSchedules: () => [],
+      projectEstimateApprovalSnapshot: () => ({ revenue: 123 }), fmtMoney: String, save() {} });
+    vm.runInContext(fn(html, 'projectQuickDateValue') + fn(html, 'closeQuickProjectAsCompletedWith') +
+      'closeQuickProjectAsCompletedWith(o, { requestedPaid: 123, confirmed: true });', ctx);
+    assert.equal(o.paidAt, '2026-12-22T12:00:00.000Z');
+    assert.equal(o.timeline.find((e: any) => e.key === 'payment_received').at, o.paidAt);
+    assert.equal(o.timeline.some((e: any) => e.key === 'accepted_by_payment'), false);
+    assert.equal(o.kpOnline.depositStatus, 'pending');
+    assert.deepEqual(o.payments, [receipt]);
+  }
+});
+
 test('the panel is a view of its own for owner and manager', () => {
   assert.match(html, /\['quickEntry', 'Выполненные проекты', '⚡'\]/);
   assert.match(html, /case 'quickEntry': return renderQuickEntry\(\);/);

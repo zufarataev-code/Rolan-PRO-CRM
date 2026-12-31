@@ -9,9 +9,11 @@ import { buildHashedUserIdentifiers } from "./normalization";
 import { getGoogleAccessToken } from "./oauth";
 import { RESIDENTIAL } from "./residential-phone";
 import { recheckResidentialPhone } from "./residential-delivery";
+import { clickFingerprint, paidImportFacts } from "./paid-import";
 
 const DATA_MANAGER_EVENTS_ENDPOINT = "https://datamanager.googleapis.com/v1/events:ingest";
 const STALE_SUBMISSION_MS = 10 * 60 * 1000;
+const PAID_IMPORT_AUTH_LIMIT = 3;
 const MAX_RETRY_DELAY_MS = 6 * 60 * 60 * 1000;
 const EVENT_SOURCES = new Set(["WEB", "APP", "IN_STORE", "PHONE", "MESSAGE", "OTHER"]);
 
@@ -185,13 +187,18 @@ async function claimNextOutbox() {
     where: claimableWhere,
     orderBy: [{ next_retry_at: "asc" }, { created_at: "asc" }],
     take: 5,
-    select: { conversion_upload_outbox_id: true },
+    select: { conversion_upload_outbox_id: true, processing_status: true, attempts: true, last_error: true },
   });
 
   for (const candidate of candidates) {
+    // Only an explicitly unsent token failure may advance a reviewed sale past its first claim.
+    const retryBeforePost = candidate.processing_status === "retry" && candidate.attempts < PAID_IMPORT_AUTH_LIMIT &&
+      (candidate.last_error as Prisma.JsonObject | null)?.code === "paid_import_auth_failed";
     const claimed = await prisma.conversionUploadOutbox.updateMany({
       where: {
         conversion_upload_outbox_id: candidate.conversion_upload_outbox_id,
+        processing_status: candidate.processing_status,
+        attempts: candidate.attempts,
         ...claimableWhere,
       },
       data: {
@@ -203,7 +210,7 @@ async function claimNextOutbox() {
 
     if (claimed.count !== 1) continue;
 
-    return prisma.conversionUploadOutbox.findUnique({
+    const job = await prisma.conversionUploadOutbox.findUnique({
       where: { conversion_upload_outbox_id: candidate.conversion_upload_outbox_id },
       include: {
         conversion_event: {
@@ -215,6 +222,7 @@ async function claimNextOutbox() {
         },
       },
     });
+    return job && { ...job, retryBeforePost };
   }
 
   return null;
@@ -246,7 +254,9 @@ export async function processNextConversionUpload() {
 
   const event = job.conversion_event;
   const touchpoint = event.attribution_touchpoint;
+  const review = (event.payload_snapshot as Prisma.JsonObject | null)?.paid_import as Prisma.JsonObject | undefined;
   const phoneEvent = event.event_type === RESIDENTIAL.event || job.action_id === RESIDENTIAL.action;
+  const singleAttempt = phoneEvent || Boolean(review);
   const phoneClick = phoneEvent && ![settings?.qualified_lead_action_id, settings?.converted_lead_action_id].includes(RESIDENTIAL.action)
     ? await recheckResidentialPhone(job, settings?.conversion_owner_customer_id) : null;
   const consentSnapshot = await loadLatestConsent(event.lead_id ?? touchpoint?.lead_id ?? null,
@@ -258,16 +268,39 @@ export async function processNextConversionUpload() {
       }
     : null;
 
+  if (review) {
+    // Never reclaim an uncertain POST or substitute contacts for a reviewed click.
+    const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+    const facts = workspace && paidImportFacts(workspace.payload as Prisma.JsonObject, {
+      ...review, accepted_at: event.occurred_at.toISOString(),
+      amount_cents: event.conversion_value?.times(100).toNumber(),
+    }, new Date());
+    if ((job.attempts !== 1 && !job.retryBeforePost) || job.submitted_at || job.request_id || validateOnly || phoneEvent ||
+        job.action_id !== review.action_id || job.destination_account_id !== review.customer_id ||
+        job.action_id !== settings?.converted_lead_action_id || job.destination_account_id !== settings.conversion_owner_customer_id ||
+        !facts || facts.leadId !== event.lead_id || !touchpoint?.gclid || touchpoint.lead_id !== event.lead_id ||
+        clickFingerprint(touchpoint.gclid) !== review.click_fingerprint ||
+        touchpoint.google_ads_customer_id !== job.destination_account_id || touchpoint.google_ads_campaign_id !== review.campaign_id ||
+        touchpoint.captured_at > event.occurred_at || !consentSnapshot || !["GRANTED", "UNKNOWN"].includes(consentSnapshot.ad_user_data)) {
+      await prisma.conversionUploadOutbox.update({
+        where: { conversion_upload_outbox_id: job.conversion_upload_outbox_id },
+        data: { processing_status: "needs_operator_action", last_error: { code: "paid_import_review_required" } },
+      });
+      return { status: "needs_operator_action" as const, outboxId: job.conversion_upload_outbox_id };
+    }
+  }
+
   const rawIdentifiers = dedupeIdentifiers([
     ...buildHashedUserIdentifiers(event.lead?.email ?? touchpoint?.lead?.email, event.lead?.phone ?? touchpoint?.lead?.phone),
     ...buildHashedUserIdentifiers(event.client?.email ?? touchpoint?.client?.email, event.client?.phone ?? touchpoint?.client?.phone),
   ]);
-  const consented = !phoneEvent && consentSnapshot?.ad_user_data === "GRANTED" ? rawIdentifiers : [];
+  const consented = !singleAttempt && consentSnapshot?.ad_user_data === "GRANTED" ? rawIdentifiers : [];
   const protectedPhones = await servicePhoneHashes(prisma, "google", consented.flatMap(id => id.phoneNumber ? [id.phoneNumber] : []));
   const userIdentifiers = consented.filter(id => !id.phoneNumber || !protectedPhones.has(id.phoneNumber));
 
   const clickTooOld = Boolean(touchpoint && Date.now() - touchpoint.captured_at.getTime() > 90 * 86_400_000);
-  const adIdentifiers: NonNullable<DataManagerRequestInput["adIdentifiers"]> = phoneEvent ? (phoneClick || {}) : {
+  const adIdentifiers: NonNullable<DataManagerRequestInput["adIdentifiers"]> = review
+    ? { gclid: clickTooOld ? null : trimOrNull(touchpoint?.gclid) } : phoneEvent ? (phoneClick || {}) : {
     gclid: clickTooOld ? null : trimOrNull(touchpoint?.gclid),
     gbraid: clickTooOld ? null : trimOrNull(touchpoint?.gbraid),
     wbraid: clickTooOld ? null : trimOrNull(touchpoint?.wbraid),
@@ -332,7 +365,7 @@ export async function processNextConversionUpload() {
       await prisma.conversionUploadOutbox.update({
         where: { conversion_upload_outbox_id: job.conversion_upload_outbox_id },
         data: {
-          processing_status: validateOnly ? "validated" : phoneEvent && !responseBody?.requestId ? "needs_operator_action" : "submitted",
+          processing_status: validateOnly ? "validated" : singleAttempt && !responseBody?.requestId ? "needs_operator_action" : "submitted",
           submitted_at: new Date(),
           request_id: responseBody?.requestId ?? null,
           field_warnings: responseBody?.fieldWarnings?.length
@@ -342,14 +375,14 @@ export async function processNextConversionUpload() {
         },
       });
       return {
-        status: validateOnly ? ("validated" as const) : phoneEvent && !responseBody?.requestId ? ("needs_operator_action" as const) : ("submitted" as const),
+        status: validateOnly ? ("validated" as const) : singleAttempt && !responseBody?.requestId ? ("needs_operator_action" as const) : ("submitted" as const),
         outboxId: job.conversion_upload_outbox_id,
         requestId: responseBody?.requestId ?? null,
         fieldWarnings: responseBody?.fieldWarnings ?? [],
       };
     }
 
-    const retryable = !phoneEvent && isRetryableDataManagerStatus(response.status);
+    const retryable = !singleAttempt && isRetryableDataManagerStatus(response.status);
     const nextRetryAt = retryable
       ? new Date(Date.now() + retryDelayMs(job.attempts))
       : job.next_retry_at;
@@ -368,7 +401,7 @@ export async function processNextConversionUpload() {
     };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Unknown Data Manager transport error.";
-    const permanentCredentialFailure = (phoneEvent && sent) ||
+    const permanentCredentialFailure = (singleAttempt && sent) || (review && job.attempts >= PAID_IMPORT_AUTH_LIMIT) ||
       message.includes("credentials are not configured") || /OAuth token request failed \((400|401|403)\)/.test(message);
     const nextRetryAt = permanentCredentialFailure
       ? job.next_retry_at
@@ -380,8 +413,9 @@ export async function processNextConversionUpload() {
         processing_status: permanentCredentialFailure ? "needs_operator_action" : "retry",
         next_retry_at: nextRetryAt,
         last_error: {
-          code: phoneEvent && sent ? "phone_import_unconfirmed" : permanentCredentialFailure ? "google_credentials" : "transport_error",
-          message: phoneEvent ? (sent ? "Verify the existing transaction before any retry." : "Check Google authentication.") : message.slice(0, 1000),
+          code: review ? (sent ? "paid_import_unconfirmed" : "paid_import_auth_failed") :
+            phoneEvent && sent ? "phone_import_unconfirmed" : permanentCredentialFailure ? "google_credentials" : "transport_error",
+          message: singleAttempt ? (sent ? "Verify the existing transaction before any retry." : "Check Google authentication.") : message.slice(0, 1000),
         },
       },
     });

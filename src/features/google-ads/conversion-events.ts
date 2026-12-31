@@ -172,6 +172,11 @@ export type ClosedWonConversionInput = {
   eventSource?: string;
   /** Google-only outcomes (no ad click) must not start feeding Meta. */
   skipMeta?: boolean;
+  /** A separately verified offline acceptance. Never send this audit evidence to the provider. */
+  paidImport?: {
+    order_id: string; payment_id: string; reviewed_by: string; reviewed_at: string;
+    customer_id: string; action_id: string; campaign_id: string; confirmation: string; receipt_verified: true; click_fingerprint: string;
+  };
 };
 
 /**
@@ -223,6 +228,7 @@ export async function ensureClosedWonConversion(
       rule_version: settings?.rule_version ?? "v1",
       payload_snapshot: {
         milestone: settings?.sale_milestone ?? "CLOSED_WON",
+        ...(input.paidImport && { paid_import: input.paidImport }),
         value_basis: settings?.value_basis ?? "ACTUAL_SALE_REVENUE",
         delivery_configuration_present: Boolean(
           settings?.conversion_owner_customer_id && settings?.converted_lead_action_id,
@@ -231,6 +237,11 @@ export async function ensureClosedWonConversion(
     },
   });
 
+  // A later close must never redeliver the reviewed sale to a new action or to Meta.
+  if ((event.payload_snapshot as Prisma.JsonObject | null)?.paid_import && !input.paidImport) {
+    const outbox = await tx.conversionUploadOutbox.findFirst({ where: { conversion_event_id: event.conversion_event_id } });
+    return { event, outbox, deliveryState: "already_recorded" as const };
+  }
   if (event.lead_id && !input.skipMeta) await enqueueConvertedLead(tx, { conversionEventId: event.conversion_event_id });
 
   if (!settings?.conversion_owner_customer_id || !settings.converted_lead_action_id) {
