@@ -218,3 +218,48 @@ test("the same value sent twice (the field's blur after the rebuild) saves and r
   ctx.setSmartFilmPurchase("o1", "invoice", "");
   assert.equal(calls.filter(c => c === "save").length, 1, "an empty invoice on a purchase without one is no change");
 });
+
+/** Owner, 2026-12-22, for the purchase request too: «Сумма» of smart film is his, other films keep it. */
+const requestWorkspace = (requests: any[]) => ({
+  settings: { catalog: [{ id: "smart95", category: "smart" }, { id: "solar70", category: "solar" }] }, orders: [], purchaseRequests: requests,
+}) as any;
+const filmRequest = (id: string, itemId: string, extra: any = {}) => ({
+  id, kind: "film", itemId, status: "owner_decision", offer: { vendorId: "v1", qty: 40, amount: 900, eta: "2027-01-10" },
+  invoice: { url: "https://x.test/i", amount: 900, attachedAt: "t1" }, ...extra,
+});
+
+test("the server never sends the sum of a smart film request to anyone but the owner", () => {
+  const view = serviceSolutionsForViewer(requestWorkspace([filmRequest("s", "smart95"), filmRequest("r", "solar70")]), false) as any;
+  const [smart, roll] = view.purchaseRequests;
+  assert.equal("amount" in smart.offer, false);
+  assert.equal("amount" in smart.invoice, false);
+  assert.deepEqual([smart.offer.vendorId, smart.offer.qty, smart.offer.eta], ["v1", 40, "2027-01-10"]);
+  assert.deepEqual([roll.offer.amount, roll.invoice.amount], [900, 900], "a roll film keeps its sum");
+  const owner = serviceSolutionsForViewer(requestWorkspace([filmRequest("s", "smart95")]), true) as any;
+  assert.equal(owner.purchaseRequests[0].offer.amount, 900);
+});
+
+test("the server takes no smart film sum from a manager and keeps the owner's", () => {
+  const stored = requestWorkspace([filmRequest("s", "smart95"), filmRequest("r", "solar70")]);
+  const next = requestWorkspace([
+    filmRequest("s", "smart95", { offer: { vendorId: "v2", qty: 50 }, invoice: { url: "https://x.test/i", attachedAt: "t1" } }),
+    filmRequest("r", "solar70", { offer: { amount: 700 } }),
+    filmRequest("n", "smart95", { offer: { vendorId: "v1", qty: 10, amount: 5 }, invoice: { amount: 5, attachedAt: "t2" } }),
+  ]);
+  protectSmartFilmPurchase(stored, next, false);
+  const [smart, roll, fresh] = next.purchaseRequests;
+  assert.deepEqual([smart.offer.amount, smart.invoice.amount, smart.offer.vendorId], [900, 900, "v2"]);
+  assert.equal(roll.offer.amount, 700, "the manager still fills in the sum of a roll film");
+  assert.equal("amount" in fresh.offer, false);
+  assert.equal("amount" in fresh.invoice, false);
+
+  // Neither another film in the request nor another category in the catalog opens the sum.
+  const renamed = requestWorkspace([filmRequest("s", "solar70", { offer: { amount: 1 }, invoice: null })]);
+  renamed.settings.catalog[0].category = "solar";
+  protectSmartFilmPurchase(stored, renamed, false);
+  assert.equal(renamed.purchaseRequests[0].offer.amount, 900);
+
+  const byOwner = requestWorkspace([filmRequest("s", "smart95", { offer: { amount: 1000 } })]);
+  protectSmartFilmPurchase(stored, byOwner, true);
+  assert.equal(byOwner.purchaseRequests[0].offer.amount, 1000);
+});

@@ -571,7 +571,7 @@ test('managers open the work order of a size-free project from the passport, the
   assert.equal((html.match(/openWorkOrder\('\$\{o\.id\}'\)`, disabled: !hasWorkScope/g) || []).length, 3);
   const passportWorkOrder = html.slice(html.indexOf("{ key: 'workorder', icon: '📋', title: 'Заказ-наряд',"), html.indexOf("{ key: 'route', icon: '🧭'"));
   assert.match(passportWorkOrder, /disabled: !ctx\.hasMeasurements && !projectLines\(o\)\.length/);
-  const production = html.slice(html.indexOf('function openProjectProductionWorkspace('), html.indexOf('function openProjectProductionWorkspace(') + 6000);
+  const production = html.slice(html.indexOf('function openProjectProductionWorkspace('), html.indexOf('function confirmProjectProductionReady('));
   assert.match(production, /disabled: !measureAllWindows\(o\)\.length && !projectLines\(o\)\.length/);
   assert.match(production, /projectLineScopeRows\(o\)/);
 });

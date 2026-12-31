@@ -137,6 +137,32 @@ test("the procurement person fills the request, the owner answers «Купить
   assert.equal(ctx.db.tasks[0].status, "done");
 });
 
+test("a smart film request goes to the owner without a sum: only he sees and enters it", async () => {
+  const ctx = sandbox({ catalogIsSmartFilm: (id: string) => id === "smart95" });
+  ctx.db.vendors = [{ id: "v1", name: "Factory", active: true }];
+  ctx.db.orders.push({ id: "o1", number: "R-1", timeline: [] });
+  ctx.db.purchaseRequests.push({ id: "pr1", number: "PUR-1", kind: "film", itemId: "smart95", orderId: "o1", status: "draft", itemNameSnapshot: "Smart 95", qty: 40, unit: "sq ft", responsibleId: "misha" });
+  ctx.state.currentUserId = "misha";
+  ctx.openPurchaseInvoiceModal("pr1");
+  assert.doesNotMatch(ctx.state.modal, /pi-amount|Сумма/);
+  ctx.fields = { "pi-vendor": { value: "v1" }, "pi-qty": { value: "40" }, "pi-amount": { value: "777" }, "pi-eta": { value: "2026-12-24" }, "pi-url": { value: "https://x.test/i" }, "pi-note": { value: "" } };
+  await ctx.savePurchaseInvoice("pr1");
+  const p = ctx.db.purchaseRequests[0];
+  assert.equal(p.status, "owner_decision");
+  assert.equal("amount" in p.offer, false);
+  assert.equal("amount" in p.invoice, false);
+  assert.doesNotMatch(ctx.filmOrderDecisionHtml(p), /\$|сумма/);
+
+  ctx.state.currentUserId = "own";
+  assert.match(ctx.filmOrderDecisionHtml(p), /сумма не указана/);
+  ctx.openPurchaseInvoiceModal("pr1");
+  assert.match(ctx.state.modal, /pi-amount/);
+  await ctx.savePurchaseInvoice("pr1");
+  assert.equal(p.offer.amount, 777);
+  assert.match(ctx.filmOrderDecisionHtml(p), /\$777/);
+  assert.doesNotMatch(JSON.stringify([ctx.db.orders[0].timeline, ctx.db.notifications, ctx.db.tasks]), /777/, "the sum is not copied where a manager reads it");
+});
+
 test("«Нет» sends the request back to the procurement person with the reason", async () => {
   const ctx = sandbox({ prompt: () => "дорого, найди дешевле" });
   ctx.db.vendors = [{ id: "v1", name: "Xingliao", active: true }];

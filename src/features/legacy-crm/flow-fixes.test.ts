@@ -181,7 +181,7 @@ test('approval and production confirmation store the fingerprints the check comp
 });
 
 test('production readiness blocks unsafe Smart topology, not on-site Solar facts', () => {
-  const readiness = slice('function projectProductionReadiness(o', 'const plan = calcFilmPlan(o);');
+  const readiness = slice('function projectProductionReadiness(o', "const plan = typeof rollFilmCutPlan === 'function'");
   assert.match(readiness, /orderInstallationBlockingTechnicalIssues/);
   assert.doesNotMatch(readiness, /orderTechnicalMeasurementIssues\(o\)/);
   assert.doesNotMatch(readiness, /замерщик должен уточнить/);
