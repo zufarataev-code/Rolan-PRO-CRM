@@ -79,3 +79,30 @@ test('existing owner-entered crew amount and two $50 cash adjustments survive re
     assert.equal(Math.round(line.total*100)/100,581.05);assert.equal(line.paid,50,'cash is charged to the project but not still due');
   }
 });
+
+test('a later-week adjustment remains separate from the prior-week manual job and only unpaid extra stays due',()=>{
+  const data=sample(), order=data.orders[0];
+  order.windowsInstallerPayManual={'direction:solar_film':1062.10};
+  order.installerAdjustments=[
+    {id:'adj-cash-fixture',userId:'sample-i1',amount:50,date:'2026-12-30',reason:'Extra work',alreadyPaid:true},
+    {id:'adj-open-fixture',userId:'sample-i2',amount:50,date:'2026-12-30',reason:'Extra work',alreadyPaid:false}
+  ];
+  const readWeek=new vm.Script(source+`
+  crmShellRun=function(input){const {payload,viewer}=JSON.parse(input); db=payload; migrateSchema(); state.currentUserId=viewer.legacyUserIds[0];state.lang='ru';
+    const o=db.orders.find(x=>x.id==='sample-o'); for (const item of o.installerAdjustments){syncInstallerAdjustmentCash(o,item);syncInstallerAdjustmentCash(o,item);}
+    const oldStart=new Date('2026-12-21T08:00:00Z'),oldEnd=new Date('2026-12-28T07:59:59Z'),start=new Date('2026-12-28T08:00:00Z'),end=new Date('2027-01-04T07:59:59Z');
+    const result=o.installerIds.map(id=>({old:calcUserPayoutForPeriod(id,oldStart,oldEnd).breakdown.filter(x=>x.orderId===o.id).reduce((sum,x)=>sum+x.amount,0),extras:calcUserPayoutForPeriod(id,start,end).breakdown.filter(x=>x.orderId===o.id).map(x=>({id:x.accrualId,amount:x.amount,paid:x.paid,kind:x.kind})),paid:payrollPaidForPeriod(id,start,end)}));
+    return JSON.stringify({crew:orderInstallerPayoutBreakdown(o).total,batches:db.payrollPayments.filter(x=>x.source==='installer_adjustment').map(x=>x.allocations[0].accrualId),result});
+  };`);
+  const r:any=runCrmEngine(data,owner,{model:'overview'},readWeek);
+  assert.equal(Math.round(r.crew*100)/100,1162.10);
+  assert.deepEqual(r.batches,['adj-cash-fixture']);
+  assert.equal(r.result[0].old,531.05);assert.equal(r.result[1].old,531.05);
+  assert.deepEqual(r.result[0].extras,[{id:'adj-cash-fixture',amount:50,paid:true,kind:'adjustment'}]);
+  assert.deepEqual(r.result[1].extras,[{id:'adj-open-fixture',amount:50,paid:false,kind:'adjustment'}]);
+  assert.equal(r.result[0].paid,50);assert.equal(r.result[1].paid,0);
+  for (const [id,adjustId] of [['sample-i1','adj-cash-fixture'],['sample-i2','adj-open-fixture']]){
+    const view=serviceSolutionsForViewer(createFieldWorkspace(data,[ROLE_CODES.INSTALLER],[id]),false,[id],[id]);
+    assert.deepEqual(view.orders[0].installerAdjustments.map((x:any)=>x.id),[adjustId]);
+  }
+});
