@@ -1143,12 +1143,12 @@ ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
 ${UI}.order-workspace-modal:has(.client-passport) .order-workspace-close {
   background: #0b3844;
 }
-/* Light theme: the contacts header is an emerald strip, with light letters on that strip. */
+/* Light theme: the contacts header is a mint strip with dark letters. No ocean photo. */
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child {
   min-height: 0;
-  background: #004d4f !important;
+  background: #d2e3da !important;
   background-image: none !important;
-  color: #f7f8f9 !important;
+  color: #004d4f !important;
   border-bottom: 3px solid #8fd0b4;
   border-radius: 10px 10px 0 0;
 }
@@ -1160,18 +1160,18 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-p
   padding: 0;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child :is(h3, p, .text-blue-600, .text-gray-500, .text-xs) {
-  color: #f7f8f9 !important;
-  -webkit-text-fill-color: #f7f8f9 !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child .text-blue-600,
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child p {
-  color: #d2e3da !important;
-  -webkit-text-fill-color: #d2e3da !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost {
-  background: transparent !important;
-  color: #f7f8f9 !important;
-  -webkit-text-fill-color: #f7f8f9 !important;
+  background: #ffffff !important;
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
   border: 1px solid #8fd0b4 !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) .client-address-link {
@@ -1180,9 +1180,17 @@ ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-p
   border-color: #8fd0b4 !important;
 }
 ${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) .claim-card {
+  background: #e7f6ef !important;
+  border: 1px solid #8fd0b4 !important;
+  color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) .claim-card :is(b, button, .btn-ghost) {
+  color: #004d4f !important;
+  -webkit-text-fill-color: #004d4f !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone) .claim-card .btn-ghost {
   background: #ffffff !important;
   border: 1px solid #8fd0b4 !important;
-  color: #002e32 !important;
 }
 ${UI} .card:has(> div > [data-client-projects]) { border-block-start: 3px solid #0aac7c; }
 ${UI} .card:has(> div > [data-client-projects]) [data-client-projects] .client-project-row {
@@ -2332,6 +2340,37 @@ ${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-price input {
   min-height: 46px !important;
   height: 46px !important;
   text-align: center;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button {
+  background: #ffffff !important;
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+  border: 1px solid #3f4f4b !important;
+}
+${THEME} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button.on {
+  background: #004d4f !important;
+  color: #f7f8f9 !important;
+  -webkit-text-fill-color: #f7f8f9 !important;
+  border-color: #004d4f !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button {
+  background: #0c3329 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #d5efe4 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin .rp-kpwin-focus button.on {
+  background: #0b6b4e !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${LIGHT_THEME} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-discount, .rp-kpwin-discount label, .rp-kpwin-discount span, .rp-kpwin-discount b, .rp-kpwin-discount strong) {
+  color: #002e32 !important;
+  -webkit-text-fill-color: #002e32 !important;
+}
+${EMERALD} ${WORKSPACE} .modal-content.rp-kpwin :is(.rp-kpwin-discount, .rp-kpwin-discount label, .rp-kpwin-discount span, .rp-kpwin-discount b, .rp-kpwin-discount strong) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
 }
 `;
 

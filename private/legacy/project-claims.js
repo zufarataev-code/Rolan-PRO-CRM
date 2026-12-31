@@ -96,11 +96,14 @@ function claimEnsureCss() {
     html:not([data-rp-crm-theme="emerald"]) .claim-card,
     html:not([data-rp-crm-theme="emerald"]) .claim-dialog,
     html:not([data-rp-crm-theme="emerald"]) .modal-content.claim-dialog {
-      background:#ffffff !important; background-color:#ffffff !important; color:#002e32 !important; border-color:#d2e3da !important;
+      background:#e7f6ef !important; background-color:#e7f6ef !important; color:#004d4f !important; border-color:#8fd0b4 !important;
     }
-    html:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b, label, p, .claim-muted, .claim-check, .claim-sla),
+    html:not([data-rp-crm-theme="emerald"]) .claim-card :is(h3, b, label, p, button, .btn-ghost, .claim-muted, .claim-check, .claim-sla),
     html:not([data-rp-crm-theme="emerald"]) .claim-dialog :is(h3, b, label, p, .claim-muted, .claim-check, .claim-sla) {
-      color:#002e32 !important; -webkit-text-fill-color:#002e32 !important;
+      color:#004d4f !important; -webkit-text-fill-color:#004d4f !important;
+    }
+    html:not([data-rp-crm-theme="emerald"]) .claim-card .btn-ghost {
+      background:#ffffff !important; border:1px solid #8fd0b4 !important;
     }
     html:not([data-rp-crm-theme="emerald"]) .claim-dialog input:not([type="checkbox"]),
     html:not([data-rp-crm-theme="emerald"]) .claim-dialog select,

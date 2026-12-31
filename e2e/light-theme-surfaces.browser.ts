@@ -209,6 +209,16 @@ async function main() {
       }
       await page.goto(BASE + '/crm/projects/' + P, {waitUntil: 'domcontentloaded', timeout: 60_000});
       const frame = await crmFrame(page);
+      // The owner opens contacts from the project header, not only by calling the function.
+      const contactsButton = frame.locator('.client-channel-link.contacts, [data-project-client-card]').first();
+      if (await contactsButton.count()) {
+        await contactsButton.click({timeout: 8_000});
+        await frame.locator('#client-contact-phone').waitFor({state: 'visible', timeout: 8_000});
+        await scan(page, `${width} project header contacts`, failures);
+        const headerPhoto = await frame.locator('.modal-content.workspace-modal:has(#client-contact-phone) > .flex').first().evaluate((el: HTMLElement) => getComputedStyle(el).backgroundImage);
+        if (headerPhoto.includes('url(')) failures.push(`${width} project header contacts: the light theme still paints a photo header`);
+        await frame.evaluate(`closeModal()`);
+      }
       // Self-test: a planted dark panel must be reported.
       await page.evaluate(`(() => {
         const box = document.createElement('div');

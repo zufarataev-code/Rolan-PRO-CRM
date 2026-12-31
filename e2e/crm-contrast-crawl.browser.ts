@@ -215,6 +215,37 @@ const SHOW = `(() => {
   return window.__rpKept.map((el) => el.isConnected);
 })()`;
 
+/** Light theme: a panel, window, drawer or menu darker than this is a failure, even when its letters are light. */
+const DARK_SURFACES = `(() => {
+  const lum = (r, g, b) => {
+    const f = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const parse = (value) => {
+    const m = String(value).match(/[\\d.]+/g) || [];
+    return {r: +m[0] || 0, g: +m[1] || 0, b: +m[2] || 0, a: m[3] === undefined ? 1 : +m[3]};
+  };
+  const hits = [];
+  const nodes = document.querySelectorAll('.modal-content, .claim-card, .claim-dialog, .installer-adjust, .installer-adjust-modal, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"], [role="dialog"], [role="menu"], .rp-intake-sheet');
+  for (const el of nodes) {
+    if (!(el instanceof HTMLElement) || !el.checkVisibility({checkVisibilityCSS: true, checkOpacity: true})) continue;
+    if (el.closest('button, .btn-primary, .btn-ghost')) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 80 || box.height < 36) continue;
+    const style = getComputedStyle(el);
+    const bg = parse(style.backgroundColor);
+    const photo = /url\\(/.test(style.backgroundImage);
+    if (photo && el.matches('.modal-content, .modal-content *')) {
+      hits.push((el.className || el.tagName) + ' photo');
+      continue;
+    }
+    if (bg.a < 0.55) continue;
+    if (lum(bg.r, bg.g, bg.b) >= 0.28) continue;
+    hits.push((typeof el.className === 'string' ? el.className : el.tagName).slice(0, 48) + ' ' + style.backgroundColor);
+  }
+  return hits;
+})()`;
+
 /** Frames that the person sees, with their place on the page. */
 async function visibleFrames(page: any) {
   const out: Array<{frame: any; x: number; y: number; main: boolean}> = [{frame: page.mainFrame(), x: 0, y: 0, main: true}];
@@ -425,6 +456,10 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     const {measured, bad} = result;
     const seen = new Map(bad.map((item) => [item.tag + item.text, item]));
     if (await page.getByText(/Данные не загрузились/).count()) failures.push(`${key}: the screen shows a load error`);
+    if (theme === 'light') {
+      const dark = (await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(DARK_SURFACES).catch(() => [])))).flat() as string[];
+      if (dark.length) failures.push(`${key}: dark surface in the light theme (${dark.slice(0, 4).join('; ')})`);
+    }
     report[key] = {measured, found: seen.size, samples: [...seen.values()]};
     if (measured < MIN_TEXTS) failures.push(`${key}: only ${measured} texts were measured, the screen did not draw`);
     if (phone) {
@@ -511,6 +546,24 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       if (path === '/field/measure') await page.locator('[data-slot="item"], [data-slot="empty"]').first().waitFor({state: 'visible', timeout: 45_000});
       if (role === 'manager' && path === '/crm') await page.locator('.crm-week-card, .rp-crm').first().waitFor({state: 'attached', timeout: 45_000});
     });
+    if (role === 'manager') {
+      await open(`/crm/projects/${P}`);
+      for (const [name, call] of WINDOWS) {
+        const label = `window: ${name}`;
+        if (!wanted(label) || name === 'new project') continue;
+        await step(label, async () => {
+          const frame = await crmFrame(page);
+          await frame.evaluate(`state.modal = null; render(); ${call}; undefined`);
+          await frame.locator('.modal-content').first().waitFor({state: 'visible', timeout: 8_000});
+        });
+      }
+    }
+    if (role === 'installer') {
+      await step('installer order', async () => {
+        await open('/legacy-crm#/order/contrast-closed');
+        await page.locator('.order-action-card').first().waitFor({state: 'visible', timeout: 45_000});
+      });
+    }
     await context.close();
     return;
   }

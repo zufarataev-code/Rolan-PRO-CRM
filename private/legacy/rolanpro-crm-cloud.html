@@ -1951,6 +1951,19 @@
   .rp-kpwin-sizes span { display:flex; flex-direction:column; gap:.15rem; }
   .rp-kpwin-sizes small { color:#64748b; font-size:.72rem; }
   .rp-kpwin-price input { width:6.5rem; min-height:40px; text-align:right; font-weight:800; }
+  .rp-kpwin-film { min-width:10rem; max-width:16rem; }
+  .rp-kpwin-discount, .rp-kpwin-lock, .rp-kpwin-focus { margin:.7rem 0; padding:.7rem .85rem; border:1px solid #d2e3da; border-radius:8px; background:#fff; color:#002e32; }
+  .rp-kpwin-discount { display:flex; flex-wrap:wrap; gap:.6rem .8rem; align-items:end; }
+  .rp-kpwin-discount label { display:flex; flex-direction:column; gap:.2rem; font-weight:700; }
+  .rp-kpwin-discount-sum { display:flex; flex-wrap:wrap; gap:.35rem .8rem; align-items:baseline; font-weight:700; }
+  .rp-kpwin-lock { border-color:#8f2027; color:#8f2027; font-weight:700; }
+  .rp-kpwin-focus { display:flex; flex-wrap:wrap; gap:.4rem; }
+  .rp-kpwin-focus button { min-height:44px; padding:.4rem .8rem; border:1px solid #3f4f4b; border-radius:8px; background:#fff; color:#002e32; font-weight:700; }
+  .rp-kpwin-focus button.on { background:#004d4f; color:#f7f8f9; border-color:#004d4f; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-discount, html[data-rp-crm-theme="emerald"] .rp-kpwin-focus { background:#0f3d30; color:#f7fffb; border-color:#8fd0b4; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-focus button { background:#1c4236; color:#f7fffb; border-color:#8fd0b4; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-focus button.on { background:#0b6b4e; color:#f7fffb; }
+  html[data-rp-crm-theme="emerald"] .rp-kpwin-lock { color:#ffb3b8; border-color:#ffb3b8; background:#0f3d30; }
   .project-feed-next .order-action-card > span:last-child { display:block; min-width:0; }
   .project-feed-next .order-action-card .order-action-title { display:block; white-space:normal; overflow-wrap:anywhere; }
   .project-feed-next .order-action-card .order-action-sub { display:block; min-width:0; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
@@ -34294,11 +34307,11 @@ function serviceOfferingAllowsFilm(offering, film) {
   if (!offering || !film) return false;
   return serviceDirectionAllowsFilm(offering.direction, film) || serviceOfferingFilmIds(offering).includes(film.id);
 }
-/** In a project a film is selectable when the service links it (any category), when the service has no links and the film is of its direction, or when it is the saved selection. */
+/** In a project a film is selectable when it is of the service direction, when the service links it (any category), or when it is the saved selection. Linked films stay the default; they no longer hide the other films of the same direction. */
 function projectOfferingAllowsFilm(offering, film, selectedCatalogId = '') {
   if (!offering || !film) return false;
   const linked = serviceOfferingFilmIds(offering);
-  return (linked.length ? linked.includes(film.id) : serviceDirectionAllowsFilm(offering.direction, film))
+  return serviceDirectionAllowsFilm(offering.direction, film) || linked.includes(film.id)
     || (!!selectedCatalogId && film.id === selectedCatalogId);
 }
 /** Units a service of a direction may use: «Общее по объекту» has no windows, so nothing per sq ft or per linear ft. */
@@ -36214,8 +36227,8 @@ function projectWindowSolutionHtml(o, room, win, inMeasurement = false) {
   const steps = !!inMeasurement && managerSizesDesktop();
   // The sizes window on a computer: the films of the service itself, and the one that is chosen already.
   const ofService = steps && windowOffering ? serviceCashierFilms(windowOffering) : [];
-  const filmChoices = ofService.length ? [...films.filter(film => film.id === win.catalogId && !ofService.some(item => item.id === film.id)), ...ofService]
-    : [...films, ...linkable.filter(film => !films.some(item => item.id === film.id))];
+  // The sale may use any film the project allows, not only the films linked to the service.
+  const filmChoices = [...films, ...ofService.filter(film => !films.some(item => item.id === film.id)), ...linkable.filter(film => !films.some(item => item.id === film.id))];
   const filmDraft = projectFilmDraft(o.id, `win:${win.id}`, win.catalogId ? getCatalogItem(win.catalogId) : null);
   const filmPicker = win.offeringId && !serviceOfferingNoFilm(serviceOffering(win.offeringId))
     ? `<div class="window-film">Плёнка окна${filmFoldedPickerHtml({ oid: o.id, key: `win:${win.id}`, film: win.catalogId ? getCatalogItem(win.catalogId) : null, note: projectFilmWindowNote(o, win), steps, direct: true, picker: () => `${filmBrandPickerHtml(filmChoices, win.catalogId || '', filmDraft, {
@@ -36556,10 +36569,12 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
     const offering = serviceOffering(win.offeringId);
     if (!film || film.archived || !offering || !projectOfferingAllowsFilm(offering, film, win.catalogId)) return;
     if (!serviceOfferingAllowedFilmIds(offering).includes(film.id) && film.id !== win.catalogId) {
-      // Only the owner edits «Услуги и цены»; the film joins the service for every project.
-      if (currentUser()?.role !== 'owner') return;
-      if (!confirm(`Привязать «${catalogLabel(film)}» к услуге «${offering.name}»? Плёнка станет доступна для этой услуги во всех проектах.`)) { if (inMeasurement) refreshManagerMeasureModal(oid); else refreshProjectEstimateWorkspace(oid); return; }
-      offering.filmIds = [...new Set([...serviceOfferingFilmIds(offering), film.id])];
+      // The manager puts the film on this project only. Linking it to the service
+      // for every project stays the owner's, and a refused link does not block the sale.
+      if (currentUser()?.role === 'owner') {
+        if (!confirm(`Привязать «${catalogLabel(film)}» к услуге «${offering.name}»? Плёнка станет доступна для этой услуги во всех проектах.`)) { if (inMeasurement) refreshManagerMeasureModal(oid); else refreshProjectEstimateWorkspace(oid); return; }
+        offering.filmIds = [...new Set([...serviceOfferingFilmIds(offering), film.id])];
+      }
     }
     win.catalogId = film.id; win.filmType = catalogLabel(film); win.filmFrom = 'manual';
     if (typeof projectFilmPickerFold === 'function') projectFilmPickerFold(oid, `win:${wid}`);
@@ -48536,6 +48551,22 @@ function premiumVariantFilmRate(prop) {
   const rate = Number(prop.filmPricePerSqft);
   return Number.isFinite(rate) && rate > 0 ? Math.round(rate * 100) / 100 : null;
 }
+/** The price per sq ft this КП sells at, main or option. Null means the project line price. */
+function premiumProposalOwnRate(prop) {
+  const rate = Number(prop?.filmPricePerSqft);
+  if (Number.isFinite(rate) && rate > 0) return Math.round(rate * 100) / 100;
+  return typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null;
+}
+/** A second КП keeps its own line sums; the project's lines stay as they are. */
+function premiumProposalApplyLinePrices(prop, order, result) {
+  if (!premiumIsVariant(prop) || !prop?.linePrices || typeof projectLines !== 'function') return;
+  const lines = projectLines(order).filter(line => line.kind !== 'windows' && !premiumVariantLineOff(prop, line.key));
+  const priced = lines.reduce((sum, line) => {
+    const own = Number(prop.linePrices[line.key]);
+    return sum + (Number.isFinite(own) && own >= 0 ? own : (Number(line.price) || 0));
+  }, 0);
+  result.legacyServices = Math.max(0, priced);
+}
 /** A project service the option leaves out. Windows are switched by rooms, not here. */
 function premiumVariantLineOff(prop, key) {
   return premiumIsVariant(prop) && !!key && prop?.selections?.lines?.[key] === false;
@@ -48731,9 +48762,12 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
     expiresAt: main.expiresAt || new Date(Date.now() + PREMIUM_PROPOSAL_VALID_DAYS * 86400000).toISOString(),
     taxPct: main.taxPct || 0,
     // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
-    discount: 0,
+    discount: Number(opts.discount) > 0 ? Math.round(Number(opts.discount) * 100) / 100 : 0,
+    discountPercent: Number(opts.discountPercent) > 0 ? Math.min(50, Math.round(Number(opts.discountPercent) * 100) / 100) : null,
+    discountLabel: String(opts.discountLabel || '').trim().slice(0, 60) || null,
     filmId: film ? film.id : null,
-    filmPricePerSqft: film && Number(opts.filmPricePerSqft) > 0 ? Math.round(Number(opts.filmPricePerSqft) * 100) / 100 : null,
+    filmPricePerSqft: Number(opts.filmPricePerSqft) > 0 ? Math.round(Number(opts.filmPricePerSqft) * 100) / 100 : null,
+    linePrices: opts.linePrices && typeof opts.linePrices === 'object' ? { ...opts.linePrices } : null,
     warrantyYears: Number.isInteger(Number(opts.warrantyYears)) && Number(opts.warrantyYears) >= 1 && Number(opts.warrantyYears) <= 25 ? Number(opts.warrantyYears) : null,
     warrantyNote: String(opts.warrantyNote || '').trim().slice(0, 200) || null,
     offer: premiumOfferClean(opts.offer),
@@ -48904,9 +48938,10 @@ function premiumWindowPrice(prop, order, window) {
   // UI stage 1 review r2 (b1): a saved $0 rate is a price, not a gap — the project bills $0, so the
   // KP does too. The catalog rate fills in only a missing value (same rule as windowRetailPrice).
   if (perSqft == null || perSqft === '' || !Number.isFinite(Number(perSqft))) perSqft = selectedCat?.retailPerSqft || 10;
-  // Owner, 2026-12-21: a second КП of the project may carry its own film at its own price per sq ft.
-  const ownRate = typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null;
-  if (ownRate != null && selectedId && selectedId === prop.filmId) perSqft = ownRate;
+  // A КП may carry its own price per sq ft: a second option always could, and since
+  // 2026-12-30 the manager sets the same rate on the main КП without changing the catalog.
+  const ownRate = typeof premiumProposalOwnRate === 'function' ? premiumProposalOwnRate(prop) : (typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null);
+  if (ownRate != null && (!prop.filmId || (selectedId && selectedId === prop.filmId) || !premiumIsVariant(prop))) perSqft = ownRate;
   // A service window keeps its service price when the option sets no price of its own for the film.
   else if (ownRate == null && typeof premiumIsVariant === 'function' && premiumIsVariant(prop) && prop.filmId && selectedId === prop.filmId && window.offeringId && window.pricePerSqft != null && window.pricePerSqft !== '') perSqft = premiumNum(window.pricePerSqft);
   const area = windowActualAreaSqft(window);
@@ -48983,8 +49018,11 @@ function premiumProposalCalc(prop) {
     .map(s => ({ ...s, amount: premiumServiceAmount(s, result) }));
   result.selectedServices = flatAndArea.concat(percent);
   result.premiumServices += percent.reduce((sum, s) => sum + s.amount, 0);
+  if (typeof premiumProposalApplyLinePrices === 'function') premiumProposalApplyLinePrices(prop, order, result);
   result.subtotal = result.productSubtotal + result.legacyServices + result.premiumServices;
-  result.discount = premiumClamp(premiumNum(prop.discount), 0, result.subtotal);
+  const discountPercent = Math.round(Number(prop?.discountPercent) * 100) / 100;
+  const fromPercent = Number.isFinite(discountPercent) && discountPercent > 0 ? Math.round(result.subtotal * Math.min(discountPercent, 50)) / 100 : 0;
+  result.discount = premiumClamp(fromPercent || premiumNum(prop.discount), 0, result.subtotal);
   result.tax = Math.max(0, result.subtotal - result.discount) * premiumNum(prop.taxPct) / 100;
   result.total = Math.max(0, result.subtotal - result.discount) + result.tax;
   // One deposit rule for the KP and the CRM: 10% of the project, never more than $1 000
@@ -50209,12 +50247,16 @@ function premiumCanonicalSnapshot(prop) {
   });
   const rawTotal = items.reduce((sum, item) => sum + premiumNum(item.line_price), 0);
   if (!items.length || rawTotal <= 0) throw new Error('Add measured windows or services before publishing the proposal.');
-  const factor = calc.total > 0 ? calc.total / rawTotal : 1;
+  // The client sees the regular lines and the discount as its own line. The dollars
+  // come off the selected total through the offer, not by shrinking every line.
+  const showDiscount = calc.discount > 0;
+  const lineTarget = showDiscount ? Math.max(0, calc.subtotal + calc.tax) : calc.total;
+  const factor = lineTarget > 0 ? lineTarget / rawTotal : 1;
   const billableItems = items.filter(item => premiumNum(item.line_price) > 0);
   let allocated = 0;
   billableItems.forEach((item, index) => {
     const adjusted = index === billableItems.length - 1
-      ? Math.max(0, Math.round((calc.total - allocated) * 100) / 100)
+      ? Math.max(0, Math.round((lineTarget - allocated) * 100) / 100)
       : Math.max(0, Math.round(item.line_price * factor * 100) / 100);
     item.line_price = adjusted;
     allocated += adjusted;
@@ -50227,7 +50269,17 @@ function premiumCanonicalSnapshot(prop) {
   // Owner, 2026-12-28: options per group of windows (dark mirror or NS 15, smart or plain film) in the same КП.
   if (typeof projectLineOptionsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectLineOptionsApply(order, items, calc, prop);
   const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
-  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
+  let offer = typeof premiumOfferCalc === 'function' ? premiumOfferPromoLines(items, premiumOfferCalc(prop, calc)) : null;
+  if (showDiscount) {
+    const percent = Math.round(Number(prop.discountPercent) * 100) / 100;
+    offer = {
+      ...(offer || {}),
+      film: offer?.film || (typeof premiumOfferFilmName === 'function' ? premiumOfferFilmName(prop, order) : null),
+      discount_percent: Number.isFinite(percent) && percent > 0 ? percent : (offer?.discount_percent || null),
+      discount_amount: Number.isFinite(percent) && percent > 0 ? null : Math.round(calc.discount * 100) / 100,
+      discount_label: prop.discountLabel || offer?.discount_label || 'Discount',
+    };
+  }
   return {
     token: prop.token,
     // Owner, 2026-12-24: the КП's promo (regular price on the lines, the promo with its end, the video).
@@ -50243,6 +50295,7 @@ function premiumCanonicalSnapshot(prop) {
     // Owner, 2026-12-18: «Скрыть размеры в КП» — the project's choice carries to every new version.
     ...(typeof order.kpHideSizes === 'boolean' ? { hide_sizes: order.kpHideSizes } : {}),
     // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
+    ...(prop.variantLabel ? { variant_label: premiumVariantLabel(prop) } : {}),
     ...(premiumIsVariant(prop) ? {
       variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
       variant_label: premiumVariantLabel(prop),

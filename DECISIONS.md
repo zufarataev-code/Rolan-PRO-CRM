@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Decision Log
 
+## 2026-12-30 — A manager prices and films each КП, and one project may carry several КП
+
+- Owner, 2026-12-30. After a smart-film measurement the client asked for a price for black smart film and for white smart film. The manager makes a second КП in the same project: the rooms and sizes are copied, and that КП has its own film, its own price and its own total. The client opens either link and sees the options side by side. Approving or signing one closes the others.
+- The manager, not only the owner, changes the price per sq ft or per line, the film on a line, and a discount on that КП (a percent up to 50, or a dollar amount). The discount is its own line on the client КП. A film of the same direction may be sold even when the service links only some films. Linking a film to the service stays the owner's.
+- A КП the client has signed, or a project the client has paid, stays locked. The window says why. Until then a sent КП can still be changed and published again on the same link.
+
 ## 2026-12-30 — Warehouse receipt offers every standard roll width, plus a saved custom width
 
 - The «Принять рулон на склад» width list is the standard window, automotive, PPF and smart-film roll widths, each shown in metres and inches. 48″ and 1.22 m are one width. «Другая ширина…» accepts inches or metres. A custom width is stored in that CRM’s `settings.filmRolls.customWidths` and offered again, the same way a brand typed by hand is kept. Existing rolls keep the width number they were saved with; inches or metres are converted only when the width is read.

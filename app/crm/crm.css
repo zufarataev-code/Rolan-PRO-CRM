@@ -2237,8 +2237,13 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
     color: var(--crm-cal-ink) !important;
     -webkit-text-fill-color: var(--crm-cal-ink) !important;
   }
-  html body .rp-crm .crm-cal-event:not(.crm-wk-card) .crm-cal-chip,
-  html body .rp-crm .crm-cal-event:not(.crm-wk-card) .crm-cal-chip * {
+  /* Month chips are short: the time sits on the solid end of the fill, which must still read at 4.5:1. */
+  html body .rp-crm .crm-cal-mini {
+    background-color: color-mix(in srgb, var(--crm-cal-bg) 72%, #fff) !important;
+    background-image: none !important;
+  }
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip,
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) .crm-cal-chip * {
     background: #ffffff !important;
     background-color: #ffffff !important;
     background-image: none !important;

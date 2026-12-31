@@ -11,13 +11,14 @@ test("the client contacts editor is dark emerald only in the dark theme", () => 
   assert.doesNotMatch(glass, /\$\{UI\}\.workspace-modal:has\(#client-contact-phone\) \{\s*background: #0b2c28/);
 });
 
-test("in the light theme the client contacts editor is a pale emerald sheet with an emerald header", () => {
+test("in the light theme the client contacts editor is a pale emerald sheet with a mint header", () => {
   const light = '${LIGHT_THEME} ${WORKSPACE} .modal-content.workspace-modal:has(#client-contact-phone)';
   assert.ok(glass.includes(`${light} {\n  background: #e7f6ef !important;`));
   assert.ok(glass.includes(`${light} :is(input:not([type="checkbox"]), select, textarea) {\n  background: #ffffff !important;`));
   assert.ok(glass.includes("border: 1px solid #8fd0b4 !important;"));
   assert.ok(glass.includes(`${light} .btn-primary {\n  background: #004d4f !important;`));
-  assert.ok(glass.includes(`${light} > .flex:first-child {\n  min-height: 0;\n  background: #004d4f !important;`));
+  assert.ok(glass.includes(`${light} > .flex:first-child {\n  min-height: 0;\n  background: #d2e3da !important;`));
+  assert.ok(glass.includes("background-image: none !important;"));
   assert.doesNotMatch(glass, /contacts window is a white sheet/);
 });
 
@@ -27,7 +28,7 @@ test("ink keeps the contacts editor and extra-payment boxes dark only in the dar
   assert.doesNotMatch(always, /installer-adjust/);
   assert.match(ink, /const DARK_ONLY_IN_EMERALD/);
   assert.match(ink, /\$\{EMERALD\} :where\(\$\{DARK_ONLY_IN_EMERALD\.join\(", "\)\}\)/);
-  assert.match(ink, /emerald header strip/);
+  assert.match(ink, /extra-pay window keeps a dark emerald title strip/);
 });
 
 test("light theme measurement chips and the installer pay breakdown keep dark letters", () => {
