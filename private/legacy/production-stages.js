@@ -1908,27 +1908,53 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     const priceField = `<label>${sumInput ? 'Сумма' : 'Цена'}${priceEditable ? `${priceInput('')} <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${rangeHint}${projectLinePriceResultHtml(o.id, line.key)}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>`;
     // The price is changed right in the collapsed row too — no «Изменить направление → замер → цена».
     const inlinePrice = priceEditable && !CLOSED_PROJECT_STATUSES.includes(o.status);
+    // V2 office summary: a measured line is counted by actual window quantity and area,
+    // not by an old direction label or by the number of repeated measurement rows.
+    // Work, units, pricing and calculations still use the existing line functions.
+    const paneQty = line.kind === 'windows'
+      ? (line.windows || []).reduce((count, win) => count + (typeof windowQtyOf === 'function' ? windowQtyOf(win) : (Number(win.qty) || 1)), 0)
+      : null;
+    const volume = paneQty !== null ? `${paneQty} ${projectWindowsWord(paneQty)} · ${projectLineQtyText(line)}` : projectLineQtyText(line);
+    const rateLabel = sumInput ? 'Сумма, $' : priceUnit;
+    // Compact ledger like the owner's reference: name; quantity / area × rate; sum
+    // at the right. The existing inline price input remains the only editable rate.
+    const rateIsPerUnit = !sumInput && line.kind !== 'included';
+    const officeRate = money && line.kind !== 'included' && !selected && inlinePrice
+      ? `<label class="project-service-price project-service-price-edit project-v2-inline-rate" data-inline-price="${academyEsc(line.key)}" title="${academyEsc(rateLabel)}"><span>${rateIsPerUnit ? '× $' : '· Сумма $'}</span>${priceInput('project-service-price-input')}${rateIsPerUnit ? `<span class="project-v2-rate-unit">${academyEsc(line.unitShort ? '/ ' + line.unitShort : '')}${coefficient !== 1 && line.kind === 'windows' ? ' × ' + coefficient : ''}</span>` : ''}</label>`
+      : money && rateIsPerUnit ? `<span class="project-v2-read-rate">${projectLineRateText(o, line)}</span>` : '';
+    const officeFacts = `<div class="project-v2-service-facts">
+      <span class="project-v2-formula-volume">${academyEsc(volume)}</span>${officeRate}
+      <span class="project-v2-service-meta-separator">·</span><span class="project-v2-calculation"><span class="project-v2-meta-name">Расчёт:</span> ${academyEsc(calculation.label)}</span>
+    </div>`;
+    const officeDetails = `<div class="project-v2-service-details">
+      ${(paneQty !== null || materials.length) ? `<span class="project-service-material">${paneQty !== null ? 'Плёнка' : 'Материал'}: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></span>` : ''}
+      <span class="project-v2-service-person"><span class="project-v2-meta-name">Исполнитель:</span> ${academyEsc(crew.people)}</span>
+      <span class="project-v2-service-date"><span class="project-v2-meta-name">Монтаж:</span> ${academyEsc(crew.date)}</span>
+      ${line.kind === 'included' ? `<span class="project-v2-service-included">${academyEsc(projectLineNote(line))}</span>` : ''}
+    </div>`;
     return `<div data-project-line="${academyEsc(line.key)}">
-      <div class="project-service-row ${selected ? 'selected' : ''}" data-service-row="${academyEsc(line.key)}">
+      <div class="project-service-row ${selected ? 'selected' : ''}${manage ? ' project-v2-service-row' : ''}" data-service-row="${academyEsc(line.key)}">
         <div class="project-service-summary">
-          <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status">${academyEsc(statusLabel)}</span></div>
-          <div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
-          ${(selected || manage) ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
+          <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status" data-service-status="${academyEsc(status)}">${academyEsc(statusLabel)}</span></div>
+          ${manage ? officeFacts + officeDetails :
+            `<div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
+          ${selected ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
           <div class="project-service-facts">
             <span class="project-service-fact mode"><small>Расчёт</small><b>${academyEsc(calculation.label)}</b></span>
-            <span class="project-service-fact"><small>Объём · ставка</small><b>${academyEsc(projectLineQtyText(line))}${projectLineRateText(o, line)}</b></span>
+            <span class="project-service-fact"><small>Объём · ставка</small><b>${academyEsc(projectLineQtyText(line))}${money ? projectLineRateText(o, line) : ''}</b></span>
             ${money ? `<span class="project-service-fact"><small>Цена клиенту</small><b>${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</b></span>` : ''}
             <span class="project-service-fact"><small>Исполнитель</small><b>${academyEsc(crew.people)}</b></span>
             <span class="project-service-fact"><small>Дата</small><b>${academyEsc(crew.date)}</b></span>
-          </div>` : ''}
+          </div>` : ''}`}
         </div>
-        ${!selected && money ? (inlinePrice
+        ${!manage && !selected && money ? (inlinePrice
           ? `<label class="project-service-price project-service-price-edit" data-inline-price="${academyEsc(line.key)}"><span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${priceInput('project-service-price-input')}${sumInput ? '' : `<b>${fmtMoney(line.price)}</b>`}</label>`
           : `<span class="project-service-price">${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</span>`) : ''}
         <span class="project-service-buttons">
           <button type="button" class="project-service-arrow" onclick="projectCardSelectLine('${o.id}','${jsQuote(line.key)}',${!manage})" aria-expanded="${selected ? 'true' : 'false'}" aria-label="${selected ? 'Свернуть' : 'Открыть'} услугу ${academyEsc(line.name)}">${selected ? '← Все услуги' : `${edit || plan ? '✏️ Изменить' : 'Подробнее'} ›`}</button>
           ${removable && line.kind !== 'included' ? `<button type="button" class="project-service-remove" title="Удалить услугу" aria-label="Удалить услугу ${academyEsc(line.name)}" onclick="projectCardRemoveLine('${o.id}','${jsQuote(line.key)}')">🗑</button>` : ''}
         </span>
+        ${manage && money ? `<div class="project-v2-line-total"><span class="project-v2-total-label">Сумма услуги</span><b>${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</b></div>` : ''}
       </div>
       ${!selected && inlinePrice && money ? projectLinePriceResultHtml(o.id, line.key) : ''}
       ${!selected && tracking && (edit || plan) && !projectStages(o,line.key).length ? `<label class="project-service-progress-inline">Ход работ<div class="flex flex-wrap items-center gap-1">${projectServiceProgressCell(o, line)}</div></label>` : ''}
@@ -5144,8 +5170,11 @@ function projectSizesData(o) {
 /** The two buttons in the heading of «Состав проекта», so the card stays one screen high. A project with no windows has nothing to list. */
 function projectSizesBarHtml(o, windows) {
   if (!windows.length) return '';
+  // The list can contain one dimensions row for several identical panes.
+  // Keep the button count consistent with the quantities shown in the ledger.
+  const paneQty = windows.reduce((count, entry) => count + (typeof windowQtyOf === 'function' ? windowQtyOf(entry.win || entry) : (Number((entry.win || entry).qty) || 1)), 0);
   return `<div class="project-feed-chips project-sizes-bar">
-      ${projectFeedBtn(`📐 Все размеры · ${windows.length} ${projectWindowsWord(windows.length)}`, `openProjectSizes('${o.id}')`)}
+      ${projectFeedBtn(`📐 Все размеры · ${paneQty} ${projectWindowsWord(paneQty)}`, `openProjectSizes('${o.id}')`)}
       ${projectFeedBtn('⬇ Скачать размеры', `downloadProjectSizes('${o.id}')`)}
     </div>`;
 }

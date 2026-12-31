@@ -81,3 +81,23 @@ test("V2 office composition separates identity and neon funnel; stage and pulse 
   assert.match(feed, /projectTouchTrackerHtml\(o, c, u, canSeeMoney, \{ showPulse: !canManage \}\)/);
   assert.match(header, /internalEconomics && typeof projectOwnerFinanceHtml/);
 });
+
+
+test("office composition uses actual pane quantity, readable facts, and existing price and edit handlers", () => {
+  const service = fn(stages, "renderProjectCardServices");
+  assert.match(service, /paneQty = line.kind === 'windows'[\s\S]*?windowQtyOf\(win\)/);
+  assert.match(service, /projectWindowsWord\(paneQty\)[\s\S]*?projectLineQtyText\(line\)/);
+  assert.match(service, /project-v2-formula-volume/);
+  assert.match(service, /Сумма услуги/);
+  assert.match(service, /money && line.kind !== 'included'/);
+  assert.match(service, /data-inline-price="\$\{academyEsc\(line.key\)\}"/);
+  assert.match(service, /onchange="projectCardSetPrice/);
+  assert.match(service, /onclick="projectCardSelectLine/);
+  assert.match(service, /onclick="projectCardRemoveLine/);
+  assert.match(service, /economics && !excluded/);
+  assert.match(html, /project-feed-services \[data-project-direction="solar_film"\] \{ --v2-service-hue:#f97316; \}/);
+  assert.match(html, /project-feed-services \[data-project-direction="smart_film"\] \{ --v2-service-hue:#a855f7; \}/);
+  assert.match(html, /project-feed-services \[data-project-direction="protective_film"\] \{ --v2-service-hue:#3b82f6; \}/);
+  assert.match(html, /project-feed-services \[data-project-direction="decorative_film"\] \{ --v2-service-hue:#22c55e; \}/);
+  assert.match(html, /project-feed-services \[data-project-direction="privacy_film"\] \{ --v2-service-hue:#94a3b8; \}/);
+});
