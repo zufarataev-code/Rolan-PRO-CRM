@@ -9703,6 +9703,20 @@ function historyRemoveLine(oid, type, id) {
   projectEstimateMarkChanged(o, 'Услуга убрана в карточке ввода');
   save(); historyRefresh(oid);
 }
+/** Only a manually added, unlinked duplicate of a legacy carry-forward is eligible here. */
+function historyManualPaymentDuplicate(o, payment) {
+  if (!o || !payment || currentUser()?.role !== 'owner' || !historyCardEditable(o) || historyIsDraft(o)) return false;
+  if (payment.legacyPaid || payment.confirmed || payment.confirmedAt || payment.bankTransactionId || payment.kpDepositId || payment.stripeSessionId || payment.stripePaymentIntentId || payment.method === 'stripe' || payment.method === 'card') return false;
+  const cents = Math.round((Number(payment.amount) || 0) * 100);
+  return cents > 0 && (o.payments || []).some(other => other.id !== payment.id && other.legacyPaid === true && Math.round((Number(other.amount) || 0) * 100) === cents && historyDateValue(other.date) < historyDateValue(payment.date));
+}
+function historyRemoveManualPaymentDuplicate(oid, paymentId) {
+  const o = getOrder(oid);
+  const payment = (o?.payments || []).find(p => p.id === paymentId);
+  if (!historyManualPaymentDuplicate(o, payment)) { alert('Эта запись не является ручным дублем старой оплаты. Ничего не изменено.'); return; }
+  // Reuse the existing owner payment-removal operation with its explicit confirmation.
+  deleteOrderPayment(oid, paymentId, { historicalDuplicate: true });
+}
 function historySetField(oid, field, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
@@ -10700,7 +10714,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Оплачено клиентом, $<input ${recordedPayments.length ? 'disabled' : dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
         <label class="hist-f">Дата оплаты<input ${recordedPayments.length ? 'disabled' : dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
-      ${recordedPayments.length ? `<div class="hist-note" data-hist-payments-ledger><b>Записанные поступления</b>${recordedPayments.map(p => `<div class="hist-auto"><span>${academyEsc(historyDateValue(p.date) || 'Без даты')} · ${academyEsc(p.method || 'Старый учёт')}</span><b>${fmtMoneyCents(Number(p.amount)||0)}</b></div>`).join('')}<small>Итог из поступлений. Не добавляйте повторный платёж вместо исправления старой записи.</small>${Math.abs(paidShown - (Number(o.paid)||0)) >= 0.01 ? '<div class="hist-warn">Сумма в списке отличается от старой отметки оплаты — требуется сверка.</div>' : ''}</div>` : ''}
+      ${recordedPayments.length ? `<div class="hist-note" data-hist-payments-ledger><b>Записанные поступления</b>${recordedPayments.map(p => `<div class="hist-auto"><span>${academyEsc(historyDateValue(p.date) || 'Без даты')} · ${academyEsc(p.method || 'Старый учёт')}</span><b>${fmtMoneyCents(Number(p.amount)||0)}</b>${historyManualPaymentDuplicate(o,p) ? `<button type="button" class="hist-link hist-danger" data-hist-payment-duplicate onclick="historyRemoveManualPaymentDuplicate('${o.id}','${jsQuote(p.id)}')">Убрать ручной дубль</button>` : ''}</div>`).join('')}<small>Итог из поступлений. Не добавляйте повторный платёж вместо исправления старой записи.</small>${Math.abs(paidShown - (Number(o.paid)||0)) >= 0.01 ? '<div class="hist-warn">Сумма в списке отличается от старой отметки оплаты — требуется сверка.</div>' : ''}</div>` : ''}
       ${o.quickEntry && !closed ? historyPaymentHtml(o, editable) : ''}
       ${o.quickEntry && !closed && editable && owner ? `<div class="hist-g2">
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label><span></span>

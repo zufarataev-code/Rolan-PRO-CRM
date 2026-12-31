@@ -23386,10 +23386,17 @@ function addOrderPayment(orderId, data) {
   save();
 }
 
-function deleteOrderPayment(orderId, paymentId) {
+function deleteOrderPayment(orderId, paymentId, opts = {}) {
   const o = getOrder(orderId);
   if (!o) return;
-  if (!confirm('Удалить отметку о поступлении?')) return;
+  const payment = orderPayments(o).find(p => p.id === paymentId);
+  if (!payment) return;
+  if (opts.historicalDuplicate && (typeof historyManualPaymentDuplicate !== 'function' || !historyManualPaymentDuplicate(o,payment))) return;
+  if (!confirm(opts.historicalDuplicate ? `Удалить только ошибочную ручную запись ${fmtMoneyCents(Number(payment.amount)||0)} от ${fmtDate(payment.date)}? Старые поступления сохранятся.` : 'Удалить отметку о поступлении?')) return;
+  if (opts.historicalDuplicate) {
+    o.timeline = o.timeline || [];
+    o.timeline.push({at: new Date().toISOString(), by: state.currentUserId || null, key: 'payment_record_corrected', note: 'Исправлен ручной дубль исторической оплаты'});
+  }
   o.payments = orderPayments(o).filter(p => p.id !== paymentId);
   o.paid = orderPaidTotal(o);
   save();

@@ -213,3 +213,16 @@ test('recorded payments show the actual ledger and cannot be overwritten by the 
   ctx.historySetField('o1','paid',700);
   assert.equal(alerts.length,1); assert.equal(o.paid,700); assert.equal(o.payments.length,2);
 });
+
+
+test('only the owner can request removal of an unlinked manual duplicate of legacy payment', () => {
+  const o=draft(); Object.assign(o,{status:'completed',quickEntryDraft:false,quickProjectImportedCompleted:true,paid:700,payments:[{id:'old',amount:700,date:'2026-11-06',legacyPaid:true},{id:'new',amount:700,date:'2026-12-31',method:'zelle'}]});
+  const {ctx}=sandbox([o]); const requests:unknown[][]=[]; ctx.deleteOrderPayment=(...args:unknown[])=>requests.push(args);
+  assert.equal(ctx.historyManualPaymentDuplicate(o,o.payments[0]),false);
+  assert.equal(ctx.historyManualPaymentDuplicate(o,o.payments[1]),true);
+  assert.match(ctx.renderHistoryEntryCard(o),/data-hist-payment-duplicate/);
+  ctx.historyRemoveManualPaymentDuplicate('o1','new'); assert.equal(requests.length,1); assert.equal(requests[0][1],'new');
+  assert.equal(o.payments.length,2,'preview and routing do not themselves remove records');
+  o.payments[1].bankTransactionId='linked'; assert.equal(ctx.historyManualPaymentDuplicate(o,o.payments[1]),false);
+  delete o.payments[1].bankTransactionId; const manager=sandbox([o],'manager').ctx; assert.equal(manager.historyManualPaymentDuplicate(o,o.payments[1]),false);
+});
