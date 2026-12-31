@@ -585,8 +585,8 @@ html:has(.rp-crm-working-section.is-shown) body {
 
   /* The caption of a neon colour: deepened on the light panel, lightened on the dark one, 4.5:1 or more. */
   .rp-crm .crm-neon-ink {
-    color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
-    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 54%, #06231d) !important;
+    color: color-mix(in srgb, var(--crm-neon) 36%, #06231d) !important;
+    -webkit-text-fill-color: color-mix(in srgb, var(--crm-neon) 36%, #06231d) !important;
   }
 
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-neon-ink {
@@ -2177,7 +2177,7 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
   html:not([data-rp-crm-theme="emerald"]) body .rp-crm .crm-wk .crm-wk-card {
     --crm-wk-halo: 0.95;
   }
-  html body .rp-crm .crm-wk .crm-wk-card * {
+  html body .rp-crm .crm-wk .crm-wk-card :not(.crm-semantic-chip) {
     background: transparent !important;
     color: var(--crm-wk-card-ink) !important;
     -webkit-text-fill-color: var(--crm-wk-card-ink) !important;
@@ -2207,8 +2207,8 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm .crm-cal-district { color: #002e
     color: var(--crm-cal-ink) !important;
     -webkit-text-fill-color: var(--crm-cal-ink) !important;
   }
-  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) :is(div, span, b, a, i, strong),
-  html body .rp-crm .crm-cal-row :is(span, i),
+  html body .rp-crm .crm-cal-event:not(.crm-wk-card):not(.crm-cal-group) :is(div, span, b, a, i, strong):not(.crm-semantic-chip),
+  html body .rp-crm .crm-cal-row :is(span, i):not(.crm-semantic-chip),
   html body .rp-crm .crm-cal-mini {
     color: var(--crm-cal-ink) !important;
     -webkit-text-fill-color: var(--crm-cal-ink) !important;
@@ -2397,4 +2397,16 @@ html body .rp-crm .crm-semantic-chips[data-compact] .crm-semantic-chip {
 }
 html body .rp-crm .crm-wk-card .crm-semantic-chips .crm-semantic-chip {
   font-size:8px; padding:1px; width:100%;
+}
+
+/* The project direction badge is a separate painted tile, never inherits card or theme ink. */
+@layer base {
+  html body .rp-crm :is(.crm-cal-event,.crm-cal-row,.crm-cal-mini,.rp-kanban-card) .crm-semantic-chips span.crm-semantic-chip[data-semantic] {
+    background: var(--semantic-bg) !important;
+    background-color: var(--semantic-bg) !important;
+    background-image: none !important;
+    color: var(--semantic-ink) !important;
+    -webkit-text-fill-color: var(--semantic-ink) !important;
+    opacity: 1 !important;
+  }
 }

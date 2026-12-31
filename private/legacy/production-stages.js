@@ -3462,10 +3462,10 @@ function projectDirectionWindowHtml(o, directionKey, step) {
       ${edit && money ? `<label class="rp-dirwin-toggle"><input type="checkbox" ${excludedDir ? '' : 'checked'} onchange="projectToggleDirectionIncluded('${o.id}','${jsQuote(directionKey)}',this.checked); openProjectDirectionWindow('${o.id}','${jsQuote(directionKey)}','services')"> Направление входит в расчёт и КП</label>` : ''}`;
   }
   const next = index < steps.length - 1
-    ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(directionKey)}','${steps[index + 1].id}')">Далее: ${steps[index + 1].label.toLowerCase()} →</button>`
-    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProjectDirectionWindow()">✓ Готово — к проекту</button>`;
+    ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:var(--dir-ink,#fff) !important" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(directionKey)}','${steps[index + 1].id}')">Далее: ${steps[index + 1].label.toLowerCase()} →</button>`
+    : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:var(--dir-ink,#fff) !important" onclick="closeProjectDirectionWindow()">✓ Готово — к проекту</button>`;
   return `<div class="modal-backdrop order-workspace-backdrop" onclick="if(event.target===this) closeProjectDirectionWindow()">
-    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin" style="--workspace-color:${academyEsc(tone.color)};--dir-color:${academyEsc(tone.color)};--dir-tint:${academyEsc(tone.tint)};--dir-deep:${academyEsc(tone.deep)}" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Направление ${academyEsc(direction.title)}">
+    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin" style="--workspace-color:${academyEsc(tone.color)};--dir-color:${academyEsc(tone.color)};--dir-tint:${academyEsc(tone.tint)};--dir-deep:${academyEsc(tone.deep)};--dir-ink:${typeof rpFillInk === 'function' ? rpFillInk(tone.color) : '#000000'}" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Направление ${academyEsc(direction.title)}">
       <header class="order-workspace-modal-head rp-dirwin-head">
         <button type="button" class="workspace-back" onclick="closeProjectDirectionWindow()">← К проекту</button>
         <div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon rp-dirwin-icon">${rpIcon(tone, 20)}</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)}${money ? ` · <span class="rp-dirwin-sum">${fmtMoney(total)}</span>` : ''}</div><h3>${academyEsc(direction.title)}</h3></div></div>
@@ -6817,7 +6817,7 @@ function installWindowHtml(o) {
         <label class="install-note">Заметка бригаде<input value="${academyEsc(d.note || '')}" placeholder="доступ, парковка, что взять" onchange="installDraftSet('note', this.value)"></label>
       </div>
       <div class="rp-dirwin-foot install-foot">
-        ${row.done ? '' : `<button type="button" class="btn-primary rp-dirwin-next" style="background:${row.meta.color} !important;border-color:${row.meta.color} !important;color:#fff !important" onclick="installSaveService('${o.id}','${jsQuote(row.group.id)}')">${whole ? 'Назначить на весь проект' : 'Назначить эту услугу'}</button>`}
+        ${row.done ? '' : `<button type="button" class="btn-primary rp-dirwin-next" style="background:${row.meta.color} !important;border-color:${row.meta.color} !important;color:${typeof rpFillInk === 'function' ? rpFillInk(row.meta.color) : '#000000'} !important" onclick="installSaveService('${o.id}','${jsQuote(row.group.id)}')">${whole ? 'Назначить на весь проект' : 'Назначить эту услугу'}</button>`}
         <button type="button" class="btn-ghost w-full" onclick="openInstallWindow('${o.id}')">Пока не назначать</button>
         ${row.planned && !row.done && !PROJECT_SCHEDULED_STATUSES.includes(o.status) ? `<button type="button" class="btn-ghost w-full text-red-600" onclick="installClearService('${o.id}','${jsQuote(row.group.id)}')">Снять назначение</button>` : ''}
       </div>`);
