@@ -83,7 +83,7 @@ test("an older project keeps its smart write-off until the owner's purchase repl
 });
 
 test("the film cost takes the purchase in place of the warehouse price, and solar stays on the warehouse", () => {
-  const cost = fn(stages, "orderFilmCost");
+  const cost = ["historicalMeasuredFilmBasis", "orderMeasuredFilmCost", "canonicalOrderFilmCost"].map(name=>fn(html,name)).join("\n") + "\n" + fn(stages, "orderFilmCost");
   const order: any = smartOrder({ _inventoryDeducted: true, _inventoryMaterialCost: 1671,
     _inventoryLog: [{ catId: "smart95", materialCost: 1631 }, { catId: "solar70", materialCost: 40 }] });
   const { ctx } = sandbox("owner", order, { projectIncludedDirectionOrder: (o: any) => o });
@@ -94,7 +94,7 @@ test("the film cost takes the purchase in place of the warehouse price, and sola
 });
 
 test("a completed import: the server's new snapshot leaves smart out, an older one is corrected on the spot", () => {
-  const cost = fn(stages, "orderFilmCost");
+  const cost = ["historicalMeasuredFilmBasis", "orderMeasuredFilmCost", "canonicalOrderFilmCost"].map(name=>fn(html,name)).join("\n") + "\n" + fn(stages, "orderFilmCost");
   const older: any = smartOrder({ quickProjectImportedCompleted: true, _historicalMaterialCost: 540 + 60,
     _inventoryLog: [{ catId: "smart95", materialCost: 540 }] });
   const { ctx } = sandbox("owner", older, { projectIncludedDirectionOrder: (o: any) => o });

@@ -34,6 +34,7 @@ function sandbox(order: any, role = "owner") {
     refreshQuickProjectEntry: () => {},
     projectServiceGroups: (o: any) => [{ id: "offering:mag", lines: [], windows: [] }, ...(o.extraServices || []).filter((l: any) => l.quickProjectLine).map((l: any) => ({ id: `line:${l.id}`, lines: [l], windows: [] }))],
     projectServiceAssignment: (o: any, group: any) => (o.serviceSchedules || []).find((p: any) => p.id === group.id) || { id: group.id, installerIds: o.installerIds || [], installationAt: "2026-11-14T09:00:00" },
+    orderFilmCost: () => 0, historicalMeasuredFilmBasis: () => "",
     calcFilmPlan: () => ({}), filmPlanUsageByCatalog: () => ({ sp70: { consumedSqft: 562 } }),
     quickFilmAllowanceFactor: () => 1.25,
   });

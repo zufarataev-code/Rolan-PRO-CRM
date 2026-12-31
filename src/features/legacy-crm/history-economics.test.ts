@@ -32,6 +32,7 @@ function sandbox(order: any, opts: { staff?: number; managerPct?: number; gross?
     projectServiceGroups: (o: any) => quick(o).map((l: any) => ({ id: `line:${l.id}`, lines: [l], windows: [] })),
     projectServiceAssignment: () => ({ installerIds: [], installationAt: "" }),
     serviceOffering: () => null, serviceOfferingUnitShort: (l: any) => l.unit || "sq ft", projectLineUsesFilm: () => false,
+    orderFilmCost: () => 0, historicalMeasuredFilmBasis: () => "",
     calcFilmPlan: () => ({}), filmPlanUsageByCatalog: () => ({}), quickFilmAllowanceFactor: () => 1.25,
     projectEstimateExpenseLabel: (t: string) => t, projectEstimateMarkChanged: () => {}, save: () => calls.push("save"),
     render: () => {}, preservePositionForNextRender: () => {}, refreshQuickProjectEntry: () => {},

@@ -31,12 +31,12 @@ test('historical entry first creates one draft project, then opens the canonical
 });
 
 test('completed historical material cost is frozen instead of following later warehouse prices', () => {
-  const cost = fn(html, 'orderFilmCost');
+  const cost = fn(html, 'canonicalOrderFilmCost');
   const productionCost = fn(stages, 'orderFilmCost');
   assert.match(cost, /quickProjectImportedCompleted === true && Number\.isFinite\(o\._historicalMaterialCost\)/);
-  assert.match(productionCost, /quickProjectImportedCompleted === true && Number\.isFinite\(o\._historicalMaterialCost\)/);
+  assert.match(productionCost, /return canonicalOrderFilmCost\(o\)/);
   assert.ok(cost.indexOf('_historicalMaterialCost') < cost.indexOf('_inventoryMaterialCost'));
-  assert.ok(productionCost.indexOf('_historicalMaterialCost') < productionCost.indexOf('_inventoryMaterialCost'));
+  assert.match(fn(html, 'orderFilmCost'), /return canonicalOrderFilmCost\(o\)/);
 });
 
 test('completed historical supply cost is frozen instead of following later warehouse receipts', () => {
