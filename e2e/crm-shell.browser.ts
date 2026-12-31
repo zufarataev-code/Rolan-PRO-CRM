@@ -200,6 +200,9 @@ async function main() {
             assert.equal('calendar' in model, false);
             assert.equal('districts' in model, false);
             await page.locator('[data-owner-period-table]').waitFor({state:'visible'});
+            const ownsScroll = await page.locator('[data-owner-period-table] thead').evaluate((head:HTMLElement) =>
+              head.offsetParent === head.closest('[data-owner-period-table]'));
+            assert.ok(ownsScroll, "hidden financial header must stay inside its own scroll port");
             const periodLayout = await sideways(page, viewport.width);
             assert.ok(periodLayout.scroll <= periodLayout.inner && !periodLayout.offenders.length, JSON.stringify(periodLayout));
           }

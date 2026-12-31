@@ -98,8 +98,11 @@ export function OwnerHome() {
 
         .is-owner-home .crm-home-ad-cell > span { display:block; white-space:normal; overflow-wrap:anywhere; }
         @media (max-width: 720px) {
+          /* The visually hidden table header must be positioned inside the scroll port,
+             otherwise its absolute static position expands the browser document. */
+          .rp-crm .is-owner-home .crm-home-pulse { position:relative; }
           .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days { display:block; width:100%; min-width:0; }
-          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+          .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days thead { position:absolute; inset:0 auto auto 0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
           .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days tbody { display:grid; gap:10px; width:100%; }
           .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-width:0; gap:2px 8px; border:1px solid var(--lg-line, #d2e3da); border-radius:8px; padding:6px; }
           .rp-crm .is-owner-home .crm-home-pulse .crm-m-table.is-days th[scope="row"] { grid-column:1/-1; text-align:left; font-weight:700; }

@@ -16,3 +16,7 @@ Actual end-to-end performance requires production smoke testing after approved r
 ## Accounting boundary
 
 Google Ads delivery cost, posted bank debit, and manually entered CRM cash rows are independently labeled and never added together. Coverage of all channels and transaction matching is not proven. A Dec 20 Google cost, Dec 22 Meta bank debit and Jan 1 bank settlement stay in their separate date series through day/month changes; known zero differs from missing data. The existing project advertising budget remains inside the explicitly estimated profit until full ad expense reconciliation. Bank posting is not delivery cost. No payments or financial records are changed by this view.
+
+### Mobile scroll regression, following integrated CI
+
+Previous integrated CI reported browser-window scroll instead of the shell's inner scroll at 390 px. Actual React OwnerHome rendered in a synthetic shell using the CRM CSS reproduced the issue (root scrolled 396 px at 375 width and 294 px at 390, with the hidden thead positioned relative to the document). Anchoring that header at the top of its own positioned report wrapper makes window scroll exactly zero while internal main scroll stays 640 px, both themes at both widths. Desktop remains unchanged. The existing topbar E2E is unchanged; the selected-period E2E now also asserts the hidden header's containing block.
