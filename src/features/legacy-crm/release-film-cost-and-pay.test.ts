@@ -140,7 +140,7 @@ test("a manager's lines in the weekly statement: percent formula, no crew detail
   const order = { id: "p1", number: "P-1", clientId: "c1", managerId: "m1", installerIds: ["m1", "i1"], laborHours: {} };
   const ctx: any = vm.createContext({
     Intl, db: { payrollWeekMarks: [{ userId: "m1", weekStart: "2027-02-08", amount: 500 }] }, getOrder: () => order, getClient: () => ({ name: "Test client" }),
-    currentUser: () => ({ role: "owner" }), academyEsc: (value: unknown) => String(value), fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`, fmtDate: (value: string) => value.slice(0, 10),
+    currentUser: () => ({ role: "owner" }), academyEsc: (value: unknown) => String(value), fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`, fmtMoneyCents: (value: number) => `$${Number(value).toFixed(2)}`, fmtDate: (value: string) => value.slice(0, 10),
     projectLines: () => [{ name: "Crew work", qty: 10, unit: "sqft", installerPay: 77, installerIds: [] }],
     getUser: (id: string) => ({ id, role: id === "i1" ? "installer" : "manager" }), installerRateForQuickLine: () => 7.7,
     payrollSalaryAccruals: (_user: unknown, from: Date, to: Date) => Array.from({ length: Math.round((to.getTime() - from.getTime()) / 864e5) }, () => ({ amount: 100 / 3 })),

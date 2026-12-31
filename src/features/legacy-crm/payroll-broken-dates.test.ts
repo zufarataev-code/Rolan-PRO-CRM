@@ -27,7 +27,7 @@ const week = [new Date(2026, 11, 14), new Date(2026, 11, 20, 23, 59, 59)];
 
 test("a broken date is not in every week; the next real date of the work is used", () => {
   const calc = new Function("getUser", "payrollSalaryAccruals", "projectStages", "historicalProjectInstallerAccruals", "orderInstallerPayoutForUser", "orderActualAreaSqft", "db",
-    `${fn(stages, "calcUserPayoutForPeriod")}; return calcUserPayoutForPeriod;`)(
+    `${fn(stages, "payrollOrderAccrualPaid")}; ${fn(stages, "calcUserPayoutForPeriod")}; return calcUserPayoutForPeriod;`)(
     () => ({ id: "u1", payConfig: { type: "per_sqft" } }), () => [], () => [], () => [], () => 100, () => 40, { orders: [] });
   const orders = [
     { id: "a", number: "#900", installerIds: ["u1"], installationDoneAt: "T12:00:00.000Z", installationAt: "2026-10-02T18:00:00.000Z" },

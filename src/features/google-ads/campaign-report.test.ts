@@ -41,7 +41,7 @@ test("completed fixed job obligations count before payment and reconcile partial
   const workspace = { orders: [project], users: [user] };
   const source = readFileSync("private/legacy/production-stages.js", "utf8");
   const context = vm.createContext({ db: workspace, getUser: () => user, projectStages: (value: any) => value.productionStages });
-  vm.runInContext(source.slice(source.indexOf("function calcUserPayoutForPeriod("), source.indexOf("function markPayoutPaid(")), context);
+  vm.runInContext(source.slice(source.indexOf("function payrollOrderAccrualPaid("), source.indexOf("function markPayoutPaid(")), context);
   assert.equal(vm.runInContext("calcUserPayoutForPeriod('fixed-installer', new Date('2026-10-01'), new Date('2026-10-25')).total", context), 200);
   assert.equal(googleAdsProjectMoney(project, workspace).directCost.toFixed(2), "200.00");
   project.payouts.push({ userId: user.id, stageId: null, type: "fixed_per_job", amount: 75, paid: true });

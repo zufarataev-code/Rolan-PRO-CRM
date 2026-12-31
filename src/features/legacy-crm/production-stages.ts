@@ -1,3 +1,4 @@
+import { actualGlassAreaSqft, resolveDirectoryMeasuredInstallerRate, splitInstallerCrewCents, measuredInstallerPayFactor } from "../../../private/legacy/installer-rate-core.js";
 import { canonicalFilmCategory, directionMoveAllowed, projectDirectionMoves, rekeyDirectionRecords, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
 import { scopeApprovalServiceIds, serviceScopeApproved } from './service-scope-approvals';
 import { createHash } from 'node:crypto';
@@ -66,35 +67,33 @@ export function stageAssignments(order: Row, serviceId: string): Row | null {
     externalExecutor: stages.some(stage => rows(stage.contractors).length > 0), stagesComplete: stages.every(stagePlanComplete) };
 }
 
-function windowArea(win: Row): number {
-  if (rows(win.panels).length && win.actualPanels == null) {
-    return rows(win.panels).filter(panel => Number(panel.width) > 0 && Number(panel.height) > 0).reduce((sum, panel) => sum + Number(panel.width || 0) * Number(panel.height || 0) / 92903.04, 0) * Number(win.qty || 1);
-  }
-  return Number(Number(win.actualWidth) > 0 ? win.actualWidth : win.width || 0) * Number(Number(win.actualHeight) > 0 ? win.actualHeight : win.height || 0)
-    * Number(Number(win.actualQty) > 0 ? win.actualQty : win.qty || 1) / 92903.04;
-}
+
 
 /** Existing service rate and saved dimensions, never a submitted payroll total. */
 export function serviceLaborBudget(payload: Row, order: Row, serviceId: string, user?: Row): number {
   const settings = payload.settings || {};
-  const pc = user?.payConfig || {};
   const windows = rows(order.measurements?.rooms).flatMap(room => rows(room.windows)).filter(win =>
     (win.offeringId ? `offering:${win.offeringId}` : `direction:${win.measureScope || order.serviceType || 'solar_film'}`) === serviceId);
   const lines = rows(order.extraServices).filter(line => `line:${line.id}` === serviceId);
   const amountFor = (item: Row, sqft: boolean) => {
     const offering = rows(settings.serviceOfferings).find(value => value.id === item.offeringId);
     const film = rows(settings.catalog).find(value => value.id === item.catalogId);
-    const category = canonicalFilmCategory(film?.category || item.measureScope || item.serviceType || order.serviceType);
+    const category = canonicalFilmCategory(item.measureScope || item.serviceType || film?.category || order.serviceType);
     const code = ({ solar: 'SOLAR_FILM', smart: 'SMART_FILM', protective: 'SAFETY_FILM', decorative: 'DECORATIVE_FILM', privacy: 'PRIVACY_FILM' } as Row)[category];
     const savedOrder = rows(payload.orders).find(value => value.id === order.id);
     const savedItem = [...rows(savedOrder?.extraServices), ...rows(savedOrder?.measurements?.rooms).flatMap(room => rows(room.windows))].find(value => value.id === item.id);
-    const own = Number(savedItem?.offeringInstallerRate ?? offering?.installerRatePerSqft) || 0;
-    const rate = own > 0 ? own : sqft
-      ? Number(pc.ratesByCategory?.[category] || pc.ratePerSqft || settings.installerRates?.serviceTypes?.[code]
-        || settings.installerRates?._defaults?.[category] || settings.installerRates?._defaults?.other || 2.5)
-      : Number(pc.ratesByWorkType?.[item.type] || settings.installerRates?.workTypes?.[item.type] || 0);
-    const quantity = windows.includes(item) ? windowArea(item) : Number(item.qty) || 0;
-    const coefficient = sqft ? Number(settings.complexityCoefs?.[order.complexity || 'standard'] ?? 1) : 1;
+    const own = savedItem?.offeringInstallerRate ?? offering?.installerRatePerSqft;
+    const explicitService = Boolean(item.offeringId || savedItem?.offeringInstallerRate != null);
+    const directoryRate = sqft && !explicitService
+      ? resolveDirectoryMeasuredInstallerRate(settings.serviceOfferings, category, item.catalogId, canonicalFilmCategory) : null;
+    const filmName = film ? `${film.brand} ${film.model}` : item.filmType;
+    const historicalFilmRate = windows.includes(item) ? settings.installerRates?.types?.[filmName] : undefined;
+    const rate = explicitService ? Math.max(0, Number(own) || 0) : sqft
+      ? directoryRate ?? (historicalFilmRate != null ? Math.max(0, Number(historicalFilmRate) || 0) : Number(settings.installerRates?.serviceTypes?.[code]
+        || settings.installerRates?._defaults?.[category] || settings.installerRates?._defaults?.other || 2.5))
+      : Number(settings.installerRates?.workTypes?.[item.type] || 0);
+    const quantity = windows.includes(item) ? actualGlassAreaSqft(item) : Number(item.qty) || 0;
+    const coefficient = windows.includes(item) ? measuredInstallerPayFactor(settings, order, item) : sqft ? Number(settings.complexityCoefs?.[order.complexity || 'standard'] ?? 1) : 1;
     return quantity * rate * coefficient;
   };
   return money(windows.reduce((sum, win) => sum + amountFor(win, true), 0)
@@ -103,7 +102,7 @@ export function serviceLaborBudget(payload: Row, order: Row, serviceId: string, 
 
 export function stagePayroll(payload: Row, order: Row, stage: Row): Row[] {
   const ids: string[] = [...new Set<string>(stage.installerIds || [])].sort();
-  return ids.map((userId, index) => {
+  return ids.map((userId) => {
     const user = rows(payload.users).find(value => value.id === userId);
     if (user?.payConfig?.type !== 'per_sqft') return { userId, amount: 0 };
     const stages = productionStages(order, stage.serviceId).sort((a,b) => a.id.localeCompare(b.id));
@@ -111,7 +110,7 @@ export function stagePayroll(payload: Row, order: Row, stage: Row): Row[] {
     const budgetCents = Math.round(serviceLaborBudget(payload, order, stage.serviceId, user) * 100);
     const totalCents = Math.round(budgetCents * (before + stage.laborSharePct) / 100) - Math.round(budgetCents * before / 100);
     // Round the entire stage budget first; deterministic cent allocation.
-    return { userId, amount: (Math.floor(totalCents / ids.length) + (index < totalCents % ids.length ? 1 : 0)) / 100 };
+    return { userId, amount: splitInstallerCrewCents(totalCents, ids, userId) / 100 };
   });
 }
 

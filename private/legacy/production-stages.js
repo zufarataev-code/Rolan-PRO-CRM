@@ -488,7 +488,9 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
     const crewCount = Math.max(1, new Set(line.installerIds || []).size);
     // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets: split equally,
     // no senior bonus on top (Owner, 2026-12-22: the typed sum is split equally).
-    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
+    const base = Math.max(0, Number(line.installerPay) || 0);
+    const share = typeof splitInstallerCrewCents === 'function' ? splitInstallerCrewCents(Math.round(base * 100), line.installerIds, user.id) / 100 : base / crewCount;
+    const amount = share * (line.installerPayTyped ? 1 : seniorFactor);
     return {
       kind: pc.type,
       orderId: o.id,
@@ -1445,6 +1447,10 @@ function payrollWorkLabel(o) {
   const names = [...new Set((typeof projectLines === 'function' ? projectLines(o) : []).map(line => String(line.name || '').trim()).filter(Boolean))];
   return names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` и ещё ${names.length - 3}` : '') : 'Работы по проекту';
 }
+/** An actual payout settles only its own project accrual. Cash adjustments and stage payouts are separate. */
+function payrollOrderAccrualPaid(order, userId, stageId = null, accrualId = null) {
+  return (order?.payouts || []).filter(p => p.userId === userId && p.paid && (p.stageId || null) === (stageId || null) && (p.accrualId || null) === (accrualId || null)).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+}
 function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
@@ -1485,7 +1491,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     if (historicalAccruals.length) {
       historicalAccruals.forEach(item => {
         if (!inPeriod(item.date)) return;
-        const paid = (original.payouts || []).filter(p => p.userId === u.id && p.paid && (p.accrualId || null) === item.accrualId).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const paid = payrollOrderAccrualPaid(original, u.id, item.stageId, item.accrualId);
         breakdown.push({ ...item, paid: paid >= item.amount });
         total += item.amount;
       });
@@ -1525,7 +1531,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       label = `Фикс $${pc.fixedPerJob}`;
     }
     if (amount > 0) {
-      const isPaid = (o.payouts || []).filter(p => p.userId === u.id && p.paid).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) >= amount;
+      const isPaid = payrollOrderAccrualPaid(o, u.id) >= amount - 0.005;
       breakdown.push({ kind: pc.type, orderId: o.id, orderNumber: o.number, label, amount, date: dateField, paid: isPaid });
       total += amount;
     }
@@ -1554,7 +1560,7 @@ function markPayoutPaid(userId, startISO, endISO) {
     if (!b.orderId && b.accrualId) {
       return { stageId: null, accrualId: b.accrualId, orderId: null, kind: b.kind, amount: Number(Math.max(0, b.amount - payrollPaidForAccrual(userId, b.accrualId)).toFixed(2)), date: b.date || null, periodStart: startISO, periodEnd: endISO };
     }
-    const alreadyPaid = b.orderId ? (getOrder(b.orderId)?.payouts || []).filter(p => p.userId === userId && p.paid && (p.stageId || null) === (b.stageId || null) && (p.accrualId || null) === (b.accrualId || null)).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) : payrollPaidForPeriod(userId, start, end);
+    const alreadyPaid = b.orderId ? payrollOrderAccrualPaid(getOrder(b.orderId), userId, b.stageId, b.accrualId) : payrollPaidForPeriod(userId, start, end);
     return { stageId: b.stageId || null, accrualId: b.accrualId || null, orderId: b.orderId || null, kind: b.kind, amount: Math.max(0, b.amount - alreadyPaid), date: b.date || null, periodStart: startISO, periodEnd: endISO };
   }).filter(x => x.amount > 0);
   // Under the profit plan a month's percent can go down after a payout (a cost came in later): what was
@@ -11149,7 +11155,7 @@ function installerFrenchFactor(win) {
   return ['french_window', 'french_door_single', 'french_door_double', 'french_door'].includes(type) ? 1.2 : 1;
 }
 function installerWindowPayFactor(o, win) {
-  return payrollPieceRateOn() ? installerFrenchFactor(win) : installerComplexityFactor(o);
+  return typeof measuredInstallerPayFactor === 'function' ? measuredInstallerPayFactor(db.settings, o, win) : payrollPieceRateOn() ? installerFrenchFactor(win) : installerComplexityFactor(o);
 }
 /** Item 11 stays off until the owner turns it on. */
 function marginGuardEnabled() {
@@ -11244,6 +11250,10 @@ function orderQuickInstallerPayoutForUser(o, user) {
 function orderInstallerBrigadeBase(o) {
   const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
   const k = piece ? 1 : installerComplexityFactor(o);
+  const measuredLines = typeof projectLines === 'function' ? projectLines(o).filter(line => !line.excluded && (line.windows || []).length) : [];
+  if (measuredLines.length && measuredLines.every(line => Number.isFinite(line.installerPay))) {
+    return measuredLines.reduce((sum, line) => sum + Number(line.installerPay), 0) + orderAdditionalWorkPayoutForUser(o, null, 1);
+  }
   const film = measureAllWindows(o).length
     ? measureAllWindows(o).reduce((sum, { win }) => sum + windowActualAreaSqft(win) * installerRateForWindow(null, win) * (piece && typeof installerFrenchFactor === 'function' ? installerFrenchFactor(win) : 1), 0)
     : projectQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line), 0);
@@ -16067,7 +16077,7 @@ function installerLineCoefficient(order, line) {
 function installerLineRate(line) {
   if ((line?.windows || []).length && typeof installerRateForWindow === 'function') {
     const windowRate = Number(installerRateForWindow(null, line.windows[0])) || 0;
-    if (windowRate > 0) return windowRate;
+    return Math.max(0, windowRate);
   }
   if (typeof installerRateForQuickLine === 'function') {
     const quickRate = Number(installerRateForQuickLine(null, line)) || 0;
@@ -16083,7 +16093,7 @@ function installerLineRate(line) {
 /** One installer share: qty × rate × k ÷ staff on that service. Contractor work pays the installer nothing. */
 function installerServiceShareLines(order, userId) {
   if (!order || !userId || typeof projectLines !== 'function') return [];
-  const lines = projectLines(order);
+  const lines = projectLines(order).filter(line => !line.excluded);
   const windowOfferings = new Set(lines.filter(line => (line.windows || []).length && line.offeringId).map(line => line.offeringId));
   // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
   // pays that sum once, split equally between its crew, instead of quantity × rate × coefficient.
@@ -16103,11 +16113,18 @@ function installerServiceShareLines(order, userId) {
     // Owner, 2026-12-21: the sum typed in «Монтажникам за услугу» is the whole crew's pay for this
     // service, instead of quantity × rate × coefficient — in payroll, the cabinet and the project's profit.
     const manual = typed ? typed.amount : (typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay((line.sources || [])[0] || line) : null);
-    const coef = manual != null ? 1 : installerLineCoefficient(order, line);
-    const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
-    const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
-    const amount = Math.round((total / crew) * 100) / 100;
-    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}) }];
+    // Measured services already have a crew budget in projectLines: the exact
+    // glass areas, each window's own rate and the configured complexity rule.
+    // Reusing it prevents payroll from multiplying the whole area by the first
+    // film rate or a second, hard-coded complexity coefficient.
+    const measuredBudget = manual == null && (line.windows || []).length > 0 && Number.isFinite(line.installerPay);
+    const coef = manual != null || measuredBudget ? 1 : installerLineCoefficient(order, line);
+    const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual)
+      : measuredBudget ? (qty > 0 ? Number(line.installerPay) / qty : 0) : installerLineRate(line);
+    const total = Math.round((manual != null ? manual : measuredBudget ? Number(line.installerPay) : qty * rate * coef) * 100) / 100;
+    const amount = typeof splitInstallerCrewCents === 'function'
+      ? splitInstallerCrewCents(Math.round(total * 100), crewIds, userId) / 100 : Math.round((total / crew) * 100) / 100;
+    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}), ...(measuredBudget ? { measuredBudget: true } : {}) }];
   });
 }
 /** The part of the share the owner typed for a service measured by windows: it takes no senior bonus. */
@@ -16298,7 +16315,7 @@ function payrollWeekStatementHtml(user, breakdown, start, end) {
       const miles = order ? (Number(order.travel?.miles) > 0 ? Number(order.travel.miles) : (Number(order.distanceKm) > 0 ? Number(order.distanceKm) / 1.609 : 0)) : 0;
       const silicone = services.filter(line => line.kind === 'silicone').reduce((sum, line) => sum + line.qty, 0);
       const removal = services.filter(line => line.kind === 'removal').reduce((sum, line) => sum + line.qty, 0);
-      const detail = services.length ? services.map(line => `${academyEsc(line.name)}${line.direction ? ` · ${academyEsc(line.direction)}` : ''}: ${line.qty || '—'} ${academyEsc(line.unit)} × ${fmtMoney(line.rate)} × ${line.coef} ÷ ${line.crew} = ${fmtMoney(line.amount)}`).join('<br>') : academyEsc(item.label || '');
+      const detail = services.length ? services.map(line => `${academyEsc(line.name)}${line.direction ? ` · ${academyEsc(line.direction)}` : ''}: ${line.qty || '—'} ${academyEsc(line.unit)}${line.measuredBudget ? ` · ставка с учётом работ ${fmtMoneyCents(line.rate)} · бригада ${fmtMoneyCents(line.total)}` : ` × ${fmtMoneyCents(line.rate)} × ${line.coef}`} ÷ ${line.crew} = ${fmtMoneyCents(line.amount)}`).join('<br>') : academyEsc(item.label || '');
       const status = item.kind === 'bonus' ? 'Бонус' : item.preliminary && !order ? 'предварительно' : order && !closed && !office ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
       return `<div class="payroll-statement-line" style="border-top:1px solid rgb(185 211 200 / .35);padding:.45rem 0">
         <div><b>${item.date ? academyEsc(fmtDate(item.date)) : '—'}</b> · ${order ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${order.id}')">${academyEsc(order.number || 'Проект')}</a>` : '—'}${client ? ` (${academyEsc(client)})` : ''}</div>

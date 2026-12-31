@@ -141,7 +141,7 @@ test('paying one week then the month allocates only the remaining accruals', () 
     { id: 'b', number: 'B', installerIds: ['i'], installationDoneAt: '2026-10-10T12:00:00', amount: 600 },
   ];
   const db = { orders, payrollPayments: [] as Array<{ amount: number; allocations: Array<{ amount: number }> }> };
-  const c = load(['payrollPeriodAllocatedAmount', 'payrollPaidForPeriod', 'payrollSalaryAccruals', 'calcUserPayoutForPeriod', 'markPayoutPaid'], {
+  const c = load(['payrollPeriodAllocatedAmount', 'payrollPaidForPeriod', 'payrollSalaryAccruals', 'payrollOrderAccrualPaid', 'calcUserPayoutForPeriod', 'markPayoutPaid'], {
     db, projectStages: () => [], getUser: () => ({ id: 'i', name: 'Installer', role: 'installer', payConfig: { type: 'per_sqft' } }),
     getOrder: (id: string) => orders.find(x => x.id === id), financeDate: (x: string) => new Date(x),
     orderInstallerPayoutForUser: (o: { amount: number }) => o.amount,
@@ -212,7 +212,7 @@ test('salary paid weekly then monthly leaves every day settled, including Februa
   for (const [year, month, days] of [[2026, 9, 31], [2026, 1, 28], [2028, 1, 29]]) {
     const user = { id: 'i', name: 'Employee', role: 'installer', payConfig: { type: 'salary', monthlySalary: 1000 } };
     const db = { orders: [], payrollPayments: [] as Array<{ amount: number }> };
-    const c = load(['payrollPeriodAllocatedAmount', 'payrollPaidForPeriod', 'payrollSalaryAccruals', 'calcUserPayoutForPeriod', 'markPayoutPaid'], {
+    const c = load(['payrollPeriodAllocatedAmount', 'payrollPaidForPeriod', 'payrollSalaryAccruals', 'payrollOrderAccrualPaid', 'calcUserPayoutForPeriod', 'markPayoutPaid'], {
       db, getUser: () => user, financeDate: (x: string) => new Date(x), getOrder: () => null,
       fmtMoney: String, uid: () => String(db.payrollPayments.length), state: { currentUserId: 'owner' },
       save: () => {}, render: () => {}, confirm: () => true, alert: () => {},

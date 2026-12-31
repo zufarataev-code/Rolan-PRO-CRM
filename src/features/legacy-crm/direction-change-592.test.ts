@@ -62,6 +62,7 @@ function sandbox(user: any = { id: 'owner', role: 'owner' }) {
   };
   vm.createContext(ctx);
   const code = [
+    readFileSync("private/legacy/installer-rate-core.js", "utf8"),
     constant(html, 'ORDER_PRIMARY_SERVICES', '\n];'),
     constant(html, 'CLOSED_PROJECT_STATUSES', '];'),
     constant(html, 'PROJECT_SCOPE_WINDOW_FIELDS', '];'),

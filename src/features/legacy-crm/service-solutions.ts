@@ -849,6 +849,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (!included) delete item.includedBy;
         smartSilicone = smartSilicone && included;
       }
+      delete item.resolvedInstallerRatePerSqft; // viewer-only projection, never persisted
       // Owner, 2026-12-21: «Монтажникам за услугу» — the crew's pay the owner typed for one service; only the owner sets it.
       if (!owner) {
         if (old && 'installerPayManual' in old) item.installerPayManual = old.installerPayManual;
