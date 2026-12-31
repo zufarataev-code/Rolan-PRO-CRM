@@ -6,6 +6,7 @@
 import { breakEvenMeter, fixedCostsForPeriod, monthlyFixedTotal, periodOwnerProfit, type FixedCost } from "@/features/legacy-crm/fixed-profit";
 import { leadSourceRows } from "@/features/crm-shell/lead-sources";
 import { formatProjectPeriodStart } from "@/features/crm-shell/project-period";
+import { deliveryDates, type DeliveryAmounts } from "@/features/advertising-delivery/evidence";
 import type { CrmLeadSourceRow, CrmOverview } from "@/features/crm-shell/types";
 
 export type OwnerPeriod = "day" | "week" | "month" | "quarter" | "year";
@@ -204,6 +205,7 @@ export function ownerPeriodCosts(input: {
   opex: unknown;
   googleByDay: Record<string, number> | null;
   bankByDay: Record<string, number> | null;
+  verifiedDeliveryByDay?: Record<string, DeliveryAmounts> | null;
   taxPercent?: number;
 }) {
   const fixed = ownerFixedByDay(input.opex, input.range);
@@ -219,11 +221,25 @@ export function ownerPeriodCosts(input: {
     return result;
   };
   // Delivery date, bank posting date and manually entered cash are distinct evidence.
-  // None proves complete period coverage or transaction-level matching. Never select a
-  // source for the whole period, combine them, or replace the project budget with cash.
+  // None of those observed sources proves completeness or transaction-level matching.
+  // Never combine bank, manual and delivery costs or replace the project budget with cash.
   const google = sumBuckets(input.googleByDay);
   const bank = sumBuckets(input.bankByDay);
   const fixedBuckets = sumBuckets(fixed);
+  const expectedDays = deliveryDates(input.range);
+  // Verified official delivery is one authoritative account-day source. It replaces
+  // planned allocation once, and is never added to the observed Google or cash rows.
+  const dayCoverage = (dates: string[]) => {
+    const known = dates.flatMap(day => input.verifiedDeliveryByDay?.[day] === undefined ? [] : [input.verifiedDeliveryByDay[day]]);
+    const complete = dates.length > 0 && known.length === dates.length;
+    const amounts = known.length ? {
+      google: money(known.reduce((sum, day) => sum + day.google, 0)),
+      meta: money(known.reduce((sum, day) => sum + day.meta, 0)),
+      total: money(known.reduce((sum, day) => sum + day.total, 0)),
+    } : null;
+    return { expectedDays: dates.length, coveredDays: known.length, complete, amounts };
+  };
+  const coverage = dayCoverage(expectedDays);
   const rows = input.pulse.rows.map(row => {
     const allocation = money(row.advertisingAllocated ?? 0);
     const googleDelivery = google[row.key] ?? null;
@@ -235,7 +251,10 @@ export function ownerPeriodCosts(input: {
     const contribution = money(row.net);
     const directCosts = money(row.costs - allocation);
     const grossBeforeAdvertising = money(row.revenue - directCosts);
-    return { key: row.key, allocation, googleDelivery, bankPosted, crmRecorded, fixedCosts, contribution, directCosts, grossBeforeAdvertising, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
+    const dayActual = dayCoverage(expectedDays.filter(day => bucket(day) === row.key));
+    const actualBeforeTax = dayActual.complete && dayActual.amounts && fixedCosts != null
+      ? money(grossBeforeAdvertising - dayActual.amounts.total - fixedCosts) : null;
+    return { key: row.key, allocation, googleDelivery, bankPosted, crmRecorded, fixedCosts, contribution, directCosts, grossBeforeAdvertising, dayActual, actualBeforeTax, beforeTax: fixedCosts == null ? null : money(contribution - fixedCosts) };
   });
   const knownTotal = (values: (number | null)[]) => values.some(value => value != null)
     ? money(values.reduce<number>((sum, value) => sum + (value ?? 0), 0)) : null;
@@ -245,12 +264,13 @@ export function ownerPeriodCosts(input: {
   const googleDelivery = knownTotal(rows.map(row => row.googleDelivery));
   const fixedCosts = fixed == null ? null : money(Object.values(fixed).reduce((sum, amount) => sum + amount, 0));
   // Back out the project's planned advertising share from PSS exactly once.
-  // There is no evidence of full channel coverage yet. A single recorded source
-  // is a provisional view, never an independently certified all-channel total.
+  // Only a complete, owner-reviewed all-account delivery export is an actual advertising
+  // expense for this period. A fallback recorded source is strictly provisional.
   const directCosts = money(input.pulse.totals.costs - allocation);
   const grossBeforeAdvertising = money(input.pulse.totals.revenue - directCosts);
-  const adSource = bankPosted != null ? "bank" : crmRecorded != null ? "crm" : googleDelivery != null ? "google" : null;
-  const recordedAdvertising = bankPosted ?? crmRecorded ?? googleDelivery;
+  const actualAdvertising = coverage.complete ? coverage.amounts!.total : null;
+  const adSource = actualAdvertising != null ? "verified_delivery" : bankPosted != null ? "bank" : crmRecorded != null ? "crm" : googleDelivery != null ? "google" : null;
+  const recordedAdvertising = actualAdvertising ?? bankPosted ?? crmRecorded ?? googleDelivery;
   const recordedProfit = fixedCosts == null || recordedAdvertising == null ? null :
     periodOwnerProfit(money(grossBeforeAdvertising - recordedAdvertising), fixedCosts, input.taxPercent ?? 25);
   const film = knownTotal(input.pulse.rows.map(row => row.projectFilm ?? null));
@@ -259,7 +279,7 @@ export function ownerPeriodCosts(input: {
   // Residual keeps the displayed components equal to the direct-cost total.
   const otherDirect = film == null || installers == null || manager == null ? null : money(directCosts - film - installers - manager);
   return {
-    allocation, googleDelivery, bankPosted, crmRecorded, incompleteAdvertising: true,
+    allocation, googleDelivery, bankPosted, crmRecorded, incompleteAdvertising: !coverage.complete, coverage, actualAdvertising,
     fixedCosts, directCosts, grossBeforeAdvertising, film, installers, manager, otherDirect,
     adSource, recordedAdvertising, recordedProfit,
     contribution: money(rows.reduce((sum, row) => sum + row.contribution, 0)),

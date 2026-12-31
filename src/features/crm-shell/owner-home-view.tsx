@@ -11,6 +11,7 @@ import { ownerBankSnapshotNote, ownerPeriodLabel, ownerPeriodRange, type OwnerPe
 import type { CrmCalendar, CrmDistricts, CrmLeadSourceRow, CrmMissedRow, CrmOverview } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { AdvertisingDeliveryImport } from "@/features/advertising-delivery/import-card";
 import { PeriodBar } from "@/features/crm-shell/period-bar";
 
 const HOME = "/crm";
@@ -141,20 +142,28 @@ export function OwnerHome() {
             </div>
             <p className="crm-m-note"><strong>Реклама и постоянные расходы за период</strong></p>
             <div className="crm-m-tiles">
-              <MoneyTile title="Реклама · Google Ads" value={data.periodCosts.googleDelivery == null ? "нет данных" : moneyExact(data.periodCosts.googleDelivery)} note="По дате показа рекламы; остальные каналы не подтверждены" />
+              <MoneyTile title="Реклама · Google Ads (наблюдаемое)" value={data.periodCosts.googleDelivery == null ? "нет данных" : moneyExact(data.periodCosts.googleDelivery)} note="По дате показа, данные скрипта могут быть неполными" />
               <MoneyTile title="Реклама · банк" value={data.periodCosts.bankPosted == null ? "нет данных" : moneyExact(data.periodCosts.bankPosted)} note="По дате фактического списания; данные могут быть неполными" />
               <MoneyTile title="Реклама · журнал CRM" value={data.periodCosts.crmRecorded == null ? "нет данных" : moneyExact(data.periodCosts.crmRecorded)} note="Введённые расходы, могут совпадать с банком; не суммируем" />
               <MoneyTile title="Реклама · в расчёте прибыли" value={moneyExact(data.periodCosts.allocation)} note="Расчётный бюджет проектов, не фактические списания" />
               <MoneyTile title="Постоянные расходы" value={data.periodCosts.fixedCosts == null ? "нет данных" : moneyExact(data.periodCosts.fixedCosts)} note="По календарным дням из текущих настроек" />
             </div>
-            <p className="crm-m-note"><strong>Результат по учтённой фактической рекламе (предварительный)</strong></p>
+            <p className="crm-m-note"><strong>Расход по отчётам, сверенный владельцем</strong> · {data.periodCosts.coverage.coveredDays} из {data.periodCosts.coverage.expectedDays} дней</p>
+            <div className="crm-m-tiles" data-verified-advertising>
+              <MoneyTile title="Google Ads · подтверждено" value={data.periodCosts.coverage.amounts == null ? "нет данных" : moneyExact(data.periodCosts.coverage.amounts.google)} />
+              <MoneyTile title="Meta · подтверждено" value={data.periodCosts.coverage.amounts == null ? "нет данных" : moneyExact(data.periodCosts.coverage.amounts.meta)} />
+              <MoneyTile title={data.periodCosts.incompleteAdvertising ? "Подтверждённая часть" : "Фактический расход за период"} value={data.periodCosts.coverage.amounts == null ? "нет данных" : moneyExact(data.periodCosts.coverage.amounts.total)}
+                chip={<MoneyChip tone={data.periodCosts.incompleteAdvertising ? "warn" : "good"}>{data.periodCosts.incompleteAdvertising ? "неполный период" : "полный период"}</MoneyChip>} />
+            </div>
+            <AdvertisingDeliveryImport onSaved={() => { if (periodChanged) void selected.reload(); else void initial.reload(); }} />
+            <p className="crm-m-note"><strong>{data.periodCosts.incompleteAdvertising ? "Предварительный сценарий по одному источнику, не фактическая прибыль" : "Результат с подтверждённым расходом на рекламу"}</strong></p>
             {data.periodCosts.recordedProfit ? <div className="crm-m-tiles" data-owner-recorded-profit>
-              <MoneyTile title="Учтённая реклама" value={moneyExact(data.periodCosts.recordedAdvertising!)} note={data.periodCosts.adSource === "bank" ? "Только проведённые банковские списания" : data.periodCosts.adSource === "crm" ? "Только записи журнала CRM" : "Только Google Ads по дате показа"} />
+              <MoneyTile title="Учтённая реклама" value={moneyExact(data.periodCosts.recordedAdvertising!)} note={data.periodCosts.adSource === "verified_delivery" ? "Владелец сверил оба канала и все дни; Google без расхождений" : data.periodCosts.adSource === "bank" ? "Только проведённые банковские списания" : data.periodCosts.adSource === "crm" ? "Только записи журнала CRM" : "Только Google Ads по дате показа"} />
               <MoneyTile title="Прибыль до резерва" value={moneyExact(data.periodCosts.recordedProfit.beforeTax)} note="Валовая прибыль минус учтённая реклама и постоянные расходы" />
               <MoneyTile title="Налоговый резерв" value={moneyExact(data.periodCosts.recordedProfit.tax)} note={`${data.profit?.taxPercent ?? 25}% от положительного результата`} />
-              <MoneyTile title="Чистый результат (предварительный)" value={moneyExact(data.periodCosts.recordedProfit.net)} tone={data.periodCosts.recordedProfit.net < 0 ? "bad" : undefined} />
+              <MoneyTile title={data.periodCosts.incompleteAdvertising ? "Чистый результат (предварительный)" : "Чистый результат по учтённым расходам"} value={moneyExact(data.periodCosts.recordedProfit.net)} tone={data.periodCosts.recordedProfit.net < 0 ? "bad" : undefined} />
             </div> : <p className="crm-m-note">Нет подтверждённых данных по рекламе или постоянным расходам: фактический результат пока не определён.</p>}
-            <p className="crm-m-note">Все каналы рекламы и полнота расходов ещё не сверены. Не складываем пересекающиеся источники и не вычитаем бюджет рекламы повторно.</p>
+            <p className="crm-m-note">{data.periodCosts.incompleteAdvertising ? "Полнота рекламы пока не подтверждена: пробелы и расхождения не считаем нулями." : "Расход Google + Meta по датам показа подтверждён; остальные статьи зависят от полноты расходов в CRM, налог — резерв."} Банк и журнал CRM показываются отдельно. Бюджет рекламы повторно не вычитается.</p>
             </> : null}
             {data.profit ? (
               <div className="crm-home-breakeven" data-break-even>
@@ -177,11 +186,11 @@ export function OwnerHome() {
                   <tbody>
                     {pulse.rows.map((row) => {
                       const cost = data.periodCosts?.rows.find((item) => item.key === row.key);
-                      return <tr key={row.key}><th scope="row">{row.label}</th><td data-label="Выручка">{money(row.revenue)}</td><td data-label="Получено">{money(row.received)}</td><td data-label="Монтажи">{row.installs}</td><td data-label="Зарплата">{money(row.payroll)}</td><td data-label="Реклама (раздельно)" className="crm-home-ad-cell"><span>Google: {cost?.googleDelivery == null ? "—" : moneyExact(cost.googleDelivery)}</span><span>Банк: {cost?.bankPosted == null ? "—" : moneyExact(cost.bankPosted)}</span><span>CRM: {cost?.crmRecorded == null ? "—" : moneyExact(cost.crmRecorded)}</span><span>Бюджет: {cost ? moneyExact(cost.allocation) : "—"}</span></td><td data-label="Постоянные">{cost?.fixedCosts == null ? "—" : moneyExact(cost.fixedCosts)}</td><td data-label="Прибыль до налога*">{cost?.beforeTax == null ? "—" : moneyExact(cost.beforeTax)}</td></tr>;
+                      return <tr key={row.key}><th scope="row">{row.label}</th><td data-label="Выручка">{money(row.revenue)}</td><td data-label="Получено">{money(row.received)}</td><td data-label="Монтажи">{row.installs}</td><td data-label="Зарплата">{money(row.payroll)}</td><td data-label="Реклама (раздельно)" className="crm-home-ad-cell"><span>Google: {cost?.googleDelivery == null ? "—" : moneyExact(cost.googleDelivery)}</span><span>Банк: {cost?.bankPosted == null ? "—" : moneyExact(cost.bankPosted)}</span><span>CRM: {cost?.crmRecorded == null ? "—" : moneyExact(cost.crmRecorded)}</span><span>Бюджет: {cost ? moneyExact(cost.allocation) : "—"}</span><span>Подтверждено ({cost?.dayActual.coveredDays ?? 0}/{cost?.dayActual.expectedDays ?? 0} дней): {cost?.dayActual.amounts == null ? "—" : moneyExact(cost.dayActual.amounts.total)}</span></td><td data-label="Постоянные">{cost?.fixedCosts == null ? "—" : moneyExact(cost.fixedCosts)}</td><td data-label="Прибыль до налога*">{cost?.actualBeforeTax != null ? <>{moneyExact(cost.actualBeforeTax)} (факт рекламы)</> : cost?.beforeTax == null ? "—" : <>{moneyExact(cost.beforeTax)} (план)</>}</td></tr>;
                     })}
                   </tbody>
                 </table>
-                <p className="crm-m-note">*Оценка по завершённым работам, с бюджетом рекламы внутри затрат проектов. Показы рекламы, списания банка и записи CRM имеют разные даты и могут пересекаться; не складываем их. «—» — нет данных, не ноль. Полная фактическая прибыль требует сверки всех каналов и расходов. Выплаты отдельно не вычитаются повторно.</p>
+                <p className="crm-m-note">*Оценка по завершённым работам. Если все дни строки подтверждены, фактический расход заменяет бюджет рекламы; иначе показываем план. Списания банка и записи CRM не складываем с расходом по дате показа. «—» — нет данных, не ноль. Выплаты отдельно не вычитаются повторно.</p>
               </div>
             ) : null}
           </MoneyCard>
