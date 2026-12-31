@@ -110,6 +110,20 @@ async function main(){
         await page.waitForURL(expected,{timeout:30_000});
         await page.locator(`a[href*="${id}"]:visible`).first().waitFor({timeout:30_000});
       }
+      // The parked legacy frame can finish an old hashchange after browser
+      // Back. Reproduce that delayed message while the native calendar is
+      // visible: it must not take the user back into the project.
+      if (role === "owner" && width === 390) {
+        await page.evaluate((projectId: string) => {
+          window.dispatchEvent(new MessageEvent("message", {
+            origin: window.location.origin,
+            data: { type: "rp-crm-navigate", href: "/crm/projects/" + projectId + window.location.search },
+          }));
+        }, id);
+        await page.waitForTimeout(500);
+        assert.equal(page.url(), expected, "parked frame must not reopen the calendar project");
+        assert.equal(await filter.getAttribute("aria-pressed"), "true");
+      }
       // Today is the only intentional reset, using precisely the shared control.
       await period.getByRole("button",{name:"Сегодня",exact:true}).click();
       await page.waitForURL((url:URL)=>{
