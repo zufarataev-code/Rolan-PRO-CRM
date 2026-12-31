@@ -22963,7 +22963,7 @@ async function refreshBankPayroll() {
 async function previewBankPayroll() {
   const box = document.getElementById('bank-payroll-form');
   if (!box || bankPayrollBusy) return;
-  const request = { action:'preview', transactionId:box.querySelector('[name=transaction]').value, employeeId:box.querySelector('[name=employee]').value, from:box.querySelector('[name=from]').value, to:box.querySelector('[name=to]').value, existingBatchId:box.querySelector('[name=batch]').value };
+  const request = { action:'preview', transactionId:box.querySelector('[name=transaction]').value, employeeId:box.querySelector('[name=employee]').value, from:box.querySelector('[name=from]').value, to:box.querySelector('[name=to]').value, existingBatchId:box.querySelector('[name=batch]').value, sentDate:box.querySelector('[name=sentDate]').value, externalRef:box.querySelector('[name=externalRef]').value, existingFinanceId:box.querySelector('[name=finance]').value, purpose:box.querySelector('[name=purpose]').value };
   if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges()) return alert('Дождитесь сохранения изменений CRM.');
   bankPayrollBusy = true; bankPayrollPreview = null; bankPayrollError = '';
   try { bankPayrollPreview = { request, data: await bankPayrollRequest('POST',request) }; }
@@ -22973,10 +22973,10 @@ async function previewBankPayroll() {
 function bankPayrollTransactionChanged(select) {
   const tx = (bankPayrollRows?.transactions || []).find(t=>t.id===select.value);
   const form = document.getElementById('bank-payroll-form');
-  if (form && tx) form.querySelector('[name=employee]').value = tx.employeeId || '';
+  if (form && tx) { form.querySelector('[name=employee]').value = tx.employeeId || ''; form.querySelector('[name=sentDate]').value = tx.date; const finance=form.querySelector('[name=finance]'); if(finance) { finance.value=''; for(const o of finance.options) o.hidden=!!o.value && o.dataset.tx!==tx.id; } }
 }
 async function applyBankPayroll() {
-  if (!bankPayrollPreview || bankPayrollBusy || !document.getElementById('bank-payroll-confirm')?.checked) return;
+  if (!bankPayrollPreview || bankPayrollPreview.data?.plan?.mode==='hold' || bankPayrollBusy || !document.getElementById('bank-payroll-confirm')?.checked) return;
   if (!confirm('Подтверждаете, что это именно зарплата указанного сотрудника за этот период, не возмещение расходов? Деньги не переводятся.')) return;
   const {request,data} = bankPayrollPreview;
   if (typeof cloudHasPendingChanges === 'function' && cloudHasPendingChanges()) return alert('Дождитесь сохранения изменений CRM и повторите предпросмотр.');
@@ -22994,6 +22994,7 @@ function renderBankPayrollCard() {
   const esc = academyEsc;
   const options = (data?.transactions || []).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.date+' · '+t.accountLabel+' · '+t.name+' · '+fmtMoney(t.amount)+(t.employeeId?' · получатель известен':''))+'</option>').join('');
   const employees = (data?.employees || []).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+'</option>').join('');
+  const finance = (data?.financeLinks || []).map(r=>'<option value="'+esc(r.id)+'" data-tx="'+esc(r.transactionId)+'" hidden>'+esc(r.date+' · '+fmtMoney(r.amount))+'</option>').join('');
   const batches = (data?.batches || []).map(b=>'<option value="'+esc(b.id)+'">'+esc((data.employees.find(e=>e.id===b.employeeId)?.name||'')+' · '+fmtMoney(b.amount)+' · '+fmtDate(b.paidAt))+'</option>').join('');
   return `<details class="card" ${data||bankPayrollError?'open':''}><summary class="cursor-pointer font-semibold">Зарплата из банка · сверка получателя</summary>
   <p class="text-sm text-gray-500 mt-2">Только проведённые переводы в USD. Подтверждение связывает существующую выплату или полностью совпавшее начисление. Не отправляет деньги, не меняет ставку и не списывает труд повторно. Запоминается точное описание операции на этом счёте.</p>
@@ -23001,9 +23002,9 @@ function renderBankPayrollCard() {
   ${bankPayrollError?'<p role="alert" class="text-red-600">'+esc(bankPayrollError)+'</p>':''}
   ${data?.discrepancies?.length?'<div role="alert" class="text-red-600">Изменились банковские подтверждения. Требуется ручная сверка; выплаты автоматически не удалены.<ul>'+data.discrepancies.map(b=>'<li>'+esc((data.employees.find(e=>e.id===b.employeeId)?.name||b.employeeId)+' · '+b.postedDate+' · '+fmtMoney(b.amount))+'</li>').join('')+'</ul></div>':''}
   ${data&&!options?'<p>Нет подходящих неподтверждённых операций на проверенных счетах.</p>':''}
-  ${options?'<div id="bank-payroll-form" class="grid gap-2 mt-3"><label>Банковская операция<select name="transaction" onchange="bankPayrollTransactionChanged(this)"><option value="">Выберите операцию</option>'+options+'</select></label><label>Кому выплачено<select name="employee"><option value="">Выберите сотрудника</option>'+employees+'</select></label><label>Начисление с <input name="from" type="date"></label><label>по <input name="to" type="date"></label><label>Если уже записано в CRM<select name="batch"><option value="">Новое погашение начисления (только точное)</option>'+batches+'</select></label><button type="button" class="btn-primary" onclick="previewBankPayroll()">Предпросмотр сверки</button></div>':''}
+  ${options?'<div id="bank-payroll-form" class="grid gap-2 mt-3"><label>Банковская операция<select name="transaction" onchange="bankPayrollTransactionChanged(this)"><option value="">Выберите операцию</option>'+options+'</select></label><label>Кому выплачено<select name="employee"><option value="">Выберите сотрудника</option>'+employees+'</select></label><label>Дата отправки по подтверждению <input name="sentDate" type="date"></label><label>Номер подтверждения (если банк провёл позже) <input name="externalRef" maxlength="120" autocomplete="off"></label><label>Назначение<select name="purpose"><option value="settlement">Погашение начисления</option><option value="advance">Аванс / предоплата</option></select></label><label>Начисление с <input name="from" type="date"></label><label>по <input name="to" type="date"></label><label>Если уже записано в CRM<select name="batch"><option value="">Новое погашение начисления (только точное)</option>'+batches+'</select></label><label>Существующий расход (если уже проведён)<select name="finance"><option value="">Нет выбранного расхода</option>'+finance+'</select></label><button type="button" class="btn-primary" onclick="previewBankPayroll()">Предпросмотр сверки</button></div>':''}
   ${preview?.alreadyLinked?'<p>Операция уже связана с выплатой.</p>':''}
-  ${preview?.plan?'<div class="mt-3"><b>'+esc(preview.plan.employeeName)+' · '+fmtMoney(preview.bank.amount)+'</b><p>'+esc(preview.bank.name)+' · '+esc(preview.bank.date)+' · '+esc(preview.plan.from)+' – '+esc(preview.plan.to)+'</p><p>'+(preview.plan.mode==='link'?'Связать имеющуюся выплату, сумма не изменится.':'Записать погашение существующего начисления, без нового проектного расхода.')+'</p><label><input id="bank-payroll-confirm" type="checkbox"> Подтверждаю получателя и назначение (зарплата, не возмещение и не перевод между своими счетами).</label><button type="button" class="btn-primary" onclick="applyBankPayroll()">Подтвердить запись</button></div>':''}
+  ${preview?.plan?'<div class="mt-3"><b>'+esc(preview.plan.employeeName)+' · '+fmtMoney(preview.bank.amount)+'</b><p>'+esc(preview.bank.name)+' · отправлено '+esc(preview.plan.sentDate)+' · проведено '+esc(preview.bank.date)+' · начисление '+esc(preview.plan.from)+' – '+esc(preview.plan.to)+'</p><p>'+(preview.plan.mode==='hold'?esc(preview.plan.reason):preview.plan.mode==='link'?'Связать имеющуюся выплату, сумма не изменится.':'Записать погашение существующего начисления, без нового проектного расхода.')+'</p>'+(preview.plan.mode==='hold'?'': '<label><input id="bank-payroll-confirm" type="checkbox"> Подтверждаю получателя и назначение (зарплата, не возмещение и не перевод между своими счетами).</label><button type="button" class="btn-primary" onclick="applyBankPayroll()">Подтвердить запись</button>')+'</div>':''}
   </details>`;
 }
 

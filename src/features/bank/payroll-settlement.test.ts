@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import { applyBankPayout, aliasKey, bankEvidenceFingerprint, canRememberAlias, isEligible, payrollMatch, previewToken, type BankPayTransaction } from "./payroll-settlement";
+import { applyBankPayout, aliasKey, bankEvidenceFingerprint, canRememberAlias, isEligible, recordedPayrollMatches, payrollMatch, previewToken, type BankPayTransaction } from "./payroll-settlement";
 import { composeEngineSource, runCrmEngine } from "@/features/crm-shell/engine";
 import { periodProfit } from "@/features/crm-shell/profit";
 const src=composeEngineSource();
@@ -57,9 +57,47 @@ test("exact canonical full payroll accrual is previewed then settled without cha
   assert.equal(periodProfit({revenue:500,costs:{film:20,installers:100,managers:0,salaries:0,other:0},bank:{connected:true,spent:[{code:"INSTALLER_PAY",total:100,label:"",count:1}]},spentInCrm:[]}).left,380);
 });
 test("partial payment, no obligation, manual journal and later mark are blocked",()=>{
-  assert.throws(()=>payrollMatch(fixture(),{...base,amount:50},[],input,owner.legacyUserIds),/Нет однозначного/);
+  const held=payrollMatch(fixture(),{...base,amount:50},[],input,owner.legacyUserIds);assert.equal(held.mode,"hold");assert.throws(()=>applyBankPayout(fixture(),base,held,"owner","now"),/Нет однозначного/);
   const data=fixture();data.finance.transactions=[{type:"expense",category:"payroll",date:"2026-12-31",amount:100}];
   assert.throws(()=>payrollMatch(data,base,[],input,owner.legacyUserIds),/ручная выплата/);
   const marked=fixture();marked.payrollWeekMarks=[{id:"w",userId:"u_i1",weekStart:"2026-12-28",amount:100}];
-  assert.throws(()=>payrollMatch(marked,base,[],input,owner.legacyUserIds),/Нет однозначного/);
+  assert.equal(payrollMatch(marked,base,[],input,owner.legacyUserIds).mode,"hold");
+});
+
+test("Dec 25 sent, Dec 28 posted, Dec 14–20 earned: existing $1600 batch & expense link exactly once",()=>{
+ const data=fixture(), t={...base,date:"2026-12-28",amount:1600};
+ data.payrollPayments=[{id:"old",userId:"u_i1",amount:1600,paidAt:"2026-12-25T19:06:00Z",periodStart:"2026-12-14T08:00:00Z",periodEnd:"2026-12-21T07:59:59Z",allocations:[{amount:1600}]}];
+ data.finance.transactions=[{id:"fin",type:"expense",category:"payroll",date:"2026-12-28",amount:1600,bankTransactionId:t.id}];
+ let options={employeeId:"u_i1",from:"2026-12-14",to:"2026-12-20",existingBatchId:"old",sentDate:"2026-12-25",externalRef:"test-receipt-1",existingFinanceId:"fin"};
+ assert.throws(()=>payrollMatch(data,t,[],{...options,externalRef:""},owner.legacyUserIds),/номер подтверждения/);
+ assert.throws(()=>payrollMatch(data,t,[],{...options,existingFinanceId:undefined},owner.legacyUserIds),/выберите точную/i);
+ const plan=payrollMatch(data,t,[],options,owner.legacyUserIds);
+ assert.equal(plan.mode,"link");
+ const next=applyBankPayout(data,t,plan,"owner","2026-12-31T20:00:00Z");
+ assert.equal(next.payrollPayments.length,1);assert.equal(next.payrollPayments[0].paidAt,data.payrollPayments[0].paidAt);
+ assert.equal(next.payrollPayments[0].bankSentDate,"2026-12-25");assert.equal(next.payrollPayments[0].bankPostedDate,"2026-12-28");
+ assert.equal(next.finance.transactions.length,1);assert.equal(next.finance.transactions[0].payrollPaymentId,"old");
+ const posted={...t,category:"INSTALLER_PAY",confirmedCategory:true};
+ assert.equal(recordedPayrollMatches(next.payrollPayments[0],posted,options),true);
+ assert.equal(recordedPayrollMatches(next.payrollPayments[0],posted,{...options,from:"2026-12-13"}),false);
+ const financeProjection=new vm.Script(src+"\ncrmShellRun=function(input){db=JSON.parse(input).payload; return JSON.stringify(financeAllRows().filter(r=>r.payrollPaymentId==='old'))}");
+ const cashRows=runCrmEngine<any[]>(next,owner,{model:"overview"},financeProjection);
+ assert.equal(cashRows.length,1);assert.equal(cashRows[0].amount,1600);assert.equal(cashRows[0].id,"fin");
+ assert.deepEqual(next.orders,data.orders);assert.equal(data.finance.transactions[0].payrollPaymentId,undefined);
+ assert.throws(()=>payrollMatch(next,{...t,id:"another",name:"Zelle other"},[],options,owner.legacyUserIds),/номер подтверждения/);
+});
+test("Nov 27 sent, Nov 30 posted, Nov 16–22 earned remain separate: historical before payroll boundary is hold",()=>{
+ const data=fixture(),t={...base,date:"2026-11-30",amount:1100};
+ const options={employeeId:"u_i1",from:"2026-11-16",to:"2026-11-22",sentDate:"2026-11-27",externalRef:"test-receipt-2"};
+ const plan=payrollMatch(data,t,[],options,owner.legacyUserIds);assert.equal(plan.mode,"hold");
+ assert.equal(plan.sentDate,"2026-11-27"); assert.equal(plan.from,"2026-11-16");
+ assert.throws(()=>applyBankPayout(data,t,plan,"owner","now"),/Нет однозначного/);assert.equal(data.payrollPayments.length,0);
+});
+test("monthly manager advance and installer overpayment are preview hold, no cash or credit mutation",()=>{
+ const data=fixture(),manager=data.users.find((u:any)=>u.role==="manager");
+ const managerPlan=payrollMatch(data,base,[],{employeeId:manager.id,from:"2026-12-01",to:"2026-12-31",purpose:"advance"},owner.legacyUserIds);
+ assert.equal(managerPlan.mode,"hold");assert.throws(()=>applyBankPayout(data,base,managerPlan,"owner","now"),/Аванс/);
+ const over=payrollMatch(data,{...base,amount:150},[],input,owner.legacyUserIds);
+ assert.equal(over.mode,"hold");assert.throws(()=>applyBankPayout(data,base,over,"owner","now"),/Нет однозначного/);
+ assert.equal(data.payrollPayments.length,0);assert.equal(data.finance.transactions.length,0);
 });
