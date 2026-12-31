@@ -70,3 +70,14 @@ test("card uses the approved V2 neon stage and existing direction colours while 
   assert.match(html,/\.project-direction-tile-text span \{\s+color:#334155 !important/);
   assert.match(html,/\.order-clean-shell \.installer-adjust :is\(b,span,div,label\) \{ color:#10312b/);
 });
+
+
+test("V2 office composition separates identity and neon funnel; stage and pulse remain in the same right work block", () => {
+  const header = fn(html, "renderProjectCommandHeader");
+  const feed = fn(stages, "projectFeedHtml");
+  assert.match(header, /project-v2-core[\s\S]*?projectPassHtml[\s\S]*?project-command-facts[\s\S]*?project-v2-funnel[\s\S]*?renderOrderCleanProgress/);
+  assert.match(feed, /project-v2-stage-panel[\s\S]*?renderOrderActionCard\(primary\)[\s\S]*?projectPassVisitHtml\(o\)[\s\S]*?projectOperationalPulseHtml\(o, canSeeMoney, \{ compact: true \}\)[\s\S]*?Документы проекта/);
+  assert.match(feed, /project-v2-history-panel[\s\S]*?projectFeedHistoryHtml[\s\S]*?staffNotesHtml/);
+  assert.match(feed, /projectTouchTrackerHtml\(o, c, u, canSeeMoney, \{ showPulse: !canManage \}\)/);
+  assert.match(header, /internalEconomics && typeof projectOwnerFinanceHtml/);
+});

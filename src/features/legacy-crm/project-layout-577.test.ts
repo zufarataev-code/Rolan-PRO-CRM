@@ -39,7 +39,7 @@ test('an empty project shows no big «Добавить услуги проект
   const feed = fn(stages, 'projectFeedHtml');
   assert.match(feed, /const primary = ctx\.primary\?\.key === 'add_services' \? null : ctx\.primary;/);
   // UI stage 1 (a2, 2026-12-06): one CTA; title and hint wrap and are never cut, desktop and phone.
-  assert.match(feed, /<div class="project-feed-next-kicker">Следующий шаг<\/div>\$\{renderOrderActionCard\(primary\)\}<\/div>/);
+  assert.match(feed, /<div class="project-feed-next-kicker">Рабочий блок этапа · Следующий шаг<\/div>\$\{renderOrderActionCard\(primary\)\}<\/div>/);
   assert.equal((feed.match(/renderOrderActionCard\(/g) || []).length, 1, 'one next-step button in the feed');
   assert.doesNotMatch(feed, /projectInstallShortcutHtml/, 'no second button beside the next step');
   assert.doesNotMatch(html, /\.project-feed-next \.order-action-card \{ max-height:44px/);
@@ -84,7 +84,7 @@ test('from 1600px V2 has a full-width header, services left, working blocks on t
   assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-right \{ grid-column:1; grid-row:2; display:flex; flex-direction:column;/);
   assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) > \.project-feed > \.project-feed-left \{ grid-column:2; grid-row:2; display:flex; flex-direction:column;/, 'working stack is visually on the right');
   assert.match(html,/\.order-clean-shell:has\(> \.project-feed\) > \.project-command-hero \{ grid-column:1 \/ -1; grid-row:1;/);
-  assert.match(stages, /class="project-feed-right"[\s\S]*?class="project-feed-services"[\s\S]*?projectFeedHistoryHtml\(o, u\)/, 'history remains below services in the right stack');
+  assert.match(stages, /class="project-feed-right"[\s\S]*?class="project-feed-services"[\s\S]*?projectFeedHistoryHtml\(o, u, \{ compact: canManage \}\)/, 'history remains below services in the right stack');
   assert.match(html, /\.order-clean-shell:has\(> \.project-feed\) \.order-clean-stage-btn-hint \{ display:none; \}/, 'compact stage strip');
 });
 
@@ -124,8 +124,15 @@ test('with two or more services every row starts collapsed; one service opens st
   context.state.projectCardSelection = {};
   context.projectPendingSizedServices = () => [{ id: 'waiting-for-measurement' }];
   assert.equal(context.projectCardExpandedLine({ id: 'o' }, one), null, 'one service plus one waiting for its measurement: nothing opens');
+  context.state.projectCardSelection = {};
+  context.projectPendingSizedServices = () => [];
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one, false), null, 'approved V2 office card defaults to compact summary');
+  context.projectCardSelectLine('o', 'a', false);
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one, false).key, 'a', 'first click opens existing editor');
+  context.projectCardSelectLine('o', 'a', false);
+  assert.equal(context.projectCardExpandedLine({ id: 'o' }, one, false), null, 'second click closes existing editor');
   const render = fn(stages, 'renderProjectCardServices');
-  assert.match(render, /const chosen = projectCardExpandedLine\(o, lines\);/);
+  assert.match(render, /const chosen = projectCardExpandedLine\(o, lines, !manage\);/);
   assert.match(render, /\$\{selected \? '← Все услуги' :/);
   assert.match(render, /!selected && tracking && \(edit \|\| plan\) && !projectStages\(o,line\.key\)\.length \? `<label class="project-service-progress-inline">Ход работ/, 'progress stays one tap away on a collapsed row');
   assert.match(render, /!selected && tracking \? projectStagesCompactHtml\(o,line\.key\) : ''/, 'staged services keep their stage buttons when collapsed');

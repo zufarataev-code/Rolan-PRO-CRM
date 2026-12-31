@@ -1863,7 +1863,7 @@ function projectCardLineCalculation(o, line) {
   return { mode: 'fixed', label: line.unitPriced ? `По объёму · ${line.unitShort || 'ед.'}` : 'Фиксированная сумма' };
 }
 
-function renderProjectCardServices(o, { money = false, economics = false, manage = false } = {}) {
+function renderProjectCardServices(o, { money = false, economics = false, manage = false, sizes = '' } = {}) {
   const lines = projectLines(o);
   const pending = projectPendingSizedServices(o);
   const directions = projectDirectionGroups(o, lines, pending);
@@ -1876,8 +1876,9 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
   const tracking = PROJECT_SCHEDULED_STATUSES.includes(o.status) || CLOSED_PROJECT_STATUSES.includes(o.status);
   // Owner/coordinator, 2026-11-21 (#577 follow-up): with two or more services the card
   // must fit one 1920 screen, so every service row starts collapsed and opens on
-  // «Настроить». A project with one service still opens it straight away.
-  const chosen = projectCardExpandedLine(o, lines);
+  // «Настроить». In the approved V2 office card the summary stays compact even with one service;
+  // selection still opens/closes exactly the same existing editor on a click.
+  const chosen = projectCardExpandedLine(o, lines, !manage);
   const total = field => lines.filter(line => !line.excluded).reduce((sum, line) => sum + (Number(line[field]) || 0), 0);
   const row = line => {
     const selected = chosen?.key === line.key;
@@ -1912,7 +1913,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
         <div class="project-service-summary">
           <div class="project-service-heading"><div class="project-service-name">${line.kind === 'included' ? '↳ ' : projectCardServiceIcon(line) + ' '}${academyEsc(line.name)}</div><span class="project-service-status">${academyEsc(statusLabel)}</span></div>
           <div class="project-service-meta">${academyEsc(projectLineNote(line))}${selected ? '' : ` · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(crew.people)} · ${academyEsc(crew.date)}`}</div>
-          ${selected ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
+          ${(selected || manage) ? `<div class="project-service-material">Материал: <b>${materials.length ? materials.map(academyEsc).join(', ') : 'не выбран'}</b></div>
           <div class="project-service-facts">
             <span class="project-service-fact mode"><small>Расчёт</small><b>${academyEsc(calculation.label)}</b></span>
             <span class="project-service-fact"><small>Объём · ставка</small><b>${academyEsc(projectLineQtyText(line))}${projectLineRateText(o, line)}</b></span>
@@ -1925,7 +1926,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
           ? `<label class="project-service-price project-service-price-edit" data-inline-price="${academyEsc(line.key)}"><span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${priceInput('project-service-price-input')}${sumInput ? '' : `<b>${fmtMoney(line.price)}</b>`}</label>`
           : `<span class="project-service-price">${line.kind === 'included' ? 'в пакете' : fmtMoneyCents(line.price)}</span>`) : ''}
         <span class="project-service-buttons">
-          <button type="button" class="project-service-arrow" onclick="projectCardSelectLine('${o.id}','${jsQuote(line.key)}')" aria-expanded="${selected ? 'true' : 'false'}" aria-label="${selected ? 'Свернуть' : 'Открыть'} услугу ${academyEsc(line.name)}">${selected ? '← Все услуги' : `${edit || plan ? '✏️ Изменить' : 'Подробнее'} ›`}</button>
+          <button type="button" class="project-service-arrow" onclick="projectCardSelectLine('${o.id}','${jsQuote(line.key)}',${!manage})" aria-expanded="${selected ? 'true' : 'false'}" aria-label="${selected ? 'Свернуть' : 'Открыть'} услугу ${academyEsc(line.name)}">${selected ? '← Все услуги' : `${edit || plan ? '✏️ Изменить' : 'Подробнее'} ›`}</button>
           ${removable && line.kind !== 'included' ? `<button type="button" class="project-service-remove" title="Удалить услугу" aria-label="Удалить услугу ${academyEsc(line.name)}" onclick="projectCardRemoveLine('${o.id}','${jsQuote(line.key)}')">🗑</button>` : ''}
         </span>
       </div>
@@ -1976,9 +1977,10 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     ${typeof projectCashierMapHtml === 'function' ? projectCashierMapHtml(o, directions, { money, edit }) : ''}
     <div class="project-service-list">${directionCards || '<div class="p-4 text-sm text-gray-500">В проекте пока нет услуг.</div>'}</div>
     ${production && typeof projectScopeRemovedServices === 'function' ? projectScopeRemovedServices(o).map(item => `<div class="project-service-row" data-scope-removed="${academyEsc(item.key)}"><b>${academyEsc(item.name)}</b>${money ? ` · утверждено ${typeof fmtMoneyCents === 'function' ? fmtMoneyCents(item.approvedAmount) : fmtMoney(item.approvedAmount)}` : ''}${projectScopePendingHtml(o, item.key)}</div>`).join('') : ''}
+    ${sizes ? `<div class="project-v2-size-actions">${sizes}</div>` : ''}
     <div class="project-service-footer"><span>${economics ? `Материал ${fmtMoney(total('materialCost'))} · работа ${fmtMoney(total('installerPay'))}` : `${lines.length} позиций`}</span>${money ? (edit && lines.length ? projectTotalEditHtml(o) : `<strong>Клиенту ${fmtMoneyCents(orderRevenue(o))}</strong>`) : ''}</div>
     ${manage ? projectRecommendationsHtml(o) : ''}
-    ${manage && money ? projectDirectExpensesHtml(o) : ''}
+    ${manage && money ? `<details class="project-v2-expenses"><summary>Расходы проекта · открыть</summary>${projectDirectExpensesHtml(o)}</details>` : ''}
     ${production ? renderProjectCardSchedule(o, projectCardUnplanned(o), plan) : ''}
   </section>`;
 }
@@ -5332,14 +5334,14 @@ function printProjectSizes(orderId) {
 }
 
 /** Project history is deliberately separate from editable notes; uses the same role-filtered timeline as the order. */
-function projectFeedHistoryHtml(o, user) {
+function projectFeedHistoryHtml(o, user, { compact = false } = {}) {
   const time = ev => Number.isFinite(Date.parse(ev.at)) ? Date.parse(ev.at) : -Infinity;
   const events = orderTimelineForUser(o, user).filter(ev => ev && ev.key !== 'notes'
     && (user?.role === 'owner' || !String(ev.key || '').startsWith('installer_adjustment_')))
     .slice().reverse().sort((a, b) => time(b) - time(a));
   const row = ev => `<li class="project-history-row"><time>${academyEsc(fmtDateTime(ev.at))}</time><div><b>${academyEsc(T(ev.key))}</b>${ev.by && getUser(ev.by)?.name ? ` · ${academyEsc(getUser(ev.by).name)}` : ''}${ev.note ? `<p>${academyEsc(String(ev.note))}</p>` : ''}</div></li>`;
   const recent = events.slice(0, 5).map(row).join('');
-  return `<section class="project-feed-section project-feed-history" data-project-history><div class="project-feed-head"><h3>История проекта</h3><span class="project-feed-chip">${events.length}</span></div>${recent ? `<ol class="project-history-list">${recent}</ol>` : '<div class="project-feed-empty">История пока пустая</div>'}${events.length > 5 ? `<details class="project-history-more"><summary>Все события (${events.length})</summary><ol class="project-history-list">${events.slice(5).map(row).join('')}</ol></details>` : ''}</section>`;
+  return compact ? `<section class="project-feed-section project-feed-history" data-project-history><div class="project-feed-head"><h3>История и заметки</h3><span class="project-feed-chip">${events.length}</span></div><details class="project-history-more"><summary>Все события (${events.length}) →</summary>${events.length ? `<ol class="project-history-list">${events.map(row).join('')}</ol>` : '<div class="project-feed-empty">История пока пустая</div>'}</details></section>` : `<section class="project-feed-section project-feed-history" data-project-history><div class="project-feed-head"><h3>История проекта</h3><span class="project-feed-chip">${events.length}</span></div>${recent ? `<ol class="project-history-list">${recent}</ol>` : '<div class="project-feed-empty">История пока пустая</div>'}${events.length > 5 ? `<details class="project-history-more"><summary>Все события (${events.length})</summary><ol class="project-history-list">${events.slice(5).map(row).join('')}</ol></details>` : ''}</section>`;
 }
 
 /** Internal overview, never an invoice or a client proposal. No writes or additional accruals. */
@@ -5459,12 +5461,15 @@ function projectFeedHtml(o, c, u, ctx) {
   return `<div class="project-feed">
     <div class="project-feed-left">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
-    ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${canManage ? '<div class="project-v2-stage-panel">' : ''}
+    ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Рабочий блок этапа · Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
     ${canManage && typeof projectPassVisitHtml === 'function' ? `<section class="project-feed-section project-stage-workbox"><div class="project-feed-head"><h3>Календарь проекта</h3></div>${projectPassVisitHtml(o)}</section>` : ''}
-    <div class="project-feed-docs project-feed-section"><div class="project-feed-head"><h3>Документы проекта</h3></div>${docs}</div>
+    ${canManage && typeof projectOperationalPulseHtml === 'function' ? projectOperationalPulseHtml(o, canSeeMoney, { compact: true }) : ''}
+    ${canManage ? '</div>' : ''}
+    <div class="project-feed-docs project-feed-section"><div class="project-feed-head"><h3>Документы проекта</h3>${canManage ? projectFeedBtn('Фото и файлы', "projectCardOpenWorkspace('history')") : ''}</div>${docs}</div>
     ${projectPastProjectsHtml(o, money)}
 
-    ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u, canSeeMoney) : ''}
+    ${typeof projectTouchTrackerHtml === 'function' ? projectTouchTrackerHtml(o, c, u, canSeeMoney, { showPulse: !canManage }) : ''}
 
     ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmDeliveryHtml === 'function' ? projectFilmDeliveryHtml(o) : ''}
@@ -5474,12 +5479,13 @@ function projectFeedHtml(o, c, u, ctx) {
     </div>
     <div class="project-feed-right">
     ${showServices ? '' : projectSizesBarHtml(o, windows)}
-    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
+    ${showServices ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}${canManage ? '' : projectSizesBarHtml(o, windows)}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage, sizes: canManage ? projectSizesBarHtml(o, windows) : '' })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
-    ${projectRunningDepositHtml(o, { canManage, money })}
-
+    ${canManage ? '<div class="project-v2-history-panel">' : ''}
+    ${projectFeedHistoryHtml(o, u, { compact: canManage })}
     ${typeof staffNotesHtml === 'function' ? staffNotesHtml(o) : ''}
-    ${projectFeedHistoryHtml(o, u)}
+    ${canManage ? '</div>' : ''}
+    ${projectRunningDepositHtml(o, { canManage, money })}
     ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
     ${money && (lines.length || projectPendingSizedServices(o).length) ? projectFeedCheckHtml(o, lines, proposal) : ''}
     </div>
