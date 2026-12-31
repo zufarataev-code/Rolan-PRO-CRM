@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
-import { ENTITY_TOKENS } from "@/features/legacy-crm/entity-tokens";
+import { DIRECTION_ALIASES } from "@/features/legacy-crm/entity-tokens";
 import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 /**
@@ -61,8 +61,7 @@ function createSandbox() {
     addEventListener() {}
   }
   const sandbox: Record<string, unknown> = {
-    // Identical semantic palette in browser and server read models. No shared mutable state.
-    RP_ENTITY: structuredClone(ENTITY_TOKENS),
+    CRM_SHELL_MARKER_DIRECTION_ALIASES: { ...DIRECTION_ALIASES },
     console: { log() {}, info() {}, debug() {}, warn() {}, error() {} },
     setTimeout: () => 0,
     clearTimeout() {},

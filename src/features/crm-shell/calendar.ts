@@ -1,6 +1,3 @@
-import { CALENDAR_KIND_COLORS, CALENDAR_WORK_COLORS } from "./status-colors";
-export { CALENDAR_KIND_COLORS, CALENDAR_WORK_COLORS } from "./status-colors";
-
 /**
  * Day arithmetic of the calendar screen. Days are plain "YYYY-MM-DD" keys of
  * the viewer's own calendar, so nothing here depends on a time zone.
@@ -78,6 +75,13 @@ export function dayParts(key: string) {
  * монтажи, рекламации»). The working CRM's calendarEventPalette uses the same colours, so a measure is
  * the same amber on the map, in the old calendar and here; монтаж and рекламация match the funnel.
  */
+export const CALENDAR_KIND_COLORS = {
+  consultation: "#3b82f6",
+  measure: "#f5b82e",
+  install: "#22c55e",
+  complaint: "#ef4444",
+  task: "#7c3aed",
+} as const;
 
 export type CalendarKind = keyof typeof CALENDAR_KIND_COLORS;
 
@@ -96,6 +100,13 @@ export function calendarKindColor(kind: string, fallback = "#64748b") {
 }
 
 /** Default colours for one service card. Settings may replace any of them. */
+export const CALENDAR_WORK_COLORS = {
+  film: "#22c55e",
+  electric: "#38bdf8",
+  finish: "#c084fc",
+  silicone: "#94a3b8",
+  other: "#f59e0b",
+} as const;
 
 export const CALENDAR_WORK_LEGEND = [
   { id: "electric", title: "Электрика", color: CALENDAR_WORK_COLORS.electric },
@@ -140,7 +151,9 @@ export function installerJobWorkCounts(events: Array<{ id: string; kind: string;
 }
 
 /** A service card uses its work colour. A task uses the colour saved on the task. Other events keep the kind colour. */
-export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
+export function calendarEventColor(event: { kind: string; color?: string; workKind?: string; markerWorkColor?: string }) {
+  // Only the calendar rendering uses the scoped service paint; the original color and work filters stay intact.
+  if (event.kind === "install" && event.markerWorkColor) return event.markerWorkColor;
   if ((event.kind === "install" || event.kind === "task") && event.color) return event.color;
   return calendarKindColor(event.kind, event.color);
 }

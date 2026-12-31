@@ -2747,7 +2747,7 @@
   .rp-dirwin-steps { display: flex; gap: .4rem; padding: .6rem 1.15rem; border-bottom: 1px solid #e2e8f0; background: #fff; }
   .rp-dirwin-step { flex: 1; border: 1px solid #dbe4ef; border-radius: 6px; padding: .45rem .5rem; font-size: .85rem; font-weight: 700; color: #475569; background: #f8fafc; cursor: pointer; white-space: nowrap; }
   .rp-dirwin-step.done { background: var(--dir-tint); color: var(--dir-deep); border-color: var(--dir-tint); }
-  .rp-dirwin-step.current { background: var(--dir-color); color: var(--dir-ink,#fff); border-color: var(--dir-color); }
+  .rp-dirwin-step.current { background: var(--dir-color); color: #fff; border-color: var(--dir-color); }
   .rp-dirwin-step.locked { opacity: .5; cursor: not-allowed; background: #f1f5f9; }
   .rp-dirwin-pulse { animation: rpDirwinPulse 1.6s ease; }
   @keyframes rpDirwinPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); } 30% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } 70% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } }
@@ -2789,7 +2789,7 @@
   .manager-measure-finish { background: #16a34a !important; border: 0 !important; color: #fff !important; font-weight: 800; }
   .manager-measure-footer .manager-measure-exit, .manager-measure-footer .manager-measure-finish { width: 100%; font-size: 16px; }
   .measure-finish-issues ul { margin: 4px 0 0 16px; list-style: disc; }
-  html body .rp-dirwin .rp-dirwin-next { width: 100%; min-height: 48px; background: var(--dir-color) !important; border-color: var(--dir-color) !important; color: var(--dir-ink,#fff) !important; }
+  html body .rp-dirwin .rp-dirwin-next { width: 100%; min-height: 48px; background: var(--dir-color) !important; border-color: var(--dir-color) !important; color: #fff !important; }
   html body .rp-dirwin .rp-dirwin-step { border-radius: 6px !important; width: auto !important; min-height: 36px !important; height: auto !important; max-height: 44px; flex: 1 1 0 !important; }
   html body .modal-backdrop .modal-content.rp-dirwin.order-workspace-modal { display: grid !important; grid-template-rows: auto auto minmax(0, 1fr) auto !important; grid-template-columns: minmax(0, 1fr) !important; }
   html body .rp-dirwin > .rp-dirwin-head, html body .rp-dirwin > .rp-dirwin-steps, html body .rp-dirwin > .rp-dirwin-foot { flex: none !important; }
@@ -6955,7 +6955,7 @@
     font-size: 1.35rem;
   }
   .service-directory-heading h3 { margin: .05rem 0 0; font-size: 1.25rem; font-weight: 950; line-height: 1.15; }
-  .service-directory-kicker { color: var(--svc-deep,#334155); font-size: .68rem; font-weight: 950; letter-spacing: .08em; text-transform: uppercase; }
+  .service-directory-kicker { color: var(--svc-color); font-size: .68rem; font-weight: 950; letter-spacing: .08em; text-transform: uppercase; }
   .service-directory-body { min-height: 0; overflow: auto; padding: 1rem 1.15rem calc(1rem + env(safe-area-inset-bottom)); background: #f8fafc; }
   .service-directory-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .85rem; }
   .service-directory-list { display: grid; gap: .7rem; }
@@ -13597,13 +13597,6 @@ function rpDirectionKey(key) {
   if (!key) return null;
   const k = String(key).toLowerCase();
   return RP_ENTITY.aliases[k] || (RP_ENTITY.directions[k] ? k : null);
-}
-/** Direction fill stays bright; foreground is whichever of black or white meets AA. */
-function rpFillInk(color) {
-  const hex = /^#[0-9a-f]{6}$/i.test(String(color || '')) ? color.slice(1) : '64748b';
-  const rgb = [0,2,4].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v => v <= .04045 ? v/12.92 : Math.pow((v+.055)/1.055,2.4));
-  const lum = .2126*rgb[0] + .7152*rgb[1] + .0722*rgb[2];
-  return (lum+.05)/.05 >= 1.05/(lum+.05) ? '#000000' : '#ffffff';
 }
 function rpDir(key) {
   const k = rpDirectionKey(key);
@@ -20701,7 +20694,7 @@ function orderServicePalette(serviceId) {
 }
 function orderServiceCardStyle(serviceId) {
   const p = orderServicePalette(serviceId);
-  return `--svc-color:${p.color};--svc-bg:${p.bg};--svc-deep:${p.deep};`;
+  return `--svc-color:${p.color};--svc-bg:${p.bg};`;
 }
 
 const ORDER_EXECUTION_VARIANTS = [
@@ -24257,9 +24250,7 @@ function calendarEventPalette(type) {
     payment: { bg: '#ecfdf5', border: '#bbf7d0', color: '#059669' },
     pending: { bg: '#f8fafc', border: '#cbd5e1', color: '#64748b' },
   };
-  const palette = base[type] || base.pending;
-  const canonical = typeof RP_ENTITY !== 'undefined' ? RP_ENTITY.calendarKind?.[type] : null;
-  return canonical ? { ...palette, color: canonical } : palette;
+  return base[type] || base.pending;
 }
 function calendarServicePalette(o = {}) {
   const svc = primaryServiceInfo(o.serviceType);
@@ -24331,7 +24322,7 @@ function calendarEventsForOrder(o, type) {
         if (dayKey(cursor) > dayKey(end)) break;
         days.push(new Date(cursor));
       }
-      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: group.name, service: { name: group.name, kind, direction: group.windows?.[0]?.measureScope || group.lines?.[0]?.serviceType || o.serviceType || "", end, day: index + 1, days: days.length } }));
+      return days.map((day, index) => ({ id: `${o.id}_service_${group.id}${index ? `_${index}` : ''}`, o: scoped, kind: type, dt: day, info, note: group.name, service: { name: group.name, kind, end, day: index + 1, days: days.length, markerDirection: group.windows?.[0]?.measureScope || group.lines?.[0]?.serviceType || o.serviceType || "" } }));
     });
   }
   return calendarEventDatesForOrder(o, type).map((x, idx) => ({

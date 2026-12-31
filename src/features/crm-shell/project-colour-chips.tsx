@@ -1,7 +1,11 @@
 import type { CSSProperties } from "react";
 import { DIRECTIONS, type DirectionKey } from "../legacy-crm/entity-tokens";
-import { CALENDAR_WORK_COLORS } from "./status-colors";
-import { solidCardColors } from "./calendar";
+import { CALENDAR_WORK_COLORS, solidCardColors } from "./calendar";
+
+// This palette is intentionally limited to Calendar/Kanban chips; other CRM screens keep their existing tokens.
+export const MARKER_DIRECTION_COLORS: Record<DirectionKey, string> = {
+  smart: "#A855F7", solar: "#F97316", protective: "#3B82F6", decorative: "#22C55E", privacy: "#94A3B8",
+};
 
 const WORK_LABELS: Record<string, string> = {
   film: "Монтаж", electric: "Электрика", finish: "Стройка",
@@ -15,7 +19,7 @@ export function ColourChips({ directions = [], workKinds = [], compact = false }
   const items = [
     ...[...new Set(directions)].flatMap(key => {
       const tone = Object.hasOwn(DIRECTIONS, key) ? DIRECTIONS[key as DirectionKey] : undefined;
-      return tone ? [{ key: "dir-" + key, name: tone.short, color: tone.color, direction: true }] : [];
+      return tone ? [{ key: "dir-" + key, name: tone.short, color: MARKER_DIRECTION_COLORS[key as DirectionKey], direction: true }] : [];
     }),
     ...[...new Set(workKinds)].flatMap(key => {
       const color = Object.hasOwn(CALENDAR_WORK_COLORS, key) ? CALENDAR_WORK_COLORS[key as keyof typeof CALENDAR_WORK_COLORS] : undefined;

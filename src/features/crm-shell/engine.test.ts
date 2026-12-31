@@ -164,9 +164,43 @@ test("the calendar shows dated open tasks once, and a manager sees his own plus 
     ],
   }, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script);
   assert.equal(colored.events.find((event) => event.id === "task:t-color")?.color, "#22c55e");
-  assert.deepEqual(colored.events.find((event) => event.id === "task:t-color")?.directions, ["solar"]);
+  assert.deepEqual(colored.events.find((event) => event.id === "task:t-color")?.markerDirections, ["solar"]);
   assert.equal(colored.events.find((event) => event.id === "task:t-picked")?.color, "#ef4444");
   assert.equal(colored.events.find((event) => event.id === "task:t-plain")?.color, "#7c3aed");
+});
+
+test("color markers are additive: the mixed-service schedule keeps old counts, order, custom colors, and links", () => {
+  const fixture = {
+    ...payload,
+    settings: { ...(payload.settings as Record<string, unknown>), calendarColors: { film:"#112233", electric:"#445566", finish:"#778899" } },
+    orders: [{
+      id:"mixed-marker", number:"R-DEMO", clientId:"c1", managerId:"u_m1", installerIds:["u_i1"],
+      serviceType:"smart_film", status:"installation_scheduled", createdAt:"2026-04-20T10:00:00Z",
+      installationAt:"2026-04-22T10:00:00Z", measurementAt:"2026-04-21T10:00:00Z", measurerId:"u_z1",
+      extraServices:[{id:"film",offeringName:"Smart Film",serviceType:"smart_film",price:100},{id:"electric",offeringName:"Электрика",price:50},{id:"finish",offeringName:"Стройка и отделка",price:70}],
+      serviceSchedules:["film","electric","finish"].map((id,i)=>({id:"line:"+id,installationAt:"2026-04-22T"+[10,11,12][i]+":00:00Z",installerIds:["u_i1"]})),
+      measurements:{rooms:[]}, payments:[], timeline:[],
+    }],
+  };
+  const model=runCrmEngine<CrmCalendar>(fixture,owner,{model:"calendar",from:"2026-04-20",to:"2026-04-26"},script);
+  // Baseline captured from main before the color-only change. These legacy fields feed the existing group/filter/count logic.
+  assert.deepEqual(model.events.map(e=>[e.id,e.kind,e.workKind,e.workKinds,e.color,e.projectId]),[
+    ["mixed-marker_measure_measurementAt","measure","",[],"#f5b82e","mixed-marker"],
+    ["mixed-marker_service_line:film","install","film",["film","electric"],"#112233","mixed-marker"],
+    ["mixed-marker_service_line:electric","install","electric",["electric","film"],"#445566","mixed-marker"],
+    ["mixed-marker_service_line:finish","install","film",["film","electric"],"#112233","mixed-marker"],
+  ]);
+  assert.deepEqual(model.events.map(e=>e.markerWorkKinds),[[],["film"],["electric"],["finish"]]);
+  assert.deepEqual(model.events.map(e=>e.markerWorkColor),["","#112233","#445566","#778899"]);
+  assert.deepEqual(model.events.map(e=>e.markerDirections),[["smart"],["smart"],["smart"],["smart"]]);
+  const board=runCrmEngine<CrmProjectsBoard>(fixture,owner,{model:"projects"},script);
+  const card=board.columns.find(c=>c.id==="install")?.cards[0];
+  assert.equal(card?.id,"mixed-marker");
+  assert.deepEqual(card?.markerDirections,["smart"]);
+  assert.deepEqual(card?.markerWorkKinds,["film","electric","finish"]);
+  // The project detail and the owner overview still have their original schema.
+  const overview=runCrmEngine<CrmOverview>(fixture,owner,{model:"overview"},script);
+  assert.ok(overview.attention.every(c=>!("markerDirections" in c)&&!("markerWorkKinds" in c)));
 });
 
 test("a date-only install stays on that Los Angeles day, and a manager sees the team's visits", () => {

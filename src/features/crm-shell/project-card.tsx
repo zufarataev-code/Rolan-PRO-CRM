@@ -29,7 +29,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
         {card.address ? ` · ${card.address}` : ""}
         {card.miles && card.miles > 0 ? ` · ${card.miles.toFixed(1)} миль` : ""}
       </div>
-      <ColourChips directions={card.directions} workKinds={card.workKinds} />
+      <ColourChips directions={card.markerDirections} workKinds={card.markerWorkKinds} />
       {card.tags?.length ? (
         <div className="mt-1.5 flex flex-wrap gap-1" data-project-tags>
           {card.tags.map((tag, index) => (
