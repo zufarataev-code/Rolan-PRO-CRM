@@ -95,6 +95,30 @@ export function projectFilterIsActive(filter: ProjectBoardFilter) {
   return filter.unit !== "all" || filter.offset !== 0 || filter.stages.length > 0 || filter.tags.length > 0 || filter.withoutMeasure;
 }
 
+/**
+ * What the filter hides, in words, for the line «Включён фильтр: … · Сбросить фильтр»
+ * (Owner, 2026-12-25: a saved tag filter came back with the «Теги» row folded and
+ * showed 5 of 347 projects with nothing on screen saying why).
+ */
+export function projectFilterActiveParts(
+  filter: ProjectBoardFilter,
+  tags: readonly { id: string; label: string }[] = [],
+  periodLabel = "",
+) {
+  const parts: string[] = [];
+  if (filter.unit !== "all" || filter.offset !== 0) parts.push(`Период: ${periodLabel || filter.unit}`);
+  if (filter.stages.length) {
+    const titles = filter.stages.map((id) => PROJECT_STAGE_FILTERS.find((item) => item.id === id)?.title ?? id);
+    parts.push(`${titles.length > 1 ? "Этапы" : "Этап"}: ${titles.join(", ")}`);
+  }
+  if (filter.tags.length) {
+    const labels = filter.tags.map((id) => tags.find((tag) => tag.id === id)?.label ?? id);
+    parts.push(`${labels.length > 1 ? "Теги" : "Тег"}: ${labels.join(", ")}`);
+  }
+  if (filter.withoutMeasure) parts.push("Закрыт без замера");
+  return parts;
+}
+
 export function readStoredProjectFilter(): ProjectBoardFilter | null {
   try {
     const raw = window.localStorage.getItem(PROJECT_FILTER_STORAGE);
